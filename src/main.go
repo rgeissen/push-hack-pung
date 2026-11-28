@@ -119,6 +119,7 @@ func main() {
 		soundsSurvey(h)
 		return
 	}
+	paramTrace.Store(os.Getenv("PUNG_PARAM_LOG") == "2" || exists(filepath.Join(*data, "param-trace"))) // (devices.go)
 	// modules from the catalog: their links in place before anything reads
 	// the module tree (modmgr.go)
 	h.mods = newModMgr(h)
@@ -148,6 +149,7 @@ func main() {
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)
 	registerRide(mux, *data, buildVersion)
+	h.contractRoutes(mux)
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: withSiteCORS(mux), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
 	if ln == nil {
 		ln = listenWaiting(srv.Addr, 15*time.Second)
@@ -213,15 +215,25 @@ func main() {
 	h.fresh = sclasses // as built afresh, before this installation's own order (layouts.go)
 	// every parameter where its class last had it: a Set's automation stays on it (stablelayout.go)
 	known := knownClasses(*data)
-	// the devices of the Set contract beside the ones from before (contract.go). Not on by itself yet:
-	// what Live does with them is measured on a Push first (docs/SET-CONTRACT.md).
+	// the devices of the Set contract beside the ones from before (contract.go). A Live that runs on
+	// and has only the ones from before is not offered the new ones yet: they are written for its
+	// next start (contractWaits)
+	classesPath, liveKeep := livedevice.ClassesPath(*vst3, "Pung"), filepath.Join(*data, "classes.live.json")
+	restartComing := exists(h.mods.path(restartLiveFlag))
 	if contractOn(*data) {
-		sclasses = h.withContract(sclasses, known)
+		liveAt, liveRuns := liveStarted()
+		var liveHas []*livedevice.Class
+		if liveRuns {
+			liveHas = layoutLiveHas(classesPath, liveKeep, liveAt)
+		}
+		waits := contractWaits(sclasses, liveHas, liveRuns, restartComing)
+		var old map[string]bool
+		sclasses, old = h.withContract(sclasses, known, waits)
+		h.contractSet(waits, old)
 	}
 	sclasses = stableLayouts(sclasses, known)
 	// a class whose layout changed keeps the one a running Live has (classlock.go)
-	sclasses = classesForLive(sclasses, livedevice.ClassesPath(*vst3, "Pung"), filepath.Join(*data, "classes.live.json"),
-		exists(h.mods.path(restartLiveFlag)))
+	sclasses = classesForLive(sclasses, classesPath, liveKeep, restartComing)
 	classes := coreClasses(sclasses)
 	shown := coreClasses(offered(sclasses)) // all but the devices kept from before the contract: these have browser entries
 	// The class file lives in the bundle (livedevice.ClassesPath): if the hack
@@ -243,6 +255,7 @@ func main() {
 	if _, err := livedevice.WriteClasses(bcfg.Classes, so, withRetired(*data, classes)); err != nil {
 		log.Printf("devices: %v", err)
 	}
+	h.contractReady(bcfg.Classes, so) // (contractold.go writes the file again when old devices go or come back)
 	if *presets != "" {
 		// WritePresets removes every rack in Pung's folders that is not a
 		// class's: one Live saved there is given back (sounds_racks.go)

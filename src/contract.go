@@ -361,19 +361,21 @@ func contractClass(reg *registry, name, kind, category, module, folder string, c
 // installations that keep it
 const legacySuffix = " (old)"
 
-// withContract: the devices this installation serves. For every module the
-// registry knows, its contract device. The device from before the contract
-// (built) stays beside it only where this installation had it already
-// (known: the classes as last written), for the Sets saved with it: under
-// another name, and offered nowhere. A module the registry does not know (one
-// installed by hand, a maker's build) keeps the device it has, in its local
-// order: its Sets do not travel yet.
-func (h *Host) withContract(built []*sclass, known []*livedevice.Class) []*sclass {
+// withContract: the devices this installation serves. Every module in the
+// registry gets its device by the contract; the device from before it is kept
+// where this installation has had it (known: classes-known.json), for the
+// Sets saved with it, named "… (old)" and offered nowhere. ahead (see
+// contractWaits): the host that runs knows only the devices from before, so
+// those stay as they are and the contract's are written beside them for its
+// next start, offered nowhere yet. A module the registry does not name keeps
+// its local order. old: every class from before that has a contract device.
+func (h *Host) withContract(built []*sclass, known []*livedevice.Class, ahead bool) (out []*sclass, old map[string]bool) {
 	reg, err := h.currentRegistry()
 	if err != nil {
 		log.Printf("devices: the registry: %v (devices as before the contract)", err)
-		return built
+		return built, nil
 	}
+	old = map[string]bool{}
 	had := map[string]bool{}
 	for _, c := range known {
 		if c != nil {
@@ -397,7 +399,6 @@ func (h *Host) withContract(built []*sclass, known []*livedevice.Class) []*sclas
 			}
 		}
 	}
-	var out []*sclass
 	made, kept, local := 0, 0, 0
 	for _, sc := range built {
 		cm, _, ok := meta(sc.module)
@@ -415,8 +416,14 @@ func (h *Host) withContract(built []*sclass, known []*livedevice.Class) []*sclas
 			continue
 		}
 		cl.inCh = sc.inCh
-		out = append(out, cl.sclass)
+		old[sc.UID] = true
 		made++
+		if ahead {
+			cl.sclass.ahead = true
+			out = append(out, sc, cl.sclass)
+			continue
+		}
+		out = append(out, cl.sclass)
 		if had[sc.UID] {
 			sc.legacy = true
 			sc.Class.Name += legacySuffix
@@ -425,29 +432,68 @@ func (h *Host) withContract(built []*sclass, known []*livedevice.Class) []*sclas
 			kept++
 		}
 	}
-	log.Printf("devices: %d by the Set contract, %d from before it kept for their Sets, %d in a local order (not in the registry)", made, kept, local)
-	return out
+	if ahead {
+		log.Printf("devices: %d by the Set contract, written for Live's next start (the Live that runs has the ones from before)", made)
+	} else {
+		log.Printf("devices: %d by the Set contract, %d from before it kept for their Sets, %d in a local order (not in the registry)", made, kept, local)
+	}
+	return out, old
 }
 
 // offered: the devices that have an entry in the host's browser (all but the
-// ones kept from before the contract)
+// ones kept from before the contract, and the contract's while the host that
+// runs does not know them)
 func offered(classes []*sclass) []*sclass {
 	var out []*sclass
 	for _, sc := range classes {
-		if !sc.legacy {
+		if !sc.legacy && !sc.ahead {
 			out = append(out, sc)
 		}
 	}
 	return out
 }
 
-// contractOn: whether this Pung builds the contract's devices. Until Live's
-// handling of them is measured (docs/SET-CONTRACT.md) only where it is asked
-// for: PUNG_SET_CONTRACT=1 in Pung's environment, or a file "set-contract" in
-// its data folder.
+// contractOn: whether this Pung builds the contract's devices. It does (since
+// 2026-11-28: seen on a Push and across to a Mac, docs/SET-CONTRACT.md),
+// unless it is told not to: PUNG_SET_CONTRACT=0 in its environment, or a file
+// "no-set-contract" in its data folder.
 func contractOn(dataDir string) bool {
-	if os.Getenv("PUNG_SET_CONTRACT") == "1" {
+	switch os.Getenv("PUNG_SET_CONTRACT") {
+	case "0":
+		return false
+	case "1":
 		return true
 	}
-	return dataDir != "" && exists(filepath.Join(dataDir, "set-contract"))
+	return dataDir == "" || !exists(filepath.Join(dataDir, "no-set-contract"))
+}
+
+// contractWaits: the host that runs is not offered the contract's devices
+// yet. A Live knows the devices it scanned when it started; were the
+// browser's entries to name the contract's while that Live has only the ones
+// from before, every entry would load nothing until Live starts again. So
+// while Live runs with the devices from before and with none of the
+// contract's, and no restart of it is coming, the entries stay as they were
+// and the contract's devices are written beside them (withContract, ahead):
+// Live finds them at its next start, and the Pung that starts after that
+// offers them. On a Push that is its next start: Live scans 11 to 16 s after
+// power-on, Pung writes its classes at 31 s (measured 2026-11-28).
+// live: the classes that Live has (classlock.go).
+func contractWaits(built []*sclass, live []*livedevice.Class, liveRunning, restartComing bool) bool {
+	if !liveRunning || restartComing || live == nil {
+		return false
+	}
+	has := map[string]bool{}
+	for _, c := range live {
+		if c != nil {
+			has[c.UID] = true
+		}
+	}
+	before := false
+	for _, sc := range built {
+		if has[livedevice.ClassUID(contractNamespace, sc.Kind, sc.module)] {
+			return false // this Live knows the contract's devices
+		}
+		before = before || has[sc.UID]
+	}
+	return before
 }

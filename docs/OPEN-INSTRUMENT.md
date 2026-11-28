@@ -184,8 +184,8 @@ compartments, live signals, a hardware interface for a Push) a host that does no
 | | Today |
 |---|---|
 | Sound | Holds. The interface is Schwung's, function for function. |
-| Parameters | Keys hold. The numbers are built (`src/registry.json`) and not yet switched on: `docs/SET-CONTRACT.md`. |
-| State | Holds for most modules; nothing checks the round trip for every module of the pack. A module's MIDI generator is still named by its place in one machine's list unless the Set contract is on. |
+| Parameters | Keys hold. The numbers hold where a module is in the registry (`src/registry.json`): `docs/SET-CONTRACT.md`. A module the registry does not name yet keeps a local order. |
+| State | Holds for most modules; nothing checks the round trip for every module of the pack. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the Push's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
 | Hardware interface | A Push: default for every module, designed for some. A Move: the module's own, run by Schwung, not by Pung. |

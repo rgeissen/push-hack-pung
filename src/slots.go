@@ -64,7 +64,8 @@ type Host struct {
 	surf       atomic.Pointer[surface] // the Push view, once it exists (governor.go)
 	modulesDir string
 	dataDir    string
-	secure     *secureLink // https, where this deployment has a certificate (secure.go)
+	secure     *secureLink   // https, where this deployment has a certificate (secure.go)
+	contract   contractState // the Set contract on this installation (contractold.go)
 	busSocket  string
 
 	mu     sync.Mutex

@@ -233,8 +233,8 @@ running under the contract with Braids and the Arpeggiator built for it.
 - **Identity holds.** The Set asks for class `20DD8DC2…`; the Mac's contract Braids is that class. Live
   restores it ("VST3: Restored: Braids", 260 parameters).
 - **The numbers hold.** In the Set's file the envelopes point at parameters 1 (Timbre), 2 (Color) and 193
-  (slot 1), and at 0 (Algorithm: a hand on the Push's first encoder during the recording, which Live
-  recorded as it should). On the Mac those numbers are the same controls. Live's value for number 0
+  (slot 1), and at 0 (Algorithm: turns of the Push's first encoder during the recording, which Live
+  recorded as it should; "A control that walked", below). On the Mac those numbers are the same controls. Live's value for number 0
   reached Pung as Algorithm.
 - **The state holds, since a fix.** Attack 0.37, the Arpeggiator and its mode, Algorithm, Timbre and
   Color stand on the Mac as the Push saved them. At first they did not: a tenth of a second after the
@@ -285,8 +285,7 @@ In this order; each step is small and tested before the next.
    devices in Live are as before until the measurements are made. Checked on a stand-in without Live: 15
    devices by the contract and 15 kept from before; Dexed with 256 entries, the selector at 192 with 64
    steps, 63 slots; a patch taken and loaded keeps its generator.
-   Still to do before it is on for everyone: what the browser's entries point to while a Live that has
-   not restarted knows only the old devices.
+   **On for everyone since 2026-11-28** (the owner's word; "On by default", below).
 4. **Holds for the new devices.** A contract device's state names its MIDI generator by the registry's
    step, which is the same everywhere; a patch names it by id. States of the old devices keep their
    machine's place, as their Sets do.
@@ -303,6 +302,70 @@ In this order; each step is small and tested before the next.
 7. The test this ends with: one Set with automation, opened on the same Push in two conditions (all MIDI
    generators installed; some removed and installed again in another order), the automation on the same
    controls both times. A second Push would be the better witness.
+
+## A control that walked: the first encoder (2026-11-28)
+
+While Live recorded with Pung's view on the Push, a contract Braids' Algorithm moved a step at a time,
+once down from 12 to 1, once up from 3 to 7, and Live recorded it as automation. The owner had turned
+nothing. It was hunted the same day with the contract on and a build that logs every change of a control
+with where it came from (`param-trace` in Pung's data folder, or `PUNG_PARAM_LOG=2`):
+
+- **Nothing in Pung or Live moves it.** Five recordings on a contract Braids with nothing touched (the view
+  opened by Push Hack in place of Push's device view as that morning, the track armed and not, 6 s each):
+  Algorithm stayed, in Live and in Pung, and the trace has no line but the four values Live sets at a load.
+  A Braids from before the contract, at 0 and at 12: the same.
+- **The steps were writes through the Remote Script.** In the Set saved that morning they sit on its 0.1 s
+  grid, as the test's own writes of Timbre and Color do. The only thing in Pung that writes a control
+  through the Remote Script is the view answering an encoder (`writeParam`), and Algorithm is on the
+  panel's first encoder.
+- **Pung's view did get turns of the first encoder in those minutes**: its `write_state.last_turn` named
+  encoder 0, and it is kept only since Pung's start (11:02:48). A turn reaches the view from the Push's
+  hardware port or from `POST /api/surface/press`, which no page and no other program calls, and no test
+  that morning did.
+
+So the Push's first encoder sent turns, and Pung did what a turned encoder asks while Live recorded.
+Whether the encoder was moved without anyone meaning to, or sends by itself now and then, is not known:
+the hardware port sent no controller in three minutes at rest, nor in any later run. What misled twice:
+`last_turn` carries no time (read as proof of a hand, then as an old turn), and a test that reads Live's
+value before Pung's makes Pung's look ahead. The contract is not what moved it.
+
+## On by default (2026-11-28)
+
+A Pung builds the contract's devices unless it is told not to (`PUNG_SET_CONTRACT=0` in its environment, or
+a file `no-set-contract` in its data folder; `contractOn`). Two things follow on an installation from before.
+
+**The new devices arrive with the host's next start, not in the middle of a session.** Live knows the
+devices it scanned when it started. On a Push it scans 11 to 16 s after power-on and Pung writes its
+classes at 31 s (measured 2026-11-28), so at every start of a Push, Live already runs when Pung decides.
+A Pung that finds a Live with the devices from before and none of the contract's (`contractWaits`) leaves
+the browser's entries on the devices from before and writes the contract's beside them, offered nowhere
+(`ahead`). The next Live to start scans both; the Pung that starts after it finds that and moves the
+entries to the contract's devices, the ones from before becoming "… (old)". After an update that is the
+Push's next start; an Apply, which restarts Live, does it at once. Run through on a stand-in with a
+process in Live's place (2026-11-28): 15 classes; then 30 with the entries unchanged, again after a second
+Pung start in the same session; then, after a new Live and a new Pung, 15 by the contract with the entries
+rewritten and 15 named "(old)". **Seen on the owner's Push the same day, with a restart of Live in place
+of the Push's**: 105 classes; the new Pung beside the running Live wrote 192 (87 by the contract ahead) and
+left the entries; after Live had started again and scanned, the next Pung start offered the 87 and named
+the 87 from before "(old)". A start of the Push itself (power off and on) is not seen yet.
+
+**The devices from before can be removed, and brought back** (`contractold.go`; Pung's page, Setup,
+"Devices from before": the card is there only where an installation has such devices or has removed
+them). They are in no browser on a Push; a host that lists plugins (Live on a computer) shows each module
+twice. Removed, they leave the class file and `classes-known.json` and are kept as they were in
+`classes-old.json`; a Set saved with one then opens without that device. `POST /api/contract/old
+{"keep": false}` removes, `{"keep": true}` brings back; `GET /api/status` says how it stands
+(`set_contract`: `on`, `waiting`, `old`, `old_gone`, `old_in_use`).
+
+Removal is refused (409, with the reason) while the session that is open may hold one, because Live's
+recovery replays a Set's history and crashes on a device whose class is gone: while an old device is open;
+while one was made since this Pung started, or in the Live that still runs (`old-used.json` names that
+Live by its start); while Live runs and its Remote Script does not answer (it may be asking whether to
+recover); and while the contract's devices are not Live's yet. The Pung that removed them goes on serving
+them until it stops. Brought back, Live knows them from its next start and Pung serves them from its own.
+The same stand-in run: each refusal, then 30 classes down to 15 with 15 aside, the same after a Pung
+start, and 30 again with their names and layouts after bringing them back. On the owner's Push, with Live
+and its Remote Script answering: 192 classes down to 105 and back to 192, 87 named "(old)" again.
 
 ## Not only Live
 

@@ -199,7 +199,7 @@ func stableLayout(sc *sclass, prev *livedevice.Class) *sclass {
 	c := *sc.Class
 	c.Params = make([]livedevice.Param, n)
 	out := &sclass{Class: &c, module: sc.module, midiFX: sc.midiFX, inCh: sc.inCh, keyIdx: map[string]int{},
-		contract: sc.contract, slots: sc.slots, legacy: sc.legacy,
+		contract: sc.contract, slots: sc.slots, legacy: sc.legacy, ahead: sc.ahead,
 		meta: make([]*paramMeta, n), role: make([]string, n), gateIdx: make([]int, n)}
 	for j := range c.Params {
 		c.Params[j] = livedevice.Param{Name: "", Type: livedevice.PadType} // a parameter gone, until filled

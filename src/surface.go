@@ -1305,6 +1305,7 @@ func (u *surface) stepBank(d int) { u.setBank(u.bank + d) }
 // jog: the wheel, as on Push's device view. Chain level: a focus along the
 // track's devices. Open: the device's pages.
 func (u *surface) jog(delta int) {
+	tracef("the view: the jog wheel turned by %d", delta)
 	if !u.liveActive() || u.view != "chain" {
 		return
 	}
@@ -1367,6 +1368,7 @@ func (u *surface) jogPress() {
 func (u *surface) forgetMeta() { u.meta = map[string]*compMeta{} }
 
 func (u *surface) turn(enc, delta int) {
+	tracef("the view: encoder %d turned by %d", enc, delta)
 	u.peekEnc = enc
 	if u.touched != enc {
 		u.peekUntil = time.Now().Add(1200 * time.Millisecond)
@@ -1551,6 +1553,7 @@ func (u *surface) writeParam(p position, key string, m *paramMeta, nv string) {
 		return
 	}
 	u.vals[u.valKey(p, key)] = nv
+	tracef("the view writes %s = %.40s", key, nv)
 	if idx, ok := u.lvIdx[key]; ok {
 		// the index was read from the device the view is built for:
 		// written only while that is still the selected one

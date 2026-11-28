@@ -14,8 +14,10 @@ package main
 // So when Live runs and is not about to restart, a class whose layout
 // changed keeps the one Live has, for the devices it serves and in the file
 // (a Live restart then loads the same, so the two never disagree). The new
-// layout lands at the next start without Live running (a reboot: Pung starts
-// before Live), or with an Apply, which restarts Live right after.
+// layout lands at a start without Live running, or with an Apply, which
+// restarts Live right after. (Not at a start of the Push: Live is ahead of
+// Pung there, scanning 11 to 16 s after power-on where Pung writes its
+// classes at 31 s, measured 2026-11-28. This comment first said otherwise.)
 // Which layout Live has: the file, if Live started after it was written;
 // else the copy kept when this Live started (classes.live.json).
 
@@ -136,7 +138,7 @@ func keepLayout(sc *sclass, live *livedevice.Class) *sclass {
 	c.Params = append([]livedevice.Param(nil), live.Params...)
 	c.Banks = live.Banks
 	out := &sclass{Class: &c, module: sc.module, midiFX: sc.midiFX, inCh: sc.inCh, keyIdx: map[string]int{},
-		contract: sc.contract, slots: sc.slots, legacy: sc.legacy}
+		contract: sc.contract, slots: sc.slots, legacy: sc.legacy, ahead: sc.ahead}
 	for i, p := range c.Params {
 		var m *paramMeta
 		role, gate := "", 0

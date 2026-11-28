@@ -375,7 +375,7 @@ func (h *Host) stackClass(st *stackDoc) *sclass {
 	var old *sclass
 	for _, c := range h.prov.classes {
 		if c.Kind == kind && c.module == lead.ID {
-			if !c.legacy {
+			if !c.legacy && !c.ahead {
 				return c
 			}
 			old = c // (the device from before the contract: only if it is the only one)

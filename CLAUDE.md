@@ -18,7 +18,7 @@ release, and native instruments built from gearmulator (`native/`).
 | Native modules (emulators): rules, measurements, each instrument's quirks | `docs/NATIVE-MODULES.md` |
 | Module builds for the Push | `docs/push-module-builds.md` |
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
-| The Set contract: its five clauses, and one parameter order for every Pung (a design, built behind a switch) | `docs/SET-CONTRACT.md` |
+| The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
@@ -523,7 +523,7 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   `// <pages>` markers in `push_ui.js` from gearmulator's `parameterDescriptions_*.json` and the LAYOUT at
   its top. Early pages must be full and repeat nothing: Live pads every page to 8 and keeps a limited list.
   `rawmap`: an enum whose options are not its raw values in order (XT effect types 0..7, 32..34).
-- **The Set contract** (`docs/SET-CONTRACT.md`; built behind a switch, not on by default): a parameter of a
+- **The Set contract** (`docs/SET-CONTRACT.md`; on by default since 2026-11-28, the owner's word): a parameter of a
   module has one number for good, on every Pung and in every host: its place in `src/registry.json`. **The
   registry only ever grows at its ends** (`scripts/registry.py add` from an export of `GET /api/layouts` on a
   deployment that has the module, and for an emulator its firmware; `check`; the catalog build refuses
@@ -532,7 +532,15 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   own, the selector at 192 with 64 fixed steps, 63 general slots for the selected MIDI generator; in the
   list a host is given, the MIDI part after the twelfth page, so Live has it) under an
   identity of its own (`pung-set-1`); the devices from before stay for their Sets ("… (old)").
-  `PUNG_SET_CONTRACT=1` or a file `set-contract` in Pung's data turns it on.
+  `PUNG_SET_CONTRACT=0` or a file `no-set-contract` in Pung's data turns it off. **Its devices arrive with
+  Live's next start**: a Pung beside a Live that has only the devices from before keeps the browser's
+  entries on those and writes the contract's beside them (`contractWaits`, `ahead`); the Pung that starts
+  after Live has scanned them moves the entries. **The devices from before can be removed** on Pung's page
+  (Setup; `contractold.go`, `POST /api/contract/old`), only from a session that has none: Live's recovery
+  crashes on a device whose class is gone. They are kept aside (`classes-old.json`) and can be brought back.
+  Try all of it without a Push: a stand-in container with a copy of `sleep` at `/opt/push3/Live` running in
+  Live's place (`liveStarted` goes by that path and by when it started): Pung once with
+  `PUNG_SET_CONTRACT=0`, that "Live", Pung again (it waits), a new "Live", Pung again (it has moved over).
 - **A parameter keeps its place in its class** (`stablelayout.go`): Live saves automation and mappings
   by position, so a class keeps the layout in `classes-known.json`; a new parameter goes after all the
   others (on an instrument beyond the 128 Live shows), one that is gone leaves a placeholder; in a full
@@ -620,9 +628,16 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   MIDI part stands after an instrument's twelfth page in the list (`docs/SET-CONTRACT.md`, "What the Push
   said"). **Seen on the owner's Push, 2026-11-28**: Braids has the selector and all 63 slots in Live, Dexed
   the selector and 30; set through Live they select the generator and move its parameter. The contract is
-  still off by default: turning it on is a release's decision (every module then stands twice in Live's
-  plugin list on an installation from before), and the test with a Set's automation in two conditions
-  (SET-CONTRACT.md, step 7) is not done.
+  on by default since 2026-11-28 (the owner's word; on an installation from before every module then stands
+  twice in a host's plugin list, which Pung's page offers to end). The test with a Set's automation in two
+  conditions (SET-CONTRACT.md, step 7) is not done. The arrival of the contract's devices and the removal
+  of the old ones were seen on the owner's Push on 2026-11-28 with a restart of Live; a start of the Push
+  itself (power off and on) is not seen yet.
+- **At a start of the Push, Live is ahead of Pung** (2026-11-28, the logs of one boot): Live starts 11 s
+  after power-on and has scanned its plugins by 16 s; Pung is up at 5 s but waits for the USB port to
+  settle and writes its classes at 31 s. So what Pung writes at a start reaches Live at the start after it
+  (or with an Apply), never the same one: a class, a layout or a name that must reach Live is written one
+  start ahead. `classlock.go` first said the opposite.
 - **A Push restarted from a shell (`reboot`) leaves Live at "Live unexpectedly quit … recover your work?"**,
   and it waits there for good: the PushHack Remote Script does not answer until the question is (2026-11-28:
   an hour, unnoticed; Pung logs "the PushHack Remote Script does not answer"). Look at the screen after any
@@ -643,8 +658,15 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   (`transport set {record_mode: true}`, `play`, `device set_param`, `stop`; a parameter's `auto` is then 1),
   and Push's Save is CC 82 to Push3's input port, **but only while Pung's view does not have the surface**
   (give it back first). A new Set is saved under a name of Push's own in `/data/Music/Ableton/Sets`.
-  **Hands on the Push are recorded too**: an Algorithm that walked by itself during a test was the first
-  encoder being turned (look at `write_state.last_turn` in `/api/surface/state` before suspecting Pung).
+  **An encoder that turns while Live records is recorded**: on 2026-11-28 a Braids' Algorithm walked
+  during such a test, twice, with nothing meant to be touched. Hunted with the contract on and
+  `param-trace` (a file in Pung's data folder, or `PUNG_PARAM_LOG=2`: every change of a control with where
+  it came from, in the log): nothing in Pung or Live moves it (five recordings, nothing). The steps were
+  the view's own writes through the Remote Script, answering turns of the first encoder, which the Push's
+  hardware port had sent; whether it was moved or sends by itself now and then is not known
+  (`docs/SET-CONTRACT.md`, "A control that walked"). `write_state.last_turn` carries no time, and it starts
+  empty with each Pung: read it with Pung's start time beside it. A test that reads Live's value before
+  Pung's makes Pung's look ahead.
 - **What the Remote Script deletes is not in Live's recovery history**: after a Live restart a device a test
   loaded and deleted is back. And **a recovery that meets a device whose class is gone crashes Live**, which
   then asks "While recovering your work, Live crashed again …": No is the lower button 7 (CC 26 to Push3's

@@ -58,6 +58,9 @@ type sclass struct {
 	// legacy: the device from before the contract, kept for the Sets saved
 	// with it: served to the host, offered nowhere (no browser entry)
 	legacy bool
+	// ahead: a contract device the host that runs does not know yet
+	// (contractWaits): written for its next start, offered nowhere until then
+	ahead bool
 	// inCh: the channel Live's MIDI reaches the module on (0-15), or -1 to
 	// keep Live's channel. Live sends each note on its own channel (MPE
 	// style); a module listening on one channel (the Virus) heard nothing.
@@ -497,6 +500,9 @@ func (p *provider) New(c *livedevice.Class) (livedevice.Device, error) {
 	if sc == nil {
 		return nil, errors.New("not a Pung class")
 	}
+	if sc.legacy {
+		p.h.oldMade() // (the session now holds a device from before the contract: contractold.go)
+	}
 	if until, out := p.h.hangs.leftOut(sc.module, time.Now()); out {
 		return nil, fmt.Errorf("%s stopped answering %d times lately: left out until %s", c.Name, hangsToStop, until.Format("15:04"))
 	}
@@ -921,6 +927,28 @@ func (d *device) hostHeld() bool {
 // paramLog: PUNG_PARAM_LOG=1 (see device.plogUntil)
 var paramLog = os.Getenv("PUNG_PARAM_LOG") == "1"
 
+// paramTrace: every change of a control, with where it came from, in the
+// log: what the host sets, what Pung reports to it, what is set on Pung's
+// side, an encoder's turn and what the view writes through Live. For a
+// control that moves and nobody knows why (docs/SET-CONTRACT.md, "Open: a
+// control that walked"). On with PUNG_PARAM_LOG=2, or a file "param-trace" in
+// Pung's data folder at its start (main.go); never left on: it logs from the
+// thread that takes the host's values.
+var paramTrace atomic.Bool
+
+func tracef(format string, a ...any) {
+	if paramTrace.Load() {
+		log.Printf("trace: "+format, a...)
+	}
+}
+
+func (d *device) traceName(idx int) string {
+	if idx >= 0 && idx < len(d.c.Params) {
+		return fmt.Sprintf("%d (%s)", idx, d.c.Params[idx].Name)
+	}
+	return fmt.Sprint(idx)
+}
+
 // applyParam: Live's value of parameter idx into the chain. Caller holds the
 // slot's lock (d.s.own).
 func (d *device) applyParam(idx int, norm float64) {
@@ -933,6 +961,9 @@ func (d *device) applyParam(idx int, norm float64) {
 			}
 			log.Printf("%s: the host sets %d (%s) to %.4f", d.c.Name, idx, name, norm)
 		}
+	}
+	if paramTrace.Load() && (idx >= len(d.norms) || math.Float64frombits(d.norms[idx].Load()) != norm) {
+		tracef("%s: the host sets %s to %.4f", d.c.Name, d.traceName(idx), norm)
 	}
 	if idx < len(d.norms) {
 		d.norms[idx].Store(math.Float64bits(norm))
@@ -1003,6 +1034,9 @@ func (d *device) switchMidiFX(want int) {
 // gets it now, and Live hears of it at the next block (Block.Report), so
 // Push's device view, the Pung view and automation follow.
 func (d *device) SetOutside(key, value string) {
+	if paramTrace.Load() {
+		tracef("%s: set on Pung's side: %s = %.60s", d.c.Name, key, value)
+	}
 	d.s.Set(key, value)
 	d.repMu.Lock()
 	defer d.repMu.Unlock()
@@ -1085,6 +1119,9 @@ func (d *device) reportValues(all bool) {
 		// norm is not exact, and a rounding is not a change
 		n := m.toNormValue(v)
 		if all || m.fromNorm(n) != m.fromNorm(math.Float64frombits(d.norms[idx].Load())) {
+			if !all {
+				tracef("%s: Pung reports %s as %.4f (the module holds %.40s, the host had %.4f)", d.c.Name, d.traceName(idx), n, v, math.Float64frombits(d.norms[idx].Load()))
+			}
 			d.norms[idx].Store(math.Float64bits(n))
 			d.reports[idx] = n
 		}

@@ -870,6 +870,40 @@
     };
   }
 
+  // the devices from before the Set contract, where this installation has any (contractold.go):
+  // the card is shown only then
+  function showOld(c) {
+    const card = $("old-card");
+    if (!card) return;
+    const old = (c && !c.waiting && c.old) || 0, gone = (c && !c.waiting && c.old_gone) || 0;
+    card.hidden = !(old || gone);
+    if (card.hidden) return;
+    const btn = $("old-btn");
+    if (old) {
+      $("old-text").textContent = "Every Pung device now keeps one parameter order, the same on every Pung: a Set made here opens the same on another Push or on a computer. The " +
+        old + " devices from before are kept beside the new ones, named \u201c\u2026 (old)\u201d, for the Sets saved with them. On the Push they are in no browser; in Live on a computer each stands in the plug-in list a second time.";
+      $("old-note").textContent = "Only if none of your Sets uses them: a Set saved with one opens without that device once they are gone. They can be brought back here.";
+      btn.textContent = "Remove the old devices";
+    } else {
+      $("old-text").textContent = "The " + gone + " devices from before were removed. Live's own list follows when Live next starts. A Set saved with one of them opens without that device.";
+      $("old-note").textContent = "";
+      btn.textContent = "Bring them back";
+    }
+    btn.onclick = async () => {
+      if (old && !window.confirm("Remove the " + old + " old devices? A Set saved with one of them opens without that device.")) return;
+      btn.disabled = true;
+      let r = { ok: false };
+      try { r = await post("/api/contract/old", { keep: !old }); } catch (e) { r = { ok: false, error: e && e.message }; }
+      btn.disabled = false;
+      if (!r.ok) { toast(r.error || "That did not work.", true); return; }
+      toast(old ? "The old devices are removed." : "They are back once Live and Pung have started again: on a Push, at its next start.");
+      showOld(r.set_contract);
+    };
+  }
+  async function loadOld() {
+    try { showOld((await api("/api/status")).set_contract); } catch (e) { /* no card */ }
+  }
+
   async function boot() {
     $("follow-live").onchange = (e) => { state.follow = e.target.checked; if (state.follow) refreshStatus(); };
     $("snd-open").onclick = openDrawer;
@@ -886,6 +920,7 @@
       if (b) b.click();
     }));
     loadPrefs();
+    loadOld();
     siteLinks();
     await refreshStatus();
     setInterval(refreshStatus, 1000);
