@@ -21,8 +21,8 @@ generator.
 | Part | What it is | How many |
 |---|---|---|
 | **Engine** | The instrument itself: how it sounds, what its controls are, what a project saves, how it is divided, what it is doing now | One, the same on every Pung, in every host, on every hardware |
-| **Hardware interface** | The instrument under the hands: a hardware's screen, its encoders, its buttons | One per kind of hardware |
-| **Web interface** | The instrument in a browser: on a computer, in a plugin's window, on a tablet | One, independent of the hardware |
+| **Hardware interface** | The instrument under the hands: a hardware's screen, its encoders, its buttons; or a computer's screen, pointer and keys, in a host's own window for the device | One per kind of hardware |
+| **Web interface** | The instrument in a browser: on a computer, on a tablet, wherever a page opens | One, independent of the hardware |
 
 Three rules hold the parts together.
 
@@ -113,8 +113,24 @@ One per kind of hardware. It is made for that hardware's screen and controls and
 - **Designed**: made for one instrument on one kind of hardware. On a Push this is *Pung Custom*, a
   `push_ui.js` (`docs/overrides.md`): from the instrument's own colours on the default pages up to a front
   panel.
-- What groups controls so that hands reach them (a Push panel's **segments**, eight controls at a place on
-  its screen) belongs to that hardware. Nothing that must hold everywhere may name it.
+- **A computer in a host is a kind of hardware too** (2026-11-28): a screen of any size, a pointer and a
+  keyboard, in the window the host opens for a device. That it is drawn by a web view there is the
+  technique, not the part: it is sized as the instrument's panel, takes the host's gestures (a drag is one
+  automation move and one undo) and would move into a host's own device view where one is offered. It is
+  not a second design: **what an instrument's author described once (compartments, their screens, a panel's
+  segments, what can be modulated) is shown by every hardware interface**, each in its own way, and a control means
+  the same under an encoder and under a pointer. A modifier means on a keyboard what its button means on
+  the Push (`docs/UX-GUIDELINES.md`, "One grammar of gestures").
+- **How the platform's default elements behave is the platform's, decided once for every hardware; how a
+  designed interface's own elements behave is that interface's.** A designed element reads and sets
+  parameters and routes and keeps nothing of its own, so nothing a project keeps depends on the hardware
+  it was made on.
+- **Segments** are the sections a designed front panel is split into: up to eight controls that belong
+  together, under one name, and where modulation is assigned. They are stated once, with the panel. What
+  a segment holds is the same on every hardware that shows that panel; how it is reached (a Push's lower
+  button and its eight encoders, a place on the panel under a pointer) is that hardware's. An instrument
+  without a designed panel has none. Nothing that must hold everywhere (a sound, a project) may depend on
+  a layout.
 - A designed interface ships only where it shows what the default cannot (`docs/UX-GUIDELINES.md`,
   section 5).
 
@@ -193,7 +209,7 @@ ignores, and a module that does not answer an optional key loses nothing it had.
 | State | Holds for most modules; nothing checks the round trip for every module of the pack. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the Push's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
-| Hardware interface | A Push: default for every module, designed for some. (A Move is Schwung's.) |
+| Hardware interface | A Push: default for every module, designed for some. A computer in a host: being built for Live on a Mac (`docs/PUNG-MACOS.md`, "The device's window"); until it is, the window shows Pung's web page. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). (A Move is Schwung's.) |
 | Web interface | A module's own page keeps rule 1 (it talks to the remote interface Schwung has, which Pung serves unchanged). **Pung's default page does not**: it talks to Pung's own interface. |
 | What stands around | The governor knows which instruments rest, which run one at a time and what each costs from **a list of its own, by module** (`src/limits.go`), not from what the instrument says. |
 | Describing a module | No tool yet says how far a module goes. `scripts/dev-module.sh` and `scripts/render-check.sh` build one, play it and round-trip its state. |
@@ -203,8 +219,8 @@ ignores, and a module that does not answer an optional key loses nothing it had.
 - Whether sounds are part of the state layer, as written here, or a layer of their own.
 - The part's name: "hardware interface" here; "device" is avoided because it is a host's word for what a
   module becomes on a track.
-- A Push panel's lists of modulation destinations hang on its segments, which are the hardware's; what of
-  them is meaning belongs in the engine.
+- Segments and a segment's modulation destinations are stated in the Push's screen file today, with the
+  compartments; they are meaning (the same on every hardware interface) and belong beside the structure.
 - Where an instrument says whether it may rest and how many of it may run: in its package, or in its engine.
 - A check that reads a module and states its description.
 - Which of Pung's optional keys become a convention in Schwung's own module documents (asked 2026-11-28).

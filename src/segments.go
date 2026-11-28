@@ -21,7 +21,10 @@ package main
 //   jog nudge right  from the overview the first segment, in one the next,
 //                    after the last the first again (left is the way out, so
 //                    right alone reaches every one). A panel with segments
-//                    takes the nudge from a compartment's wheel level
+//                    takes the nudge from a compartment's wheel level. In a
+//                    segment it opens ASSIGN on the segment's controls; on a
+//                    page without segments, on the page's (assign.go): every
+//                    module reaches modulation one nudge below its controls
 //   jog nudge left   choosing or in a segment: back to the overview
 //
 // Leaving the device, a page of another compartment and another device

@@ -651,7 +651,14 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	g := vm.NewObject()
 	g.Set("w", w)
 	g.Set("h", h)
-	col := func(v goja.Value) color.NRGBA { return oc(v.String(), sc) }
+	// (a colour left out arrives as nil: read as it stood, that ended Pung, not
+	// the screen. Found 2026-11-28 by the panel runtime's test)
+	col := func(v goja.Value) color.NRGBA {
+		if v == nil { // (g.fill, g.line, g.arc, g.dot with the colour left out; elsewhere it reads "undefined" and draws as before)
+			panic(vm.NewTypeError("a drawing call was given no colour"))
+		}
+		return oc(v.String(), sc)
+	}
 	// g.layer(key, fn): the part of a screen that does not change. fn draws
 	// it once; from then on the kept picture is copied in, which costs
 	// nothing next to drawing it (a panel's ground, its frames and legends:

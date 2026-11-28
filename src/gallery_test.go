@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/push3"
 )
 
 // TestGallery draws every page of every module that brings screens of its
@@ -85,6 +87,17 @@ func TestGallery(t *testing.T) {
 				}
 			}
 			galleryModule(t, out, ovDir, id, v.Probe, vals)
+			delete(only, id)
+		}
+	}
+	// a module named in PUNG_GALLERY_ONLY that has no screen file: Pung's
+	// default pages (and ASSIGN opened on one, as on every module)
+	ovDir, _ := filepath.Abs("../overrides")
+	for id := range only {
+		if v, ok := cache[id]; ok && v.Probe != nil {
+			galleryModule(t, out, ovDir, id, v.Probe, v.Probe.Initial)
+		} else {
+			t.Logf("%s: no probe record in the cache, left out", id)
 		}
 	}
 }
@@ -101,6 +114,7 @@ func galleryModule(t *testing.T, out, ovDir, id string, rec *probeRecord, vals m
 	shotTo := func(fn string) { shot(filepath.Join(out, fn)) }
 	segShots := 0
 	segDone := map[string]bool{}
+	pageAssign := false
 	for b := range cm.Banks {
 		u.setBank(b)
 		put() // a page turn reads the values again: from no chain here
@@ -109,6 +123,36 @@ func galleryModule(t *testing.T, out, ovDir, id string, rec *probeRecord, vals m
 		// (<id>-<compartment>-segments.png), then each segment's mode
 		// (<id>-<compartment>-segment-<segment id>.png)
 		c := u.segPanel()
+		if c == nil && !pageAssign && len(named(cm.Banks[b].Keys)) > 0 {
+			// a page without segments, once: ASSIGN opened on it by the nudge
+			// right, as on every module (<id>-<page>-assign-page.png), with
+			// LFO A on its first level and the page as MORE's way back
+			pageAssign = true
+			m := &modMap{Dests: []string{}, dests: map[string]bool{}}
+			m.Sources = append(m.Sources, pmodSources...)
+			u.asg = assignState{m: m, readAt: time.Now().Add(time.Hour), pm: newPungMod(&Slot{}, false)}
+			press(u, push3.CCJogClickRight)
+			if u.inner { // (a page with a wheel level of its own: one nudge more)
+				press(u, push3.CCJogClickRight)
+			}
+			if !u.assignActive() || !u.asg.onPage {
+				t.Errorf("%s: the nudge right did not open ASSIGN on page %q", id, cm.Banks[b].Name)
+			} else {
+				for _, k := range cm.Banks[b].Keys {
+					if m.reaches(cm, "p_lfo_a", k) {
+						on := true
+						m.Routes = append(m.Routes, modRoute{Src: "p_lfo_a", Dst: k, Amount: 0.3, Bipolar: &on})
+						break
+					}
+				}
+				shotTo(fmt.Sprintf("%s-%02d-%s-assign-page.png", id, b, safe(cm.Banks[b].Name)))
+				press(u, push3.CCJogClickLeft)
+				if u.asg.on || !u.open {
+					t.Errorf("%s: the nudge left did not leave ASSIGN for the page", id)
+				}
+			}
+			u.asg, u.inner = assignState{}, false
+		}
 		if c == nil || segDone[c.id] {
 			continue
 		}

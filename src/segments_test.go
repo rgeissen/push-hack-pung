@@ -541,3 +541,18 @@ push.theme({ ground: "#e8e0c8", ink: "#201810" });
 		t.Errorf("a band screen's \"fg\" on a themed page is %v, want the theme's ink %v", c, ink)
 	}
 }
+
+// A screen that leaves a colour out of a drawing call fails as a screen
+// (the native page stays); it never ends Pung. (Until 2026-11-28 it did:
+// found by the panel runtime's test.)
+func TestMissingColourIsTheScreensError(t *testing.T) {
+	for _, call := range []string{"g.fill(1, 1, 4, 4)", "g.line(1, 1, 9, 9, 1)", "g.arc(20, 20, 8, 0, 3, 1)", "g.dot(5, 5, 2)"} {
+		u := segView(t, `push.compartment({ id: "panel", label: "Panel", front_panel: true, keys: ["cut"],
+		  screen: function (g, v) { `+call+`; } });`)
+		u.render(0) // (a crash here is the failure)
+		set := u.ov.get(u.h.modulesDir, "seg")
+		if set.failed == "" || !strings.Contains(set.failed, "no colour") {
+			t.Errorf("%s: the screen went on as if nothing was wrong (%q)", call, set.failed)
+		}
+	}
+}

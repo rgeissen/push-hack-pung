@@ -1143,6 +1143,26 @@ func (d *device) slotTarget(idx int) *slotTarget {
 	return ts[k]
 }
 
+// hostParams: the controls of one component that are parameters of the
+// device in its host, by key, with the number the host knows each under. A
+// page in the device's own window tells the plugin "begin, a value, end"
+// for that number while a control is held, and the host takes it as its own
+// gesture (docs/PUNG-MACOS.md, "A drag is a gesture of the host's"). What is
+// not here (a MIDI generator's slot, a page filler, a control past the
+// device's list) the page sets through Pung as before.
+func (d *device) hostParams(comp string) map[string]int {
+	out := map[string]int{}
+	pre := comp + ":"
+	for i, p := range d.c.Params {
+		if !strings.HasPrefix(p.Key, pre) || p.Type == livedevice.PadType || i >= len(d.c.meta) || d.c.meta[i] == nil ||
+			d.c.role[i] != "" || d.c.gateIdx[i] != 0 {
+			continue
+		}
+		out[p.Key] = i
+	}
+	return out
+}
+
 // component: the chain component a device of this class edits.
 func (c *sclass) component() string {
 	switch c.Kind {

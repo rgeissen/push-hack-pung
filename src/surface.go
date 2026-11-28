@@ -443,7 +443,7 @@ func (u *surface) routes(mux *http.ServeMux) {
 			"position":          p, "positions": u.positions, "bank": u.bank, "banks": banks, "keys": keys,
 			"toast": u.toast, "live": u.liveActive(), "live_params": u.lvIdx,
 			"segments": map[string]any{"mode": u.segMode, "segment": u.segID, "compartment": u.segComp, "knobs": u.encKeys(b)},
-			"assign":   map[string]any{"on": u.asg.on, "source": u.asg.src, "page": u.asg.page},
+			"assign":   map[string]any{"on": u.asg.on, "source": u.asg.src, "page": u.asg.page, "view": u.asg.view, "from_page": u.asg.on && u.asg.onPage},
 			"live_path": func() []int {
 				if u.live == nil {
 					return nil
@@ -984,13 +984,20 @@ func (u *surface) cc(n, v byte) {
 		if u.asg.on {
 			break // already as deep as it goes
 		}
-		if u.view == "chain" && u.open && u.wheelComp() != nil {
+		if u.view == "chain" && u.open && !u.inner && u.wheelComp() != nil {
 			u.inner = true
+			u.showRows()
+			break
+		}
+		// the deepest level, on every module: modulation for the eight
+		// controls on the encoders. A panel's segment has it above; a page
+		// of a module without segments has it here (assign.go)
+		if u.view == "chain" && u.open && u.assignEnter() {
 			u.showRows()
 		}
 	case n == push3.CCJogClickLeft:
 		if u.asg.on {
-			u.assignLeave() // back to the segment
+			u.assignLeave() // back to the segment, or the page
 			u.showRows()
 			break
 		}
@@ -1175,6 +1182,9 @@ func (u *surface) top(i int) {
 			u.open = false
 			u.inner = false
 			u.leaveSegments()
+		case i == segmentsButton && u.asg.on && u.asg.onPage:
+			u.assignLeave() // EXIT: ASSIGN opened from a page, back to it
+			u.showRows()
 		case i == segmentsButton:
 			u.segmentsPress() // SEGMENTS / EXIT, where the panel has segments (segments.go)
 		case i == soundsButton && u.hasSounds():
@@ -1312,6 +1322,10 @@ func (u *surface) jog(delta int) {
 	if u.open && u.assignActive() {
 		if _, cm, _ := u.currentBank(); u.assignWheel(sign(delta), cm) {
 			return // ASSIGN: past the segments into MORE, ROUTES' pages (assign.go)
+		}
+		if u.asg.onPage {
+			u.stepBank(sign(delta)) // opened from a page: the next page's controls, as the next segment's
+			return
 		}
 	}
 	if u.open && (u.shift || u.segActive()) && u.segStep(sign(delta)) {
@@ -1667,7 +1681,8 @@ func (u *surface) paintLEDs() {
 	}
 	// upper row: the track's devices, or the way back
 	var top, bot [8]uint8
-	segc, _ := u.segSync() // segment mode, if it is on (segments.go)
+	segc, _ := u.segSync()                    // segment mode, if it is on (segments.go)
+	asg := live && u.open && u.assignActive() // ASSIGN, from a segment or a page (assign.go)
 	switch {
 	case !live:
 	case u.open:
@@ -1679,6 +1694,15 @@ func (u *surface) paintLEDs() {
 			top[segmentsButton] = ledChosen
 		} else if u.segPanel() != nil {
 			top[segmentsButton] = opt
+		}
+		if asg { // ASSIGN: its three views over upper 2-4, the shown one white; EXIT
+			for i, v := range []string{"", asMore, asRoutes} {
+				top[i+1] = opt
+				if u.asg.view == v {
+					top[i+1] = ledChosen
+				}
+			}
+			top[segmentsButton] = ledChosen
 		}
 	default:
 		devs, sel := u.live.state().deviceRow()
@@ -1697,6 +1721,17 @@ func (u *surface) paintLEDs() {
 	// lower row: the open device's pages, or Live's tracks
 	switch {
 	case !live:
+	case u.open && asg: // ASSIGN: the sources, the chosen one white; the eighth turns their page
+		ids, more := u.assignSlots()
+		for i, id := range ids {
+			bot[i] = opt
+			if id == u.asg.src {
+				bot[i] = ledChosen
+			}
+		}
+		if more {
+			bot[7] = opt
+		}
 	case u.open && segc != nil: // the segments, the active one white
 		cur := u.segCur(segc)
 		for i := range segc.segments {

@@ -224,10 +224,45 @@ A panel says where its controls are while it draws, as it already says where a m
    fader, switch, choice, xy): this rectangle is that key's control. On a Push it does nothing. An audit
    lists for every panel the keys with no handle yet; until a panel has them, its knob row reaches them.
 
-One grammar on every panel: drag (a knob up and down), Shift for fine, a double click for the default, the
-wheel for a step, a click for a switch, a list for a choice, the value beside the pointer in the units the
-Push shows. How far a full turn is, is measured on the screen, not on the panel's grid: a knob feels the
+One grammar on every panel, and the Push's (UX-GUIDELINES.md, "One grammar of gestures"): drag as an
+encoder is turned, Shift for fine, Delete held and a click (or a double click) for the default; and what a
+pointer adds without a counterpart on the Push: the wheel for a step, a click for a switch, a list for a
+choice, the value beside the pointer in the units the Push shows. How far a full turn is, is measured on the screen, not on the panel's grid: a knob feels the
 same at every size.
+
+### Segments and modulation
+
+The owner's requirement (2026-11-28): **what a segment gives on the Push for adjusting modulation, the
+window gives too.** On the Push that is ASSIGN (`src/assign.go`; UX-GUIDELINES.md, "Assigning
+modulation"): source first, then the chosen source's depth on each control of the segment, MORE for the
+controls beyond it, ROUTES for what a source reaches. Today it exists only in Pung's view on the Push;
+Pung's page has no way to see or set a route.
+
+In the window, with the grammar the best software instruments use and the Push's own order (source first):
+
+- **A segment is chosen by clicking it**, as a lower button chooses it on the Push. Its controls are then
+  the ones the knob row shows.
+- **The sources stand in a row** (where the Push has its lower buttons): the module's own, then Pung's (LFO
+  A and B, Wheel, Pressure, in their colour). A click arms one; it stays armed from segment to segment.
+- **With a source armed, a drag on a control sets that source's depth on it**, not the control: up from
+  nothing makes the route, back to nothing removes it. **Shift makes it both ways around the knob, and
+  Command (the Push's Select) moves the control itself, exactly as Shift and Select do on the Push**
+  (UX-GUIDELINES.md, "One grammar of gestures": the table there is the one definition). A control no route
+  can reach is drawn faint.
+- **Each control shows what the Push shows over an encoder**: the range the armed source sweeps it through
+  as an arc in the modulation colour, where the sound has it now, the depth, and the other sources that
+  reach it.
+- **MORE is not a mode here**: every control on the panel is under the pointer. **ROUTES** is a list in
+  the same rectangle: every route of the armed source (or of all), each changed or removed there.
+
+This is a panel's, as on the Push (UX-GUIDELINES.md, "One interface on every hardware"): a module
+without a front panel has no segments in the window either.
+
+The segment lists stay the panel's (`segments`, `assign`, `assign_pages`, the module's `mod_map` names):
+the window offers a segment exactly the destinations the Push offers it. Pung gives the page what its own
+view works from (the sources, each segment's destinations, the routes with depth and polarity) and takes
+a route set or removed, through the same code that serves the Push (`assignSend`), so both show the same
+routes at the same moment.
 
 ### A drag is a gesture of the host's
 
@@ -247,8 +282,18 @@ takes it.
 - It is resized by its corner and keeps its proportions (the plugin tells the host which sizes it takes),
   and in steps (75 to 200 per cent) where a host does not let a window be dragged. The runtime draws at the
   window's size times the display's density: sharp at every size.
-- A size is kept for each module in Pung's settings, not in the project: resizing never changes a Set.
+- A size is kept for each module, not in the project: resizing never changes a Set.
   New windows open at 150 per cent (the grid was made for the Push's strip).
+- **The plugin's side is built (2026-11-28) and seen in the test host, not yet in Live.** The page says
+  its panel's size and the scale it wants (`{op: "size", w, h, s}` on the same channel as a gesture); the
+  plugin asks the host for that room (`resizeView`), answers a host that asks for another size with the
+  panel's proportions between 75 and 200 per cent (`checkSizeConstraint`), and keeps the last size by the
+  device's class in a file of its own (`livedevice.windows`), so the next window opens as the last was
+  left, before its page has loaded. A page that says `w: 0` has the free window back, and a page that
+  never says anything (Pung's page as it is today) keeps it. `viewtest` with `LIVEDEVICE_WINDOWS=<a name
+  of the test's own>`: "a panel of 960 x 160 at 150 %" gave a window of 1440 x 240; asked for 1000 x 900
+  it answered 1000 x 167, for 300 x 50: 720 x 120, for 5000 x 100: 1920 x 320; the next run opened at
+  1440 x 240. Left for Live: whether it lets the corner be dragged and follows `resizeView`.
 
 ### The same, as a test
 
@@ -273,9 +318,54 @@ that a switch and not a second interface:
 ### Order
 
 1. The gesture path, on the page's controls as they are. Seen in Live: one automation move, one undo.
-2. The runtime: panels in the window, moving, in their own size, scaling; the test.
+   **Built 2026-11-28, and heard by a host's ear, not yet seen in Live.** The window's web view has a
+   channel to the plugin (`window.webkit.messageHandlers.device`, messages `{op: "begin"|"set"|"end", i,
+   v}`; `v` is the parameter's own number, the plugin knows its place in 0..1). The controller turns them
+   into `beginEdit`, `performEdit`, `endEdit`. Pung tells the page which keys are parameters of the device
+   (`host` in a component's description: `hostParams`), and the page's controls use the channel for those
+   (`hostSet`, `app.js`): a held pointer keeps the gesture open, a click, a key or a list closes it after
+   0.4 s. `viewtest` now listens as a host and runs a script in the page: holding Timbre and moving it
+   gave "begin 1, value 0.30, 0.60, 0.80, end 1", the 700 ms it was held without moving included; a choice
+   from a list and a slider moved by key each gave begin, value, end. Left for Live: that it records one
+   automation move and undoes it in one step, and that the value reaches Pung through the host.
+2. The runtime: panels in the window, moving, in their own size, scaling; the test. The window's size
+   on the plugin's side is built (above). **The runtime is built and holds against the Push's renderer
+   (2026-11-28)**: `src/web/panel.js` runs a module's screen file in a browser and draws it on a canvas
+   at any scale, with every `g.*` call, Pung's faces as tables and the hit map. `TestPanelParity`
+   (`PUNG_PANEL_PARITY=<dir>`) writes Pung's own picture of every shipped screen with the values it was
+   given, `scripts/panel-parity.py <dir> --scale` draws each with the runtime in WebKit and compares:
+   3329 screens (1473 front panels, 1844 band screens, 12 widgets; plain, touched, modulated, in segment
+   mode, with a note sounding), 3328 within tolerance (at most 0.5 % of pixels more than 32 of 255
+   apart; the mean is 0.01 %, edge pixels). The one out is Hank's, whose screen file runs a feedback
+   loop where a sine's last bit changes the wave. Drawn at 2 and 3 times the size the geometry is the
+   grid's and the edges are sharp (three times the edge energy of an enlarged picture); a draw takes
+   about a millisecond. Run both again after a change to a face, the palette or a `g.*` call. **Not
+   built: the window using it.** A page that loads it, the values it draws from sent by Pung each frame
+   (no call sends a screen its `v` today), the view's own state for a window (page, segment, touched
+   control), and a wall around a screen file in the browser (a worker served with a policy that lets it
+   connect to nothing: a plain function's `this` still reaches `fetch` on a page).
 3. Handles for Pung's pictures, the knob row, segments.
-4. `g.control`, panel by panel, with the audit.
+4. Modulation: the sources' row, an armed source, depth by dragging, ROUTES. **Core's side is built
+   (2026-11-28)**: `src/iface.go` states a device's interface without a Push (`GET
+   /api/devices/{n}/interface`: compartments, a front panel's segments; the
+   sources, what the chosen one reaches, the routes) and takes a route or an LFO's setting (`POST
+   .../mod`, `.../mod/lfo`) through the functions the Push's ASSIGN uses, with its refusals in the Push's
+   words. Nothing in a window decides any of it again. **On the Push every module has the way in since
+   the same day**: one nudge right below the eight controls, on a segment or on the page shown
+   (UX-GUIDELINES.md, "Assigning modulation"); the description gives each compartment's pages for the
+   same in a window. Not built: the window's side.
+5. `g.control`, panel by panel, with the audit.
+
+**Both kinds of modulation** (the owner, 2026-11-28): the device's own (the module's matrix and Pung's
+sources: every control, part of the device's state, the same on a Push) and the host's (automation,
+mappings and its modulators, on the parameters the device gives the host). The window offers the first
+and never stands in the way of the second: a control moved by the pointer is the host's gesture.
+
+**Pung's own screens in the window** are an open point: on the Push, Pung draws the default pages (67
+modules have no screen file) and the modulation screens itself, in Go. The runtime draws what a screen
+file draws. For the window to be the Push's display for every module, those screens need drawing there
+too; how (drawn again for the window against the same test, or recorded from Pung's own drawing and
+replayed at the window's scale) is decided when the runtime's test results are in.
 
 ## Installing, and what a player must never do
 

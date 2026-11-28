@@ -271,7 +271,9 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/devices/{n}/component/{comp}", func(w http.ResponseWriter, r *http.Request) {
 		if d, ok := h.deviceFromPath(w, r); ok {
-			writeJSON(w, 200, map[string]any{"ok": true, "info": h.componentInfo(d.s, r.PathValue("comp"))})
+			info := h.componentInfo(d.s, r.PathValue("comp"))
+			info["host"] = d.hostParams(r.PathValue("comp")) // (a held control in a plugin's window: app.js, hostSet)
+			writeJSON(w, 200, map[string]any{"ok": true, "info": info})
 		}
 	})
 	mux.HandleFunc("GET /api/devices/{n}/component/{comp}/values", func(w http.ResponseWriter, r *http.Request) {

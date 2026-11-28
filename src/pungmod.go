@@ -109,7 +109,21 @@ const pmodMaxChoice = 8
 // Reset Matrix), MIDI routing (a channel, a trigger note), the module's own
 // screen focus. Words, not parts of them: Mini-JV's Patch Level, OsTIrus'
 // patch_volume and filter_bank_mix are levels.
-var pmodNotLevel = regexp.MustCompile(`(?i)(^|[ _])(preset|program|patchnumber|rnd|mutate|reset|trigger|midi|channel|mask|focus|ui)([ _]|$)`)
+//
+// Since ASSIGN opens on any page (2026-11-28) these are within reach on
+// every module, and the pack's other modules were read through
+// (TestPungModAuditEveryModule): a random seed (a sweep draws a new pattern
+// every tick: SuperArp, Eucalypso, Omega), a load or save drawn as a knob
+// (Magneto, Signal), a slot picked by number (Crest's matrix slot, War
+// Bells' user slot), a category, a control that IS the patch or the bank
+// (Crest's "Peak Patch", Clementine XT's "Bank"). pmodIsLevel: what those
+// words catch that is a level all the same.
+var (
+	pmodNotLevel = regexp.MustCompile(`(?i)(^|[ _])(preset|program|patchnumber|rnd|mutate|reset|trigger|midi|channel|mask|focus|ui|seed|load|save|slot|category)([ _]|$)|(^|[ _])patch$|^bank$`)
+	pmodIsLevel  = map[string]bool{
+		"cross_seed": true, // CloudSeed's "Stereo Width": how far the two sides' seeds are apart, a level
+	}
+)
 
 // pmodLevel: a control Pung's sources may move: a number of the module's
 // that it takes from outside (not one it only reports, not a selector that
@@ -117,7 +131,7 @@ var pmodNotLevel = regexp.MustCompile(`(?i)(^|[ _])(preset|program|patchnumber|r
 // move through, and not named like a choice
 func pmodLevel(mm *paramMeta) bool {
 	if mm == nil || mm.ReadOnly || mm.Selector || mm.Max <= mm.Min || mm.Key == "patch" ||
-		pmodNotLevel.MatchString(mm.Key) || pmodNotLevel.MatchString(mm.Name) {
+		(!pmodIsLevel[mm.Key] && (pmodNotLevel.MatchString(mm.Key) || pmodNotLevel.MatchString(mm.Name))) {
 		return false
 	}
 	switch mm.Type {

@@ -18,7 +18,9 @@ For a Set saved in one place to open the same in another, five things must hold.
    the one clause that gets more expensive with every Set saved**, so it is fixed first (this document).
 3. **State.** What a device saves must mean the same elsewhere. *Mostly holds:* a module's state is its own.
    *Does not:* a device's state names its MIDI effect by its place in that machine's list (found while
-   building patches, 2026-11-27), and samples by their path.
+   building patches, 2026-11-27), and samples by their path. **Nothing an interface does of its own may be
+   in it**: what a project keeps is written by core's behaviour alone (UX-GUIDELINES.md, "Default
+   behaviour is core's"), so a Set does not depend on which hardware interface made it (2026-11-28).
 4. **Versions.** A Set saved with a module's version opens with a later one. *Assumed, not checked:* nothing
    tests that a module still reads the state its previous version wrote.
 5. **What lies outside the Set.** Modules, firmware, samples, saved sounds. *Does not hold:* nothing says what

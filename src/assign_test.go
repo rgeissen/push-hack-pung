@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/push3"
 )
 
 // The module's modulation map: what a route may reach, a route's depth, a
@@ -177,5 +179,137 @@ func TestAssignNoticeGoesWithItsColumns(t *testing.T) {
 	u.asg.src = "p_lfo_b"
 	if !u.toastShown(time.Second) {
 		t.Fatal("a notice about nothing on the screen keeps its time")
+	}
+}
+
+// Every module reaches Pung's modulation the same way: one nudge right
+// below its eight controls. On a panel that is a segment; on a page of a
+// module without segments it is the page itself. The same screen, the same
+// buttons, the same way out.
+func TestAssignFromAnyPage(t *testing.T) {
+	u := segView(t, segScreen)
+	u.focused.Store(true)
+	_, cm, _ := u.currentBank()
+	theMap := func() *modMap {
+		m := &modMap{Dests: []string{}, dests: map[string]bool{}}
+		m.Sources = append(m.Sources, pmodSources...)
+		return m
+	}
+	arm := func() {
+		u.asg = assignState{m: theMap(), readAt: time.Now().Add(time.Hour), pm: newPungMod(&Slot{}, false)}
+	}
+	bankOf := func(comp string) int {
+		for i, b := range cm.Banks {
+			if b.Compartment == comp {
+				return i
+			}
+		}
+		t.Fatalf("no page of %s", comp)
+		return -1
+	}
+	lit := func(cc byte) uint8 { u.paintLEDs(); return u.leds[uint16(cc)] }
+
+	// a panel with segments: the nudge goes into a segment first, never
+	// straight into ASSIGN from the overview
+	arm()
+	press(u, push3.CCJogClickRight)
+	if u.asg.on || u.segMode != segSegment || u.segID != "osc" {
+		t.Fatalf("on a panel of segments the nudge enters a segment: assign %v, mode %q, segment %q", u.asg.on, u.segMode, u.segID)
+	}
+	press(u, push3.CCJogClickRight)
+	if !u.assignActive() || u.asg.onPage {
+		t.Fatalf("in a segment the next nudge opens ASSIGN on it: on %v, from a page %v", u.asg.on, u.asg.onPage)
+	}
+	if home, keys, _ := u.assignHome(); home != "Osc" || strings.Join(keys, ",") != "osc_wave,osc_tune,,osc_mix" {
+		t.Fatalf("ASSIGN in a segment is on %q %v", home, keys)
+	}
+	// the lights are ASSIGN's: the views over upper 2-4, EXIT, the four sources below
+	if lit(upper(1)) != ledChosen || lit(upper(2)) == 0 || lit(upper(2)) == ledChosen || lit(upper(segmentsButton)) != ledChosen ||
+		lit(lower(0)) != ledChosen || lit(lower(3)) == 0 || lit(lower(4)) != 0 {
+		t.Fatalf("ASSIGN's lights in a segment: upper %d %d %d, lower %d %d %d", lit(upper(1)), lit(upper(2)), lit(upper(segmentsButton)), lit(lower(0)), lit(lower(3)), lit(lower(4)))
+	}
+	press(u, push3.CCJogClickLeft)
+	press(u, push3.CCJogClickLeft)
+	if u.asg.on || u.segMode != "" || !u.open {
+		t.Fatalf("two nudges left: back on the overview (assign %v, mode %q, open %v)", u.asg.on, u.segMode, u.open)
+	}
+
+	// a page with no segments (a band's page, and a front panel without
+	// segments): the same nudge opens the same screen on the page's controls
+	for _, comp := range []string{"band", "plain"} {
+		u.setBank(bankOf(comp))
+		arm()
+		press(u, push3.CCJogClickRight)
+		if !u.assignActive() || !u.asg.onPage || u.asg.src != "p_lfo_a" {
+			t.Fatalf("%s: the nudge did not open ASSIGN on the page (on %v, from a page %v, source %q)", comp, u.asg.on, u.asg.onPage, u.asg.src)
+		}
+		_, cmNow, b := u.currentBank()
+		home, keys, _ := u.assignHome()
+		if home != b.Name || strings.Join(keys, ",") != strings.Join(b.Keys, ",") {
+			t.Fatalf("%s: ASSIGN is on %q %v, the page is %q %v", comp, home, keys, b.Name, b.Keys)
+		}
+		cols, title := u.assignCols(cmNow, u.readModMap(false))
+		if title != b.Name || len(cols) != len(b.Keys) || cols[0].key != b.Keys[0] || cols[0].src != "p_lfo_a" {
+			t.Fatalf("%s: the encoders are on %v under %q", comp, cols, title)
+		}
+		// the screen is ASSIGN's own, with the page's name where a segment's stands
+		img := u.render(0)
+		if img == nil {
+			t.Fatalf("%s: no picture", comp)
+		}
+		// the same buttons: a source below, MORE above, the same lights
+		press(u, lower(1))
+		if u.asg.src != "p_lfo_b" || lit(lower(1)) != ledChosen || lit(lower(0)) == ledChosen {
+			t.Fatalf("%s: lower 2 chooses LFO B (source %q)", comp, u.asg.src)
+		}
+		press(u, upper(2))
+		if u.asg.view != asMore || lit(upper(2)) != ledChosen {
+			t.Fatalf("%s: upper 3 is MORE (view %q)", comp, u.asg.view)
+		}
+		// MORE offers what the page does not: never the page's own controls again
+		for _, pg := range u.morePages(cmNow, u.readModMap(false)) {
+			for _, k := range pg.keys {
+				if k == b.Keys[0] {
+					t.Fatalf("%s: MORE repeats the page's own %s", comp, k)
+				}
+			}
+		}
+		press(u, upper(1))
+		// EXIT (upper 7) and a nudge left both go back to the page, the device still open
+		press(u, upper(segmentsButton))
+		if u.asg.on || !u.open || u.bank != bankOf(comp) {
+			t.Fatalf("%s: EXIT leaves ASSIGN for the page (assign %v, open %v, page %d)", comp, u.asg.on, u.open, u.bank)
+		}
+		press(u, push3.CCJogClickRight)
+		press(u, push3.CCJogClickLeft)
+		if u.asg.on || !u.open {
+			t.Fatalf("%s: a nudge left leaves ASSIGN for the page (assign %v, open %v)", comp, u.asg.on, u.open)
+		}
+	}
+
+	// the wheel: the next page's controls, as it is the next segment's on a panel;
+	// onto the panel of segments it ends (that one is entered through a segment)
+	u.setBank(bankOf("band"))
+	arm()
+	press(u, push3.CCJogClickRight)
+	before := u.bank
+	u.jog(-1)
+	if _, _, b := u.currentBank(); u.bank == before || !u.assignActive() || b.Compartment != "plain" {
+		t.Fatalf("the wheel in ASSIGN from a page: page %d (was %d), assign %v", u.bank, before, u.asg.on)
+	}
+	if home, _, _ := u.assignHome(); home != cm.Banks[u.bank].Name {
+		t.Fatalf("ASSIGN follows the page: on %q", home)
+	}
+	u.setBank(bankOf("panel"))
+	if u.assignActive() {
+		t.Fatal("on the panel of segments ASSIGN from a page is over")
+	}
+	// leaving the device ends it
+	u.setBank(bankOf("band"))
+	arm()
+	press(u, push3.CCJogClickRight)
+	press(u, upper(0))
+	if u.open || u.assignActive() {
+		t.Fatalf("back: the device closed and ASSIGN with it (open %v, assign %v)", u.open, u.asg.on)
 	}
 }

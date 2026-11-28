@@ -13,10 +13,12 @@ import (
 // no LFO should sweep, whatever their range says (what picks a sound, a
 // slot or a channel, what fires once). reviewedLevel: what it catches that
 // was looked at and is a level (Mini-JV's Patch Level, the Virus' patch
-// volume, its filter bank, its wave select, which its own matrix modulates).
+// volume, its filter bank, its wave select, which its own matrix modulates;
+// Crest's and Amino's patch volume and gain, CloudSeed's stereo width,
+// Signal's pitches of a voice's bank of partials).
 var (
 	notALevel     = regexp.MustCompile(`(?i)(^|[ _])(preset|program|patch|bank|slot|select|channel|midi|seed|trigger|reset|mutate|rnd|random_patch|init|load|save|focus)([ _]|$)`)
-	reviewedLevel = regexp.MustCompile(`^(nvram_patchCommon_patch(level|pan)|patch_volume|patch_distortion_[a-z_]+|osc_init_phase|osc\d_wave_select|filter_bank_[a-z_]+)$`)
+	reviewedLevel = regexp.MustCompile(`^(nvram_patchCommon_patch(level|pan)|patch_volume|patch_distortion_[a-z_]+|osc_init_phase|osc\d_wave_select|filter_bank_[a-z_]+|patch_vol|patch_gain|cross_seed|v\d_bank_pitch_\d)$`)
 )
 
 func suspect(mm *paramMeta) bool {
@@ -110,4 +112,52 @@ func TestPungModAudit(t *testing.T) {
 		}
 	}
 	t.Logf("%d panels", panels)
+}
+
+// TestPungModAuditEveryModule: since ASSIGN opens on any page (assign.go,
+// assignEnter), Pung's sources are within a player's reach on every module,
+// not only on the panels with segments. From the probe records kept for the
+// pictures (scripts/screens/probes.json): no control LFO A may move is named
+// like a choice, on any module of the pack. -v lists what it reaches.
+func TestPungModAuditEveryModule(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "scripts", "screens", "probes.json"))
+	if err != nil {
+		t.Skip("no probe records")
+	}
+	cache := map[string]screenVerdict{}
+	if err := json.Unmarshal(raw, &cache); err != nil {
+		t.Fatal(err)
+	}
+	mods, none := 0, 0
+	for id, v := range cache {
+		if v.Probe == nil {
+			continue
+		}
+		cm := buildMeta(id, func(k string) (string, bool) { s, ok := v.Probe.Meta[k]; return s, ok })
+		if cm == nil {
+			continue
+		}
+		mods++
+		m := &modMap{Dests: []string{}, dests: map[string]bool{}}
+		m.Sources = append(m.Sources, pmodSources...)
+		reached := 0
+		for _, k := range cm.Order {
+			mm := cm.Params[k]
+			if mm == nil || !m.reaches(cm, "p_lfo_a", k) {
+				continue
+			}
+			reached++
+			if suspect(mm) {
+				t.Errorf("%s: LFO A reaches %s (%s), which is not a level", id, k, mm.Name)
+			}
+		}
+		if reached == 0 {
+			none++
+			t.Logf("%-18s nothing for Pung's sources to move (%d controls)", id, len(cm.Order))
+		}
+	}
+	if mods < 100 {
+		t.Fatalf("only %d modules read from the probe records", mods)
+	}
+	t.Logf("%d modules, %d of them with nothing a source of Pung's may move", mods, none)
 }

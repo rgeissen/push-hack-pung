@@ -221,6 +221,16 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   module's source. `scripts/render-check.c` compiles for the Mac as it is and plays a chord through an
   instrument there. **The debugger on this Mac waits for a permission nobody can give** (`lldb` hangs):
   find a crash another way.
+- **Before stopping or rebuilding Pung on this Mac, look whether Live runs** (`pgrep -f "MacOS/Live"`) and
+  whether a device is open (`/api/devices` on 7733). On 2026-11-28 the owner's Live was open with a Pung
+  device in its Set while Pung was stopped, rebuilt and started (two minutes of silence for that device;
+  it came back restored). `macos/build.sh` overwrites the running Pung's binary, and a started Pung
+  installs the plugin and writes the classes Live will scan next: none of it is a test in a corner.
+  A plugin or a page is tried in a copy of the bundle with `viewtest` (below), which Live never sees.
+- **The Mac's patch of the device layer**: edit `build/macos/core`, then `macos/make-patch.sh` (it checks
+  that the patch gives the edited copy back). `viewtest <bundle> <class> <out.png> [seconds] [script.js]`
+  opens a device's window as a host does, listens to what the plugin tells its host, and runs a script in
+  the page: how a control held on the page is tested without Live.
 - **A new program on this Mac cannot reach the network** (LuLu asks, and nobody answers at night): the Go
   toolchain takes its modules from the project's Docker volume (`build/tools/goproxy`), and `git` and `curl`
   fetch the rest.
@@ -623,6 +633,21 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   (`pmodLevel`: no switch, mode or count of 8 settings or fewer, nothing named a preset, an action or MIDI
   routing); `TestPungModAudit` with `PUNG_GALLERY_CACHE` walks every panel as LFO A sees it: rerun it when
   a screen file changes.
+- **Every module reaches ASSIGN the same way** (the owner, 2026-11-28: Pung's modulation is for all modules,
+  always consistent): one jog nudge right below the eight controls on the encoders, on a panel's segment
+  or, where there are no segments, on the page shown (`assignEnter`, `assignHome`). Segments stay a front
+  panel's: never make them up for a module without one (I did, from a misread sentence, and took it back).
+  `TestPungModAuditEveryModule` reads every module of the pack for controls LFO A must not sweep (it found
+  38: seeds, loads, saves, slot and patch pickers); a new module is read by it from its probe record.
+  `PUNG_GALLERY_ONLY` now also draws a module without a screen file.
+- **The panel runtime** (`src/web/panel.js`: a screen file drawn in a browser at any scale; for the
+  device's window, `docs/PUNG-MACOS.md`): after a change to a `g.*` call, a face or the palette, run
+  `PUNG_PANEL_PARITY=/w/build/panel-parity go test -run TestPanelParity .` in the image, then
+  `<scratch venv>/bin/python3 scripts/panel-parity.py build/panel-parity --scale` (WebKit; `--tables`
+  rewrites the runtime's tables from Pung's). 3328 of 3329 screens held on 2026-11-28; Hank's modulator
+  page is the known one out. No page loads the runtime yet.
+- **A drawing call with the colour left out** (`g.fill(x, y, w, h)`) ended Pung until 2026-11-28 (a nil in
+  Go, not an error in the script): it is the screen's error now (`TestMissingColourIsTheScreensError`).
 - **ASSIGN offers each segment its top modulation destinations** (UX-GUIDELINES.md, "The destinations
   that matter"): a segment whose knobs are switches gets an `assign` list, a destination with no knob (a
   synth's pitch) a name in the module's `mod_map` (`names`), what no section has the panel's

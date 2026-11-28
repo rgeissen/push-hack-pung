@@ -1,6 +1,6 @@
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go core/livedevice/bundle.go
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livedevice/bundle.go
 --- a/core/livedevice/bundle.go	2026-11-21 23:45:24
-+++ b/core/livedevice/bundle.go	2026-11-28 03:12:30
++++ b/core/livedevice/bundle.go	2026-11-28 20:15:29
 @@ -2,11 +2,16 @@
  
  import (
@@ -124,9 +124,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go core/livedevi
  }
  
  // retirePresetFolder removes the .adg entries a hack wrote into a browser
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go core/livedevice/server.go
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livedevice/server.go
 --- a/core/livedevice/server.go	2026-11-21 23:45:24
-+++ b/core/livedevice/server.go	2026-11-28 02:03:46
++++ b/core/livedevice/server.go	2026-11-28 20:15:29
 @@ -38,6 +38,15 @@
  	Close()
  }
@@ -179,9 +179,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go core/livedevi
  		case "destroy":
  			if mine[req.ID] {
  				s.destroy(req.ID)
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go core/livedevice/sys_darwin.go
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/livedevice/sys_darwin.go
 --- a/core/livedevice/sys_darwin.go	1970-01-01 01:00:00
-+++ b/core/livedevice/sys_darwin.go	2026-11-28 01:48:24
++++ b/core/livedevice/sys_darwin.go	2026-11-28 20:15:29
 @@ -0,0 +1,97 @@
 +//go:build darwin
 +
@@ -280,9 +280,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go core/live
 +// setRealtime: the calling thread becomes a realtime one (the priority is
 +// Linux's and means nothing here).
 +func setRealtime(priority int) { C.ld_realtime() }
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go core/livedevice/sys_linux.go
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/livedevice/sys_linux.go
 --- a/core/livedevice/sys_linux.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_linux.go	2026-11-28 01:48:24
++++ b/core/livedevice/sys_linux.go	2026-11-28 20:15:29
 @@ -3,11 +3,15 @@
  package livedevice
  
@@ -299,9 +299,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go core/lived
  
  func shmCreate(path string, size int) ([]byte, error) {
  	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o666)
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go core/livedevice/sys_other.go
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
 --- a/core/livedevice/sys_other.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_other.go	2026-11-28 01:48:24
++++ b/core/livedevice/sys_other.go	2026-11-28 20:15:29
 @@ -1,4 +1,4 @@
 -//go:build !linux
 +//go:build !linux && !darwin
@@ -317,9 +317,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go core/lived
  
  func shmCreate(path string, size int) ([]byte, error) {
  	return nil, errors.New("livedevice: devices need Linux")
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt core/livedevice/vst3/CMakeLists.mac.txt
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt b/core/livedevice/vst3/CMakeLists.mac.txt
 --- a/core/livedevice/vst3/CMakeLists.mac.txt	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-28 03:13:14
++++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-28 20:15:29
 @@ -0,0 +1,45 @@
 +# livedevice for macOS: the same proxy, as a VST3 bundle Live on a Mac loads
 +# (Pung, docs/PUNG-MACOS.md). Built with Makefiles and Apple's command line
@@ -366,9 +366,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt
 +    ${VST3SDK}/public.sdk/source/common/memorystream.cpp)
 +set_source_files_properties(test/viewtest.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 +target_link_libraries(viewtest PRIVATE sdk_hosting "-framework Cocoa" "-framework WebKit")
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h core/livedevice/vst3/source/classes.h
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b/core/livedevice/vst3/source/classes.h
 --- a/core/livedevice/vst3/source/classes.h	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/classes.h	2026-11-28 03:12:30
++++ b/core/livedevice/vst3/source/classes.h	2026-11-28 20:15:29
 @@ -34,7 +34,7 @@
  // the plugin belongs to. $LIVEDEVICE_CONFIG, $LIVEDEVICE_SOCKET and
  // $LIVEDEVICE_CLASSES override it (tests).
@@ -378,10 +378,10 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h c
  };
  const Config& config();
  
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.mm core/livedevice/vst3/source/editor_mac.mm
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.mm b/core/livedevice/vst3/source/editor_mac.mm
 --- a/core/livedevice/vst3/source/editor_mac.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-28 03:12:30
-@@ -0,0 +1,59 @@
++++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-28 20:51:12
+@@ -0,0 +1,181 @@
 +// editor_mac.mm: a device's window on macOS: the hack's own page for that
 +// device, in a web view. The page is the hack's (Pung serves its interface on
 +// this machine); the plugin only gives it a place in the host's window.
@@ -389,17 +389,113 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +
 +#import <Cocoa/Cocoa.h>
 +#import <WebKit/WebKit.h>
++#include <functional>
 +#include <string>
 +
 +using namespace Steinberg;
 +
++// What the page tells the plugin while a control is held: begin, a value,
++// end, for one of the device's parameters. The plugin hands it to the host
++// as the host's own gesture, so a drag in the window is one automation move
++// and one undo step. From the page:
++//   window.webkit.messageHandlers.device.postMessage({op: "begin"|"set"|"end", i: <parameter>, v: <value>})
++// v is the parameter's own number (a choice: which one, from 0), not 0..1: the
++// plugin knows each parameter's range and the page need not.
++using LDGesture = std::function<void(int op, unsigned param, double value)>; // op: 0 begin, 1 set, 2 end
++
++// And what it says of its own size: a page that is one instrument's panel has
++// a size of its own, and the window is that panel, at a scale:
++//   ...postMessage({op: "size", w: <its width at 100 %>, h: <its height>, s: <the scale wanted>})
++// From then on the window keeps the panel's proportions when its corner is
++// dragged, between 75 and 200 %; the page reads the scale from its own width.
++// A page that never says it keeps the window of before, free in both ways,
++// and one that says w: 0 has it back (it shows no panel any more).
++using LDSize = std::function<void(double w, double h, double scale)>;
++
++@interface LDPageMessages : NSObject <WKScriptMessageHandler>
++@end
++@implementation LDPageMessages {
++    LDGesture gesture_;
++    LDSize size_;
++}
++- (instancetype)initWithGesture:(LDGesture)g size:(LDSize)s {
++    if ((self = [super init])) {
++        gesture_ = std::move(g);
++        size_ = std::move(s);
++    }
++    return self;
++}
++- (void)stop {
++    gesture_ = nullptr;
++    size_ = nullptr;
++}
++- (void)userContentController:(WKUserContentController*)c didReceiveScriptMessage:(WKScriptMessage*)m {
++    if (![m.body isKindOfClass:[NSDictionary class]]) return;
++    NSDictionary* b = (NSDictionary*)m.body;
++    NSString* op = [b[@"op"] isKindOfClass:[NSString class]] ? b[@"op"] : nil;
++    if (op && [op isEqualToString:@"size"]) {
++        NSNumber* w = [b[@"w"] isKindOfClass:[NSNumber class]] ? b[@"w"] : nil;
++        NSNumber* h = [b[@"h"] isKindOfClass:[NSNumber class]] ? b[@"h"] : nil;
++        NSNumber* s = [b[@"s"] isKindOfClass:[NSNumber class]] ? b[@"s"] : nil;
++        if (size_ && w && h) size_(w.doubleValue, h.doubleValue, s ? s.doubleValue : 1);
++        return;
++    }
++    if (!gesture_) return;
++    NSNumber* i = [b[@"i"] isKindOfClass:[NSNumber class]] ? b[@"i"] : nil;
++    NSNumber* v = [b[@"v"] isKindOfClass:[NSNumber class]] ? b[@"v"] : nil;
++    if (!op || !i || i.integerValue < 0) return;
++    int what = [op isEqualToString:@"begin"] ? 0 : [op isEqualToString:@"set"] ? 1 : [op isEqualToString:@"end"] ? 2 : -1;
++    if (what < 0 || (what == 1 && !v)) return;
++    gesture_(what, (unsigned)i.integerValue, v ? v.doubleValue : 0);
++}
++@end
++
 +namespace {
++
++// where a window's last size is kept, by the device's class: it opens as it
++// was left, before its page has said a word (a file of the plugin's own, not
++// the host's settings)
++NSUserDefaults* sizes() {
++    const char* own = getenv("LIVEDEVICE_WINDOWS"); // (a test's own file)
++    return [[NSUserDefaults alloc] initWithSuiteName:own && *own ? [NSString stringWithUTF8String:own] : @"livedevice.windows"];
++}
++
++const double kMinScale = 0.75, kMaxScale = 2.0;
 +
 +class WebEditor : public CPluginView {
 +public:
-+    explicit WebEditor(std::string url) : url_(std::move(url)) {
++    WebEditor(std::string url, LDGesture gesture, std::string key) : url_(std::move(url)), gesture_(std::move(gesture)), key_(std::move(key)) {
 +        ViewRect r(0, 0, 1040, 700);
++        if (!key_.empty()) {
++            NSArray* was = [sizes() arrayForKey:[NSString stringWithUTF8String:key_.c_str()]];
++            // the size alone: its proportions hold once the page has said, this time too, that it is a panel
++            if (was.count == 2 && [was[0] doubleValue] >= 200 && [was[0] doubleValue] <= 16000 && [was[1] doubleValue] >= 60 && [was[1] doubleValue] <= 16000)
++                r = ViewRect(0, 0, (int32)[was[0] doubleValue], (int32)[was[1] doubleValue]);
++        }
 +        setRect(r);
++    }
++    ~WebEditor() override { [messages_ stop]; }
++    // the page said its panel's size: the window becomes it, at that scale
++    void pageSize(double w, double h, double scale) {
++        if (w <= 0) { // no panel (any more): the free window of before, and nothing remembered
++            bool was = baseW_ > 0;
++            baseW_ = baseH_ = 0;
++            if (!key_.empty()) [sizes() removeObjectForKey:[NSString stringWithUTF8String:key_.c_str()]];
++            ViewRect r(0, 0, 1040, 700);
++            if ((was || rect.getHeight() < 400) && plugFrame) plugFrame->resizeView(this, &r);
++            return;
++        }
++        if (!(w >= 100 && w <= 8000 && h >= 40 && h <= 8000) || scale != scale) return;
++        scale = scale < kMinScale ? kMinScale : scale > kMaxScale ? kMaxScale : scale;
++        baseW_ = w;
++        baseH_ = h;
++        ViewRect r(0, 0, (int32)llround(w * scale), (int32)llround(h * scale));
++        if (r.getWidth() == rect.getWidth() && r.getHeight() == rect.getHeight()) {
++            remember();
++            return;
++        }
++        // the host makes the room and tells us (onSize); one that does not is left as it is
++        if (plugFrame && plugFrame->resizeView(this, &r) == kResultTrue) remember();
 +    }
 +    tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
 +        return type && strcmp(type, kPlatformTypeNSView) == 0 ? kResultTrue : kResultFalse;
@@ -407,7 +503,10 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +    tresult PLUGIN_API attached(void* parent, FIDString type) override {
 +        if (isPlatformTypeSupported(type) != kResultTrue) return kResultFalse;
 +        NSView* p = (__bridge NSView*)parent;
-+        web_ = [[WKWebView alloc] initWithFrame:p.bounds configuration:[[WKWebViewConfiguration alloc] init]];
++        WKWebViewConfiguration* conf = [[WKWebViewConfiguration alloc] init];
++        messages_ = [[LDPageMessages alloc] initWithGesture:gesture_ size:[this](double w, double h, double s) { pageSize(w, h, s); }];
++        [conf.userContentController addScriptMessageHandler:messages_ name:@"device"];
++        web_ = [[WKWebView alloc] initWithFrame:p.bounds configuration:conf];
 +        web_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 +        [p addSubview:web_];
 +        NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:url_.c_str()]];
@@ -415,6 +514,10 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +        return CPluginView::attached(parent, type);
 +    }
 +    tresult PLUGIN_API removed() override {
++        // (the page may outlive this by a moment: nothing it still says reaches a plugin that is going)
++        [messages_ stop];
++        [web_.configuration.userContentController removeScriptMessageHandlerForName:@"device"];
++        messages_ = nil;
 +        [web_ removeFromSuperview];
 +        web_ = nil;
 +        return CPluginView::removed();
@@ -424,26 +527,45 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +        if (!r) return kInvalidArgument;
 +        setRect(*r);
 +        if (web_) [web_ setFrame:NSMakeRect(0, 0, r->getWidth(), r->getHeight())];
++        remember();
 +        return kResultTrue;
 +    }
 +    tresult PLUGIN_API checkSizeConstraint(ViewRect* r) override {
 +        if (!r) return kInvalidArgument;
++        if (baseW_ > 0) { // a panel: its proportions, by the width asked for
++            double w = r->getWidth();
++            w = w < baseW_ * kMinScale ? baseW_ * kMinScale : w > baseW_ * kMaxScale ? baseW_ * kMaxScale : w;
++            r->right = r->left + (int32)llround(w);
++            r->bottom = r->top + (int32)llround(w * baseH_ / baseW_);
++            return kResultTrue;
++        }
 +        if (r->getWidth() < 640) r->right = r->left + 640;
 +        if (r->getHeight() < 400) r->bottom = r->top + 400;
 +        return kResultTrue;
 +    }
 +
 +private:
++    void remember() {
++        if (key_.empty() || baseW_ <= 0) return;
++        [sizes() setObject:@[ @(rect.getWidth()), @(rect.getHeight()) ] forKey:[NSString stringWithUTF8String:key_.c_str()]];
++    }
++
 +    std::string url_;
++    LDGesture gesture_;
++    std::string key_;           // the device's class: whose size is remembered
++    double baseW_ = 0, baseH_ = 0; // the panel at 100 %, once the page has said it (0: a free window)
++    LDPageMessages* messages_ = nil;
 +    WKWebView* web_ = nil;
 +};
 +
 +} // namespace
 +
-+Steinberg::IPlugView* ldMakeView(const std::string& url) { return new WebEditor(url); }
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp core/livedevice/vst3/source/params.cpp
++Steinberg::IPlugView* ldMakeView(const std::string& url, LDGesture gesture, const std::string& key) {
++    return new WebEditor(url, std::move(gesture), key);
++}
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
 --- a/core/livedevice/vst3/source/params.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/params.cpp	2026-11-28 03:12:30
++++ b/core/livedevice/vst3/source/params.cpp	2026-11-28 20:15:29
 @@ -210,6 +210,7 @@
                  c.email = strOf(root, "email");
                  c.socket = strOf(root, "socket");
@@ -452,9 +574,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp 
              }
          }
          // a test runs a bundle against its own hack
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp core/livedevice/vst3/source/proxy.cpp
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
 --- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-28 03:12:30
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-28 20:50:37
 @@ -14,6 +14,8 @@
  #include "base/source/fstreamer.h"
  #include "pluginterfaces/base/ibstream.h"
@@ -484,18 +606,22 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
  #include <thread>
  #include <unistd.h>
  
-@@ -43,6 +49,10 @@
+@@ -43,6 +49,14 @@
  
  #define LD_PLUGIN_VERSION "0.1.0"
  
 +#ifdef __APPLE__
-+Steinberg::IPlugView* ldMakeView(const std::string& url); // editor_mac.mm
++#include <functional>
++#include <memory>
++// editor_mac.mm. gesture: what the page says while a control is held (0 begin, 1 set, 2 end)
++// key: whose window it is (the class), for the size it was left at
++Steinberg::IPlugView* ldMakeView(const std::string& url, std::function<void(int op, unsigned param, double value)> gesture, const std::string& key);
 +#endif
 +
  namespace livedevice {
  
  // hidden parameters that carry MIDI controllers (VST3 has no CC events)
-@@ -83,11 +93,22 @@
+@@ -83,11 +97,22 @@
  static inline float* f32(uint8_t* m, int off) { return reinterpret_cast<float*>(m + off); }
  static inline double* f64(uint8_t* m, int off) { return reinterpret_cast<double*>(m + off); }
  
@@ -518,7 +644,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
  
  // ---- the control socket -------------------------------------------------------
  
-@@ -104,7 +125,7 @@
+@@ -104,7 +129,7 @@
          std::lock_guard<std::mutex> g(mu_);
          if (fd_ < 0 && !connect()) return false;
          std::string out = line + "\n";
@@ -527,7 +653,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
          auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
          for (;;) {
              size_t nl = buf_.find('\n');
-@@ -127,8 +148,16 @@
+@@ -127,8 +152,16 @@
  
  private:
      bool connect() {
@@ -544,7 +670,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
          sockaddr_un a{};
          a.sun_family = AF_UNIX;
          std::strncpy(a.sun_path, config().socket.c_str(), sizeof a.sun_path - 1);
-@@ -184,10 +213,33 @@
+@@ -184,10 +217,33 @@
          return kResultFalse;
      }
      tresult PLUGIN_API canProcessSampleSize(int32 s) override { return s == kSample32 ? kResultTrue : kResultFalse; }
@@ -578,7 +704,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
  
      tresult PLUGIN_API process(ProcessData& d) override {
          uint8_t* m = shm_.load(std::memory_order_acquire);
-@@ -219,7 +271,7 @@
+@@ -219,7 +275,7 @@
          futexWake(u32(m, LD_OFF_REQ));
          // at most half a block: Live's deadline is the block, ours is half of it
          auto deadline = std::chrono::steady_clock::now() +
@@ -587,7 +713,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
          for (;;) {
              uint32_t done = __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_ACQUIRE);
              if (done == req) break;
-@@ -436,7 +488,9 @@
+@@ -436,7 +492,9 @@
                  // creating a device loads its engine, which can take seconds (a
                  // large module, a ROM boot): 2 s gave up on a device that was
                  // still loading, and the retry loaded it a second time
@@ -598,7 +724,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
                      id_ = r.id;
                      std::string st;
                      {
-@@ -456,6 +510,10 @@
+@@ -456,6 +514,10 @@
                  continue;
              }
              sleepMs(250);
@@ -609,7 +735,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
              uint32_t a = __atomic_load_n(u32(m, LD_OFF_ALIVE), __ATOMIC_RELAXED) + __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_RELAXED);
              quiet = (a == lastAlive) ? quiet + 1 : 0;
              lastAlive = a;
-@@ -469,7 +527,11 @@
+@@ -469,7 +531,11 @@
          }
      }
      bool map(const std::string& path) {
@@ -621,7 +747,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
          if (fd < 0) return false;
          void* p = mmap(nullptr, LD_IPC_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
          ::close(fd);
-@@ -498,8 +560,9 @@
+@@ -498,8 +564,9 @@
      std::atomic<uint8_t*> shm_{nullptr};
      uint8_t* mapped_ = nullptr;
      std::atomic<bool> resend_{false};
@@ -633,7 +759,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
      std::mutex stateMu_;
      std::string state_;
  };
-@@ -583,6 +646,32 @@
+@@ -583,6 +650,57 @@
          return kResultFalse;
      }
  
@@ -651,7 +777,32 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
 +        std::string url = config().page;
 +        url += url.find('?') == std::string::npos ? "?" : "&";
 +        url += "embed=1&device=" + std::to_string(deviceId_);
-+        return ldMakeView(url);
++        // A control held in the window is the host's own gesture: begin, the
++        // values, end. The host then records one automation move, undoes it in
++        // one step, and passes each value on to the processor as it passes its
++        // own. (The window may be closed after this controller: alive_ says.)
++        std::shared_ptr<std::atomic<bool>> alive = alive_;
++        return ldMakeView(url, [this, alive](int op, unsigned param, double value) {
++            if (!alive->load() || param >= ci_->params.size() || ci_->params[param].type == "pad") return;
++            ParamID id = (ParamID)param;
++            switch (op) {
++            case 0: beginEdit(id); break;
++            case 1: { // (the page gives the parameter's own number: its place in 0..1 is this side's to know)
++                Parameter* p = parameters.getParameter(id);
++                if (!p) return;
++                ParamValue n = p->toNormalized(value);
++                n = n < 0 ? 0 : n > 1 ? 1 : n;
++                setParamNormalized(id, n);
++                performEdit(id, n);
++                break;
++            }
++            case 2: endEdit(id); break;
++            }
++        }, ci_->uid);
++    }
++    tresult PLUGIN_API terminate() override {
++        alive_->store(false);
++        return EditController::terminate();
 +    }
 +    tresult PLUGIN_API notify(IMessage* m) override {
 +        if (m && FIDStringsEqual(m->getMessageID(), "ld.id")) {
@@ -666,17 +817,20 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp c
      OBJ_METHODS(Controller, EditController)
      DEFINE_INTERFACES
          DEF_INTERFACE(IMidiMapping)
-@@ -591,6 +680,7 @@
+@@ -591,6 +709,10 @@
  
  private:
      const ClassInfo* ci_;
 +    int deviceId_ = 0; // the device this controller's processor made, as it answered (the window's)
++#ifdef __APPLE__
++    std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
++#endif
  };
  
  } // namespace livedevice
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp core/livedevice/vst3/test/playtest.cpp
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
 --- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-28 02:04:15
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-28 20:15:29
 @@ -3,7 +3,11 @@
  // effect, notes out of a MIDI device. Prints the peak, the time each block
  // took and the late blocks.
@@ -776,15 +930,27 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
      std::printf("%s: peak %.3f, %d of %d blocks sound, hand-off avg %.0f us, worst %.0f us (block %.0f us)\n",
                  argv[2], peak, sounding, blocks, sum / std::max(1, counted), worst, 1e6 * frames / rate);
      return peak > 0.001 ? 0 : 3;
-diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm core/livedevice/vst3/test/viewtest.mm
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b/core/livedevice/vst3/test/viewtest.mm
 --- a/core/livedevice/vst3/test/viewtest.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-28 03:13:31
-@@ -0,0 +1,83 @@
++++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-28 20:51:12
+@@ -0,0 +1,189 @@
 +// viewtest: opens a device's window the way a host does and takes a picture
 +// of it (macOS). A validator cannot tell a window that shows the hack's page
 +// from an empty one; this can.
 +//
-+//   viewtest <Bundle.vst3> "<class name>" <out.png> [seconds]
++//   viewtest <Bundle.vst3> "<class name>" <out.png> [seconds] [script.js]
++//
++// script.js: run in the page once it is up (a promise is waited for); what it
++// answers is printed, and after it what the plugin told its host meanwhile.
++// For a page's own controls: does holding one reach the host as a gesture?
++//
++// It also plays the page's part of a held control (begin, two values, end,
++// through the window's message channel) and prints what the plugin told its
++// host: a drag in the window must reach a host as the host's own gesture.
++// And the page's word about its size (a panel's, at a scale): the window
++// must become it, keep its proportions when a host asks for another size,
++// and open at that size the next time ($LIVEDEVICE_WINDOWS names the file
++// the size is kept in: never the one a host's windows use).
 +#include "public.sdk/source/vst/hosting/hostclasses.h"
 +#include "public.sdk/source/vst/hosting/module.h"
 +#include "public.sdk/source/vst/hosting/plugprovider.h"
@@ -801,6 +967,60 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm c
 +using namespace Steinberg;
 +using namespace Steinberg::Vst;
 +
++// a host's ear: what the plugin says about a parameter being edited
++class Heard : public IComponentHandler {
++public:
++    std::string said;
++    tresult PLUGIN_API beginEdit(ParamID id) override { said += "begin " + std::to_string(id) + " | "; return kResultOk; }
++    tresult PLUGIN_API performEdit(ParamID id, ParamValue v) override {
++        char b[64];
++        std::snprintf(b, sizeof b, "value %u %.2f | ", (unsigned)id, v);
++        said += b;
++        return kResultOk;
++    }
++    tresult PLUGIN_API endEdit(ParamID id) override { said += "end " + std::to_string(id) + " | "; return kResultOk; }
++    tresult PLUGIN_API restartComponent(int32) override { return kResultOk; }
++    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
++        if (FUnknownPrivate::iidEqual(iid, IComponentHandler::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) {
++            *obj = this;
++            return kResultOk;
++        }
++        *obj = nullptr;
++        return kNoInterface;
++    }
++    uint32 PLUGIN_API addRef() override { return 1; }
++    uint32 PLUGIN_API release() override { return 1; }
++};
++
++// a host's window frame: it makes the room a view asks for, and says so
++class Frame : public IPlugFrame {
++public:
++    NSWindow* win = nil;
++    std::string said;
++    tresult PLUGIN_API resizeView(IPlugView* view, ViewRect* r) override {
++        if (!view || !r) return kInvalidArgument;
++        said += "resize to " + std::to_string(r->getWidth()) + " x " + std::to_string(r->getHeight()) + " | ";
++        [win setContentSize:NSMakeSize(r->getWidth(), r->getHeight())];
++        return view->onSize(r);
++    }
++    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
++        if (FUnknownPrivate::iidEqual(iid, IPlugFrame::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) {
++            *obj = this;
++            return kResultOk;
++        }
++        *obj = nullptr;
++        return kNoInterface;
++    }
++    uint32 PLUGIN_API addRef() override { return 1; }
++    uint32 PLUGIN_API release() override { return 1; }
++};
++
++static std::string asked(IPlugView* view, int w, int h) {
++    ViewRect r(0, 0, w, h);
++    view->checkSizeConstraint(&r);
++    return std::to_string(w) + " x " + std::to_string(h) + " -> " + std::to_string(r.getWidth()) + " x " + std::to_string(r.getHeight());
++}
++
 +static WKWebView* findWeb(NSView* v) {
 +    if ([v isKindOfClass:[WKWebView class]]) return (WKWebView*)v;
 +    for (NSView* s in v.subviews)
@@ -811,6 +1031,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm c
 +int main(int argc, char** argv) {
 +    if (argc < 4) { std::fprintf(stderr, "usage: %s <Bundle.vst3> <class name> <out.png> [seconds]\n", argv[0]); return 2; }
 +    double seconds = argc > 4 ? std::atof(argv[4]) : 6;
++    NSString* script = argc > 5 ? [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:argv[5]] encoding:NSUTF8StringEncoding error:nil] : nil;
 +    @autoreleasepool {
 +        [NSApplication sharedApplication];
 +        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
@@ -830,6 +1051,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm c
 +        component->setActive(true);
 +        // the plugin reaches its service on a thread of its own: the device is made a moment later
 +        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2.0]];
++        static Heard heard;
++        controller->setComponentHandler(&heard);
 +        IPtr<IPlugView> view = owned(controller->createView(ViewType::kEditor));
 +        if (!view) { std::printf("%s: no window\n", argv[2]); return 3; }
 +        ViewRect r;
@@ -837,6 +1060,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm c
 +        NSWindow* win = [[NSWindow alloc] initWithContentRect:NSMakeRect(80, 80, r.getWidth(), r.getHeight())
 +                                                    styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
 +        [win orderBack:nil];
++        static Frame frame;
++        frame.win = win;
++        view->setFrame(&frame);
 +        if (view->attached((__bridge void*)win.contentView, kPlatformTypeNSView) != kResultTrue) { std::printf("attach failed\n"); return 4; }
 +        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 +        WKWebView* web = findWeb(win.contentView);
@@ -847,6 +1073,40 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm c
 +        std::printf("%s: window %d x %d, showing %s\n", argv[2], r.getWidth(), r.getHeight(), web.URL.absoluteString.UTF8String ?: "(nothing)");
 +        [web evaluateJavaScript:@"JSON.stringify({title: document.title, embed: document.documentElement.classList.contains('embed'), unit: (document.querySelector('#panel-title')||{}).textContent || '', bar: !!(document.querySelector('.bar') && document.querySelector('.bar').offsetParent), text: document.body.innerText.slice(0, 160)})"
 +              completionHandler:^(id res, NSError* e) { std::printf("page: %s\n", res ? [[res description] UTF8String] : (e ? e.localizedDescription.UTF8String : "?")); }];
++        // the page's part of a held control, and of one the device does not have
++        [web evaluateJavaScript:@"(function(){var h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.device;if(!h)return 'the page has no channel to the plugin';h.postMessage({op:'begin',i:1});h.postMessage({op:'set',i:1,v:0.25});h.postMessage({op:'set',i:1,v:0.5});h.postMessage({op:'end',i:1});h.postMessage({op:'begin',i:0});h.postMessage({op:'set',i:0,v:12});h.postMessage({op:'end',i:0});h.postMessage({op:'set',i:99999,v:0.5});h.postMessage('nonsense');return 'sent';})()"
++              completionHandler:^(id res, NSError* e) { std::printf("gesture from the page: %s\n", res ? [[res description] UTF8String] : (e ? e.localizedDescription.UTF8String : "?")); }];
++        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
++        std::printf("the host heard: %s\n", heard.said.empty() ? "(nothing)" : heard.said.c_str());
++        std::printf("in the plugin: parameter 0 at %.4f, parameter 1 at %.2f\n", controller->getParamNormalized(0), controller->getParamNormalized(1));
++        if (getenv("LIVEDEVICE_WINDOWS")) { // the page's word about its size (only with a file of the test's own)
++            std::printf("a free window, asked for 300 x 200: %s\n", asked(view, 300, 200).c_str());
++            [web evaluateJavaScript:@"window.webkit.messageHandlers.device.postMessage({op:'size',w:960,h:160,s:1.5})" completionHandler:nil];
++            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
++            ViewRect now;
++            view->getSize(&now);
++            std::printf("the page said a panel of 960 x 160 at 150 %%: the host heard: %s; the view is %d x %d, the window %.0f x %.0f\n",
++                        frame.said.empty() ? "(nothing)" : frame.said.c_str(), now.getWidth(), now.getHeight(), win.contentView.frame.size.width, win.contentView.frame.size.height);
++            std::printf("then asked for: %s; %s; %s\n", asked(view, 1000, 900).c_str(), asked(view, 300, 50).c_str(), asked(view, 5000, 100).c_str());
++            if (getenv("VIEWTEST_FREE")) {
++                frame.said.clear();
++                [web evaluateJavaScript:@"window.webkit.messageHandlers.device.postMessage({op:'size',w:0,h:0})" completionHandler:nil];
++                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
++                std::printf("the page said it is no panel: the host heard: %s; asked for 300 x 200: %s\n", frame.said.empty() ? "(nothing)" : frame.said.c_str(), asked(view, 300, 200).c_str());
++            }
++        }
++        if (script) {
++            heard.said.clear();
++            __block bool answered = false;
++            [web callAsyncJavaScript:script arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld
++                   completionHandler:^(id res, NSError* e) {
++                       std::printf("the page's script: %s\n", res ? [[res description] UTF8String] : (e ? e.localizedDescription.UTF8String : "(nothing)"));
++                       answered = true;
++                   }];
++            for (int i = 0; i < 300 && !answered; i++) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
++            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
++            std::printf("the host heard meanwhile: %s\n", heard.said.empty() ? "(nothing)" : heard.said.c_str());
++        }
 +        [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage* img, NSError* e) {
 +            if (img) {
 +                NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithData:[img TIFFRepresentation]];

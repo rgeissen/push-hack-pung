@@ -231,7 +231,12 @@ func parseModMap(raw string) *modMap {
 
 // assignState: the screen's, on the surface (under u.mu)
 type assignState struct {
-	on      bool
+	on bool
+	// onPage: up from a page of a module that has no panel of segments, not
+	// from a segment: the first view's controls are the shown page's eight
+	// (pageMod: the module it was opened on)
+	onPage  bool
+	pageMod string
 	view    string    // what the encoders are on: the segment (""), MORE or ROUTES
 	src     string    // the chosen source
 	page    int       // the sources' page on the lower buttons
@@ -276,20 +281,13 @@ func (u *surface) readModMap(force bool) *modMap {
 	}
 	d, prefix := u.pungDevice()
 	if d == nil {
+		if a.pm != nil && a.m != nil {
+			return a.m // (the gallery's and the tests': a map with no device behind it)
+		}
 		return nil
 	}
-	raw, ok := d.s.Get(prefix + ":mod_map")
+	m := modMapOf(d.s, prefix) // (iface.go: what every interface reads)
 	a.readAt = time.Now()
-	var m *modMap
-	if ok {
-		m = parseModMap(raw)
-	}
-	if m == nil { // no matrix of the module's: Pung's sources alone
-		m = &modMap{Dests: []string{}, dests: map[string]bool{}}
-	}
-	ps, pr := d.s.pmod().mapFor(prefix)
-	m.Sources = append(m.Sources, ps...)
-	m.Routes = append(m.Routes, pr...)
 	a.m = m
 	if p := a.pending; p != nil && time.Since(a.pendingAt) > 500*time.Millisecond {
 		if m.route(p.Src, p.Dst) == nil {
@@ -300,10 +298,17 @@ func (u *surface) readModMap(force bool) *modMap {
 	return a.m
 }
 
-// assignEnter: a nudge right in a segment. false: the module offers no
-// modulation map (the nudge keeps its old meaning).
+// assignEnter: a nudge right at the deepest level of a device: in a
+// panel's segment, or on a page of a module that has no segments (every
+// module reaches Pung's modulation the same way: one level deeper than its
+// eight controls). false: there is nothing to open it on (a panel of
+// segments is entered through one of them; a page without a control; no
+// Pung device).
 func (u *surface) assignEnter() bool {
-	if _, s := u.segSync(); s == nil {
+	_, s := u.segSync()
+	p, _, b := u.currentBank()
+	onPage := s == nil
+	if onPage && (u.segPanel() != nil || b == nil || len(named(b.Keys)) == 0) {
 		return false
 	}
 	m := u.readModMap(true)
@@ -312,6 +317,7 @@ func (u *surface) assignEnter() bool {
 	}
 	a := &u.asg
 	a.on, a.view, a.vpage = true, "", 0
+	a.onPage, a.pageMod = onPage, p.Module
 	found := false
 	for i, s := range m.Sources {
 		if s.ID == a.src {
@@ -334,7 +340,31 @@ func (u *surface) assignScope() string {
 	if !u.asg.on {
 		return ""
 	}
-	return fmt.Sprintf("assign|%s|%d|%s|%s|%s", u.asg.view, u.asg.vpage, u.asg.src, u.segComp, u.segID)
+	home := u.segComp + "|" + u.segID
+	if u.asg.onPage {
+		home = fmt.Sprintf("page|%d", u.bank)
+	}
+	return fmt.Sprintf("assign|%s|%d|%s|%s", u.asg.view, u.asg.vpage, u.asg.src, home)
+}
+
+// assignHome: what ASSIGN's first view is on, and its name: the segment
+// (its own list of destinations where it has one), or, opened from a page,
+// the page now shown. false: neither is there any more.
+func (u *surface) assignHome() (label string, keys []string, ok bool) {
+	if _, s := u.segSync(); s != nil {
+		if len(s.assign) > 0 {
+			return s.label, s.assign, true
+		}
+		return s.label, s.keys, true
+	}
+	if !u.asg.onPage || !u.open || u.view != "chain" || u.segPanel() != nil {
+		return "", nil, false
+	}
+	p, _, b := u.currentBank()
+	if b == nil || p.Module != u.asg.pageMod {
+		return "", nil, false
+	}
+	return b.Name, b.Keys, true
 }
 
 // sayOnCols: a notice about a column of ASSIGN's
@@ -343,12 +373,13 @@ func (u *surface) sayOnCols(msg string) {
 	u.toastOn = u.assignScope()
 }
 
-// assignActive: the screen is up (from a segment of the shown panel)
+// assignActive: the screen is up, and what it was opened on is still shown
+// (a segment of the shown panel, or a page of the same module)
 func (u *surface) assignActive() bool {
 	if !u.asg.on {
 		return false
 	}
-	if _, s := u.segSync(); s == nil {
+	if _, _, ok := u.assignHome(); !ok {
 		u.asg.on = false
 		return false
 	}
@@ -374,6 +405,11 @@ type assignPage struct {
 // morePages: what MORE offers for the chosen source
 func (u *surface) morePages(cm *compMeta, m *modMap) []assignPage {
 	c, _ := u.segSync()
+	if c == nil && u.asg.onPage { // from a page: everything but that page's own controls
+		if _, keys, ok := u.assignHome(); ok {
+			c = &ovCompartment{segments: []*ovSegment{{keys: keys}}}
+		}
+	}
 	return morePagesOf(c, cm, m, u.asg.src)
 }
 
@@ -468,7 +504,6 @@ func (u *surface) assignCols(cm *compMeta, m *modMap) (cols []assignCol, title s
 // apart: a header cut to fit keeps it
 func (u *surface) assignColsPaged(cm *compMeta, m *modMap) (cols []assignCol, title, count string) {
 	a := &u.asg
-	_, seg := u.segSync()
 	switch a.view {
 	case asMore:
 		pages := u.morePages(cm, m)
@@ -501,21 +536,19 @@ func (u *surface) assignColsPaged(cm *compMeta, m *modMap) (cols []assignCol, ti
 		}
 		return cols, "ROUTES OF " + who, count
 	}
-	if seg == nil {
+	home, keys, ok := u.assignHome()
+	if !ok {
 		return nil, "", ""
-	}
-	keys := seg.keys
-	if len(seg.assign) > 0 {
-		keys = seg.assign
 	}
 	for _, k := range keys {
 		cols = append(cols, assignCol{k, a.src})
 	}
-	return cols, seg.label, ""
+	return cols, home, ""
 }
 
-// assignTop: an upper button while ASSIGN is up: 2 the segment, 3 MORE, 4
-// ROUTES (Shift: every source's). false: not one of these.
+// assignTop: an upper button while ASSIGN is up: 2 the segment (or the
+// page it was opened on), 3 MORE, 4 ROUTES (Shift: every source's). false:
+// not one of these.
 func (u *surface) assignTop(i int) bool {
 	a := &u.asg
 	switch i {
@@ -581,12 +614,8 @@ func (u *surface) assignSend(src, dst string, amount float64, bipolar *bool) {
 		if cm != nil {
 			mm = cm.Params[dst]
 		}
-		b := bipolar != nil && *bipolar
-		if r := a.m.route(src, dst); bipolar == nil && r != nil && r.Bipolar != nil {
-			b = *r.Bipolar
-		}
-		d.s.pmod().setRoute(prefix+":"+dst, src, math.Round(amount*1000)/1000, b, mm)
-		d.touch() // the device's state is filed again (keptstate.go)
+		pungRoute(d.s, prefix, mm, a.m.route(src, dst), src, dst, amount, bipolar) // (iface.go)
+		d.touch()                                                                  // the device's state is filed again (keptstate.go)
 		a.writeAt = time.Time{}
 		return
 	}
@@ -765,9 +794,9 @@ func srcColor(id string) color.NRGBA {
 // (live_mod), and which other sources reach it; the views over the upper
 // buttons; the sources below.
 func (u *surface) drawAssign(img *image.NRGBA, p position, cm *compMeta, sc color.NRGBA) {
-	_, seg := u.segSync()
+	home, _, ok := u.assignHome()
 	m := u.readModMap(false)
-	if seg == nil || m == nil {
+	if !ok || m == nil {
 		return
 	}
 	a := &u.asg
@@ -779,7 +808,7 @@ func (u *surface) drawAssign(img *image.NRGBA, p position, cm *compMeta, sc colo
 	rect(img, 0, 0, scrW, topH, cBlack)
 	rect(img, 0, 0, scrW, 2, sc)
 	drawBack(img, strings.ToUpper(p.Name), sc)
-	views := []struct{ name, view string }{{strings.ToUpper(seg.label), ""}, {"MORE", asMore}, {"ROUTES", asRoutes}}
+	views := []struct{ name, view string }{{strings.ToUpper(home), ""}, {"MORE", asMore}, {"ROUTES", asRoutes}}
 	for i, v := range views {
 		x, w := (i+1)*colW+7, colW-14
 		t := fitLabel(v.name, w-12)

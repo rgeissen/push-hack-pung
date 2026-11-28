@@ -55,6 +55,57 @@ everywhere (a Set, a patch, a parameter's identity) may name a segment.
    shows. A pill never moves the Push by itself being switched on alongside others: the page is the
    page, the Push is the Push.
 
+### One interface on every hardware (the owner, 2026-11-28)
+
+**What a module's interface offers, every hardware interface of Pung's offers in the same way**: its
+compartments, a custom compartment's screen, the segments a custom front panel is split into, and
+modulation on the controls of the selected segment. A player who has learned it on the Push finds it in a
+window, and the other way round.
+
+Segments are a custom front panel's, as they have been (`docs/overrides.md`): a module without one has
+Pung's default pages and no segments, on every hardware. Nothing is made up for it. (Written wrongly here
+for some hours on 2026-11-28: "each page of eight is a segment" was my over-reading of the owner's
+sentence, never his.)
+
+Pung holds this as one description of a device (its compartments, a panel's segments, each segment's
+controls and destinations, the sources and routes: `src/iface.go`), and its interfaces only show it: the
+Push's view with buttons, encoders and the wheel, a window with the pointer (`docs/PUNG-MACOS.md`, "The
+device's window"). An interface never has a capability another lacks.
+
+**Default behaviour is core's, custom behaviour is the hardware interface's** (the owner, the same day).
+How Pung's own elements behave is decided once, in core, without a word about any hardware: the default
+pages, the knob row, the envelope, filter and LFO pictures, segments, the modulation screens, what a source
+may reach and why not, how a depth is kept, what Shift, Select and Delete do (`src/iface.go` for the
+description and the routes; the table below for the gestures). A hardware interface maps its own inputs
+onto that and shows it; it never decides it again. What an instrument's designed panel draws, and how its
+own elements respond, is that hardware interface's, for that hardware.
+**This is what the Set contract rests on** (`docs/SET-CONTRACT.md`, clause 3): everything a project keeps
+(a parameter's value under its number, the device's state, Pung's routes) is written by core's behaviour.
+A custom element reads and sets parameters and routes through core and keeps nothing of its own, so a Set
+made on a panel on a Push opens the same in a window on a Mac and on a deployment that has only the
+default pages.
+
+**One grammar of gestures** (the owner, the same day: Shift and Select work in a window as on the Push,
+"but we must be consistent"). A modifier means on a keyboard what its button means on the Push, in the
+same situation, and nothing else. The Push's side is what `surface.go` and `assign.go` do today.
+
+| | On the Push | In a window | A parameter | Modulation, a source chosen |
+|---|---|---|---|---|
+| Plain | turn an encoder | drag the control | sets it | sets that source's depth on it, one way from the knob |
+| **Shift** | Shift + turn | Shift + drag | fine steps | the depth both ways around the knob |
+| **Select** | Select + turn | Command + drag | (nothing more) | moves the control itself, the root the routes start from |
+| **Delete** | Delete + the encoder's touch | Delete held + a click (a double click does the same) | back to its default | removes that route |
+| Shift on ROUTES | Shift + ROUTES | Shift + a click on Routes | | every source's routes, not only the chosen one's |
+
+Select has no key on a computer: Command stands for it everywhere (Control where a keyboard has no
+Command). No other modifier is given a meaning in a panel; a new gesture is added on the Push and in the
+window together, in this table first.
+
+Of the 132 modules of the pack, 56 have a front panel with segments. The other 76 (67 with no screen
+file, 9 with one) have none, and until that day had no way to assign modulation, Pung's own sources
+included. They have the same way now, on the page shown ("Assigning modulation", below): no segments
+were made up for them.
+
 ## 2. Three levels on the Push
 
 1. **Push native**: Push's own device view of the Live device. Always there; the fallback.
@@ -547,6 +598,17 @@ screen whose modulated controls stand still is not finished.
 
 #### Assigning modulation (`src/assign.go`)
 
+**Every module reaches modulation the same way** (the owner, 2026-11-28: Pung's modulation layer is for
+all modules, "as option, but always consistent"): **a jog nudge right, one level below the eight controls
+on the encoders, opens ASSIGN for those eight.** On a front panel with segments that is a segment (the
+nudge goes into a segment first, the next one opens ASSIGN on it). On every other page (Pung's default
+pages, a band screen's page, a front panel without segments) it is the page shown, after the page's own
+wheel level where it has one. It is the same screen in both: the first view over upper 2 carries the
+segment's name or the page's, the same lights, MORE, ROUTES and sources; a nudge left or upper 7 EXIT
+goes back to where it was opened. The wheel moves on to the next segment's controls, or the next page's.
+Nothing changes for a player who never nudges right. Until that day a module without a segmented panel
+(76 of the pack's 132) had no way in at all.
+
 In a front panel's segment, **a jog nudge right opens ASSIGN** for the segment's controls (Push's
 grammar: right goes deeper; a nudge left comes back, upper 7 EXIT leaves both). It is source first, the
 way the best software instruments work: the lower buttons are the module's modulation sources (the
@@ -558,6 +620,12 @@ additive, the source pushing the control one way from the knob (`+20%`); a turn 
 both ways around it (`+-20%`), and a turn either way changes an existing route's polarity to match.
 Each is drawn as the engine plays it. **With Select held, a turn moves the control itself** (the root the
 routes start from), and its sweep moves with it.
+
+**What Pung's sources may move was read through for every module** when the screen opened on all of them
+(`TestPungModAuditEveryModule`, from the probe records kept for the pictures): on the modules that never
+had a panel, LFO A would have reached 38 controls that are no levels (a random seed, which draws a new
+pattern at every tick; a load or a save drawn as a knob; a slot, a bank or a patch picked by number).
+They are FIXED now (`pmodNotLevel`), and nothing that was a level before is not one now.
 
 Beyond the segment: **MORE** (upper 3) puts the encoders on every other control a route may reach, eight at
 a time by the module's own pages (the wheel also goes on past the last segment into them and back), and

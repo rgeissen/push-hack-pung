@@ -159,6 +159,7 @@ func main() {
 	h.sounds.libraryRoutes(mux)
 	registerRide(mux, *data, buildVersion)
 	h.contractRoutes(mux)
+	h.ifaceRoutes(mux)
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: withSiteCORS(mux), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
 	if ln == nil {
 		ln = listenWaiting(srv.Addr, 15*time.Second)

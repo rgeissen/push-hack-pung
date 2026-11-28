@@ -15,7 +15,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const KIND = { instrument: "Instrument", effect: "Audio effect", audio_fx: "Audio effect", midi_fx: "MIDI effect", midi: "MIDI effect" };
 
-  let state = { comp: "synth", info: null, values: {}, base: "", devices: [], dev: -1, follow: true,
+  let state = { comp: "synth", info: null, values: {}, meta: {}, host: {}, base: "", devices: [], dev: -1, follow: true,
                 comps: null, enabled: null, shown: "", pics: {}, status: null };
   let frame = null, frameComp = null, frameSubscribed = false;
 
@@ -237,6 +237,8 @@
     if (gen !== panelGen) return;
     const info = (state.info = r.info || {});
     state.values = info.values || {};
+    state.host = info.host || {}; // the controls the host knows as parameters, by key (hostSet)
+    state.meta = {};
     const d = state.devices.find((x) => x.n === state.dev) || {};
     const own = d.origin === "pung";
     const at = state.devices.findIndex((x) => x.n === state.dev);
@@ -616,6 +618,7 @@
     }
     d.dataset.key = key;
     d.title = p.name || p.key;
+    state.meta[key] = p;
     if (p.type === "enum" && p.options && p.options.length) {
       const asIndex = () => { const cur = state.values[key]; return cur === undefined || /^\s*\d+\s*$/.test(cur); };
       const send = (i) => setParam(key, asIndex() ? String(i) : p.options[i]);
@@ -682,6 +685,7 @@
     r.oninput = () => { out.innerHTML = fmtHTML(p, r.value); paintRange(r); setParam(key, r.value); };
     // a double click puts a value around zero back to zero, as on a mixer
     if (+r.min < 0 && +r.max > 0) r.ondblclick = () => { r.value = 0; r.oninput(); };
+    hostHold(r, key);
     d.appendChild(r);
     d.showValue = (nv) => { r.value = nv; out.innerHTML = fmtHTML(p, nv); paintRange(r); };
     return d;
@@ -704,11 +708,51 @@
     if (el.showValue) el.showValue(v);
   }
 
+  // ---- a held control is the host's own gesture --------------------------------------
+  // In a device's own window (a plugin's, on a computer) the plugin gives the page a channel. A control
+  // that is one of the device's parameters there is not set through Pung: the page tells the plugin
+  // "begin, a value, end" and the host does the rest (one automation move, one undo step, and the value
+  // on to Pung as the host's own). A pointer held on a control keeps the gesture open; a click, a key or
+  // the wheel closes it when nothing has followed for a moment.
+  const hostChannel = () => (EMBED && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.device) || null;
+  const hostHeld = {}, hostDown = {};
+  const hostSay = (op, i, v) => { try { hostChannel().postMessage(v === undefined ? { op, i } : { op, i, v }); } catch (e) { /* the window is going */ } };
+  function hostEnd(key) {
+    const h = hostHeld[key];
+    if (!h) return;
+    clearTimeout(h.timer);
+    delete hostHeld[key];
+    hostSay("end", h.i);
+    setTimeout(refreshScreens, 120); // (the value is Pung's a moment later: the host passes it on)
+  }
+  // hostSet: true when the host was told (the value is the parameter's own number; a choice: which one)
+  function hostSet(key, value) {
+    const i = (state.host || {})[key], p = state.meta[key];
+    if (!hostChannel() || i === undefined || !p) return false;
+    const plain = p.type === "enum" ? enumIndex(p, value) : parseFloat(value);
+    if (!isFinite(plain) || plain < 0 && p.type === "enum") return false;
+    let h = hostHeld[key];
+    if (!h) { h = hostHeld[key] = { i }; hostSay("begin", i); }
+    hostSay("set", i, plain);
+    clearTimeout(h.timer);
+    if (!hostDown[key]) h.timer = setTimeout(() => hostEnd(key), 400);
+    return true;
+  }
+  // a pointer on a control: the gesture lasts as long as it is down
+  function hostHold(el, key) {
+    el.addEventListener("pointerdown", () => { hostDown[key] = true; });
+    const up = () => { if (hostDown[key]) { delete hostDown[key]; hostEnd(key); } };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+  }
+
   let pending = {}, sendTimer = null;
   function setParam(key, value) {
     state.values[key] = String(value);
-    pending[key] = String(value);
     if (window.PungVisuals) PungVisuals.redrawAll();
+    if (hostSet(key, value)) return;
+    pending[key] = String(value);
     if (!sendTimer) sendTimer = setTimeout(flush, 40); // a dragged slider sends ~25 writes a second
   }
   function flush() {
