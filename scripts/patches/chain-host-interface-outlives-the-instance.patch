@@ -1,0 +1,148 @@
+Pung: the host interface a module is handed outlives the chain instance it was made for.
+
+The chain host handed every sub-plugin a host interface that was a member of one chain
+instance (inst->subplugin_host_api) and freed it with that instance. A module keeps the
+interface it was last given in a global of its own (g_host = host) and calls through it,
+logging for one, from every instance of itself. In Pung every device is a chain instance:
+two devices of one module, the newer removed, and the older one's module called through
+freed memory. Found 2026-11-28: it ended Pung on a Mac when the older device was removed,
+and stayed silent on a Push (the freed block usually still held the old pointers).
+
+Here the interface is a block of its own that is never freed (one small block for every
+chain instance ever made), and when its instance goes, what led into that instance (the
+modulation calls and their context) is replaced by calls that do nothing.
+
+Against Schwung's worktree-vst at 97a30523. The test: Pung started with MALLOC_PERTURB_=165,
+an older device, five of the same module made and dropped beside it, the older one removed.
+
+diff -ruN a/src/modules/chain/dsp/chain_bus.c b/src/modules/chain/dsp/chain_bus.c
+--- a/src/modules/chain/dsp/chain_bus.c	2026-11-28 23:07:19
++++ b/src/modules/chain/dsp/chain_bus.c	2026-11-28 23:07:19
+@@ -736,7 +736,7 @@
+     if (!handle) return -1;
+     audio_fx_init_v2_fn init_v2 = (audio_fx_init_v2_fn)dlsym(handle, AUDIO_FX_INIT_V2_SYMBOL);
+     if (!init_v2) { dlclose(handle); return -1; }
+-    audio_fx_api_v2_t *api = init_v2(&inst->subplugin_host_api);
++    audio_fx_api_v2_t *api = init_v2(inst->subplugin_host_api);
+     if (!api || api->api_version != AUDIO_FX_API_VERSION_2 || !api->create_instance) {
+         dlclose(handle); return -1;
+     }
+diff -ruN a/src/modules/chain/dsp/chain_host.c b/src/modules/chain/dsp/chain_host.c
+--- a/src/modules/chain/dsp/chain_host.c	2026-11-28 23:07:19
++++ b/src/modules/chain/dsp/chain_host.c	2026-11-28 23:07:19
+@@ -99,14 +99,23 @@
+     inst->synth_split_voice_count = 0;
+     inst->synth_render_split = NULL;
+     chain_reset_voice_bus(inst);
+-    /* Set up host API for sub-plugins */
++    /* Set up host API for sub-plugins.
++     * Pung: in a block of its own that outlives this instance. A module keeps
++     * the interface it was last given in a global (g_host = host) and calls
++     * through it, logging for one, from every instance of itself; with two
++     * devices of one module and the newer one removed, the older called
++     * through freed memory (found 2026-11-28: it ended Pung on a Mac, and
++     * stayed silent on a Push). One small block a chain instance is left
++     * behind for good. */
++    inst->subplugin_host_api = (host_api_v1_t *)calloc(1, sizeof(host_api_v1_t));
++    if (!inst->subplugin_host_api) { chain_free_position_storage(inst); free(inst); return NULL; }
+     if (g_host) {
+         inst->host = g_host;
+-        memcpy(&inst->subplugin_host_api, g_host, sizeof(host_api_v1_t));
+-        inst->subplugin_host_api.get_clock_status = chain_get_clock_status;
+-        inst->subplugin_host_api.mod_emit_value = chain_mod_emit_value;
+-        inst->subplugin_host_api.mod_clear_source = chain_mod_clear_source;
+-        inst->subplugin_host_api.mod_host_ctx = inst;
++        memcpy(inst->subplugin_host_api, g_host, sizeof(host_api_v1_t));
++        inst->subplugin_host_api->get_clock_status = chain_get_clock_status;
++        inst->subplugin_host_api->mod_emit_value = chain_mod_emit_value;
++        inst->subplugin_host_api->mod_clear_source = chain_mod_clear_source;
++        inst->subplugin_host_api->mod_host_ctx = inst;
+     }
+ 
+     /* Scan patches */
+@@ -120,6 +129,14 @@
+ }
+ 
+ /* Destroy a chain instance */
++/* Pung: what a host interface answers once its chain instance is gone */
++static int pung_mod_emit_gone(void *ctx, const char *source_id, const char *target, const char *param,
++                              float signal, float depth, float offset, int bipolar, int enabled) {
++    (void)ctx; (void)source_id; (void)target; (void)param; (void)signal; (void)depth; (void)offset; (void)bipolar; (void)enabled;
++    return 0;
++}
++static void pung_mod_clear_gone(void *ctx, const char *source_id) { (void)ctx; (void)source_id; }
++
+ static void v2_destroy_instance(void *instance) {
+     chain_instance_t *inst = (chain_instance_t *)instance;
+     if (!inst) return;
+@@ -179,6 +196,15 @@
+     chain_bus_worker_stop(inst);
+     chain_bus_release_all(inst);
+ 
++    /* Pung: the interface stays (a module may still hold it), but no longer
++     * leads into this instance: what it emits into the modulation of a chain
++     * that is gone is dropped. */
++    if (inst->subplugin_host_api) {
++        inst->subplugin_host_api->mod_emit_value = pung_mod_emit_gone;
++        inst->subplugin_host_api->mod_clear_source = pung_mod_clear_gone;
++        inst->subplugin_host_api->mod_host_ctx = NULL;
++    }
++
+     chain_free_position_storage(inst);
+     free(inst);
+ }
+@@ -376,7 +402,7 @@
+         return -1;
+     }
+ 
+-    audio_fx_api_v2_t *api = init_v2(&inst->subplugin_host_api);
++    audio_fx_api_v2_t *api = init_v2(inst->subplugin_host_api);
+     if (!api || api->api_version != AUDIO_FX_API_VERSION_2) {
+         snprintf(msg, sizeof(msg), "Audio FX %s V2 API version mismatch", fx_name);
+         v2_chain_log(inst, msg);
+@@ -621,7 +647,7 @@
+         return -1;
+     }
+ 
+-    plugin_api_v2_t *api = init_v2(&inst->subplugin_host_api);
++    plugin_api_v2_t *api = init_v2(inst->subplugin_host_api);
+     if (!api || api->api_version != MOVE_PLUGIN_API_VERSION_2) {
+         snprintf(msg, sizeof(msg), "Synth %s V2 API version mismatch", module_name);
+         v2_chain_log(inst, msg);
+@@ -834,7 +860,7 @@
+         return -1;
+     }
+ 
+-    audio_fx_api_v2_t *api = init_v2(&inst->subplugin_host_api);
++    audio_fx_api_v2_t *api = init_v2(inst->subplugin_host_api);
+     if (!api || api->api_version != AUDIO_FX_API_VERSION_2) {
+         snprintf(msg, sizeof(msg), "Audio FX %s V2 API version mismatch", fx_name);
+         v2_chain_log(inst, msg);
+diff -ruN a/src/modules/chain/dsp/chain_internal.h b/src/modules/chain/dsp/chain_internal.h
+--- a/src/modules/chain/dsp/chain_internal.h	2026-11-28 23:07:19
++++ b/src/modules/chain/dsp/chain_internal.h	2026-11-28 23:07:19
+@@ -820,7 +820,11 @@
+     midi_input_t midi_input;
+ 
+     /* Host APIs for sub-plugins */
+-    host_api_v1_t subplugin_host_api;
++    /* Pung: a block of its own, never freed (chain_host.c, where it is made):
++     * a sub-plugin keeps the interface it was last handed for as long as it
++     * is loaded, in a global of its own, for every instance of itself. As a
++     * member of this struct it was freed with the instance. */
++    host_api_v1_t *subplugin_host_api;
+ 
+     /* Reference to host API (shared) */
+     const host_api_v1_t *host;
+diff -ruN a/src/modules/chain/dsp/chain_midi.c b/src/modules/chain/dsp/chain_midi.c
+--- a/src/modules/chain/dsp/chain_midi.c	2026-11-28 23:07:19
++++ b/src/modules/chain/dsp/chain_midi.c	2026-11-28 23:07:19
+@@ -280,7 +280,7 @@
+         return -1;
+     }
+ 
+-    midi_fx_api_v1_t *api = init_fn(&inst->subplugin_host_api);
++    midi_fx_api_v1_t *api = init_fn(inst->subplugin_host_api);
+     if (!api || api->api_version != MIDI_FX_API_VERSION) {
+         snprintf(msg, sizeof(msg), "MIDI FX %s API version mismatch", fx_name);
+         v2_chain_log(inst, msg);

@@ -19,6 +19,17 @@ if [ ! -d "$S/src/modules/chain" ]; then
   mkdir -p "$S" && git -C "$S" init -q && git -C "$S" remote add origin https://github.com/charlesvestal/schwung.git
   git -C "$S" fetch -q --depth 1 origin worktree-vst && git -C "$S" checkout -q FETCH_HEAD
 fi
+# Pung's changes to the chain host, as the Push's build applies them (scripts/build-modules.sh,
+# scripts/patches/chain-host-*.patch), on a copy of the source: one that they do not fit is not built.
+if ls "$ROOT"/scripts/patches/chain-host-*.patch >/dev/null 2>&1; then
+  P=$ROOT/build/macos/schwung-pung
+  rm -rf "$P" && mkdir -p "$P" && cp -R "$S/src" "$P/src" && cp -R "$S/.git" "$P/.git" 2>/dev/null || true
+  for p in "$ROOT"/scripts/patches/chain-host-*.patch; do
+    (cd "$P" && patch -s -p1 --fuzz=0 < "$p") || { echo "$(basename "$p") does not fit this Schwung source: not built" >&2; exit 1; }
+    echo "== with $(basename "$p")"
+  done
+  S=$P
+fi
 SH="-dynamiclib -arch arm64 -mmacosx-version-min=14.4"
 mkdir -p "$OUT/chain" "$OUT/audio_fx/freeverb" "$OUT/midi_fx/arp" "$OUT/midi_fx/chord" "$OUT/sound_generators/linein" "$OUT/sound_generators/midi-sink"
 

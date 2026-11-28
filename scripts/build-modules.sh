@@ -17,6 +17,18 @@ OUT=/out
 CC=x86_64-linux-gnu-gcc
 mkdir -p "$OUT"
 
+# Pung's changes to the chain host, on a copy of Schwung's source (scripts/patches/chain-host-*.patch,
+# against the commit CLAUDE.md names: a source they do not fit is refused, not built without them).
+# What they are and why is in each patch's first lines and in the code it adds.
+if ls /w/scripts/patches/chain-host-*.patch >/dev/null 2>&1; then
+    rm -rf /tmp/schwung-pung && mkdir -p /tmp/schwung-pung && cp -R /schwung/src /tmp/schwung-pung/src
+    for p in /w/scripts/patches/chain-host-*.patch; do
+        (cd /tmp/schwung-pung && patch -s -p1 --fuzz=0 < "$p") || { echo "$(basename "$p") does not fit this Schwung source: not built" >&2; exit 1; }
+        echo "== with $(basename "$p")"
+    done
+    S=/tmp/schwung-pung/src
+fi
+
 echo "== chain host"
 mkdir -p "$OUT/chain"
 $CC -g -O3 -shared -fPIC \
