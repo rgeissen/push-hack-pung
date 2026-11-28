@@ -55,5 +55,9 @@
  "ostirus": {
   "rev": 2,
   "why": "2026-11-21: its screens' filters and LFOs move with the sound (the spectrum, a clocked LFO's playhead, a key-triggered restart); its envelopes show the slope"
+ },
+ "sfz": {
+  "rev": 2,
+  "why": "2026-11-28: removing a Multisampler device ended Pung (its log thread reached the host through an interface that is freed with the instance); the thread keeps the host's log function, and the library is never unloaded"
  }
 }
