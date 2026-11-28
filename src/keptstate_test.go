@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -240,5 +242,43 @@ func TestKeptAcrossLiveRestart(t *testing.T) {
 	p.kept.giveBack(keptEntry{Key: stateKey("saved"), Module: "zz", State: st}, time.Now().Add(2*time.Minute))
 	if _, ok := p.kept.take("saved", "zz", time.Now()); ok {
 		t.Error("given back after the window")
+	}
+}
+
+// A state the host gives is the device for its first second: what the host
+// sets right behind it is not applied, whether or not a kept state stood in
+// for it. (A Set from a Push opened on a Mac lost its Attack and its MIDI
+// generator 100 ms after they had loaded, while the hold was only for a kept
+// state: 2026-11-28.)
+func TestHostValuesBehindAStateAreHeldOff(t *testing.T) {
+	p := &provider{h: &Host{dataDir: t.TempDir()}, devs: map[int]*device{}, kept: &keptStates{}}
+	d := &device{p: p, s: &Slot{Index: 2}, c: &sclass{module: "zz",
+		Class: &livedevice.Class{Name: "ZZ", Kind: livedevice.Instrument, Params: []livedevice.Param{{Name: "Attack", Key: "synth:attack", Type: "float", Max: 1}}},
+		meta:  []*paramMeta{{Key: "attack", Name: "Attack", Type: "float", Max: 1}}, role: []string{""}, gateIdx: []int{0}}}
+	d.norms = make([]atomic.Uint64, 1)
+	if d.hostHeld() {
+		t.Fatal("held before any state")
+	}
+	// (a state that names another module is refused before anything loads:
+	// the hold is what this looks at, and no kept state exists for it)
+	if err := d.adopt(`{"chain":{"synth":{"module":"other"}}}`, true); err == nil {
+		t.Fatal("a state for another module was taken")
+	}
+	if !d.hostHeld() {
+		t.Fatal("after a state from the host its values are applied at once")
+	}
+	d.applyParam(0, 0.25) // (would reach the chain, which this test has none of, if it were applied)
+	if got := math.Float64frombits(d.norms[0].Load()); got != 0.25 {
+		t.Errorf("what the host believes was not noted: %v", got)
+	}
+	d.keptHold.Store(time.Now().Add(-time.Millisecond).UnixNano())
+	if d.hostHeld() {
+		t.Error("still held after its second")
+	}
+	// a state Pung gives itself (the kept one, for a device whose plugin holds none) holds nothing off
+	d2 := &device{p: p, s: &Slot{Index: 3}, c: d.c}
+	d2.adopt(`{"chain":{"synth":{"module":"other"}}}`, false) //nolint:errcheck
+	if d2.hostHeld() {
+		t.Error("a state that is not the host's holds the host's values off")
 	}
 }

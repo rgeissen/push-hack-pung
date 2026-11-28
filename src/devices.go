@@ -671,9 +671,14 @@ type device struct {
 	// keptGiven: the kept state this device was given (under liveMu): back to
 	// the kept ones if it closes inside their window (keptstate.go, giveBack)
 	keptGiven *keptEntry
-	// keptHold: until then (UnixNano) Live's values are not applied: they are
-	// older than the kept state the device was given
+	// keptHold: until then (UnixNano) the host's values are not applied: a
+	// state was just given, and what the host sends right behind it is older
+	// than the state (adopt)
 	keptHold atomic.Int64
+	// plogUntil: with PUNG_PARAM_LOG=1 in Pung's environment, what the host
+	// sets is logged for a device's first three seconds of it (what a host
+	// sends right after a state is the question it answers)
+	plogUntil atomic.Int64
 	// changedAt: when Live's parameters last changed the chain (UnixNano; 0:
 	// filed since, keptstate.go)
 	changedAt atomic.Int64
@@ -905,14 +910,35 @@ func (d *device) Process(b *livedevice.Block) {
 	}
 }
 
+// holdHostValues: for a second from now what the host sets is not applied
+// (adopt says why); hostHeld: whether that second is still running.
+func (d *device) holdHostValues() { d.keptHold.Store(time.Now().Add(time.Second).UnixNano()) }
+func (d *device) hostHeld() bool {
+	hold := d.keptHold.Load()
+	return hold != 0 && time.Now().UnixNano() < hold
+}
+
+// paramLog: PUNG_PARAM_LOG=1 (see device.plogUntil)
+var paramLog = os.Getenv("PUNG_PARAM_LOG") == "1"
+
 // applyParam: Live's value of parameter idx into the chain. Caller holds the
 // slot's lock (d.s.own).
 func (d *device) applyParam(idx int, norm float64) {
+	if paramLog {
+		now := time.Now().UnixNano()
+		if d.plogUntil.CompareAndSwap(0, now+int64(3*time.Second)) || now < d.plogUntil.Load() {
+			name := "?"
+			if idx < len(d.c.Params) {
+				name = d.c.Params[idx].Name
+			}
+			log.Printf("%s: the host sets %d (%s) to %.4f", d.c.Name, idx, name, norm)
+		}
+	}
 	if idx < len(d.norms) {
 		d.norms[idx].Store(math.Float64bits(norm))
 	}
-	if hold := d.keptHold.Load(); hold != 0 && time.Now().UnixNano() < hold {
-		return // older than the kept state just given (adopt)
+	if d.hostHeld() {
+		return // older than the state just given (adopt)
 	}
 	if idx >= len(d.c.meta) {
 		return
@@ -1209,6 +1235,16 @@ func (d *device) adopt(state string, fromLive bool) error {
 	// the device was: the state kept at the stop is the device's (keptstate.go)
 	kept, ok := "", false
 	if fromLive {
+		// The state is the device for its first second. A tenth of a second
+		// behind it the host sends values of its own, and they are not the
+		// state's: the plugin's controller cannot be told a state, so the host
+		// takes its defaults for what the device holds and sets them. A Set
+		// saved on a Push and opened in Live on a Mac had its Attack back at 0
+		// and its MIDI generator gone that way, 100 ms after both had loaded
+		// (2026-11-28; first met after a restart of Pung, 2026-11-23, and held
+		// off only there). The host hears the state's values at 0.5 s
+		// (loadState), and an automation it plays goes on from there.
+		d.holdHostValues()
 		d.liveMu.Lock()
 		d.liveKey = stateKey(state)
 		d.liveMu.Unlock()
@@ -1217,12 +1253,8 @@ func (d *device) adopt(state string, fromLive bool) error {
 			d.liveMu.Lock()
 			d.keptGiven = &keptEntry{Key: stateKey(state), Module: d.c.module, State: kept}
 			d.liveMu.Unlock()
-			// Live's plugin sends the values it remembers right after the
-			// state, and they are the older ones (after Live restarted, the
-			// recovered Set's): measured 2026-11-23, the kept state's 0.7 was
-			// 0 again 100 ms later. Live hears the kept values instead
-			// (loadState reports them at 0.5 s).
-			d.keptHold.Store(time.Now().Add(time.Second).UnixNano())
+			// (what the host sends behind the state is held off above: here
+			// it would be the recovered Set's values against the kept state's)
 		}
 	}
 	if ok {

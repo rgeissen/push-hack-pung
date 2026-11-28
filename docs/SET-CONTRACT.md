@@ -222,6 +222,30 @@ Measured on the owner's Push (Live 13.0b25) in a throwaway Set, the contract swi
 4. **Whether Live follows a changed name:** not measured. It needs a plugin that renames a parameter while
    it runs, which core's plugin does not do yet.
 
+### A Set crossed from a Push to a Mac (2026-11-28)
+
+The first one. On the owner's Push, the contract on: a Braids with the Arpeggiator in front; Attack set to
+0.37 and the selector to its first step through Live; Timbre, Color and slot 1 automated in the
+arrangement (recorded through the Remote Script: record on, play, `set_param`); the Set saved with Push's
+own Save button. The Set's file copied to the Mac and opened in Live 13.0b28 there, Pung for the Mac
+running under the contract with Braids and the Arpeggiator built for it.
+
+- **Identity holds.** The Set asks for class `20DD8DC2…`; the Mac's contract Braids is that class. Live
+  restores it ("VST3: Restored: Braids", 260 parameters).
+- **The numbers hold.** In the Set's file the envelopes point at parameters 1 (Timbre), 2 (Color) and 193
+  (slot 1), and at 0 (Algorithm: a hand on the Push's first encoder during the recording, which Live
+  recorded as it should). On the Mac those numbers are the same controls. Live's value for number 0
+  reached Pung as Algorithm.
+- **The state holds, since a fix.** Attack 0.37, the Arpeggiator and its mode, Algorithm, Timbre and
+  Color stand on the Mac as the Push saved them. At first they did not: a tenth of a second after the
+  state had loaded, Live set Attack to 0 and the selector to none (the plugin's controller cannot be told
+  a state, so Live takes the controls' defaults for what the device holds). Pung now holds the host's
+  values off for a second after every state the host gives (`holdHostValues`, `devices.go`); before, only
+  after a state it had kept itself.
+- **Not seen:** the automation playing on the Mac (nothing there can press play without a person).
+- Clause 5 showed itself at once: the Mac had only the two modules the Set needed because they were built
+  for it by hand.
+
 Two things learned beside the measurements, both about testing on a Push:
 
 - **What the Remote Script deletes is not in Live's recovery history.** A device loaded and deleted through
@@ -273,7 +297,9 @@ In this order; each step is small and tested before the next.
 6. **Done (2026-11-27, read again 2026-11-28)** ("What the Push said", above): Live goes by the list's
    order, so the MIDI part stands after an instrument's twelfth page in it (built 2026-11-28); the numbers
    are untouched. Seen on a Push on 2026-11-28, a small and a large instrument ("What the Push said", 2).
-   Left: a look at the selector on Push's own device view, measurement 4, and step 7.
+   Left: a look at the selector on Push's own device view, measurement 4, and step 7 in its own terms
+   (two installations of one kind). A Set has crossed from a Push to a Mac with identity, numbers and
+   state intact ("A Set crossed", above).
 7. The test this ends with: one Set with automation, opened on the same Push in two conditions (all MIDI
    generators installed; some removed and installed again in another order), the automation on the same
    controls both times. A second Push would be the better witness.

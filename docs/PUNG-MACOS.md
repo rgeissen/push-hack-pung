@@ -323,4 +323,7 @@ browser, with its Sets, and a Set is dragged from there into Live. Live copies t
 collected. Pung moves no Set file and never reads one. What Pung must make true is what the Set finds when
 it opens: the same devices under the same ids (holds), every parameter at its number (the Set contract,
 `docs/SET-CONTRACT.md`), a state that means the same, and the modules, sounds and samples the devices name,
-present on the Mac. **Not yet seen:** a Set with Pung devices taken that way.
+present on the Mac. **Seen once, 2026-11-28**, with the Set's file copied from the Push's disk (the file Live's own way moves): a
+contract Braids with the Arpeggiator, a hand-set Attack and three automations opened in Live on this Mac
+under the same identity, at the same numbers, with its state as saved (`docs/SET-CONTRACT.md`, "A Set crossed").
+Not seen: the drag from Push's entry in Live's browser itself, and the automation playing here.

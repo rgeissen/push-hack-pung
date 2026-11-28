@@ -220,6 +220,11 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   `Crash` folder, or it asks to recover at the next start (a key press cannot be sent: no assistive access). A restart of Live
   may update it (13.0b27 became 13.0b28 that way, 2026-11-28); its logs are per version
   (`~/Library/Preferences/Ableton/Live <ver>/Log.txt`, `PluginScanner.txt`).
+- **Live on the Mac scans plugins after it has started, and loads a Set named at its start before the scan
+  is through**: a device whose class the scan has not seen yet is lost ("VST3: Restore 1 failed"), silently.
+  After Pung's classes changed (the contract switched on, a module added), start Live alone, wait for
+  "scanner process stopped" in its `Log.txt`, then open the Set. `osascript … to quit` blocks while Live
+  asks about saving: Pung's own report of a state's values makes a just-opened Set count as changed.
 - The shared realtime loop (`src/rtloop.c`, `src/bridge.c`, `src/ratebridge.c`) is the Push's too: after a
   change there, `make build` and `make test`.
 - Sound on this Mac at night: mute the output first (`osascript -e 'set volume output muted true'`), put
@@ -628,6 +633,18 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   from `/data/.config/Ableton/Live <ver>/` into a folder under its `Crash/`, `kill -9` Live. The launcher
   starts it with a fresh Set and no question, and it scans the plugin again. Done 2026-11-28 after the
   contract's test: no crash, no "crashed again" question, which the way through a recovery would have met.
+- **A host sets values of its own a tenth of a second behind a state, and they are not the state's** (a Set
+  from the Push opened in Live on the Mac, 2026-11-28: Attack back to 0, the MIDI generator gone; first met
+  2026-11-23 after a Pung restart). The plugin's controller cannot be told a state, so Live takes the
+  defaults for what the device holds. Pung holds the host's values off for a second after every state the
+  host gives (`holdHostValues`) and tells it the state's values at 0.5 s. `PUNG_PARAM_LOG=1` in Pung's
+  environment logs what a host sets in a device's first three seconds: use it before guessing.
+- **A Set can be made on the Push without hands**: the Remote Script records arrangement automation
+  (`transport set {record_mode: true}`, `play`, `device set_param`, `stop`; a parameter's `auto` is then 1),
+  and Push's Save is CC 82 to Push3's input port, **but only while Pung's view does not have the surface**
+  (give it back first). A new Set is saved under a name of Push's own in `/data/Music/Ableton/Sets`.
+  **Hands on the Push are recorded too**: an Algorithm that walked by itself during a test was the first
+  encoder being turned (look at `write_state.last_turn` in `/api/surface/state` before suspecting Pung).
 - **What the Remote Script deletes is not in Live's recovery history**: after a Live restart a device a test
   loaded and deleted is back. And **a recovery that meets a device whose class is gone crashes Live**, which
   then asks "While recovering your work, Live crashed again …": No is the lower button 7 (CC 26 to Push3's
