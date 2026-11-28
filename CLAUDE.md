@@ -165,7 +165,7 @@ is filed under that alias). The Push has no curl: use `wget` on it.
   90 s, a parameter 30 s, a block or MIDI 5 s) restarts Pung as the same process (the hang in the log,
   `hangs.json`; the surface given back; states from `kept-states.json`). A module that hangs twice in
   15 minutes is refused until then. Tested 2026-11-23 with a module whose `set_param` never returns.
-- **Supervisor** (`supervisor.go`; built 2026-11-28, **not released yet**: after 0.6.2): the process the
+- **Supervisor** (`supervisor.go`, from 0.6.3): the process the
   service starts only watches; Pung proper is its child and is started again when it ends by anything
   but being told to (a module's thread faulting ends Pung without a word). Five lives in a row under 30 s
   and it gives up. The service's stop reaches the watcher, which hands it on; a watcher that is killed
