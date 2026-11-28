@@ -701,6 +701,17 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   parallel, starved one another ("RT throttling activated" in dmesg) and all four were left out of
   Live; Pung's own modules are now probed one at a time (`probeAlone`), and a probe that only ran out
   of time is tried again at the next start.
+- **A Pung that is gone with nothing in its log died of a signal off a Go thread** (a module's own thread:
+  Go prints nothing then). Run it once so the status is kept (`sh -c '…/pung -config …/hack.json >>log 2>&1;
+  echo "exit status $?" > /tmp/pung-exit.txt'` under `setsid`): 139 is a segmentation fault. Found that
+  way 2026-11-28: **removing a Multisampler device ended Pung**, in every Pung up to 0.6.1 (and its probe
+  crashed now and then). The module starts a log thread that reached the host through the host interface it
+  was last given; **in a chain that interface is part of one instance and is freed with it**
+  (`subplugin_host_api`). A module's thread may keep the host's functions, never the interface. Fixed in
+  Pung's recipe for it (`scripts/recipes/sfz.sh`, a change on a copy of the source, so the package's
+  `PUNG-BUILD` says it; revision 2), with `-z nodelete` because the thread outlives the last instance.
+  **Play-test a module by loading AND removing it, twice** (`push-playtest.py` removes it and looks at
+  nothing after).
 - **A probe that failed beside others is tried once more, alone** (`screenModules`, since 0.6.2): after an
   update all modules are probed again, four at a time, and the Multisampler crashed in its probe on the
   owner's Push that way (105 modules, 2026-11-28) and passed three times by itself. A failed probe is
