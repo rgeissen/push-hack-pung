@@ -314,7 +314,14 @@ destination's range, the sources in the order a player reaches for them. A desti
 from where it stands is that knob (an oscillator's pitch: its semitone knob, the root of the route). It sets one route with `set_param("mod_set",
 "{\"src\":..,\"dst\":..,\"amount\":..}")` (and `"bipolar"` when the screen flips it), 0 removing it; the module finds a slot of its own matrix for a
 new one and keeps routes it was given in its state. Answer with the full length when the buffer is too
-small (`snprintf`'s way): Pung asks again with room for it.
+small (`snprintf`'s way): Pung asks again with room for it. **Leave whole JSON in the buffer all the same**
+(the entries that fit, and `"truncated": true`): Schwung's host reads the buffer as text whatever the
+length says, and an answer that wrote nothing hands it leftover bytes. **Nothing in a read may allocate
+or do work that grows with the instrument**: on a Move every read is served on the audio thread
+(Schwung's docs/MODULES.md). Surge's first `mod_map` built a `std::string` and asked the synth for every
+control from every source: 176 to 262 microseconds and nine allocations a read on a Push; read from the
+synth's own route lists it is 15 to 18 and none (2026-11-28). And answer `<key>:effective` with the
+number `live_mod` gives for that key: it is how Schwung's own pictures ask for a value a module moves.
 
 **A module's own web page, live**: while it is shown, Pung's page streams the sound and posts every frame
 to it as `{type: "live", frame}`: `frame.info` is `v.$live` above, `frame.keys` the module's `live_keys`

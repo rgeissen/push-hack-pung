@@ -347,7 +347,13 @@ Pung start in the same session; then, after a new Live and a new Pung, 15 by the
 rewritten and 15 named "(old)". **Seen on the owner's Push the same day, with a restart of Live in place
 of the Push's**: 105 classes; the new Pung beside the running Live wrote 192 (87 by the contract ahead) and
 left the entries; after Live had started again and scanned, the next Pung start offered the 87 and named
-the 87 from before "(old)". A start of the Push itself (power off and on) is not seen yet.
+the 87 from before "(old)". **And over a restart of the Push itself, the same evening**: the Push put
+back to 0.6.1 with its 105 devices, the released 0.6.2 put in beside the running Live (it waited: 192
+written, a device from the browser still loaded and sounded), then `reboot`. Live scanned at its start,
+Pung wrote its classes at 31 s and found the contract's devices in Live: 87 by the contract on offer, 87
+kept, the entries rewritten, no word from anyone. A Braids from the browser then had the selector and 63
+slots in Live. (Live's own plugin list names the old ones "(old)" one start later: it scans before Pung
+has renamed them.)
 
 **The devices from before can be removed, and brought back** (`contractold.go`; Pung's page, Setup,
 "Devices from before": the card is there only where an installation has such devices or has removed

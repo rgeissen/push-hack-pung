@@ -76,9 +76,9 @@ func listProcs() []procInfo {
 // "adopted by init" only: a whole tree is found at once, and its children
 // still had their parent when it was looked at (2026-11-15).
 func killOrphans(exe string) {
-	self := os.Getpid()
+	self, watcher := os.Getpid(), supervisedBy() // (the process that looks after this one is the same binary: supervisor.go)
 	for _, p := range listProcs() {
-		if p.pid == self || p.exe != exe {
+		if p.pid == self || p.pid == watcher || p.exe != exe {
 			continue
 		}
 		log.Printf("procs: ending pid %d (%s), left by an earlier Pung", p.pid, p.comm)

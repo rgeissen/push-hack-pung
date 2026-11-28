@@ -54,6 +54,15 @@ func main() {
 		applyBootRequests()
 		return
 	}
+	// the service's Pung: this process only looks after the one that does the work (supervisor.go)
+	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" && supervise(exe) {
+		return
+	}
+	startedAgain := os.Getenv(supervisedEnv) == "again"
+	if startedAgain {
+		os.Setenv(supervisedEnv, "1") // (a restart of its own, by exec, is not one after a death)
+		log.Printf("Pung starts again after it ended unexpectedly")
+	}
 
 	cfgPath := *config
 	if cfgPath == "" {
@@ -325,6 +334,10 @@ func main() {
 		}
 	}
 	leaveSurface.Store(&leave)
+	if startedAgain {
+		// the Pung before this one may have held the Push's surface when it died
+		go surf.pm.SurfaceLeave("live") //nolint:errcheck // (not held: push-manager says so, and nothing is to do)
+	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)

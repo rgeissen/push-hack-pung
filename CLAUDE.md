@@ -164,8 +164,16 @@ is filed under that alias). The Push has no curl: use `wget` on it.
 - **Watchdog** (`watchdog.go`): a call into a module that runs past its limit (module load or destroy
   90 s, a parameter 30 s, a block or MIDI 5 s) restarts Pung as the same process (the hang in the log,
   `hangs.json`; the surface given back; states from `kept-states.json`). A module that hangs twice in
-  15 minutes is refused until then. Nothing else restarts a Pung that died: the service has no
-  supervisor. Tested 2026-11-23 with a module whose `set_param` never returns.
+  15 minutes is refused until then. Tested 2026-11-23 with a module whose `set_param` never returns.
+- **Supervisor** (`supervisor.go`; built 2026-11-28, **not released yet**: after 0.6.2): the process the
+  service starts only watches; Pung proper is its child and is started again when it ends by anything
+  but being told to (a module's thread faulting ends Pung without a word). Five lives in a row under 30 s
+  and it gives up. The service's stop reaches the watcher, which hands it on; a watcher that is killed
+  takes its child along (`Pdeathsig`). **Two `pung` processes are the normal state** from then on
+  (`pgrep -x pung` answers two pids; the pid file names the watcher), and `killOrphans` spares the watcher.
+  Not on a Mac. `PUNG_NO_SUPERVISOR=1` runs Pung as one process. Seen on the owner's Push with a
+  Multisampler from before its fix: Pung gone at 0.3 s, answering at 1.3 s, a Dexed in the Set back at
+  3.5 s with the same state, sounding. In a stand-in: `sup.sh` (scratch) for each case.
 - **Never deploy while a build is still running** (`scripts/deploy.sh` beside a `make build` in the
   background): rsync warned "file truncated while reading" on `livedevice.so`, the plugin Live loads, on
   2026-11-27. That time nothing was replaced; check the Push's `livedevice.so` and `Pung.so` against the
@@ -631,8 +639,10 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   on by default since 2026-11-28 (the owner's word; on an installation from before every module then stands
   twice in a host's plugin list, which Pung's page offers to end). The test with a Set's automation in two
   conditions (SET-CONTRACT.md, step 7) is not done. The arrival of the contract's devices and the removal
-  of the old ones were seen on the owner's Push on 2026-11-28 with a restart of Live; a start of the Push
-  itself (power off and on) is not seen yet.
+  of the old ones were seen on the owner's Push on 2026-11-28 with a restart of Live, and the arrival over a
+  restart of the Push itself (`reboot`, from 0.6.1 updated to the released 0.6.2 beside a running Live).
+  **A `reboot` without Live's recovery question**: `kill -STOP` Live and move its recovery files aside
+  first (as for a clean restart of Live), then `reboot`; `/tmp` is empty afterwards (helper scripts gone).
 - **At a start of the Push, Live is ahead of Pung** (2026-11-28, the logs of one boot): Live starts 11 s
   after power-on and has scanned its plugins by 16 s; Pung is up at 5 s but waits for the USB port to
   settle and writes its classes at 31 s. So what Pung writes at a start reaches Live at the start after it

@@ -32,7 +32,9 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || {
 DEV=build/dev
 NAME=$(basename "$SRC")
 mkdir -p "$DEV/modsrc" "$DEV/out/modules" "$DEV/out/logs" build/deps
-rsync -a --delete --exclude build/ --exclude dist/ --exclude node_modules/ "$SRC/" "$DEV/modsrc/$NAME/"
+# (only the working copy's own build, dist and node_modules folders: a folder of that name further in
+# can be source. Surge keeps zstd's CMake files in libs/zstd/build, and its build failed without them.)
+rsync -a --delete --exclude /build/ --exclude /dist/ --exclude /node_modules/ "$SRC/" "$DEV/modsrc/$NAME/"
 
 # a catalog of one: the module as its own module.json describes it
 # (not inside $(...): the bash a Mac ships cannot read a here-document there)
