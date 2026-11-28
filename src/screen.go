@@ -136,7 +136,7 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 	var mu sync.Mutex
 	probe := func(i int) {
 		m := mods[i]
-		v := runProbeChild(exe, h.modulesDir, m)
+		v := probeChild(exe, h.modulesDir, m)
 		v.Key = screenKey(m)
 		mu.Lock()
 		cache[m.ID] = v
@@ -170,6 +170,22 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 	close(jobs)
 	close(alone)
 	wg.Wait()
+	// A probe that failed beside others is tried once more, by itself. After
+	// an update every module is probed again, four at a time, and a module
+	// can crash there that is sound alone: the Multisampler did on the
+	// owner's Push (105 modules, 2026-11-28), and passed three times by
+	// itself. A failure is remembered until the next build of the module or
+	// of Pung, so without this an update could cost a player a module.
+	if len(todo) > 1 {
+		for _, i := range todo {
+			if v := cache[mods[i].ID]; !v.OK && !v.Timeout {
+				probe(i)
+				if cache[mods[i].ID].OK {
+					log.Printf("modules: %s: its probe failed beside the others (%s) and passed alone", mods[i].ID, v.Why)
+				}
+			}
+		}
+	}
 
 	// forget modules that are gone
 	present := map[string]bool{}
@@ -202,6 +218,9 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 	}
 	return out
 }
+
+// probeChild: runProbeChild, a var for the tests
+var probeChild = runProbeChild
 
 // runProbeChild probes one module in a child process group: the module may
 // start processes of its own (an emulator's DSP), and a timeout kills them all.

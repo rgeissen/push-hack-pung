@@ -701,6 +701,12 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   parallel, starved one another ("RT throttling activated" in dmesg) and all four were left out of
   Live; Pung's own modules are now probed one at a time (`probeAlone`), and a probe that only ran out
   of time is tried again at the next start.
+- **A probe that failed beside others is tried once more, alone** (`screenModules`, since 0.6.2): after an
+  update all modules are probed again, four at a time, and the Multisampler crashed in its probe on the
+  owner's Push that way (105 modules, 2026-11-28) and passed three times by itself. A failed probe is
+  remembered until the next build of the module or of Pung (`module-screen.json`): to probe one again by
+  hand, take its entry out of that file and restart Pung. After any deploy of a new version, read the log
+  for "left out".
 - **The governor** (`governor.go` measures, `govrest.go` decides; `docs/GOVERNOR.md`): Pung's emulators
   rest 10 s after their sound has died (NATIVE-MODULES.md rule 9), Schwung's two (JE-8086, Osirus) are
   not rendered then (`rt_set_rest` in `rtloop.c`, as Schwung's host does on Move; no other module: a
