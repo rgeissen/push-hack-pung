@@ -204,9 +204,21 @@ Measured on the owner's Push (Live 13.0b25) in a throwaway Set, the contract swi
    instrument's twelfth page (`contractOwnPagesFirst`). `TestLiveHasTheSelectorOfEveryInstrument` lays
    out all 77 instruments of the registry from their real pages: every one has the selector and thirty
    slots or more among the 127, and 44 have every parameter of their own there.
-   *Still to be seen on a Push:* a small instrument's selector and slots in Live's own lists, automated
-   and mapped (numbers from 192 on, listed early).
-3. **The 64-step selector:** not seen yet. To be looked at with the list's new order.
+   **Seen on the owner's Push, 2026-11-28** (a fresh Set, the contract switched on with the file
+   `set-contract`, 87 devices by the contract beside 87 kept from before and 17 in a local order):
+   - *Braids* (four pages of its own): Live has 97 parameters: "Device On", its 32 entries, the selector
+     as entry 33 and **all 63 slots** behind it. The selector's number is 192: listed early, it is Live's.
+   - *Dexed* (24 pages): Live has 128: "Device On", its first twelve pages, the selector as entry 97 and
+     slots 1 to 30 as entries 98 to 127. Exactly the cut the order was made for.
+   - The selector set through Live to its first step: Live reads "Arpeggiator", and Pung has `arp` as the
+     device's MIDI generator. Slot 1 then set through Live to 0.75: the Arpeggiator's first parameter
+     (its mode, five choices) stands at `up_down`. A slot is the selected generator's parameter of its
+     number, from Live.
+   - Switched off again, the device table put back, Live restarted without its recovery data: 105 devices
+     as before, a Dexed of before loads (259 parameters) and sounds.
+3. **The 64-step selector:** Live names a step by its generator ("None", "Arpeggiator") and says the
+   parameter is not quantized. How Push's own device view shows the steps with no generator has not been
+   looked at.
 4. **Whether Live follows a changed name:** not measured. It needs a plugin that renames a parameter while
    it runs, which core's plugin does not do yet.
 
@@ -260,8 +272,8 @@ In this order; each step is small and tested before the next.
    carries that is the same grown at its ends (`currentRegistry`: read from the disk, never waited for).
 6. **Done (2026-11-27, read again 2026-11-28)** ("What the Push said", above): Live goes by the list's
    order, so the MIDI part stands after an instrument's twelfth page in it (built 2026-11-28); the numbers
-   are untouched. To be seen on a Push: the selector and slots of a small and of a large instrument in
-   Live's lists, and measurements 3 and 4.
+   are untouched. Seen on a Push on 2026-11-28, a small and a large instrument ("What the Push said", 2).
+   Left: a look at the selector on Push's own device view, measurement 4, and step 7.
 7. The test this ends with: one Set with automation, opened on the same Push in two conditions (all MIDI
    generators installed; some removed and installed again in another order), the automation on the same
    controls both times. A second Push would be the better witness.

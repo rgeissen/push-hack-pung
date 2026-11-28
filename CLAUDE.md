@@ -613,7 +613,21 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   positions, which was wrong** (one large instrument looked at, whose list shows no difference): before
   concluding from one device, look at one where the two readings differ. The contract's numbers stay; its
   MIDI part stands after an instrument's twelfth page in the list (`docs/SET-CONTRACT.md`, "What the Push
-  said"). The contract stays off by default until that is seen on a Push.
+  said"). **Seen on the owner's Push, 2026-11-28**: Braids has the selector and all 63 slots in Live, Dexed
+  the selector and 30; set through Live they select the generator and move its parameter. The contract is
+  still off by default: turning it on is a release's decision (every module then stands twice in Live's
+  plugin list on an installation from before), and the test with a Set's automation in two conditions
+  (SET-CONTRACT.md, step 7) is not done.
+- **A Push restarted from a shell (`reboot`) leaves Live at "Live unexpectedly quit … recover your work?"**,
+  and it waits there for good: the PushHack Remote Script does not answer until the question is (2026-11-28:
+  an hour, unnoticed; Pung logs "the PushHack Remote Script does not answer"). Look at the screen after any
+  restart (`:7701/api/display/mirror/frame`). No is CC 26, Yes CC 27, to Push3's input port (`aconnect -l`:
+  the RtMidi Input Client's "Ableton Internal Input"; `restart-live.sh` shows how).
+- **Live restarted with nothing to recover** (after a test, with the owner's word that the Set may go):
+  `kill -STOP` Live, move `BaseFiles`, `Undo`, `Undo.lock`, `CrashRecoveryInfo.cfg` and `CrashDetection.cfg`
+  from `/data/.config/Ableton/Live <ver>/` into a folder under its `Crash/`, `kill -9` Live. The launcher
+  starts it with a fresh Set and no question, and it scans the plugin again. Done 2026-11-28 after the
+  contract's test: no crash, no "crashed again" question, which the way through a recovery would have met.
 - **What the Remote Script deletes is not in Live's recovery history**: after a Live restart a device a test
   loaded and deleted is back. And **a recovery that meets a device whose class is gone crashes Live**, which
   then asks "While recovering your work, Live crashed again …": No is the lower button 7 (CC 26 to Push3's
