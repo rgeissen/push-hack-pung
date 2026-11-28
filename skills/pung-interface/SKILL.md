@@ -20,7 +20,8 @@ Your work is that one file. It only draws: Pung owns every encoder, button and v
 
 ## Read first
 
-- `references/OPEN-INSTRUMENT.md`: the format, as a draft standard: what an interface is and is not.
+- `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, not a standard): what an
+  interface is and is not.
 - `references/overrides.md`: the whole API (`push.*`, `g.*`, `v`), with every option. Read it before
   writing any code; do not guess a call from its name.
 - `references/UX-GUIDELINES.md`: what good looks like. For a screen file read section 3 (the screen: its

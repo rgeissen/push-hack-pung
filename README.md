@@ -54,12 +54,14 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 Pung is open, and every module on it is somebody's work. [pung.live/develop.html](https://pung.live/develop.html)
 is the way in.
 
-- **An instrument is built in the Open Instrument format** ([docs/OPEN-INSTRUMENT.md](docs/OPEN-INSTRUMENT.md), a
-  draft standard): an engine, which is the same wherever Pung runs, and on it a hardware interface and a web
-  interface. Pung gives every engine both interfaces for nothing; a designed one replaces the default.
+- **The engine's interface is Schwung's plugin ABI, unchanged.** A module written for Schwung, which began
+  on Ableton Move, is played as it is, so one codebase can serve both.
+- **What Pung puts around an engine** it calls the Open Instrument format
+  ([docs/OPEN-INSTRUMENT.md](docs/OPEN-INSTRUMENT.md); Pung's own, not a standard): what it reads above the
+  ABI, a hardware interface and a web interface. Pung gives every engine both interfaces for nothing; a
+  designed one replaces the default.
 - **A module** is how an instrument travels: a small folder with a description, the compiled engine and
-  what it needs beside it. Modules written for Schwung, which began on Ableton Move, are accepted as they
-  are, so one module can run on both.
+  what it needs beside it.
 - **Its hardware interface on a Push** is one file, `push_ui.js`: from the instrument's own colours on
   Pung's pages up to a front panel with its sections under your hands ([docs/overrides.md](docs/overrides.md)).
 - **Skills for your AI assistant** are in [`skills/`](skills/): what an assistant needs to know to design an
@@ -102,8 +104,9 @@ and the mistakes not to repeat.
 
 Pung is built on open work, and says so:
 
-- **[Schwung](https://github.com/charlesvestal/schwung)** by Charles Vestal: the module format Pung plays,
-  which most of its modules were written for, and the host that plays a chain of modules.
+- **[Schwung](https://github.com/charlesvestal/schwung)** by Charles Vestal: the plugin interface every
+  Pung engine is built on, the modules most of the pack was written for, and the host that plays a chain of
+  modules. On an Ableton Move, Schwung is a whole platform of its own.
 - **[Push Hack](https://github.com/federico-pepe/ableton-push-hack)**: what lets a program like Pung run on a
   Push, and the plugin layer Live loads.
 - **[gearmulator](https://github.com/dsp56300/gearmulator)**: the emulation Pung's hardware instruments are

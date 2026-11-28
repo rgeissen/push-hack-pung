@@ -1,6 +1,6 @@
 ---
 name: pung-module
-description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's module pack. Modules written for Schwung are accepted as they are. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the pack.
+description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's module pack. The engine's interface is Schwung's plugin ABI, unchanged, so a module written for Schwung is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the pack.
 ---
 
 # A module for Pung
@@ -11,8 +11,9 @@ it, a hardware interface and a web interface. Pung gives every engine both inter
 skill is about the engine.
 
 A module is how an instrument travels: a folder with a description (`module.json`), the compiled
-engine and whatever it needs beside it (sounds, licence texts). Modules written for Schwung, the format
-that began on Ableton Move, are engines as they are, so one module can run on both.
+engine and whatever it needs beside it (sounds, licence texts). The engine's interface is Schwung's plugin
+ABI, unchanged: a module written for Schwung, which began on Ableton Move, is played as it is, and one
+codebase can serve both.
 
 The engine has five layers, each resting on the one below; it may stop at any and still plays:
 **1 sound** (the functions a host calls), **2 parameters** (each control's identity for good),
@@ -24,9 +25,10 @@ its source usually needs no change.
 
 ## Read first
 
-- `references/OPEN-INSTRUMENT.md`: the format, as a draft standard: the three parts, the five layers and
+- `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, not a standard; the engine's
+  interface is Schwung's plugin ABI, unchanged): the three parts, the five layers and
   their rules, how an instrument is described, and what of it Pung does not yet keep itself.
-- The engine's functions are, in this version, Schwung's, and are documented there: https://github.com/charlesvestal/schwung, `docs/`.
+- The engine's functions are Schwung's plugin ABI and are documented there: https://github.com/charlesvestal/schwung, `docs/`.
   What counts for Pung: in `MODULES.md` the parts on `module.json`, the plugin's functions for each
   kind of module, parameters and state; `PARAM_PAGES.md`; `REALTIME_SAFETY.md`. What does not: Move's
   own interface (`ui.js`, `ui_chain.js`, the shadow UI, overtake modules, LEDs). Those files travel in

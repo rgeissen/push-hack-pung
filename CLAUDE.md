@@ -12,7 +12,7 @@ release, and native instruments built from gearmulator (`native/`).
 
 | Area | Read |
 |---|---|
-| How an instrument is built: an engine of five layers, a hardware interface, a web interface (a draft standard) | `docs/OPEN-INSTRUMENT.md` |
+| How Pung looks at an instrument: an engine of five layers on Schwung's plugin ABI, a hardware interface, a web interface (Pung's own, a draft) | `docs/OPEN-INSTRUMENT.md` |
 | Push view behaviour, pictures, motion, budgets | `docs/UX-GUIDELINES.md` |
 | A module's `push_ui.js` (widgets, compartments, front panels, `g.*`) | `docs/overrides.md` |
 | Native modules (emulators): rules, measurements, each instrument's quirks | `docs/NATIVE-MODULES.md` |
@@ -458,16 +458,16 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
 ## Words
 
 - **Module**: one instrument, audio effect or MIDI generator.
-- **The Open Instrument format** (the owner, 2026-11-28; `docs/OPEN-INSTRUMENT.md`, a draft): how an instrument
-  is built. Three parts: the **engine** (the same everywhere; five layers inside: sound, parameters, state,
-  structure, live signals), the **hardware interface** (one per kind of hardware) and the **web interface**
-  (independent of the hardware). The two interfaces are independent of each other and add no meaning. The
-  package is the plate, not a layer. **The engine's interface is the format's own; modules written for
-  Schwung are accepted as they are**: never "in the Schwung format", never "Schwung compliant" (the owner's
-  words). Ableton Move is a kind of hardware, and a Schwung module's Move screen is its hardware interface
-  there. The picture is `docs/open-instrument/picture.html`, rendered to `picture.png` (a browser at 1160 px,
-  twice the size). The public wording (README, site, skills) follows it since
-  the same day.
+- **The Open Instrument format** (`docs/OPEN-INSTRUMENT.md`, a draft): Pung's own name for how it looks at
+  an instrument. Three parts: the **engine** (five layers: sound, parameters, state, structure, live
+  signals), the **hardware interface** (one per kind of hardware) and the **web interface** (independent of
+  the hardware). The package is the plate, not a layer. **It is not a standard, and the engine's interface
+  is not Pung's: it is Schwung's plugin ABI (`plugin_api_v1.h`), unchanged; Pung's layers sit above it and
+  are optional for a module** (reworded 2026-11-28 on the owner's yes, after Schwung's author asked for it:
+  before, the wording made the interface "the format's own"). If the ABI needs to grow, that is talked about
+  with Schwung, never written here. **Schwung on a Move is a platform, not "a hardware interface"**. The
+  picture is `docs/open-instrument/picture.html`, rendered to `picture.png` (WebKit at 1160 px, twice the
+  size: the scratch `render-picture.py`). README, the skills and the site follow this wording.
 - **The Pung stack** (the owner's ambition, 2026-11-27): the modules, the host, how they appear in a DAW and
   how they get onto a machine; what the Reason Rack is to Reason's devices. **A stack**: what one Live Set
   uses of it: all its Pung devices with their modules, versions and states, and what they need; the MIDI and
@@ -482,8 +482,8 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   outside Pung must not look dependent on it). No page sorts, filters or badges modules by Schwung; only
   "Pung native" is marked (`native()` in `modules.js`, the device's badge in `app.js`). A module's sheet
   credits its author, port and source, and says "Also runs on Ableton Move, as a Schwung module". The prose
-  says "instruments in the Open Instrument format; modules written for Schwung, which began on Ableton Move,
-  are accepted as they are" (since 2026-11-28; before: "open modules in the Schwung module format"). The credit stays where it
+  says "the engine's interface is Schwung's plugin ABI, unchanged; a module written for Schwung, which
+  began on Ableton Move, is played as it is" (since the evening of 2026-11-28). The credit stays where it
   is owed: the foot ("Open source", the fine print), the Vision's "stands on two open projects", every
   licence notice and source link (most modules are GPL). The dependence that is real (Schwung's chain host
   inside Pung, the module list from its catalogue) is not changed by this.
