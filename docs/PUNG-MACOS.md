@@ -162,12 +162,9 @@ Pung's view needs two things from where it runs: **somewhere to put a 960 by 160
 events** (eight encoders, two rows of buttons, the pages). On the standalone Push, Push Hack gives it both.
 The design keeps the view exactly so and gives it other places to stand.
 
-**In Live on the Mac: the device's window is a Push.** The plugin's window shows the device as the Push
-shows it: the screen, live, with the same front panel, pages, segment mode and ASSIGN, and under it the
-encoders and buttons to turn and press with the mouse. Beside it, what the page already has for a device:
-its sounds, its samples, its pages as lists. It is Pung's own page for that device in a web view, fed by
-the same view code that draws for the Push (a surface that is a window instead of hardware). Nothing is
-drawn twice, and a panel that changes on the Push changes here.
+**In Live on the Mac: the device's window is the instrument's panel** (the owner, 2026-11-28; "The
+device's window", below, has the design). First written here as a Push in a window, its picture streamed
+and encoders to click under it; that is no longer the plan.
 
 **On a Push connected to Live on the Mac**, two levels:
 - **Push native, by construction.** Live's own device view on the Push shows a Pung device's parameters in
@@ -179,6 +176,106 @@ drawn twice, and a panel that changes on the Push changes here.
   signed application, which a product must not do. (On a Push 3 Standalone in control mode the Push's own
   system still runs; whether Push Hack's hook there could show a view fed from the Mac is a question for a
   spike, not a promise.)
+
+## The device's window
+
+The owner's requirements (2026-11-28): the elements in the window **move as they do on the Push**; they are
+**adjusted with the mouse directly**, not only through encoders under them; the window **has the size of
+the module** and **scales**; and it is to be best in class. Ableton has been asked for early access to
+its custom device view, which could one day show a device inside Live's own device view in place of a
+window. Nobody knows whether that comes. So the window is built so that the same panel can be put
+somewhere else later ("The switch", below).
+
+**As it is today**: the window is a web view on Pung's page for the device (`editor_mac.mm`, in the macOS
+patch of the device layer). The page has moving envelope, filter and LFO pictures from a live stream
+(`GET <device>/live`), drawn by `web/visuals.js`, which is tested against the Push's renderer. The 52
+front panels are drawn only by Pung's renderer for the Push, at 960 by 160. A value changed on the page
+goes to Pung and reaches the host afterwards; the host is never told a control is held.
+
+### The panel runs in the window
+
+Not a picture of the Push's screen sent to the window: the same screen file (`push_ui.js`) runs in the
+window, drawn by a small runtime there that gives it the same `g.*` calls (16 of them: `docs/overrides.md`)
+on a canvas, the same `v` and the same live values.
+
+- The animation is the same because the panel's code and its data are the same, at the display's own
+  resolution and refresh rate. A streamed 960 by 160 picture would be soft on a Mac's display, and every
+  move of the mouse a round trip.
+- `g.envelope`, `g.filter` and `g.lfo` exist there already (`visuals.js`).
+- The runtime is also what Schwung's author agreed to try against a module's own web page, and what
+  Pung's page on a tablet needs.
+- **Pung sends the `v` it would hand the panel on a Push**, values in their units, live values, knob row,
+  tabs: the window rebuilds no meaning. Phases and times come with their rates, so the page moves between
+  two messages by itself.
+- **A screen file runs apart from the page** (a worker with its own canvas): it can draw and nothing else,
+  and a slow one cannot hold the window. One that fails or is too slow gives way to Pung's default pages,
+  as on the Push.
+
+### Controls under the mouse
+
+A panel says where its controls are while it draws, as it already says where a moving segment is
+(`g.segment`). What is drawn and what is touched cannot drift apart.
+
+1. **Pung's own pictures have handles for nothing**: they know the keys they draw. An envelope's corners
+   (time across, level up), a filter's curve (cutoff across, resonance up), an LFO (rate across, depth up),
+   a mixer's faders, and every knob of `g.knobs`.
+2. **Segments are clicked**: their rectangles are declared.
+3. **What a panel draws by hand** gets one new call, `g.control(key, x, y, w, h, {as})` (`as`: knob,
+   fader, switch, choice, xy): this rectangle is that key's control. On a Push it does nothing. An audit
+   lists for every panel the keys with no handle yet; until a panel has them, its knob row reaches them.
+
+One grammar on every panel: drag (a knob up and down), Shift for fine, a double click for the default, the
+wheel for a step, a click for a switch, a list for a choice, the value beside the pointer in the units the
+Push shows. How far a full turn is, is measured on the screen, not on the panel's grid: a knob feels the
+same at every size.
+
+### A drag is a gesture of the host's
+
+The window tells the plugin (it is in the same process: a message from the web view), and the plugin
+tells the host begin, the values, end, for that parameter. The host then records one automation move,
+undoes it in one step, and nothing follows late. The picture shows the value at once and the engine
+confirms it. A control the host does not list goes to Pung as before. On Pung's page outside a plugin
+(a browser, a tablet) the same gestures go to Pung, which writes through the host where it can. **The
+plugin does not bracket a change today: this is the first thing to build**, and it shows how the host
+takes it.
+
+### The window is the module, and scales
+
+- The window shows the panel and nothing else, in the panel's proportions (the 960 by 160 grid). A module
+  without a panel has Pung's default pages in the same frame. The sound browser, samples and the pages as
+  lists stay on Pung's page, one click away.
+- It is resized by its corner and keeps its proportions (the plugin tells the host which sizes it takes),
+  and in steps (75 to 200 per cent) where a host does not let a window be dragged. The runtime draws at the
+  window's size times the display's density: sharp at every size.
+- A size is kept for each module in Pung's settings, not in the project: resizing never changes a Set.
+  New windows open at 150 per cent (the grid was made for the Push's strip).
+
+### The same, as a test
+
+Every shipped panel is drawn by the Push's renderer and by the runtime and compared, and a note is played
+to see both move (`TestGallery` and `TestNativeScreensMove` give the Push's side). The runtime is not
+trusted further than that test.
+
+### The switch
+
+If Ableton's device view opens to Pung, the panel goes there and the window is not needed. What keeps
+that a switch and not a second interface:
+
+- **The panel knows nothing of a window.** It draws into the rectangle it is given, at any size, and is
+  told where the pointer is on its own grid. A strip 160 high is close to what Live's device view is.
+- **Everything shown is inside that rectangle**: the value beside the pointer, a choice's list, a notice.
+  Nothing opens a window, a menu or a tooltip of the system's.
+- **Values and gestures go through one small interface** (a value read, begin, value, end, the live
+  stream) with one implementation per place: the plugin's window, Pung's page, and whatever Ableton gives.
+- **The drawing calls stay few.** If that place is not a web view, the 16 calls are written once more for
+  it, as they were for the Push, and the same test holds them to the same pictures.
+
+### Order
+
+1. The gesture path, on the page's controls as they are. Seen in Live: one automation move, one undo.
+2. The runtime: panels in the window, moving, in their own size, scaling; the test.
+3. Handles for Pung's pictures, the knob row, segments.
+4. `g.control`, panel by panel, with the audit.
 
 ## Installing, and what a player must never do
 
@@ -301,6 +398,29 @@ Left on the Mac by the proof: `~/Library/Audio/Plug-Ins/VST3/Pung.vst3` and `Pun
 (its page on 127.0.0.1:7733). Live is closed; two folders `set-aside-…` in its `Crash` folder hold the test
 Sets' recovery data and can be deleted. Stopping Pung and removing the
 bundle and the class file undoes it; Live then lists no Pung device.
+
+## The pack on a Mac (2026-11-28)
+
+`macos/build-pack.py` builds the pack's modules for an Apple-silicon Mac from the very recipes the Push
+builds use (the recipe's Linux folders pointed at the checkout, GNU's compilers stood in for by Apple's
+clang) and has Pung's own probe load each one. What Linux has and a Mac has not is in `macos/compat/` (a
+header put in front of every file: thread priorities and pinning that succeed and do nothing, a file's
+times by their Linux names, `sem_timedwait`, and three headers Linux has and macOS has not). Nothing of a
+module's source is changed.
+
+Of the 132 modules of the 0.6.3 pack, on the owner's Mac:
+
+| | |
+|---|---|
+| Built | 116 |
+| Load in Pung's probe (an instance made, its parameters read) | 111, and 4 more that reach for the network and were not loaded there |
+| Built, and crashes when loaded | 1 (Forge) |
+| Instruments that play a chord (`scripts/render-check.c`, compiled for the Mac) | 39 of 57; 13 are silent because they play samples, drums or the line input; Mini-JV and Osirus wait for their firmware; SF2, Frodhes and Concat need a closer look |
+| Not built | 16: three need Rust (Chimera, Model 72, the Multisampler), two zig (Bizar, Quark), Helm and Vial a Linux timer, Vivace, Tiny House, Chiptune and Fork one thing each, and the five emulators with processes of their own (JE-8086, Nodal Red, OsTIrus, Vavra, Xenia) the shared memory between them |
+
+Effects and MIDI generators were loaded, not heard: nothing here plays audio through one without a host.
+The emulators are the real port: their engines are processes of their own that share memory the Linux
+way (`memfd`, unnamed semaphores), which a Mac does not have.
 
 ## Decisions for the owner
 

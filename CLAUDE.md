@@ -215,6 +215,12 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
 - `macos/build.sh` builds the plugin, Steinberg's validator, a host test and Pung for this Mac into
   `build/macos/`; `macos/build-modules.sh` the chain host and the first modules. Go, CMake and the VST3 SDK
   are fetched into `build/tools` and `build/deps`; nothing is installed on the machine.
+- **The pack for the Mac**: `macos/build-pack.py [id ...]` builds the pack's modules from the Push's own
+  recipes into `build/macos/pack/` and probes each with the Mac's Pung (2026-11-28: 116 of 132 build, 111
+  load; the table is in `docs/PUNG-MACOS.md`). What only Linux has goes into `macos/compat/`, never into a
+  module's source. `scripts/render-check.c` compiles for the Mac as it is and plays a chord through an
+  instrument there. **The debugger on this Mac waits for a permission nobody can give** (`lldb` hangs):
+  find a crash another way.
 - **A new program on this Mac cannot reach the network** (LuLu asks, and nobody answers at night): the Go
   toolchain takes its modules from the project's Docker volume (`build/tools/goproxy`), and `git` and `curl`
   fetch the rest.
