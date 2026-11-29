@@ -203,6 +203,19 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   `visuals.js`, the catalog, the screens. A change to one of them is a change to pung.live at its next
   publish: build the site (`python3 site/build.py --pages <dir>`) after touching them.
 - The site's history up to 0.6.0 is in this repository's history, public, and stays there.
+- **Synchronization has two tiers** (the owner's word, 2026-11-29: "we introduce a two tier synch
+  architecture - peer to peer (comes with pung core) - hosted through pung.live (comes with pung
+  extended)"). **Peer to peer** is core's, open and free: what a player's own deployments can settle among
+  themselves on the home network, with no pung.live in between; a module's firmware and sounds are the
+  first of it ("if so then we can make this free of charge"). **Hosted** is the site's, private, and what
+  is sold: what needs a place beyond the player's own machines or a library kept for them; custom preset
+  synchronization is named as the first of it ("and commercialize on top custom preset synchronization").
+  In both, **there is no deployment sequence**: any direction, any order of installation, any number.
+  **The peer-to-peer tier is decided, not built**: 0.6.8 moves firmware and sounds through pung.live's
+  page, with core's calls underneath (below). The paragraph that follows was the whole rule until this
+  day; where it says "a Pung never calls another Pung" and "its own page grows no such logic", the
+  peer-to-peer tier is the exception being designed, and how peers find and trust each other is the
+  owner's to settle before anything of it is written.
 - **A Pung knows itself; what goes between Pungs is the site's** (the owner's word, 2026-11-28). Core holds
   what one deployment does and answers about itself: its state, its Set's stack, a patch taken or handed
   over, an install, a restart. Whatever compares, moves or keeps things in step between deployments
