@@ -10,6 +10,8 @@
 // the browser asks the visitor first); else its buttons say how.
 (function () {
   "use strict";
+  // MAC: this page is a Pung's own, on a Mac (web.go says so in the page it serves; never on pung.live)
+  const MAC = document.documentElement.dataset.kind === "mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const TYPE = {
@@ -17,7 +19,7 @@
     audio_fx: { label: "Audio effect", plural: "Audio effects", cls: "afx" },
     midi_fx: { label: "MIDI effect", plural: "MIDI effects", cls: "midi" },
   };
-  const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: "Testing on the Push" };
+  const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? "Testing on this Mac" : "Testing on the Push" };
   const PUBLIC = document.body.dataset.public === "1";
   // pung.live's Modules page is the catalog alone (the owner, 2026-11-27: nothing about one Pung install on
   // pung.live outside Deployments). It asks no deployment anything; once the site is launched it knows the
@@ -193,7 +195,8 @@
     if (m.down || (d && d.restarting)) {
       b.hidden = false;
       b.className = "mod-banner busy";
-      b.innerHTML = `<div><b>Applying.</b> Pung is starting again with the new modules, then Live restarts and opens your Set again.</div><span class="spin" aria-hidden="true"></span>`;
+      b.innerHTML = MAC ? `<div><b>Applying.</b> Pung is starting again with the new modules. Its devices in Live pause for a few seconds and come back as they were.</div><span class="spin" aria-hidden="true"></span>`
+        : `<div><b>Applying.</b> Pung is starting again with the new modules, then Live restarts and opens your Set again.</div><span class="spin" aria-hidden="true"></span>`;
       return;
     }
     if (ap && ap.state === "restarting-live") {
@@ -206,7 +209,11 @@
     if (pend.length) {
       b.hidden = false;
       b.className = "mod-banner";
-      b.innerHTML = `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
+      // a Mac: Pung never touches Live on a computer. It takes the modules in itself, and says what is the player's to do.
+      b.innerHTML = MAC ? `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
+        <span class="sub">Pung starts again to take them in: its devices in Live pause for a few seconds and come back as they were. Live lists new modules after you have restarted it.</span></div>
+        <button type="button" class="primary" id="mod-apply">Take them in</button>`
+        : `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
         <span class="sub">Live shows new modules after it restarts. It reopens your Set as it is now, unsaved changes included.</span></div>
         <button type="button" class="primary" id="mod-apply">Restart Live now</button>`;
       $("mod-apply").onclick = apply;
@@ -215,7 +222,8 @@
     if (ap && ap.state === "done" && Date.now() - new Date(ap.at) < 120000) {
       b.hidden = false;
       b.className = "mod-banner ok";
-      b.innerHTML = `<div><b>Done.</b> ${esc((ap.applied || []).join(", "))}: Live has them now.</div>`;
+      b.innerHTML = ap.live === "yours" ? `<div><b>Pung has them:</b> ${esc((ap.applied || []).join(", "))}. Restart Live, and they are in its browser under Plug-Ins, Pung.</div>`
+        : `<div><b>Done.</b> ${esc((ap.applied || []).join(", "))}: Live has them now.</div>`;
       return;
     }
     if (ap && ap.state === "failed") {
@@ -395,9 +403,9 @@
     if (!sh.panel) {
       // Pung's own pages for it: its controls, eight to a page
       return (sh.pages || []).map((p, i) => ({ file: p.file, label: p.label || "Page " + (i + 1),
-        note: i ? "A page of its controls: turn to it with Page < > or the lower buttons." : "What the Push shows when the device opens: its first eight controls on the encoders, in Pung's own view." }));
+        note: i ? "A page of its controls: turn to it with Page < > or the lower buttons." : (MAC ? "What the device's window shows when it opens" : "What the Push shows when the device opens") + ": its first eight controls on the encoders, in Pung's own view." }));
     }
-    const l = [{ file: sh.panel, label: "Front panel", note: "What the Push shows when the device opens. The encoders play the row along its foot." }];
+    const l = [{ file: sh.panel, label: "Front panel", note: (MAC ? "What the device's window shows when it opens" : "What the Push shows when the device opens") + ". The encoders play the row along its foot." }];
     if (sh.segments) l.push({ file: sh.segments, label: "Segment mode", note: "Nudge the jog wheel right: the panel's sections are named over the lower buttons, and the encoders play the one chosen. Nudge left to leave." });
     (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "A page of its own: turn to it with Page < > or the lower buttons." }));
     return l;

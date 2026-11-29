@@ -30,14 +30,14 @@
 </div></header>
 
 <main id="main">
-  <div class="offline" id="offline" role="status" hidden><i class="led bad"></i><div><b>Pung is not answering.</b> The Push may be off, starting, or off the network. This page keeps trying and comes back by itself.</div><span class="spin" aria-hidden="true"></span></div>
+  <div class="offline" id="offline" role="status" hidden><i class="led bad"></i><div><b>Pung is not answering.</b> <span class="on-push">The Push may be off, starting, or off the network.</span><span class="on-mac">It may be starting.</span> This page keeps trying and comes back by itself.</div><span class="spin" aria-hidden="true"></span></div>
   <!-- ============ 01 DEVICES ============ -->
   <section class="view" id="devices-view" aria-labelledby="dev-h">
     <header class="view-head">
       <p class="kicker">01 / Devices</p>
       <h1 id="dev-h">Devices in your Live Set</h1>
       <span class="grow"></span>
-      <label class="switch" title="The page shows the device selected in Live, and follows when you select another">
+      <label class="switch on-push" title="The page shows the device selected in Live, and follows when you select another">
         <input type="checkbox" role="switch" id="follow-live" checked>
         <span class="track" aria-hidden="true"></span>
         <span class="lb">Follow Live</span>
@@ -48,11 +48,17 @@
 
     <div class="empty-state" id="no-devices" hidden>
       <p class="kicker">No device yet</p>
-      <h2>Load a Pung device on the Push</h2>
-      <ol class="steps">
+      <h2 class="on-push">Load a Pung device on the Push</h2>
+      <ol class="steps on-push">
         <li>On the Push, open the browser on a MIDI track.</li>
         <li>Go to <b>User Library</b>, <b>Presets</b>, <b>Instruments</b>, <b>Pung</b>.</li>
         <li>Load an instrument. It appears here, and this page edits it live.</li>
+      </ol>
+      <h2 class="on-mac">Load a Pung device in Live</h2>
+      <ol class="steps on-mac">
+        <li>In Live's browser, open <b>Plug-Ins</b>, then <b>Pung</b>. (Live lists a new Pung's devices after its next start.)</li>
+        <li>Put an instrument on a MIDI track. It appears here, and this page edits it live.</li>
+        <li>Its plug-in window in Live is the instrument's own panel, played with the pointer.</li>
       </ol>
       <p class="hint">Modules you have not installed yet are under <a href="#modules" data-goto="modules">Modules</a>.</p>
     </div>
@@ -163,7 +169,7 @@
         <button type="button" data-show="installed" aria-pressed="false">Installed <span class="count" id="mod-count-installed"></span></button>
         <button type="button" data-show="updates" aria-pressed="false">Updates <span class="count" id="mod-count-updates"></span></button>
         <button type="button" data-show="native" aria-pressed="false" title="Written for Pung alone: they may use all of the processor and the screen">Pung native <span class="count" id="mod-count-pung"></span></button>
-        <button type="button" data-show="face" aria-pressed="false" title="Modules that open on a front panel of their own on the Push">Custom interface <span class="count" id="mod-count-face"></span></button>
+        <button type="button" data-show="face" aria-pressed="false" title="Modules that open on a front panel of their own">Custom interface <span class="count" id="mod-count-face"></span></button>
       </div>
     </div>
     <div class="mod-grid" id="mod-grid" aria-live="polite"></div>
@@ -176,17 +182,17 @@
       <p class="kicker">04 / Setup</p>
       <h1 id="setup-title">Setup</h1>
     </header>
-    <p class="lede" id="setup-site" hidden>This Push at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
+    <p class="lede" id="setup-site" hidden>This <span class="on-push">Push</span><span class="on-mac">Mac</span> at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
     <div class="setup-grid">
       <section class="card" aria-labelledby="prefs-title">
-        <p class="kicker">Push display</p>
+        <p class="kicker"><span class="on-push">Push display</span><span class="on-mac">Device window</span></p>
         <h2 id="prefs-title">Detail card on touch</h2>
         <label class="switch wide">
           <input type="checkbox" role="switch" id="pref-touch-card">
           <span class="track" aria-hidden="true"></span>
           <span class="lb">Show a large card while an encoder is touched</span>
         </label>
-        <p class="note">On: a card over three columns shows the touched parameter. Off: the touched column shows its range, the neighbouring options and fine adjustment in place. The Push's columns are wide enough for off.</p>
+        <p class="note">On: a card over three columns shows the touched parameter. Off: the touched column shows its range, the neighbouring options and fine adjustment in place.<span class="on-push"> The Push's columns are wide enough for off.</span></p>
         <p class="note" id="pref-msg" role="status"></p>
       </section>
       <section class="card" aria-labelledby="pack-title">
@@ -197,7 +203,7 @@
           <span class="track" aria-hidden="true"></span>
           <span class="lb">Only the modules that came with this Pung</span>
         </label>
-        <p class="note">Off: when the Push is online, Pung asks pung.live for newer and new modules; what came with Pung still installs from the Push's own disk. On: Pung never asks, and offers the modules of its own release.</p>
+        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-mac">this Mac</span> is online, Pung asks pung.live for newer and new modules; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-mac">this Mac's</span> own disk. On: Pung never asks, and offers the modules of its own release.</p>
       </section>
       <section class="card" id="old-card" aria-labelledby="old-title" hidden>
         <p class="kicker">Live</p>
@@ -214,8 +220,8 @@
       <section class="card" aria-labelledby="how-title">
         <p class="kicker">How it fits together</p>
         <h2 id="how-title">Pung devices are Live devices</h2>
-        <p class="note">A Pung device sits on a track like any instrument or effect. Live adds, removes, bypasses and saves it. This page and the Pung view on the Push edit the same device: a change here reaches Live, Push's own device view and automation.</p>
-        <p class="note">On the Push: Shift + Help opens Home, then <b>Pung</b>.</p>
+        <p class="note">A Pung device sits on a track like any instrument or effect. Live adds, removes, bypasses and saves it. This page and <span class="on-push">the Pung view on the Push</span><span class="on-mac">the device's own window in Live</span> edit the same device: a change here reaches Live<span class="on-push">, Push's own device view</span> and automation.</p>
+        <p class="note on-push">On the Push: Shift + Help opens Home, then <b>Pung</b>.</p>
       </section>
     </div>
   </section>

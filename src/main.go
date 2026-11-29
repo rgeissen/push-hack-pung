@@ -30,10 +30,10 @@ func main() {
 	exe, _ := os.Executable()
 	base := filepath.Dir(exe)
 	modules := flag.String("modules", filepath.Join(base, "modules"), "Schwung module tree")
-	data := flag.String("data", "/data/push-hack/data/pung", "slot state")
+	data := flag.String("data", defaultDataDir(), "slot state")
 	nslots := flag.Int("slots", 0, "version 1 tracks to open at start (0: Pung devices in Live only)")
-	vst3 := flag.String("vst3-dir", livedevice.VST3Dir, "where Live looks for VST3 plugins: Pung.vst3 goes here")
-	presets := flag.String("presets", livedevice.UserPresets, "Live's User Library presets: the browser entries go here (empty: none)")
+	vst3 := flag.String("vst3-dir", defaultVST3Dir(), "where Live looks for VST3 plugins: Pung.vst3 goes here")
+	presets := flag.String("presets", defaultPresets(), "Live's User Library presets: the browser entries go here (empty: none)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	config := flag.String("config", "", "hack.json (push-catalog's service passes it)")
 	bootRequests := flag.Bool("boot-requests", false, "apply pending Live preference changes, then exit (run at boot, before Live)")
@@ -43,13 +43,31 @@ func main() {
 	scoutJobPath := flag.String("scout-job", "", "walk one module's sound list and exit (scout.go)")
 	survey := flag.Bool("sounds-survey", false, "print how every module's sound list is named, and exit (scout.go)")
 	scoutOut := flag.String("scout-out", "", "with -scout-job: write the names here")
-	socket := flag.String("socket", "/data/push-hack/data/pung/devices.sock", "the device control socket")
+	socket := flag.String("socket", "", "the device control socket (default: devices.sock in the data folder)")
+	agent := flag.String("agent", "", "a Mac: install | remove | status of the launch agent that keeps Pung running (agent_darwin.go)")
 	flag.Parse()
+	if *agent != "" {
+		var keep []string // the agent's Pung is started with the flags given here, but this one
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name != "agent" {
+				keep = append(keep, "-"+f.Name, f.Value.String())
+			}
+		})
+		if err := agentMain(*agent, exe, keep); err != nil {
+			fmt.Fprintln(os.Stderr, "pung:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *showVersion {
 		fmt.Println(buildVersion)
 		return
 	}
+	if *socket == "" {
+		*socket = filepath.Join(*data, "devices.sock")
+	}
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	keepLogSmall() // (a Mac: agent_darwin.go)
 	if *bootRequests {
 		applyBootRequests()
 		return
@@ -79,7 +97,7 @@ func main() {
 	// found the port taken, gave up, and Pung was down until started again)
 	var ln net.Listener
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
-		ln = listenWaiting(fmt.Sprintf(":%d", cfg.Port), 15*time.Second)
+		ln = listenWaiting(listenAddr(cfg.Port), 15*time.Second)
 	}
 	if *nslots < 0 || *nslots > 16 {
 		log.Fatalf("-slots must be 0..16")
@@ -87,6 +105,7 @@ func main() {
 	if err := os.MkdirAll(*data, 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}
+	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
 
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
 		ensureMovePungLink(base)
@@ -162,7 +181,7 @@ func main() {
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
 	h.windowFacesRoute(mux)
-	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: withSiteCORS(mux), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
+	srv := &http.Server{Addr: listenAddr(cfg.Port), Handler: withGuard(withSiteCORS(mux)), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
 	if ln == nil {
 		ln = listenWaiting(srv.Addr, 15*time.Second)
 	}
@@ -178,7 +197,7 @@ func main() {
 	stop := make(chan struct{})
 	go startRide(*data, buildVersion, stop)
 	go func() {
-		log.Printf("http on :%d", cfg.Port)
+		log.Printf("http on %s", listenAddr(cfg.Port))
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http: %v", err)
 		}
@@ -194,7 +213,7 @@ func main() {
 	// pung.live looks for Pung on 7720: Push Hack Catalog gives a hack the
 	// first free port from 7711, so Pung answers there too (sitecors.go)
 	if cfg.Port != sitePort {
-		if sl, err := net.Listen("tcp", fmt.Sprintf(":%d", sitePort)); err != nil {
+		if sl, err := net.Listen("tcp", listenAddr(sitePort)); err != nil {
 			log.Printf("http: :%d is taken (%v): pung.live finds Pung at :%d only when told", sitePort, err, cfg.Port)
 		} else {
 			if rc, err := sl.(*net.TCPListener).SyscallConn(); err == nil {
@@ -206,7 +225,7 @@ func main() {
 	}
 
 	alsaseq.WaitForBootSettle()
-	if err := h.openPort(); err != nil {
+	if err := h.openPort(); err != nil && !onMac { // (a Mac has no such port: Live reaches a device through the plugin)
 		log.Printf("midi: %v (slots play, but Live cannot reach them)", err)
 	}
 	for i := 0; i < *nslots; i++ {

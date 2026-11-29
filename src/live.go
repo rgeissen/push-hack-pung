@@ -112,7 +112,9 @@ func (l *live) run(done <-chan struct{}) {
 		}
 		l.mu.Lock()
 		if err != nil && err.Error() != l.lastErr {
-			log.Printf("live: %v", err)
+			if !onMac { // (no Remote Script on a Mac: Live reaches Pung through the plugin alone)
+				log.Printf("live: %v", err)
+			}
 			l.lastErr = err.Error()
 		}
 		l.mu.Unlock()

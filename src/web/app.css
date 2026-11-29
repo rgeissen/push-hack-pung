@@ -699,3 +699,8 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
 .embed .bar, .embed .foot, .embed .skip, .embed #devices-view > .view-head, .embed #slots { display: none; }
 .embed main { padding: 10px 12px 16px; }
 .embed { --barh: 0px; }
+
+/* What a sentence says depends on what Pung runs on (web.go puts data-kind on the page): a Push, or a Mac
+   beside Live. The other one's wording is in the page too, and not shown. */
+html[data-kind="mac"] .on-push { display: none !important; }
+html:not([data-kind="mac"]) .on-mac { display: none !important; }

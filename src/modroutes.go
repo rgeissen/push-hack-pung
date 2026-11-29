@@ -149,6 +149,13 @@ func (mm *modMgr) afterStart(base string) {
 		applyResult = m
 		applyMu.Unlock()
 	}
+	if onMac {
+		// Pung never touches Live on a computer (docs/PUNG-MACOS.md): the new classes are
+		// written, and Live reads them at its next start, which is the player's to make
+		log.Printf("modules: apply: the new modules are Live's at its next start")
+		set(map[string]any{"state": "done", "applied": applied, "at": time.Now(), "live": "yours"})
+		return
+	}
 	set(map[string]any{"state": "restarting-live", "applied": applied, "at": time.Now()})
 	go func() {
 		// the devices' states as they are, for the Set Live recovers (keptstate.go)

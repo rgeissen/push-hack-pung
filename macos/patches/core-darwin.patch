@@ -1,6 +1,6 @@
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livedevice/bundle.go
 --- a/core/livedevice/bundle.go	2026-11-21 23:45:24
-+++ b/core/livedevice/bundle.go	2026-11-29 02:30:15
++++ b/core/livedevice/bundle.go	2026-11-29 03:16:33
 @@ -2,11 +2,16 @@
  
  import (
@@ -126,7 +126,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livede
  // retirePresetFolder removes the .adg entries a hack wrote into a browser
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livedevice/server.go
 --- a/core/livedevice/server.go	2026-11-21 23:45:24
-+++ b/core/livedevice/server.go	2026-11-29 02:30:15
++++ b/core/livedevice/server.go	2026-11-29 03:16:33
 @@ -38,6 +38,15 @@
  	Close()
  }
@@ -181,7 +181,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
  				s.destroy(req.ID)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/livedevice/sys_darwin.go
 --- a/core/livedevice/sys_darwin.go	1970-01-01 01:00:00
-+++ b/core/livedevice/sys_darwin.go	2026-11-29 02:30:15
++++ b/core/livedevice/sys_darwin.go	2026-11-29 03:16:33
 @@ -0,0 +1,97 @@
 +//go:build darwin
 +
@@ -282,7 +282,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/li
 +func setRealtime(priority int) { C.ld_realtime() }
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/livedevice/sys_linux.go
 --- a/core/livedevice/sys_linux.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_linux.go	2026-11-29 02:30:15
++++ b/core/livedevice/sys_linux.go	2026-11-29 03:16:33
 @@ -3,11 +3,15 @@
  package livedevice
  
@@ -301,7 +301,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/liv
  	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o666)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
 --- a/core/livedevice/sys_other.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_other.go	2026-11-29 02:30:15
++++ b/core/livedevice/sys_other.go	2026-11-29 03:16:33
 @@ -1,4 +1,4 @@
 -//go:build !linux
 +//go:build !linux && !darwin
@@ -319,7 +319,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/liv
  	return nil, errors.New("livedevice: devices need Linux")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt b/core/livedevice/vst3/CMakeLists.mac.txt
 --- a/core/livedevice/vst3/CMakeLists.mac.txt	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-29 02:30:15
++++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-29 03:16:33
 @@ -0,0 +1,45 @@
 +# livedevice for macOS: the same proxy, as a VST3 bundle Live on a Mac loads
 +# (Pung, docs/PUNG-MACOS.md). Built with Makefiles and Apple's command line
@@ -368,7 +368,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt
 +target_link_libraries(viewtest PRIVATE sdk_hosting "-framework Cocoa" "-framework WebKit")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b/core/livedevice/vst3/source/classes.h
 --- a/core/livedevice/vst3/source/classes.h	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/classes.h	2026-11-29 02:30:15
++++ b/core/livedevice/vst3/source/classes.h	2026-11-29 03:16:33
 @@ -34,7 +34,7 @@
  // the plugin belongs to. $LIVEDEVICE_CONFIG, $LIVEDEVICE_SOCKET and
  // $LIVEDEVICE_CLASSES override it (tests).
@@ -380,8 +380,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b
  
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.mm b/core/livedevice/vst3/source/editor_mac.mm
 --- a/core/livedevice/vst3/source/editor_mac.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-29 02:37:52
-@@ -0,0 +1,188 @@
++++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-29 03:21:58
+@@ -0,0 +1,261 @@
 +// editor_mac.mm: a device's window on macOS: the hack's own page for that
 +// device, in a web view. The page is the hack's (Pung serves its interface on
 +// this machine); the plugin only gives it a place in the host's window.
@@ -412,22 +412,54 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +// and one that says w: 0 has it back (it shows no panel any more).
 +using LDSize = std::function<void(double w, double h, double scale)>;
 +
-+@interface LDPageMessages : NSObject <WKScriptMessageHandler>
++// And the window looks after its page: the address is asked for now and then
++// (look), and a page that did not load is said so (failed).
++using LDLook = std::function<void()>;
++
++@interface LDPageMessages : NSObject <WKScriptMessageHandler, WKNavigationDelegate>
 +@end
 +@implementation LDPageMessages {
 +    LDGesture gesture_;
 +    LDSize size_;
++    LDLook look_, failed_;
++    NSTimer* timer_;
 +}
-+- (instancetype)initWithGesture:(LDGesture)g size:(LDSize)s {
++- (instancetype)initWithGesture:(LDGesture)g size:(LDSize)s look:(LDLook)l failed:(LDLook)f {
 +    if ((self = [super init])) {
 +        gesture_ = std::move(g);
 +        size_ = std::move(s);
++        look_ = std::move(l);
++        failed_ = std::move(f);
++        // (the timer holds this object, not the window: stop ends it)
++        timer_ = [NSTimer timerWithTimeInterval:0.5 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
++        [[NSRunLoop mainRunLoop] addTimer:timer_ forMode:NSRunLoopCommonModes];
 +    }
 +    return self;
 +}
 +- (void)stop {
++    [timer_ invalidate];
++    timer_ = nil;
 +    gesture_ = nullptr;
 +    size_ = nullptr;
++    look_ = nullptr;
++    failed_ = nullptr;
++}
++- (void)tick:(NSTimer*)t {
++    if (look_) look_();
++}
++- (void)webView:(WKWebView*)w didFailProvisionalNavigation:(WKNavigation*)n withError:(NSError*)e {
++    if (failed_) failed_();
++}
++- (void)webView:(WKWebView*)w didFailNavigation:(WKNavigation*)n withError:(NSError*)e {
++    if (failed_) failed_();
++}
++- (void)webView:(WKWebView*)w decidePolicyForNavigationResponse:(WKNavigationResponse*)r decisionHandler:(void (^)(WKNavigationResponsePolicy))h {
++    // the service answers, but not with the page (the device is not there any more): as a page that did not load
++    if (r.forMainFrame && [r.response isKindOfClass:[NSHTTPURLResponse class]] && ((NSHTTPURLResponse*)r.response).statusCode >= 400 && failed_) failed_();
++    h(WKNavigationResponsePolicyAllow);
++}
++- (void)webViewWebContentProcessDidTerminate:(WKWebView*)w {
++    if (failed_) failed_();
 +}
 +- (void)userContentController:(WKUserContentController*)c didReceiveScriptMessage:(WKScriptMessage*)m {
 +    if (![m.body isKindOfClass:[NSDictionary class]]) return;
@@ -464,7 +496,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +
 +class WebEditor : public CPluginView {
 +public:
-+    WebEditor(std::string url, LDGesture gesture, std::string key) : url_(std::move(url)), gesture_(std::move(gesture)), key_(std::move(key)) {
++    WebEditor(std::function<std::string()> url, LDGesture gesture, std::string key, std::string vendor)
++        : url_(std::move(url)), gesture_(std::move(gesture)), key_(std::move(key)), vendor_(std::move(vendor)) {
 +        // A device's window is its screen: 960 x 160, at 150 per cent until the
 +        // player has left it otherwise. From the first moment, not only once
 +        // the page has said so: a host that will not resize a window later
@@ -511,13 +544,24 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +        if (isPlatformTypeSupported(type) != kResultTrue) return kResultFalse;
 +        NSView* p = (__bridge NSView*)parent;
 +        WKWebViewConfiguration* conf = [[WKWebViewConfiguration alloc] init];
-+        messages_ = [[LDPageMessages alloc] initWithGesture:gesture_ size:[this](double w, double h, double s) { pageSize(w, h, s); }];
++        messages_ = [[LDPageMessages alloc] initWithGesture:gesture_
++                                                       size:[this](double w, double h, double s) { pageSize(w, h, s); }
++                                                       look:[this]() { look(); }
++                                                     failed:[this]() { failed_ = true; }];
 +        [conf.userContentController addScriptMessageHandler:messages_ name:@"device"];
 +        web_ = [[WKWebView alloc] initWithFrame:p.bounds configuration:conf];
 +        web_.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
++        web_.navigationDelegate = messages_;
++        @try { // (no white while a page loads: the window's ground is the screen's)
++            [web_ setValue:@NO forKey:@"drawsBackground"];
++        } @catch (NSException* e) {
++        }
++        p.wantsLayer = YES;
++        p.layer.backgroundColor = [NSColor colorWithSRGBRed:0.055 green:0.055 blue:0.06 alpha:1].CGColor;
 +        [p addSubview:web_];
-+        NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:url_.c_str()]];
-+        if (u) [web_ loadRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10]];
++        shown_.clear();
++        failed_ = false;
++        look();
 +        return CPluginView::attached(parent, type);
 +    }
 +    tresult PLUGIN_API removed() override {
@@ -552,14 +596,43 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +    }
 +
 +private:
++    // look: the page's address as it is now (the device as the service numbers
++    // it): the page is loaded when it is another than the one shown, or when
++    // the one shown did not load; with no device, the window says it waits.
++    void look() {
++        if (!web_ || !url_) return;
++        std::string want = url_();
++        if (want.empty()) want = "-";
++        if (want == shown_ && !failed_) return;
++        if (failed_ && want == shown_ && ++again_ < 2) return; // (a second apart, not half)
++        again_ = 0;
++        failed_ = false;
++        shown_ = want;
++        if (want == "-") {
++            NSString* who = vendor_.empty() ? @"The device's service" : [NSString stringWithUTF8String:vendor_.c_str()];
++            NSString* page = [NSString stringWithFormat:
++                @"<!doctype html><meta charset=utf-8><style>html,body{height:100%%;margin:0;background:#0e0e0f;color:#8b8b90;"
++                 "font:13px -apple-system,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}"
++                 "b{color:#d8d8dc;font-weight:600;display:block;margin-bottom:6px;font-size:14px}</style>"
++                 "<div><b>%@ is not running</b>It starts by itself. This window shows the device again as soon as it is back.</div>", who];
++            [web_ loadHTMLString:page baseURL:nil];
++            return;
++        }
++        NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:want.c_str()]];
++        if (u) [web_ loadRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10]];
++    }
 +    void remember() {
 +        if (key_.empty() || baseW_ <= 0) return;
 +        [sizes() setObject:@[ @(rect.getWidth()), @(rect.getHeight()) ] forKey:[NSString stringWithUTF8String:key_.c_str()]];
 +    }
 +
-+    std::string url_;
++    std::function<std::string()> url_; // the page's address now ("": no device)
++    std::string shown_;                // the address the web view was last given ("-": the waiting page)
++    bool failed_ = false;              // that page did not load
++    int again_ = 0;
 +    LDGesture gesture_;
 +    std::string key_;           // the device's class: whose size is remembered
++    std::string vendor_;
 +    double baseW_ = 0, baseH_ = 0; // the panel at 100 %, once the page has said it (0: a free window)
 +    LDPageMessages* messages_ = nil;
 +    WKWebView* web_ = nil;
@@ -567,12 +640,12 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +
 +} // namespace
 +
-+Steinberg::IPlugView* ldMakeView(const std::string& url, LDGesture gesture, const std::string& key) {
-+    return new WebEditor(url, std::move(gesture), key);
++Steinberg::IPlugView* ldMakeView(std::function<std::string()> url, LDGesture gesture, const std::string& key, const std::string& vendor) {
++    return new WebEditor(std::move(url), std::move(gesture), key, vendor);
 +}
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
 --- a/core/livedevice/vst3/source/params.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/params.cpp	2026-11-29 02:30:15
++++ b/core/livedevice/vst3/source/params.cpp	2026-11-29 03:16:33
 @@ -210,6 +210,7 @@
                  c.email = strOf(root, "email");
                  c.socket = strOf(root, "socket");
@@ -583,7 +656,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp 
          // a test runs a bundle against its own hack
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
 --- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-29 02:30:15
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-29 03:21:36
 @@ -14,6 +14,8 @@
  #include "base/source/fstreamer.h"
  #include "pluginterfaces/base/ibstream.h"
@@ -622,7 +695,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +#include <memory>
 +// editor_mac.mm. gesture: what the page says while a control is held (0 begin, 1 set, 2 end)
 +// key: whose window it is (the class), for the size it was left at
-+Steinberg::IPlugView* ldMakeView(const std::string& url, std::function<void(int op, unsigned param, double value)> gesture, const std::string& key);
++Steinberg::IPlugView* ldMakeView(std::function<std::string()> url, std::function<void(int op, unsigned param, double value)> gesture, const std::string& key, const std::string& vendor);
 +#endif
 +
  namespace livedevice {
@@ -677,7 +750,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          sockaddr_un a{};
          a.sun_family = AF_UNIX;
          std::strncpy(a.sun_path, config().socket.c_str(), sizeof a.sun_path - 1);
-@@ -184,10 +217,33 @@
+@@ -184,10 +217,34 @@
          return kResultFalse;
      }
      tresult PLUGIN_API canProcessSampleSize(int32 s) override { return s == kSample32 ? kResultTrue : kResultFalse; }
@@ -688,6 +761,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +            if (IPtr<IMessage> r = owned(allocateMessage())) {
 +                r->setMessageID("ld.id");
 +                r->getAttributes()->setInt("id", id_.load());
++                r->getAttributes()->setInt("made", made_.load());
 +                sendMessage(r);
 +            }
 +            return kResultOk;
@@ -711,7 +785,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
      tresult PLUGIN_API process(ProcessData& d) override {
          uint8_t* m = shm_.load(std::memory_order_acquire);
-@@ -219,7 +275,7 @@
+@@ -219,7 +276,7 @@
          futexWake(u32(m, LD_OFF_REQ));
          // at most half a block: Live's deadline is the block, ours is half of it
          auto deadline = std::chrono::steady_clock::now() +
@@ -720,7 +794,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          for (;;) {
              uint32_t done = __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_ACQUIRE);
              if (done == req) break;
-@@ -436,7 +492,9 @@
+@@ -436,8 +493,11 @@
                  // creating a device loads its engine, which can take seconds (a
                  // large module, a ROM boot): 2 s gave up on a device that was
                  // still loading, and the retry loaded it a second time
@@ -729,9 +803,11 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +                if (link_.call("{\"op\":\"create\",\"uid\":\"" + ci_->uid + "\",\"rate\":" + std::to_string(rate) + "}", r, 20000) && r.ok && map(r.shm)) {
 +                    saidRate_ = rate;
                      id_ = r.id;
++                    made_++; // (the window's page is loaded again for a device made again: createView)
                      std::string st;
                      {
-@@ -456,6 +514,10 @@
+                         std::lock_guard<std::mutex> g(stateMu_);
+@@ -456,6 +516,10 @@
                  continue;
              }
              sleepMs(250);
@@ -742,7 +818,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
              uint32_t a = __atomic_load_n(u32(m, LD_OFF_ALIVE), __ATOMIC_RELAXED) + __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_RELAXED);
              quiet = (a == lastAlive) ? quiet + 1 : 0;
              lastAlive = a;
-@@ -469,7 +531,11 @@
+@@ -469,7 +533,11 @@
          }
      }
      bool map(const std::string& path) {
@@ -754,19 +830,20 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          if (fd < 0) return false;
          void* p = mmap(nullptr, LD_IPC_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
          ::close(fd);
-@@ -498,8 +564,9 @@
+@@ -498,8 +566,10 @@
      std::atomic<uint8_t*> shm_{nullptr};
      uint8_t* mapped_ = nullptr;
      std::atomic<bool> resend_{false};
 -    int id_ = 0;
 -    double rate_ = 44100;
 +    std::atomic<int> id_{0};
++    std::atomic<int> made_{0}; // devices made so far: one more each time the service was gone and is back
 +    std::atomic<double> rate_{44100};
 +    int saidRate_ = 0; // the rate the hack was last told (the connection's thread only)
      std::mutex stateMu_;
      std::string state_;
  };
-@@ -583,6 +650,57 @@
+@@ -583,6 +653,68 @@
          return kResultFalse;
      }
  
@@ -776,14 +853,24 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +    // device has no window, as on a Push.
 +    IPlugView* PLUGIN_API createView(FIDString name) override {
 +        if (!name || !FIDStringsEqual(name, ViewType::kEditor) || config().page.empty()) return nullptr;
-+        deviceId_ = 0;
-+        if (IPtr<IMessage> q = owned(allocateMessage())) {
-+            q->setMessageID("ld.id?");
-+            sendMessage(q); // the processor answers in notify, before this returns
-+        }
-+        std::string url = config().page;
-+        url += url.find('?') == std::string::npos ? "?" : "&";
-+        url += "embed=1&device=" + std::to_string(deviceId_);
++        // The page's address names the device as the service numbers it, and
++        // the service numbers anew when it starts again (it ended, or was
++        // updated, under an open window). So the window asks for the address
++        // now and then, and loads the page again when it has changed; while
++        // there is no device (the service is not up) it says so and waits.
++        std::shared_ptr<std::atomic<bool>> here = alive_;
++        auto url = [this, here]() -> std::string {
++            if (!here->load()) return "";
++            deviceId_ = 0;
++            if (IPtr<IMessage> q = owned(allocateMessage())) {
++                q->setMessageID("ld.id?");
++                sendMessage(q); // the processor answers in notify, before this returns
++            }
++            if (deviceId_ <= 0) return "";
++            std::string u = config().page;
++            u += u.find('?') == std::string::npos ? "?" : "&";
++            return u + "embed=1&device=" + std::to_string(deviceId_) + "&made=" + std::to_string(deviceMade_);
++        };
 +        // A control held in the window is the host's own gesture: begin, the
 +        // values, end. The host then records one automation move, undoes it in
 +        // one step, and passes each value on to the processor as it passes its
@@ -805,7 +892,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +            }
 +            case 2: endEdit(id); break;
 +            }
-+        }, ci_->uid);
++        }, ci_->uid, config().vendor);
 +    }
 +    tresult PLUGIN_API terminate() override {
 +        alive_->store(false);
@@ -815,6 +902,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +        if (m && FIDStringsEqual(m->getMessageID(), "ld.id")) {
 +            int64 id = 0;
 +            if (m->getAttributes()->getInt("id", id) == kResultOk) deviceId_ = (int)id;
++            if (m->getAttributes()->getInt("made", id) == kResultOk) deviceMade_ = (int)id;
 +            return kResultOk;
 +        }
 +        return EditController::notify(m);
@@ -824,11 +912,12 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
      OBJ_METHODS(Controller, EditController)
      DEFINE_INTERFACES
          DEF_INTERFACE(IMidiMapping)
-@@ -591,6 +709,10 @@
+@@ -591,6 +723,11 @@
  
  private:
      const ClassInfo* ci_;
-+    int deviceId_ = 0; // the device this controller's processor made, as it answered (the window's)
++    int deviceId_ = 0;   // the device this controller's processor made, as it answered (the window's)
++    int deviceMade_ = 0; // and how many times it has made one (again after the service started again)
 +#ifdef __APPLE__
 +    std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 +#endif
@@ -837,7 +926,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  } // namespace livedevice
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
 --- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-29 02:30:15
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-29 03:16:33
 @@ -3,7 +3,11 @@
  // effect, notes out of a MIDI device. Prints the peak, the time each block
  // took and the late blocks.
@@ -939,7 +1028,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
      return peak > 0.001 ? 0 : 3;
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b/core/livedevice/vst3/test/viewtest.mm
 --- a/core/livedevice/vst3/test/viewtest.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-29 02:32:19
++++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-29 03:16:33
 @@ -0,0 +1,297 @@
 +// viewtest: opens a device's window the way a host does and takes a picture
 +// of it (macOS). A validator cannot tell a window that shows the hack's page

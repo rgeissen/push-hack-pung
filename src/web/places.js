@@ -19,7 +19,9 @@
   if (!box) return;
   const SITE = "https://pung.live/";
   const onSite = box.dataset.places === "site";
-  const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" } };
+  const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720" } };
+  // HERE: what this page's own Pung runs on (a deployment's page says so: web.go)
+  const HERE = KINDS[document.documentElement.dataset.kind] ? document.documentElement.dataset.kind : "push";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const PP = window.PungPush || null;
 
@@ -80,7 +82,7 @@
       return clean(l).map((d) => ({ ...d, name: d.name || "Your " + KINDS[d.kind].short, state: reach[d.id] || "" }));
     }
     const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin);
-    const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + KINDS.push.short, kind: mine ? mine.kind : "push",
+    const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + KINDS[HERE].short, kind: HERE,
       addr: location.host.replace(/:7720$/, ""), state: "on", self: true };
     return [self, ...kept.list.filter((d) => d !== mine).map((d) => ({ ...d, name: d.name || "A " + KINDS[d.kind].short, state: reach[d.id] || "" }))];
   }

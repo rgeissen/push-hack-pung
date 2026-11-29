@@ -11,6 +11,8 @@
  * schwung-manager's remote-ui.js does. */
 (function () {
   "use strict";
+  // MAC: this Pung runs on a Mac (web.go says so in the page it serves): there is no Push to name or to turn
+  const MAC = document.documentElement.dataset.kind === "mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const KIND = { instrument: "Instrument", effect: "Audio effect", audio_fx: "Audio effect", midi_fx: "MIDI effect", midi: "MIDI effect" };
@@ -78,7 +80,7 @@
     state.status = st;
     // a newer release (newest.go): said beside the version, with the way to the Pung Installer on pung.live
     const rv = $("rail-version");
-    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/deployments.html#installer" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this Push; your modules, sounds and settings stay.">${esc(st.newest)} is out ↗</a>`;
+    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/deployments.html#installer" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? "Mac" : "Push"}; your modules, sounds and settings stay.">${esc(st.newest)} is out ↗</a>`;
     else rv.textContent = st.version ? "v" + st.version : "";
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }
@@ -341,7 +343,7 @@
       b.type = "button";
       b.dataset.compartment = c.id;
       b.innerHTML = `<span class="ix">${String(i + 1).padStart(2, "0")}</span><span>${esc(c.label)}</span>` +
-        (c.custom ? `<i class="scr" title="Has its own screen on the Push"></i>` : "") + `<i class="onpush" aria-hidden="true"></i>`;
+        (c.custom ? `<i class="scr" title="Has its own screen${MAC ? "" : " on the Push"}"></i>` : "") + `<i class="onpush" aria-hidden="true"></i>`;
       b.onclick = () => setEnabled([c.id], true);
       nav.appendChild(b);
     });
@@ -389,6 +391,7 @@
   // showOnPush: the Push turns to a compartment (when it shows this device)
   async function showOnPush(id) {
     showHere(id);
+    if (MAC) return; // (no Push here: a device's own window in Live is its screen)
     let r = null;
     try { r = await post(`${state.base}/compartment`, { id }); } catch (e) { /* said below */ }
     const c = (state.comps || []).find((x) => x.id === id);
@@ -448,10 +451,10 @@
       const head = document.createElement("div");
       head.className = "bank-head";
       head.innerHTML = `<span class="ix">${String(bi + 1).padStart(2, "0")}</span><h3>${esc(b.name)}</h3>` +
-        (b.takeover ? `<span class="chip" title="On the Push this screen is the device's front panel: it fills the whole display">Front panel</span>` :
-         b.custom ? `<span class="chip" title="This compartment has its own screen on the Push">Own screen</span>` : "") +
+        (b.takeover ? `<span class="chip" title="${MAC ? "This screen is the device's front panel: its window in Live opens on it" : "On the Push this screen is the device's front panel: it fills the whole display"}">Front panel</span>` :
+         b.custom ? `<span class="chip" title="This compartment has its own screen${MAC ? "" : " on the Push"}">Own screen</span>` : "") +
         `<span class="chip live">On the Push now</span>`;
-      if (b.id) {
+      if (b.id && !MAC) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn small";
@@ -509,8 +512,8 @@
     const box = document.createElement("button");
     box.type = "button";
     box.className = "screenwrap";
-    box.title = "Show on the Push";
-    box.setAttribute("aria-label", `${b.name}, as the Push shows it. Press to show it on the Push.`);
+    box.title = MAC ? "" : "Show on the Push";
+    box.setAttribute("aria-label", MAC ? `${b.name}, as the device's window shows it.` : `${b.name}, as the Push shows it. Press to show it on the Push.`);
     const img = document.createElement("img");
     img.className = "screen" + (b.takeover && page < 0 ? " takeover" : "");
     img.alt = "";

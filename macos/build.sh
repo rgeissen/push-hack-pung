@@ -64,7 +64,12 @@ fi
 cp src/go.mod $M/pung.go.mod; cp src/go.sum $M/pung.go.sum
 echo 'replace github.com/federico-pepe/ableton-push-hack/core => ../build/macos/core' >> $M/pung.go.mod
 DIST=$M/dist; mkdir -p $DIST
-(cd src && GOPROXY="file://$ROOT/$T/goproxy" GOSUMDB=off GOFLAGS=-mod=mod CGO_ENABLED=1 "$GO" build -modfile="$ROOT/$M/pung.go.mod" \
+# the Push's folders, answered inside Pung's process (macos/paths/pungpaths.c): Pung is linked with it
+cc -Wall -O2 -dynamiclib -arch arm64 -mmacosx-version-min=14.4 -install_name @executable_path/libpungpaths.dylib \
+   -o $DIST/libpungpaths.dylib macos/paths/pungpaths.c
+# (for macOS 14.4 on, whatever this Mac runs; -trimpath: no folder of this Mac in the program)
+(cd src && MACOSX_DEPLOYMENT_TARGET=14.4 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.4" CGO_LDFLAGS="-L$ROOT/$DIST -mmacosx-version-min=14.4" \
+   GOPROXY="file://$ROOT/$T/goproxy" GOSUMDB=off GOFLAGS=-mod=mod CGO_ENABLED=1 "$GO" build -trimpath -modfile="$ROOT/$M/pung.go.mod" \
    -ldflags "-X main.buildVersion=$(cat "$ROOT/VERSION")" -o "$ROOT/$DIST/pung" . 2>&1 | grep -v "deprecated\|note:\|^#" || true)
 [ -x $DIST/pung ] || { echo "pung did not build" >&2; exit 1; }
 cp $M/livedevice $DIST/livedevice.so      # (the name Pung looks for beside itself; a Mach-O bundle here)

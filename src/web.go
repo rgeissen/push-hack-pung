@@ -10,6 +10,7 @@ package main
 // schwung-manager's remote-ui.js does, so a module cannot tell the two apart.
 
 import (
+	"bytes"
 	"embed"
 	"encoding/binary"
 	"encoding/json"
@@ -215,9 +216,22 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 	// ETag, so between updates the answer is a 304.
 	// (and its start: two builds of one version are two pages)
 	etag := fmt.Sprintf(`"pung-%s-%d"`, buildVersion, time.Now().Unix())
+	// The page is told what it runs on (deployment.go): a Mac has no Push to
+	// name or to turn, and its sentences say so (app.css: .on-push, .on-mac).
+	index, _ := fs.ReadFile(sub, "index.html")
+	index = bytes.Replace(index, []byte(`<html lang="en">`), []byte(`<html lang="en" data-kind="`+here.Kind+`">`), 1)
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("ETag", etag)
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(index) //nolint:errcheck
+			return
+		}
 		files.ServeHTTP(w, r)
 	}))
 

@@ -205,7 +205,7 @@ func newSurface(h *Host) *surface {
 
 func (u *surface) run(done <-chan struct{}) {
 	initFaces()
-	if err := u.attach(); err != nil {
+	if err := u.attach(); err != nil && !onMac { // (a Mac has no Push surface: a device's window is its screen)
 		log.Printf("surface: %v (the Push surface stays off; the web page works)", err)
 	}
 	go u.frames(done)

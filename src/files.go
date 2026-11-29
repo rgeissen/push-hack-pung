@@ -52,7 +52,18 @@ var (
 	moveUserLibrary = "/data/UserData/UserLibrary"
 	// abletonDir: where AbletonOS keeps Live's libraries.
 	abletonDir = "/data/Music/Ableton"
+	// userLibraryAt: the player's User Library where it is not in abletonDir
+	// (a computer, where Live's settings name its place: place_darwin.go)
+	userLibraryAt = ""
 )
+
+// liveUserLibrary: Live's User Library on this machine
+func liveUserLibrary() string {
+	if userLibraryAt != "" {
+		return userLibraryAt
+	}
+	return filepath.Join(abletonDir, "User Library")
+}
 
 // fileSpec: what a module says about a file parameter (docs/MODULES.md,
 // "filepath in module.json").
@@ -693,6 +704,9 @@ func (st *fileStore) convertedFrom(wav string) string {
 // keep folders of their own there (Tablor copies its wavetables into
 // User Library/Wavetables on first use).
 func tidyUserLibrary() {
+	if onMac {
+		return // Pung is the player there, and so is everything it writes
+	}
 	st, err := os.Stat(abletonDir)
 	if err != nil {
 		return
@@ -741,7 +755,7 @@ func ownedByLive(paths ...string) {
 // user's samples on this Push. It never replaces a folder that is there,
 // only a link whose target is gone.
 func ensureMoveUserLibrary() {
-	target := filepath.Join(abletonDir, "User Library")
+	target := liveUserLibrary()
 	if !isDir(target) {
 		return // no Live library here (not a Push): nothing to link to
 	}
@@ -771,7 +785,7 @@ func ensureMoveUserLibrary() {
 // portablePath: a path under Live's User Library in Move's words, so a sound
 // that names it opens on a Move too.
 func portablePath(p string) string {
-	real := filepath.Join(abletonDir, "User Library")
+	real := liveUserLibrary()
 	if pathWithin(p, real) {
 		return filepath.Join(moveUserLibrary, strings.TrimPrefix(filepath.Clean(p), real))
 	}
