@@ -555,6 +555,18 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   does: look for elements beyond the screen's edges instead of trusting `scrollWidth`.
 - pung.live may change `touch_card` and `own_pack_only` only (`siteSettings`): never `catalog_url`, which
   names an unsigned catalog.
+- **A module's own files go from one deployment to another through pung.live** (the owner, 2026-11-29:
+  firmware and the sounds beside it, reused instead of added by hand a second time; "a commercial feature
+  as it is going through pung.live, free for now"). Core gives one deployment's side and nothing more:
+  `GET /api/assets` (every installed module's asset folders with each file's size), `GET` and `PUT
+  /api/catalog/{id}/assets/{path}/{name}` (a plain file directly in a folder the module declares: never
+  its program, never a dot file; `assetPath`), and the player's switch on Setup (`no_site_copy`, which
+  pung.live cannot change) that closes all three for pung.live (`siteCopyAllowed`, `siteAssetCall`). The
+  page in the player's browser reads from one and gives to the other: nothing passes pung.live's server,
+  and a Pung still never calls another Pung. What compares and moves is the site's (`site/deployments.js`).
+  Tried between the owner's Push and a scratch Pung on this Mac: 49 files, six emulators, all sounding
+  afterwards (Vavra at the Push's level). **Copy every file a folder takes, not only the ones a module
+  names**: Xenia names one firmware file and runs on two halves and an update beside it.
 
 ## Words
 

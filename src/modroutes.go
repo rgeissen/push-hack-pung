@@ -57,6 +57,22 @@ func (mm *modMgr) routes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "assets": assetStates(inst.Dir)})
 	})
+	// every installed module's own files (firmware, sounds), with sizes
+	mux.HandleFunc("GET /api/assets", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"ok": true, "modules": mm.assetsOfAll()})
+	})
+	// one of them, handed out: the player's own file, for the player's other
+	// deployment (docs: sitecors.go, "From one deployment to another")
+	mux.HandleFunc("GET /api/catalog/{id}/assets/{path}/{name}", func(w http.ResponseWriter, r *http.Request) {
+		p, err := mm.assetPath(r.PathValue("id"), r.PathValue("path"), r.PathValue("name"))
+		if err != nil {
+			fail(w, 404, "%v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeFile(w, r, p)
+	})
 	mux.HandleFunc("PUT /api/catalog/{id}/assets/{path}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		stored, err := mm.addAsset(id, r.PathValue("path"), r.PathValue("name"), r.Body)

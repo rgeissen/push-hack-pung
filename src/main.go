@@ -176,6 +176,7 @@ func main() {
 	h.layoutRoutes(mux)
 	h.setStackRoutes(mux)
 	h.mods.routes(mux)
+	siteCopyAllowed = func() bool { return !h.settings.get().NoSiteCopy } // (sitecors.go: the player's switch)
 	h.sounds.routes(mux)
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)

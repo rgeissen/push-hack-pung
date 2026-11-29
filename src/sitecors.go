@@ -30,8 +30,42 @@ var siteOrigins = map[string]bool{"https://pung.live": true, "https://www.pung.l
 // never an address Pung reads modules from
 var siteSettings = map[string]bool{"touch_card": true, "own_pack_only": true}
 
+// From one deployment to another (the owner, 2026-11-29): a module's own
+// files, its firmware and the sounds its player put beside it, are the
+// player's, and getting them onto a second deployment by hand is the most
+// tedious step there is. pung.live offers to reuse them: the page in the
+// player's browser reads a file from one of their deployments and gives it to
+// the other. The file passes through that browser and nowhere else: never
+// through pung.live's server, never from one Pung to another directly (a Pung
+// never calls another Pung). What makes it possible is here: pung.live may
+// list a deployment's files, read one and put one, unless the player has
+// switched that off on Pung's own page (settings: no_site_copy), which
+// pung.live cannot change.
+var siteCopyAllowed = func() bool { return true }
+
+// siteAssetCall: one of those three calls
+func siteAssetCall(method, path string) bool {
+	if method == http.MethodGet && path == "/api/assets" {
+		return true
+	}
+	p := strings.Split(strings.TrimPrefix(path, "/api/catalog/"), "/")
+	if !strings.HasPrefix(path, "/api/catalog/") || len(p) < 2 || p[0] == "" || p[1] != "assets" {
+		return false
+	}
+	switch method {
+	case http.MethodGet:
+		return len(p) == 2 || len(p) == 4
+	case http.MethodPut:
+		return len(p) == 4
+	}
+	return false
+}
+
 // siteCall: a call pung.live's Modules page may make
 func siteCall(method, path string) bool {
+	if siteAssetCall(method, path) {
+		return siteCopyAllowed()
+	}
 	switch method {
 	case http.MethodGet:
 		if path == "/api/catalog" || path == "/api/status" || path == "/api/settings" || path == "/api/system" || path == "/api/stacks" || path == "/api/stack" {
@@ -81,7 +115,7 @@ func withSiteCORS(next http.Handler) http.Handler {
 		// Chrome's earlier Private Network Access asked for this; harmless where nothing asks
 		h.Set("Access-Control-Allow-Private-Network", "true")
 		if pre {
-			h.Set("Access-Control-Allow-Methods", "GET, POST")
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT")
 			h.Set("Access-Control-Allow-Headers", "Content-Type")
 			h.Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)

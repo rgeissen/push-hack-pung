@@ -922,6 +922,16 @@
       toast(own.checked ? "Only the modules that came with Pung." : "Pung asks pung.live for newer modules.");
       api("/api/catalog?refresh=1").catch(() => {});
     };
+    // a module's own files, from one deployment to another through pung.live (sitecors.go)
+    const copy = $("pref-site-copy");
+    if (!copy) return;
+    try { copy.checked = !(await api("/api/settings")).settings.no_site_copy; } catch (e) { return; }
+    copy.onchange = async () => {
+      let r = { ok: false };
+      try { r = await post("/api/settings", { no_site_copy: !copy.checked }); } catch (e) { /* said below */ }
+      if (!r.ok) { copy.checked = !copy.checked; toast(r.error || "The setting could not be saved.", true); return; }
+      toast(copy.checked ? "pung.live may copy firmware and sounds." : "Firmware and sounds stay here: pung.live cannot read them.");
+    };
   }
 
   // the devices from before the Set contract, where this installation has any (contractold.go):

@@ -471,6 +471,17 @@ type assetState struct {
 	Files   []assetFileState `json:"files"`
 	Others  []string         `json:"others"` // files in the folder no declaration names
 	Missing int              `json:"missing"`
+	// Have: every file in the folder, with its size: what this deployment can
+	// hand to another of its player's (assetFile below, GET .../assets/{path}/{name})
+	Have []assetHave `json:"have"`
+}
+
+// assetHave: a file in an asset folder. Declared: the module names it (its
+// firmware); the others are what its player put beside it (banks, sounds).
+type assetHave struct {
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Declared bool   `json:"declared"`
 }
 
 type assetFileState struct {
@@ -544,6 +555,9 @@ func assetStates(dir string) []assetState {
 		for _, e := range ents {
 			if !named[e.Name()] && !strings.HasPrefix(e.Name(), ".") {
 				st.Others = append(st.Others, e.Name())
+			}
+			if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() && !strings.HasPrefix(e.Name(), ".") {
+				st.Have = append(st.Have, assetHave{Name: e.Name(), Size: fi.Size(), Declared: named[e.Name()]})
 			}
 		}
 		out = append(out, st)
@@ -633,6 +647,55 @@ func (mm *modMgr) addAsset(id, path, name string, body io.Reader) (string, error
 	}
 	log.Printf("modules: %s: %s/%s added (%d bytes)", id, path, target, n)
 	return target, nil
+}
+
+// assetPath: a file in one of an installed module's asset folders, for
+// handing it out: only a folder the module declares, only a plain file
+// directly in it, never one that begins with a dot.
+func (mm *modMgr) assetPath(id, path, name string) (string, error) {
+	inst, ok := mm.installed()[id]
+	if !ok {
+		return "", fmt.Errorf("%s is not installed", id)
+	}
+	for _, a := range assetSpecs(inst.Dir) {
+		if a.Path != path {
+			continue
+		}
+		clean := filepath.Base(filepath.Clean("/" + name))
+		if clean != name || clean == "/" || clean == "." || strings.HasPrefix(clean, ".") {
+			return "", errors.New("no such file")
+		}
+		p := filepath.Join(inst.Dir, a.Path, clean)
+		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+			return "", errors.New("no such file")
+		}
+		return p, nil
+	}
+	return "", fmt.Errorf("%s has no asset folder %q", id, path)
+}
+
+// assetsOfAll: every installed module that has asset folders, with what is
+// in them: one answer for whoever compares two deployments (pung.live).
+func (mm *modMgr) assetsOfAll() []map[string]any {
+	out := []map[string]any{}
+	inst := mm.installed()
+	ids := make([]string, 0, len(inst))
+	for id := range inst {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		st := assetStates(inst[id].Dir)
+		if len(st) == 0 {
+			continue
+		}
+		name := id
+		if e, ok := mm.entry(id); ok && e.Name != "" {
+			name = e.Name
+		}
+		out = append(out, map[string]any{"id": id, "name": name, "assets": st})
+	}
+	return out
 }
 
 func (mm *modMgr) removeAsset(id, path, name string) error {
