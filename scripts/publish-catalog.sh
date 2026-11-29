@@ -5,6 +5,10 @@
 # (src/modpack.go); its own pack stays what it installs from when offline.
 #
 #   scripts/publish-catalog.sh [--prune]
+#   scripts/publish-catalog.sh --mac [--prune]   the Mac's pack (macos/package-pack.py: build/macos/catalog)
+#                                                to pung.live/catalog/macos-arm64/: a Mac's Pung asks there
+#                                                (src/place_darwin.go). Its sources are the Push pack's, which
+#                                                a release has put at pung.live/sources/.
 #
 # Order matters to a Push installing at the same moment: packages and sources
 # first, then a check that every package on the server is the one the new
@@ -17,6 +21,19 @@ SRC=build/catalog
 HOST="$LIVE_HOST"
 DEST="$LIVE_DIR/catalog"
 SSH="$LIVE_SSH"
+MAC=0
+if [ "${1:-}" = "--mac" ]; then
+  MAC=1; shift
+  SRC=build/macos/catalog
+  DEST="$LIVE_DIR/catalog/macos-arm64"
+  [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("platform"))' "$SRC/catalog.json" 2>/dev/null)" = "macos-arm64" ] \
+    || { echo "$SRC is not the Mac's pack (macos/package-pack.py --only-checked)" >&2; exit 1; }
+  # every source it names answers (a release put them there): a pack never links a source that is not there
+  python3 -c 'import json,sys; [print(m["source"]["archive"]) for m in json.load(open(sys.argv[1]))["modules"] if (m.get("source") or {}).get("archive")]' "$SRC/catalog.json" \
+    | sort -u | while read -r u; do
+      curl -sfI -m 30 "$u" >/dev/null || { echo "a source the Mac's pack names does not answer: $u (publish the release first)" >&2; exit 1; }
+    done || exit 1
+fi
 
 [ -f "$SRC/catalog.json" ] || { echo "no $SRC/catalog.json: run scripts/build-catalog.py first" >&2; exit 1; }
 # the pack is signed: a Pung takes it only with Pung's pack key (src/modpack.go).
@@ -32,19 +49,22 @@ if find "$SRC/modules" -name '*.tar.gz' -print0 | xargs -0 -n1 tar tzf | grep -E
   echo "a package holds a ROM folder: not published" >&2; exit 1
 fi
 
-$SSH "$HOST" "mkdir -p $DEST/modules $DEST/source"
+$SSH "$HOST" "mkdir -p $DEST/modules"
+[ $MAC = 1 ] || $SSH "$HOST" "mkdir -p $DEST/source"
 # by content: a file of the same name with other bytes is replaced (the
 # catalog's checksum must be the file's); the archives are reproducible, so
 # an unchanged module is not sent again
 rsync -rt --checksum -e "$SSH" "$SRC/modules/" "$HOST:$DEST/modules/"
-rsync -rt --checksum -e "$SSH" "$SRC/source/" "$HOST:$DEST/source/"
+[ $MAC = 1 ] || rsync -rt --checksum -e "$SSH" "$SRC/source/" "$HOST:$DEST/source/"
 # the server's packages are the catalog's, byte for byte, or nothing is published
 python3 -c 'import json,sys
 for e in json.load(open(sys.argv[1]))["modules"]: print(e["sha256"] + "  " + e["asset"])' "$SRC/catalog.json" \
   | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's packages do not match the catalog: catalog.json NOT published" >&2; exit 1; }
 # the signature just before the pack it signs: a Pung that reads between the
 # two finds them not matching and keeps what it has
-for f in site.css site.js catalog.json.sig catalog.json index.html; do
+FILES="site.css site.js catalog.json.sig catalog.json index.html"
+[ $MAC = 1 ] && FILES="catalog.json.sig catalog.json"
+for f in $FILES; do
   rsync -t -e "$SSH" "$SRC/$f" "$HOST:$DEST/.$f.new"
   $SSH "$HOST" "mv -f $DEST/.$f.new $DEST/$f"
 done
@@ -52,13 +72,17 @@ done
 if [ "${1:-}" = "--prune" ]; then
   keep=$(python3 -c 'import json,sys
 c=json.load(open(sys.argv[1]))
-for e in c["modules"]: print(e["asset"]); print(e["source"]["archive"])' "$SRC/catalog.json")
+for e in c["modules"]:
+    print(e["asset"])
+    if not e["source"]["archive"].startswith("http"): print(e["source"]["archive"])' "$SRC/catalog.json")
   printf '%s\n' "$keep" | $SSH "$HOST" "cd $DEST && sort > .keep && (ls modules/* source/* 2>/dev/null | sort | comm -23 - .keep | while read -r f; do rm -f -- \"\$f\" && echo \"pruned \$f\"; done); rm -f .keep"
 fi
 # pung.live's Modules page shows the same pack. The page is the site's (its
 # own repository, checked out at site/): without it the pack is published and
 # the page keeps the list it has until the site is published from a checkout.
-if [ -f site/build.py ]; then
+if [ $MAC = 1 ]; then
+  :
+elif [ -f site/build.py ]; then
   python3 site/build.py --modules-data build/site-modules.json "$SRC/catalog.json"
   live_put build/site-modules.json modules/catalog.json
 else

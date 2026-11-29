@@ -23,7 +23,11 @@ set(S ${ENGINE_SOURCE}/src)
 # dsp.so unloadable (no STB_GNU_UNIQUE symbols from inline statics).
 add_compile_options(-O3 -ffast-math -ftree-vectorize -funroll-loops -fvisibility=hidden
                     $<$<COMPILE_LANGUAGE:CXX>:-fno-gnu-unique> -Wno-deprecated-declarations)
-add_compile_definitions(LINUX=1 NDEBUG=1 HEADLESS=1 NO_AUTH=1 JUCE_HEADLESS=1
+# (On a Mac, macos/build-pack.py, JUCE reads the system itself: its Linux half is for the Push alone.)
+if(NOT APPLE)
+    add_compile_definitions(LINUX=1)
+endif()
+add_compile_definitions(NDEBUG=1 HEADLESS=1 NO_AUTH=1 JUCE_HEADLESS=1
     JucePlugin_Build_VST=0 JucePlugin_Build_VST3=0 JucePlugin_Build_AU=0 JucePlugin_Build_AUv3=0
     JucePlugin_Build_RTAS=0 JucePlugin_Build_AAX=0 JucePlugin_Build_Standalone=0 JucePlugin_Build_Unity=0)
 
@@ -47,7 +51,19 @@ target_include_directories(vivace-engine PUBLIC
     ${S}/synthesis/lookups ${S}/synthesis/modulators ${S}/synthesis/modules ${S}/synthesis/producers
     ${S}/synthesis/utilities
     ${S}/interface/look_and_feel)
-target_link_libraries(vivace-engine PUBLIC Threads::Threads rt dl)
+if(APPLE)
+    # JUCE's own files for a Mac are Objective-C++, and ask for the system's frameworks
+    set_source_files_properties(
+        dsp/JuceLibraryCode/include_juce_core.cpp dsp/JuceLibraryCode/include_juce_events.cpp
+        dsp/JuceLibraryCode/include_juce_data_structures.cpp dsp/JuceLibraryCode/include_juce_audio_basics.cpp
+        dsp/JuceLibraryCode/include_juce_audio_formats.cpp dsp/JuceLibraryCode/include_juce_dsp.cpp
+        PROPERTIES COMPILE_FLAGS "-x objective-c++")
+    target_link_libraries(vivace-engine PUBLIC Threads::Threads dl "-framework Foundation" "-framework Cocoa"
+        "-framework IOKit" "-framework Security" "-framework CoreAudio" "-framework CoreMIDI"
+        "-framework AudioToolbox" "-framework Accelerate" "-framework CoreFoundation")
+else()
+    target_link_libraries(vivace-engine PUBLIC Threads::Threads rt dl)
+endif()
 
 add_library(vivace-dsp SHARED dsp/vivace_plugin.cpp dsp/vivace_wavetables.cpp)
 set_target_properties(vivace-dsp PROPERTIES PREFIX "" OUTPUT_NAME "dsp" SUFFIX ".so")

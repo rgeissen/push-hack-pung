@@ -30,8 +30,9 @@ import (
 	"time"
 )
 
-// packURL: the pack pung.live serves (a var for the tests)
-var packURL = "https://pung.live/catalog/catalog.json"
+// packURL: the pack pung.live serves for this kind of machine (place_*.go; a
+// var for the tests)
+var packURL = packAddress
 
 // PUNG_PACK_URL: another address for the pack (a staging copy before a
 // launch). It must be signed with the same key: the address is no secret.
@@ -81,7 +82,20 @@ func parsePack(raw []byte) (*catalogDoc, error) {
 	if doc.CatalogVersion != 1 {
 		return nil, fmt.Errorf("catalog version %d: this Pung reads version 1", doc.CatalogVersion)
 	}
+	if !platformFits(doc.Platform, packPlatform) {
+		return nil, fmt.Errorf("it is the pack for %s: this Pung takes %s", doc.Platform, packPlatform)
+	}
 	return &doc, nil
+}
+
+// platformFits: a pack made for `has` holds modules this Pung (`want`) can
+// load. A module is a compiled library: a Push's does not load on a Mac. The
+// packs from before the Mac's say nothing or name the Push, and are the Push's.
+func platformFits(has, want string) bool {
+	if has == "" {
+		has = "push3-x86_64"
+	}
+	return has == want
 }
 
 // packNewer: a was made after b (their generated_at; one that says nothing is the older)

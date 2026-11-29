@@ -153,11 +153,13 @@ func updateFor(installedVersion string, installedRev int, e catalogEntry) bool {
 }
 
 type catalogDoc struct {
-	CatalogVersion int             `json:"catalog_version"`
-	GeneratedAt    string          `json:"generated_at"`
-	BaseURL        string          `json:"base_url"`
-	Modules        []catalogEntry  `json:"modules"`
-	Taxonomy       json.RawMessage `json:"taxonomy,omitempty"`
+	CatalogVersion int    `json:"catalog_version"`
+	GeneratedAt    string `json:"generated_at"`
+	BaseURL        string `json:"base_url"`
+	// Platform: what the pack's modules are built for (modpack.go, platformFits)
+	Platform string          `json:"platform,omitempty"`
+	Modules  []catalogEntry  `json:"modules"`
+	Taxonomy json.RawMessage `json:"taxonomy,omitempty"`
 	// Registry: the Set contract's registry as this pack carries it (contract.go)
 	Registry *registry `json:"registry,omitempty"`
 }
@@ -266,6 +268,8 @@ func (mm *modMgr) catalog(force bool) {
 		defer body.Close()
 		if err = json.NewDecoder(io.LimitReader(body, 8<<20)).Decode(&doc); err == nil && doc.CatalogVersion != 1 {
 			err = fmt.Errorf("catalog version %d: this Pung reads version 1", doc.CatalogVersion)
+		} else if err == nil && !platformFits(doc.Platform, packPlatform) {
+			err = fmt.Errorf("it is the pack for %s: this Pung takes %s", doc.Platform, packPlatform)
 		}
 	}
 	mm.mu.Lock()

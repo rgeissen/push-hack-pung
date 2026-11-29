@@ -779,7 +779,7 @@ void set_state(Instance *in, const char *val) {
     if (json_field(val, "preset", s)) in->preset = std::max(0, atoi(s.c_str()));
     std::string hex;
     if (fam::DATA > 0 && json_field(val, "single", hex) && hex.size() == size_t(fam::DATA) * 2) {
-        std::vector<uint8_t> d(size_t(fam::DATA));
+        std::vector<uint8_t> d(static_cast<size_t>(fam::DATA)); // (not size_t(…): clang reads that as a function's declaration)
         for (size_t i = 0; i < d.size(); i++) {
             const int a = hexv(hex[i * 2]), b = hexv(hex[i * 2 + 1]);
             if (a < 0 || b < 0) return;

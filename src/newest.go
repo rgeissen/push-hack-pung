@@ -74,11 +74,28 @@ func readNewest() string {
 	if err != nil {
 		return ""
 	}
+	return newestIn(raw, onMac)
+}
+
+// newestIn: the newest Pung a release.json names for this kind of machine.
+// A release may be the Push's alone: a Mac's Pung is then the newest there is
+// for a Mac, whatever the Push's version says (the Pung Installer could not
+// update it).
+func newestIn(raw []byte, mac bool) string {
 	var r struct {
 		Version string `json:"version"`
+		Macos   *struct {
+			Version string `json:"version"`
+		} `json:"macos"`
 	}
 	if json.Unmarshal(raw, &r) != nil {
 		return ""
+	}
+	if mac {
+		if r.Macos == nil {
+			return ""
+		}
+		return r.Macos.Version
 	}
 	return r.Version
 }

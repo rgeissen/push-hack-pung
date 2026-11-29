@@ -175,3 +175,33 @@ func TestModulePack(t *testing.T) {
 		t.Errorf("w installed on a Pung too old for it: %v", err)
 	}
 }
+
+// A module is a compiled library: a pack made for another kind of machine is
+// not taken, however it is signed.
+func TestPackOfAnotherPlatformIsRefused(t *testing.T) {
+	for _, c := range []struct {
+		has, want string
+		ok        bool
+	}{
+		{"", "push3-x86_64", true}, // the packs from before the Mac's say nothing
+		{"push3-x86_64", "push3-x86_64", true},
+		{"macos-arm64", "push3-x86_64", false},
+		{"", "macos-arm64", false},
+		{"push3-x86_64", "macos-arm64", false},
+		{"macos-arm64", "macos-arm64", true},
+	} {
+		if got := platformFits(c.has, c.want); got != c.ok {
+			t.Errorf("a pack for %q on %q: %v, want %v", c.has, c.want, got, c.ok)
+		}
+	}
+	other := "macos-arm64"
+	if packPlatform == other {
+		other = "push3-x86_64"
+	}
+	if _, err := parsePack([]byte(`{"catalog_version":1,"platform":"` + other + `","modules":[]}`)); err == nil {
+		t.Errorf("a pack for %s was read on %s", other, packPlatform)
+	}
+	if _, err := parsePack([]byte(`{"catalog_version":1,"platform":"` + packPlatform + `","modules":[]}`)); err != nil {
+		t.Errorf("this machine's own pack: %v", err)
+	}
+}

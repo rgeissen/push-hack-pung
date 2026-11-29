@@ -55,7 +55,8 @@ done
 [ $shared = 1 ] && args+=(-undefined dynamic_lookup)
 # what Linux has and a Mac has not (macos/compat), in front of every file; and two things GNU's compilers
 # let pass: a C function used before it is declared, and fmt's format strings checked while compiling
-exec %(real)s -arch arm64 -mmacosx-version-min=%(min)s -I"%(compat)s" -include "%(compat)s/pung-macos-compat.h" %(lang)s "${args[@]}"
+# (and no folder of this Mac in what it writes down: file names in a module's own messages, its debug notes)
+exec %(real)s -arch arm64 -mmacosx-version-min=%(min)s -ffile-prefix-map="%(root)s"=. -I"%(compat)s" -include "%(compat)s/pung-macos-compat.h" %(lang)s "${args[@]}"
 '''
 TOOL_SHIMS = {
     # GNU sed edits in place with a bare -i; BSD sed wants the (empty) suffix
@@ -70,9 +71,9 @@ TOOL_SHIMS = {
 def shims():
     os.makedirs(BIN, exist_ok=True)
     compat = os.path.join(ROOT, "macos/compat")
-    made = {n: CC_SHIM % {"name": n, "real": "/usr/bin/clang", "min": MIN_OS, "compat": compat,
+    made = {n: CC_SHIM % {"name": n, "real": "/usr/bin/clang", "min": MIN_OS, "compat": compat, "root": ROOT,
                           "lang": "-Wno-error=implicit-function-declaration"} for n in ("gcc", "cc")}
-    made.update({n: CC_SHIM % {"name": n, "real": "/usr/bin/clang++", "min": MIN_OS, "compat": compat,
+    made.update({n: CC_SHIM % {"name": n, "real": "/usr/bin/clang++", "min": MIN_OS, "compat": compat, "root": ROOT,
                                "lang": "-DFMT_CONSTEVAL="} for n in ("g++", "c++")})
     made.update(TOOL_SHIMS)
     for n, body in made.items():
@@ -197,8 +198,9 @@ def main():
             print("  %-18s %-9s %s" % (r["id"], "built" if r["built"] else "NOT built", r["why"]), flush=True)
     can_load = do_load and os.path.exists(PUNG) and os.path.isdir(CHAIN)
     if can_load:
-        if not os.path.isdir(os.path.join(OUT, "chain")):
-            shutil.copytree(CHAIN, os.path.join(OUT, "chain"))
+        if os.path.isdir(os.path.join(OUT, "chain")):  # (the chain host as it is built now, never one left from before)
+            shutil.rmtree(os.path.join(OUT, "chain"))
+        shutil.copytree(CHAIN, os.path.join(OUT, "chain"))
         for r in res:  # one at a time: the probe is how Pung itself asks, and it is not the build that is slow
             if r["built"]:
                 load(r)

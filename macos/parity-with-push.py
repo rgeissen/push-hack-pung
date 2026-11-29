@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""macos/parity-with-push.py <push address> [--install-missing] [id ...]
+
+Is a module on a Mac what it is on a Push? The same host test that plays
+every Mac-built module (macos/check-pack.py: build/macos/playtest) is built
+for the Push too (the same source, core's Docker image) and run there against
+the Push's own Pung, one module after another. The two answers are compared:
+
+  both sound, at levels within a factor of two    the same
+  both silent                                     the same ("silent as on a Push": a sampler without
+                                                  a sample, a sequencer without a pattern)
+  both give notes, or neither                     the same
+  anything else                                   NOT the same: the module stays out of the Mac's pack
+
+Writes the verdicts into build/macos/pack/checked.json, which
+macos/package-pack.py --only-checked reads. A module that the Mac's own check
+already failed for another reason (Pung ended) stays failed.
+
+The Push's playtest: <scratch>/playtest-linux (PUNG_PLAYTEST_LINUX), copied to
+/tmp/playtest on the Push. --install-missing installs the modules the Push
+lacks from its own pack for the test (Pung restarts there, Live does not) and
+removes them again afterwards.
+"""
+import json, os, re, subprocess, sys, time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+PACK = os.path.join(ROOT, "build/macos/pack")
+
+
+def ssh(host, cmd, timeout=3600, stdin=None):
+    return subprocess.run(["ssh", "-o", "HostKeyAlias=push.local", "-o", "ConnectTimeout=10", "root@" + host, cmd],
+                          capture_output=True, text=True, timeout=timeout, input=stdin)
+
+
+def push_classes(host):
+    r = ssh(host, "cat /data/.vst3/Pung.vst3/Contents/Resources/classes.json")
+    d = json.loads(r.stdout)
+    return {c["ref"]: c["name"] for c in (d["classes"] if isinstance(d, dict) else d) if not c["name"].endswith(" (old)")}
+
+
+def api(host, method, path, body=None):
+    """a call to the Push's Pung, made on the Push (its wget)"""
+    if method == "GET":
+        r = ssh(host, "wget -q -T 60 -O - http://127.0.0.1:7720" + path)
+    else:
+        r = ssh(host, "wget -q -T 60 -O - --post-data '%s' --header 'Content-Type: application/json' http://127.0.0.1:7720%s" % (body or "{}", path))
+    try:
+        return json.loads(r.stdout)
+    except Exception:
+        return {}
+
+
+def heard(line):
+    """('sound', peak) | ('silent', 0) | ('notes', n) | ('none', 0)"""
+    if not line:
+        return ("none", 0)
+    m = re.search(r"(\d+) notes in, (\d+) notes out", line)
+    if m:
+        return ("notes", int(m.group(2)))
+    m = re.search(r"peak ([0-9.]+)", line)
+    if m:
+        p = float(m.group(1))
+        return ("sound", p) if p > 0.0005 else ("silent", 0)
+    return ("none", 0)
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    host, ids = args[0], args[1:]
+    install = "--install-missing" in sys.argv
+    checked = json.load(open(os.path.join(PACK, "checked.json")))
+    todo = [i for i in checked if (not ids or i in ids)]
+    have = push_classes(host)
+    missing = [i for i in todo if i not in have]
+    added = []
+    if missing and install:
+        cat = {m["id"] for m in api(host, "GET", "/api/catalog").get("modules", [])}
+        for i in missing:
+            if i in cat:
+                api(host, "POST", "/api/catalog/%s/install" % i)
+                added.append(i)
+        for _ in range(240):
+            jobs = [j for j in api(host, "GET", "/api/catalog").get("jobs", []) if j.get("state") not in ("done", "failed")]
+            if not jobs:
+                break
+            time.sleep(2)
+        print("installed on the Push for the test: %s" % ", ".join(added), flush=True)
+        ssh(host, "/etc/init.d/push-hack-pung restart")
+        for _ in range(180):
+            time.sleep(2)
+            if api(host, "GET", "/api/status").get("ok"):
+                break
+        time.sleep(40)  # (its probes of the new modules, and the class file)
+        have = push_classes(host)
+    script = "".join('echo "@@%s"; /lib/ld-linux-x86-64.so.2 /tmp/playtest /data/.vst3/Pung.vst3 "%s" 600 2>&1 | grep -v "^param:" | tail -1\n' % (i, have[i]) for i in todo if i in have)
+    r = ssh(host, "sh -s", stdin=script, timeout=7200)
+    said, cur = {}, None
+    for l in r.stdout.splitlines():
+        if l.startswith("@@"):
+            cur = l[2:]
+        elif cur:
+            said[cur] = l
+    same = differs = 0
+    for i in todo:
+        c = checked[i]
+        if "Pung ended" in c.get("why", "") or "made no device" in c.get("why", ""):
+            continue
+        if i not in said:
+            c["push"] = ""
+            if not c.get("ok"):
+                c["why"] = (c.get("why") or "no sound") + " (and not on the Push to compare)"
+            continue
+        c["push"] = said[i]
+        a, b = heard(c.get("said", "")), heard(said[i])
+        if a[0] == b[0] == "sound":
+            ok = 0.5 <= a[1] / b[1] <= 2.0
+            why = "" if ok else "its level differs from the Push's (%.3f here, %.3f there)" % (a[1], b[1])
+        elif a[0] == b[0] == "silent":
+            ok, why = True, "silent as on a Push (it wants a sample, a pattern or firmware first)"
+        elif a[0] == b[0] == "notes":
+            ok = (a[1] > 0) == (b[1] > 0)
+            why = "" if a[1] > 0 and ok else "gives no notes unprompted, as on a Push" if ok else "notes on one machine and none on the other (%d here, %d there)" % (a[1], b[1])
+        else:
+            ok, why = False, "not as on the Push: here %s, there %s" % (a[0], b[0])
+        c["ok"], c["why"] = ok, why
+        same += ok
+        differs += not ok
+        print("  %-18s %-4s %s\n      mac:  %s\n      push: %s" % (i, "same" if ok else "NOT", why, c.get("said", "")[:110], said[i][:110]), flush=True)
+    json.dump(checked, open(os.path.join(PACK, "checked.json"), "w"), indent=1)
+    if added:
+        for i in added:
+            api(host, "POST", "/api/catalog/%s/remove" % i)
+        time.sleep(5)
+        ssh(host, "/etc/init.d/push-hack-pung restart")
+        print("removed from the Push again: %s (its Pung restarted)" % ", ".join(added))
+    print("\n%d the same as on the Push, %d not" % (same, differs))
+
+
+if __name__ == "__main__":
+    main()
