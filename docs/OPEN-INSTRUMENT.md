@@ -42,11 +42,14 @@ default where someone has made a better one.
 
 Each layer rests on the one below. An engine may stop at any layer and still plays. **Layer 1 is what
 every engine does to be played; layers 2 to 5 are what Pung reads above it**, from what a module already
-answers and from optional keys.
+answers and from optional keys. Each layer says what of it comes from the module and what Pung adds: the
+Sound layer is the module's entirely, and Pung's share grows with every layer above it.
 
 ### 1. Sound
 
 The functions a host calls, and the rules of realtime.
+
+**Comes from** the module: all of it.
 
 - An instrument's functions: make an instance, destroy it, take MIDI, set a parameter, answer a parameter,
   answer an error, render a block. An audio effect and a MIDI generator have their own entry points with
@@ -64,6 +67,9 @@ one is in use).
 
 Each control's identity, for good.
 
+**Comes from** the module: its keys, names, ranges and units. From Pung: the number that holds everywhere,
+and a readable name or unit where a module's own cannot be shown.
+
 - A parameter has a **key**, a name, a type, a range, a unit where it has one, and for a choice its options
   by name.
 - **A key never changes its name or its meaning.** Projects, automation and saved sounds name it.
@@ -76,6 +82,8 @@ Each control's identity, for good.
 
 Everything a project must bring back.
 
+**Comes from** the module: its state and its sounds. From Pung: the round trip as the test.
+
 - An engine answers its state and takes it back. What is not in the state is lost when a project is opened
   again.
 - **The round trip is the test**: set values, take the state, give it to a fresh instance, ask the values.
@@ -87,6 +95,9 @@ Everything a project must bring back.
 
 The instrument's own sections and pages, in its own words and order.
 
+**Comes from** the module: its pages. From Pung: its compartments, where the module names none (today they are
+stated in the Push's screen file: "What holds today").
+
 - **Compartments** are the instrument's sections (oscillators, filter, envelopes): each has an identity, a
   name, a place in the order and the controls that belong to it. **Pages** divide a compartment.
 - Structure is meaning, not layout: it is the same in every interface. How a compartment is shown is the
@@ -96,6 +107,9 @@ The instrument's own sections and pages, in its own words and order.
 ### 5. Live signals
 
 What the sound is doing now.
+
+**Comes from** Pung: the keys are its own. A module answers them where its maker wrote the answer, or where
+Pung did in its build of that module.
 
 - Which controls the engine's own modulation moves, and where the sound has each at this moment
   (`live_mod`).
@@ -194,7 +208,7 @@ described by how far it goes:
 An instrument is made by its **maker**: whoever wrote it, and whoever brought it into a module format. A
 maker is named with the instrument wherever it is shown, and the instrument keeps its maker's licence.
 
-An instrument reaches a platform from a **source**: where instruments come from. A source is a catalogue, a
+A module reaches a platform from a **source**: where modules come from. A source is a catalogue, a
 module format, or both. The engine's five layers are the same whatever the source, and a platform that knows
 a source plays its modules as they are, built for the machine it runs on.
 

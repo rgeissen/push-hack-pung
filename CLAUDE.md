@@ -724,6 +724,15 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   the same module format today and a cake that counted formats would show one source, Schwung's. **A
   module's code is always "source code"** ("Source code of this build"), never "source" alone, wherever
   a module's source may stand beside it. The catalog's field stays `origin` (`schwung`, `pung`).
+  **In the layered picture the row under the engine reads "The module comes from"**, and every layer says
+  what of it comes from the module and what Pung adds (the owner asked "is it really that a module from
+  schwung provides all engine layers?": it does not. Sound is the module's entirely; controls, state and
+  pages are the module's and Pung completes them with the number, the round trip and the compartments;
+  live signals are Pung's keys, answered in Pung's own instruments and in its builds of others). Tried
+  and dropped the same evening: "Instruments come from" (the interfaces are Pung's), "Engines come from"
+  (claims layer 5 for the source), "The Sound layer comes from" (leaves out what a module brings above
+  it). The picture, the document's layers and the Develop page's picture say the same: change one, change
+  all three.
 - **The open instrument network** (the owner's ambition, 2026-11-29): where Pung is going. A platform is
   what one maker runs; a network is what instruments, and what players make with them, get around in.
   pung.live is its registry and largest contributor, not its owner. Agreed with it: firmware and factory

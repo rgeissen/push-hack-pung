@@ -20,7 +20,8 @@ A module from that source is played as it is, and one codebase can serve both.
 The engine has five layers, each resting on the one below; it may stop at any and still plays:
 **1 sound** (the functions a host calls), **2 parameters** (each control's identity for good),
 **3 state** (what a Set brings back), **4 structure** (its sections and pages), **5 live signals**
-(what the sound is doing now).
+(what the sound is doing now). What of each layer comes from the module and what Pung adds is said
+layer by layer in `references/OPEN-INSTRUMENT.md`.
 
 The Push is an x86_64 computer with glibc 2.35. A module built for Move (ARM) has to be built again;
 its source code usually needs no change.
