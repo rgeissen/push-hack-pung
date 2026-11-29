@@ -20,10 +20,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -188,5 +190,35 @@ func keepLogSmall() {
 	out.Close()
 	if err == nil {
 		os.Truncate(p, 0) //nolint:errcheck
+	}
+}
+
+// startsCalm: macOS starts Pung again whenever it ends, two seconds apart,
+// for as long as it takes. A Pung that cannot stay up (its port taken, a
+// module that ends it at every start) would start thirty times a minute for
+// good. So a Pung under the agent keeps the times of its last starts: after
+// five within a minute it waits a minute before it goes on, and says so. (On
+// a Push the watcher gives up after five short lives: supervisor.go.)
+func startsCalm(data string) {
+	if os.Getenv("PUNG_LOG") == "" {
+		return // not under the agent
+	}
+	os.MkdirAll(data, 0o755) //nolint:errcheck
+	p := filepath.Join(data, "starts.json")
+	var starts []int64
+	if raw, err := os.ReadFile(p); err == nil {
+		json.Unmarshal(raw, &starts) //nolint:errcheck
+	}
+	now := time.Now().Unix()
+	starts = append(starts, now)
+	if len(starts) > 6 {
+		starts = starts[len(starts)-6:]
+	}
+	if raw, err := json.Marshal(starts); err == nil {
+		os.WriteFile(p, raw, 0o644) //nolint:errcheck
+	}
+	if len(starts) == 6 && now-starts[0] < 60 {
+		log.Printf("Pung has started six times within a minute: something ends it at once (the lines above say what). It waits a minute before it starts again.")
+		time.Sleep(time.Minute)
 	}
 }

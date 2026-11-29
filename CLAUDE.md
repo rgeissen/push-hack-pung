@@ -43,7 +43,8 @@ release, and native instruments built from gearmulator (`native/`).
   document, and in the skill when an outsider needs it. `.claude/skills/` links to them.
 - `scripts/` builds, catalog, release, render-check. `site/` is not this repository's: the website
   application (pung.live) is private, a repository of its own checked out there ("Core and the site").
-- `installer/` the Pung Installer (its own Go module, pure Go, no cgo): a local page in the browser; SSH to the
+- `installer/` the Pung Installer (its own Go module, pure Go, no cgo): a local page in the browser; on a Mac
+  it asks first where Pung goes, and "This Mac" (`mac_darwin.go`) needs no Push at all; for a Push: SSH to the
   Push (key at `push.local/ssh`, Shift+Select+Preferences), Push Hack at the ref in `site/install.json` where
   missing, then Pung as Push Hack Catalog installs it (port 7720 kept or chosen). `scripts/build-installer.sh` ->
   `build/installer/` (macOS app, Windows, Linux), published as pung.live/download/ by the site's `publish.sh`.
@@ -210,7 +211,37 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   such logic. A new need between deployments gets the smallest call here that states or applies one
   deployment's side; the rest, and its design, are written there (`site/docs/`), not in `docs/`.
 
-## Pung on macOS (a proof: `docs/PUNG-MACOS.md`)
+## Pung on macOS (released with 0.6.6: `docs/PUNG-MACOS.md`)
+
+- **An installed Pung on a Mac** (from 0.6.6; the Pung Installer's "This Mac"): the program in
+  `~/Library/Application Support/Pung/app`, its data one folder up, port 7720 on 127.0.0.1 only, started and
+  kept running by a launch agent (`live.pung`; `pung -agent install | remove | status`, `launchctl
+  kickstart -k gui/$(id -u)/live.pung` restarts it), its log in `~/Library/Logs/Pung/pung.log`. It needs no
+  flags: `src/place_darwin.go` has its places. That is the owner's Pung on this Mac from then on: the
+  development build in `build/macos/dist` is only ever run from a copy, with `-data`, `-vst3-dir` and a
+  port of its own (the scratch `emu/`, `macos/check-pack.py`).
+- **The Push's folders on a Mac** (`macos/paths/pungpaths.c`, linked into Pung): `/data/UserData/...` and
+  `/dev/shm/...` are looked for under `<data>/UserData` in Pung's process, and a thread made without a word
+  about its stack gets Linux's 8 MB. A call that takes a path and is not in that file's list is not
+  answered: add it there. A process a module starts is not linked with it.
+- **The Mac's pack**, in order: `macos/build-pack.py` (builds; `--no-load` skips the probe),
+  `macos/check-pack.py --roms <dir of <id>/roms>` (every module played through `build/macos/playtest`
+  in a Pung of its own on 7742, freed memory scribbled over), `macos/parity-with-push.py <push address>
+  --install-missing` (the same host test on the Push, compared), `macos/package-pack.py --only-checked`
+  (the Mac's packages made from the Push's: only compiled files differ), `macos/package.sh`. What a Mac
+  lacks goes into `macos/compat/` (shared memory, cross-process semaphores, death with the parent are
+  there), never into a module's source. **Everything that leaves this Mac goes through
+  `macos/forothers.py`**: a Mach-O file names the folder it was built in and its own install path (the
+  owner's name is in both), and the Go build asked for this Mac's macOS until told 14.4.
+- **`build/macos/pack/modules/chain` is a copy**: one from before the 0.6.5 fix stood there on 2026-11-29
+  and the check reproduced the old fault with it. The scripts now copy it fresh; never test with a module
+  tree whose chain host you did not just build.
+- **The same host test runs on the Push**: core's `playtest`, built for Linux in core's Docker image from
+  the Mac's test source (scratch `corelinux/`), run on the Push as `/lib/ld-linux-x86-64.so.2 /tmp/playtest
+  /data/.vst3/Pung.vst3 "<class name>" 600`. It makes and drops a device in the Push's Pung without Live
+  knowing. Braids answers the same peak on both machines (0.267).
+- **A staged install** (no real folder touched): `docs/PUNG-MACOS.md`, "How it is tried without touching the
+  real install".
 
 - `macos/build.sh` builds the plugin, Steinberg's validator, a host test and Pung for this Mac into
   `build/macos/`; `macos/build-modules.sh` the chain host and the first modules. Go, CMake and the VST3 SDK
@@ -233,9 +264,9 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   binary, and a socket path under 104 characters (run it from its folder with `-socket devices.sock`).
   Better: reproduce in a container. **And `viewtest` is not "away from Live"**: its plugin makes a real
   device in the owner's running Pung and drops it, which is what set off the fault below.
-- **The Mac's Pung has no supervisor**: when it ends, every Pung device in Live is silent and its window
-  white until Pung is started again, and devices added meanwhile do not reconnect by themselves (remove
-  and add them, or reopen the Set). Started by hand: from `build/macos/dist`, `./pung -config hack.json
+- **A Pung started by hand has no supervisor** (an installed one has its launch agent, above): when it
+  ends, every Pung device in Live is silent until Pung is started again; the plugin then makes its devices
+  again by itself and a window loads its page anew (from 0.6.6). Started by hand: from `build/macos/dist`, `./pung -config hack.json
   -modules "$PWD/modules" -data "$HOME/Library/Application Support/Pung" -vst3-dir
   "$HOME/Library/Audio/Plug-Ins/VST3" -presets "" -socket "$HOME/Library/Application
   Support/Pung/devices.sock"` (with `PUNG_PACK_URL` and `PUNG_RELEASE_URL` pointed at nothing).
@@ -359,6 +390,12 @@ back as of the previous restart. Then ask the user to save the Set.
    an unpublished run of your own can trip it. Override (`PUNG_ALLOW_UNREVISED=1`) only after checking
    the published catalog (inside `pung.tar.gz` of the latest release) does not hold that version and
    revision, then rerun without the override: it must pass.
+4a. **The Mac's package, from the same commit** (on a Mac, after the catalog and after the last commit):
+   `macos/build.sh && macos/build-modules.sh`, the Mac's pack as above (`build-pack.py`, `check-pack.py`,
+   `parity-with-push.py`, `package-pack.py --only-checked`), `macos/package.sh`. `release-check.py` holds
+   it to the release's version, commit and pack; `PUNG_NO_MAC=1` releases for the Push alone (a Mac's
+   Pung is then told of no newer one). After the release: `scripts/publish-catalog.sh --mac` (the Mac's
+   pack at `pung.live/catalog/macos-arm64/`; it refuses while a source it names is not on pung.live).
 5. Commit, push `main` (and any module fork the catalog links: JE-8086's `remote-ui` was not, for
    0.4.5), then **`make publish`** (`make release` packages without publishing). It runs
    `scripts/release-check.py` (a clean tree; one version in VERSION and hack.json; the

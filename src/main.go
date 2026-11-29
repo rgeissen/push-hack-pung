@@ -95,6 +95,9 @@ func main() {
 	// still stopping holds it, and the service's restart starts this one
 	// the moment it has sent the old one kill -9 (2026-11-22: the new Pung
 	// found the port taken, gave up, and Pung was down until started again)
+	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" {
+		startsCalm(*data) // (a Mac: a Pung that cannot stay up does not start thirty times a minute; agent_darwin.go)
+	}
 	var ln net.Listener
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
 		ln = listenWaiting(listenAddr(cfg.Port), 15*time.Second)

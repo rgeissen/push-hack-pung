@@ -18,8 +18,8 @@ already failed for another reason (Pung ended) stays failed.
 
 The Push's playtest: <scratch>/playtest-linux (PUNG_PLAYTEST_LINUX), copied to
 /tmp/playtest on the Push. --install-missing installs the modules the Push
-lacks from its own pack for the test (Pung restarts there, Live does not) and
-removes them again afterwards.
+lacks and that stayed silent on the Mac, from the Push's own pack, for the
+test (Pung restarts there, Live does not) and removes them again afterwards.
 """
 import json, os, re, subprocess, sys, time
 
@@ -71,7 +71,9 @@ def main():
     checked = json.load(open(os.path.join(PACK, "checked.json")))
     todo = [i for i in checked if (not ids or i in ids)]
     have = push_classes(host)
-    missing = [i for i in todo if i not in have]
+    # what the Push lacks is installed there only where the comparison decides something: a module that
+    # stayed silent here. One that sounds here and is not on the Push passes on what was heard here.
+    missing = [i for i in todo if i not in have and not checked[i].get("ok") and "network" not in checked[i].get("why", "")]
     added = []
     if missing and install:
         cat = {m["id"] for m in api(host, "GET", "/api/catalog").get("modules", [])}

@@ -74,12 +74,17 @@ planned.
 
 ### Where things live on a Mac
 
+All of it in the player's own folders: nothing asks for an administrator.
+
 | | |
 |---|---|
-| The plugin | `~/Library/Audio/Plug-Ins/VST3/Pung.vst3` (the player's own folder: no administrator needed) |
-| Pung, its modules, sounds, pack | `~/Library/Application Support/Pung/` |
-| The service | Started by macOS on demand (a launch agent that owns the socket and the page's port: nothing runs while nothing asks) |
-| The page | `http://127.0.0.1:7720`, as on the Push |
+| The plugin | `~/Library/Audio/Plug-Ins/VST3/Pung.vst3`, and `Pung.classes.json` beside it (Pung puts both there at its start) |
+| Pung itself, as its package carries it | `~/Library/Application Support/Pung/app/` (the Pung Installer's) |
+| Its data: states, sounds, installed modules, the socket | `~/Library/Application Support/Pung/` |
+| What stands for the Push's `/data/UserData` | `~/Library/Application Support/Pung/UserData/` ("The Push's folders on a Mac") |
+| What keeps it running | `~/Library/LaunchAgents/live.pung.plist` ("Kept running") |
+| Its log | `~/Library/Logs/Pung/pung.log` (turned over by Pung at 8 MB) |
+| The page | `http://127.0.0.1:7720`, as on the Push, but for that Mac alone |
 
 ## Ambition 1: the same Set on both
 
@@ -279,13 +284,88 @@ view in Pung does not know where its frames are drawn. What a host draws nativel
 
 ## Installing, and what a player must never do
 
-The rule of `docs/SECURE-LINK.md` holds: nothing after the installer. The Pung Installer gains a second
-target, "this Mac": the plugin into the player's VST3 folder, Pung and the pack into its folder, the launch
-agent. Live finds the plugin at its next start. pung.live's Deployments gains the kind (`KINDS`): a Mac is
-a deployment like a Push, at `127.0.0.1`.
+The rule of `docs/SECURE-LINK.md` holds: nothing after the installer. **Built 2026-11-29**: the Pung
+Installer has a second target, "this Mac" (`installer/mac_darwin.go`). On a Mac its first question is where
+Pung goes. For this Mac it checks the machine (Apple silicon, macOS 14.4), fetches the Mac's package of the
+newest release, checks it against the checksum `release.json` names, unpacks it beside the Pung that is
+there, swaps the two, and has Pung install its launch agent (`pung -agent install`). The Pung of before is
+back if the new one does not answer within two minutes. It updates the same way, under a playing Set, and
+it removes Pung again (program, plugin and agent; sounds and settings stay). Live finds the plugin at its
+next start. pung.live's Deployments knows the kind (`KINDS`): a Mac is a deployment like a Push, at
+`127.0.0.1`, for the browser on that Mac.
 
-For anyone but the owner the programs must be signed with an Apple Developer identity and notarised, or
-macOS refuses them. That costs a membership and is the owner's to decide; the proof needs none of it.
+**No Apple identity is needed for what the installer puts down.** macOS holds back what a browser
+downloaded and nobody signed; the package is fetched by the installer itself, which marks nothing, and
+every program in it is signed ad hoc (Apple silicon runs nothing unsigned). The one thing a browser
+downloads is the installer, which a Mac asks about once, as it does for the Push's (the Deployments page
+says how). An identity and notarisation would take that question away; it is still the owner's to decide.
+
+### The Push's folders on a Mac
+
+About seventy of the pack's modules name `/data/UserData` in their code: where Pung is
+(`/data/UserData/schwung`, `userdata.go`), the player's samples (`/data/UserData/UserLibrary`), folders of
+their own. A Push has no such folders either, and Pung makes links there. A Mac cannot have them: its root
+is read-only, and making a folder appear there takes an administrator and a restart (what Schwung's desktop
+build asks for). Pung asks nobody. It is linked with a small library (`macos/paths/pungpaths.c`,
+`libpungpaths.dylib` beside the program) that stands in front of the C library's calls that take a path;
+a path that starts with `/data/UserData` is looked for under `<data>/UserData` instead, and `/dev/shm`
+(where the emulators keep the lock by which one runs at a time) under `<data>/UserData/.shm`. macOS binds
+the calls of everything loaded later through it, because the library is there when the process starts:
+a module's C, its C++ streams and `std::filesystem`, Rust's files. Pung's own Go code goes through it too,
+so `userdata.go` and `files.go` make the same links as on a Push, there.
+
+**The names stay Move's.** A module is told, and saves, a sample's path as a Push has it, so a Set made
+on one opens on the other where the same sample is in Live's User Library. That library is found where
+Live's settings name it (`Library.cfg` of the Live last used: the owner's is not in `~/Music/Ableton`).
+
+One more thing the library answers, which is not a path: **a new thread's stack**. Linux gives a thread
+8 MB unless told otherwise, a Mac 512 KB; Forge keeps a table on a thread's stack and faulted on a Mac the
+moment it was loaded ("Thread stack size exceeded"). A thread made without a word about its stack gets
+Linux's size in Pung's process.
+
+### Kept running
+
+On a Push a service starts Pung and Pung's own watcher starts it again (`supervisor.go`). On a Mac macOS
+does both: a launch agent of the player's (`src/agent_darwin.go`; `pung -agent install | remove | status`),
+started at login and again whenever Pung ends, two seconds apart at the least, as an interactive process
+(it renders a host's audio and must not be slowed as a background job is). **Measured 2026-11-29**: Pung
+ended with `kill -9` under a Braids that was playing in the test host with its window open answered again
+0.5 s later; the plugin made its device again, with the value changed a moment before (the state Pung
+files while it runs), and the window showed it again by itself.
+
+That last part was a fault before: **a device's window loaded its page once**, with the device's number in
+the address, and Pung numbers anew when it starts. A window stayed white until it was closed and opened.
+The window now asks the plugin for its page's address twice a second and loads it when it has changed;
+with no device it says "Pung is not running. It starts by itself." (the Mac patch of the device layer,
+`editor_mac.mm`).
+
+### Who may ask
+
+A Mac's Pung listens on `127.0.0.1` only (a computer is carried into networks that are not its owner's).
+A browser is still a way in: any page a player has open can have their browser send a request to an address
+on the computer. `src/guard.go` (every Pung's, a Push's too): a request that changes something is taken from
+a browser only when the page that sends it is Pung's own or pung.live making a call it may make
+(`sitecors.go`); and a Mac's Pung answers only to the computer's own names, so a name pointed at 127.0.0.1
+is no way round it (`TestGuard`).
+
+### What the page says on a Mac
+
+Pung tells its page what it runs on (`web.go` writes `data-kind` into the page; `.on-push` and `.on-mac` in
+`app.css`). On a Mac: no "Show on Push", no "Follow Live" (that is the Remote Script's, which a Mac has
+not), "Load a Pung device in Live" in place of the Push's browser, and an Apply that restarts Pung alone:
+**Pung never touches Live on a computer**, it says "restart Live, and they are in its browser"
+(`modroutes.go`, `afterStart`).
+
+### How it is tried without touching the real install
+
+A release staged on this Mac (`python3 -m http.server` on a folder with the package, `release.json` and an
+`install.json`), the installer started with `PUNG_INSTALL_JSON=<its address> PUNG_INSTALL_HOME=<a short
+folder> PUNG_AGENT_LABEL=live.pung.test PUNG_AGENT_LOG=<a file> pung-installer -no-browser -target mac
+-listen 127.0.0.1:<port>` and driven through its calls (the scratch `inst.py`). The home must be short: a
+socket's path has 104 letters. The plist is written into the real `~/Library/LaunchAgents` under the test
+label; the installer's Remove takes it away. Done 2026-11-29: install, three modules from the Mac's pack
+installed and heard through the host test, an update under a playing Dexed (back by itself, its changed
+algorithm kept), removal (program, plugin and agent gone, data kept).
 
 ## The proof, in order
 

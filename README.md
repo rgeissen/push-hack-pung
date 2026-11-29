@@ -4,8 +4,9 @@
 music program as native devices, and gives each one a designed interface on the hardware under your hands.
 
 Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 modules, each a device in Live
-with its automation, a playable page on the Push, and the same page in a browser. Live on the desktop is
-next.
+with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
+**Mac beside Ableton Live** (Apple silicon): the same modules as plug-in devices, a device's window showing
+what the Push shows, played with the pointer.
 
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
 
@@ -29,8 +30,8 @@ next.
 ## Get it
 
 The **Pung Installer** ([pung.live/deployments.html](https://pung.live/deployments.html#install); macOS,
-Windows, Linux) finds your Push on your network and installs everything Pung needs. Pung is also in Push
-Hack Catalog. The [Manual](https://pung.live/manual.html) has the steps and every control, with pictures.
+Windows, Linux) finds your Push on your network and installs everything Pung needs; on a Mac it also
+installs Pung on that Mac. Pung is also in Push Hack Catalog. The [Manual](https://pung.live/manual.html) has the steps and every control, with pictures.
 
 ## Read
 
@@ -46,7 +47,7 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 [docs/SAMPLES.md](docs/SAMPLES.md) (sounds and files), [docs/NATIVE-MODULES.md](docs/NATIVE-MODULES.md)
 (Pung's own instruments), [docs/GOVERNOR.md](docs/GOVERNOR.md) (what devices cost),
 [docs/SET-CONTRACT.md](docs/SET-CONTRACT.md) (a Set that opens the same on every Pung),
-[docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung in Live on a Mac: a design and its proof) and
+[docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung in Live on a Mac: the design, and how it is built and installed) and
 [docs/DESIGN-v2.md](docs/DESIGN-v2.md) (how Pung is built).
 
 ## Develop
@@ -85,8 +86,8 @@ make deploy HOST=<push-ip>    # copies it to the Push and restarts Pung, not Liv
 ```
 
 `make modules` builds the host that plays a device's modules, from Schwung's source (`SCHWUNG=<its folder>`).
-On the Push, Pung is a hack for Push Hack and needs its push-manager and push-display. `macos/` builds the
-proof for Live on a Mac. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
+On the Push, Pung is a hack for Push Hack and needs its push-manager and push-display. `macos/` builds Pung
+and its module pack for Live on a Mac. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
 and the mistakes not to repeat.
 
 ## How it is built
