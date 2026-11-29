@@ -59,5 +59,17 @@
  "sfz": {
   "rev": 2,
   "why": "2026-11-28: removing a Multisampler device ended Pung (its log thread reached the host through an interface that is freed with the instance); the thread keeps the host's log function, and the library is never unloaded"
+ },
+ "vavra": {
+  "rev": 2,
+  "why": "2026-11-29: built again from a source that clang reads too (the Mac's build): one line of the Waldorf engine spelled another way. The Push's code is the same."
+ },
+ "xenia": {
+  "rev": 2,
+  "why": "2026-11-29: built again from a source that clang reads too (the Mac's build): one line of the Waldorf engine spelled another way. The Push's code is the same."
+ },
+ "vivace": {
+  "rev": 2,
+  "why": "2026-11-29: built again from a source that clang reads too (the Mac's build): a Mac branch in its build file. The Push's code is the same."
  }
 }
