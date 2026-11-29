@@ -50,6 +50,23 @@ def api(host, method, path, body=None):
         return {}
 
 
+LOG = "/data/push-hack/logs/pung.log"
+
+
+def restart_and_wait(host):
+    """the Push's Pung restarted, and through its start: the new modules probed, the classes written, the
+    device server listening (its log says so). Before that a device of a new module is made of nothing."""
+    n0 = int((ssh(host, "grep -c 'pung listening on' %s" % LOG).stdout or "0").strip() or 0)
+    ssh(host, "/etc/init.d/push-hack-pung restart")
+    for _ in range(200):
+        time.sleep(3)
+        n = int((ssh(host, "grep -c 'pung listening on' %s" % LOG).stdout or "0").strip() or 0)
+        if n > n0:
+            time.sleep(3)
+            return True
+    return False
+
+
 def heard(line):
     """('sound', peak) | ('silent', 0) | ('notes', n) | ('none', 0)"""
     if not line:
@@ -71,12 +88,20 @@ def main():
     checked = json.load(open(os.path.join(PACK, "checked.json")))
     todo = [i for i in checked if (not ids or i in ids)]
     have = push_classes(host)
-    # what the Push lacks is installed there only where the comparison decides something: a module that
-    # stayed silent here. One that sounds here and is not on the Push passes on what was heard here.
-    missing = [i for i in todo if i not in have and not checked[i].get("ok") and "network" not in checked[i].get("why", "")]
+    # What the Push has installed, by its own word. Not by its class file: a class stays there after its
+    # module was removed (so a Set that used it still opens), and a device of such a class is made of
+    # nothing: "0 notes out" on the Push for five sequencers this very script had removed an hour before
+    # (2026-11-29).
+    pcat = api(host, "GET", "/api/catalog").get("modules", [])
+    installed = {m["id"] for m in pcat if m.get("installed")}
+    have = {i: n for i, n in have.items() if i in installed}
+    # what the Push lacks is installed there for the test: named ids all of them, else only where the
+    # comparison decides something (a module that stayed silent here; one that sounds here and is not on
+    # the Push passes on what was heard here)
+    missing = [i for i in todo if i not in have and (ids or not checked[i].get("ok")) and "network" not in checked[i].get("why", "")]
     added = []
     if missing and install:
-        cat = {m["id"] for m in api(host, "GET", "/api/catalog").get("modules", [])}
+        cat = {m["id"] for m in pcat}
         for i in missing:
             if i in cat:
                 api(host, "POST", "/api/catalog/%s/install" % i)
@@ -87,14 +112,11 @@ def main():
                 break
             time.sleep(2)
         print("installed on the Push for the test: %s" % ", ".join(added), flush=True)
-        ssh(host, "/etc/init.d/push-hack-pung restart")
-        for _ in range(180):
-            time.sleep(2)
-            if api(host, "GET", "/api/status").get("ok"):
-                break
-        time.sleep(40)  # (its probes of the new modules, and the class file)
+        restart_and_wait(host)
         have = push_classes(host)
-    script = "".join('echo "@@%s"; /lib/ld-linux-x86-64.so.2 /tmp/playtest /data/.vst3/Pung.vst3 "%s" 600 2>&1 | grep -v "^param:" | tail -1\n' % (i, have[i]) for i in todo if i in have)
+    # (as long as the Mac's check listened: 4000 blocks where the first 600 gave nothing there)
+    script = "".join('echo "@@%s"; /lib/ld-linux-x86-64.so.2 /tmp/playtest /data/.vst3/Pung.vst3 "%s" %d 2>&1 | grep -v "^param:" | tail -1\n'
+                     % (i, have[i], 4000 if checked[i].get("long") else 600) for i in todo if i in have)
     r = ssh(host, "sh -s", stdin=script, timeout=7200)
     said, cur = {}, None
     for l in r.stdout.splitlines():
@@ -108,6 +130,7 @@ def main():
         if "Pung ended" in c.get("why", "") or "made no device" in c.get("why", ""):
             continue
         if i not in said:
+            print("  %-18s not compared: the Push made no device of it" % i, flush=True)
             c["push"] = ""
             if not c.get("ok"):
                 c["why"] = (c.get("why") or "no sound") + " (and not on the Push to compare)"
@@ -133,7 +156,7 @@ def main():
         for i in added:
             api(host, "POST", "/api/catalog/%s/remove" % i)
         time.sleep(5)
-        ssh(host, "/etc/init.d/push-hack-pung restart")
+        restart_and_wait(host)
         print("removed from the Push again: %s (its Pung restarted)" % ", ".join(added))
     print("\n%d the same as on the Push, %d not" % (same, differs))
 

@@ -6,7 +6,8 @@
  * calls succeed and do nothing. */
 #ifndef PUNG_MACOS_COMPAT_H
 #define PUNG_MACOS_COMPAT_H
-#ifdef __APPLE__
+/* (not in front of assembly: this file is C) */
+#if defined(__APPLE__) && !defined(__ASSEMBLER__)
 #include <errno.h>
 #include <pthread.h>
 #include <sched.h>

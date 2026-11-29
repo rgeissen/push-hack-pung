@@ -90,6 +90,23 @@ def recipe_for(mid):
     return None, False
 
 
+# What a recipe written for the Push's processor leaves out and an Apple-silicon Mac needs, by module. The
+# module's source is not changed: a file is derived from it for the build.
+#   frodhes: its engine is a firmware run as a coroutine. On aarch64 the switch between the two is a small
+#   assembly file (move/coro/coro_aarch64.S), which the Push's recipe (x86-64, where ucontext does it) never
+#   builds. Without it the engine loads on a Mac and stays silent (found by macos/parity-with-push.py,
+#   2026-11-29). The file is ELF's: for Mach-O its two symbols get their underscore and the ELF-only
+#   directives go.
+MAC_EXTRA = {
+    "frodhes": lambda text: text.replace(
+        '-o "$D/engine.so" "$R/move/move_plugin.c" -lm',
+        '-o "$D/engine.so" "$R/move/move_plugin.c" "$TMPCORO" -lm').replace(
+        'VER=$(python3',
+        'TMPCORO=/tmp/b-frodhes-coro.S; sed -E -e \'s/frodhes_coro_(switch|boot)/_&/g\' -e \'/^[[:space:]]*\\.(type|size|file)[[:space:]]/d\' -e \'s/\\.hidden/.private_extern/\' '
+        '-e \'/note\\.GNU-stack/d\' "$R/move/coro/coro_aarch64.S" > "$TMPCORO"\nVER=$(python3', 1),
+}
+
+
 def for_this_mac(text):
     """the recipe with its Linux folders pointed at this checkout"""
     where = {"modsrc": os.path.join(ROOT, "build/modsrc"), "out": OUT, "schwung": SCHWUNG,
@@ -111,7 +128,7 @@ def build(mid):
     m = re.search(r"D=/out/([a-z_]+)/([A-Za-z0-9_.-]+)", src)
     r["type"] = m.group(1) if m else "?"
     run = os.path.join(TMP, mid + ".recipe.sh")
-    open(run, "w").write(for_this_mac(src))
+    open(run, "w").write(for_this_mac(MAC_EXTRA.get(mid, lambda t: t)(src)))
     log = os.path.join(LOGS, mid + ".log")
     env = dict(os.environ, PATH=BIN + ":" + os.environ["PATH"], CC=os.path.join(BIN, "cc"), CXX=os.path.join(BIN, "c++"),
                BUILD_JOBS="4", MACOSX_DEPLOYMENT_TARGET=MIN_OS, CMAKE_GENERATOR="Unix Makefiles")

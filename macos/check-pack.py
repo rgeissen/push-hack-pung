@@ -18,8 +18,10 @@ For each module:
 An instrument that makes no sound here, or a MIDI device that gives no notes,
 is not failed for good by this check: macos/parity-with-push.py plays the
 same test on a Push and passes what is silent there too (a sampler without a
-sample). --roms <dir>: the firmware an emulator needs (<dir>/<id>/roms, the
-owner's own), linked in for the check and taken out again.
+sample). --roms <dir>: what an emulator's player gave it (<dir>/<id>/roms, its
+firmware, and <dir>/<id>/sounds: the owner's own), linked in for the check
+and taken out again. An emulator with other sounds than the Push's starts on
+another sound, and the comparison then hears a difference that is the sound's.
 
   out: build/macos/pack/checked.json   {id: {ok, kind, why, said}}
 
@@ -44,16 +46,10 @@ def get(path, timeout=5):
         return json.load(r)
 
 
-def pung_pid():
-    out = subprocess.run(["pgrep", "-f", RUN + "/app/pung -config"], capture_output=True, text=True).stdout.split()
-    return out[0] if out else ""
-
-
 def start(log):
     env = dict(os.environ, MallocScribble="1", PUNG_PACK_URL="http://127.0.0.1:1/x", PUNG_RELEASE_URL="http://127.0.0.1:1/x")
     env.pop("MallocNanoZone", None)
-    p = subprocess.Popen([RUN + "/app/pung", "-config", RUN + "/app/hack.json", "-modules", os.path.join(PACK, "modules"),
-                          "-data", DATA, "-vst3-dir", RUN + "/vst3"], stdout=log, stderr=subprocess.STDOUT, env=env, cwd=RUN + "/app")
+    p = subprocess.Popen([RUN + "/app/pung", "-config", RUN + "/app/hack.json", "-data", DATA, "-vst3-dir", RUN + "/vst3"], stdout=log, stderr=subprocess.STDOUT, env=env, cwd=RUN + "/app")
     return p
 
 
@@ -98,6 +94,9 @@ def main():
     for f in ("pung", "libpungpaths.dylib", "livedevice.so"):
         shutil.copy2(os.path.join(DIST, f), RUN + "/app/" + f)
     os.symlink(os.path.join(ROOT, "overrides"), RUN + "/app/overrides")
+    # the module tree where an installed Pung has it, beside the program: a module that names its own folder
+    # the Push's way (/data/UserData/schwung/modules/…, which is Pung's folder: userdata.go) must find it there
+    os.symlink(os.path.join(PACK, "modules"), RUN + "/app/modules")
     hj = json.load(open(os.path.join(ROOT, "hack.json")))
     hj["port"] = PORT
     json.dump(hj, open(RUN + "/app/hack.json", "w"))
@@ -107,17 +106,31 @@ def main():
     if os.path.isdir(chain):
         shutil.rmtree(chain)
     shutil.copytree(os.path.join(DIST, "modules", "chain"), chain)
+    # and what a Pung has built in beside the pack's modules (macos/build-modules.sh): above all the MIDI
+    # sink, through which a MIDI device's notes leave. Without it every sequencer of the pack "gave no
+    # notes" here while its own log showed it stepping (2026-11-29).
+    for kind in os.listdir(os.path.join(DIST, "modules")):
+        src = os.path.join(DIST, "modules", kind)
+        if kind == "chain" or not os.path.isdir(src) or os.path.islink(src):
+            continue
+        for mod in os.listdir(src):
+            dst = os.path.join(PACK, "modules", kind, mod)
+            if os.path.isdir(os.path.join(src, mod)) and not os.path.islink(os.path.join(src, mod)) and not os.path.exists(dst):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copytree(os.path.join(src, mod), dst)
     # an emulator is played with its firmware, which is its player's and never the pack's: linked into the
     # module's folder for this check, and taken out again (macos/package-pack.py packs only what the Push's
     # package names, so a link left behind would not travel either)
     linked = []
     if roms:
         for r in summary:
-            src = os.path.join(roms, r["id"], "roms")
-            dst = os.path.join(PACK, "modules", r.get("type", ""), r["id"], "roms")
-            if os.path.isdir(src) and os.path.isdir(os.path.dirname(dst)) and not os.path.lexists(dst):
-                os.symlink(src, dst)
-                linked.append(dst)
+            have = os.path.join(roms, r["id"])
+            for sub in (os.listdir(have) if os.path.isdir(have) else []):  # roms, and the sounds its player put beside them
+                src = os.path.join(have, sub)
+                dst = os.path.join(PACK, "modules", r.get("type", ""), r["id"], sub)
+                if os.path.isdir(src) and os.path.isdir(os.path.dirname(dst)) and not os.path.lexists(dst):
+                    os.symlink(src, dst)
+                    linked.append(dst)
     log = open(RUN + "/pung.log", "w")
     proc = start(log)
     try:
@@ -150,8 +163,11 @@ def main():
                 res["why"] = "Pung made no device of it (its probe failed: see the log)"
                 print("  %-18s %s" % (mid, res["why"]), flush=True)
                 continue
-            pid = pung_pid()
             said, last = play(cls)
+            if not re.search(r"peak 0\.[0-9]*[1-9]| [1-9]\d* notes out", last):
+                # nothing yet: once more, for longer (an emulator starts its machine first: Vavra takes seconds)
+                said, last = play(cls, 4000)
+                res["long"] = True
             res["said"] = last
             if said is None and not re.search(r"peak |notes out", last):
                 res["why"] = "the host test failed: " + last[:160]
@@ -177,8 +193,9 @@ def main():
             except subprocess.TimeoutExpired:
                 old.kill()
             time.sleep(0.3)
-            now = pung_pid()
-            if now != pid or proc.poll() is not None:
+            # (the process this check started, by its own handle: a module that forks, as Osirus does for its
+            # emulator, leaves a second process of the same name, and one of those ending is not Pung ending)
+            if proc.poll() is not None:
                 res["ok"], res["why"] = False, "Pung ended while its devices came and went"
                 print("  %-18s %s" % (mid, res["why"]), flush=True)
                 json.dump(checked, open(out_path, "w"), indent=1)

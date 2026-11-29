@@ -479,28 +479,52 @@ Left on the Mac by the proof: `~/Library/Audio/Plug-Ins/VST3/Pung.vst3` and `Pun
 Sets' recovery data and can be deleted. Stopping Pung and removing the
 bundle and the class file undoes it; Live then lists no Pung device.
 
-## The pack on a Mac (2026-11-28)
+## The pack on a Mac (released with 0.6.6, 2026-11-29)
 
 `macos/build-pack.py` builds the pack's modules for an Apple-silicon Mac from the very recipes the Push
 builds use (the recipe's Linux folders pointed at the checkout, GNU's compilers stood in for by Apple's
-clang) and has Pung's own probe load each one. What Linux has and a Mac has not is in `macos/compat/` (a
-header put in front of every file: thread priorities and pinning that succeed and do nothing, a file's
-times by their Linux names, `sem_timedwait`, and three headers Linux has and macOS has not). Nothing of a
-module's source is changed.
+clang). What Linux has and a Mac has not is in `macos/compat/`, a header put in front of every C file:
+thread priorities and pinning (a thread that asks for a realtime policy gets the Mac's highest ordinary
+class), a file's times by their Linux names, and, since the emulators were brought over, memory with a
+descriptor and no name (`memfd_create`), semaphores a module makes itself (macOS has none: here a count
+waited on with the system's wait-on-address calls, which reach across processes), a process that ends with
+its parent (`prctl`), and a few calls for starting a process. Nothing of a module's source is changed. Two
+of Pung's own sources were spelled so that clang reads them too (one line of the Waldorf engine; a Mac
+branch in Vivace's build, which uses JUCE's own Mac files), and one file is derived for the build: Frodhes's
+coroutine switch, which its Push recipe (x86-64) never needed.
 
-Of the 132 modules of the 0.6.3 pack, on the owner's Mac:
+**A module goes into the Mac's pack only when it was played** (`macos/check-pack.py`): as a device of
+Pung's plugin in a host (core's `playtest`), through a Pung that has every module, and then with an older
+device of it kept while two more come and go, freed memory scribbled over. **And when it is what it is on a
+Push** (`macos/parity-with-push.py`): the same host test, built for Linux from the same source, runs on the
+Push against the Push's own Pung, and the two answers are compared.
+
+Of the 132 modules of the 0.6.6 pack, on the owner's Mac:
 
 | | |
 |---|---|
-| Built | 116 |
-| Load in Pung's probe (an instance made, its parameters read) | 111, and 4 more that reach for the network and were not loaded there |
-| Built, and crashes when loaded | 1 (Forge) |
-| Instruments that play a chord (`scripts/render-check.c`, compiled for the Mac) | 39 of 57; 13 are silent because they play samples, drums or the line input; Mini-JV and Osirus wait for their firmware; SF2, Frodhes and Concat need a closer look |
-| Not built | 16: three need Rust (Chimera, Model 72, the Multisampler), two zig (Bizar, Quark), Helm and Vial a Linux timer, Vivace, Tiny House, Chiptune and Fork one thing each, and the five emulators with processes of their own (JE-8086, Nodal Red, OsTIrus, Vavra, Xenia) the shared memory between them |
+| Built | 123 |
+| In the Mac's pack | **116** |
+| of those, compared with the Push and the same | 85: 73 sound at the Push's level or give notes as there (Braids 0.267 on both, Frodhes 0.210, Vavra 0.305 with the same sounds beside it; Beat Bank 12 notes on both, Euclidrum 23, Genera 10), 12 are silent on both (samplers and drum machines without a sample) |
+| of those, heard on the Mac alone (not installed on the owner's Push) | 31 |
+| Ended Pung under the come-and-go test | none of the 116 |
+| Built, and left out | 7: Osirus (it starts its emulator by forking Pung's own process, which ends Pung on a Mac; OsTIrus, whose engine is a program of its own, is in), Smack In and Work In (they play the line input, which a Mac's Pung has not), and AirPlay, Radio Garden, StreamRTSP and Webstream (they reach for the network, which this Mac does not give a new program: not played, so not shipped) |
+| Not built | 9: three need Rust (Schimera, Model-72, the Multisampler), two zig (Bizar, Quark), Helm and Vial are built on JUCE's Linux half, Chiptune wants `objcopy`, Fork an assembler directive |
 
-Effects and MIDI generators were loaded, not heard: nothing here plays audio through one without a host.
-The emulators are the real port: their engines are processes of their own that share memory the Linux
-way (`memfd`, unnamed semaphores), which a Mac does not have.
+**The emulators run.** Nodal Red 2X, OsTIrus, Vavra, Xenia and JE-8086 start their engines (processes of
+their own, sharing memory with the module), take their firmware and sound, with no block late and no
+underrun in the engine (Nodal Red: a block in 0.18 ms; OsTIrus 0.25 ms). Mini-JV plays too. The firmware is
+the player's, added on the Mac's Modules page as on a Push; for the check the owner's was linked in from a
+scratch folder (`--roms`) and taken out again.
+
+**What the comparison caught**, which a load test and a listen on the Mac alone had not: Frodhes was silent
+on the Mac (the missing coroutine switch); Vavra was ten times quieter (the Push's had its player's sounds
+beside the firmware and started on another sound: with the same sounds, the same level to three places);
+and five sequencers "gave no notes" on the Mac, which was the check's fault, not theirs: a MIDI device's
+notes leave through Pung's built-in MIDI sink, and the check's module tree had no built-ins. And the other
+way round: the Push "gave no notes" for five sequencers the script itself had removed there an hour before,
+because a removed module's class stays in the class file. A comparison is only as good as both sides being
+what one thinks they are.
 
 ## Decisions for the owner
 

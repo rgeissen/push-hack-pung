@@ -233,6 +233,16 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   there), never into a module's source. **Everything that leaves this Mac goes through
   `macos/forothers.py`**: a Mach-O file names the folder it was built in and its own install path (the
   owner's name is in both), and the Go build asked for this Mac's macOS until told 14.4.
+- **A comparison is only as good as both sides being what one thinks** (2026-11-29, three times in one
+  night): the check's module tree had no built-ins, and a MIDI device's notes leave through the built-in
+  MIDI sink, so every sequencer "gave no notes" on the Mac; a module removed from the Push keeps its class
+  in the class file, and a device of it is made of nothing, so the Push "gave no notes" for what the script
+  had removed; and a module that forks (Osirus) leaves a second process named like Pung, so "Pung's pid
+  changed" was not Pung ending. Go by `/api/catalog`'s `installed`, by the process's own handle, and by a
+  module's own log (`<app>/<id>.log` where it writes one) before believing a silence.
+- **Out of the Mac's pack, and why**: Osirus (forks Pung's process: ends Pung on a Mac), Smack In and Work
+  In (line input), the four that reach for the network (not played here), and nine that do not build (Rust,
+  zig, JUCE's Linux half, `objcopy`, an assembler directive). The list is `build/macos/catalog/REPORT.md`.
 - **`build/macos/pack/modules/chain` is a copy**: one from before the 0.6.5 fix stood there on 2026-11-29
   and the check reproduced the old fault with it. The scripts now copy it fresh; never test with a module
   tree whose chain host you did not just build.
