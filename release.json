@@ -1,5 +1,13 @@
 {
-  "version": "0.6.5",
-  "download_url": "https://pung.live/releases/v0.6.5/pung.tar.gz",
-  "released_at": "2026-11-29T01:04:20Z"
+  "version": "0.6.6",
+  "download_url": "https://pung.live/releases/v0.6.6/pung.tar.gz",
+  "released_at": "2026-11-29T07:29:23Z",
+  "macos": {
+    "version": "0.6.6",
+    "download_url": "https://pung.live/releases/v0.6.6/pung-macos-arm64.tar.gz",
+    "sha256": "8f338c00cf754484dd75858e26e2f8fd4a31b79082541c5347a1c4008d3ee702",
+    "size": 116859261,
+    "min_os": "14.4",
+    "arch": "arm64"
+  }
 }
