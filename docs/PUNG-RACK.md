@@ -82,13 +82,45 @@ project.
 
 | What | Why |
 |---|---|
-| **An instrument**, or none (an effect chain) | What it is |
+| **MIDI effects before, an instrument, audio effects after** | A chain, not a slot for one module |
 | **MIDI in**: a source (any, or one named device), a channel (any, or 1–16) | The owner's ask: a channel per chain |
 | **Key range and velocity range** | Splits and layers: the reason unlimited chains means anything |
 | **Transpose, octave, pitch-bend range, sustain** | Playing from a keyboard that does not have them |
 | **Volume, pan, mute, solo, a meter** | A mixer strip |
 | **Output: the master, or an output pair of the interface** | A rack into a mixing desk |
 | **Its sound**, its state, its own window | What a Pung device already has |
+
+### How a chain is built (the owner asked: "how do we allow MIDI fx and audio fx in a chain?")
+
+**The engine already does it; nothing in Pung shows it yet.** One chain-host instance holds **up to 8 MIDI
+effects, one instrument and up to 8 audio effects** (`MAX_MIDI_FX`, `MAX_AUDIO_FX`: `docs/DESIGN.md`), and
+the shape is changed while it plays by verbs the slot already passes through (`slots.go`):
+`midi_fx:insert`, `midi_fx:remove`, `midi_fx:move`, `fx:insert`, `fx:remove`, `fx:move` — a permutation,
+not a reload, so a chain keeps playing while it is rebuilt. A Pung device in Live exposes one instrument
+and one MIDI generator of that; the rack exposes the whole chain.
+
+In the page a chain is drawn as the signal travels it, down a line, in three named zones in Pung's own
+colours (MIDI violet, instrument orange, audio effect green):
+
+```
+┌ MIDI EFFECTS · BEFORE    [⠿ Euclidrum ◉ ✕] [⠿ Chord ◉ ✕] [+ MIDI effect]
+├ INSTRUMENT               [⠿ Surge XT ◉ ✕]
+└ AUDIO EFFECTS · AFTER    [⠿ CloudSeed ◉ ✕] [⠿ Magneto ◉ ✕] [+ audio effect]
+```
+
+- **A chip is one module.** Its name opens its own panel (the window Pung already draws); the circle
+  switches it off and keeps it in the chain (`bypass`); the cross takes it out; the handle drags it along
+  its zone, which is `fx:move`.
+- **"+" is offered in each zone and nowhere else**, and the picker it opens lists only what may stand
+  there, from the installed modules. A zone that is full says so rather than offering a ninth.
+- **The instrument may be empty**: then it is an effect chain, and what it works on is the rack's audio
+  input (a guitar, a line in).
+- **The collapsed row says what a chain is made of without words**: one small square per module, in the
+  zone's colour, beside the chain's name.
+- **The master is a chain too** (audio effects only), drawn the same way.
+
+Because a rack chain and a Pung device in Live are the same chain, a chain carries into a Set and back,
+which is what makes the patch and the later plugin worth anything.
 
 **Unlimited** in the interface sense: as many as the machine can play. Today the engine is bounded at 64
 chains by one constant, and in practice by the processor. Two chains on one MIDI channel is a layer, two
