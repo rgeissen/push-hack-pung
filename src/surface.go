@@ -84,7 +84,11 @@ type surface struct {
 	focused atomic.Bool
 	// focusWake: the view was opened (the frame loop waits on it while Push has the screen)
 	focusWake chan struct{}
-	dirty     atomic.Bool
+	// kick: a device's window asks for a frame now (winview.go: the pointer did something, the host set
+	// a value): the loop that draws does not wait for its next tick. nil on a Push, whose loop goes by
+	// its ticks.
+	kick  chan struct{}
+	dirty atomic.Bool
 	// standIn: push-manager opened the view in place of Push's device view
 	// (pmclient.FocusInfo.DeviceView); its leaving buttons are push-manager's
 	standIn atomic.Bool
@@ -138,9 +142,16 @@ type surface struct {
 	// the Push's display. onWrite: a value the view sets is offered to it
 	// first (a window in a host hands it to the host: true, and nothing more
 	// is done here).
-	win     *device
-	sink    func(img *image.NRGBA, ops *opGroup) error
-	onWrite func(key string, m *paramMeta, nv string) bool
+	win *device
+	// a window's sounds (sounds_win.go): the pointer is in the window (its tag
+	// is on the frame), where the tag's three parts were last drawn, and the
+	// steps to the sound before or after that wait for the one loading
+	winPtr   bool
+	tagR     [3]image.Rectangle
+	stepBusy bool
+	stepPend int
+	sink     func(img *image.NRGBA, ops *opGroup) error
+	onWrite  func(key string, m *paramMeta, nv string) bool
 	// winWrote: when the view last handed a value to the host. The device
 	// has it only once the host has set it there: what is read from the
 	// device before that is older than the write, and a turn would start
@@ -1245,10 +1256,7 @@ const soundsButton = 7
 
 // hasSounds: the shown device is one of Pung's, with a sound browser.
 func (u *surface) hasSounds() bool {
-	if u.h == nil || u.h.sounds == nil || !u.liveActive() || u.win != nil {
-		// (a device's window: the sound browser is a view of its own with the
-		// Push's controls all through it, and is not offered there until a
-		// pointer has its own way through it: sounds are on Pung's page)
+	if u.h == nil || u.h.sounds == nil || !u.liveActive() {
 		return false
 	}
 	d, _ := u.pungDevice()
@@ -1857,6 +1865,10 @@ func valsSig(vals map[string]string) uint64 {
 // something moves: 30 a second, with room for the loop's own tick.
 const frameMoveEvery = 30 * time.Millisecond
 
+// kickEvery: a frame asked for by a window (surface.kick) comes at once, but not sooner than this after
+// the one before it
+const kickEvery = 8 * time.Millisecond
+
 func (u *surface) frames(done <-chan struct{}) {
 	// 16 ms: a turn waits half a tick on average for its frame, and at 33 ms
 	// that wait was most of what was left between a knob and the screen. A
@@ -1868,10 +1880,13 @@ func (u *surface) frames(done <-chan struct{}) {
 	var lastRead, lastDrawn time.Time
 	var lastSig uint64 // the values the last frame at rest was drawn for
 	for {
+		kicked := false
 		select {
 		case <-done:
 			return
 		case <-t.C:
+		case <-u.kick:
+			kicked = true
 		}
 		if !u.focused.Load() {
 			// Push has the screen: nothing to draw until the view is opened
@@ -1936,6 +1951,12 @@ func (u *surface) frames(done <-chan struct{}) {
 		// A frame that only moves comes 30 times a second (overrides.md),
 		// whatever moves it: the meter of a sounding device would otherwise
 		// draw one every tick. A change (a turn, a press) is drawn at once.
+		if kicked && now.Sub(lastDrawn) < kickEvery {
+			// asked for sooner than a frame can be of use (a host's automation sets values hundreds of
+			// times a second): what changed is drawn with the next tick, which is at most 16 ms away
+			u.mu.Unlock()
+			continue
+		}
 		if changed := u.dirty.Swap(false); !changed && (!animating || now.Sub(lastDrawn) < frameMoveEvery) {
 			u.mu.Unlock()
 			continue
@@ -2095,6 +2116,9 @@ func (u *surface) render(peak float64) *image.NRGBA {
 		u.drawNameEditor(img)
 	default:
 		u.drawChain(img, peak)
+		if u.tagShown() { // a device's window, the pointer in it: its sound, and the way to the others (sounds_win.go)
+			u.drawSoundTag(img)
+		}
 	}
 	if u.toastShown(2500 * time.Millisecond) {
 		// "|" splits a notice into two lines; a long one wraps at a space
@@ -2127,6 +2151,17 @@ func (u *surface) render(peak float64) *image.NRGBA {
 }
 
 // ---- live mode: the selected Live device ------------------------------------
+
+// wake: something changed that a device's window should show now: the next frame is drawn at once and
+// not with the loop's next tick (which is up to 16 ms away, half of what lies between a pointer and the
+// picture). On a Push (no kick) it is the same as marking the view dirty.
+func (u *surface) wake() {
+	u.dirty.Store(true)
+	select {
+	case u.kick <- struct{}{}:
+	default:
+	}
+}
 
 func (u *surface) liveActive() bool { return u.live != nil && u.live.connected.Load() }
 

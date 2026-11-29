@@ -618,6 +618,9 @@ type device struct {
 	s *Slot
 
 	snd devSounds // which sound it is, and the browser's audition (sounds_device.go)
+	// win: the device's window, while one is open (winview.go): told when the host sets a value, so that
+	// the window shows it at once
+	win atomic.Pointer[winView]
 	// preview: a file the file browser plays through this device's output
 	// (filesession.go); read on the realtime thread
 	preview atomic.Pointer[previewVoice]
@@ -1012,6 +1015,9 @@ func (d *device) applyParam(idx int, norm float64) {
 		if m.Selector {
 			d.wantResync.Store(true) // the other parameters read something else now (keepLiveInSync)
 		}
+	}
+	if w := d.win.Load(); w != nil {
+		w.u.wake() // the device's window shows it now (automation, a knob of the host's), not a quarter second on
 	}
 }
 

@@ -84,6 +84,10 @@ type sbState struct {
 	cacheM   *sbModel
 	cacheSrc int
 	cache    []sbRow
+	// in a device's window (sounds_win.go): the first column of sounds shown,
+	// and whether the list was drawn yet (its cursor is brought into view once)
+	winCol  int
+	winSeen bool
 }
 
 // sbMenu: a sound's context menu (nudge right), as Push's: turn to
@@ -898,6 +902,10 @@ const (
 )
 
 func (u *surface) drawSounds(img *image.NRGBA) {
+	if u.win != nil { // a device's window: the same browser, drawn for a pointer (sounds_win.go)
+		u.drawSoundsWin(img)
+		return
+	}
 	sb := u.sb
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)

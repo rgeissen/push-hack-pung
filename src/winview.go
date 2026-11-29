@@ -85,6 +85,10 @@ type winView struct {
 	last *opGroup // the frame last drawn: what a window that joins is shown at once
 	hit  []byte   // what is where, as last said
 	idle time.Time
+	// page: what a window's page last said of itself (frames and drawings a second, how long from an
+	// input to the frame that shows it): how a window fares in a host is read from this, where nobody
+	// can look (GET .../window/state)
+	page json.RawMessage
 
 	// the pointer, as this view follows it (under in)
 	in       sync.Mutex
@@ -135,6 +139,7 @@ func (h *Host) winViewFor(d *device) *winView {
 		u.ov = newOverrides()
 	}
 	u.win, u.rec, u.sink, u.onWrite = d, true, w.publish, w.hostWrite
+	u.kick = make(chan struct{}, 1)
 	// the one device, as the view knows a selection in Live: itself, on a track of its own
 	u.live = newLive(h)
 	u.live.connected.Store(true)
@@ -153,6 +158,7 @@ func (h *Host) winViewFor(d *device) *winView {
 	u.mu.Unlock()
 	w.u = u
 	h.wins[d] = w
+	d.win.Store(w) // (a value the host sets is shown at once: devices.go, applyParam)
 	go u.frames(w.done)
 	go w.watch()
 	return w
@@ -172,6 +178,7 @@ func (w *winView) watch() {
 			if w.h.wins[w.d] == w {
 				delete(w.h.wins, w.d)
 			}
+			w.d.win.CompareAndSwap(w, nil)
 			w.h.winMu.Unlock()
 			w.mu.Lock()
 			for s := range w.subs {
@@ -249,6 +256,20 @@ func (w *winView) hitMap() []byte {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	var top, bot, enc [8]bool
+	press := [][4]int{}                    // places a press does something, beside the buttons, the sections and the controls
+	if u.view == "sounds" && u.sb != nil { // the sounds' list has no buttons' rows: it is pressed where things are
+		press = append(press, [4]int{0, swTop, swSrcW - 1, len(sourceNames) * swRowH}, [4]int{swGridX, swTop, swCols * swColW, swRows * swRowH}, [4]int{swFavX, swFootY, scrW - swFavX, scrH - swFootY})
+		if u.sb.hasBanks() {
+			press = append(press, [4]int{swSrcW, swTop, swBankW - 1, min(swRows, u.sb.m.banksN) * swRowH})
+		}
+		b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH})
+		return b
+	}
+	if u.tagShown() {
+		for _, r := range u.tagR {
+			press = append(press, [4]int{r.Min.X, r.Min.Y, r.Dx(), r.Dy()})
+		}
+	}
 	for i := 0; i < 8; i++ {
 		top[i] = u.leds[uint16(push3.CCScreenTopN(i))] != 0 && i != 0
 		bot[i] = u.leds[uint16(push3.CCScreenBotN(i))] != 0
@@ -286,7 +307,7 @@ func (w *winView) hitMap() []byte {
 			}
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "knobs_y": knobsY, "top_h": topH, "bot_y": botY})
+	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "knobs_y": knobsY, "top_h": topH, "bot_y": botY})
 	return b
 }
 
@@ -490,6 +511,26 @@ func (w *winView) input(ev winEvent) {
 		}
 		u.sel = ev.Meta || (ev.Ctrl && ev.E != "down")
 	}
+	// the pointer is in the window while it says where it is (the sound's tag is shown then: sounds_win.go)
+	switch ev.E {
+	case "down", "move", "wheel":
+		if in := x >= 0 && x < scrW && y >= 0 && y < scrH; in != u.winPtr {
+			u.winPtr = in
+			u.dirty.Store(true)
+		}
+	case "leave":
+		if u.winPtr {
+			u.winPtr = false
+			u.dirty.Store(true)
+		}
+	}
+	if u.view == "sounds" && u.sb != nil { // the sounds' list: a pointer's own way through it
+		u.mu.Unlock()
+		u.winSounds(w, ev, x, y)
+		return
+	}
+	tag, onTag := u.soundTagAt(x, y)
+	sounds := u.view == "chain" && u.open && u.hasSounds()
 	zone, i := u.winZone(x, y)
 	pickHere := zone == "enc" && u.pickAt(i)
 	deeper := u.asg.on || u.segMode != "" || u.inner
@@ -498,8 +539,26 @@ func (w *winView) input(ev winEvent) {
 	u.mu.Unlock()
 	switch ev.E {
 	case "down":
+		if onTag && ev.B == 0 { // the tag: the sound before, the list, the next sound
+			u.mu.Lock()
+			if tag == 0 {
+				u.openSounds()
+			} else {
+				u.soundStep(tag)
+			}
+			u.mu.Unlock()
+			break
+		}
 		if ev.B == 2 || ev.Ctrl { // the other button: one level deeper
 			w.press(push3.CCJogClickRight)
+			break
+		}
+		if ev.Clicks >= 2 && zone == "" && panel && sounds && x >= 0 && y >= topH && y < panelKnobsY {
+			// a double click on a front panel's picture: the sounds (a column of Pung's pages is its
+			// control all the way up, and a double click there is that control's default)
+			u.mu.Lock()
+			u.openSounds()
+			u.mu.Unlock()
 			break
 		}
 		switch zone {
@@ -584,6 +643,10 @@ func (w *winView) input(ev winEvent) {
 			} else {
 				w.cc(push3.CCDelete, 0)
 			}
+		case "Enter": // the jog wheel's press: an open device's sounds
+			if ev.On {
+				w.press(push3.CCJogPress)
+			}
 		case "ArrowRight":
 			if ev.On {
 				w.press(push3.CCJogClickRight)
@@ -607,8 +670,8 @@ func (w *winView) input(ev winEvent) {
 	if !u.open || u.view == "" {
 		u.open = true
 	}
-	u.dirty.Store(true)
 	u.mu.Unlock()
+	u.wake() // what the pointer did is drawn at once, not with the loop's next tick
 }
 
 func (h *Host) winRoutes(mux *http.ServeMux) {
@@ -666,6 +729,16 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 			}
 			st["pages"] = pages
 		}
+		if u.tagShown() { // the sound's tag: its three parts (the sound before, the name, the next one)
+			tag := [][4]int{}
+			for _, r := range u.tagR {
+				tag = append(tag, [4]int{r.Min.X, r.Min.Y, r.Dx(), r.Dy()})
+			}
+			st["tag"], st["tag_says"] = tag, u.soundTag()
+		}
+		if sb := u.sb; sb != nil && u.view == "sounds" { // the sounds' list (sounds_win.go)
+			st["sounds"] = map[string]any{"source": sb.source, "cursor": sb.cursor[sb.source], "first_column": sb.winCol, "count": len(sb.rows()), "menu": sb.menu != nil}
+		}
 		if c := u.segPanel(); c != nil {
 			rects := map[string][4]int{}
 			for _, sg := range c.segments {
@@ -676,8 +749,27 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 		u.mu.Unlock()
 		wv.mu.Lock()
 		st["watchers"] = len(wv.subs)
+		if wv.page != nil { // what the window's own page measured last (window.js, report)
+			st["page"] = wv.page
+		}
 		wv.mu.Unlock()
 		writeJSON(w, 200, st)
+	})
+	mux.HandleFunc("POST /api/devices/{n}/window/stats", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := h.deviceFromPath(w, r)
+		if !ok {
+			return
+		}
+		b, err := io.ReadAll(io.LimitReader(r.Body, 4096))
+		if err != nil || !json.Valid(b) {
+			writeJSON(w, 400, map[string]any{"ok": false})
+			return
+		}
+		wv := h.winViewFor(d)
+		wv.mu.Lock()
+		wv.page = b
+		wv.mu.Unlock()
+		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /api/devices/{n}/window/input", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)

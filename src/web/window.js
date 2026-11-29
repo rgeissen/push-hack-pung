@@ -68,11 +68,24 @@
         R.draw(ctx, ops, scale, W, H);
         stats.drawn++;
         stats.ms = performance.now() - t0;
+        drawMs.push(stats.ms);
       } catch (e) { stats.errors++; say("This frame could not be drawn: " + ((e && e.message) || e)); }
     }
     // (a window nobody sees gets no animation frames: it is still drawn, now and then, so it is
     // never black when it comes to the front)
-    const loop = () => { draw(); if (document.hidden) setTimeout(loop, 250); else requestAnimationFrame(loop); };
+    const loop = () => { rafs++; draw(); if (document.hidden) setTimeout(loop, 250); else requestAnimationFrame(loop); };
+    // What this page measures of itself, said to Pung every few seconds while something happens: how a
+    // window fares inside a host is read from there (GET .../window/state, "page"), where nobody can look.
+    let rafs = 0, asked = 0, lag = [], rep = { t: performance.now(), frames: 0, drawn: 0, sent: 0 }, drawMs = [];
+    setInterval(() => {
+      const now = performance.now(), s = (now - rep.t) / 1000, mid = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0), top = (a) => (a.length ? Math.max.apply(null, a) : 0);
+      const said = { frames_s: +((stats.frames - rep.frames) / s).toFixed(1), drawn_s: +((stats.drawn - rep.drawn) / s).toFixed(1), raf_s: +(rafs / s).toFixed(1), inputs_s: +((stats.sent - rep.sent) / s).toFixed(1),
+        input_to_frame_ms: Math.round(mid(lag)), input_to_frame_worst_ms: Math.round(top(lag)), inputs_measured: lag.length, draw_ms: +mid(drawMs).toFixed(1), draw_worst_ms: +top(drawMs).toFixed(1),
+        hidden: document.hidden, scale: stats.scale, in_host: !!host(), errors: stats.errors };
+      const idle = stats.frames === rep.frames && stats.sent === rep.sent;
+      rep = { t: now, frames: stats.frames, drawn: stats.drawn, sent: stats.sent }; rafs = 0; lag = []; drawMs = [];
+      if (!idle) fetch(`${base}/stats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) }).catch(() => {});
+    }, 3000);
     document.addEventListener("visibilitychange", () => { dirty = true; });
     let sized = false;
     window.addEventListener("resize", () => { const s = fit(); if (sized) keepScale(dev.module, s); });
@@ -90,6 +103,10 @@
         ops = msg.ops;
         dirty = true;
         stats.frames++;
+        if (asked) { lag.push(performance.now() - asked); asked = 0; }
+        // drawn now, not at the next animation frame: where those come slowly (a host's window that is
+        // not in front, a computer saving energy) the picture would wait for them
+        draw();
         say("");
       });
       es.addEventListener("host", (e) => { try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
@@ -117,6 +134,7 @@
       if (last && last.e === ev.e && (ev.e === "move" || ev.e === "wheel") && last.shift === ev.shift && last.meta === ev.meta) {
         last.dy += ev.dy; last.x = ev.x; last.y = ev.y;
       } else queue.push(ev);
+      if (!asked) asked = performance.now(); // (how long until a frame shows it: measured, below)
       send();
     }
     let held = false, lastY = 0, hit = null;
@@ -126,7 +144,9 @@
       let c = "default";
       if (hit && p.x >= 0 && p.x < W && p.y >= 0 && p.y < H) {
         const col = Math.min(7, Math.floor(p.x / 120));
-        if (p.y < hit.top_h) c = hit.top[col] ? "pointer" : "default";
+        const inside = (r) => p.x >= r[0] && p.x < r[0] + r[2] && p.y >= r[1] && p.y < r[1] + r[3];
+        if ((hit.press || []).some(inside)) c = "pointer"; // (the sound's tag, the sounds' list)
+        else if (p.y < hit.top_h) c = hit.top[col] ? "pointer" : "default";
         else if (p.y >= hit.bot_y) c = hit.bot[col] ? "pointer" : "default";
         else if ((hit.segs || []).some((r) => p.x >= r[0] && p.x < r[0] + r[2] && p.y >= r[1] && p.y < r[1] + r[3])) c = "pointer";
         else if (p.y >= hit.knobs_y && hit.enc[col]) c = "ns-resize";
@@ -154,13 +174,15 @@
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("lostpointercapture", up);
+    // the pointer left the window: said, so that what is shown only while it is there (the sound's tag) goes
+    canvas.addEventListener("pointerleave", () => { if (!held) put({ e: "leave", x: -1, y: -1 }); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault()); // (the other button is the way deeper)
     canvas.addEventListener("wheel", (e) => {
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 160 : e.deltaY;
       put(Object.assign({ e: "wheel", dy }, at(e), mods(e)));
       e.preventDefault();
     }, { passive: false });
-    const KEYS = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, Escape: 1, Delete: 1, Backspace: 1, Shift: 1, Meta: 1, Control: 1 };
+    const KEYS = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, Enter: 1, Escape: 1, Delete: 1, Backspace: 1, Shift: 1, Meta: 1, Control: 1 };
     const key = (on) => (e) => {
       if (!KEYS[e.key] || (e.repeat && (e.key === "Delete" || e.key === "Backspace" || e.key === "Shift" || e.key === "Meta" || e.key === "Control"))) return;
       // (Shift, Command: the key itself went down or up; where the pointer is does not matter)
@@ -169,7 +191,7 @@
       if (e.key === "Meta") m.meta = on;
       if (e.key === "Control") m.ctrl = on;
       put(Object.assign({ e: "key", k: e.key, on, x: -1, y: -1 }, m));
-      if (e.key.startsWith("Arrow") || e.key === "Backspace") e.preventDefault();
+      if (e.key.startsWith("Arrow") || e.key === "Backspace" || e.key === "Enter") e.preventDefault();
     };
     // Command and + or -: the window a step larger or smaller (75 to 200 per cent), where a host's
     // window has no corner to drag

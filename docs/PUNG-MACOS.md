@@ -199,9 +199,22 @@ device view in place of a window ("The switch", below).
   Push (`surface.go`, `view.go`, `segments.go`, `assign.go`), given the one device in place of Live's
   selection, a place for its frames in place of the Push's display, and a say in how a value is written.
   So a window has every page of every module, the default pages, a panel's segments, the modulation
-  screen, notices and the card over a touched control, because the Push has them. The sound browser and
-  the file browser are views with the Push's controls all through them and are **not offered in a window
-  yet**: sounds and files are chosen on Pung's page.
+  screen, notices and the card over a touched control, because the Push has them. **The sound browser is
+  in the window too, drawn for a pointer** (`src/sounds_win.go`, from 0.7.1): it is the same browser
+  (what it holds, hearing a sound before it is kept, the way back to the one from before), but where the
+  Push's hands go through it a level at a time with the jog wheel, a window shows the sources, the banks
+  and the sounds side by side and each is pressed where it is. The ways in are Enter (the jog's press), a
+  tag over the panel's corner that is there while the pointer is in the window (its arrows step to the
+  sound before and after), and a double click on a front panel's picture. The file browser is a view
+  with the Push's controls all through it and is **not offered in a window yet**: a file is chosen on
+  Pung's page.
+- **A window draws when there is something to draw, at once** (0.7.1): what the pointer did and a value
+  the host set wake the loop that draws (`surface.wake`; on a Push the loop goes by its 16 ms ticks), and
+  the page draws a frame when it arrives, not at its next animation frame, which a host or a computer
+  saving energy hands out slowly. Measured in a browser engine against a stand-in, a drag on a control:
+  23 ms from the move to the picture before, 8 ms after. **Not measured inside Live**, so the page says
+  how it fares (frames and drawings a second, the animation clock's rate, the time from an input to the
+  frame that shows it): `GET /api/devices/{n}/window/state`, "page", while a window is open.
 - **A frame is sent as the steps that drew it** (`src/oprec.go`). Everything Pung draws goes through a
   handful of routines (a rectangle, a ring segment, a disc, a line, the two text routines, a module's
   screen laid into the frame, a kept layer, three places that touch pixels one by one). Each says what it
@@ -276,7 +289,8 @@ view in Pung does not know where its frames are drawn. What a host draws nativel
 
 ### Not built
 
-- The sound browser and the file browser in a window (above).
+- The file browser in a window (above); in the sounds' list, a taller list and a search by typing (which
+  keys a host lets through to a plug-in's window is not known).
 - A control taken where a panel draws it (a section's own knob under the pointer): today a section is
   entered and its controls are in the row under it, as on the Push. A panel would have to say where each
   control is drawn.

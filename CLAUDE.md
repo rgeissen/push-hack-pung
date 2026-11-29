@@ -893,7 +893,18 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   hand: the scratch `macpung.sh restart` (look at Live first). **A stand-in has no sound, and pictures
   move only while a device sounds**: motion is tested on the Mac. **I cannot open a device's window in
   Live** (it opens by a click only; a Set's `WinPosX` does not do it): what Live shows was never seen by
-  me. The sound and file browsers are not offered in a window (`hasSounds`, `openFiles`).
+  me. **The sounds are in the window from 0.7.1** (`src/sounds_win.go`; the owner settled it in a mockup,
+  2026-11-29: the window stays exactly the panel, the list takes the panel's place and size and looks
+  the same for every instrument; in by Enter, by a tag over the panel's corner while the pointer is in
+  the window, and by a double click on a front panel's picture). It is the one sound browser
+  (`sounds_view.go`) drawn for a pointer, not a second one. Tried against a running Pung with a real
+  pointer: the scratch `p2p/win-sounds-live.py http://127.0.0.1:7734 0` (the stand-in's Dexed; a window
+  is addressed `window.html?n=<n>` or `?device=<its id>`, not `?device=<n>`). The file browser is still
+  not offered (`openFiles`). **A window's lag** (the owner: "the ux of the vst windows looks quite
+  laggy"): what the pointer did and what the host set now wake the drawing loop (`surface.wake`), and
+  the page draws a frame as it arrives; measured outside Live only (`p2p/win-lag.py`: 23 ms to 8). What
+  a window does inside Live is read from what its page reports (`window/state`, "page"): look there
+  before guessing, the next time the owner has one open.
 - **The panel runtime** (`src/web/panel.js`: a screen file drawn in a browser at any scale; for the
   device's window, `docs/PUNG-MACOS.md`): after a change to a `g.*` call, a face or the palette, run
   `PUNG_PANEL_PARITY=/w/build/panel-parity go test -run TestPanelParity .` in the image, then
