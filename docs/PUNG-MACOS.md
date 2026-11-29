@@ -318,6 +318,17 @@ so `userdata.go` and `files.go` make the same links as on a Push, there.
 on one opens on the other where the same sample is in Live's User Library. That library is found where
 Live's settings name it (`Library.cfg` of the Live last used: the owner's is not in `~/Music/Ableton`).
 
+**The player's Documents, Desktop and Downloads are answered from Pung's folder too**
+(`<data>/UserData/.home/…`). A module compiled for a Mac takes its Mac branches, and Surge XT then lists
+`~/Documents/Surge XT` as it starts. macOS guards those three folders: a background program that opens one
+is held until the player answers "pung would like to access files in your Documents folder". Under the
+launch agent Surge's install test ran out of time waiting for an answer nobody was asked in a way they
+would connect with a synth (2026-11-29), while the same test passed in a check started from a terminal,
+which macOS treats as another program. No module may make macOS ask that. Live's User Library stays the
+player's own where it lies in one of the three: its samples are what Pung is there to read. **And the check
+runs its Pung under a launch agent of its own since** (`live.pung.check`): what is tested is what is
+installed.
+
 One more thing the library answers, which is not a path: **a new thread's stack**. Linux gives a thread
 8 MB unless told otherwise, a Mac 512 KB; Forge keeps a table on a thread's stack and faulted on a Mac the
 moment it was loaded ("Thread stack size exceeded"). A thread made without a word about its stack gets

@@ -26,8 +26,9 @@ another sound, and the comparison then hears a difference that is the sound's.
   out: build/macos/pack/checked.json   {id: {ok, kind, why, said}}
 
 The Pung it runs is a copy (a second Pung from the same program file ends
-the first), on port 7742, its data in ~/Library/Application Support/PungCheck
-(a socket's path must be short), removed afterwards.
+the first), started as an installed one is, by a launch agent of its own
+(live.pung.check), on port 7742, its data in ~/Library/Application
+Support/PungCheck (a socket's path must be short), removed afterwards.
 """
 import json, os, re, shutil, signal, subprocess, sys, time, urllib.request
 
@@ -46,11 +47,33 @@ def get(path, timeout=5):
         return json.load(r)
 
 
-def start(log):
-    env = dict(os.environ, MallocScribble="1", PUNG_PACK_URL="http://127.0.0.1:1/x", PUNG_RELEASE_URL="http://127.0.0.1:1/x")
-    env.pop("MallocNanoZone", None)
-    p = subprocess.Popen([RUN + "/app/pung", "-config", RUN + "/app/hack.json", "-data", DATA, "-vst3-dir", RUN + "/vst3"], stdout=log, stderr=subprocess.STDOUT, env=env, cwd=RUN + "/app")
-    return p
+LABEL = "live.pung.check"
+
+
+def agent_env():
+    """the check's Pung is started as an installed one is: by a launch agent, under a name of its own.
+    Started from a terminal it is another program to macOS: a module that opened the player's Documents
+    (Surge) passed here and hung under the agent, held by a question nobody saw (2026-11-29)."""
+    return dict(os.environ, PUNG_AGENT_LABEL=LABEL, PUNG_AGENT_LOG=RUN + "/pung.log",
+                PUNG_AGENT_ENV="MallocScribble=1 PUNG_PACK_URL=http://127.0.0.1:1/x PUNG_RELEASE_URL=http://127.0.0.1:1/x")
+
+
+def start(log=None):
+    r = subprocess.run([RUN + "/app/pung", "-agent", "install", "-config", RUN + "/app/hack.json", "-data", DATA, "-vst3-dir", RUN + "/vst3"],
+                       env=agent_env(), capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("the check's Pung could not be started under its agent: " + (r.stderr or r.stdout).strip())
+
+
+def stop():
+    subprocess.run([RUN + "/app/pung", "-agent", "remove"], env=agent_env(), capture_output=True)
+
+
+def agent_pid():
+    """the pid of the Pung the agent runs now ("": none). macOS starts it again when it ends: another pid."""
+    out = subprocess.run(["/bin/launchctl", "print", "gui/%d/%s" % (os.getuid(), LABEL)], capture_output=True, text=True).stdout
+    m = re.search(r"^\s*pid = (\d+)", out, re.M)
+    return m.group(1) if m else ""
 
 
 def wait_up(n=600):
@@ -131,8 +154,8 @@ def main():
                 if os.path.isdir(src) and os.path.isdir(os.path.dirname(dst)) and not os.path.lexists(dst):
                     os.symlink(src, dst)
                     linked.append(dst)
-    log = open(RUN + "/pung.log", "w")
-    proc = start(log)
+    stop()  # (an agent a check left behind)
+    start()
     try:
         if not wait_up():
             sys.exit("the check's Pung does not answer: " + RUN + "/pung.log")
@@ -163,6 +186,7 @@ def main():
                 res["why"] = "Pung made no device of it (its probe failed: see the log)"
                 print("  %-18s %s" % (mid, res["why"]), flush=True)
                 continue
+            pid = agent_pid()
             said, last = play(cls)
             if not re.search(r"peak 0\.[0-9]*[1-9]| [1-9]\d* notes out", last):
                 # nothing yet: once more, for longer (an emulator starts its machine first: Vavra takes seconds)
@@ -193,24 +217,19 @@ def main():
             except subprocess.TimeoutExpired:
                 old.kill()
             time.sleep(0.3)
-            # (the process this check started, by its own handle: a module that forks, as Osirus does for its
-            # emulator, leaves a second process of the same name, and one of those ending is not Pung ending)
-            if proc.poll() is not None:
+            # (the agent's own process, by its pid: a module that forks, as Osirus does for its emulator, leaves a
+            # second process of the same name, and one of those ending is not Pung ending)
+            if agent_pid() != pid or not pid:
                 res["ok"], res["why"] = False, "Pung ended while its devices came and went"
                 print("  %-18s %s" % (mid, res["why"]), flush=True)
                 json.dump(checked, open(out_path, "w"), indent=1)
-                proc = start(log)
-                wait_up()
-                time.sleep(2)
+                wait_up()  # (macOS has started it again)
+                time.sleep(4)
                 continue
             print("  %-18s %-4s %s" % (mid, "ok" if res["ok"] else "NOT", (res["why"] + "  " if res["why"] else "") + last[:110]), flush=True)
             json.dump(checked, open(out_path, "w"), indent=1)
     finally:
-        proc.send_signal(signal.SIGTERM)
-        try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        stop()
         shutil.rmtree(DATA, ignore_errors=True)
         for l in linked:
             os.remove(l)

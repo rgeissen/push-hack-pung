@@ -222,7 +222,11 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   port of its own (the scratch `emu/`, `macos/check-pack.py`).
 - **The Push's folders on a Mac** (`macos/paths/pungpaths.c`, linked into Pung): `/data/UserData/...` and
   `/dev/shm/...` are looked for under `<data>/UserData` in Pung's process, and a thread made without a word
-  about its stack gets Linux's 8 MB. A call that takes a path and is not in that file's list is not
+  about its stack gets Linux's 8 MB. The player's `~/Documents`, `~/Desktop` and `~/Downloads` are
+  answered from `<data>/UserData/.home/` (macOS holds a background program there until a dialog is
+  answered: Surge's install test hung on it under the agent and passed from a terminal, 2026-11-29).
+  **Test a Mac's Pung under a launch agent, never from a terminal alone** (`macos/check-pack.py` does;
+  `PUNG_AGENT_LABEL`, `PUNG_AGENT_LOG`, `PUNG_AGENT_ENV` give a test its own agent). A call that takes a path and is not in that file's list is not
   answered: add it there. A process a module starts is not linked with it.
 - **The Mac's pack**, in order: `macos/build-pack.py` (builds; `--no-load` skips the probe),
   `macos/check-pack.py --roms <dir of <id>/roms>` (every module played through `build/macos/playtest`

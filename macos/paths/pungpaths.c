@@ -18,6 +18,9 @@
 //
 // A path a call gives back (realpath, a folder's entries) is the real one.
 //
+// The player's Documents, Desktop and Downloads are answered from Pung's folder too (below, g_home): no
+// module may make macOS ask the player for them.
+//
 // And one thing that is not a path: a new thread's stack is Linux's size (below, pthread_create).
 //
 //   cc -dynamiclib -arch arm64 -mmacosx-version-min=14.4 \
@@ -58,15 +61,68 @@ void pung_paths_set_root(const char *root) {
 
 const char *pung_paths_root(void) { return g_root; }
 
+// The player's own folders. A module compiled for a Mac takes its Mac branches, and some then look where a
+// Mac program keeps a user's things: Surge XT lists ~/Documents/Surge XT for wavetables as it starts. macOS
+// guards Documents, Desktop and Downloads: a background program that opens one is held until the player
+// answers "pung would like to access files in your Documents folder", and Pung's own test of the module
+// ran out of time waiting (2026-11-29: Surge installed in a check started from a terminal, and never under
+// the launch agent). No module may make macOS ask that. So those three folders, for everything in Pung's
+// process, are folders of Pung's own (<root>/.home/Documents, ...): empty until a module puts something
+// there. One thing is kept as it is: Live's User Library where it lies in one of them (g_keep), because
+// the player's samples are what Pung is there to read.
+static char g_home[PATH_MAX], g_keep[PATH_MAX];
+static size_t g_home_len, g_keep_len;
+
+void pung_paths_set_home(const char *home, const char *keep) {
+  size_t n = home ? strlen(home) : 0;
+  while (n > 1 && home[n - 1] == '/') n--;
+  if (n >= sizeof g_home - 1) n = 0;
+  if (n) memcpy(g_home, home, n);
+  g_home[n] = 0;
+  g_home_len = n;
+  n = keep ? strlen(keep) : 0;
+  while (n > 1 && keep[n - 1] == '/') n--;
+  if (n >= sizeof g_keep - 1) n = 0;
+  if (n) memcpy(g_keep, keep, n);
+  g_keep[n] = 0;
+  g_keep_len = n;
+}
+
+static int guarded(const char *rest) { // rest: what follows "<home>/"
+  static const char *const names[] = {"Documents", "Desktop", "Downloads"};
+  for (int i = 0; i < 3; i++) {
+    size_t n = strlen(names[i]);
+    if (strncmp(rest, names[i], n) == 0 && (rest[n] == 0 || rest[n] == '/')) return 1;
+  }
+  return 0;
+}
+
 // (a process Pung starts is told through its environment, where it is linked with this library too)
 __attribute__((constructor)) static void from_env(void) {
   const char *e = getenv("PUNG_USERDATA");
   if (e && *e && !g_root_len) pung_paths_set_root(e);
+  const char *h = getenv("PUNG_HOME_GUARD"); // "<home>" or "<home>\n<kept folder>"
+  if (h && *h && !g_home_len) {
+    char tmp[2 * PATH_MAX];
+    snprintf(tmp, sizeof tmp, "%s", h);
+    char *nl = strchr(tmp, '\n');
+    if (nl) *nl = 0;
+    pung_paths_set_home(tmp, nl ? nl + 1 : "");
+  }
 }
 
 // at: p as this Mac has it (p itself where it is not the Push's; buf: PATH_MAX)
 static const char *at(const char *p, char *buf) {
-  if (!p || !g_root_len || p[0] != '/' || p[1] != 'd') return p;
+  if (!p || !g_root_len || p[0] != '/') return p;
+  if (g_home_len && strncmp(p, g_home, g_home_len) == 0 && p[g_home_len] == '/' && guarded(p + g_home_len + 1)) {
+    if (g_keep_len && strncmp(p, g_keep, g_keep_len) == 0 && (p[g_keep_len] == 0 || p[g_keep_len] == '/')) return p;
+    if (g_root_len + 7 + strlen(p + g_home_len) >= PATH_MAX) return p;
+    memcpy(buf, g_root, g_root_len);
+    memcpy(buf + g_root_len, "/.home", 6);
+    strcpy(buf + g_root_len + 6, p + g_home_len);
+    return buf;
+  }
+  if (p[1] != 'd') return p;
   if (strncmp(p, FROM, FROM_LEN) == 0 && (p[FROM_LEN] == 0 || p[FROM_LEN] == '/')) {
     if (g_root_len + strlen(p + FROM_LEN) >= PATH_MAX) return p;
     memcpy(buf, g_root, g_root_len);

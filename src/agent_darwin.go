@@ -83,11 +83,24 @@ func agentDoc(exe string, args []string, logPath string) string {
   <key>ProcessType</key><string>Interactive</string>
   <key>EnvironmentVariables</key><dict>
     <key>PUNG_LOG</key><string>` + xmlText(logPath) + `</string>
-  </dict>
+` + agentEnv() + `  </dict>
   <key>StandardOutPath</key><string>` + xmlText(logPath) + `</string>
   <key>StandardErrorPath</key><string>` + xmlText(logPath) + `</string>
 </dict></plist>
 `
+}
+
+// agentEnv: more of the agent's environment, for a test that runs Pung as an installed one runs
+// (PUNG_AGENT_ENV="A=1 B=2": macos/check-pack.py asks for freed memory to be scribbled over). An installed
+// Pung has none.
+func agentEnv() string {
+	var b strings.Builder
+	for _, kv := range strings.Fields(os.Getenv("PUNG_AGENT_ENV")) {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
+			b.WriteString("    <key>" + xmlText(k) + "</key><string>" + xmlText(v) + "</string>\n")
+		}
+	}
+	return b.String()
 }
 
 func launchctl(args ...string) (string, error) {

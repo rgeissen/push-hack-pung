@@ -15,6 +15,7 @@ package main
 #cgo LDFLAGS: -lpungpaths
 #include <stdlib.h>
 void pung_paths_set_root(const char *root);
+void pung_paths_set_home(const char *home, const char *keep);
 */
 import "C"
 
@@ -76,6 +77,22 @@ func pushFolders(data string) {
 	C.free(unsafe.Pointer(c))
 	os.Setenv("PUNG_USERDATA", root) // (a process a module starts is told the same)
 	abletonDir, userLibraryAt = liveLibrary()
+	// The player's Documents, Desktop and Downloads are not a module's to open: macOS holds a background
+	// program there until the player answers a dialog (pungpaths.c). They are folders of Pung's own for
+	// everything in this process; Live's User Library, where it lies in one of them, stays the player's.
+	home := homeDir()
+	for _, d := range []string{"Documents", "Desktop", "Downloads"} {
+		os.MkdirAll(filepath.Join(root, ".home", d), 0o755) //nolint:errcheck
+	}
+	keep := ""
+	if lib := liveUserLibrary(); pathWithin(lib, home) {
+		keep = lib
+	}
+	ch, ck := C.CString(home), C.CString(keep)
+	C.pung_paths_set_home(ch, ck)
+	C.free(unsafe.Pointer(ch))
+	C.free(unsafe.Pointer(ck))
+	os.Setenv("PUNG_HOME_GUARD", home+"\n"+keep)
 }
 
 // liveLibrary: where Live keeps its libraries on this Mac (~/Music/Ableton:
