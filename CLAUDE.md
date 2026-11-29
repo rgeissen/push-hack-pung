@@ -213,10 +213,10 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   is sold: what needs a place beyond the player's own machines or a library kept for them; custom preset
   synchronization is named as the first of it ("and commercialize on top custom preset synchronization").
   In both, **there is no deployment sequence**: any direction, any order of installation, any number.
-  **The peer-to-peer tier is built in core and not released** (2026-11-29; "a world-class peer to peer
+  **The peer-to-peer tier was built in core and released with 0.7.0** (2026-11-29; "a world-class peer to peer
   sync layer in pung core - no shortcuts", "only the registration is going through pung.live", "we should
   offer a login to sync between deployments - and only if you login you get the firmware and initial
-  sound sync"). It waits for pung.live's login (the signer of grants), which is the site's and not built.
+  sound sync"). pung.live's login (the signer of grants) is the site's, and went live with the same release.
   How it works, and what holds it: "Peers" below. The paragraph that follows was the whole rule until that
   day; **the peer tier is its one exception: there a Pung calls another Pung**, and Setup on a deployment's
   own page shows how that stands. Everything else between deployments is still the site's.
@@ -576,11 +576,11 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   release** (`GET /api/assets` and a file's `GET`/`PUT` open to pung.live, the switch `no_site_copy`). The
   owner moved it into core the same day: the files now go between the deployments themselves ("Peers"
   below), and pung.live's page may no longer list, read or put a file (`sitePeerCall`,
-  `TestSiteRegistersAndNothingMore`). The calls stay for a deployment's own page. **pung.live's page of
-  0.6.8 still offers the copying**: it must be replaced by the sign-in and the registration in the same
-  publish that follows the release of the peer tier, or it offers what the new Pung refuses.
+  `TestSiteRegistersAndNothingMore`). The calls stay for a deployment's own page. pung.live's page of
+  0.6.8 offered the copying until the site's publish that followed 0.7.0 (the same hour): the sign-in
+  and the registration stand in its place.
 
-## Peers: a player's deployments, synchronizing directly (built 2026-11-29, not released)
+## Peers: a player's deployments, synchronizing directly (built and released 2026-11-29, Pung 0.7.0)
 
 `src/peers.go` has the design at its head. What it does not say, and what was learned:
 
@@ -590,20 +590,21 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   signed-in player's deployments. It is the only thing that makes anyone a peer. *The roster*: names,
   addresses and "taken out", kept and passed on by the deployments themselves, an entry's higher version
   winning everywhere.
-- **`grantKeys` is empty, and so nothing registers in a release yet.** The key pair is made by pung.live's
-  account service at its first start on the DiskStation (`site/account/`, built and tried 2026-11-29, not
-  deployed: its README lists the owner's steps); its private half lives with that service, not with the
-  pack key, and in no repository. The service logs the public half: that goes into `grantKeys`, and the
-  release that carries it is the one that switches the tier on. A staging test names its own key in
-  Pung's environment: `PUNG_GRANT_KEY=<public half, hex>`. Two more for a stand-in only:
-  `PUNG_SITE_ORIGIN=<origin of a staging copy of the site>` (Pung then answers it as it answers
-  pung.live) and `PUNG_PEER_SAYS=host:port` (what a deployment behind a published port says of itself).
+- **`grantKeys` names pung.live's account service** (the key whose public half its log prints, and
+  `GET https://account.pung.live/v1/me` answers as `key`). Its private half is `data/grant.key` in the
+  service's folder on the DiskStation (`/volume2/docker/pung-account/`), in no repository; **lost, every
+  Pung refuses pung.live's grants until a release names a new key** (ask the owner whether that folder is
+  in a backup). A staging test names its own key in Pung's environment:
+  `PUNG_GRANT_KEY=<public half, hex>`. Two more for a stand-in only: `PUNG_SITE_ORIGIN=<origin of a
+  staging copy of the site>` (Pung then answers it as it answers pung.live) and `PUNG_PEER_SAYS=host:port`
+  (what a deployment behind a published port says of itself).
 - **The whole of it was run in a browser engine** (2026-11-29, WebKit; scratch `p2p/browser-e2e.py`,
   `reset-stage.sh`): the service in its container, a staging copy of the site, a scratch Pung on this Mac
   and a stand-in Push. Sign-up, the mailed link, both deployments registered and in step 0.5 s after the
-  confirming press, 36 files across, one taken out, added again, a second browser signed in. **Not yet
-  run: the real service on the DiskStation, a real mail, a real provider, the real Push through the real
-  site** (the site's pages reach the Push only from a browser LuLu lets onto the network).
+  confirming press, 36 files across, one taken out, added again, a second browser signed in. Run since,
+  with the owner on 2026-11-29: the real service on the DiskStation, a real mail, GitHub and Google into
+  one account, the real Push registered through a copy of the site on pung.live. **Not seen by me: the
+  real Push through the released site** (the site's pages reach the Push only from a browser LuLu lets onto the network).
 - **A Push listens for its peers on its page's port + 2 (7722)**, TLS 1.3, both sides with their
   certificate; whoever is not named by the grant is answered 403 and nothing else. **A computer's Pung
   listens on its own such port only where it is at home** (the owner, 2026-11-29: "build it, with the
