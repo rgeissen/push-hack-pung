@@ -1,0 +1,703 @@
+package main
+
+// winview.go: a device's window as a Push of its own (docs/PUNG-MACOS.md,
+// "The device's window").
+//
+// The window in a host shows what the Push's display shows for that device,
+// and takes a pointer and a keyboard where the Push has encoders, buttons and
+// a wheel. It is not a second interface written beside the first: it is
+// Pung's own view (surface.go), one more of it, for one device. That view
+// draws the device as it draws for a Push, every frame is recorded as the
+// steps that drew it (oprec.go) and sent to the window, which draws them
+// again as vectors at its own size (web/panel.js, replayer). What a pointer
+// does arrives here as what it was (a press at a place, a drag, a key), and
+// is turned here into what the Push's controls would have done: nothing about
+// the instrument is decided in the window.
+//
+//   GET  /api/devices/{n}/window/stream[?host=1]   an event stream:
+//          frame  {defs, drop, ops}   a frame (oprec.go, opFrame)
+//          host   {op, i, v}          with host=1: a value for the host to set as its own gesture
+//                                     (begin, set, end: the plugin's channel, app.js hostSay)
+//          hit    {top, bot, enc, segs}  what is under the pointer where, whenever it changes: which
+//                                     upper and lower buttons do something, which columns hold a
+//                                     control, a panel's sections. For the pointer's shape only:
+//                                     what a press does is decided here, not there.
+//   POST /api/devices/{n}/window/input             what the pointer and the keys did:
+//          {"e": "down"|"move"|"up"|"wheel"|"key"|"leave", "x", "y" (on the 960 x 160 grid),
+//           "dy" (the pointer's or the wheel's way, in the window's own points), "b" (button),
+//           "clicks", "k" (the key), "on" (it went down), "shift", "meta", "ctrl"}
+//
+// Where things are on the screen is the Push's own layout: eight columns,
+// the upper buttons' row, the lower buttons' row, and between them the
+// controls the encoders play. On a front panel the panel's sections
+// (segments) are where the panel says they are, and its controls' row is
+// under them.
+//
+// The grammar is the Push's (UX-GUIDELINES.md, "One grammar of gestures"):
+//
+//   drag a control up or down, or the wheel over it   its encoder turned
+//   Shift held                                        the Push's Shift (fine; in ASSIGN both ways)
+//   Command (or Control) held                         the Push's Select (in ASSIGN: the control itself)
+//   a double click, or Delete held and a click        Delete and the encoder's touch (the default; a route removed)
+//   a click on a name over or under the screen        that button
+//   a click on a panel's section                      that segment
+//   the other mouse button, or the right arrow key    the jog wheel nudged right: one level deeper
+//                                                     (a segment, then ASSIGN for its controls)
+//   Escape, or the left arrow key                     nudged left: one level back
+//   the wheel elsewhere, the up and down keys         the jog wheel turned
+
+import (
+	"encoding/json"
+	"image"
+	"io"
+	"math"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/pmclient"
+	"github.com/federico-pepe/ableton-push-hack/core/push3"
+)
+
+// winMsg: one event of a window's stream
+type winMsg struct {
+	event string
+	data  []byte
+}
+
+type winSub struct {
+	ch   chan winMsg
+	have *opHave
+	host bool // the window stands in a host that takes gestures
+}
+
+// winView: one device's view for its windows (a host may open the same
+// device's window twice: they show the same view)
+type winView struct {
+	h    *Host
+	d    *device
+	u    *surface
+	done chan struct{}
+
+	mu   sync.Mutex
+	subs map[*winSub]bool
+	last *opGroup // the frame last drawn: what a window that joins is shown at once
+	hit  []byte   // what is where, as last said
+	idle time.Time
+
+	// the pointer, as this view follows it (under in)
+	in       sync.Mutex
+	dragEnc  int     // the encoder a held pointer turns (-1: none)
+	dragAcc  float64 // its way not yet a whole detent
+	dragPick bool    // what it turns is a choice (a list, a switch): one option a stretch of the way
+	wheelAcc float64
+	jogAcc   float64
+	// host: the parameters a gesture of the host's is open for (key -> its number there)
+	hostOpen map[string]int
+	hostIdle *time.Timer
+}
+
+// the pointer's way for one detent of an encoder: a control's whole range
+// (a hundred detents) is a hand's width of drag; the wheel's and the jog's
+const (
+	winDragPx  = 2.5
+	winWheelPx = 12.0
+	winJogPx   = 50.0
+	// a choice (a list, a switch, a count of a few) goes by the way too: one
+	// option every so many points, however fast the hand is. (An encoder
+	// gives one option a step and no more than eleven a second, so that a
+	// spin skips no word; a pointer's way is its measure, not its speed.)
+	winPickPx      = 14.0
+	winPickWheelPx = 40.0
+	// panelKnobsY: on a front panel the sections end here at the latest and
+	// the controls' row begins (every shipped panel: its segments' rects)
+	panelKnobsY = 104
+)
+
+func (h *Host) winViewFor(d *device) *winView {
+	h.winMu.Lock()
+	defer h.winMu.Unlock()
+	if h.wins == nil {
+		h.wins = map[*device]*winView{}
+	}
+	if w := h.wins[d]; w != nil {
+		return w
+	}
+	initFaces()
+	w := &winView{h: h, d: d, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	base := h.ui
+	u := &surface{h: h, pm: pmclient.New(pmBase), view: "chain", touched: -1, peekEnc: -1, focus: -1, focusWake: make(chan struct{}, 1),
+		meta: map[string]*compMeta{}, vals: map[string]string{}, leds: map[uint16]uint8{}}
+	if base != nil {
+		u.ov = newOverrides(base.ov.dirs...)
+	} else {
+		u.ov = newOverrides()
+	}
+	u.win, u.rec, u.sink, u.onWrite = d, true, w.publish, w.hostWrite
+	// the one device, as the view knows a selection in Live: itself, on a track of its own
+	u.live = newLive(h)
+	u.live.connected.Store(true)
+	s := u.live.state()
+	s.mu.Lock()
+	s.dev = liveDevice{Track: json.RawMessage("0"), Device: 0, Name: d.c.Name}
+	s.path = []int{0}
+	s.devs = []liveDevSummary{{I: 0, Name: d.c.Name, Active: true}}
+	s.trackDevs, s.selTop = s.devs, 0
+	s.tracks = []liveTrack{{Ref: json.RawMessage("0"), Name: d.c.Name}}
+	s.resolved, s.paramsKey = s.selID(), s.selID()
+	s.mu.Unlock()
+	u.mu.Lock()
+	u.refreshLive()
+	u.open = true
+	u.mu.Unlock()
+	w.u = u
+	h.wins[d] = w
+	go u.frames(w.done)
+	go w.watch()
+	return w
+}
+
+// watch: the view ends when its device is gone, or nobody has watched for a while
+func (w *winView) watch() {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for range t.C {
+		w.mu.Lock()
+		n, idle := len(w.subs), w.idle
+		w.mu.Unlock()
+		gone := w.h.prov == nil || w.h.prov.device(w.d.s.Index) != w.d
+		if gone || (n == 0 && time.Since(idle) > 20*time.Second) {
+			w.h.winMu.Lock()
+			if w.h.wins[w.d] == w {
+				delete(w.h.wins, w.d)
+			}
+			w.h.winMu.Unlock()
+			w.mu.Lock()
+			for s := range w.subs {
+				close(s.ch)
+			}
+			w.subs = map[*winSub]bool{}
+			w.mu.Unlock()
+			close(w.done)
+			return
+		}
+	}
+}
+
+func (w *winView) join(host bool) *winSub {
+	s := &winSub{ch: make(chan winMsg, 8), have: newOpHave(), host: host}
+	w.mu.Lock()
+	w.subs[s] = true
+	last := w.last
+	w.mu.Unlock()
+	if last != nil {
+		s.ch <- winMsg{"frame", opFrame(last, s.have)}
+	}
+	w.mu.Lock()
+	if w.hit != nil {
+		s.ch <- winMsg{"hit", w.hit}
+	}
+	w.mu.Unlock()
+	w.u.focused.Store(true)
+	w.u.dirty.Store(true)
+	select {
+	case w.u.focusWake <- struct{}{}:
+	default:
+	}
+	return s
+}
+
+func (w *winView) leave(s *winSub) {
+	w.mu.Lock()
+	delete(w.subs, s)
+	if len(w.subs) == 0 {
+		w.idle = time.Now()
+		w.u.focused.Store(false) // nobody looks: nothing is drawn
+	}
+	w.mu.Unlock()
+}
+
+// publish: a frame to every window. One that is behind is not sent this
+// frame (and nothing is counted as handed to it): the next one is current.
+func (w *winView) publish(_ *image.NRGBA, ops *opGroup) error {
+	if ops == nil {
+		return nil
+	}
+	hit := w.hitMap()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.last = ops
+	said := string(hit) != string(w.hit)
+	w.hit = hit
+	for s := range w.subs {
+		if len(s.ch) >= cap(s.ch)-3 {
+			continue
+		}
+		s.ch <- winMsg{"frame", opFrame(ops, s.have)}
+		if said {
+			s.ch <- winMsg{"hit", hit}
+		}
+	}
+	return nil
+}
+
+// hitMap: what the frame just drawn has where: the buttons that are lit (a
+// dark one does nothing), the columns with a control, a panel's sections
+func (w *winView) hitMap() []byte {
+	u := w.u
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	var top, bot, enc [8]bool
+	for i := 0; i < 8; i++ {
+		top[i] = u.leds[uint16(push3.CCScreenTopN(i))] != 0 && i != 0
+		bot[i] = u.leds[uint16(push3.CCScreenBotN(i))] != 0
+	}
+	deeper := u.asg.on || u.segMode != "" || u.inner
+	top[0] = deeper // (the way back leads out of a level, never out of the device)
+	segs := [][4]int{}
+	knobsY := topH
+	if u.view == "chain" {
+		_, cm, b := u.currentBank()
+		keys := u.encKeys(b)
+		if u.assignActive() && cm != nil && u.asg.m != nil {
+			keys = nil
+			cols, _ := u.assignCols(cm, u.asg.m)
+			for _, c := range cols {
+				keys = append(keys, c.key)
+			}
+		}
+		for i, k := range keys {
+			if i < 8 && k != "" {
+				enc[i] = true
+			}
+		}
+		if !u.assignActive() {
+			if c := u.segPanel(); c != nil {
+				cur := u.segCur(c)
+				for i, s := range c.segments {
+					if i != cur {
+						segs = append(segs, u.segRect(s))
+					}
+				}
+			}
+			if p, _, bk := u.currentBank(); u.takeoverComp(p, bk) != nil && len(u.takeoverComp(p, bk).segments) > 0 {
+				knobsY = panelKnobsY
+			}
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "knobs_y": knobsY, "top_h": topH, "bot_y": botY})
+	return b
+}
+
+func (w *winView) hosted() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for s := range w.subs {
+		if s.host {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *winView) toHost(op string, i int, v float64) {
+	msg := map[string]any{"op": op, "i": i}
+	if op == "set" {
+		msg["v"] = v
+	}
+	b, _ := json.Marshal(msg)
+	w.mu.Lock()
+	for s := range w.subs {
+		if s.host && len(s.ch) < cap(s.ch) {
+			s.ch <- winMsg{"host", b}
+			break // one window says it: the host hears it once
+		}
+	}
+	w.mu.Unlock()
+}
+
+// hostWrite: a value the view sets (surface.writeParam). In a host's window
+// it is the host's to set: said to the window, which says it to the plugin,
+// which makes it the host's own gesture (one automation move, one undo). The
+// host then sets it in Pung as it sets any value. Caller holds u.mu.
+func (w *winView) hostWrite(key string, m *paramMeta, nv string) bool {
+	if !w.hosted() {
+		return false
+	}
+	idx, ok := w.d.hostParams(w.d.c.component())[w.d.c.component()+":"+key]
+	if !ok {
+		return false // not one of the host's parameters: Pung's own to set
+	}
+	var v float64
+	if m.Type == "enum" {
+		i, ok := m.enumIndex(nv)
+		if !ok {
+			return false
+		}
+		v = float64(i)
+	} else {
+		f, err := strconv.ParseFloat(nv, 64)
+		if err != nil {
+			return false
+		}
+		v = f
+	}
+	if _, open := w.hostOpen[key]; !open {
+		w.hostOpen[key] = idx
+		w.toHost("begin", idx, 0)
+	}
+	w.toHost("set", idx, v)
+	// a gesture with no hand on it (the wheel, a double click) ends by itself
+	if w.dragEnc < 0 {
+		if w.hostIdle != nil {
+			w.hostIdle.Stop()
+		}
+		w.hostIdle = time.AfterFunc(400*time.Millisecond, func() {
+			w.u.mu.Lock()
+			w.hostEnd()
+			w.u.mu.Unlock()
+		})
+	}
+	return true
+}
+
+// hostEnd: every open gesture of the host's is over. Caller holds u.mu.
+func (w *winView) hostEnd() {
+	for key, idx := range w.hostOpen {
+		w.toHost("end", idx, 0)
+		delete(w.hostOpen, key)
+	}
+}
+
+// ---- the pointer and the keys ----------------------------------------------
+
+type winEvent struct {
+	E      string  `json:"e"`
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	DY     float64 `json:"dy"`
+	B      int     `json:"b"`
+	Clicks int     `json:"clicks"`
+	K      string  `json:"k"`
+	On     bool    `json:"on"`
+	Shift  bool    `json:"shift"`
+	Meta   bool    `json:"meta"`
+	Ctrl   bool    `json:"ctrl"`
+}
+
+// winZone: what is at a place on the screen: "top" or "bot" (a button, by
+// its column), "seg" (a panel's section, by its place in the panel's list),
+// "enc" (a control's column), or "". Caller holds u.mu.
+func (u *surface) winZone(x, y int) (string, int) {
+	if x < 0 || x >= scrW || y < 0 || y >= scrH {
+		return "", -1
+	}
+	col := x / colW
+	switch {
+	case y < topH:
+		return "top", col
+	case y >= botY:
+		return "bot", col
+	}
+	if u.view != "chain" || u.assignActive() {
+		return "enc", col
+	}
+	if c := u.segPanel(); c != nil {
+		for i, s := range c.segments {
+			r := u.segRect(s)
+			if x >= r[0] && x < r[0]+r[2] && y >= r[1] && y < r[1]+r[3] {
+				if cur := u.segCur(c); cur == i {
+					break // the section the encoders already play: its controls are in the row below
+				}
+				return "seg", i
+			}
+		}
+	}
+	p, _, b := u.currentBank()
+	if c := u.takeoverComp(p, b); c != nil && len(c.segments) > 0 && y < panelKnobsY {
+		return "", -1 // a panel's own picture, where it has no section
+	}
+	// (a panel without sections says nowhere where its controls' row is: every column is its control)
+	return "enc", col
+}
+
+func (w *winView) cc(n byte, v byte) { w.u.handle([]byte{0xB0, n, v}) }
+func (w *winView) press(n byte)      { w.cc(n, 127); w.cc(n, 0) }
+func (w *winView) touch(i int, on bool) {
+	if on {
+		w.u.handle([]byte{0x90, byte(i), 127})
+	} else {
+		w.u.handle([]byte{0x80, byte(i), 0})
+	}
+}
+
+// pickAt: the control in column i is a choice. Caller holds u.mu.
+func (u *surface) pickAt(i int) bool {
+	if u.view != "chain" || u.assignActive() {
+		return false // (in ASSIGN a column is a depth)
+	}
+	_, cm, b := u.currentBank()
+	keys := u.encKeys(b)
+	if cm == nil || i < 0 || i >= len(keys) {
+		return false
+	}
+	m := cm.Params[keys[i]]
+	return m != nil && (m.Type == "enum" || m.Type == "bool" || (m.Type == "int" && m.Max-m.Min <= 16 && m.Step <= 1))
+}
+
+// pick: n options of the choice in column enc, one at a time
+func (w *winView) pick(enc, n int) {
+	for ; n != 0; n -= sign(n) {
+		w.u.mu.Lock()
+		w.u.lastEnum[enc] = time.Time{} // (the encoder's pause between two options is not a pointer's)
+		w.u.mu.Unlock()
+		w.turn(push3.CCEncoderN(enc), sign(n))
+	}
+}
+
+// turn: n detents of a relative controller (an encoder, the wheel)
+func (w *winView) turn(cc byte, n int) {
+	for n != 0 {
+		step := max(-63, min(63, n))
+		n -= step
+		v := byte(step)
+		if step < 0 {
+			v = byte(128 + step)
+		}
+		w.cc(cc, v)
+	}
+}
+
+// whole: the whole detents in acc, and what is left of it
+func whole(acc float64) (int, float64) {
+	n := int(math.Trunc(acc))
+	return n, acc - float64(n)
+}
+
+// input: what the pointer or a key did
+func (w *winView) input(ev winEvent) {
+	w.in.Lock()
+	defer w.in.Unlock()
+	u := w.u
+	x, y := int(math.Floor(ev.X)), int(math.Floor(ev.Y))
+	// the keys held are the Push's buttons held
+	u.mu.Lock()
+	if ev.E != "leave" {
+		if u.shift != ev.Shift {
+			u.shift = ev.Shift
+			u.dirty.Store(true) // (a touched control says FINE while Shift is held)
+		}
+		u.sel = ev.Meta || (ev.Ctrl && ev.E != "down")
+	}
+	zone, i := u.winZone(x, y)
+	pickHere := zone == "enc" && u.pickAt(i)
+	deeper := u.asg.on || u.segMode != "" || u.inner
+	panel := u.segPanel() != nil || func() bool { p, _, b := u.currentBank(); return u.takeoverComp(p, b) != nil }()
+	segMode := u.segMode
+	u.mu.Unlock()
+	switch ev.E {
+	case "down":
+		if ev.B == 2 || ev.Ctrl { // the other button: one level deeper
+			w.press(push3.CCJogClickRight)
+			break
+		}
+		switch zone {
+		case "top":
+			if i == 0 { // the way back: out of a level, never out of the device (a window is its device)
+				if deeper {
+					w.press(push3.CCJogClickLeft)
+				}
+				break
+			}
+			w.press(push3.CCScreenTopN(i))
+		case "bot":
+			w.press(push3.CCScreenBotN(i))
+		case "seg":
+			if segMode == "" {
+				w.press(push3.CCScreenTopN(segmentsButton)) // SEGMENTS, then the one meant
+			}
+			w.press(push3.CCScreenBotN(i))
+		case "enc":
+			if ev.Clicks >= 2 { // a double click: Delete and the touch (the default; in ASSIGN the route removed)
+				w.cc(push3.CCDelete, 127)
+				w.touch(i, true)
+				w.cc(push3.CCDelete, 0)
+				w.touch(i, false)
+				break
+			}
+			w.dragEnc, w.dragAcc, w.dragPick = i, 0, pickHere
+			w.touch(i, true)
+		}
+	case "move":
+		if w.dragEnc >= 0 && w.dragPick {
+			w.dragAcc -= ev.DY / winPickPx
+			var n int
+			if n, w.dragAcc = whole(w.dragAcc); n != 0 {
+				w.pick(w.dragEnc, n)
+			}
+		} else if w.dragEnc >= 0 {
+			w.dragAcc -= ev.DY / winDragPx
+			var n int
+			if n, w.dragAcc = whole(w.dragAcc); n != 0 {
+				w.turn(push3.CCEncoderN(w.dragEnc), n)
+			}
+		} else if panel && (zone == "top" || zone == "bot") {
+			u.mu.Lock()
+			u.showRows() // a pointer over where the buttons are: their names, as a hand on the Push's wheel shows them
+			u.dirty.Store(true)
+			u.mu.Unlock()
+		}
+	case "up", "leave":
+		if w.dragEnc >= 0 {
+			w.touch(w.dragEnc, false)
+			w.dragEnc = -1
+			u.mu.Lock()
+			w.hostEnd()
+			u.mu.Unlock()
+		}
+	case "wheel":
+		if zone == "enc" && pickHere {
+			w.wheelAcc -= ev.DY / winPickWheelPx
+			var n int
+			if n, w.wheelAcc = whole(w.wheelAcc); n != 0 {
+				w.pick(i, n)
+			}
+		} else if zone == "enc" {
+			w.wheelAcc -= ev.DY / winWheelPx
+			var n int
+			if n, w.wheelAcc = whole(w.wheelAcc); n != 0 {
+				w.turn(push3.CCEncoderN(i), n)
+			}
+		} else {
+			w.jogAcc += ev.DY / winJogPx
+			var n int
+			if n, w.jogAcc = whole(w.jogAcc); n != 0 {
+				w.turn(push3.CCJogWheel, n)
+			}
+		}
+	case "key":
+		switch ev.K {
+		case "Delete", "Backspace":
+			if ev.On {
+				w.cc(push3.CCDelete, 127)
+			} else {
+				w.cc(push3.CCDelete, 0)
+			}
+		case "ArrowRight":
+			if ev.On {
+				w.press(push3.CCJogClickRight)
+			}
+		case "ArrowLeft", "Escape":
+			if ev.On && deeper {
+				w.press(push3.CCJogClickLeft)
+			}
+		case "ArrowDown":
+			if ev.On {
+				w.turn(push3.CCJogWheel, 1)
+			}
+		case "ArrowUp":
+			if ev.On {
+				w.turn(push3.CCJogWheel, -1)
+			}
+		}
+	}
+	// a window is its device: whatever was pressed, the device stays open
+	u.mu.Lock()
+	if !u.open || u.view == "" {
+		u.open = true
+	}
+	u.dirty.Store(true)
+	u.mu.Unlock()
+}
+
+func (h *Host) winRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/devices/{n}/window/stream", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := h.deviceFromPath(w, r)
+		if !ok {
+			return
+		}
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			fail(w, 500, "streaming not supported")
+			return
+		}
+		wv := h.winViewFor(d)
+		sub := wv.join(r.URL.Query().Get("host") == "1")
+		defer wv.leave(sub)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Accel-Buffering", "no")
+		w.WriteHeader(200)
+		flusher.Flush()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case m, ok := <-sub.ch:
+				if !ok {
+					return
+				}
+				w.Write([]byte("event: " + m.event + "\ndata: ")) //nolint:errcheck
+				w.Write(m.data)                                   //nolint:errcheck
+				w.Write([]byte("\n\n"))                           //nolint:errcheck
+				flusher.Flush()
+			}
+		}
+	})
+	// where a device's window is, for whoever tests it: nothing a window needs
+	mux.HandleFunc("GET /api/devices/{n}/window/state", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := h.deviceFromPath(w, r)
+		if !ok {
+			return
+		}
+		wv := h.winViewFor(d)
+		u := wv.u
+		u.mu.Lock()
+		_, cm, b := u.currentBank()
+		st := map[string]any{"ok": true, "open": u.open, "view": u.view, "bank": u.bank, "inner": u.inner, "shift": u.shift, "select": u.sel,
+			"segments": map[string]any{"mode": u.segMode, "segment": u.segID},
+			"assign":   map[string]any{"on": u.asg.on, "source": u.asg.src, "view": u.asg.view, "from_page": u.asg.on && u.asg.onPage},
+			"knobs":    u.encKeys(b), "touched": u.touched, "notice": u.toast}
+		if cm != nil {
+			var pages []string
+			for _, bk := range cm.Banks {
+				pages = append(pages, bk.Name)
+			}
+			st["pages"] = pages
+		}
+		if c := u.segPanel(); c != nil {
+			rects := map[string][4]int{}
+			for _, sg := range c.segments {
+				rects[sg.id] = u.segRect(sg)
+			}
+			st["segment_rects"] = rects
+		}
+		u.mu.Unlock()
+		wv.mu.Lock()
+		st["watchers"] = len(wv.subs)
+		wv.mu.Unlock()
+		writeJSON(w, 200, st)
+	})
+	mux.HandleFunc("POST /api/devices/{n}/window/input", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := h.deviceFromPath(w, r)
+		if !ok {
+			return
+		}
+		var evs []winEvent
+		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<18))
+		if json.Unmarshal(raw, &evs) != nil {
+			var one winEvent
+			if json.Unmarshal(raw, &one) != nil || one.E == "" {
+				fail(w, 400, "body must be an event or a list of events")
+				return
+			}
+			evs = []winEvent{one}
+		}
+		wv := h.winViewFor(d)
+		for _, ev := range evs {
+			wv.input(ev)
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
+}

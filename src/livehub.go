@@ -331,34 +331,26 @@ func webFrame(o liveOut) []byte {
 	return raw
 }
 
-// serveLive streams a session's frames to a web page: GET .../live?comp=synth
-// &pics=<json {key: {kind, keys:{role: key}}}>&keys=<comma-separated keys>.
-// The pictures' values are read here every half second, from the slot.
-func (h *Host) serveLive(w http.ResponseWriter, r *http.Request, s *Slot) {
-	comp := r.URL.Query().Get("comp")
-	if comp == "" {
-		comp = "synth"
-	}
+// liveWants: what a watcher of comp shows, registered with the slot's live
+// session: its pictures (pics: json {key: {kind, keys: {role: key}}}), the
+// values the module drives (keys: comma-separated) and its modulation. The
+// function it returns reads the pictures' values and registers them again:
+// call it now and every half second while the watcher is there.
+func (h *Host) liveWants(s *Slot, comp, picsJSON, keysCSV string) (func(), error) {
 	var spec map[string]struct {
 		Kind string            `json:"kind"`
 		Keys map[string]string `json:"keys"`
 	}
-	if p := r.URL.Query().Get("pics"); p != "" {
-		if err := json.Unmarshal([]byte(p), &spec); err != nil {
-			fail(w, 400, "pics: %v", err)
-			return
+	if picsJSON != "" {
+		if err := json.Unmarshal([]byte(picsJSON), &spec); err != nil {
+			return nil, err
 		}
 	}
 	var live []string
-	for _, k := range strings.Split(r.URL.Query().Get("keys"), ",") {
+	for _, k := range strings.Split(keysCSV, ",") {
 		if k = strings.TrimSpace(k); k != "" && !strings.ContainsAny(k, ":/") {
 			live = append(live, comp+":"+k)
 		}
-	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		fail(w, 500, "streaming not supported")
-		return
 	}
 	ls := h.liveSession(s)
 	cm := buildMeta("", func(k string) (string, bool) { return s.Meta(comp, k) })
@@ -403,6 +395,28 @@ func (h *Host) serveLive(w http.ResponseWriter, r *http.Request, s *Slot) {
 		ls.wantKeys(live)
 		ls.wantMod(comp) // the controls its modulation moves (livemod.go): frame.mod
 	}
+	return refresh, nil
+}
+
+// serveLive streams a session's frames to a web page: GET .../live?comp=synth
+// &pics=<json {key: {kind, keys:{role: key}}}>&keys=<comma-separated keys>.
+// The pictures' values are read here every half second, from the slot.
+func (h *Host) serveLive(w http.ResponseWriter, r *http.Request, s *Slot) {
+	comp := r.URL.Query().Get("comp")
+	if comp == "" {
+		comp = "synth"
+	}
+	refresh, err := h.liveWants(s, comp, r.URL.Query().Get("pics"), r.URL.Query().Get("keys"))
+	if err != nil {
+		fail(w, 400, "pics: %v", err)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		fail(w, 500, "streaming not supported")
+		return
+	}
+	ls := h.liveSession(s)
 	refresh()
 	ch, done := ls.subscribe()
 	defer done()

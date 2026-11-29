@@ -52,7 +52,9 @@ func (r *liveModReader) read(s *Slot, now time.Time) map[string]string {
 			delete(r.want, comp)
 			continue
 		}
-		if t, ok := r.none[comp]; ok && now.Sub(t) < liveModRetry {
+		// (a route of Pung's own just made is an answer where there was none:
+		// its movement shows at once, not when the wait is over)
+		if t, ok := r.none[comp]; ok && now.Sub(t) < liveModRetry && !s.pmodRouted() {
 			continue
 		}
 		raw, ok := s.Get(comp + ":live_mod")

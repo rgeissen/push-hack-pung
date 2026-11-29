@@ -227,6 +227,18 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   it came back restored). `macos/build.sh` overwrites the running Pung's binary, and a started Pung
   installs the plugin and writes the classes Live will scan next: none of it is a test in a corner.
   A plugin or a page is tried in a copy of the bundle with `viewtest` (below), which Live never sees.
+- **Never start a second Pung on this Mac from the same program file**: a starting Pung ends every other
+  process of its own program as "left by an earlier Pung" (`killOrphans`), so a scratch Pung of mine ended
+  the owner's (2026-11-28, his devices' windows white a second time). A second Pung needs a copy of the
+  binary, and a socket path under 104 characters (run it from its folder with `-socket devices.sock`).
+  Better: reproduce in a container. **And `viewtest` is not "away from Live"**: its plugin makes a real
+  device in the owner's running Pung and drops it, which is what set off the fault below.
+- **The Mac's Pung has no supervisor**: when it ends, every Pung device in Live is silent and its window
+  white until Pung is started again, and devices added meanwhile do not reconnect by themselves (remove
+  and add them, or reopen the Set). Started by hand: from `build/macos/dist`, `./pung -config hack.json
+  -modules "$PWD/modules" -data "$HOME/Library/Application Support/Pung" -vst3-dir
+  "$HOME/Library/Audio/Plug-Ins/VST3" -presets "" -socket "$HOME/Library/Application
+  Support/Pung/devices.sock"` (with `PUNG_PACK_URL` and `PUNG_RELEASE_URL` pointed at nothing).
 - **The Mac's patch of the device layer**: edit `build/macos/core`, then `macos/make-patch.sh` (it checks
   that the patch gives the edited copy back). `viewtest <bundle> <class> <out.png> [seconds] [script.js]`
   opens a device's window as a host does, listens to what the plugin tells its host, and runs a script in
@@ -645,12 +657,31 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   `TestPungModAuditEveryModule` reads every module of the pack for controls LFO A must not sweep (it found
   38: seeds, loads, saves, slot and patch pickers); a new module is read by it from its probe record.
   `PUNG_GALLERY_ONLY` now also draws a module without a screen file.
+- **A device's window is a Push of its own** (`src/winview.go`, `oprec.go`, `web/window.js`; built
+  2026-11-29, `docs/PUNG-MACOS.md`): Pung's own view runs once more for the one device, every frame is
+  recorded as the steps that drew it and replayed as vectors in the window, and what the pointer and the
+  keys do is turned into the Push's controls in core. **Never decide anything about an instrument in the
+  window's script**, and never draw past the recorded routines: a routine that puts pixels down without
+  saying so is a hole in every window (`rect`, `arc`, `disc`, `aaLine`, `label`, `styled`, `frameRect`,
+  `putFrameRec`, a layer; the spectrum's columns and the two dimming effects say it themselves). After a
+  change to anything Pung draws: `PUNG_FRAME_PARITY=/w/build/frame-parity go test -run 'TestFrameParity$' .`
+  in the image, then `<scratch venv>/bin/python3 scripts/frame-parity.py build/frame-parity --scale` (2934
+  frames held on 2026-11-29). The pointer: `TestWindow*` (every control of every module), and with a real
+  mouse `scripts/window-check.py http://127.0.0.1:7734` against the stand-in (`layout/web-standin.sh`). In
+  the plugin's own web view with a playing host: `macos/window-check.py Braids timbre`. The Mac's Pung by
+  hand: the scratch `macpung.sh restart` (look at Live first). **A stand-in has no sound, and pictures
+  move only while a device sounds**: motion is tested on the Mac. **I cannot open a device's window in
+  Live** (it opens by a click only; a Set's `WinPosX` does not do it): what Live shows was never seen by
+  me. The sound and file browsers are not offered in a window (`hasSounds`, `openFiles`).
 - **The panel runtime** (`src/web/panel.js`: a screen file drawn in a browser at any scale; for the
   device's window, `docs/PUNG-MACOS.md`): after a change to a `g.*` call, a face or the palette, run
   `PUNG_PANEL_PARITY=/w/build/panel-parity go test -run TestPanelParity .` in the image, then
   `<scratch venv>/bin/python3 scripts/panel-parity.py build/panel-parity --scale` (WebKit; `--tables`
   rewrites the runtime's tables from Pung's). 3328 of 3329 screens held on 2026-11-28; Hank's modulator
-  page is the known one out. No page loads the runtime yet.
+  page is the known one out. A window no longer runs a screen file (it replays Pung's own drawing); the
+  runtime's drawing routines are what the replay uses, and this test is what holds them. **The test
+  host's window is hidden, and a hidden window gets no animation frames**: the page draws it now and
+  then all the same, or its picture is black.
 - **A drawing call with the colour left out** (`g.fill(x, y, w, h)`) ended Pung until 2026-11-28 (a nil in
   Go, not an error in the script): it is the screen's error now (`TestMissingColourIsTheScreensError`).
 - **ASSIGN offers each segment its top modulation destinations** (UX-GUIDELINES.md, "The destinations

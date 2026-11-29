@@ -91,15 +91,24 @@ same situation, and nothing else. The Push's side is what `surface.go` and `assi
 
 | | On the Push | In a window | A parameter | Modulation, a source chosen |
 |---|---|---|---|---|
-| Plain | turn an encoder | drag the control | sets it | sets that source's depth on it, one way from the knob |
+| Plain | turn an encoder | drag the control up or down, or the wheel over it | sets it | sets that source's depth on it, one way from the knob |
 | **Shift** | Shift + turn | Shift + drag | fine steps | the depth both ways around the knob |
 | **Select** | Select + turn | Command + drag | (nothing more) | moves the control itself, the root the routes start from |
-| **Delete** | Delete + the encoder's touch | Delete held + a click (a double click does the same) | back to its default | removes that route |
-| Shift on ROUTES | Shift + ROUTES | Shift + a click on Routes | | every source's routes, not only the chosen one's |
+| **Delete** | Delete + the encoder's touch | a double click, or Delete held + a click | back to its default | removes that route |
+| A button | an upper or a lower button | a click on its name over or under the screen | | the source under the screen; MORE, ROUTES, EXIT over it |
+| A segment | upper 7, then its lower button | a click on the panel's section | its controls on the encoders | |
+| Deeper | the jog wheel nudged right | the other mouse button, or the right arrow key | into a segment | ASSIGN for the eight controls in hand |
+| Back | the jog wheel nudged left | Escape, or the left arrow key | out of a segment | out of ASSIGN |
+| The wheel | the jog wheel turned | the wheel away from a control, the up and down keys | the next page, or segment | MORE's and ROUTES' pages |
+| Shift on ROUTES | Shift + ROUTES | Shift + a click on ROUTES | | every source's routes, not only the chosen one's |
 
 Select has no key on a computer: Command stands for it everywhere (Control where a keyboard has no
-Command). No other modifier is given a meaning in a panel; a new gesture is added on the Push and in the
-window together, in this table first.
+Command). No other modifier is given a meaning; a new gesture is added on the Push and in the
+window together, in this table first. **The window's side is decided in core** (`src/winview.go`): the
+window says what the pointer did and where, and that is turned into the Push's control there. Two things
+are a pointer's own and have no counterpart on the Push: a choice (a list, a switch) goes one option
+every stretch of the pointer's way, not one a detent with a pause between, and a window is its device:
+the way back leads out of a level, never out of the device.
 
 Of the 132 modules of the pack, 56 have a front panel with segments. The other 76 (67 with no screen
 file, 9 with one) have none, and until that day had no way to assign modulation, Pung's own sources

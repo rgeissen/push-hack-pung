@@ -54,7 +54,14 @@
   const QUERY = new URLSearchParams(location.search);
   const EMBED = QUERY.get("embed") === "1";
   const EMBED_ID = EMBED && /^\d+$/.test(QUERY.get("device") || "") && QUERY.get("device") !== "0" ? QUERY.get("device") : "";
-  if (EMBED) document.documentElement.classList.add("embed");
+  // A device's window shows what the Push's display shows for it (window.js); this page only with plain=1.
+  // The plugin is then told the window is free in both directions again, in case it was a screen's before.
+  // (n: a device named by its number, where the window's host and the page's Pung are not the same: a test)
+  if (EMBED_ID && QUERY.get("plain") !== "1") { location.replace(`/window.html?device=${EMBED_ID}${QUERY.get("n") ? "&n=" + encodeURIComponent(QUERY.get("n")) : ""}`); return; }
+  if (EMBED) {
+    document.documentElement.classList.add("embed");
+    try { window.webkit.messageHandlers.device.postMessage({ op: "size", w: 0, h: 0 }); } catch (e) { /* not in a host's window */ }
+  }
 
   // ---- status: Pung, Live, the devices ------------------------------------------
   async function refreshStatus() {

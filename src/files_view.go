@@ -101,6 +101,10 @@ func (u *surface) openFiles(pkey string, m *paramMeta) {
 	if u.h.files == nil || !u.liveReady {
 		return
 	}
+	if u.win != nil { // (a device's window: as the sound browser, surface.hasSounds)
+		u.say("A FILE IS CHOSEN ON PUNG'S PAGE|ITS BROWSER IS NOT IN THIS WINDOW YET")
+		return
+	}
 	d, _ := u.pungDevice()
 	if d == nil {
 		u.say("FILES ARE CHOSEN ON PUNG DEVICES")
@@ -1081,6 +1085,9 @@ func (u *surface) drawFileCell(img *image.NRGBA, col int, p position, cm *compMe
 // shade dims what a rectangle holds: a part of a sample that does not play.
 func shade(img *image.NRGBA, r image.Rectangle) {
 	r = r.Intersect(img.Bounds())
+	if rc := recOf(img); rc != nil {
+		rc.region("D", r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+	}
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {
 			c := img.NRGBAAt(x, y)

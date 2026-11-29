@@ -1967,8 +1967,149 @@
     return left; // the names it could not take away (none, where it worked)
   }
 
+  // ---- a recorded frame, drawn again (src/oprec.go) ------------------------------------------
+  //
+  // A device's window is sent what Pung drew, step by step, and draws it here
+  // as vectors at the window's own size: the same routines as above, called
+  // with what Pung's own were called with. Nothing is decided here.
+  //
+  //   const r = PungPanel.replayer(faces);     // faces: Pung's value faces as it measures them (GET /api/window/faces)
+  //   r.frame(ctx, msg, scale);                // msg: {defs, ops} as the window's stream sends it
+  //
+  // A group (a module's own screen, a kept layer) is drawn once on a canvas
+  // of its own and laid in from there while it stays the same.
+  function replayer(faces) {
+    const groups = new Map();    // id -> its steps (Pung says which to keep: "defs" and "drop")
+    const pictures = new Map();  // id@scale@size -> its canvas (the last few)
+    const glyphs = {};           // font -> code -> Path2D
+    const KEEP_PICS = 24;
+    const touch = (m, k, v, cap) => { m.delete(k); m.set(k, v); while (m.size > cap) m.delete(m.keys().next().value); };
+    const rgba = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    const glyph = (font, code) => {
+      const f = glyphs[font] || (glyphs[font] = {});
+      let p = f[code];
+      if (p === undefined) {
+        const d = faces && faces.paths[font] ? faces.paths[font][code - 32] : "";
+        p = f[code] = d ? new Path2D(d + "Z") : null;
+      }
+      return p;
+    };
+    // a value face's text from x on, each glyph where Pung's face puts it
+    function faceText(T, x, baseline, s, c, id) {
+      const face = faces && faces.faces[String(id)];
+      if (!face) return;
+      const S = T.S, ctx = T.ctx, k = (face.size / faces.em) * S;
+      setFill(T, c);
+      let pen = 0, prev = "";
+      for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i), ch = s[i];
+        if (prev && face.kern) pen += face.kern[prev + ch] || 0;
+        const gx = x + pen / 64;
+        pen += code >= 32 && code < 127 ? face.adv[code - 32] : face.adv[31];
+        prev = ch;
+        if (gx > T.w || gx < -3 * face.size) continue;
+        const p = code >= 32 && code < 127 ? glyph(face.font, code) : null;
+        if (!p) continue;
+        ctx.setTransform(k, 0, 0, k, T.ox + gx * S, T.oy + baseline * S);
+        ctx.fill(p);
+      }
+      ctx.setTransform(1, 0, 0, 1, T.ox, T.oy);
+    }
+    // solid: a picture laid over something else is drawn by Pung on a ground of nothing, and a soft
+    // edge there is mixed with black and stands solid (draw.go, blend): on a coloured page its
+    // curves have a dark rim. The same here, pixel by pixel, where the canvas left an edge half clear.
+    function picture(id, w, h, S, solid) {
+      const key = id + "@" + S + "@" + w + "x" + h + (solid ? "s" : "");
+      let cv = pictures.get(key);
+      if (cv) { touch(pictures, key, cv, KEEP_PICS); return cv; }
+      const steps = groups.get(id);
+      if (!steps) return null;
+      cv = canvasOf(Math.max(1, Math.round(w * S)), Math.max(1, Math.round(h * S)));
+      const cx = cv.getContext("2d", solid ? { willReadFrequently: true } : undefined);
+      run(target(cx, w, h, S, 0, 0), steps);
+      if (solid) {
+        const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
+        let any = false;
+        for (let j = 3; j < d.length; j += 4) {
+          const a = d[j];
+          if (a === 0 || a === 255) continue;
+          d[j - 3] = (d[j - 3] * a + 127) / 255 | 0; d[j - 2] = (d[j - 2] * a + 127) / 255 | 0; d[j - 1] = (d[j - 1] * a + 127) / 255 | 0; d[j] = 255;
+          any = true;
+        }
+        if (any) cx.putImageData(im, 0, 0);
+      }
+      touch(pictures, key, cv, KEEP_PICS);
+      return cv;
+    }
+    function run(T, steps) {
+      const ctx = T.ctx, S = T.S;
+      for (let i = 0; i < steps.length; i++) {
+        const o = steps[i];
+        switch (o[0]) {
+          case "r": {
+            const c = rgba(o[5]);
+            if (c[3] === 255) rect(T, o[1], o[2], o[3], o[4], c);
+            else if (c[3] > 0) { ctx.globalAlpha = c[3] / 255; rect(T, o[1], o[2], o[3], o[4], c); ctx.globalAlpha = 1; }
+            break;
+          }
+          case "a": arc(T, o[1], o[2], o[3], o[4], o[5], o[6], rgba(o[7])); break;
+          case "d": disc(T, o[1], o[2], o[3], rgba(o[4])); break;
+          case "l": aaLine(T, o[1], o[2], o[3], o[4], o[5], rgba(o[6])); break;
+          case "t": label(T, o[1], o[2], o[3], rgba(o[4]), -1); break;
+          case "s": faceText(T, o[1], o[2], o[3], rgba(o[4]), o[5]); break;
+          case "L": ctx.globalCompositeOperation = "lighten"; rect(T, o[1], o[2], o[3], o[4], rgba(o[5])); ctx.globalCompositeOperation = "source-over"; break;
+          case "D": ctx.globalAlpha = 2 / 3; rect(T, o[1], o[2], o[3], o[4], C_BLACK); ctx.globalAlpha = 1; break;
+          case "G": {
+            const X = Math.round(o[1] * S), Y = Math.round(o[2] * S), W = Math.round((o[1] + o[3]) * S) - X, H = Math.round((o[2] + o[4]) * S) - Y;
+            if (W <= 0 || H <= 0) break;
+            const im = ctx.getImageData(T.ox + X, T.oy + Y, W, H), d = im.data, pct = o[5];
+            for (let j = 0; j < d.length; j += 4) {
+              const g = Math.floor(Math.floor((d[j] * 3 + d[j + 1] * 6 + d[j + 2]) / 10) * pct / 100);
+              d[j] = d[j + 1] = d[j + 2] = g; d[j + 3] = 255;
+            }
+            ctx.putImageData(im, T.ox + X, T.oy + Y);
+            break;
+          }
+          case "g": {
+            const cv = picture(o[6], o[3], o[4], S, !o[5]);
+            if (!cv) break;
+            if (o[5]) { ctx.globalCompositeOperation = "copy"; ctx.drawImage(cv, 0, 0); ctx.globalCompositeOperation = "source-over"; }
+            else ctx.drawImage(cv, Math.round(o[1] * S), Math.round(o[2] * S));
+            break;
+          }
+          case "y": {
+            const cv = picture(o[1], T.w, T.h, S);
+            if (!cv) break;
+            ctx.globalCompositeOperation = "copy"; ctx.drawImage(cv, 0, 0); ctx.globalCompositeOperation = "source-over";
+            break;
+          }
+        }
+      }
+    }
+    // take: what a frame hands over and lets go (every frame's, in order, whether or not it is drawn)
+    function take(msg) {
+      const defs = msg.defs || {};
+      for (const id in defs) groups.set(id, defs[id]);
+      (msg.drop || []).forEach((id) => {
+        groups.delete(id);
+        for (const k of Array.from(pictures.keys())) if (k.startsWith(id + "@")) pictures.delete(k);
+      });
+    }
+    // draw: a frame's steps onto ctx (a canvas of w x h grid pixels, 960 x 160, at scale device pixels each)
+    function draw(ctx, ops, scale, w, h) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      run(target(ctx, w || SCR_W, h || SCR_H, scale > 0 ? scale : 1, 0, 0), ops || []);
+    }
+    return {
+      take, draw,
+      frame(ctx, msg, scale, w, h) { take(msg); draw(ctx, msg.ops, scale, w, h); },
+      forget() { groups.clear(); pictures.clear(); },
+      known: () => groups.size,
+    };
+  }
+
   const PungPanel = {
-    load, lockdown,
+    load, lockdown, replayer,
     WIDTH: SCR_W, HEIGHT: SCR_H, BAND: { x: 4, y: OV_TOP, w: SCR_W - 8, h: OV_H }, COLUMN: COL_W,
     // for the parity test (scripts/panel-parity.py): Pung's fitting and tables, as this file has them
     _test: { textWidth, fitLabel, fitValue, tables: () => TABLES, palette: () => PALETTE, labelRuns: () => LABEL_RUNS,

@@ -248,6 +248,12 @@ func (s *Slot) pmod() *pungMod {
 	return s.pm.Load()
 }
 
+// pmodRouted: the slot has a route of Pung's own (never makes the modulation)
+func (s *Slot) pmodRouted() bool {
+	pm := s.pm.Load()
+	return pm != nil && len(pm.conf.Load().Routes) > 0
+}
+
 // update: a new configuration (a copy changed by fn), and the runner
 // started while it has routes
 func (pm *pungMod) update(fn func(c *pmodConf)) {

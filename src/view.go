@@ -239,6 +239,9 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 	// a device switched off: its parameters greyed, as Push shows it
 	if u.liveActive() {
 		if devs, sel := u.live.state().deviceRow(); selectedDeviceIndex(devs, sel) >= 0 && !devs[selectedDeviceIndex(devs, sel)].Active {
+			if rc := recOf(img); rc != nil {
+				rc.region("G", 0, topH, scrW, botY-topH, 45)
+			}
 			for py := topH; py < botY; py++ {
 				for px := 0; px < scrW; px++ {
 					c := img.NRGBAAt(px, py)

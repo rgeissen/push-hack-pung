@@ -242,6 +242,13 @@ func drawSpectrum(img *image.NRGBA, P *palette, cols []float64, x0, x1, top, bas
 		db := at((x - x0) / math.Max(1, x1-x0))
 		t := math.Max(0, math.Min(1, (db-specBotDB)/(specTopDB-specBotDB)))
 		y := base - t*(base-top)
+		if rc := recOf(img); rc != nil { // (the column in one step: oprec.go)
+			if P.themed {
+				rc.rect(int(x), int(y), 1, int(base)-int(y), P.specFill)
+			} else {
+				rc.lighten(int(x), int(y), 1, int(base)-int(y), P.specFill)
+			}
+		}
 		for py := int(y); py < int(base); py++ {
 			if P.themed { // on a light ground lightening shows nothing
 				img.SetNRGBA(int(x), py, P.specFill)

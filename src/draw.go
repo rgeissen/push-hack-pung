@@ -108,6 +108,9 @@ func label(img *image.NRGBA, x, baseline int, s string, col color.NRGBA, align i
 		x -= w
 	}
 	spyText(x, baseline, w, nil, plain)
+	if r := recOf(img); r != nil {
+		r.text(x, baseline, plain, col, 0)
+	}
 	text.Draw(img, x, baseline, plain, col)
 	for i := strings.Index(s, plusMinus); i >= 0; {
 		cx := x + text.Width(plain[:i])
@@ -144,6 +147,9 @@ func styled(img *image.NRGBA, x, baseline int, s string, col color.NRGBA, face f
 		x -= w
 	}
 	spyText(x, baseline, w, face, s)
+	if r := recOf(img); r != nil {
+		r.text(x, baseline, s, col, faceID(face))
+	}
 	text.DrawWith(img, x, baseline, s, col, face)
 	return w
 }
@@ -303,6 +309,9 @@ func arc(img *image.NRGBA, cx, cy, r float64, a0, sw, width float64, c color.NRG
 	if sw <= 0 {
 		return
 	}
+	if rc := recOf(img); rc != nil {
+		rc.arc(cx, cy, r, a0, sw, width, c)
+	}
 	ext := int(r + width + 2)
 	for y := -ext; y <= ext; y++ {
 		for x := -ext; x <= ext; x++ {
@@ -322,6 +331,9 @@ func arc(img *image.NRGBA, cx, cy, r float64, a0, sw, width float64, c color.NRG
 }
 
 func disc(img *image.NRGBA, cx, cy, r float64, c color.NRGBA) {
+	if rc := recOf(img); rc != nil {
+		rc.disc(cx, cy, r, c)
+	}
 	ext := int(r + 2)
 	for y := -ext; y <= ext; y++ {
 		for x := -ext; x <= ext; x++ {
@@ -440,6 +452,9 @@ func gaugeRing(img *image.NRGBA, cx, cy int, frac float64, bipolar bool, col col
 // frame's ground alone took 5 % of Pung's processor time that way (profiled
 // on a Push, 2026-11-18).
 func rect(img *image.NRGBA, x, y, w, h int, c color.NRGBA) {
+	if rc := recOf(img); rc != nil {
+		rc.rect(x, y, w, h, c)
+	}
 	if c.A != 255 {
 		gfx.FillRect(img, x, y, w, h, c)
 		return
@@ -460,6 +475,12 @@ func rect(img *image.NRGBA, x, y, w, h int, c color.NRGBA) {
 }
 
 func frameRect(img *image.NRGBA, x, y, w, h int, c color.NRGBA) {
+	if rc := recOf(img); rc != nil {
+		rc.rect(x, y, w, 1, c)
+		rc.rect(x, y+h-1, w, 1, c)
+		rc.rect(x, y, 1, h, c)
+		rc.rect(x+w-1, y, 1, h, c)
+	}
 	gfx.FillRect(img, x, y, w, 1, c)
 	gfx.FillRect(img, x, y+h-1, w, 1, c)
 	gfx.FillRect(img, x, y, 1, h, c)

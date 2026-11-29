@@ -129,8 +129,26 @@ type surface struct {
 	// buttons choose a segment, "segment" the encoders play segID's keys;
 	// segComp: the front panel's compartment it belongs to
 	segMode, segID, segComp string
-	asg                     assignState // ASSIGN in a segment (assign.go)
-	sel                     bool        // Select held
+	// rec: this view draws for a device's window (winview.go): every frame
+	// is recorded as the steps that drew it; lastOps: the last frame's
+	rec     bool
+	lastOps *opGroup
+	// win: the one device this view is for (a device's window, winview.go):
+	// not whichever Live has selected. sink: where its frames go instead of
+	// the Push's display. onWrite: a value the view sets is offered to it
+	// first (a window in a host hands it to the host: true, and nothing more
+	// is done here).
+	win     *device
+	sink    func(img *image.NRGBA, ops *opGroup) error
+	onWrite func(key string, m *paramMeta, nv string) bool
+	// winWrote: when the view last handed a value to the host. The device
+	// has it only once the host has set it there: what is read from the
+	// device before that is older than the write, and a turn would start
+	// again from it (a drag of 20 detents arrived as 16, 2026-11-29). As
+	// with Live's own answers after a write (liveview.go, writeHold).
+	winWrote map[string]time.Time
+	asg      assignState // ASSIGN in a segment (assign.go)
+	sel      bool        // Select held
 	// pal: the shown module's theme while its default page is drawn (theme.go)
 	pal *palette
 	// segAt: where the shown panel drew its segments this frame (g.segment)
@@ -1227,7 +1245,10 @@ const soundsButton = 7
 
 // hasSounds: the shown device is one of Pung's, with a sound browser.
 func (u *surface) hasSounds() bool {
-	if u.h == nil || u.h.sounds == nil || !u.liveActive() {
+	if u.h == nil || u.h.sounds == nil || !u.liveActive() || u.win != nil {
+		// (a device's window: the sound browser is a view of its own with the
+		// Push's controls all through it, and is not offered there until a
+		// pointer has its own way through it: sounds are on Pung's page)
 		return false
 	}
 	d, _ := u.pungDevice()
@@ -1551,6 +1572,10 @@ func (u *surface) resetParam(enc int) {
 		nv = m.fromNorm(*m.Default / float64(len(m.Options)-1))
 	case live:
 		nv = m.fromNorm(def)
+	case u.win != nil && cm.Initial[key] != "":
+		// a device's window has no list of Live's to ask: the value a fresh
+		// device has (the probe's, which is also what Live's default is made from)
+		nv = cm.Initial[key]
 	default:
 		u.say("NO DEFAULT IS KNOWN FOR " + strings.ToUpper(m.Name))
 		return
@@ -1575,6 +1600,13 @@ func (u *surface) writeParam(p position, key string, m *paramMeta, nv string) {
 			u.live.state().write(paramWrite{track: v.dev.Track, path: v.path, index: idx, norm: m.toNormValue(nv)})
 		}
 	} else if d, prefix := u.pungDevice(); d != nil {
+		if u.onWrite != nil && u.onWrite(key, m, nv) {
+			if u.winWrote == nil {
+				u.winWrote = map[string]time.Time{}
+			}
+			u.winWrote[key] = time.Now()
+			return // a window in a host: the host sets it, as its own gesture (winview.go)
+		}
 		// a parameter Live's list does not reach: into Pung's device,
 		// which reports it to Live (SetOutside)
 		go d.SetOutside(prefix+":"+key, nv)
@@ -1929,7 +1961,12 @@ func (u *surface) frames(done <-chan struct{}) {
 		u.focusAt = time.Time{}
 		u.mu.Unlock()
 		t1 := time.Now()
-		err := u.pm.PushFrame(img)
+		var err error
+		if u.sink != nil {
+			err = u.sink(img, u.lastOps) // (lastOps: written by render under the lock, read here by the one loop that draws)
+		} else {
+			err = u.pm.PushFrame(img)
+		}
 		u.frameStats.push(time.Since(t1))
 		if !turnAt.IsZero() {
 			u.mu.Lock()
@@ -2031,7 +2068,16 @@ func (u *surface) pageSteps() (left, right bool) {
 
 // render draws the current view. Caller holds u.mu.
 func (u *surface) render(peak float64) *image.NRGBA {
-	img := newFrame()
+	img := image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
+	if u.rec { // a device's window: the frame's steps are kept beside its pixels (oprec.go)
+		recBegin(img)
+		defer func() {
+			if r := recEnd(img); r != nil {
+				u.lastOps = r.seal()
+			}
+		}()
+	}
+	rect(img, 0, 0, scrW, scrH, cBlack)
 	if !u.liveActive() {
 		// the Pung view edits Live devices through the PushHack Remote Script
 		rect(img, 0, 0, scrW, 2, slotColor(0))
@@ -2193,6 +2239,12 @@ func (u *surface) refreshLive() {
 			if _, live := u.lvIdx[key]; key == "" || live || (cm.Params[key] == nil && !free[key]) {
 				continue
 			}
+			if t, held := u.winWrote[key]; held {
+				if time.Since(t) < writeHold {
+					continue // on its way to the device through the host: the view's own value stands
+				}
+				delete(u.winWrote, key)
+			}
 			if v, ok := d.s.Get(prefix + ":" + key); ok {
 				u.vals[u.valKey(sel, key)] = v
 				u.fallbackRead++
@@ -2237,6 +2289,9 @@ func liveParamKey(d *device, prefix string, sel position, cm *compMeta, lp liveP
 // component its parameters live in ("synth", "fx1", ...). nil when the
 // selection is not one of Pung's.
 func (u *surface) pungDevice() (*device, string) {
+	if u.win != nil {
+		return u.win, u.win.c.component()
+	}
 	if u.h.prov == nil {
 		return nil, ""
 	}

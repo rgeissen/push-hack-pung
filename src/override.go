@@ -204,10 +204,11 @@ type overrideSet struct {
 	kept map[string]*keptFrame
 	// layers: what a screen drew once and keeps (g.layer), by size, colour and key
 	layers     map[string]*image.NRGBA
-	lastDrawUS int64         // the last Push draw, in microseconds (/api/surface/state)
-	off        bool          // the user chose the native UI
-	envTimes   goja.Callable // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
-	display    goja.Callable // push.display: how the module's values read (nil: Pung's own)
+	layerOps   map[string]*opGroup // a layer's steps, where it was drawn while recorded (oprec.go)
+	lastDrawUS int64               // the last Push draw, in microseconds (/api/surface/state)
+	off        bool                // the user chose the native UI
+	envTimes   goja.Callable       // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
+	display    goja.Callable       // push.display: how the module's values read (nil: Pung's own)
 	dispMu     sync.Mutex
 	dispMemo   map[string][2]string // key|raw -> value, unit ("\x00" in [0]: Pung's own)
 	short      goja.Callable        // push.short: the encoders' names under a screen (nil: the module's)
@@ -618,8 +619,9 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	// costs no more than Pung's own".
 	slot := fmt.Sprintf("%v|%d|%d|%t", p.w.keys, p.col, p.span, p.full)
 	sig := frameSig(w, h, sc, p, vals, touched)
-	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && s.failed == "" {
-		putFrame(dst, k.img, p, w, h)
+	rec := recOf(dst) // the frame is recorded (a device's window: oprec.go): a kept picture needs its steps
+	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && s.failed == "" && (rec == nil || k.ops != nil) {
+		putFrameRec(dst, k.img, p, w, h, k.ops)
 		if p.full {
 			s.segAt = k.segs
 		}
@@ -647,6 +649,10 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	moving := false
 	var segs map[string][4]int // g.segment: where this frame put its segments
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	if rec != nil {
+		recBegin(img)
+		defer recEnd(img) // (whatever way this leaves: nothing is left registered)
+	}
 	vm := s.vm
 	g := vm.NewObject()
 	g.Set("w", w)
@@ -672,20 +678,36 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		}
 		key := fmt.Sprintf("%dx%d|%v|%s", w, h, sc, call.Argument(0).String())
 		layer := s.layers[key]
-		if layer == nil {
+		if layer == nil || (rec != nil && s.layerOps[key] == nil) {
 			keep := img
 			img = image.NewNRGBA(keep.Bounds())
+			if rec != nil {
+				recBegin(img)
+			}
 			_, err := fn(goja.Undefined())
+			var lops *opGroup
+			if lr := recEnd(img); lr != nil {
+				lops = lr.seal()
+			}
 			layer, img = img, keep
 			if err != nil {
 				panic(err)
 			}
 			if s.layers == nil || len(s.layers) >= 12 {
-				s.layers = map[string]*image.NRGBA{}
+				s.layers, s.layerOps = map[string]*image.NRGBA{}, map[string]*opGroup{}
 			}
 			s.layers[key] = layer
+			if lops != nil {
+				if s.layerOps == nil {
+					s.layerOps = map[string]*opGroup{}
+				}
+				s.layerOps[key] = lops
+			}
 		}
 		copy(img.Pix, layer.Pix)
+		if rc := recOf(img); rc != nil {
+			rc.layer(s.layerOps[key])
+		}
 		return goja.Undefined()
 	})
 	g.Set("fill", func(x, y, ww, hh float64, c goja.Value) { rect(img, int(x), int(y), int(ww), int(hh), col(c)) })
@@ -1274,7 +1296,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		// system kept it waiting. Not the script's doing: this frame keeps
 		// the last picture, and nothing is counted against it
 		if k := s.kept[slot]; k != nil {
-			putFrame(dst, k.img, p, w, h)
+			putFrameRec(dst, k.img, p, w, h, k.ops)
 		}
 		return true
 	}
@@ -1316,11 +1338,15 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	if moving && !p.offline {
 		ovMovedAt.Store(time.Now().UnixNano()) // the Push's next frame is another picture (surface.frames)
 	}
-	s.kept[slot] = &keptFrame{sig: sig, img: img, moving: moving, segs: segs}
+	var ops *opGroup
+	if ir := recOf(img); ir != nil {
+		ops = ir.seal()
+	}
+	s.kept[slot] = &keptFrame{sig: sig, img: img, moving: moving, segs: segs, ops: ops}
 	if p.full {
 		s.segAt = segs
 	}
-	putFrame(dst, img, p, w, h)
+	putFrameRec(dst, img, p, w, h, ops)
 	return true
 }
 
@@ -1360,6 +1386,7 @@ type keptFrame struct {
 	img    *image.NRGBA
 	moving bool
 	segs   map[string][4]int // g.segment's places in that picture
+	ops    *opGroup          // its steps, where it was drawn while recorded (oprec.go)
 }
 
 // ovMovedAt: when a screen on the Push last drew a picture that moves by
@@ -1391,6 +1418,19 @@ func frameSig(w, h int, sc color.NRGBA, p placement, vals map[string]ovValue, to
 }
 
 // putFrame copies a screen's picture into the frame, at its place.
+// putFrameRec: putFrame, and where dst is recorded, the picture's own steps
+// laid in as a group (ops nil: nothing is known of how it was drawn).
+func putFrameRec(dst, img *image.NRGBA, p placement, w, h int, ops *opGroup) {
+	putFrame(dst, img, p, w, h)
+	if rc := recOf(dst); rc != nil && ops != nil {
+		x, y := p.col*colW+4, ovTop
+		if p.full {
+			x, y = 0, 0
+		}
+		rc.group(x, y, w, h, p.full && dst.Bounds() == img.Bounds(), ops)
+	}
+}
+
 func putFrame(dst, img *image.NRGBA, p placement, w, h int) {
 	x, y := p.col*colW+4, ovTop
 	if p.full {
@@ -1435,6 +1475,9 @@ func ovColor(s string, slot color.NRGBA) color.NRGBA {
 
 // aaLine: an anti-aliased line of a given width.
 func aaLine(img *image.NRGBA, x1, y1, x2, y2, width float64, c color.NRGBA) {
+	if rc := recOf(img); rc != nil {
+		rc.line(x1, y1, x2, y2, width, c)
+	}
 	minX, maxX := math.Min(x1, x2)-width-1, math.Max(x1, x2)+width+1
 	minY, maxY := math.Min(y1, y2)-width-1, math.Max(y1, y2)+width+1
 	dx, dy := x2-x1, y2-y1

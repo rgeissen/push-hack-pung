@@ -1,6 +1,6 @@
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livedevice/bundle.go
 --- a/core/livedevice/bundle.go	2026-11-21 23:45:24
-+++ b/core/livedevice/bundle.go	2026-11-28 20:15:29
++++ b/core/livedevice/bundle.go	2026-11-29 02:30:15
 @@ -2,11 +2,16 @@
  
  import (
@@ -126,7 +126,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livede
  // retirePresetFolder removes the .adg entries a hack wrote into a browser
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livedevice/server.go
 --- a/core/livedevice/server.go	2026-11-21 23:45:24
-+++ b/core/livedevice/server.go	2026-11-28 20:15:29
++++ b/core/livedevice/server.go	2026-11-29 02:30:15
 @@ -38,6 +38,15 @@
  	Close()
  }
@@ -181,7 +181,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
  				s.destroy(req.ID)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/livedevice/sys_darwin.go
 --- a/core/livedevice/sys_darwin.go	1970-01-01 01:00:00
-+++ b/core/livedevice/sys_darwin.go	2026-11-28 20:15:29
++++ b/core/livedevice/sys_darwin.go	2026-11-29 02:30:15
 @@ -0,0 +1,97 @@
 +//go:build darwin
 +
@@ -282,7 +282,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/li
 +func setRealtime(priority int) { C.ld_realtime() }
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/livedevice/sys_linux.go
 --- a/core/livedevice/sys_linux.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_linux.go	2026-11-28 20:15:29
++++ b/core/livedevice/sys_linux.go	2026-11-29 02:30:15
 @@ -3,11 +3,15 @@
  package livedevice
  
@@ -301,7 +301,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/liv
  	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o666)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
 --- a/core/livedevice/sys_other.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_other.go	2026-11-28 20:15:29
++++ b/core/livedevice/sys_other.go	2026-11-29 02:30:15
 @@ -1,4 +1,4 @@
 -//go:build !linux
 +//go:build !linux && !darwin
@@ -319,7 +319,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/liv
  	return nil, errors.New("livedevice: devices need Linux")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt b/core/livedevice/vst3/CMakeLists.mac.txt
 --- a/core/livedevice/vst3/CMakeLists.mac.txt	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-28 20:15:29
++++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-29 02:30:15
 @@ -0,0 +1,45 @@
 +# livedevice for macOS: the same proxy, as a VST3 bundle Live on a Mac loads
 +# (Pung, docs/PUNG-MACOS.md). Built with Makefiles and Apple's command line
@@ -368,7 +368,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt
 +target_link_libraries(viewtest PRIVATE sdk_hosting "-framework Cocoa" "-framework WebKit")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b/core/livedevice/vst3/source/classes.h
 --- a/core/livedevice/vst3/source/classes.h	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/classes.h	2026-11-28 20:15:29
++++ b/core/livedevice/vst3/source/classes.h	2026-11-29 02:30:15
 @@ -34,7 +34,7 @@
  // the plugin belongs to. $LIVEDEVICE_CONFIG, $LIVEDEVICE_SOCKET and
  // $LIVEDEVICE_CLASSES override it (tests).
@@ -380,8 +380,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b
  
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.mm b/core/livedevice/vst3/source/editor_mac.mm
 --- a/core/livedevice/vst3/source/editor_mac.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-28 20:51:12
-@@ -0,0 +1,181 @@
++++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-29 02:37:52
+@@ -0,0 +1,188 @@
 +// editor_mac.mm: a device's window on macOS: the hack's own page for that
 +// device, in a web view. The page is the hack's (Pung serves its interface on
 +// this machine); the plugin only gives it a place in the host's window.
@@ -465,10 +465,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +class WebEditor : public CPluginView {
 +public:
 +    WebEditor(std::string url, LDGesture gesture, std::string key) : url_(std::move(url)), gesture_(std::move(gesture)), key_(std::move(key)) {
-+        ViewRect r(0, 0, 1040, 700);
++        // A device's window is its screen: 960 x 160, at 150 per cent until the
++        // player has left it otherwise. From the first moment, not only once
++        // the page has said so: a host that will not resize a window later
++        // still opens it right. (A page that is no screen says so and gets
++        // the free window: pageSize.)
++        ViewRect r(0, 0, 1440, 240);
++        baseW_ = 960;
++        baseH_ = 160;
 +        if (!key_.empty()) {
 +            NSArray* was = [sizes() arrayForKey:[NSString stringWithUTF8String:key_.c_str()]];
-+            // the size alone: its proportions hold once the page has said, this time too, that it is a panel
++            // the size it was left at (its proportions are the screen's unless the page says another)
 +            if (was.count == 2 && [was[0] doubleValue] >= 200 && [was[0] doubleValue] <= 16000 && [was[1] doubleValue] >= 60 && [was[1] doubleValue] <= 16000)
 +                r = ViewRect(0, 0, (int32)[was[0] doubleValue], (int32)[was[1] doubleValue]);
 +        }
@@ -565,7 +572,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +}
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
 --- a/core/livedevice/vst3/source/params.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/params.cpp	2026-11-28 20:15:29
++++ b/core/livedevice/vst3/source/params.cpp	2026-11-29 02:30:15
 @@ -210,6 +210,7 @@
                  c.email = strOf(root, "email");
                  c.socket = strOf(root, "socket");
@@ -576,7 +583,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp 
          // a test runs a bundle against its own hack
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
 --- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-28 20:50:37
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-29 02:30:15
 @@ -14,6 +14,8 @@
  #include "base/source/fstreamer.h"
  #include "pluginterfaces/base/ibstream.h"
@@ -830,7 +837,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  } // namespace livedevice
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
 --- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-28 20:15:29
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-29 02:30:15
 @@ -3,7 +3,11 @@
  // effect, notes out of a MIDI device. Prints the peak, the time each block
  // took and the late blocks.
@@ -932,8 +939,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
      return peak > 0.001 ? 0 : 3;
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b/core/livedevice/vst3/test/viewtest.mm
 --- a/core/livedevice/vst3/test/viewtest.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-28 20:51:12
-@@ -0,0 +1,189 @@
++++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-29 02:32:19
+@@ -0,0 +1,297 @@
 +// viewtest: opens a device's window the way a host does and takes a picture
 +// of it (macOS). A validator cannot tell a window that shows the hack's page
 +// from an empty one; this can.
@@ -951,7 +958,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +// must become it, keep its proportions when a host asks for another size,
 +// and open at that size the next time ($LIVEDEVICE_WINDOWS names the file
 +// the size is kept in: never the one a host's windows use).
++//
++// With $VIEWTEST_PLAY it is a whole host while the window is open: audio
++// blocks run through the device at their pace, a note is held and let go
++// over and over (a tone into an effect), and what the plugin's window asks
++// its host to set (performEdit) is handed to the device with the next block,
++// as a host does. So a window can be seen moving with a sound, and a control
++// dragged in it must arrive in the hack through the host and nowhere else.
++#include "public.sdk/source/vst/hosting/eventlist.h"
 +#include "public.sdk/source/vst/hosting/hostclasses.h"
++#include "public.sdk/source/vst/hosting/parameterchanges.h"
++#include "public.sdk/source/vst/hosting/processdata.h"
 +#include "public.sdk/source/vst/hosting/module.h"
 +#include "public.sdk/source/vst/hosting/plugprovider.h"
 +#include "pluginterfaces/gui/iplugview.h"
@@ -961,8 +978,16 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +
 +#import <Cocoa/Cocoa.h>
 +#import <WebKit/WebKit.h>
++#include <atomic>
++#include <chrono>
++#include <cmath>
 +#include <cstdio>
++#include <cstring>
++#include <mutex>
 +#include <string>
++#include <thread>
++#include <utility>
++#include <vector>
 +
 +using namespace Steinberg;
 +using namespace Steinberg::Vst;
@@ -971,11 +996,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +class Heard : public IComponentHandler {
 +public:
 +    std::string said;
++    std::mutex mu;
++    std::vector<std::pair<ParamID, ParamValue>> edits; // for the device, with the next block ($VIEWTEST_PLAY)
 +    tresult PLUGIN_API beginEdit(ParamID id) override { said += "begin " + std::to_string(id) + " | "; return kResultOk; }
 +    tresult PLUGIN_API performEdit(ParamID id, ParamValue v) override {
 +        char b[64];
 +        std::snprintf(b, sizeof b, "value %u %.2f | ", (unsigned)id, v);
 +        said += b;
++        {
++            std::lock_guard<std::mutex> l(mu);
++            edits.emplace_back(id, v);
++        }
 +        return kResultOk;
 +    }
 +    tresult PLUGIN_API endEdit(ParamID id) override { said += "end " + std::to_string(id) + " | "; return kResultOk; }
@@ -1021,6 +1052,67 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +    return std::to_string(w) + " x " + std::to_string(h) + " -> " + std::to_string(r.getWidth()) + " x " + std::to_string(r.getHeight());
 +}
 +
++// play: the device as a host runs it, until stop
++static void play(IComponent* component, Heard* heard, std::atomic<bool>* stop, std::atomic<int>* blocks) {
++    FUnknownPtr<IAudioProcessor> proc(component);
++    const int frames = 128;
++    const double rate = 44100;
++    const bool effect = component->getBusCount(kAudio, kInput) > 0;
++    const bool midiOnly = component->getBusCount(kAudio, kOutput) == 0;
++    HostProcessData data;
++    data.prepare(*component, frames, kSample32);
++    EventList events, outEvents;
++    ParameterChanges changes;
++    data.inputEvents = &events;
++    data.outputEvents = &outEvents;
++    data.inputParameterChanges = &changes;
++    ProcessContext ctx{};
++    ctx.state = ProcessContext::kTempoValid | ProcessContext::kPlaying | ProcessContext::kProjectTimeMusicValid;
++    ctx.tempo = 120;
++    ctx.sampleRate = rate;
++    data.processContext = &ctx;
++    data.numSamples = frames;
++    for (int c = 0; !midiOnly && c < data.outputs[0].numChannels; c++) std::memset(data.outputs[0].channelBuffers32[c], 0, sizeof(float) * frames);
++    for (int b = 0; !stop->load(); b++) {
++        auto t0 = std::chrono::steady_clock::now();
++        events.clear();
++        outEvents.clear();
++        changes.clearQueue();
++        {
++            std::lock_guard<std::mutex> l(heard->mu);
++            for (auto& e : heard->edits) {
++                int32 qi = 0, pi = 0;
++                if (IParamValueQueue* q = changes.addParameterData(e.first, qi)) q->addPoint(0, e.second, pi);
++            }
++            heard->edits.clear();
++        }
++        if (!effect && b % 520 == 0) { // a note held for a second, let go for half of one
++            Event e{};
++            e.type = Event::kNoteOnEvent;
++            e.noteOn.pitch = 57;
++            e.noteOn.velocity = 0.8f;
++            events.addEvent(e);
++        }
++        if (!effect && b % 520 == 345) {
++            Event e{};
++            e.type = Event::kNoteOffEvent;
++            e.noteOff.pitch = 57;
++            events.addEvent(e);
++        }
++        if (effect) {
++            for (int i = 0; i < frames; i++) {
++                float v = 0.3f * (float)std::sin(2 * M_PI * 220 * (b * frames + i) / rate) * ((b % 520) < 345 ? 1.f : 0.f);
++                data.inputs[0].channelBuffers32[0][i] = v;
++                data.inputs[0].channelBuffers32[1][i] = v;
++            }
++        }
++        ctx.projectTimeMusic = b * frames / rate * 2;
++        proc->process(data);
++        blocks->fetch_add(1);
++        std::this_thread::sleep_until(t0 + std::chrono::microseconds((long)(1e6 * frames / rate)));
++    }
++}
++
 +static WKWebView* findWeb(NSView* v) {
 +    if ([v isKindOfClass:[WKWebView class]]) return (WKWebView*)v;
 +    for (NSView* s in v.subviews)
@@ -1048,11 +1140,28 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +        if (!provider->initialize()) { std::fprintf(stderr, "initialize failed\n"); return 1; }
 +        IPtr<IComponent> component = owned(provider->getComponent());
 +        IPtr<IEditController> controller = owned(provider->getController());
++        const bool playing = getenv("VIEWTEST_PLAY") != nullptr;
++        if (playing) { // as a host prepares a device before it runs it
++            FUnknownPtr<IAudioProcessor> proc(component);
++            ProcessSetup setup{kRealtime, kSample32, 128, 44100};
++            proc->setupProcessing(setup);
++            if (component->getBusCount(kAudio, kOutput) > 0) component->activateBus(kAudio, kOutput, 0, true);
++            if (component->getBusCount(kAudio, kInput) > 0) component->activateBus(kAudio, kInput, 0, true);
++            if (component->getBusCount(kEvent, kOutput) > 0) component->activateBus(kEvent, kOutput, 0, true);
++            component->activateBus(kEvent, kInput, 0, true);
++        }
 +        component->setActive(true);
 +        // the plugin reaches its service on a thread of its own: the device is made a moment later
 +        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2.0]];
 +        static Heard heard;
 +        controller->setComponentHandler(&heard);
++        static std::atomic<bool> stop{false};
++        static std::atomic<int> blocks{0};
++        std::thread player;
++        if (playing) {
++            FUnknownPtr<IAudioProcessor>(component)->setProcessing(true);
++            player = std::thread(play, component.get(), &heard, &stop, &blocks);
++        }
 +        IPtr<IPlugView> view = owned(controller->createView(ViewType::kEditor));
 +        if (!view) { std::printf("%s: no window\n", argv[2]); return 3; }
 +        ViewRect r;
@@ -1074,7 +1183,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +        [web evaluateJavaScript:@"JSON.stringify({title: document.title, embed: document.documentElement.classList.contains('embed'), unit: (document.querySelector('#panel-title')||{}).textContent || '', bar: !!(document.querySelector('.bar') && document.querySelector('.bar').offsetParent), text: document.body.innerText.slice(0, 160)})"
 +              completionHandler:^(id res, NSError* e) { std::printf("page: %s\n", res ? [[res description] UTF8String] : (e ? e.localizedDescription.UTF8String : "?")); }];
 +        // the page's part of a held control, and of one the device does not have
-+        [web evaluateJavaScript:@"(function(){var h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.device;if(!h)return 'the page has no channel to the plugin';h.postMessage({op:'begin',i:1});h.postMessage({op:'set',i:1,v:0.25});h.postMessage({op:'set',i:1,v:0.5});h.postMessage({op:'end',i:1});h.postMessage({op:'begin',i:0});h.postMessage({op:'set',i:0,v:12});h.postMessage({op:'end',i:0});h.postMessage({op:'set',i:99999,v:0.5});h.postMessage('nonsense');return 'sent';})()"
++        if (!getenv("VIEWTEST_QUIET")) [web evaluateJavaScript:@"(function(){var h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.device;if(!h)return 'the page has no channel to the plugin';h.postMessage({op:'begin',i:1});h.postMessage({op:'set',i:1,v:0.25});h.postMessage({op:'set',i:1,v:0.5});h.postMessage({op:'end',i:1});h.postMessage({op:'begin',i:0});h.postMessage({op:'set',i:0,v:12});h.postMessage({op:'end',i:0});h.postMessage({op:'set',i:99999,v:0.5});h.postMessage('nonsense');return 'sent';})()"
 +              completionHandler:^(id res, NSError* e) { std::printf("gesture from the page: %s\n", res ? [[res description] UTF8String] : (e ? e.localizedDescription.UTF8String : "?")); }];
 +        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
 +        std::printf("the host heard: %s\n", heard.said.empty() ? "(nothing)" : heard.said.c_str());
@@ -1119,6 +1228,12 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b
 +        }];
 +        for (int i = 0; i < 100 && !done; i++) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
 +        view->removed();
++        if (playing) {
++            stop.store(true);
++            player.join();
++            FUnknownPtr<IAudioProcessor>(component)->setProcessing(false);
++            std::printf("played %d blocks\n", blocks.load());
++        }
 +        component->setActive(false);
 +        return rc;
 +    }

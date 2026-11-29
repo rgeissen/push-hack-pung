@@ -77,14 +77,17 @@ type Host struct {
 	live     *live           // the PushHack Remote Script session (live.go)
 	screened map[string]bool // module id -> passed the crash screen (screen.go); set once at start
 	ui       *surface        // the Pung view on the Push (surface.go); nil without one
-	settings *settingsStore  // Pung's own settings (settings.go)
-	mods     *modMgr         // modules from the catalog (modmgr.go)
-	sounds   *soundLib       // every module's sounds (sounds_device.go)
-	stacks   *stackKeep      // the stacks this device was sent (stacks.go)
-	fresh    []*sclass       // the devices as built afresh at this start (layouts.go)
-	files    *fileLib        // the files modules ask for: samples, wavetables (files.go)
-	hangs    *hangLog        // modules that hung lately (watchdog.go)
-	gov      *governor       // what rests, what has room (govrest.go)
+	// a device's view for its windows in a host (winview.go)
+	winMu    sync.Mutex
+	wins     map[*device]*winView
+	settings *settingsStore // Pung's own settings (settings.go)
+	mods     *modMgr        // modules from the catalog (modmgr.go)
+	sounds   *soundLib      // every module's sounds (sounds_device.go)
+	stacks   *stackKeep     // the stacks this device was sent (stacks.go)
+	fresh    []*sclass      // the devices as built afresh at this start (layouts.go)
+	files    *fileLib       // the files modules ask for: samples, wavetables (files.go)
+	hangs    *hangLog       // modules that hung lately (watchdog.go)
+	gov      *governor      // what rests, what has room (govrest.go)
 
 	selMu      sync.Mutex
 	selKey     string // Live's selection that selDev was worked out for
