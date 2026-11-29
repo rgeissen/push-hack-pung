@@ -106,14 +106,20 @@ def main():
             if i in cat:
                 api(host, "POST", "/api/catalog/%s/install" % i)
                 added.append(i)
+        # (until each is installed or has failed: the installs run one after another, and a restart that
+        # came after two seconds cut the queue, so three of seven were "not on the Push to compare")
         for _ in range(240):
-            jobs = [j for j in api(host, "GET", "/api/catalog").get("jobs", []) if j.get("state") not in ("done", "failed")]
-            if not jobs:
+            mods = {m["id"]: m for m in api(host, "GET", "/api/catalog").get("modules", [])}
+            if all(mods.get(i, {}).get("installed") or (mods.get(i, {}).get("job") or {}).get("state") == "failed" for i in added):
                 break
             time.sleep(2)
         print("installed on the Push for the test: %s" % ", ".join(added), flush=True)
         restart_and_wait(host)
-        have = push_classes(host)
+        # (asked again, and again only what is installed: read without that, the classes of modules this
+        # script had removed after an earlier run came back, and seven sequencers "gave no notes" on the
+        # Push for the second time, 2026-11-29)
+        installed = {m["id"] for m in api(host, "GET", "/api/catalog").get("modules", []) if m.get("installed")}
+        have = {i: n for i, n in push_classes(host).items() if i in installed}
     # (as long as the Mac's check listened: 4000 blocks where the first 600 gave nothing there)
     script = "".join('echo "@@%s"; /lib/ld-linux-x86-64.so.2 /tmp/playtest /data/.vst3/Pung.vst3 "%s" %d 2>&1 | grep -v "^param:" | tail -1\n'
                      % (i, have[i], 4000 if checked[i].get("long") else 600) for i in todo if i in have)

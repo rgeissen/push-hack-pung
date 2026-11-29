@@ -684,6 +684,27 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   sentence above the grid, nothing on the front page. The "Pung native" filter that stood among Installed
   and Custom interface is that group's second button now. A third source (a module from the network, a
   port built from upstream) is a third button, not a badge.
+- **Maker, source, format** (the owner's word, 2026-11-29, after Schwung's author declined a shared format:
+  "sound layer is independent to schwung - schwung is one engine sound source - more can come"; "i would
+  like to credit more the sound module creators - to me schwung is just a distribution channel and a format
+  we deploy"; "from now on we are talking about sources throughout all documentation - and crediting schwung
+  and charles once (or twice - you decide how often) where it is appropriate ... no more schwung specific
+  talks"). Three roles, never mixed: the **maker** (who wrote an instrument, and who brought it over: named
+  first wherever a module is shown; the catalog's `author` holds both), the **source** (the channel and
+  module format an instrument arrives in: Schwung, Pung, more can come) and the **format** (the Open
+  Instrument format, Pung's own: no layer of it is any source's). **Where Schwung and its author are
+  named, and nowhere else in what is public** (my choice, left to me): the README's second paragraph and
+  its "Standing on"; on pung.live the foot and the Vision's credit paragraph; the Source filter and a
+  module's sheet; the format document's section on sources and its "What holds today" (every engine is
+  loaded today through the plugin interface Schwung defined, `plugin_api_v1.h`, MIT: a fact, said once);
+  the module skill where it names the header a module is compiled against; every licence notice. All other
+  public text says "source", "a module from another source", "the module format". **Never call that
+  header Pung's**, and never name a future source before one works. **Owed, after 0.7.0** (none of it is
+  in that release but the Source filter): the format document, its picture (scratch draft 7), the skills,
+  the Develop page, the manual and `docs/` swept to this wording; makers credited by name on the Modules
+  page's cards and sheets; a design for the seam in the code where a source plugs in. The paragraphs
+  above this one ("The Open Instrument format", "Schwung is a format…") still carry the wording of
+  2026-11-28 and are rewritten with that sweep.
 - **The open instrument network** (the owner's ambition, 2026-11-29): where Pung is going. A platform is
   what one maker runs; a network is what instruments, and what players make with them, get around in.
   pung.live is its registry and largest contributor, not its owner. Agreed with it: firmware and factory
