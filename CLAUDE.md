@@ -220,6 +220,14 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   flags: `src/place_darwin.go` has its places. That is the owner's Pung on this Mac from then on: the
   development build in `build/macos/dist` is only ever run from a copy, with `-data`, `-vst3-dir` and a
   port of its own (the scratch `emu/`, `macos/check-pack.py`).
+- **What asks `/proc` on a Push needs its answer on a Mac** (`src/sysread_darwin.go`; `onMac` at the
+  caller). 0.6.6 went out without one for "is this the same running Live?" (`liveIdentity`,
+  `liveStarted`): a Pung restarted under an open Set gave its devices the Set's saved states, and the rule
+  that a class is not taken from a running Live did not hold. Found only in Live itself, an hour after the
+  release (0.6.7). **Test a Mac release in Live with a Set open, not in the host test alone**: start Live
+  (`open -a`), wait for "scanner process stopped", open a Set from the scratch `livetest/`, then change a
+  control through `/api/devices/{n}/param`, wait a minute past Pung's start, `kill -9` the agent's Pung
+  and read the control again.
 - **The Push's folders on a Mac** (`macos/paths/pungpaths.c`, linked into Pung): `/data/UserData/...` and
   `/dev/shm/...` are looked for under `<data>/UserData` in Pung's process, and a thread made without a word
   about its stack gets Linux's 8 MB. The player's `~/Documents`, `~/Desktop` and `~/Downloads` are

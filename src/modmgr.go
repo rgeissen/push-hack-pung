@@ -690,6 +690,12 @@ func (mm *modMgr) setJob(id string, f func(j *modJob)) {
 func (mm *modMgr) enqueue(id string) error {
 	e, ok := mm.entry(id)
 	if !ok {
+		// asked before anyone has read the catalog (a call in a Pung's first seconds, a script): read it
+		// now. "Not in the catalog" was the answer for every module then (2026-11-29).
+		mm.catalog(false)
+		e, ok = mm.entry(id)
+	}
+	if !ok {
 		return fmt.Errorf("%s is not in the catalog", id)
 	}
 	if _, ok := installSubdirs[e.ComponentType]; !ok {

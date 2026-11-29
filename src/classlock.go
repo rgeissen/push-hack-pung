@@ -37,6 +37,10 @@ const liveExe = "/opt/push3/Live"
 
 // liveStarted: when the running Live started; false when none runs.
 func liveStarted() (time.Time, bool) {
+	if onMac {
+		_, at, ok := macLive()
+		return at, ok
+	}
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
 		return time.Time{}, false
@@ -213,6 +217,9 @@ func classesForLive(classes []*sclass, classesPath, keep string, liveRestartComi
 // Pung held them: neither a hand nor restart-live.sh's press could answer,
 // and Live waited (2026-11-15).
 func (u *surface) watchLive(done <-chan struct{}) {
+	if onMac {
+		return // (no Push surface to give back; and looking for Live there reads every process: not once a second)
+	}
 	last, _ := liveStarted()
 	t := time.NewTicker(time.Second)
 	defer t.Stop()

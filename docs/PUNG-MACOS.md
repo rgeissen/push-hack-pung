@@ -344,6 +344,16 @@ ended with `kill -9` under a Braids that was playing in the test host with its w
 0.5 s later; the plugin made its device again, with the value changed a moment before (the state Pung
 files while it runs), and the window showed it again by itself.
 
+**In Live itself** (13.0b28, the released 0.6.6 installed by the installer, a Set with a Braids open,
+2026-11-29): Pung ended with `kill -9` was another process six seconds later, the device was back with its
+blocks running and none late. But the two controls changed a moment before were back at the Set's values:
+Pung trusts the states it keeps only while Live is the same process, and it recognised Live by reading
+`/proc`, which a Mac has not. `macLive` (`sysread_darwin.go`) answers that on a Mac since 0.6.7 (the
+running Live's pid and start, for `keptstate.go`, `classlock.go` and `contractold.go`): the same test then
+gave both controls back as changed, and "Take them in" on the Modules page (Plaits installed, Pung
+restarted, Live untouched) left the playing device with its edit. The host test had not shown it: a host
+that holds no state for a device never asks Pung to choose.
+
 That last part was a fault before: **a device's window loaded its page once**, with the device's number in
 the address, and Pung numbers anew when it starts. A window stayed white until it was closed and opened.
 The window now asks the plugin for its page's address twice a second and loads it when it has changed;

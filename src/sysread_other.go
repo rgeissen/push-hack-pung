@@ -14,3 +14,4 @@ func macListProcs() []procInfo                                       { return ni
 func macMeminfo() (total, avail int64)                               { return 0, 0 }
 func macBattery() map[string]any                                     { return nil }
 func macOSRelease() (name, version string)                           { return "", "" }
+func macLive() (pid int, started time.Time, ok bool)                 { return 0, time.Time{}, false }

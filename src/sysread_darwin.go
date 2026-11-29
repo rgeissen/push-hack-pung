@@ -92,6 +92,13 @@ static int pung_proc(int pid, int *ppid, int *pgid, char *comm, char *exe, int e
 	return 1;
 }
 
+// when a process started, in microseconds since 1970; 0: not to be read
+static uint64_t pung_proc_started(int pid) {
+	struct proc_bsdinfo b;
+	if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &b, sizeof b) != (int)sizeof b) return 0;
+	return (uint64_t)b.pbi_start_tvsec * 1000000ull + (uint64_t)b.pbi_start_tvusec;
+}
+
 // memory: all of it, and what is free or given back at once (free, inactive, purgeable, speculative)
 static int pung_mem(uint64_t *total, uint64_t *avail) {
 	size_t len = sizeof *total;
@@ -177,6 +184,25 @@ func macListProcs() []procInfo {
 		out = append(out, procInfo{pid: int(pids[i]), ppid: int(ppid), pgid: int(pgid), comm: C.GoString(&comm[0]), exe: C.GoString(&exe[0])})
 	}
 	return out
+}
+
+// macLive: Ableton Live as it runs on this Mac: its pid and when it started.
+// Pung asks this where it asks /proc on a Push: a state it kept is the newest
+// only while Live is the same process (keptstate.go), and a class is taken
+// away only from a Live that has not seen it (classlock.go, contractold.go).
+// Until 0.6.7 a Mac's Pung found no Live at all: a Pung that came back under
+// an open Set gave its devices the Set's saved states, and every edit since
+// was gone (seen in Live 13.0b28, 2026-11-29).
+func macLive() (pid int, started time.Time, ok bool) {
+	for _, p := range macListProcs() {
+		if !strings.HasSuffix(p.exe, ".app/Contents/MacOS/Live") {
+			continue
+		}
+		if us := uint64(C.pung_proc_started(C.int(p.pid))); us > 0 {
+			return p.pid, time.UnixMicro(int64(us)), true
+		}
+	}
+	return 0, time.Time{}, false
 }
 
 func macMeminfo() (total, avail int64) {

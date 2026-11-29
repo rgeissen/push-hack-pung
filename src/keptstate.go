@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -347,6 +348,12 @@ var runningLive = liveIdentity
 // liveIdentity names the running Live: its pid and when it started. "" when
 // Live is not running.
 func liveIdentity() string {
+	if onMac {
+		if pid, at, ok := macLive(); ok {
+			return strconv.Itoa(pid) + "@" + strconv.FormatInt(at.UnixMicro(), 10)
+		}
+		return ""
+	}
 	procs, _ := filepath.Glob("/proc/[0-9]*")
 	for _, dir := range procs {
 		exe, err := os.Readlink(filepath.Join(dir, "exe"))
