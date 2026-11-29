@@ -612,9 +612,10 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   on pung.live and whenever one of their deployments answers it (`<data>/peer/home.json`, six kept).
   Elsewhere the port is closed and the Pung only calls. Its page still answers that computer alone. So
   two Macs synchronize directly at home, with no Push between them
-  (`TestComputersAreCalledAtHomeOnly`). **Not seen by me: macOS's own firewall, where it is switched on,
-  asking about incoming connections**; Pung is not signed with a developer certificate, so it may ask
-  again after an update. pung.live's page tells each deployment its list once in every visit, which is
+  (`TestComputersAreCalledAtHomeOnly`). On the owner's Mac the port opened and the Push reached it in
+  9 ms with no question from macOS (2026-11-29; its firewall is off, and LuLu was switched off by the
+  owner that day). **Not seen: macOS's own firewall, where it is switched on, asking about incoming
+  connections**; Pung is not signed with a developer certificate, so it may ask again after an update. pung.live's page tells each deployment its list once in every visit, which is
   also how a computer learns a new router.
 - **What is shared** (`shared`, `peersync.go`): every folder of a module one of whose folders is required
   and names files (an emulator: its firmware and the sounds beside it). Nothing of a module that needs
@@ -631,10 +632,10 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   there), and start the service again afterwards. Measured: 49 files (six emulators) from the Push to the
   Mac in 2 s, a file added on one deployment's page on the others in 0.4 to 2 s, three deployments in step
   within seconds of the third introducing itself with the grant alone.
-- **LuLu on this Mac stops a new Pung binary's first call to the Push** ("connect: no route to host" in
-  its log) until the owner answers LuLu's question; macOS itself asked nothing that was seen. A scratch
-  Pung at a new path asks again. Whether macOS's own "local network" question appears on a Mac without
-  LuLu is not known: **ask the owner what they saw when the installed Pung first synchronizes.**
+- **LuLu on this Mac stopped a new Pung binary's first call to the Push** ("connect: no route to host" in
+  its log) until the owner answered LuLu's question; a scratch Pung at a new path asked again. The owner
+  switched LuLu off on 2026-11-29. macOS itself asked nothing that the owner saw, about calling the Push
+  or about being called.
 - **The tests** (`peers_test.go`) run whole deployments in one process, three at a time, with the race
   detector: `go test -race -run 'TestPeer|TestRoster|TestGrant|TestShared'`. They set the layer's waits
   once for the test program and leave them (a deployment winding down still reads them).
