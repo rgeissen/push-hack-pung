@@ -25,7 +25,7 @@ func TestGuard(t *testing.T) {
 	}{
 		{"a script, no browser", "POST", "push.local:7720", "/api/settings", "", "", false, true},
 		{"Pung's own page", "POST", "push.local:7720", "/api/settings", "http://push.local:7720", "same-origin", false, true},
-		{"Pung's own page by address", "POST", "192.168.0.134:7720", "/api/devices/1/param", "http://192.168.0.134:7720", "", false, true},
+		{"Pung's own page by address", "POST", "192.168.1.20:7720", "/api/devices/1/param", "http://192.168.1.20:7720", "", false, true},
 		{"another page posts", "POST", "push.local:7720", "/api/settings", "https://evil.example", "cross-site", false, false},
 		{"another page, a plain form", "POST", "push.local:7720", "/api/catalog/x/install", "http://evil.example", "", false, false},
 		{"another page on the same host, other port", "POST", "push.local:7720", "/api/settings", "http://push.local:7701", "", false, false},
