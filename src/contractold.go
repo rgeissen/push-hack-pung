@@ -189,6 +189,12 @@ var liveAnswers = func() (runs, answers bool) {
 	if _, runs = liveStarted(); !runs {
 		return false, false
 	}
+	if onMac {
+		// A Mac has no Remote Script to ask, and no question of Live's that only a Push's buttons
+		// answer. Asked all the same, a Mac's Pung refused to remove the old devices while Live ran,
+		// in a Push's words (0.6.7, the owner's Mac, 2026-11-29).
+		return true, true
+	}
 	_, err := liveCall("track", "list", nil)
 	return true, err == nil
 }
@@ -203,6 +209,14 @@ func (h *Host) contractStatus() map[string]any {
 
 var errOldRefused = errors.New("refused")
 
+// liveStartsAgain: when a host reads Pung's classes anew, in the words of where Pung runs
+func liveStartsAgain() string {
+	if onMac {
+		return "Live has started again"
+	}
+	return "the Push has started again"
+}
+
 // removeOld takes the devices from before the contract out of the class file
 // and files them aside. why: said to the player when it is refused.
 func (h *Host) removeOld() (n int, why string, err error) {
@@ -211,13 +225,13 @@ func (h *Host) removeOld() (n int, why string, err error) {
 	ready := c.on && !c.waiting
 	c.mu.Unlock()
 	if !ready {
-		return 0, "Live still has only the devices from before: the new ones come when the Push has started again.", errOldRefused
+		return 0, "Live still has only the devices from before: the new ones come when " + liveStartsAgain() + ".", errOldRefused
 	}
 	if n := h.oldInUse(); n > 0 {
 		return 0, "The Set that is open uses old devices. Open a Set without them first.", errOldRefused
 	}
 	if h.oldInSession() {
-		return 0, "A Set with old devices was open since Live started. Remove them after the Push has started again, before opening such a Set.", errOldRefused
+		return 0, "A Set with old devices was open since Live started. Remove them after " + liveStartsAgain() + ", before opening such a Set.", errOldRefused
 	}
 	if runs, answers := liveAnswers(); runs && !answers {
 		return 0, "Live does not answer. If it asks a question on the Push's screen, answer it first.", errOldRefused
