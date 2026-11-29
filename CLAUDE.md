@@ -665,7 +665,7 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   alone (the owner's word). Never
   "rack" for any of it: on a Push a rack is Ableton's, and Pung writes one per module ("Live rack"). Lower
   case, so it is not **Stacks**, the owner's chord tool.
-- **Schwung is a format Pung plays, a credit, and a module's source** (the owner's word, 2026-11-27: from
+- **Schwung is a format Pung plays, a credit, and a channel** (the owner's word, 2026-11-27: from
   the outside Pung must not look dependent on it; changed 2026-11-29, below). No page badges a module as
   Schwung's or sorts by it; only "Pung native" is marked on a card (`native()` in `modules.js`, the device's
   badge in `app.js`). A module's sheet credits its author, port and source, and says "Also runs on Ableton
@@ -675,36 +675,44 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   "stands on two open projects", every licence notice and source link (most modules are GPL). The
   dependence that is real (Schwung's chain host inside Pung, the module list from its catalogue) is not
   changed by this.
-  **The Source filter** (2026-11-29): Schwung's author asked that Schwung be named clearly near the top of
+  **The Channel filter** (2026-11-29; it was "Source" for an hour, below): Schwung's author asked that Schwung be named clearly near the top of
   the README and on pung.live. The owner agreed with him and not with a line on the hero page: "we could
   introduce a distribution channel filter on the module page", then "We could also call it Source",
-  "Counts are ok", "Filter alone". So both Modules pages have a group **Source: Schwung n / Pung n**
-  (`#mod-source`, `m.source` in `modules.js`; pressed again shows all), a module's sheet has a fact
-  "Source" and "Report a problem to Pung", and the README names Schwung in its second paragraph. No
+  "Counts are ok", "Filter alone". So both Modules pages have a group **Channel: Schwung n / Pung n**
+  (`#mod-channel`, `m.channel` in `modules.js`; pressed again shows all), a module's sheet has a fact
+  "Channel" and "Report a problem to Pung", and the README names Schwung in its second paragraph. No
   sentence above the grid, nothing on the front page. The "Pung native" filter that stood among Installed
-  and Custom interface is that group's second button now. A third source (a module from the network, a
+  and Custom interface is that group's second button now. A third channel (a module from the network, a
   port built from upstream) is a third button, not a badge.
-- **Maker, source, format** (the owner's word, 2026-11-29, after Schwung's author declined a shared format:
+- **Maker, channel, format** (the owner's word, 2026-11-29, after Schwung's author declined a shared format:
   "sound layer is independent to schwung - schwung is one engine sound source - more can come"; "i would
   like to credit more the sound module creators - to me schwung is just a distribution channel and a format
   we deploy"; "from now on we are talking about sources throughout all documentation - and crediting schwung
   and charles once (or twice - you decide how often) where it is appropriate ... no more schwung specific
   talks"). Three roles, never mixed: the **maker** (who wrote an instrument, and who brought it over: named
-  first wherever a module is shown; the catalog's `author` holds both), the **source** (the channel and
+  first wherever a module is shown; the catalog's `author` holds both), the **channel** (the catalogue and
   module format an instrument arrives in: Schwung, Pung, more can come) and the **format** (the Open
-  Instrument format, Pung's own: no layer of it is any source's). **Where Schwung and its author are
+  Instrument format, Pung's own: no layer of it is any channel's). **Where Schwung and its author are
   named, and nowhere else in what is public** (my choice, left to me): the README's second paragraph and
-  its "Standing on"; on pung.live the foot and the Vision's credit paragraph; the Source filter and a
-  module's sheet; the format document's section on sources and its "What holds today" (every engine is
+  its "Standing on"; on pung.live the foot and the Vision's credit paragraph; the Channel filter and a
+  module's sheet; the format document's section on channels and its "What holds today" (every engine is
   loaded today through the plugin interface Schwung defined, `plugin_api_v1.h`, MIT: a fact, said once);
   the module skill where it names the header a module is compiled against; every licence notice. All other
-  public text says "source", "a module from another source", "the module format". **Never call that
-  header Pung's**, and never name a future source before one works. **Owed, after 0.7.0** (none of it is
-  in that release but the Source filter): the format document, its picture (scratch draft 7), the skills,
+  public text says "channel", "a module from another channel", "the module format". **Never call that
+  header Pung's**, and never name a future channel before one works. **Owed, after 0.7.0** (none of it is
+  in that release but the Channel filter): the format document, its picture (scratch draft 7), the skills,
   the Develop page, the manual and `docs/` swept to this wording; makers credited by name on the Modules
-  page's cards and sheets; a design for the seam in the code where a source plugs in. The paragraphs
+  page's cards and sheets; a design for the seam in the code where a channel plugs in. The paragraphs
   above this one ("The Open Instrument format", "Schwung is a format…") still carry the wording of
   2026-11-28 and are rewritten with that sweep.
+  **The word is "channel", not "source"** (left to me by the owner the same day: "or should we say
+  'Channel' you decide ... we must come up with an appropriate name"). "Source" was taken three times
+  over on Pung's own page and in every licence sentence: a module's source code ("Source of this build",
+  "public source"), the catalog's own `source`, the sound browser's group. "Channel" is what package
+  managers call the place packages come from, it says how an instrument arrives and not where it was
+  born (that is the maker's), and it carries on into the network (the registry's channels). Its one
+  collision is MIDI's: in the format document a MIDI channel is always written "MIDI channel". The
+  catalog's field stays `origin` (`schwung`, `pung`); the owner's quoted sentences keep his word.
 - **The open instrument network** (the owner's ambition, 2026-11-29): where Pung is going. A platform is
   what one maker runs; a network is what instruments, and what players make with them, get around in.
   pung.live is its registry and largest contributor, not its owner. Agreed with it: firmware and factory

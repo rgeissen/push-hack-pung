@@ -27,10 +27,11 @@
   // which leads to a deployment's own page, where modules are installed.
   const CONNECT = PUBLIC && document.body.dataset.connect === "1";
   const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  // source: where a module comes from, as a visitor may choose it ("Source": Schwung or Pung). The owner,
-  // 2026-11-29, after Schwung's author asked that Schwung be named clearly on pung.live: "a distribution
-  // channel filter on the module page"; "we could also call it Source". Two today; more channels later.
-  const m = { data: null, filter: "all", show: "all", source: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
+  // channel: how a module reaches Pung, as a visitor may choose it ("Channel": Schwung or Pung). The owner,
+  // 2026-11-29: "schwung is just a distribution channel and a format we deploy"; the word was "Source" for
+  // an hour, which this page already uses three times for other things (a module's source code, the
+  // catalog's, the sound browser's). Two today; more channels later.
+  const m = { data: null, filter: "all", show: "all", channel: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
 
   async function api(path, opts) {
     const r = await fetch(path, opts);
@@ -96,7 +97,7 @@
     const q = m.q.trim().toLowerCase();
     return all.filter((x) =>
       (m.filter === "all" || x.component_type === m.filter) &&
-      (m.source === "all" || (m.source === "pung") === native(x)) &&
+      (m.channel === "all" || (m.channel === "pung") === native(x)) &&
       (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x))) &&
       (!q || [x.name, x.id, x.author, x.description, x.license && x.license.spdx].join(" ").toLowerCase().includes(q)));
   }
@@ -361,7 +362,7 @@
       ["Size", x.size ? bytes(x.size) : "—"],
     ];
     // what an open module's format gives the player, said as that (and its credit: the format is Schwung's)
-    facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
+    facts.push(["Channel", native(x) ? "Pung" : "Schwung"]);
     if (!native(x)) facts.push(["Also runs on", "Ableton Move, as a Schwung module. Sounds you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
@@ -624,9 +625,9 @@
       document.querySelectorAll("#mod-shows button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.show === m.show)));
       render();
     }));
-    document.querySelectorAll("#mod-source button").forEach((b) => (b.onclick = () => {
-      m.source = m.source === b.dataset.source ? "all" : b.dataset.source; // (pressed again: every source)
-      document.querySelectorAll("#mod-source button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.source === m.source)));
+    document.querySelectorAll("#mod-channel button").forEach((b) => (b.onclick = () => {
+      m.channel = m.channel === b.dataset.channel ? "all" : b.dataset.channel; // (pressed again: every channel)
+      document.querySelectorAll("#mod-channel button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.channel === m.channel)));
       render();
     }));
     $("mod-sheet-close").onclick = () => $("mod-sheet").close();
@@ -663,9 +664,9 @@
       document.querySelectorAll("#mod-shows button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.show === m.show)));
       render();
     }));
-    document.querySelectorAll("#mod-source button").forEach((b) => (b.onclick = () => {
-      m.source = m.source === b.dataset.source ? "all" : b.dataset.source; // (pressed again: every source)
-      document.querySelectorAll("#mod-source button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.source === m.source)));
+    document.querySelectorAll("#mod-channel button").forEach((b) => (b.onclick = () => {
+      m.channel = m.channel === b.dataset.channel ? "all" : b.dataset.channel; // (pressed again: every channel)
+      document.querySelectorAll("#mod-channel button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.channel === m.channel)));
       render();
     }));
     $("mod-refresh").onclick = () => load(true);
