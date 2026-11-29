@@ -37,6 +37,44 @@ already. The answer has two halves, and they fall differently.
 VST path clean: a plugin later brings its own blocks and MIDI to the same engine, and shows the same page
 in its window.
 
+## What it is, in Live's words (the owner asked)
+
+> "In Ableton a track contains an instrument chain, correct? And the instrument chain can contain
+> multiple Pung devices, or am I mistaken?" (the owner, 2026-11-29)
+
+Not mistaken. In Live a track has a **device chain**: MIDI effects, then one instrument, then audio
+effects, and each of those may be a Pung device — Pung Arp → Pung Braids → Pung CloudSeed is three Pung
+devices on one track. Live's **Instrument Rack** goes one level up: it holds several **chains**, each with
+its own devices and its own **key zone** and **velocity zone**.
+
+**The Pung Rack is that Instrument Rack, with Pung's own modules and a MIDI channel per chain.** The words
+are Live's, deliberately:
+
+| Live | The Pung Rack |
+|---|---|
+| An Instrument Rack on a track | The rack: everything the page shows |
+| A chain in it, with its key and velocity zones | A chain: a MIDI source and channel, a key zone, a velocity zone |
+| The devices in that chain | The Pung devices in that chain: MIDI effects, an instrument, audio effects |
+| The rack's chain mixer (volume, pan, mute, solo) | The same, on every chain's row |
+| The track's output | The master chain, then the audio device |
+
+So a chain **does** hold several Pung devices; that is what the three zones in the open row are. My first
+draft called them by the chain host's names, which is where the confusion came from.
+
+**How the engine holds them is still open**, and does not change any of the above:
+
+- **One chain-host instance per chain**, holding its modules (the host does that natively, 8 MIDI effects,
+  one instrument, 8 audio effects, with `fx:insert/move`). Fewer threads, fewer locks, one state string a
+  chain. Pung has never used those verbs in anger, though Move does.
+- **One instance per device**, chained by the rack (each is exactly a Pung device as Live knows it, and
+  `sb_render(slot, out, in, frames)` already takes an input). Every path is one Pung uses today, and a
+  chain maps one-to-one onto a Live track's devices. More instances, and the rack passes audio and MIDI
+  from one to the next.
+
+**I lean to the second** for the first version: it is the same device Pung ships, so a chain carries into
+Live and back without a conversion, and nothing rests on code Pung has not exercised. I will measure what
+a chain of three devices costs against one instance holding three modules before fixing it.
+
 ## What it rests on (in the code today)
 
 - **A chain is a slot** (`slots.go`, `bridge.h`): one instance of the chain host, which holds up to 8 MIDI
