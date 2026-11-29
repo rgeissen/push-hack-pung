@@ -83,6 +83,7 @@ func (mm *modMgr) routes(mux *http.ServeMux) {
 		res := map[string]any{"ok": true, "stored_as": stored}
 		// everything it needs is there now: its devices load it again
 		if inst, ok := mm.installed()[id]; ok {
+			mm.h.peersAdded(filepath.Join(inst.Dir, r.PathValue("path"), stored)) // (its player's other deployments take it: peers.go)
 			missing := 0
 			for _, a := range assetStates(inst.Dir) {
 				missing += a.Missing
@@ -99,6 +100,7 @@ func (mm *modMgr) routes(mux *http.ServeMux) {
 			fail(w, 400, "%v", err)
 			return
 		}
+		mm.h.peersKick()
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /api/catalog/apply", func(w http.ResponseWriter, r *http.Request) {

@@ -893,6 +893,7 @@
     set("site-modules", "https://pung.live/modules/");
     set("site-stacks", "https://pung.live/stacks.html");
     set("setup-site-link", "https://pung.live/deployments.html");
+    set("peers-register", "https://pung.live/deployments.html");
     const show = (on) => ["rail-site", "setup-site"].forEach((id) => { const el = $(id); if (el) el.hidden = !on; });
     const ask = () => fetch("https://pung.live/install.json", { mode: "no-cors", cache: "no-store" }).then(() => show(true), () => show(false));
     ask();
@@ -922,16 +923,74 @@
       toast(own.checked ? "Only the modules that came with Pung." : "Pung asks pung.live for newer modules.");
       api("/api/catalog?refresh=1").catch(() => {});
     };
-    // a module's own files, from one deployment to another through pung.live (sitecors.go)
-    const copy = $("pref-site-copy");
-    if (!copy) return;
-    try { copy.checked = !(await api("/api/settings")).settings.no_site_copy; } catch (e) { return; }
-    copy.onchange = async () => {
+    loadPeers();
+  }
+
+  // this player's other deployments (peers.go): who they are, how it stands with each,
+  // and the switch that stops the synchronizing here
+  const PEER_SAYS = {
+    "in step": () => "in step",
+    "syncing": (p) => (p.left === 1 ? "1 file to go" : (p.left || "some") + " files to go"),
+    "calls": () => "in touch",
+    "reaching": () => "looking for it",
+    "silent": () => "does not answer on this network",
+    "awaited": () => "calls when it is on",
+    "off there": () => "switched off there",
+    "off here": () => "switched off here",
+    "unknown there": () => "does not know this deployment yet",
+    "refused": (p) => p.detail || "refused",
+    "apart": () => "reached through a Push of yours",
+  };
+  const PEER_WHY = {
+    "awaited": "A computer's Pung is called only where it is at home. Away, or switched off, it calls when it is back: what is new here is there the moment it is.",
+    "unknown there": "It has not heard of this deployment yet. It does from any of your others, or when you open pung.live's Deployments, signed in, with it switched on.",
+    "apart": "Neither of the two can be called right now (a computer away from home is not). A Push among your deployments carries their files between them.",
+    "silent": "It is switched off, or on another network. Pung keeps looking.",
+  };
+  let peersTimer = 0;
+  function sizeOf(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  async function loadPeers() {
+    const card = $("peers-card");
+    if (!card) return;
+    let st;
+    try { st = await api("/api/peers"); } catch (e) { card.hidden = true; return; }
+    card.hidden = false;
+    $("peers-none").hidden = !!st.registered;
+    $("peers-some").hidden = !st.registered;
+    clearTimeout(peersTimer);
+    if (!st.registered) return;
+    const sw = $("pref-peer-sync");
+    if (document.activeElement !== sw) sw.checked = !!st.on;
+    sw.onchange = async () => {
       let r = { ok: false };
-      try { r = await post("/api/settings", { no_site_copy: !copy.checked }); } catch (e) { /* said below */ }
-      if (!r.ok) { copy.checked = !copy.checked; toast(r.error || "The setting could not be saved.", true); return; }
-      toast(copy.checked ? "pung.live may copy firmware and sounds." : "Firmware and sounds stay here: pung.live cannot read them.");
+      try { r = await post("/api/settings", { no_peer_sync: !sw.checked }); } catch (e) { /* said below */ }
+      if (!r.ok) { sw.checked = !sw.checked; toast(r.error || "The setting could not be saved.", true); return; }
+      toast(sw.checked ? "Firmware and sounds are kept in step." : "This deployment keeps to itself.");
+      loadPeers();
     };
+    const peers = st.peers || [];
+    $("peers-list").innerHTML = peers.length ? peers.map((p) => {
+      const say = st.on ? (PEER_SAYS[p.state] || (() => p.state))(p) : "switched off here";
+      const why = st.on ? (PEER_WHY[p.state] || "") : "";
+      const ok = st.on && (p.state === "in step" || p.state === "calls");
+      return `<li class="${ok ? "ok" : ""}"${why ? ` title="${esc(why)}"` : ""}><span class="dot" aria-hidden="true"></span><b>${esc(p.name)}</b><span class="what">${esc(say)}</span></li>`;
+    }).join("") : `<li><span class="what">No other deployment is in your account yet: add one on pung.live.</span></li>`;
+    const d = st.doing, rec = (st.recent || [])[0];
+    let line = "";
+    if (d) line = (d.in ? "Taking " : "Giving ") + d.name + (d.in ? " from " : " to ") + d.peer + ": " + Math.floor(100 * d.done / Math.max(1, d.size)) + " % of " + sizeOf(d.size) + (d.files ? ", " + d.files + " more after it" : "");
+    else if (rec) line = "Last: " + rec.name + (rec.in ? " from " : " to ") + rec.peer + ", " + new Date(rec.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + ".";
+    $("peers-doing").textContent = line;
+    $("peers-again").onclick = async () => {
+      try { await post("/api/peers/again", {}); toast("What you removed here may come again."); } catch (e) { toast("That did not work.", true); }
+      loadPeers();
+    };
+    $("peers-leave").onclick = async () => {
+      if (!window.confirm("Leave? This deployment stops synchronizing with your others. Its files stay. To join again, open pung.live's Deployments, signed in.")) return;
+      try { await post("/api/peers/leave", {}); } catch (e) { toast("That did not work.", true); }
+      loadPeers();
+    };
+    // while the card can be seen: how it stands, as it changes
+    peersTimer = setTimeout(() => { if (document.hidden || !card.offsetParent) peersTimer = setTimeout(loadPeers, 15000); else loadPeers(); }, d ? 700 : 4000);
   }
 
   // the devices from before the Set contract, where this installation has any (contractold.go):

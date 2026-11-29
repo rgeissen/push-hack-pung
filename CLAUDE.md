@@ -22,6 +22,7 @@ release, and native instruments built from gearmulator (`native/`).
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
+| A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go` |
 | Architecture and history | `docs/DESIGN-v2.md`, `docs/DESIGN.md` |
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |
 | The skills for people who make modules and interfaces (and their AI assistants) | `skills/README.md` |
@@ -101,7 +102,8 @@ python3 scripts/build-catalog.py --base-url "" # the catalog -> build/catalog
 Access is `ssh -o HostKeyAlias=push.local root@<push-ip>` (`push.local` resolves IPv6 only; the host key
 is filed under that alias). The Push has no curl: use `wget` on it.
 
-- Pung: service `/etc/init.d/push-hack-pung`, HTTP on :7720, data in `/data/push-hack/data/pung/`,
+- Pung: service `/etc/init.d/push-hack-pung`, HTTP on :7720 (https on :7721 where it has a certificate,
+  its peers on :7722: "Peers"), data in `/data/push-hack/data/pung/`,
   log `/data/push-hack/logs/pung.log`. push-manager (surface, display) on :7701. Remote Script (Live) on
   127.0.0.1:7704, JSON lines `{"id","ns","cmd",...args at top level}` (`track list/select/create`,
   `browser load {"name":"X.adg"}`, `device params/set_param {"track","path":[0,0,0],"index","norm"}`).
@@ -211,11 +213,13 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   is sold: what needs a place beyond the player's own machines or a library kept for them; custom preset
   synchronization is named as the first of it ("and commercialize on top custom preset synchronization").
   In both, **there is no deployment sequence**: any direction, any order of installation, any number.
-  **The peer-to-peer tier is decided, not built**: 0.6.8 moves firmware and sounds through pung.live's
-  page, with core's calls underneath (below). The paragraph that follows was the whole rule until this
-  day; where it says "a Pung never calls another Pung" and "its own page grows no such logic", the
-  peer-to-peer tier is the exception being designed, and how peers find and trust each other is the
-  owner's to settle before anything of it is written.
+  **The peer-to-peer tier is built in core and not released** (2026-11-29; "a world-class peer to peer
+  sync layer in pung core - no shortcuts", "only the registration is going through pung.live", "we should
+  offer a login to sync between deployments - and only if you login you get the firmware and initial
+  sound sync"). It waits for pung.live's login (the signer of grants), which is the site's and not built.
+  How it works, and what holds it: "Peers" below. The paragraph that follows was the whole rule until that
+  day; **the peer tier is its one exception: there a Pung calls another Pung**, and Setup on a deployment's
+  own page shows how that stands. Everything else between deployments is still the site's.
 - **A Pung knows itself; what goes between Pungs is the site's** (the owner's word, 2026-11-28). Core holds
   what one deployment does and answers about itself: its state, its Set's stack, a patch taken or handed
   over, an install, a restart. Whatever compares, moves or keeps things in step between deployments
@@ -568,18 +572,74 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   does: look for elements beyond the screen's edges instead of trusting `scrollWidth`.
 - pung.live may change `touch_card` and `own_pack_only` only (`siteSettings`): never `catalog_url`, which
   names an unsigned catalog.
-- **A module's own files go from one deployment to another through pung.live** (the owner, 2026-11-29:
-  firmware and the sounds beside it, reused instead of added by hand a second time; "a commercial feature
-  as it is going through pung.live, free for now"). Core gives one deployment's side and nothing more:
-  `GET /api/assets` (every installed module's asset folders with each file's size), `GET` and `PUT
-  /api/catalog/{id}/assets/{path}/{name}` (a plain file directly in a folder the module declares: never
-  its program, never a dot file; `assetPath`), and the player's switch on Setup (`no_site_copy`, which
-  pung.live cannot change) that closes all three for pung.live (`siteCopyAllowed`, `siteAssetCall`). The
-  page in the player's browser reads from one and gives to the other: nothing passes pung.live's server,
-  and a Pung still never calls another Pung. What compares and moves is the site's (`site/deployments.js`).
-  Tried between the owner's Push and a scratch Pung on this Mac: 49 files, six emulators, all sounding
-  afterwards (Vavra at the Push's level). **Copy every file a folder takes, not only the ones a module
-  names**: Xenia names one firmware file and runs on two halves and an update beside it.
+- **A module's own files went from one deployment to another through pung.live's page in 0.6.8, for one
+  release** (`GET /api/assets` and a file's `GET`/`PUT` open to pung.live, the switch `no_site_copy`). The
+  owner moved it into core the same day: the files now go between the deployments themselves ("Peers"
+  below), and pung.live's page may no longer list, read or put a file (`sitePeerCall`,
+  `TestSiteRegistersAndNothingMore`). The calls stay for a deployment's own page. **pung.live's page of
+  0.6.8 still offers the copying**: it must be replaced by the sign-in and the registration in the same
+  publish that follows the release of the peer tier, or it offers what the new Pung refuses.
+
+## Peers: a player's deployments, synchronizing directly (built 2026-11-29, not released)
+
+`src/peers.go` has the design at its head. What it does not say, and what was learned:
+
+- **Three things, kept apart.** *Identity*: each Pung makes a certificate once (`<data>/peer/cert.pem`,
+  `key.pem`); its SHA-256 fingerprint is who it is. Losing the key is a new identity that no peer knows.
+  *The grant*: pung.live's signature (Ed25519, `grantKeys` in `peers.go`) over the fingerprints of one
+  signed-in player's deployments. It is the only thing that makes anyone a peer. *The roster*: names,
+  addresses and "taken out", kept and passed on by the deployments themselves, an entry's higher version
+  winning everywhere.
+- **`grantKeys` is empty, and so nothing registers in a release yet.** The key pair is made by pung.live's
+  account service at its first start on the DiskStation (`site/account/`, built and tried 2026-11-29, not
+  deployed: its README lists the owner's steps); its private half lives with that service, not with the
+  pack key, and in no repository. The service logs the public half: that goes into `grantKeys`, and the
+  release that carries it is the one that switches the tier on. A staging test names its own key in
+  Pung's environment: `PUNG_GRANT_KEY=<public half, hex>`. Two more for a stand-in only:
+  `PUNG_SITE_ORIGIN=<origin of a staging copy of the site>` (Pung then answers it as it answers
+  pung.live) and `PUNG_PEER_SAYS=host:port` (what a deployment behind a published port says of itself).
+- **The whole of it was run in a browser engine** (2026-11-29, WebKit; scratch `p2p/browser-e2e.py`,
+  `reset-stage.sh`): the service in its container, a staging copy of the site, a scratch Pung on this Mac
+  and a stand-in Push. Sign-up, the mailed link, both deployments registered and in step 0.5 s after the
+  confirming press, 36 files across, one taken out, added again, a second browser signed in. **Not yet
+  run: the real service on the DiskStation, a real mail, a real provider, the real Push through the real
+  site** (the site's pages reach the Push only from a browser LuLu lets onto the network).
+- **A Push listens for its peers on its page's port + 2 (7722)**, TLS 1.3, both sides with their
+  certificate; whoever is not named by the grant is answered 403 and nothing else. **A computer's Pung
+  listens on its own such port only where it is at home** (the owner, 2026-11-29: "build it, with the
+  second cost removed"; `netid.go`, `homeGate` in `peerapi.go`): a network is known by its range AND its
+  router's hardware address (a café hands out the same 192.168.0.x), learned when its player registers it
+  on pung.live and whenever one of their deployments answers it (`<data>/peer/home.json`, six kept).
+  Elsewhere the port is closed and the Pung only calls. Its page still answers that computer alone. So
+  two Macs synchronize directly at home, with no Push between them
+  (`TestComputersAreCalledAtHomeOnly`). **Not seen by me: macOS's own firewall, where it is switched on,
+  asking about incoming connections**; Pung is not signed with a developer certificate, so it may ask
+  again after an update. pung.live's page tells each deployment its list once in every visit, which is
+  also how a computer learns a new router.
+- **What is shared** (`shared`, `peersync.go`): every folder of a module one of whose folders is required
+  and names files (an emulator: its firmware and the sounds beside it). Nothing of a module that needs
+  none (Dexed's banks, Vivace's presets, a sampler's library): a player's own library is the hosted
+  tier's. Plain files directly in a folder only (Mini-JV's expansion ROMs, in a subfolder, do not travel).
+  **Nothing is ever replaced or removed by a peer**; a file its player removed stays away
+  (`<data>/peer/known.json`) until "Bring back what I removed here".
+- **Try it on the real machines** (done 2026-11-29: the owner's Push, a scratch Pung on this Mac under a
+  launch agent of its own, a stand-in Push in a container; scratch `p2p/`): `grantsign.bin key|sign` is
+  the stand-in for pung.live's signer, `register.py` for its page (a grant for `--all`, handed with who
+  they are to `--at`: a browser does not reach every deployment), `mac.sh <n> start` the scratch Pung,
+  `pairtest.py` and `threetest.py` the checks. On the Push the service's script gives Pung no environment:
+  stop the service and start Pung as the script does with `PUNG_GRANT_KEY` before it (`/tmp/pung-staging.sh`
+  there), and start the service again afterwards. Measured: 49 files (six emulators) from the Push to the
+  Mac in 2 s, a file added on one deployment's page on the others in 0.4 to 2 s, three deployments in step
+  within seconds of the third introducing itself with the grant alone.
+- **LuLu on this Mac stops a new Pung binary's first call to the Push** ("connect: no route to host" in
+  its log) until the owner answers LuLu's question; macOS itself asked nothing that was seen. A scratch
+  Pung at a new path asks again. Whether macOS's own "local network" question appears on a Mac without
+  LuLu is not known: **ask the owner what they saw when the installed Pung first synchronizes.**
+- **The tests** (`peers_test.go`) run whole deployments in one process, three at a time, with the race
+  detector: `go test -race -run 'TestPeer|TestRoster|TestGrant|TestShared'`. They set the layer's waits
+  once for the test program and leave them (a deployment winding down still reads them).
+- A file added through a deployment's page is its peers' at once (`peersAdded`); one copied into a folder
+  by hand is offered when it has been still for two seconds (a copy over the network is not offered half).
 
 ## Words
 
@@ -613,6 +673,13 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   is owed: the foot ("Open source", the fine print), the Vision's "stands on two open projects", every
   licence notice and source link (most modules are GPL). The dependence that is real (Schwung's chain host
   inside Pung, the module list from its catalogue) is not changed by this.
+- **The open instrument network** (the owner's ambition, 2026-11-29): where Pung is going. A platform is
+  what one maker runs; a network is what instruments, and what players make with them, get around in.
+  pung.live is its registry and largest contributor, not its owner. Agreed with it: firmware and factory
+  sounds never leave a player's own deployments; modules enter as source, built and signed by the registry;
+  and **the public word stays "platform" until something can be shared with other players** (the Vision
+  says so, section 05). Paired with the Open Instrument format: the format says how an instrument is built,
+  the network how it gets around.
 - **Deployment** (the owner's word, 2026-11-27, in place of "device"): a Pung that runs somewhere, a Push 3
   today (`site/pushlink.js` `KINDS`); what Pung runs on is "hardware" or its kind. **Device** is Live's word
   and only that: what a module becomes on a track ("a device in Live", "Pung device"). The site's code and

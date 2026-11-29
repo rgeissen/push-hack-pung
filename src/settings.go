@@ -25,10 +25,10 @@ type settings struct {
 	// OwnPackOnly: only the modules that came with this Pung; pung.live is
 	// never asked for a newer pack (modpack.go)
 	OwnPackOnly bool `json:"own_pack_only,omitempty"`
-	// NoSiteCopy: pung.live may not read or write a module's own files here
-	// (firmware, sounds: sitecors.go, "From one deployment to another"). Off
+	// NoPeerSync: this deployment does not synchronize with its player's
+	// other deployments (peers.go), though it is registered with them. Off
 	// unless the player says so on Pung's own page; pung.live cannot change it.
-	NoSiteCopy bool `json:"no_site_copy,omitempty"`
+	NoPeerSync bool `json:"no_peer_sync,omitempty"`
 }
 
 type settingsStore struct {
@@ -106,6 +106,7 @@ func (h *Host) settingsRoutes(mux *http.ServeMux) {
 		if h.ui != nil {
 			h.ui.redraw()
 		}
+		h.peersKick() // (the switch for synchronizing is one of them)
 		writeJSON(w, 200, map[string]any{"ok": true, "settings": s})
 	})
 }

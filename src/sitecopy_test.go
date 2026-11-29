@@ -10,28 +10,28 @@ import (
 	"testing"
 )
 
-// A module's own files go from one of a player's deployments to another
-// through pung.live's page in their browser: pung.live may list them, read
-// one and put one, and nothing more of a module's folder; another site may
-// do none of it; and the player's switch closes it for pung.live too.
-func TestSiteCopiesAModulesOwnFiles(t *testing.T) {
-	was := siteCopyAllowed
-	defer func() { siteCopyAllowed = was }()
-	allowed := true
-	siteCopyAllowed = func() bool { return allowed }
-
+// pung.live registers a player's deployments with each other and does
+// nothing more (peers.go): its page may read who a deployment is, tell it
+// which deployments belong together or that one no longer does, and read how
+// the synchronizing stands. A module's own files are not pung.live's to list, read or put: what
+// 0.6.8 allowed its page is taken back. Leaving the account, and asking for
+// everything again, are done on Pung's own page.
+func TestSiteRegistersAndNothingMore(t *testing.T) {
 	for _, c := range []struct {
 		method, path string
 		ok           bool
 	}{
-		{"GET", "/api/assets", true},
-		{"GET", "/api/catalog/vavra/assets", true},
-		{"GET", "/api/catalog/vavra/assets/roms/mq_2_23.mid", true},
-		{"PUT", "/api/catalog/vavra/assets/sounds/My Bank.mid", true},
-		{"DELETE", "/api/catalog/vavra/assets/roms/mq_2_23.mid", false}, // taking one away is done on Pung's own page
-		{"PUT", "/api/catalog/vavra/assets", false},
-		{"GET", "/api/catalog/vavra/assets/roms/a/b", false},
-		{"POST", "/api/assets", false},
+		{"GET", "/api/peers", true},
+		{"GET", "/api/peers/identity", true},
+		{"POST", "/api/peers/register", true},
+		{"POST", "/api/peers/dismiss", true},
+		{"POST", "/api/peers/leave", false},
+		{"POST", "/api/peers/again", false},
+		{"GET", "/api/assets", false},
+		{"GET", "/api/catalog/vavra/assets", false},
+		{"GET", "/api/catalog/vavra/assets/roms/mq_2_23.mid", false},
+		{"PUT", "/api/catalog/vavra/assets/sounds/My Bank.mid", false},
+		{"DELETE", "/api/catalog/vavra/assets/roms/mq_2_23.mid", false},
 	} {
 		if got := siteCall(c.method, c.path); got != c.ok {
 			t.Errorf("pung.live %s %s: %v, want %v", c.method, c.path, got, c.ok)
@@ -43,27 +43,24 @@ func TestSiteCopiesAModulesOwnFiles(t *testing.T) {
 		r.Header.Set("Origin", origin)
 		return r
 	}
-	put := "/api/catalog/vavra/assets/roms/mq_2_23.mid"
-	if code, _ := guarded(req("PUT", put, "https://pung.live"), false); code != 0 {
-		t.Errorf("pung.live puts a file: refused (%d)", code)
+	if code, _ := guarded(req("POST", "/api/peers/register", "https://pung.live"), false); code != 0 {
+		t.Errorf("pung.live registers a player's deployments with each other: refused (%d)", code)
 	}
-	if code, _ := guarded(req("PUT", put, "https://evil.example"), false); code == 0 {
-		t.Errorf("another site puts a file: taken")
+	if code, _ := guarded(req("POST", "/api/peers/register", "https://evil.example"), false); code == 0 {
+		t.Errorf("another site registers deployments: taken")
 	}
-	allowed = false // the player switched it off
-	if siteCall("GET", "/api/assets") || siteCall("GET", put) || siteCall("PUT", put) {
-		t.Errorf("switched off, and pung.live may still ask")
+	if code, _ := guarded(req("POST", "/api/peers/again", "https://pung.live"), false); code == 0 {
+		t.Errorf("pung.live asks for everything again: taken")
 	}
-	if code, _ := guarded(req("PUT", put, "https://pung.live"), false); code == 0 {
-		t.Errorf("switched off, and pung.live's file is taken")
+	if code, _ := guarded(req("PUT", "/api/catalog/vavra/assets/roms/mq_2_23.mid", "https://pung.live"), false); code == 0 {
+		t.Errorf("pung.live puts a file: taken")
 	}
-	// (Pung's own page still may: the switch is about pung.live)
-	if code, _ := guarded(req("PUT", put, "http://push.local:7720"), false); code != 0 {
+	if code, _ := guarded(req("PUT", "/api/catalog/vavra/assets/roms/mq_2_23.mid", "http://push.local:7720"), false); code != 0 {
 		t.Errorf("Pung's own page puts a file: refused")
 	}
-	// pung.live cannot switch it on again
-	if siteSettings["no_site_copy"] {
-		t.Errorf("pung.live may change the switch that keeps it out")
+	// the switch that stops the synchronizing on a deployment is its player's alone
+	if siteSettings["no_peer_sync"] {
+		t.Errorf("pung.live may change the switch that stops the synchronizing")
 	}
 }
 

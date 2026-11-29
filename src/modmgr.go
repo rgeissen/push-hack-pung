@@ -584,6 +584,16 @@ func fileCRC(p string) (string, error) {
 // the name the module looks for; one with the right name and the wrong
 // checksum is refused, with what it is not.
 func (mm *modMgr) addAsset(id, path, name string, body io.Reader) (string, error) {
+	return mm.addAssetAs(id, path, name, body, false)
+}
+
+// errAssetThere: a file of that name is in the folder, and it is not replaced
+var errAssetThere = errors.New("a file of that name is there already")
+
+// addAssetAs: addAsset; keep: a file that is there under the name this one
+// would get stays (what arrives from another deployment by itself never
+// replaces a file: peersync.go)
+func (mm *modMgr) addAssetAs(id, path, name string, body io.Reader, keep bool) (string, error) {
 	inst, ok := mm.installed()[id]
 	if !ok {
 		return "", fmt.Errorf("%s is not installed", id)
@@ -642,11 +652,36 @@ func (mm *modMgr) addAsset(id, path, name string, body io.Reader) (string, error
 			return "", fmt.Errorf("this is not %s: %d bytes, checksum %s (expected %d bytes, %s)", f.Label, n, crc, f.Size, f.CRC32)
 		}
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, target)); err != nil {
+	if keep {
+		// (a link is made only where no file is: nothing is replaced, even by a
+		// file that arrived in the same moment)
+		if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+			return "", err
+		}
+		if err := os.Link(tmp.Name(), filepath.Join(dir, target)); err != nil {
+			if os.IsExist(err) {
+				return "", errAssetThere
+			}
+			return "", err
+		}
+	} else if err := os.Rename(tmp.Name(), filepath.Join(dir, target)); err != nil {
 		return "", err
 	}
 	log.Printf("modules: %s: %s/%s added (%d bytes)", id, path, target, n)
 	return target, nil
+}
+
+// assetsMissing: how many files a module still needs before it can sound
+func (mm *modMgr) assetsMissing(id string) int {
+	inst, ok := mm.installed()[id]
+	if !ok {
+		return 0
+	}
+	missing := 0
+	for _, a := range assetStates(inst.Dir) {
+		missing += a.Missing
+	}
+	return missing
 }
 
 // assetPath: a file in one of an installed module's asset folders, for
@@ -828,6 +863,7 @@ func (mm *modMgr) worker() {
 		if err != nil {
 			log.Printf("modules: %s: %v", id, err)
 		}
+		mm.h.peersKick() // (a module that is new here may have its firmware on another deployment: peers.go)
 	}
 }
 

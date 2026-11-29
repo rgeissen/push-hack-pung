@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -176,7 +177,7 @@ func main() {
 	h.layoutRoutes(mux)
 	h.setStackRoutes(mux)
 	h.mods.routes(mux)
-	siteCopyAllowed = func() bool { return !h.settings.get().NoSiteCopy } // (sitecors.go: the player's switch)
+	h.peerRoutes(mux)
 	h.sounds.routes(mux)
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)
@@ -214,6 +215,12 @@ func main() {
 			}
 		})
 	}
+	// this player's other deployments (peers.go): a Push is called by them always, a computer where it is at home
+	h.startPeers(context.Background(), cfg.Port, loopbackOnly, func(l net.Listener) {
+		if rc, err := l.(*net.TCPListener).SyscallConn(); err == nil {
+			rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
+		}
+	})
 	// pung.live looks for Pung on 7720: Push Hack Catalog gives a hack the
 	// first free port from 7711, so Pung answers there too (sitecors.go)
 	if cfg.Port != sitePort {

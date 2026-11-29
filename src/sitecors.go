@@ -4,8 +4,9 @@ package main
 // on the visitor's own Push, over their home network, the way Pung's own
 // Modules page does: it reads the catalog with what is installed, installs and
 // updates modules, and restarts Live once new ones wait for it; its Your Push
-// page reads and changes Pung's settings, and its Stacks page takes the stack
-// a Pung device is playing and sends one (stacks.go). The browser
+// page reads and changes Pung's settings, its Stacks page takes the stack
+// a Pung device is playing and sends one (stacks.go), and its Deployments page
+// registers a player's deployments with each other (peers.go). The browser
 // asks the visitor first (Local Network Access, Chrome 142 and Firefox 151 on;
 // the page fetches with targetAddressSpace "local"), and lets the page read
 // Pung's answers only where Pung says pung.live may: here.
@@ -17,6 +18,7 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"strings"
 )
 
@@ -24,47 +26,44 @@ import (
 const sitePort = 7720
 
 // siteOrigins: where the Modules page is served from
-var siteOrigins = map[string]bool{"https://pung.live": true, "https://www.pung.live": true}
+var siteOrigins = func() map[string]bool {
+	m := map[string]bool{"https://pung.live": true, "https://www.pung.live": true}
+	// a staging copy of the site names its own origin in Pung's environment
+	// (PUNG_SITE_ORIGIN, as PUNG_PACK_URL names a staging pack): how the
+	// site's pages are tried against a deployment before they are published
+	for _, o := range strings.Split(os.Getenv("PUNG_SITE_ORIGIN"), ",") {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); strings.HasPrefix(o, "http://") || strings.HasPrefix(o, "https://") {
+			m[o] = true
+		}
+	}
+	return m
+}()
 
 // siteSettings: the settings pung.live may change (settings.go): switches,
 // never an address Pung reads modules from
 var siteSettings = map[string]bool{"touch_card": true, "own_pack_only": true}
 
-// From one deployment to another (the owner, 2026-11-29): a module's own
-// files, its firmware and the sounds its player put beside it, are the
-// player's, and getting them onto a second deployment by hand is the most
-// tedious step there is. pung.live offers to reuse them: the page in the
-// player's browser reads a file from one of their deployments and gives it to
-// the other. The file passes through that browser and nowhere else: never
-// through pung.live's server, never from one Pung to another directly (a Pung
-// never calls another Pung). What makes it possible is here: pung.live may
-// list a deployment's files, read one and put one, unless the player has
-// switched that off on Pung's own page (settings: no_site_copy), which
-// pung.live cannot change.
-var siteCopyAllowed = func() bool { return true }
-
-// siteAssetCall: one of those three calls
-func siteAssetCall(method, path string) bool {
-	if method == http.MethodGet && path == "/api/assets" {
-		return true
-	}
-	p := strings.Split(strings.TrimPrefix(path, "/api/catalog/"), "/")
-	if !strings.HasPrefix(path, "/api/catalog/") || len(p) < 2 || p[0] == "" || p[1] != "assets" {
-		return false
-	}
+// Between a player's deployments (peers.go): pung.live registers them with
+// each other and does nothing more. Its page reads who a deployment is,
+// tells it which deployments belong together or that one no longer does, and
+// may read how the synchronizing stands. Files and their names go between the deployments
+// themselves and never to pung.live or its page: what 0.6.8 let pung.live's
+// page do for a day (list a deployment's files, read one, put one) is taken
+// back.
+func sitePeerCall(method, path string) bool {
 	switch method {
 	case http.MethodGet:
-		return len(p) == 2 || len(p) == 4
-	case http.MethodPut:
-		return len(p) == 4
+		return path == "/api/peers" || path == "/api/peers/identity"
+	case http.MethodPost:
+		return path == "/api/peers/register" || path == "/api/peers/dismiss"
 	}
 	return false
 }
 
 // siteCall: a call pung.live's Modules page may make
 func siteCall(method, path string) bool {
-	if siteAssetCall(method, path) {
-		return siteCopyAllowed()
+	if sitePeerCall(method, path) {
+		return true
 	}
 	switch method {
 	case http.MethodGet:
@@ -115,7 +114,7 @@ func withSiteCORS(next http.Handler) http.Handler {
 		// Chrome's earlier Private Network Access asked for this; harmless where nothing asks
 		h.Set("Access-Control-Allow-Private-Network", "true")
 		if pre {
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT")
+			h.Set("Access-Control-Allow-Methods", "GET, POST")
 			h.Set("Access-Control-Allow-Headers", "Content-Type")
 			h.Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)

@@ -121,6 +121,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 )
@@ -237,4 +238,21 @@ func macOSRelease() (name, version string) {
 		return "macOS", ""
 	}
 	return "macOS", C.GoString(&buf[0])
+}
+
+// A Mac's name as its player gave it ("Anna's MacBook Pro"), for its other
+// deployments (peers.go): the host name is the network's version of it.
+func init() {
+	host := machineName
+	var once sync.Once
+	var name string
+	machineName = func() string {
+		once.Do(func() {
+			out, err := exec.Command("/usr/sbin/scutil", "--get", "ComputerName").Output()
+			if name = strings.TrimSpace(string(out)); err != nil || name == "" {
+				name = host()
+			}
+		})
+		return name
+	}
 }

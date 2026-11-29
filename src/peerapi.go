@@ -1,0 +1,314 @@
+package main
+
+// peerapi.go: what this Pung's own page and pung.live may ask of the peer
+// layer (peers.go has the whole of it).
+//
+// pung.live's part is the registration and nothing else: its Deployments
+// page, with its player signed in, reads who a deployment is (identity) and
+// hands it pung.live's grant and the other deployments (register), or says
+// that one of them is taken out (dismiss).
+// It may read how the synchronizing stands, to show it. It cannot switch it
+// on or off, and it never sees a file's name.
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// peerLayer: the three parts, as the Host holds them
+type peerLayer struct {
+	ps   *peerSet
+	pn   *peerNet
+	sync *syncer
+	srv  *http.Server // the peer port (nil: this Pung only calls)
+}
+
+// peersKick: the folders may have changed (see syncer.kick)
+func (h *Host) peersKick() {
+	if h != nil && h.peers != nil {
+		h.peers.sync.kick()
+	}
+}
+
+// peersAdded: Pung put a file into a module's folder itself (see syncer.added)
+func (h *Host) peersAdded(p string) {
+	if h != nil && h.peers != nil {
+		h.peers.sync.added(p)
+	}
+}
+
+// peerListen: the port this Pung's peers reach it at: two above its page's,
+// or, where that is taken, the one it found free before (kept, so that the
+// peers find it there again)
+func peerListen(dataDir string, pagePort int) (net.Listener, int) {
+	kept := filepath.Join(dataDir, "peer", "port")
+	try := []int{pagePort + peerPortOffset}
+	if raw, err := os.ReadFile(kept); err == nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && n > 1023 && n < 65536 {
+			try = []int{n, pagePort + peerPortOffset}
+		}
+	}
+	try = append(try, 0)
+	for _, p := range try {
+		ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(p)))
+		if err != nil {
+			continue
+		}
+		got := ln.Addr().(*net.TCPAddr).Port
+		if got != pagePort+peerPortOffset {
+			writeFileAtomic(kept, []byte(strconv.Itoa(got)))
+		} else {
+			os.Remove(kept)
+		}
+		return ln, got
+	}
+	return nil, 0
+}
+
+// startPeers: the peer layer. A Push accepts its peers' calls always. A
+// computer does only where it is at home (atHome: netid.go, peers.go): it is
+// carried about, and elsewhere its port is not open at all. Without a grant
+// neither does anything but hold its number.
+func (h *Host) startPeers(ctx context.Context, pagePort int, homeOnly bool, inChildren func(net.Listener)) {
+	ln, port := peerListen(h.dataDir, pagePort)
+	if ln == nil {
+		log.Printf("peers: no port for this deployment's peers: it calls them and is not called")
+	}
+	if homeOnly && ln != nil {
+		ln.Close() // (the number is this Pung's; the port is opened where it is at home)
+		ln = nil
+	}
+	if ln != nil && inChildren != nil {
+		inChildren(ln)
+	}
+	if err := h.startPeersOn(ctx, ln, port); err != nil {
+		log.Printf("peers: no identity for this deployment (%v): it synchronizes with none", err)
+		if ln != nil {
+			ln.Close()
+		}
+		return
+	}
+	if ln != nil {
+		log.Printf("peers: on :%d for this player's other deployments", port)
+	}
+	if homeOnly && port > 0 {
+		go h.peers.homeGate(ctx, port, inChildren)
+	}
+}
+
+// peerGateEvery: how often a computer looks whether it is at home (a variable: the tests do not wait)
+var peerGateEvery = 15 * time.Second
+
+// homeGate: the peer port of a computer, open while it is registered with
+// others and on a network it is at home on, and closed otherwise.
+func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net.Listener)) {
+	pl.ps.mu.Lock()
+	pl.ps.homeOnly = true
+	pl.ps.mu.Unlock()
+	var srv *http.Server
+	look := func() {
+		want := ctx.Err() == nil && pl.ps.active() && pl.ps.atHome()
+		switch {
+		case want && srv == nil:
+			ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
+			if err != nil {
+				return // (taken for the moment: looked at again)
+			}
+			if inChildren != nil {
+				inChildren(ln)
+			}
+			srv = pl.pn.serve(&homeListener{Listener: ln, ps: pl.ps}, pl.sync.routes())
+			log.Printf("peers: at home: on :%d for this player's other deployments", port)
+			pl.ps.keepSelf()
+		case !want && srv != nil:
+			srv.Close()
+			srv = nil
+			log.Printf("peers: not at home (or registered with none): the port is closed")
+		}
+	}
+	kick := make(chan struct{}, 1)
+	pl.ps.onRoster(func() {
+		select {
+		case kick <- struct{}{}:
+		default:
+		}
+	})
+	t := time.NewTicker(peerGateEvery)
+	defer t.Stop()
+	for {
+		look()
+		select {
+		case <-ctx.Done():
+			look()
+			return
+		case <-t.C:
+		case <-kick:
+		}
+	}
+}
+
+// homeListener: only what arrives over a home network is taken (a computer
+// on two networks at once answers on the one it is at home on)
+type homeListener struct {
+	net.Listener
+	ps *peerSet
+}
+
+func (l *homeListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if a, ok := c.LocalAddr().(*net.TCPAddr); ok {
+			for _, n := range l.ps.homeRanges() {
+				if n.Contains(a.IP) {
+					return c, nil
+				}
+			}
+		}
+		c.Close()
+	}
+}
+
+// startPeersOn: the layer, answering on ln (nil: it only calls)
+func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) error {
+	ps, err := loadPeerSet(h.dataDir, port)
+	if err != nil {
+		return err
+	}
+	pn := newPeerNet(ps)
+	s := newSyncer(h, ps, pn)
+	h.peers = &peerLayer{ps: ps, pn: pn, sync: s}
+	if ln != nil {
+		h.peers.srv = pn.serve(ln, s.routes())
+	}
+	s.start(ctx)
+	return nil
+}
+
+// status: how it stands, for the pages
+func (s *syncer) status() map[string]any {
+	me := s.ps.self()
+	in := s.ps.active()
+	out := map[string]any{"ok": true, "registered": in, "on": s.enabled(), "self": me, "listens": me.listens()}
+	if !in {
+		return out
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	peers := []map[string]any{}
+	for _, p := range s.ps.peers() {
+		m := map[string]any{"id": p.ID, "name": p.Name, "kind": p.Kind, "listens": p.listens()}
+		st := s.state[p.ID]
+		switch {
+		case !p.listens() && !me.listens():
+			// neither can be called: a Push among the deployments carries between them
+			m["state"] = "apart"
+		case st == nil && p.listens():
+			m["state"] = "reaching"
+		case st == nil:
+			m["state"] = "awaited" // it calls, and has not yet
+		default:
+			m["state"], m["left"] = st.State, st.Left
+			if st.Detail != "" {
+				m["detail"] = st.Detail
+			}
+			// a peer that calls and has not for longer than two waits is away
+			if !p.listens() && time.Since(st.At) > 3*peerHold {
+				m["state"] = "awaited"
+			}
+		}
+		if at := s.ps.lastHeard(p.ID); !at.IsZero() {
+			m["heard"] = at
+		}
+		peers = append(peers, m)
+	}
+	out["peers"] = peers
+	out["files"] = len(s.files)
+	if s.doing != nil {
+		d := *s.doing
+		out["doing"] = d
+	}
+	rec := []transfer{}
+	for i := len(s.recent) - 1; i >= 0 && len(rec) < 12; i-- {
+		rec = append(rec, s.recent[i])
+	}
+	out["recent"] = rec
+	return out
+}
+
+func (h *Host) peerRoutes(mux *http.ServeMux) {
+	need := func(f func(w http.ResponseWriter, r *http.Request, pl *peerLayer)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if h.peers == nil {
+				fail(w, 503, "this deployment has no identity for its peers (see Pung's log)")
+				return
+			}
+			f(w, r, h.peers)
+		}
+	}
+	// how the synchronizing stands
+	mux.HandleFunc("GET /api/peers", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		writeJSON(w, 200, pl.sync.status())
+	}))
+	// who this deployment is, for whoever registers it with the others
+	mux.HandleFunc("GET /api/peers/identity", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		me := pl.ps.self()
+		_, account, serial := pl.ps.held()
+		// left: its player took it out on its own page; whoever registers does not put it back unasked
+		e, has := pl.ps.entry(me.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "id": me.ID, "name": me.Name, "kind": me.Kind, "addrs": me.Addrs, "port": me.Port, "version": buildVersion,
+			"account": account, "serial": serial, "registers": len(grantSigners()) > 0, "left": has && e.Gone, "in": pl.ps.active()})
+	}))
+	// these deployments belong together (this one among them)
+	mux.HandleFunc("POST /api/peers/register", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		var in struct {
+			Deployments []peer      `json:"deployments"`
+			Grant       signedGrant `json:"grant"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in) != nil || len(in.Deployments) < 1 {
+			fail(w, 400, "pung.live's grant, and the deployments it names that are known: this one among them")
+			return
+		}
+		if err := pl.ps.register(in.Deployments, in.Grant); err != nil {
+			fail(w, 403, "%v", err)
+			return
+		}
+		writeJSON(w, 200, pl.sync.status())
+	}))
+	// one of them no longer does
+	mux.HandleFunc("POST /api/peers/dismiss", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		var in struct {
+			ID string `json:"id"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || !validFingerprint(in.ID) {
+			fail(w, 400, "the fingerprint of the deployment to take out")
+			return
+		}
+		if in.ID == pl.ps.id.Fingerprint {
+			pl.sync.farewell()
+		} else {
+			pl.ps.dismiss(in.ID)
+		}
+		writeJSON(w, 200, pl.sync.status())
+	}))
+	// this deployment takes itself out (its own page)
+	mux.HandleFunc("POST /api/peers/leave", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		pl.sync.farewell()
+		writeJSON(w, 200, pl.sync.status())
+	}))
+	// what its player took away here may come again (its own page only)
+	mux.HandleFunc("POST /api/peers/again", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		pl.sync.again()
+		writeJSON(w, 200, pl.sync.status())
+	}))
+}

@@ -1,0 +1,917 @@
+package main
+
+// peersync.go: what two Pungs say to each other (peers.go has the whole of it).
+//
+// What is shared (shared): the files of a module that cannot sound without a
+// firmware: that firmware, and the sounds its player put beside it (an
+// emulator's ROM and its banks). A player's own presets and samples for
+// modules that need nothing are not this tier's: keeping a library in step
+// is the hosted one's.
+//
+// How. Each Pung knows what it holds: every plain file directly in those
+// folders, by its SHA-256. Two Pungs exchange those lists in one call
+// (exchange), and each decides for itself what it takes (wants): a file whose
+// content it does not have, for a module it has installed, under a name that
+// is free. Nothing is ever replaced and nothing is ever removed by a peer.
+// A file its player took away here stays away (it is remembered as having
+// been here), until they ask for everything again.
+//
+// A file travels in one piece or in several: what arrived is kept when a
+// connection breaks and the rest is asked for (a part, <data>/peer/incoming),
+// the whole is checked against its SHA-256 before it is put in place, and it
+// is put in place the way a file added on Pung's page is (addAsset: a
+// firmware is known by its checksum under any name).
+//
+// Who calls. The one that can be called is called: every Pung keeps one
+// conversation open with each peer that listens. After an exchange it takes
+// what it wants (GET) and gives what the other wants (PUT), then waits on the
+// other for a change there (a call the other answers only when something
+// changed, or after a while), and listens for a change here meanwhile. So a
+// file added on either side is on the other within a moment, whoever of the
+// two is able to call: there is no direction and no order in it.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	maxPeerFile  = 64 << 20  // (what addAsset takes)
+	peerRoom     = 200 << 20 // free space kept on the disk a file arrives on
+	recentKept   = 40
+	peerProtocol = "/peer/v1"
+)
+
+// (variables: the tests do not wait a minute)
+var (
+	peerHold   = 50 * time.Second // how long a wait is held before it is answered anyway
+	peerRescan = 60 * time.Second // how often the folders are looked at when nothing said they changed
+	peerStall  = 60 * time.Second // a transfer that moves nothing for this long is given up (and resumed)
+	peerFresh  = 2 * time.Second  // a file changed less than this ago may still be being written
+)
+
+// shareFile: a file a Pung holds for its peers
+type shareFile struct {
+	Module string `json:"m"`
+	Path   string `json:"p"` // the module's asset folder
+	Name   string `json:"n"`
+	Size   int64  `json:"s"`
+	Sha    string `json:"h"` // SHA-256, hex
+}
+
+func (f shareFile) folder() string { return f.Module + "/" + f.Path }
+func (f shareFile) key() string    { return f.Module + "/" + f.Path + "/" + f.Sha }
+
+// shareFolder: a folder whose files are shared
+type shareFolder struct {
+	Module, Path, Dir string
+	Ext               []string
+}
+
+// shared: a module's folders are its peers' when the module cannot sound
+// without files of its player's: one of its folders is required and names
+// what it needs. Then all of its folders are: the firmware, and the sounds
+// beside it.
+func shared(specs []assetSpec) bool {
+	for _, a := range specs {
+		if !a.Optional && len(a.Files) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+type hashEntry struct {
+	Size int64  `json:"s"`
+	Mod  int64  `json:"m"`
+	Sha  string `json:"h"`
+}
+
+// peerState: how it stands with one peer
+type peerState struct {
+	State  string    `json:"state"` // "in step" | "syncing" | "silent" | "off there" | "unknown there" | "calls"
+	Detail string    `json:"detail,omitempty"`
+	At     time.Time `json:"at"`   // the last exchange
+	Left   int       `json:"left"` // files still to go, either way
+}
+
+// transfer: a file that went one way or the other
+type transfer struct {
+	At     time.Time `json:"at"`
+	In     bool      `json:"in"`
+	Peer   string    `json:"peer"`
+	PeerID string    `json:"peer_id,omitempty"` // (who, by its fingerprint: a name may be two deployments')
+	Module string    `json:"module"`
+	Name   string    `json:"name"`
+	Size   int64     `json:"size"`
+}
+
+type peerHello struct {
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`
+	Version string   `json:"version"`
+	Addrs   []string `json:"addrs,omitempty"`
+	Port    int      `json:"port,omitempty"`
+}
+
+// exchangeMsg: what each side says in an exchange
+type exchangeMsg struct {
+	Hello  peerHello    `json:"hello"`
+	Grant  *signedGrant `json:"grant,omitempty"`  // pung.live's grant as this side holds it
+	Roster []peer       `json:"roster,omitempty"` // the list of deployments as this side holds it
+	Off    bool         `json:"off,omitempty"`    // synchronizing is switched off on this side
+	Files  []shareFile  `json:"files"`            // what this side holds
+	Wants  []shareFile  `json:"wants,omitempty"`  // (the answer) what the answerer takes of the caller's
+	V      int64        `json:"v"`                // (the answer) the answerer's state, for the wait
+}
+
+type syncer struct {
+	h   *Host
+	ps  *peerSet
+	pn  *peerNet
+	dir string
+
+	scanMu sync.Mutex // one look at the folders at a time
+	hashes map[string]hashEntry
+
+	mu      sync.Mutex
+	known   map[string]shareFile // folder/sha: a file that has been here
+	files   []shareFile
+	folders map[string]shareFolder
+	scanned time.Time
+	digest  string
+	ver     int64
+	wake    chan struct{} // closed, and a new one made, whenever something changed here
+	state   map[string]*peerState
+	recent  []transfer
+	busy    map[string]bool // a file arriving, by its SHA
+	loops   map[string]context.CancelFunc
+	doing   *activity
+	addrs   string
+	started bool
+	again2  bool // a look at the folders is due shortly (a file was too fresh)
+
+	run       sync.WaitGroup // what runs for this layer (done once its context ended)
+	rangeSeen func(string)   // (a test: the Range a peer asked a file with)
+}
+
+// activity: the file on its way now
+type activity struct {
+	In     bool   `json:"in"`
+	Peer   string `json:"peer"`
+	PeerID string `json:"peer_id,omitempty"`
+	Module string `json:"module,omitempty"`
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Done   int64  `json:"done"`
+	Files  int    `json:"files"` // how many more after it
+}
+
+func newSyncer(h *Host, ps *peerSet, pn *peerNet) *syncer {
+	s := &syncer{h: h, ps: ps, pn: pn, dir: ps.dir, hashes: map[string]hashEntry{}, known: map[string]shareFile{},
+		folders: map[string]shareFolder{}, wake: make(chan struct{}), state: map[string]*peerState{}, busy: map[string]bool{},
+		loops: map[string]context.CancelFunc{}}
+	if raw, err := os.ReadFile(filepath.Join(s.dir, "hashes.json")); err == nil {
+		json.Unmarshal(raw, &s.hashes) //nolint:errcheck
+	}
+	if raw, err := os.ReadFile(filepath.Join(s.dir, "known.json")); err == nil {
+		json.Unmarshal(raw, &s.known) //nolint:errcheck
+	}
+	if raw, err := os.ReadFile(filepath.Join(s.dir, "recent.json")); err == nil {
+		json.Unmarshal(raw, &s.recent) //nolint:errcheck
+	}
+	return s
+}
+
+// enabled: this deployment synchronizes (its player's switch, settings.go)
+func (s *syncer) enabled() bool {
+	return s.h.settings == nil || !s.h.settings.get().NoPeerSync
+}
+
+// ---- what is here ----------------------------------------------------------------------
+
+func validShareName(name string) bool {
+	if name == "" || len(name) > 200 || !utf8.ValidString(name) || strings.HasPrefix(name, ".") || strings.ContainsAny(name, "/\\\x00") {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return filepath.Base(filepath.Clean("/"+name)) == name
+}
+
+func validSha(h string) bool { return len(h) == 64 && strings.Trim(h, "0123456789abcdef") == "" }
+
+func fileSha(p string) (string, int64, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// sharedFolders: the folders of the installed modules that are shared
+func (s *syncer) sharedFolders() map[string]shareFolder {
+	out := map[string]shareFolder{}
+	if s.h.mods == nil {
+		return out
+	}
+	for id, inst := range s.h.mods.installed() {
+		specs := assetSpecs(inst.Dir)
+		if !shared(specs) {
+			continue
+		}
+		for _, a := range specs {
+			if a.Path == "" || strings.ContainsAny(a.Path, "/\\") || strings.HasPrefix(a.Path, ".") {
+				continue
+			}
+			out[id+"/"+a.Path] = shareFolder{Module: id, Path: a.Path, Dir: filepath.Join(inst.Dir, a.Path), Ext: a.Extensions}
+		}
+	}
+	return out
+}
+
+// scan: the folders are read, and what changed is taken note of. Cheap when
+// nothing changed: a file is read again only when its size or its time did.
+func (s *syncer) scan() {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	folders := s.sharedFolders()
+	var files []shareFile
+	seen := map[string]bool{}
+	hashed, fresh := false, false
+	for _, fo := range folders {
+		ents, _ := os.ReadDir(fo.Dir)
+		for _, e := range ents {
+			fi, err := e.Info()
+			if err != nil || !fi.Mode().IsRegular() || !validShareName(e.Name()) || fi.Size() <= 0 || fi.Size() > maxPeerFile {
+				continue
+			}
+			p := filepath.Join(fo.Dir, e.Name())
+			seen[p] = true
+			he, ok := s.hashes[p]
+			if !ok || he.Size != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
+				// a file that may still be being written (a copy over the
+				// network) is not offered half: it is looked at again shortly
+				if time.Since(fi.ModTime()) < peerFresh {
+					fresh = true
+					continue
+				}
+				sha, n, err := fileSha(p)
+				if err != nil || n != fi.Size() {
+					continue
+				}
+				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha}
+				s.hashes[p] = he
+				hashed = true
+			}
+			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.Name(), Size: he.Size, Sha: he.Sha})
+		}
+	}
+	for p := range s.hashes {
+		if !seen[p] {
+			delete(s.hashes, p)
+			hashed = true
+		}
+	}
+	if hashed {
+		raw, _ := json.Marshal(s.hashes)
+		writeFileAtomic(filepath.Join(s.dir, "hashes.json"), raw)
+	}
+	sort.Slice(files, func(i, k int) bool {
+		a, b := files[i], files[k]
+		return a.Module+"\x00"+a.Path+"\x00"+a.Name < b.Module+"\x00"+b.Path+"\x00"+b.Name
+	})
+	d := sha256.New()
+	fmt.Fprintf(d, "on=%v\n", s.enabled())
+	fmt.Fprintf(d, "roster=%s\n", s.ps.digest())
+	for _, f := range files {
+		fmt.Fprintf(d, "%s\x00%s\x00%s\x00%s\n", f.Module, f.Path, f.Name, f.Sha)
+	}
+	fkeys := make([]string, 0, len(folders))
+	for k := range folders {
+		fkeys = append(fkeys, k)
+	}
+	sort.Strings(fkeys)
+	fmt.Fprintf(d, "folders=%s\n", strings.Join(fkeys, ","))
+	digest := hex.EncodeToString(d.Sum(nil))
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	knownChanged := false
+	for _, f := range files {
+		if _, ok := s.known[f.key()]; !ok {
+			s.known[f.key()] = f
+			knownChanged = true
+		}
+	}
+	for k, f := range s.known {
+		if _, ok := folders[f.folder()]; !ok {
+			// (the module is gone: what it had is forgotten, and comes again with it)
+			delete(s.known, k)
+			knownChanged = true
+		}
+	}
+	if knownChanged {
+		raw, _ := json.Marshal(s.known)
+		writeFileAtomic(filepath.Join(s.dir, "known.json"), raw)
+	}
+	s.files, s.folders, s.scanned = files, folders, time.Now()
+	if digest != s.digest {
+		s.digest = digest
+		s.bumpLocked()
+	}
+	if fresh && !s.again2 {
+		s.again2 = true
+		wait := peerFresh + peerFresh/4
+		s.run.Add(1)
+		go func() {
+			defer s.run.Done()
+			time.Sleep(wait)
+			s.mu.Lock()
+			s.again2 = false
+			s.mu.Unlock()
+			s.scan()
+		}()
+	}
+}
+
+// added: a file was put into a module's folder by Pung itself (its page's
+// upload): it is whole, and its peers may have it at once
+func (s *syncer) added(p string) {
+	if s == nil {
+		return
+	}
+	if !s.ps.active() {
+		return
+	}
+	s.run.Add(1)
+	go func() {
+		defer s.run.Done()
+		if sha, _, err := fileSha(p); err == nil {
+			s.holds(p, sha)
+		}
+		s.scan()
+	}()
+}
+
+// holds: a file this Pung put in place itself is known by its checksum at
+// once (it is whole: no waiting for it to settle)
+func (s *syncer) holds(p, sha string) {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return
+	}
+	s.scanMu.Lock()
+	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha}
+	s.scanMu.Unlock()
+}
+
+// bumpLocked: something changed here: whoever waits is woken
+func (s *syncer) bumpLocked() {
+	s.ver++
+	close(s.wake)
+	s.wake = make(chan struct{})
+}
+
+// kick: the folders may have changed (a file added on Pung's page, a module
+// installed or removed, the switch): look now
+func (s *syncer) kick() {
+	if s == nil {
+		return
+	}
+	if !s.ps.active() {
+		return
+	}
+	s.run.Add(1)
+	go func() {
+		defer s.run.Done()
+		s.scan()
+	}()
+}
+
+func (s *syncer) manifest() []shareFile {
+	s.mu.Lock()
+	stale := time.Since(s.scanned) > peerRescan
+	s.mu.Unlock()
+	if stale {
+		s.scan()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]shareFile(nil), s.files...)
+}
+
+func (s *syncer) version() (int64, chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ver, s.wake
+}
+
+// wants: of the files a peer holds, the ones this Pung takes
+func (s *syncer) wants(remote []shareFile) []shareFile {
+	local := s.manifest()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	shas, names := map[string]bool{}, map[string]bool{}
+	for _, f := range local {
+		shas[f.key()] = true
+		names[f.folder()+"/"+strings.ToLower(f.Name)] = true
+	}
+	var out []shareFile
+	for _, f := range remote {
+		fo, ok := s.folders[f.folder()]
+		if !ok || !validShareName(f.Name) || !validSha(f.Sha) || f.Size <= 0 || f.Size > maxPeerFile {
+			continue
+		}
+		if len(fo.Ext) > 0 {
+			fits := false
+			for _, e := range fo.Ext {
+				if strings.EqualFold(filepath.Ext(f.Name), e) {
+					fits = true
+				}
+			}
+			if !fits {
+				continue
+			}
+		}
+		nk := f.folder() + "/" + strings.ToLower(f.Name)
+		if shas[f.key()] || names[nk] {
+			continue // it is here, or another file has its name: nothing is replaced
+		}
+		if _, was := s.known[f.key()]; was {
+			continue // it has been here and its player took it away
+		}
+		shas[f.key()], names[nk] = true, true
+		out = append(out, f)
+	}
+	return out
+}
+
+// again: what its player took away here may come again
+func (s *syncer) again() {
+	s.manifest()
+	s.mu.Lock()
+	have := map[string]bool{}
+	for _, f := range s.files {
+		have[f.key()] = true
+	}
+	for k := range s.known {
+		if !have[k] {
+			delete(s.known, k)
+		}
+	}
+	raw, _ := json.Marshal(s.known)
+	writeFileAtomic(filepath.Join(s.dir, "known.json"), raw)
+	s.bumpLocked()
+	s.mu.Unlock()
+}
+
+// ---- a file arrives ---------------------------------------------------------------------
+
+func (s *syncer) partPath(sha string) string {
+	return filepath.Join(s.dir, "incoming", sha+".part")
+}
+
+func partSize(p string) int64 {
+	if fi, err := os.Stat(p); err == nil {
+		return fi.Size()
+	}
+	return 0
+}
+
+// offsetError: the part holds another number of bytes than the sender began at
+type offsetError struct{ Have int64 }
+
+func (e *offsetError) Error() string { return "the part held here has another length" }
+
+var errPeerBusy = errors.New("that file is arriving from another deployment right now")
+
+func freeAt(dir string) int64 {
+	var fs syscall.Statfs_t
+	for d := dir; ; d = filepath.Dir(d) {
+		if syscall.Statfs(d, &fs) == nil {
+			return int64(fs.Bavail) * int64(fs.Bsize)
+		}
+		if d == filepath.Dir(d) {
+			return -1
+		}
+	}
+}
+
+// take: bytes of a file from a peer, from offset off on (0: from the start),
+// kept as a part; when the part is whole it is checked and put in place.
+// done false with no error: the bytes ran out before the file was whole (the
+// part stays, for the rest).
+func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID string) (stored string, done bool, err error) {
+	s.mu.Lock()
+	fo, ok := s.folders[f.folder()]
+	if s.busy[f.Sha] {
+		s.mu.Unlock()
+		return "", false, errPeerBusy
+	}
+	s.busy[f.Sha] = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.busy, f.Sha)
+		s.mu.Unlock()
+	}()
+	if !ok {
+		return "", false, fmt.Errorf("%s has no such folder here", f.Module)
+	}
+	part := s.partPath(f.Sha)
+	if err := os.MkdirAll(filepath.Dir(part), 0o700); err != nil {
+		return "", false, err
+	}
+	if off == 0 {
+		os.Remove(part)
+		if free := freeAt(fo.Dir); free >= 0 && free < 2*f.Size+peerRoom {
+			return "", false, errors.New("the disk here is too full for it")
+		}
+	} else if have := partSize(part); have != off {
+		return "", false, &offsetError{Have: have}
+	}
+	w, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return "", false, err
+	}
+	_, cerr := io.Copy(w, io.LimitReader(body, f.Size-off+1))
+	if err := w.Close(); err != nil && cerr == nil {
+		cerr = err
+	}
+	have := partSize(part)
+	switch {
+	case have > f.Size:
+		os.Remove(part)
+		return "", false, errors.New("more arrived than the file is long")
+	case have < f.Size:
+		return "", false, cerr // (the part stays: the rest is asked for)
+	}
+	sha, _, err := fileSha(part)
+	if err != nil || sha != f.Sha {
+		os.Remove(part)
+		return "", false, errors.New("the file did not arrive as it was sent (its checksum differs)")
+	}
+	missing := s.h.mods.assetsMissing(f.Module)
+	r, err := os.Open(part)
+	if err != nil {
+		return "", false, err
+	}
+	stored, err = s.h.mods.addAssetAs(f.Module, f.Path, f.Name, r, true)
+	r.Close()
+	os.Remove(part)
+	if errors.Is(err, errAssetThere) {
+		return "", true, nil // (it came another way meanwhile)
+	}
+	if err != nil {
+		// (not a file this module takes: it is not asked for again)
+		s.mu.Lock()
+		s.known[f.key()] = f
+		s.mu.Unlock()
+		return "", false, err
+	}
+	s.holds(filepath.Join(fo.Dir, stored), f.Sha)
+	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, stored, from, f.Size)
+	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: stored, Size: f.Size})
+	// a module that could not sound and now can: its devices load it again.
+	// One that sounded is left alone: a bank that arrives interrupts nobody.
+	if missing > 0 && s.h.mods.assetsMissing(f.Module) == 0 {
+		if n := s.h.mods.reloadDevices(f.Module); n > 0 {
+			log.Printf("peers: %s has what it needs: %d device(s) load it again", f.Module, n)
+		}
+	}
+	s.scan() // (before the sender is answered: what this Pung says it holds is true at once)
+	return stored, true, nil
+}
+
+func (s *syncer) note(t transfer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recent = append(s.recent, t)
+	if len(s.recent) > recentKept {
+		s.recent = s.recent[len(s.recent)-recentKept:]
+	}
+	raw, _ := json.Marshal(s.recent)
+	writeFileAtomic(filepath.Join(s.dir, "recent.json"), raw)
+}
+
+// ---- answering a peer --------------------------------------------------------------------
+
+func peerFail(w http.ResponseWriter, code int, msg string, more map[string]any) {
+	m := map[string]any{"ok": false, "error": msg}
+	for k, v := range more {
+		m[k] = v
+	}
+	writeJSON(w, code, m)
+}
+
+const errUnknownPeer = "this deployment does not know the one that asks: they are registered with each other on pung.live's Deployments page, signed in"
+
+// routes: what a peer may ask (the peer port's handler)
+func (s *syncer) routes() http.Handler {
+	mux := http.NewServeMux()
+	member := func(f func(w http.ResponseWriter, r *http.Request, id string)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			id := peerOf(r)
+			if !s.ps.member(id) {
+				peerFail(w, http.StatusForbidden, errUnknownPeer, nil)
+				return
+			}
+			if !s.enabled() {
+				peerFail(w, http.StatusConflict, "synchronizing is switched off on this deployment", nil)
+				return
+			}
+			f(w, r, id)
+		}
+	}
+	mux.HandleFunc("POST "+peerProtocol+"/exchange", s.answerExchange)
+	// (a wait is answered on a deployment that is switched off too: it is how
+	// the peer learns that it was switched on again)
+	mux.HandleFunc("GET "+peerProtocol+"/wait", func(w http.ResponseWriter, r *http.Request) {
+		id := peerOf(r)
+		if !s.ps.member(id) {
+			peerFail(w, http.StatusForbidden, errUnknownPeer, nil)
+			return
+		}
+		s.answerWait(w, r, id)
+	})
+	mux.HandleFunc("GET "+peerProtocol+"/file", member(s.answerFile))
+	mux.HandleFunc("GET "+peerProtocol+"/part", member(s.answerPart))
+	mux.HandleFunc("PUT "+peerProtocol+"/file", member(s.answerPut))
+	return mux
+}
+
+func (s *syncer) hello() peerHello {
+	me := s.ps.self()
+	return peerHello{Name: me.Name, Kind: me.Kind, Version: buildVersion, Addrs: me.Addrs, Port: me.Port}
+}
+
+func (s *syncer) setState(id string, f func(st *peerState)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.state[id]
+	if st == nil {
+		st = &peerState{}
+		s.state[id] = st
+	}
+	f(st)
+}
+
+func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
+	var in exchangeMsg
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in); err != nil {
+		peerFail(w, http.StatusBadRequest, "that is no exchange", nil)
+		return
+	}
+	// pung.live's grant as the caller holds it, whoever the caller is: it is
+	// the signature that is believed. A deployment registered while this one
+	// was off brings the grant that names it, and says who it is.
+	id := peerOf(r)
+	if in.Grant != nil {
+		if _, err := s.ps.takeGrant(*in.Grant, false); err != nil && !errors.Is(err, errGrantOther) && !errors.Is(err, errGrantSig) {
+			log.Printf("peers: a grant was offered and not taken: %v", err)
+		}
+		for _, e := range in.Roster {
+			if e.ID == id {
+				s.ps.introduce(e)
+			}
+		}
+	}
+	if !s.ps.member(id) {
+		// One that was taken out is told so, and stops asking: by the entry
+		// that says it, or by the newer grant that no longer names it (to one
+		// that shows an older grant of the same account). One this deployment
+		// never heard of is told nothing.
+		more := map[string]any{}
+		if e, ok := s.ps.entry(id); ok && e.Gone {
+			more["gone"] = e
+		}
+		if in.Grant != nil {
+			if theirs, err := readGrant(*in.Grant); err == nil && theirs.names(id) {
+				if sg, account, serial := s.ps.held(); sg != nil && account == theirs.Account && serial > theirs.Serial {
+					more["grant"] = sg
+				}
+			}
+		}
+		peerFail(w, http.StatusForbidden, errUnknownPeer, more)
+		return
+	}
+	// the list of deployments as the caller holds it: one of this player's
+	// deployments says it, so it is held against the one here
+	s.ps.merge(in.Roster)
+	if !s.ps.member(id) { // (the caller's own list says that this deployment, or the caller, is out)
+		peerFail(w, http.StatusForbidden, errUnknownPeer, nil)
+		return
+	}
+	// where it is: what it says of itself, and where it called from
+	if in.Hello.Port > 0 {
+		addrs := in.Hello.Addrs
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			addrs = append([]string{host}, addrs...)
+		}
+		s.ps.heard(id, "", addrs)
+	} else {
+		s.ps.heard(id, "", nil)
+	}
+	out := exchangeMsg{Hello: s.hello(), Roster: s.ps.entries()}
+	out.Grant, _, _ = s.ps.held()
+	if !s.enabled() {
+		out.Off = true
+		writeJSON(w, 200, out)
+		return
+	}
+	out.Files = s.manifest()
+	if !in.Off {
+		out.Wants = s.wants(in.Files)
+	}
+	out.V, _ = s.version()
+	s.setState(id, func(st *peerState) {
+		st.At = time.Now().UTC()
+		switch {
+		case in.Off:
+			st.State, st.Detail, st.Left = "off there", "", 0
+		case len(out.Wants) > 0:
+			st.State, st.Detail, st.Left = "syncing", "", len(out.Wants)
+		default:
+			st.State, st.Detail = "calls", ""
+		}
+	})
+	writeJSON(w, 200, out)
+}
+
+// answerWait: answered when something changed here since v, or after a while
+func (s *syncer) answerWait(w http.ResponseWriter, r *http.Request, id string) {
+	v, _ := strconv.ParseInt(r.URL.Query().Get("v"), 10, 64)
+	if left, err := strconv.Atoi(r.URL.Query().Get("left")); err == nil && s.enabled() {
+		// (the caller says how it stands after its round: this side shows the same)
+		s.setState(id, func(st *peerState) {
+			st.At, st.Left = time.Now().UTC(), left
+			if left == 0 {
+				st.State, st.Detail = "in step", ""
+			}
+		})
+	}
+	s.ps.heard(id, "", nil)
+	t := time.NewTimer(peerHold)
+	defer t.Stop()
+	for {
+		now, ch := s.version()
+		if now != v {
+			writeJSON(w, 200, map[string]any{"ok": true, "v": now})
+			return
+		}
+		select {
+		case <-ch:
+		case <-t.C:
+			writeJSON(w, 200, map[string]any{"ok": true, "v": now})
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func shareFileOf(q url.Values) shareFile {
+	size, _ := strconv.ParseInt(q.Get("s"), 10, 64)
+	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h")}
+}
+
+func (f shareFile) query() string {
+	q := url.Values{"m": {f.Module}, "p": {f.Path}, "n": {f.Name}, "h": {f.Sha}, "s": {strconv.FormatInt(f.Size, 10)}}
+	return q.Encode()
+}
+
+// held: the file as this Pung holds it (the same content under the same name)
+func (s *syncer) held(f shareFile) (string, bool) {
+	s.mu.Lock()
+	found := false
+	for _, g := range s.files {
+		if g.Module == f.Module && g.Path == f.Path && g.Name == f.Name && g.Sha == f.Sha {
+			found = true
+			break
+		}
+	}
+	s.mu.Unlock()
+	if !found {
+		return "", false
+	}
+	p, err := s.h.mods.assetPath(f.Module, f.Path, f.Name)
+	return p, err == nil
+}
+
+func (s *syncer) answerFile(w http.ResponseWriter, r *http.Request, id string) {
+	f := shareFileOf(r.URL.Query())
+	p, ok := s.held(f)
+	if !ok {
+		peerFail(w, http.StatusNotFound, "that file is no longer here as it was", nil)
+		return
+	}
+	if h := r.Header.Get("Range"); h != "" && s.rangeSeen != nil {
+		s.rangeSeen(h)
+	}
+	fd, err := os.Open(p)
+	if err != nil {
+		peerFail(w, http.StatusNotFound, "that file is no longer here", nil)
+		return
+	}
+	defer fd.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	cw := &countingWriter{ResponseWriter: w}
+	http.ServeContent(cw, r, "", time.Time{}, fd) // (a part of it where asked: Range)
+	if fi, err := fd.Stat(); err == nil && cw.n > 0 && r.Method == http.MethodGet {
+		if pe, ok := s.ps.peer(id); ok && cw.status < 300 && cw.n+rangeStart(r) >= fi.Size() {
+			s.note(transfer{At: time.Now().UTC(), Peer: pe.Name, PeerID: id, Module: f.Module, Name: f.Name, Size: f.Size})
+		}
+	}
+}
+
+func rangeStart(r *http.Request) int64 {
+	h := r.Header.Get("Range")
+	if !strings.HasPrefix(h, "bytes=") {
+		return 0
+	}
+	n, _ := strconv.ParseInt(strings.SplitN(strings.TrimPrefix(h, "bytes="), "-", 2)[0], 10, 64)
+	return n
+}
+
+type countingWriter struct {
+	http.ResponseWriter
+	n      int64
+	status int
+}
+
+func (c *countingWriter) WriteHeader(code int) { c.status = code; c.ResponseWriter.WriteHeader(code) }
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// answerPart: how much of a file that is arriving is here already
+func (s *syncer) answerPart(w http.ResponseWriter, r *http.Request, id string) {
+	h := r.URL.Query().Get("h")
+	if !validSha(h) {
+		peerFail(w, http.StatusBadRequest, "no checksum", nil)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "have": partSize(s.partPath(h))})
+}
+
+// answerPut: a file this Pung asked for, or the rest of it
+func (s *syncer) answerPut(w http.ResponseWriter, r *http.Request, id string) {
+	f := shareFileOf(r.URL.Query())
+	off, _ := strconv.ParseInt(r.URL.Query().Get("o"), 10, 64)
+	if wanted := s.wants([]shareFile{f}); len(wanted) != 1 || off < 0 || off >= f.Size {
+		peerFail(w, http.StatusConflict, "that file is not wanted here", nil)
+		return
+	}
+	name := "a deployment"
+	if pe, ok := s.ps.peer(id); ok {
+		name = pe.Name
+	}
+	// (what arrives is shown as it arrives: the page draws it on its way)
+	s.begin(&activity{In: true, Peer: name, PeerID: id, Module: f.Module, Name: f.Name, Size: f.Size, Done: off})
+	defer s.end()
+	stored, done, err := s.take(f, off, &movingReader{r: r.Body, touch: func() {}, s: s}, name, id)
+	var oe *offsetError
+	switch {
+	case errors.As(err, &oe):
+		peerFail(w, http.StatusConflict, err.Error(), map[string]any{"have": oe.Have})
+	case errors.Is(err, errPeerBusy):
+		peerFail(w, http.StatusConflict, err.Error(), nil)
+	case err != nil:
+		peerFail(w, http.StatusBadRequest, err.Error(), nil)
+	case !done:
+		peerFail(w, http.StatusBadRequest, "the file did not arrive whole", map[string]any{"have": partSize(s.partPath(f.Sha))})
+	default:
+		writeJSON(w, 200, map[string]any{"ok": true, "stored_as": stored})
+	}
+}

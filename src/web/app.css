@@ -708,3 +708,14 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
    beside Live. The other one's wording is in the page too, and not shown. */
 html[data-kind="mac"] .on-push { display: none !important; }
 html:not([data-kind="mac"]) .on-mac { display: none !important; }
+
+/* Setup: this player's other deployments (peers.go) */
+.peers { list-style: none; margin: 14px 0 4px; padding: 0; border-top: 1px solid var(--line); }
+.peers li { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font: 14px var(--sans); color: var(--fg); }
+.peers li .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.peers li.ok .dot { background: var(--ok); }
+.peers li b { font-weight: 600; }
+.peers li .what { margin-left: auto; color: var(--muted); text-align: right; }
+.peers-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+#peers-some .note { margin-top: 10px; }
+#peers-doing:empty { display: none; }
