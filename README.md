@@ -8,6 +8,11 @@ with its automation, a playable page on the Push, and the same page in a browser
 **Mac beside Ableton Live** (Apple silicon): the same modules as plug-in devices, a device's window showing
 what the Push shows, played with the pointer.
 
+Most of Pung's modules were written for **[Schwung](https://github.com/charlesvestal/schwung)**, Charles
+Vestal's module platform for Ableton Move, by him and its community. Pung plays them unchanged, through
+Schwung's own plugin interface; five more are Pung's own. A problem that shows on a Push or a Mac is Pung's
+to hear of, whoever wrote the module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues).
+
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
 
 ## What the platform gives every module

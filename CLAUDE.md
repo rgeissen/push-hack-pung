@@ -665,15 +665,25 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   alone (the owner's word). Never
   "rack" for any of it: on a Push a rack is Ableton's, and Pung writes one per module ("Live rack"). Lower
   case, so it is not **Stacks**, the owner's chord tool.
-- **Schwung is a format Pung plays, and a credit; never a category** (the owner's word, 2026-11-27: from the
-  outside Pung must not look dependent on it). No page sorts, filters or badges modules by Schwung; only
-  "Pung native" is marked (`native()` in `modules.js`, the device's badge in `app.js`). A module's sheet
-  credits its author, port and source, and says "Also runs on Ableton Move, as a Schwung module". The prose
-  says "the engine's interface is Schwung's plugin ABI, unchanged; a module written for Schwung, which
-  began on Ableton Move, is played as it is" (since the evening of 2026-11-28). The credit stays where it
-  is owed: the foot ("Open source", the fine print), the Vision's "stands on two open projects", every
-  licence notice and source link (most modules are GPL). The dependence that is real (Schwung's chain host
-  inside Pung, the module list from its catalogue) is not changed by this.
+- **Schwung is a format Pung plays, a credit, and a module's source** (the owner's word, 2026-11-27: from
+  the outside Pung must not look dependent on it; changed 2026-11-29, below). No page badges a module as
+  Schwung's or sorts by it; only "Pung native" is marked on a card (`native()` in `modules.js`, the device's
+  badge in `app.js`). A module's sheet credits its author, port and source, and says "Also runs on Ableton
+  Move, as a Schwung module". The prose says "the engine's interface is Schwung's plugin ABI, unchanged; a
+  module written for Schwung, which began on Ableton Move, is played as it is" (since the evening of
+  2026-11-28). The credit stays where it is owed: the foot ("Open source", the fine print), the Vision's
+  "stands on two open projects", every licence notice and source link (most modules are GPL). The
+  dependence that is real (Schwung's chain host inside Pung, the module list from its catalogue) is not
+  changed by this.
+  **The Source filter** (2026-11-29): Schwung's author asked that Schwung be named clearly near the top of
+  the README and on pung.live. The owner agreed with him and not with a line on the hero page: "we could
+  introduce a distribution channel filter on the module page", then "We could also call it Source",
+  "Counts are ok", "Filter alone". So both Modules pages have a group **Source: Schwung n / Pung n**
+  (`#mod-source`, `m.source` in `modules.js`; pressed again shows all), a module's sheet has a fact
+  "Source" and "Report a problem to Pung", and the README names Schwung in its second paragraph. No
+  sentence above the grid, nothing on the front page. The "Pung native" filter that stood among Installed
+  and Custom interface is that group's second button now. A third source (a module from the network, a
+  port built from upstream) is a third button, not a badge.
 - **The open instrument network** (the owner's ambition, 2026-11-29): where Pung is going. A platform is
   what one maker runs; a network is what instruments, and what players make with them, get around in.
   pung.live is its registry and largest contributor, not its owner. Agreed with it: firmware and factory

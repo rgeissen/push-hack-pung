@@ -27,7 +27,10 @@
   // which leads to a deployment's own page, where modules are installed.
   const CONNECT = PUBLIC && document.body.dataset.connect === "1";
   const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  const m = { data: null, filter: "all", show: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
+  // source: where a module comes from, as a visitor may choose it ("Source": Schwung or Pung). The owner,
+  // 2026-11-29, after Schwung's author asked that Schwung be named clearly on pung.live: "a distribution
+  // channel filter on the module page"; "we could also call it Source". Two today; more channels later.
+  const m = { data: null, filter: "all", show: "all", source: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
 
   async function api(path, opts) {
     const r = await fetch(path, opts);
@@ -93,7 +96,8 @@
     const q = m.q.trim().toLowerCase();
     return all.filter((x) =>
       (m.filter === "all" || x.component_type === m.filter) &&
-      (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x)) || (m.show === "native" && native(x))) &&
+      (m.source === "all" || (m.source === "pung") === native(x)) &&
+      (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x))) &&
       (!q || [x.name, x.id, x.author, x.description, x.license && x.license.spdx].join(" ").toLowerCase().includes(q)));
   }
 
@@ -117,6 +121,7 @@
     const counts = { installed: all.filter((x) => x.installed).length, updates: all.filter((x) => x.status === "update").length };
     setText("mod-count-installed", counts.installed);
     setText("mod-count-pung", all.filter(native).length);
+    setText("mod-count-schwung", all.filter((x) => !native(x)).length);
     setText("mod-count-updates", counts.updates);
     if ($("mod-count-face")) $("mod-count-face").textContent = all.filter((x) => customOf(x)).length || "";
     $("mod-search").placeholder = `Search ${all.length} modules`;
@@ -356,12 +361,16 @@
       ["Size", x.size ? bytes(x.size) : "—"],
     ];
     // what an open module's format gives the player, said as that (and its credit: the format is Schwung's)
+    facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
     if (!native(x)) facts.push(["Also runs on", "Ableton Move, as a Schwung module. Sounds you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
     // a full address (a bundled catalog keeps its sources on GitHub), or one under the catalog's
     const srcURL = /^https?:\/\//.test(src.archive || "") ? src.archive : base + "/" + src.archive;
     if (src.archive) links.push(`<a href="${esc(srcURL)}">Source of this build${src.archive_size ? ` (${bytes(src.archive_size)})` : ""}</a>`);
+    // where a problem goes: what shows on a Push or a Mac is Pung's to hear of, whoever wrote the module
+    // (Schwung's author, 2026-11-29: "Push-related issues should go to Pung")
+    links.push(`<a href="https://github.com/rgeissen/push-hack-pung/issues" target="_blank" rel="noopener">Report a problem to Pung</a>`);
     body.innerHTML = `
       <header class="sheet-head ${t.cls}">
         <span class="kind">${esc(t.label)} ${originChip(x)} ${surfaceChip(x)}</span>
@@ -615,6 +624,11 @@
       document.querySelectorAll("#mod-shows button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.show === m.show)));
       render();
     }));
+    document.querySelectorAll("#mod-source button").forEach((b) => (b.onclick = () => {
+      m.source = m.source === b.dataset.source ? "all" : b.dataset.source; // (pressed again: every source)
+      document.querySelectorAll("#mod-source button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.source === m.source)));
+      render();
+    }));
     $("mod-sheet-close").onclick = () => $("mod-sheet").close();
     $("mod-sheet").addEventListener("close", () => { m.open = null; if (location.hash) history.replaceState(null, "", location.pathname); });
     $("mod-sheet").addEventListener("click", (e) => { if (e.target === $("mod-sheet")) $("mod-sheet").close(); });
@@ -647,6 +661,11 @@
     document.querySelectorAll("#mod-shows button").forEach((b) => (b.onclick = () => {
       m.show = m.show === b.dataset.show ? "all" : b.dataset.show;
       document.querySelectorAll("#mod-shows button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.show === m.show)));
+      render();
+    }));
+    document.querySelectorAll("#mod-source button").forEach((b) => (b.onclick = () => {
+      m.source = m.source === b.dataset.source ? "all" : b.dataset.source; // (pressed again: every source)
+      document.querySelectorAll("#mod-source button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.source === m.source)));
       render();
     }));
     $("mod-refresh").onclick = () => load(true);

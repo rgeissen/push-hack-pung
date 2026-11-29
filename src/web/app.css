@@ -138,6 +138,7 @@ select { appearance: none; padding-right: 28px; max-width: 100%; text-overflow: 
 .seg button { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; background: none; border: 0;
   border-right: 1px solid var(--line2); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .seg button:last-child { border-right: 0; }
+.seg .seg-lbl { display: inline-flex; align-items: center; padding: 0 10px 0 12px; border-right: 1px solid var(--line2); color: var(--muted); font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .seg button:hover { color: var(--fg); }
 .seg button[aria-pressed="true"] { background: var(--fg); color: var(--ink); font-weight: 700; }
 .seg button[aria-pressed="true"] .count { background: var(--ink); color: var(--fg); }
