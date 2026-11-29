@@ -312,9 +312,19 @@ func runEngine(h *Host, stop <-chan struct{}) {
 			in = make([]float32, period*2)
 		}
 
+		slots := h.activeSlots()
+		if len(slots) == 0 {
+			// No slot at all (every Pung since version 2: its devices are Live's, each on a thread of
+			// its own, rtloop.c): nothing here has time to keep. The loop woke 172 times a second for
+			// nobody, about 1.5 % of a core at rest, on a Push as on a Mac's battery (measured 2026-11-29).
+			// It looks four times a second whether a slot has come.
+			h.stats.observe(0, period, rate)
+			time.Sleep(250 * time.Millisecond)
+			continue
+		}
 		wrote := false
 		var work time.Duration // render time only: bus.Write's wait is pacing, not work
-		for _, s := range h.activeSlots() {
+		for _, s := range slots {
 			peak := float32(0)
 			start := time.Now()
 			if s.acquire() {
