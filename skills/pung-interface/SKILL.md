@@ -20,7 +20,7 @@ Your work is that one file. It only draws: Pung owns every encoder, button and v
 
 ## Read first
 
-- `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, not a standard): what an
+- `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, a draft): what an
   interface is and is not.
 - `references/overrides.md`: the whole API (`push.*`, `g.*`, `v`), with every option. Read it before
   writing any code; do not guess a call from its name.
@@ -40,7 +40,7 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 Its parameters (`chain_params`: each key with its name, type, range, options) and its pages
 (`ui_hierarchy`). They are what the module answers; take them from
 
-- the module's source (it builds these two answers), or
+- the module's source code (it builds these two answers), or
 - `scripts/screens/probes.json` in Pung's repository, which holds both for every module of Pung's pack
   (`<id>` > `probe` > `meta`), or
 - a Push that has the module: `/data/push-hack/data/pung/module-screen.json`, the same shape.
@@ -82,7 +82,7 @@ Go one step at a time, look at the gallery, and stop where the next step would a
 3. **Readable values** (`push.display`, `push.short`, `push.unused`). Pung shows a unit only where
    `chain_params` states one or the name and range tell it. A page of `0.40` and `400` needs
    `push.display` (a unit that stands only in `ui_hierarchy` is such a case). Short names for the row
-   under a screen; no page of knobs that turn nothing, said from the module's source, never guessed.
+   under a screen; no page of knobs that turn nothing, said from the module's source code, never guessed.
 4. **Compartments** (`push.compartment` with `pages`): the instrument's own sections, in its own words
    and order. Not for a module whose one page is already right.
 5. **A widget or a band screen** (952 x 86 above the encoders' names and values): only for what knobs
@@ -92,7 +92,7 @@ Go one step at a time, look at the gallery, and stop where the next step would a
 
 The bar for 5 and 6 has two parts. **Say in one sentence what the screen shows that the default
 cannot.** And **draw only what is true**: a picture claims how the engine behaves (how a feedback
-falls, what a knob does while another is on). If you cannot read that from the module's source or
+falls, what a knob does while another is on). If you cannot read that from the module's source code or
 measure it, stop at 4: a picture that lies is worse than knobs.
 
 ## Rules for every file

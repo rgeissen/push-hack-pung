@@ -23,14 +23,14 @@ The engine has five layers, each resting on the one below; it may stop at any an
 (what the sound is doing now).
 
 The Push is an x86_64 computer with glibc 2.35. A module built for Move (ARM) has to be built again;
-its source usually needs no change.
+its source code usually needs no change.
 
 ## Read first
 
 - `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, a draft): the three parts,
   the five layers and their rules, makers and sources, how an instrument is described, and what of it Pung
   does not yet keep itself.
-- The engine's functions are the module format's, documented by its source: https://github.com/charlesvestal/schwung, `docs/`.
+- The engine's functions are the module format's, documented where it comes from: https://github.com/charlesvestal/schwung, `docs/`.
   What counts for Pung: in `MODULES.md` the parts on `module.json`, the plugin's functions for each
   kind of module, parameters and state; `PARAM_PAGES.md`; `REALTIME_SAFETY.md`. What does not: Move's
   own interface (`ui.js`, `ui_chain.js`, the shadow UI, overtake modules, LEDs). Those files travel in
@@ -47,7 +47,9 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 
 ## What a module is
 
-- **`module.json`**: `id`, `name`, `abbrev`, `version`, `description`, `author`, `dsp` (the plugin
+- **`module.json`**: `id`, `name`, `abbrev`, `version`, `description`, `author` (the maker: who wrote the
+  instrument, and who brought it over where that is someone else, as "Emilie Gillet (port: yourname)";
+  Pung shows it with the instrument wherever it is shown), `dsp` (the plugin
   file), `api_version` (2), and `capabilities` with `component_type`: `sound_generator`, `audio_fx` or
   `midi_fx`. Optional `assets`: what the player brings (each an object: `path` inside the module's
   folder, `label`, `extensions`, `description`, `optional`).
@@ -104,7 +106,7 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 
 ## Building for the Push
 
-In a clone of Pung (https://github.com/rgeissen/push-hack-pung), with Docker, and the module format's source for
+In a clone of Pung (https://github.com/rgeissen/push-hack-pung), with Docker, and the module format's source code for
 the host headers beside that clone (`git clone --depth 1 https://github.com/charlesvestal/schwung` as
 `../schwung`, or anywhere with `SCHWUNG=<its folder>` set for every command below):
 
@@ -178,7 +180,7 @@ pack (a fork's build carries a fourth number).
 
 ## Offering it in Pung's module pack
 
-Yours to bring: the source public at a commit, a licence text that allows shipping, a version that
+Yours to bring: the source code public at a commit, the maker's name as it should be shown, a licence text that allows shipping, a version that
 changes whenever the package changes, the checks above passed, and what you could not verify.
 The maintainers' part, with you: its Ableton browser tags, its place in the parameter registry (so a
 Set keeps its automation on every Pung), and playing it once as a device in Live on a Push. Open a

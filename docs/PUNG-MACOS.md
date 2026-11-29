@@ -510,7 +510,7 @@ thread priorities and pinning (a thread that asks for a realtime policy gets the
 class), a file's times by their Linux names, and, since the emulators were brought over, memory with a
 descriptor and no name (`memfd_create`), semaphores a module makes itself (macOS has none: here a count
 waited on with the system's wait-on-address calls, which reach across processes), a process that ends with
-its parent (`prctl`), and a few calls for starting a process. Nothing of a module's source is changed. Two
+its parent (`prctl`), and a few calls for starting a process. Nothing of a module's source code is changed. Two
 of Pung's own sources were spelled so that clang reads them too (one line of the Waldorf engine; a Mac
 branch in Vivace's build, which uses JUCE's own Mac files), and one file is derived for the build: Frodhes's
 coroutine switch, which its Push recipe (x86-64) never needed.

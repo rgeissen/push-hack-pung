@@ -126,7 +126,7 @@ repository, and the build or Pung itself applies it again on every run:
 | What Pung adds | Where it lives | Applied |
 |---|---|---|
 | How a module is compiled for Push | `scripts/gen-recipes.py` (read from the module's own script each time), else a hand recipe in `scripts/recipes/` | every build |
-| A change to a module's source | a patch a hand recipe applies (capicola), or a fork named in `scripts/local-sources.json` | every build; a patch that no longer fits fails that module's build |
+| A change to a module's source code | a patch a hand recipe applies (capicola), or a fork named in `scripts/local-sources.json` | every build; a patch that no longer fits fails that module's build |
 | How Pung shows and reads a module (screens, preset lists, parameter fixes) | `overrides/` (presets.json and the screen overrides), read by Pung at run time | never part of the module: an update cannot touch it |
 | Sound names a module cannot list itself | Pung reads them from a hidden instance (`src/scout.go`) | on the device, per module and bank |
 | That a package was built again | `scripts/module-revisions.json` | the catalog build |
