@@ -304,8 +304,13 @@ back as of the previous restart. Then ask the user to save the Set.
    not start without it, `make release` does not build it, and `build/` is not kept: 0.4.3 to 0.5.0 shipped
    without it, so a fresh install did not start (found 2026-11-26; `release.sh` and `release-check.py` now
    refuse). `make modules` needs a Schwung checkout that has `chain_bus.c` (upstream's `worktree-vst`, 97a30523;
-   the local `../schwung` main has not). The known-good files are those of 0.4.2's package, byte for byte what
-   runs on the owner's Push (chain host md5 8574dd39…). Prove a package on a stand-in Push before publishing:
+   the local `../schwung` main has not; `git -C ../schwung archive 97a30523 src | tar -x -C <dir>` gives the
+   source without touching that checkout, then `make modules SCHWUNG=<dir>`). **From 0.6.5 the chain host is
+   that source with Pung's patches** (`scripts/patches/chain-host-*.patch`, applied to a copy by the build,
+   which refuses a source they do not fit). Built without them it has the code of 0.4.2's chain host byte for
+   byte (md5 of the file 8574dd39…; a rebuild differs in debug information only: compare `.text` with
+   `objcopy -O binary --only-section=.text`). `TestHostInterfaceOutlivesItsDevice` fails against a chain
+   host built without the patch. Prove a package on a stand-in Push before publishing:
    an amd64 ubuntu container with sshd and `/lib/ld-linux-x86-64.so.2 -> /lib64/...` starts Pung.
 1. Bump `VERSION` and `hack.json` `version` here, and the manual's eyebrow in the site's repository
    (`site/manual.src.html`; `site/publish.sh` refuses a manual that names another version).
@@ -753,6 +758,21 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   `PUNG-BUILD` says it; revision 2), with `-z nodelete` because the thread outlives the last instance.
   **Play-test a module by loading AND removing it, twice** (`push-playtest.py` removes it and looks at
   nothing after).
+- **A module's host interface died with the newest device of that module** (found 2026-11-28, fixed in
+  0.6.5): the chain host handed each module a host interface that was part of one chain instance
+  (`inst->subplugin_host_api`) and freed it with that instance; a module keeps the last one it was given in
+  a global (`g_host`, the usual Schwung pattern) and logs through it. Two devices of one module, the newer
+  removed: the older one's module then called through freed memory. On a Push it had stayed silent (the
+  freed block still held the old pointers); on a Mac removing the older device ended Pung (the owner's Live
+  quit, his devices' windows white). The fix is Pung's patch to the chain host
+  (`scripts/patches/chain-host-interface-outlives-the-instance.patch`): the interface is a block of its own,
+  never freed, and what led into the instance is switched off when the instance goes. **Find such faults
+  with freed memory poisoned**: `MALLOC_PERTURB_=165` in Pung's environment in a stand-in turns a silent
+  read of freed memory into a crash (the scratch `hoststand.sh`, `hostsweep.py`: an older device, two of the
+  same module made and dropped beside it, the older removed, for every class: 135 of 135 held with the
+  fix). What is left of it and is Schwung's design: a module's global points at the NEWEST device's
+  interface, so what an older device's module emits into the chain's modulation goes to the newer one, or
+  nowhere once that is gone.
 - **A probe that failed beside others is tried once more, alone** (`screenModules`, since 0.6.2): after an
   update all modules are probed again, four at a time, and the Multisampler crashed in its probe on the
   owner's Push that way (105 modules, 2026-11-28) and passed three times by itself. A failed probe is
