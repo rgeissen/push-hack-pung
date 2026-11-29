@@ -418,6 +418,15 @@ back as of the previous restart. Then ask the user to save the Set.
    it to the release's version, commit and pack; `PUNG_NO_MAC=1` releases for the Push alone (a Mac's
    Pung is then told of no newer one). After the release: `scripts/publish-catalog.sh --mac` (the Mac's
    pack at `pung.live/catalog/macos-arm64/`; it refuses while a source it names is not on pung.live).
+4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
+   in `scripts/local-sources.json` from its working copy, and the packaging names that copy's head as the
+   module's commit, whatever the binary was built from. For 0.6.6 the Surge fork (`../schwung-surge`,
+   branch `pung-modulation`) stood two commits past the built binary (work for the upstream review, not
+   shipped): the catalog build's guard caught it ("these packages changed…: surge"), and
+   `build/push-modules/index.json` was put back to the built commit (61ed40e) by hand, with
+   `build/modsrc/schwung-surge` checked out there. Before the next release: either build Surge from the
+   fork's head and give it a new revision, or pin it again; never ship a commit name the binary was not
+   built from.
 5. Commit, push `main` (and any module fork the catalog links: JE-8086's `remote-ui` was not, for
    0.4.5), then **`make publish`** (`make release` packages without publishing). It runs
    `scripts/release-check.py` (a clean tree; one version in VERSION and hack.json; the
