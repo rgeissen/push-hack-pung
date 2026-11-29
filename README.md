@@ -8,10 +8,10 @@ with its automation, a playable page on the Push, and the same page in a browser
 **Mac beside Ableton Live** (Apple silicon): the same modules as plug-in devices, a device's window showing
 what the Push shows, played with the pointer.
 
-Most of Pung's modules were written for **[Schwung](https://github.com/charlesvestal/schwung)**, Charles
-Vestal's module platform for Ableton Move, by him and its community. Pung plays them unchanged, through
-Schwung's own plugin interface; five more are Pung's own. A problem that shows on a Push or a Mac is Pung's
-to hear of, whoever wrote the module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues).
+Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
+([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
+problem that shows on a Push or a Mac is Pung's to hear of, whoever made the module:
+[tell Pung](https://github.com/rgeissen/push-hack-pung/issues).
 
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
 
@@ -60,12 +60,11 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 Pung is open, and every module on it is somebody's work. [pung.live/develop.html](https://pung.live/develop.html)
 is the way in.
 
-- **The engine's interface is Schwung's plugin ABI, unchanged.** A module written for Schwung, which began
-  on Ableton Move, is played as it is, so one codebase can serve both.
-- **What Pung puts around an engine** it calls the Open Instrument format
-  ([docs/OPEN-INSTRUMENT.md](docs/OPEN-INSTRUMENT.md); Pung's own, not a standard): what it reads above the
-  ABI, a hardware interface and a web interface. Pung gives every engine both interfaces for nothing; a
-  designed one replaces the default.
+- **An instrument comes from a source**: a catalogue, a module format, or both. A module from a source Pung
+  knows is played as it is, so one codebase can serve Pung and where it came from.
+- **The Open Instrument format** ([docs/OPEN-INSTRUMENT.md](docs/OPEN-INSTRUMENT.md); Pung's own, a draft) is
+  how Pung looks at an instrument, whatever its source: an engine of five layers, a hardware interface and a
+  web interface. Pung gives every engine both interfaces for nothing; a designed one replaces the default.
 - **A module** is how an instrument travels: a small folder with a description, the compiled engine and
   what it needs beside it.
 - **Its hardware interface on a Push** is one file, `push_ui.js`: from the instrument's own colours on
@@ -90,7 +89,7 @@ make test
 make deploy HOST=<push-ip>    # copies it to the Push and restarts Pung, not Live
 ```
 
-`make modules` builds the host that plays a device's modules, from Schwung's source (`SCHWUNG=<its folder>`).
+`make modules` builds the host that plays a device's modules (`SCHWUNG=<a checkout of its source>`).
 On the Push, Pung is a hack for Push Hack and needs its push-manager and push-display. `macos/` builds Pung
 and its module pack for Live on a Mac. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
 and the mistakes not to repeat.
@@ -110,15 +109,18 @@ and the mistakes not to repeat.
 
 Pung is built on open work, and says so:
 
-- **[Schwung](https://github.com/charlesvestal/schwung)** by Charles Vestal: the plugin interface every
-  Pung engine is built on, the modules most of the pack was written for, and the host that plays a chain of
-  modules. On an Ableton Move, Schwung is a whole platform of its own.
+- **[Schwung](https://github.com/charlesvestal/schwung)** by Charles Vestal, a module platform for Ableton
+  Move: the source most of Pung's modules come from, many of them brought to it by him and its community.
+  Pung plays them unchanged, through Schwung's plugin interface, which every engine in Pung is loaded
+  through today, and with its host for a chain of modules. On an Ableton Move, Schwung is a whole platform
+  of its own.
 - **[Push Hack](https://github.com/federico-pepe/ableton-push-hack)**: what lets a program like Pung run on a
   Push, and the plugin layer Live loads.
 - **[gearmulator](https://github.com/dsp56300/gearmulator)**: the emulation Pung's hardware instruments are
   built on.
 
-Each module is the work of its author and keeps its licence. Pung is not made, approved or supported by
+Each module is the work of its maker and keeps its licence; the Modules page names who made each one and
+who brought it over. Pung is not made, approved or supported by
 Ableton. Ableton, Push, Move and Live are trademarks of Ableton AG.
 
 ## License

@@ -122,6 +122,10 @@ h3 { margin: 0; font: 780 26px/1.1 Archivo, sans-serif; font-stretch: 112%; }
 .in p { margin: 0; color: var(--muted); font-size: 14.8px; }
 .in .g { padding: 11px 18px; border-left: 1px solid var(--line); display: grid; align-content: center; gap: 3px; font-size: 15px; font-weight: 600; }
 .in .g span { font: 600 10.5px 'IBM Plex Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.sources { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.src { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 13px 20px 15px; display: grid; gap: 3px; }
+.src b { font: 760 19px Archivo, sans-serif; font-stretch: 112%; } .src p { margin: 0; color: var(--muted); font-size: 14.8px; }
+.src.more { background: none; border-style: dashed; border-color: #4a453e; } .src.more b { color: var(--muted); }
 .plate { margin-top: 12px; border: 1px dashed #4a453e; border-radius: 10px; padding: 13px 22px; display: grid; grid-template-columns: 70px 1fr; gap: 0 18px; align-items: center; }
 .plate b { font: 760 19px Archivo, sans-serif; font-stretch: 112%; } .plate p { margin: 0; color: var(--muted); font-size: 15.5px; }
 .plate i { font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-style: normal; }
@@ -134,19 +138,21 @@ h3 { margin: 0; font: 780 26px/1.1 Archivo, sans-serif; font-stretch: 112%; }
   <div class="part hw"><i></i><div class="b"><span class="tag">one per kind of hardware</span><h3>Hardware interface</h3>
     <p>The instrument under the hands: a hardware's screen, its encoders, its buttons.</p>
     <code>on a Push: Pung Default · Pung Custom (front panel, segments)</code>
-    <div class="from"><b>Comes from:</b> on a Push, Pung, for nothing, from the engine alone; a designed one from Pung or the module's author.</div></div></div>
+    <div class="from"><b>Comes from:</b> on a Push, Pung, for nothing, from the engine alone; a designed one from Pung or the instrument's maker.</div></div></div>
   <div class="part web"><i></i><div class="b"><span class="tag">independent of the hardware</span><h3>Web interface</h3>
     <p>The instrument in a browser, the same wherever there is one: a computer, the plugin's window, a tablet.</p>
     <code>Pung's page for the module · the module's own page</code>
-    <div class="from"><b>Comes from:</b> Pung, for nothing, from the engine alone. A designed one from the module's author.</div></div></div>
+    <div class="from"><b>Comes from:</b> Pung, for nothing, from the engine alone. A designed one from the instrument's maker.</div></div></div>
 </div>
 <div class="rests">both rest on</div>
 <div class="engine"><i></i><div class="b">
   <span class="tag">the same everywhere: every Pung, every host, every hardware</span>
   <div class="head" style="margin-top:-8px"><div><h3>Engine</h3>
     <p>The instrument itself: how it sounds, what its controls are, what a Set saves, how it is divided, what it is doing now.</p></div>
-    <div class="from" style="border:0;padding:0;margin:0"><b>Comes from:</b> the module's author. Its interface is Schwung's plugin ABI, unchanged: a module written for Schwung is an engine as it is.</div></div>
-  <div class="inside"><span class="tag">inside the engine, for whoever writes one: five layers, each resting on the one below</span><div class="in"><div class="l"><h4>Live signals</h4><p>What the sound is doing now: what its modulation moves, and its routes.</p><code>live_mod · mod_map · live_keys</code></div><div class="g"><span>gives</span>Modulation seen moving, and assigned</div></div><div class="in"><div class="l"><h4>Structure</h4><p>The instrument's own sections and pages, in its own words and order.</p><code>compartments · pages</code></div><div class="g"><span>gives</span>The same instrument in both interfaces</div></div><div class="in"><div class="l"><h4>State</h4><p>Everything a project must bring back, proven by a round trip.</p><code>state</code></div><div class="g"><span>gives</span>A saved Set opens as it was</div></div><div class="in"><div class="l"><h4>Parameters</h4><p>Each control's identity for good: key, name, range, unit, and its number.</p><code>chain_params · the registry</code></div><div class="g"><span>gives</span>Automation stays on its control, on every Pung</div></div><div class="in"><div class="l"><h4>Sound</h4><p>The functions a host calls, and the rules of realtime. This layer is Schwung's, unchanged; the four above are what Pung reads on top of it.</p><code>Schwung's plugin ABI (plugin_api_v1.h) · a module written for Schwung is played as it is</code></div><div class="g"><span>gives</span>A device in the host: it plays</div></div></div>
+    <div class="from" style="border:0;padding:0;margin:0"><b>Made by:</b> its maker, whoever wrote the instrument and whoever brought it over. Named wherever the instrument is shown.</div></div>
+  <div class="inside"><span class="tag">inside the engine, for whoever writes one: five layers, each resting on the one below</span><div class="in"><div class="l"><h4>Live signals</h4><p>What the sound is doing now: what its modulation moves, and its routes.</p><code>live_mod · mod_map · live_keys</code></div><div class="g"><span>gives</span>Modulation seen moving, and assigned</div></div><div class="in"><div class="l"><h4>Structure</h4><p>The instrument's own sections and pages, in its own words and order.</p><code>compartments · pages</code></div><div class="g"><span>gives</span>The same instrument in both interfaces</div></div><div class="in"><div class="l"><h4>State</h4><p>Everything a project must bring back, proven by a round trip.</p><code>state</code></div><div class="g"><span>gives</span>A saved Set opens as it was</div></div><div class="in"><div class="l"><h4>Parameters</h4><p>Each control's identity for good: key, name, range, unit, and its number.</p><code>keys · the registry</code></div><div class="g"><span>gives</span>Automation stays on its control, on every Pung</div></div><div class="in"><div class="l"><h4>Sound</h4><p>What a host asks of an engine: make an instance, take notes, render a block, and keep the rules of realtime.</p><code>instance · MIDI · render · realtime</code></div><div class="g"><span>gives</span>A device in the host: it plays</div></div></div>
 </div></div>
-<div class="plate"><i>the plate</i><div><b>Package</b><p>How an instrument travels: identity, version, licence, public source, what the player must bring. Never firmware.</p></div></div>
+<div class="rests" style="margin:14px 0 10px">instruments come from</div>
+<div class="sources"><div class="src"><span class="tag">a source</span><b>Schwung</b><p>A catalogue and a module format, made for Ableton Move. Its modules are played as they are.</p></div><div class="src"><span class="tag">a source</span><b>Pung</b><p>A catalogue: instruments built for Pung, released in its own pack.</p></div><div class="src more"><span class="tag">open</span><b>More can come</b><p>Another catalogue, another module format, or both: the engine's five layers do not change.</p></div></div>
+<div class="plate"><i>the plate</i><div><b>Package</b><p>How an instrument travels: identity, version, licence, public source code, what the player must bring. Never firmware.</p></div></div>
 </div>

@@ -779,7 +779,7 @@ func ensureMoveUserLibrary() {
 		log.Printf("userdata: %v", err)
 		return
 	}
-	log.Printf("userdata: %s -> %s (the user's samples, where Schwung modules look)", moveUserLibrary, target)
+	log.Printf("userdata: %s -> %s (the user's samples, where modules written for a Move look)", moveUserLibrary, target)
 }
 
 // portablePath: a path under Live's User Library in Move's words, so a sound

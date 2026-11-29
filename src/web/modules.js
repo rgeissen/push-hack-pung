@@ -103,7 +103,7 @@
   }
 
   // Written for Pung itself. Only that is marked (the owner, 2026-11-27: where a module's code came from is its
-  // credit, in its sheet, not a category of the page; a module written for Schwung carries no mark).
+  // credit, in its sheet, not a category of the page; a module from another source carries no mark).
   const native = (x) => x.origin === "pung";
   // a takeover: its surface on the Push is an app of its own
   const surfaceChip = (x) => (x.surface_app
@@ -295,7 +295,7 @@
     return `<button type="button" class="act" data-act="install">Install</button>`;
   }
 
-  // the category's name, as Schwung's catalogue and Pung's site name it
+  // the category's name, as the catalogues and Pung's site name it
   function catLabel(x) {
     const tax = (m.data && m.data.catalog && m.data.catalog.taxonomy) || {};
     const f = ((tax.subcategories || {})[x.component_type] || []).find((c) => c.id === x.subcategory);
@@ -361,9 +361,9 @@
       ["Licence", x.license && x.license.spdx ? `${x.license.spdx}${x.license.noncommercial && !/commercial/i.test(x.license.spdx) ? " (non-commercial)" : ""}` : "—"],
       ["Size", x.size ? bytes(x.size) : "—"],
     ];
-    // what an open module's format gives the player, said as that (and its credit: the format is Schwung's)
+    // where the module comes from, and what its module format gives the player, said as that
     facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
-    if (!native(x)) facts.push(["Also runs on", "Ableton Move, as a Schwung module. Sounds you save move between the two."]);
+    if (!native(x)) facts.push(["Also runs on", "Ableton Move. Sounds you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
     // a full address (a bundled catalog keeps its sources on GitHub), or one under the catalog's

@@ -30,7 +30,7 @@ func main() {
 	setGC()
 	exe, _ := os.Executable()
 	base := filepath.Dir(exe)
-	modules := flag.String("modules", filepath.Join(base, "modules"), "Schwung module tree")
+	modules := flag.String("modules", filepath.Join(base, "modules"), "the module tree")
 	data := flag.String("data", defaultDataDir(), "slot state")
 	nslots := flag.Int("slots", 0, "version 1 tracks to open at start (0: Pung devices in Live only)")
 	vst3 := flag.String("vst3-dir", defaultVST3Dir(), "where Live looks for VST3 plugins: Pung.vst3 goes here")

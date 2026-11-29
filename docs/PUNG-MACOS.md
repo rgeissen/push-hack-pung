@@ -45,7 +45,7 @@ Live on the Mac                         Pung (a service beside Live)
 ┌──────────────────────┐   shared      ┌───────────────────────────────────┐
 │ Pung.vst3            │   memory,     │ the device server (core's, ported) │
 │  one class a module  │◄─ a wake ────►│ one realtime thread a device       │
-│  the device's window │   word, a     │ Schwung's chain host, the modules  │
+│  the device's window │   word, a     │ the chain host, the modules        │
 │  (a web view)        │   socket      │ the view, the page, the catalog    │
 └──────────────────────┘               └───────────────────────────────────┘
 ```
@@ -305,7 +305,7 @@ says how). An identity and notarisation would take that question away; it is sti
 About seventy of the pack's modules name `/data/UserData` in their code: where Pung is
 (`/data/UserData/schwung`, `userdata.go`), the player's samples (`/data/UserData/UserLibrary`), folders of
 their own. A Push has no such folders either, and Pung makes links there. A Mac cannot have them: its root
-is read-only, and making a folder appear there takes an administrator and a restart (what Schwung's desktop
+is read-only, and making a folder appear there takes an administrator and a restart (what the chain host's own desktop
 build asks for). Pung asks nobody. It is linked with a small library (`macos/paths/pungpaths.c`,
 `libpungpaths.dylib` beside the program) that stands in front of the C library's calls that take a path;
 a path that starts with `/data/UserData` is looked for under `<data>/UserData` instead, and `/dev/shm`
@@ -443,8 +443,8 @@ answers Live for every class of a Pung: it keeps a device's state, an instrument
   a time-constraint thread, a lock tried until its deadline where Linux has one that waits, the lock files
   of a forked child found without `/proc`). Everything Push-only fails softly, as it does on a stand-in:
   no ALSA, no Push surface, no Remote Script, no `/data`. The Push's build and its tests are unchanged.
-- **The chain host and the first modules are built for the Mac** (`macos/build-modules.sh`): Schwung's chain
-  host from its branch `worktree-vst`, Freeverb, the arpeggiator, Chord, the line input, Pung's MIDI sink,
+- **The chain host and the first modules are built for the Mac** (`macos/build-modules.sh`): the chain
+  host from its source's branch `worktree-vst`, Freeverb, the arpeggiator, Chord, the line input, Pung's MIDI sink,
   and Braids from the source the Push's build uses. A Mach-O library keeps the name `dsp.so`.
 - **A real module sounds.** Through a host test (`playtest`, core's, built for the Mac): Braids at a peak of
   0.31 with every block sounding, Freeverb passing its tone, the arpeggiator 15 notes in and 20 out;
@@ -478,7 +478,8 @@ answers Live for every class of a Pung: it keeps a device's state, an instrument
   priority inheritance on a Mac.
 - **The class file stands beside the bundle** (`Pung.classes.json` in the VST3 folder): written into a signed
   bundle it breaks the seal ("a sealed resource is missing or invalid").
-- **Schwung has a desktop branch of its own** (`worktree-vst`, `desktop/`, its author's, September 2026):
+- **The chain host's source has a desktop branch of its own** (`worktree-vst`, `desktop/`, its author's,
+  September 2026):
   the chain host as one VST3 and AU plugin for Live (JUCE), one chain an instance, 512 macros bound to the
   loaded module's parameters, a rate bridge, a script that builds modules for the Mac, and Move's folders
   made to exist on a Mac by a system setting that needs an administrator. It is another shape than Pung's

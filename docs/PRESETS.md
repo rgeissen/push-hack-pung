@@ -1,6 +1,6 @@
 # Sounds: one preset system for every Pung module
 
-Status: 2026-11-15. All four phases are built and tested on the device: the library, the Push, the web page (the Sound section, the Sounds library, import and export) and Push's own browser. The facts below come from reading Schwung
+Status: 2026-11-15. All four phases are built and tested on the device: the library, the Push, the web page (the Sound section, the Sounds library, import and export) and Push's own browser. The facts below come from reading the module format's source code
 (`src/shadow/shadow_ui_presets.mjs`, `src/shared/param_pages/`) and every chain module in the catalog (110:
 55 instruments, 41 audio effects, 14 MIDI effects).
 
@@ -12,14 +12,15 @@ knob, CloudSeed has none. Each is reached differently, and most cannot even say 
 loading it.
 
 Pung gives every module **one way to find, try, keep and recall sounds**, the same on every device, on the
-Push and on the web page. It is built on Schwung's own user presets, file for file, so a sound saved on
+Push and on the web page. It is built on the module format's own user presets, file for file, so a sound saved on
 Move opens on the Push and the other way round, and adds what a world-class instrument library needs:
 names before you load, favourites, recents, tags, audition with an undo, compare, and a library you can
 search, back up and share.
 
 ## Principles
 
-1. **Schwung is the baseline, and stays whole.** Pung reads and writes Schwung's user preset files exactly
+1. **The module format's presets are the baseline, and stay whole.** Pung reads and writes its user preset
+   files exactly
    (format, names, folders). Everything Pung adds lives beside them or in fields Move ignores, and
    everything degrades to the baseline without it.
 2. **One browser for every module.** The same screens, buttons and words whether the module has 4,133
@@ -62,11 +63,11 @@ A device's sounds come from up to four sources, always in this order:
 | Source | What | Where |
 |---|---|---|
 | **Factory** | the module's own list, in its banks or modes | the module |
-| **User** | sounds you saved, Schwung's user presets | `presets/<module-id>/*.json` |
+| **User** | sounds you saved, the module format's user presets | `presets/<module-id>/*.json` |
 | **Favourites** | sounds of either kind you starred | Pung's library index |
 | **Recent** | the last 32 sounds you chose on this module | Pung's library index |
 
-### User sounds: Schwung's file, unchanged
+### User sounds: the module format's file, unchanged
 
 `/data/UserData/schwung/presets/<module-id>/<file>.json`, which on the Push is Pung's own folder (Pung
 links `/data/UserData/schwung` to itself). One file per sound, written exactly as Move writes it:
@@ -125,7 +126,7 @@ A bank picked by a plain parameter (Osirus: `bank_index`) keeps its own names, a
 ### The current sound
 
 Each Pung device remembers, in its own state (saved with the Live Set), which sound it is:
-`{source, bank, index, name, hash}`. `hash` is Schwung's (FNV-1a over the state string) taken when the
+`{source, bank, index, name, hash}`. `hash` is the module format's (FNV-1a over the state string) taken when the
 sound was loaded; a later state that differs marks the sound **edited** (`* Fat Brass`), as Move does.
 
 ## On the Push
@@ -233,7 +234,7 @@ A **Sounds** section for the selected device, and a **Library** page for all mod
 - the four sources, banks as groups, every name Pung knows; search across names and tags;
 - click to audition (the Push follows), double-click to keep; Cancel restores, as on the Push;
 - star, tag, rename, delete, Save As with a keyboard;
-- **export** a module's sounds as a zip of Schwung preset files, the same folder Move uses (and so
+- **export** a module's sounds as a zip of preset files in the module format's layout, the same folder Move uses (and so
   importable on Move), and **import** one (Move's folder, or another Pung's export). A clash on import is
   renamed, never overwritten.
 
@@ -254,7 +255,7 @@ A **Sounds** section for the selected device, and a **Library** page for all mod
 ## Phases
 
 1. **Library core** (Go, tested without a device): the source reader with `overrides/presets.json`,
-   Schwung-compatible user sounds (read, Save As, Save, delete, rename), the index (favourites, recents,
+   user sounds a Move reads too (read, Save As, Save, delete, rename), the index (favourites, recents,
    names, tags), the audition engine (snapshot, latest-wins load, restore), and an HTTP API for all of it.
 2. **The Push**: the browser, the name in the header, Compare, the name editor; the manual and the UX
    guidelines.

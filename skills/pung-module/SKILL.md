@@ -1,6 +1,6 @@
 ---
 name: pung-module
-description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's module pack. The engine's interface is Schwung's plugin ABI, unchanged, so a module written for Schwung is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the pack.
+description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's module pack. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the pack.
 ---
 
 # A module for Pung
@@ -11,9 +11,11 @@ it, a hardware interface and a web interface. Pung gives every engine both inter
 skill is about the engine.
 
 A module is how an instrument travels: a folder with a description (`module.json`), the compiled
-engine and whatever it needs beside it (sounds, licence texts). The engine's interface is Schwung's plugin
-ABI, unchanged: a module written for Schwung, which began on Ableton Move, is played as it is, and one
-codebase can serve both.
+engine and whatever it needs beside it (sounds, licence texts). An instrument reaches Pung from a
+**source** (a catalogue, a module format, or both) and is the work of its **maker**. Every engine is
+written in one module format today: Schwung's plugin interface (`references/plugin_api_v1.h`), unchanged.
+A module from that source is played as it is, and one codebase can serve both.
+`references/OPEN-INSTRUMENT.md`, "Makers and sources", has the credit.
 
 The engine has five layers, each resting on the one below; it may stop at any and still plays:
 **1 sound** (the functions a host calls), **2 parameters** (each control's identity for good),
@@ -25,10 +27,10 @@ its source usually needs no change.
 
 ## Read first
 
-- `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, not a standard; the engine's
-  interface is Schwung's plugin ABI, unchanged): the three parts, the five layers and
-  their rules, how an instrument is described, and what of it Pung does not yet keep itself.
-- The engine's functions are Schwung's plugin ABI and are documented there: https://github.com/charlesvestal/schwung, `docs/`.
+- `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, a draft): the three parts,
+  the five layers and their rules, makers and sources, how an instrument is described, and what of it Pung
+  does not yet keep itself.
+- The engine's functions are the module format's, documented by its source: https://github.com/charlesvestal/schwung, `docs/`.
   What counts for Pung: in `MODULES.md` the parts on `module.json`, the plugin's functions for each
   kind of module, parameters and state; `PARAM_PAGES.md`; `REALTIME_SAFETY.md`. What does not: Move's
   own interface (`ui.js`, `ui_chain.js`, the shadow UI, overtake modules, LEDs). Those files travel in
@@ -50,12 +52,12 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   `midi_fx`. Optional `assets`: what the player brings (each an object: `path` inside the module's
   folder, `label`, `extensions`, `description`, `optional`).
 - **The plugin** exports one entry point: `move_plugin_init_v2` (an instrument),
-  `move_audio_fx_init_v2` (an audio effect) or `move_midi_fx_init` (a MIDI generator). Schwung's
+  `move_audio_fx_init_v2` (an audio effect) or `move_midi_fx_init` (a MIDI generator). That
   `MODULES.md` gives each kind's functions and file name. An instrument's are `create_instance`,
   `destroy_instance`, `on_midi`, `set_param`, `get_param`, `get_error`, `render_block` (interleaved
   16-bit stereo, 44.1 kHz). Every instance is independent: nothing two instances would share.
 - **Its parameters** are what reaches Pung as `chain_params`: a list of
-  `{key, name, type, min, max, step, default, unit, options, short}`. Pung asks through Schwung's chain
+  `{key, name, type, min, max, step, default, unit, options, short}`. Pung asks through the chain
   host: it gets the plugin's own `get_param("chain_params")`, and where the plugin answers none, the
   parameter objects of `module.json`'s `ui_hierarchy`. **Its pages** are `ui_hierarchy`'s levels. Pung
   builds the whole Push page, the web page and the device in Live from these two, so they are the
@@ -102,7 +104,7 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 
 ## Building for the Push
 
-In a clone of Pung (https://github.com/rgeissen/push-hack-pung), with Docker, and Schwung's source for
+In a clone of Pung (https://github.com/rgeissen/push-hack-pung), with Docker, and the module format's source for
 the host headers beside that clone (`git clone --depth 1 https://github.com/charlesvestal/schwung` as
 `../schwung`, or anywhere with `SCHWUNG=<its folder>` set for every command below):
 

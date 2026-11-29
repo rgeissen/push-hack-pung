@@ -699,12 +699,21 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   loaded today through the plugin interface Schwung defined, `plugin_api_v1.h`, MIT: a fact, said once);
   the module skill where it names the header a module is compiled against; every licence notice. All other
   public text says "source", "a module from another source", "the module format". **Never call that
-  header Pung's**, and never name a future source before one works. **Owed, after 0.7.0** (none of it is
-  in that release but the Source filter): the format document, its picture (scratch draft 7), the skills,
-  the Develop page, the manual and `docs/` swept to this wording; makers credited by name on the Modules
-  page's cards and sheets; a design for the seam in the code where a source plugs in. The paragraphs
-  above this one ("The Open Instrument format", "Schwung is a format…") still carry the wording of
-  2026-11-28 and are rewritten with that sweep.
+  header Pung's**, and never name a future source before one works. **Swept before 0.7.0, on the owner's word** ("i want to have the adaptation prior to the release ... make
+  sure we are absolutely clean here"): the README, the format document and its picture, the module skill,
+  `docs/` (every document), the hack's description, Pung's own page, and in the site the Develop, Vision,
+  Manual, Design and Performance pages, the foot and the release note. **The one credit section** is the
+  README's "Standing on", the format document's "Makers and sources" (Credit), and on pung.live the
+  Vision's "Built on open work" (`vision.html#open`), which the foot's fine print, the manual and the
+  Develop page point to. **Check it after any change to a public text**: `grep -n -i "schwung\|charles"`
+  over README, `docs/`, `skills/`, `hack.json`, `src/web/index.html` and the site's pages must show only
+  the credit sections, the name of the source (the filter, a sheet, the picture, a table), the licence
+  notice, and paths, variables and file names a developer types (`SCHWUNG=`, `../schwung`,
+  `/data/UserData/schwung`, `schwung-remote-api.js`, `schwung-manager`, the repository's address). Code
+  and its comments are not swept, and neither are these notes, which keep the history. **Owed still**:
+  makers named on the Modules page's cards (the sheet has them); a design for the place in the code where
+  a source plugs in. The two paragraphs above this one ("The Open Instrument format", "Schwung is a
+  format…") are the history of 2026-11-27 and 28; where they differ from this one, this one holds.
   **The word is "source", and it has one definition with two sides** (settled with the owner the same
   day; I had chosen "Channel" and renamed the filter for an hour: "I tend to vote for source - as it
   better fits the layered cake"; "sound source" and "instrument code" were tried and dropped; then "I

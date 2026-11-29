@@ -41,5 +41,5 @@ func ensureMovePungLink(pungDir string) {
 		log.Printf("userdata: %v", err)
 		return
 	}
-	log.Printf("userdata: %s -> %s (where Schwung modules look)", moveSchwungDir, pungDir)
+	log.Printf("userdata: %s -> %s (where modules written for a Move look)", moveSchwungDir, pungDir)
 }

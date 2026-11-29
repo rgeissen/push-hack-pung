@@ -1,7 +1,7 @@
-# Building the Schwung catalog for Push 3
+# Building a source's catalogue for Push 3
 
-Every module in Schwung's catalog (`../schwung/module-catalog.json`) is built
-from its own source for Push 3: x86_64 and glibc 2.35, the same as AbletonOS.
+Every module in a source's catalogue (today Schwung's: `../schwung/module-catalog.json`) is built
+from its own source code for Push 3: x86_64 and glibc 2.35, the same as AbletonOS.
 The output is packaged for provisioning, so a web service can hand modules out
 later. Nothing here touches a Push.
 
@@ -21,7 +21,7 @@ Output, in `build/push-modules/`:
 | `modules/<subdir>/<id>/` | the installed tree |
 | `logs/<id>.log`, `logs/status.tsv` | each module's build log |
 
-Modules that are not in Schwung's catalog at all, written for the Push only, are **Pung-native**:
+Modules that are in no other source's catalogue, written for Pung only, are **Pung-native**:
 `native/`, `docs/NATIVE-MODULES.md`. They go through the same steps with a hand recipe.
 
 ## One module, from its working copy
@@ -29,7 +29,7 @@ Modules that are not in Schwung's catalog at all, written for the Push only, are
 For whoever writes or ports a module: `scripts/dev-module.sh <the module's working copy> [id]` builds that
 one module through the same steps as below (recipe read from its build script, compiled with no network,
 checked as packaging checks), into `build/dev/` and nowhere else: no catalog, no other module, and
-`build/push-modules` (the release's build) is not touched. It needs Schwung's source for the host headers
+`build/push-modules` (the release's build) is not touched. It needs the module format's source code for the host headers
 (`SCHWUNG=<folder>`, default `../schwung`). `RENDER_MODULES=build/dev/out/modules scripts/render-check.sh <id>
 <assets>` then plays it. The whole-catalog build above expects the working copies named in
 `scripts/local-sources.json` beside this repository, which only the maintainer has.
@@ -64,7 +64,7 @@ third-party scripts was ruled out from the start.
      copied: those are ARM builds.
    - **CMake projects:** configured for this machine with no ARM toolchain
      file, built from a writable copy, with the targets the script names.
-   - **Host headers:** Schwung's `src` and `src/host` (`plugin_api_v1.h`, ...)
+   - **Host headers:** the module format's `src` and `src/host` (`plugin_api_v1.h`, ...)
      come last, so a module's own copy wins.
    - **Generated headers:** a header the sources include and the repo lacks
      (`schwung_meta.h`, `factory_bank.h`) comes from the script's own Python
@@ -116,7 +116,7 @@ third-party scripts was ruled out from the start.
 `scripts/recipes/not-for-push.json` lists the modules that cannot be built for
 the Push, and why.
 
-## Schwung's modules stay Schwung's; what Pung adds is a layer
+## A source's modules stay their makers'; what Pung adds is a layer
 
 A module is rebuilt from its author's repository every time, so a new upstream
 version must never cost what Pung added to the old one. The rule: **nothing
@@ -183,7 +183,7 @@ and a MIDI effect here (a device on a track). Its `module.json` says so itself:
 `module.json` (and drops `tool_config` and `ui`), so Pung reads an ordinary MIDI effect. The repository's own
 `module.json` stays Move's. Such a module needs the entry point of what it becomes (`move_midi_fx_init`).
 
-`scripts/extra-catalog.json` lists Schwung modules that Schwung's catalog does not carry yet; they are built
+`scripts/extra-catalog.json` lists modules of that source that its catalogue does not carry yet; they are built
 from their repositories like every other. One whose repository is private is kept out of the catalog by a
 `withhold` line in `catalog-policy.json`: Pung publishes the source of everything it ships.
 
@@ -193,8 +193,8 @@ A module's surface on the Push can be an app of its own, a Push Hack that has th
 buttons while the device is open. The module names it: `"pung": {"surface_app": "stacks"}`. Opening the
 device in Pung tells that app which device to edit (`POST /api/bind` on the app's port) and hands it the Push
 (`src/handover.go`); the app's own way back to Live ends it. Without the app installed, Pung's own view of
-the device opens. The page marks such a module **Takeover**, beside its origin (Schwung, Pung native): the
-origin says where a module comes from, the surface how it is edited.
+the device opens. The page marks such a module **Takeover**, beside its source (Schwung, Pung): the
+source says where a module comes from, the surface how it is edited.
 
 "Takeover" was first the name of a screen that fills the whole display (the Nord's red panel). That is a
 **front panel** now (`front_panel: true` in `push.compartment`; `takeover: true` is still read).

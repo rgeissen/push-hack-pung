@@ -5,9 +5,10 @@ is built yet; the spikes at the end come first.
 
 ## The idea in one paragraph
 
-On Move, Schwung has to bring its own signal graph, because Move's firmware has none to offer: 4 tracks,
+On a Move, the platform these modules were written for has to bring its own signal graph, because Move's
+firmware has none to offer: 4 tracks,
 one chain each. On Push, the best signal graph on the device is Live. So Pung on Push does not build a
-graph. It makes every Schwung module a **Live device** (a VST3 plugin), and runs the module itself in a
+graph. It makes every module a **Live device** (a VST3 plugin), and runs the module itself in a
 **separate Pung process**, so a module can never take Live down. Live does what it does best: tracks,
 racks, parallel chains, sends, sidechains, automation, clip envelopes, modulation, MPE, latency
 compensation, freezing, saving with the Set, Push's own device view and browser. Pung does what only it
@@ -15,7 +16,7 @@ can do: run Move's modules faithfully, and show them well.
 
 ## The user's view: nothing new to learn
 
-The user works with Push's own interface. Schwung modules are found in **Push's browser**, sorted like
+The user works with Push's own interface. Modules are found in **Push's browser**, sorted like
 every other device, loaded like every other device, and edited in **Push's device view** with the encoders.
 Pung's own screen and web page are extras, never a door the user must go through.
 
@@ -52,14 +53,14 @@ with `-DontLoadMaxForLiveAtStartup`).
 **How a MIDI effect's output leaves its chain.** The device is a chain with the effect in `midi_fx1` and
 a hidden instrument, `midi-sink` (`src/sink`), as its synth. The chain gives the synth everything its MIDI
 FX play, from `process_midi` and from `tick()`, after every later MIDI FX; the sink passes each message
-to the bridge, which hands it back to the plugin in the same block. Schwung's "pre mode" was the first
+to the bridge, which hands it back to the plugin in the same block. The chain host's "pre mode" was the first
 route and is wrong here: it is built for Move playing the same pads natively, so it drops output on a
 held pitch (an arpeggio over one held note is silent) and the root of every chord. Measured in the
 container (2026-11-14, 6 notes in): pre mode Arp 0 / Chord 6 notes out; sink Arp 8 / Chord 18.
 
-## Why not Schwung's chain as the core
+## Why not the chain host as the core
 
-Version 1 ran Schwung's chain host as a second engine beside Live. That cost:
+Version 1 ran the module format's chain host as a second engine beside Live. That cost:
 
 - **set-up the user must do by hand**: a MIDI port with Track and Sync on, Link and Link Audio on, an audio
   return track per Pung track (and Live forgets those settings after a crash);
@@ -68,7 +69,7 @@ Version 1 ran Schwung's chain host as a second engine beside Live. That cost:
   chains, no automation, nothing saved with the Live Set;
 - **a crash**: making the audio return through the Remote Script crashed Live 13.0b25 (`DESIGN.md`).
 
-Schwung's chain stays useful in one place, inside an instrument device (below), where it does a job Live
+The chain host stays useful in one place, inside an instrument device (below), where it does a job Live
 cannot: host Pung MIDI effects in front of a Pung synth.
 
 ## The parts
@@ -104,7 +105,7 @@ ableton-push-hack). `Pung.vst3` is that plugin, installed under Pung's name by t
 
 ### 2. The engine: `pungd`
 
-- Hosts module instances with Schwung's own API (`host_api_v1_t` vendored with its NULL tail): the same
+- Hosts module instances with the module format's own API (`host_api_v1_t` vendored with its NULL tail): the same
   code as version 1's bridge, per instance instead of per track.
 - One realtime thread per instance at Live's own audio priority (FIFO 70), woken by the proxy. Live renders
   tracks on several worker threads, so Pung devices now render **in parallel on all cores**. Move
@@ -114,24 +115,24 @@ ableton-push-hack). `Pung.vst3` is that plugin, installed under Pung's name by t
 - Module loads (`dlopen`, `create_instance`) and the warm-up render happen on a control thread before the
   instance is offered to Live, never on an audio thread.
 
-### 3. What Live gives each module, mapped to Schwung's contract
+### 3. What Live gives each module, mapped to the module format's contract
 
 | Pung expects | On Push, from Live |
 |---|---|
 | `render_block` / `process_block`, 128 frames | the proxy's block, cut into 128-frame blocks. A Live buffer that is not a multiple of 128 adds up to 127 frames, reported to Live as latency so Live compensates (PDC). |
 | 44.1 kHz | Live's rate. At another rate, `pungd` resamples and reports the latency. |
 | `on_midi` / `process_midi` | the block's note events at their sample offsets. VST3 has no CC events: the proxy declares MIDI mappings (pitch bend, mod wheel, sustain, channel and poly pressure, all CCs) and turns them back into MIDI bytes for the module. |
-| `get_bpm`, `get_beat_position`, `get_clock_status` | Live's transport for the exact block. MIDI clock (0xF8, Start, Stop), which Schwung arpeggiators listen for, is generated from Live's song position at the right sample offsets. No Sync switch, no drift. |
+| `get_bpm`, `get_beat_position`, `get_clock_status` | Live's transport for the exact block. MIDI clock (0xF8, Start, Stop), which the modules' arpeggiators listen for, is generated from Live's song position at the right sample offsets. No Sync switch, no drift. |
 | `mapped_memory + audio_in_offset` (Move's audio input) | the device's audio input: an effect's input, or the sidechain input. A sound generator that declares `audio_in` (Line In, samplers, loopers) becomes an effect device, so Live can feed it any track, return or input. |
 | `split_voices` (voices rendered apart) | extra VST3 output buses: Live's multi-output routing puts a kick and a snare on their own tracks. |
-| `chain_params`, `ui_hierarchy` | VST3 parameters, with Schwung's names, units and value strings (`2.41 kHz`, `SINE^`). An enum is a list parameter, an int is stepped. |
+| `chain_params`, `ui_hierarchy` | VST3 parameters, with the module's own names, units and value strings (`2.41 kHz`, `SINE^`). An enum is a list parameter, an int is stepped. |
 | `<prefix>:state` | the plugin's VST3 state: saved with the Live Set, undo included. Per-Set state, with no work. |
 | a module's presets (`preset`, `preset_count`, `preset_name`) | preset files written to the User Library (`Presets/Pung/<module>/`), so **Push's own browser** lists them. |
 | `default_fx` (effects a module wants behind it) | a rack preset: the module and its effects as one Live rack. |
 | `midi_send_external` | an ALSA port to the USB-A devices (Live ignores plugin MIDI output). |
 | `midi_send_internal`, `midi_inject_to_move`, `slot_recv_channel` | left NULL: there is no Move to talk to. Modules check before every call. |
 
-**Parameters must be fixed for a VST3 plugin, and some Schwung modules change theirs** (`chain_params` can
+**Parameters must be fixed for a VST3 plugin, and some modules change theirs** (`chain_params` can
 depend on a mode; child selectors repeat keys per tone or pad). At install time `pungd` reads a module
 in every mode and expands every child selector, and the plugin class gets that full list. A key that still
 appears later is reachable in the Pung view and the web page, and is logged so the list can grow.

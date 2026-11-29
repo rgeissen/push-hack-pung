@@ -337,7 +337,7 @@ web page, is the same thing (`src/envmodel.go`; `web/visuals.js` copies it const
   and it says that, not a picture: `push.envelopeTimes` (overrides.md).
 - **A module's own widget wins** over Pung's picture for the same columns.
 - **What the fleet gets**: `src/testdata/fleet-pictures.txt` lists every picture Pung draws on every
-  page of the 100 modules Schwung captured (`TestFleetPictures`), so a rule's change shows module by
+  page of the 100 modules captured for it (`TestFleetPictures`), so a rule's change shows module by
   module. `make test-visuals` checks that the web page finds the same pictures on all of them.
 
 ### States
@@ -537,7 +537,7 @@ screens are `overrides/<id>/push_ui.js` and `native/<id>/push_ui.js`; `PUNG_GALL
   picture is never the only way to a value. A picture has an `aria-label` naming its values.
 - **Phone widths.** Cards stack, a picture keeps its proportion, a row of controls folds to two columns.
 - **A module's own `web_ui.html`** runs in a sandbox under a strip of its compartments. It decides its
-  own look, but follows §1. It is sent what Schwung Manager sends: the declared parameters, the values
+  own look, but follows §1. It is sent what it is sent where it came from: the declared parameters, the values
   its widgets name (`viz.extra_keys`), and the fields of its `state` when that is a JSON object
   (JE-8086's panel is built on `state.temp`, the emulator's whole patch image).
 
@@ -589,7 +589,7 @@ screen whose modulated controls stand still is not finished.
   panel), with the knob's own mark kept where the knob is.
 - Vivace answers it from its engine's modulation readouts (every route's destination, after each block);
   its wavetable position moves on every page that draws a table (`wave_pos`).
-- **Who answers it (2026-11-26).** Pung's five emulators (NATIVE-MODULES.md) and 45 Schwung modules,
+- **Who answers it (2026-11-26).** Pung's five emulators (NATIVE-MODULES.md) and 45 modules from another source,
   from the forks in `scripts/local-sources.json`: 303, amino, aphex, bizar, braids, chimera,
   chiptune, chordism, clementine-xt, concat, crest, denis, dubstarmoonicon, essaim, fizzik, freak,
   frodhes, granny, hank, helm, hera, hush1, JE-8086 (each voice's cutoff from the H8S's ASIC writes),
@@ -682,7 +682,7 @@ module without it keeps the nudge for the next segment.
 Every Pung device has four sources of Pung's own, after the module's on ASSIGN's lower buttons: **LFO A**,
 **LFO B**, **Wheel** (the mod wheel, staying where it is left) and **Pressure** (the newest held key's own
 pressure, or the channel's; 0 once no key is held, whether or not a last 0 came). They reach any
-numeric control of any module, so a module with no matrix of its own (most of Schwung's) gets ASSIGN
+numeric control of any module, so a module with no matrix of its own (most modules) gets ASSIGN
 too, and a synth's FIXED controls (the Nord's resonance, the XT's effects) can still move. They are
 drawn in a colour of their own, **magenta** (the module's own are cyan), and the header says `PUNG LFO A`:
 the player can tell at a glance which modulation is the synth's and which is Pung's.

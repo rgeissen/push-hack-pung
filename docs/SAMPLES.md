@@ -1,13 +1,13 @@
 # Files: samples, wavetables and kits for every Pung module
 
-How a Schwung module that plays your own material gets it on a Push: the file browser on the Push and on
+How a module that plays your own material gets it on a Push: the file browser on the Push and on
 the web page, where the files live, and what a module has to say for it to work. Code: `src/files.go` (the
 library), `src/audiofile.go` (reading audio), `src/filesession.go` (audition, Load, Cancel),
 `src/files_view.go` (the Push), `src/files_web.go` and `src/web/files.js` (the web page).
 
 ## The idea
 
-A module declares a parameter of type `filepath` (Schwung's contract, `docs/MODULES.md` there): a sample,
+A module declares a parameter of type `filepath` (the module format's contract, its `docs/MODULES.md`): a sample,
 a wavetable, a kit. On Move the host opens a file browser inside one folder the module names. Until 0.2.0
 Pung had no browser at all, so a sampler could not be given a sample (reported by Kago, 2026-11-17).
 
@@ -115,7 +115,7 @@ the file's outline and name). What the page adds:
 
 ## What a module has to say
 
-Nothing new: Schwung's `filepath` contract. `root`, `start_path`, `filter`, `live_preview`,
+Nothing new: the module format's `filepath` contract. `root`, `start_path`, `filter`, `live_preview`,
 `browser_hooks` are read as written. `wav_position` (`filepath_param`, `mode`, `display_unit`) is a number
 like any other in Live (automatable), and is drawn on the file's outline. Paths are stored as the module
 gets them: absolute; a User Library file in Move's words (`portablePath`).

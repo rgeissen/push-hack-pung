@@ -1,12 +1,13 @@
 # The Open Instrument format
 
-**Draft** (2026-11-28). How Pung describes an instrument and what it builds around one. Most of it describes
-what exists; what does not exist yet says so, in "What holds today" at the end.
+**Draft** (2026-11-28; makers and sources, 2026-11-29). How Pung describes an instrument and what it builds
+around one. Most of it describes what exists; what does not exist yet says so, in "What holds today" at the
+end.
 
-**This is not a standard.** The engine's interface is Schwung's plugin ABI (`plugin_api_v1.h`, by Charles
-Vestal, MIT), unchanged. Pung's layers sit above it and are Pung's own. If the ABI itself needs to grow, that
-is talked about with Schwung, not written here. Nothing in this document changes anything for a module that
-does not choose it: every layer above the first is optional.
+**The format is Pung's own.** It says what an instrument is, wherever it comes from. Who made an instrument,
+which source it reaches Pung from and what that source brings are said in one place, "Makers and sources".
+Nothing in this document changes anything for a module that does not choose it: every layer above the first
+is optional.
 
 ![One instrument, three parts](open-instrument/picture.png)
 
@@ -39,8 +40,9 @@ default where someone has made a better one.
 
 ## The engine: five layers
 
-Each layer rests on the one below. An engine may stop at any layer and still plays. **Layer 1 is Schwung's;
-layers 2 to 5 are what Pung reads above it**, from what a module already answers and from optional keys.
+Each layer rests on the one below. An engine may stop at any layer and still plays. **Layer 1 is what
+every engine does to be played; layers 2 to 5 are what Pung reads above it**, from what a module already
+answers and from optional keys.
 
 ### 1. Sound
 
@@ -54,10 +56,9 @@ The functions a host calls, and the rules of realtime.
 - A host may make every call into an instance wait on the block being rendered, so no call may be slow.
   What must be read from a disk is read on a thread of the engine's own and handed over.
 
-This layer is Schwung's plugin ABI (`plugin_api_v1.h`, by Charles Vestal, MIT), unchanged: 16-bit stereo at
-44.1 kHz in blocks of 128 frames, parameters as text. Pung does not version it or add to it. What is written
-above is what that ABI asks of a module, said from a host's side; Schwung's own documents are the reference
-(its `docs/MODULES.md`), and on a Move every call, a parameter read included, is served on the audio thread.
+The format fixes no sample format, rate or block size and no function names: those belong to the module
+format an engine is written in, which its source brings ("Makers and sources"; "What holds today" says which
+one is in use).
 
 ### 2. Parameters
 
@@ -97,9 +98,9 @@ The instrument's own sections and pages, in its own words and order.
 What the sound is doing now.
 
 - Which controls the engine's own modulation moves, and where the sound has each at this moment
-  (`live_mod`; the same number Schwung's own `<key>:effective` gives for a key).
+  (`live_mod`).
 - Its modulation routes: sources, destinations, amounts, and a way to set one (`mod_map`, `mod_set`).
-- These three are optional keys, proposed to Schwung as a convention (2026-11-28; one module is the pilot).
+- These three are optional keys of Pung's own.
   A module without them is whole: Pung draws its envelopes, filters and LFOs from its parameters alone.
 - Values of its own that an interface may show moving (a voice's level, an LFO's phase: `live_keys`).
 - These are asked many times a second: their answers are cheap and wait on nothing.
@@ -117,7 +118,7 @@ One per kind of hardware. It is made for that hardware's screen and controls and
   keyboard, in the window the host opens for a device. That it is drawn by a web view there is the
   technique, not the part: it is sized as the instrument's panel, takes the host's gestures (a drag is one
   automation move and one undo) and would move into a host's own device view where one is offered. It is
-  not a second design: **what an instrument's author described once (compartments, their screens, a panel's
+  not a second design: **what an instrument's maker described once (compartments, their screens, a panel's
   segments, what can be modulated) is shown by every hardware interface**, each in its own way, and a control means
   the same under an encoder and under a pointer. A modifier means on a keyboard what its button means on
   the Push (`docs/UX-GUIDELINES.md`, "One grammar of gestures").
@@ -134,10 +135,6 @@ One per kind of hardware. It is made for that hardware's screen and controls and
 - A designed interface ships only where it shows what the default cannot (`docs/UX-GUIDELINES.md`,
   section 5).
 
-On an Ableton Move these modules are Schwung's. Schwung is a platform of its own there, far more than a
-screen for a module (skipback, song mode, overtake modules, audio routing and more), and what a module
-carries for it is Schwung's to describe, not this document's.
-
 ## The web interface
 
 One, independent of the hardware: the same wherever there is a browser.
@@ -151,7 +148,7 @@ engine:
 1. It reaches the engine only through one remote interface that any host can serve: read and set a
    parameter, read the state, the structure and the live signals.
 2. It lives with the module, or in an open repository.
-3. It carries a licence the module's author can accept.
+3. It carries a licence the module's maker can accept.
 4. What one platform adds (Pung's stream of live pictures, for one) is optional: the page works without it.
 
 ## The package
@@ -159,10 +156,10 @@ engine:
 How an instrument travels. It is the plate, not a layer.
 
 - An identity that never changes, a name, a version that changes whenever the package does.
-- A licence that allows shipping, as a text in the package, and the source it was built from, public at a
+- A licence that allows shipping, as a text in the package, and the source code it was built from, public at a
   commit.
 - What the player must bring (samples, sounds of their own), named, with the place it goes.
-- **Never firmware, ROMs or factory sounds that are not the author's to give.** An emulator names what the
+- **Never firmware, ROMs or factory sounds that are not the maker's to give.** An emulator names what the
   player must bring.
 
 ## What stands around an instrument
@@ -192,25 +189,48 @@ described by how far it goes:
 
 > Engine to layer 5 · designed hardware interface for the Push · default web interface
 
-## Modules written for Schwung
+## Makers and sources
 
-A module written for Schwung is an engine as it is, and sometimes brings a web page of its own. Pung plays
-it unchanged, built for the machine it runs on. The same source built for a Move runs there under Schwung:
-one codebase for both is the aim, kept by its author. What Pung reads above the ABI (parameter numbers,
-compartments, live signals) and what it adds (a hardware interface for a Push) a host that does not know it
-ignores, and a module that does not answer an optional key loses nothing it had.
+An instrument is made by its **maker**: whoever wrote it, and whoever brought it into a module format. A
+maker is named with the instrument wherever it is shown, and the instrument keeps its maker's licence.
+
+An instrument reaches a platform from a **source**: where instruments come from. A source is a catalogue, a
+module format, or both. The engine's five layers are the same whatever the source, and a platform that knows
+a source plays its modules as they are, built for the machine it runs on.
+
+| Source | Its catalogue | Its module format |
+|---|---|---|
+| **Schwung** | Its own: modules by its author and its community | Its own |
+| **Pung** | Its own pack: instruments built for Pung | The same one, today |
+| *More can come* | | |
+
+What Pung reads above a module format (parameter numbers, compartments, live signals) and what it adds (a
+hardware interface, a web interface) a host that does not know them ignores, and a module that does not
+answer an optional key loses nothing it had.
+
+### Credit
+
+**[Schwung](https://github.com/charlesvestal/schwung)**, by Charles Vestal (MIT), is a module platform for
+Ableton Move and the source most of Pung's modules come from, many of them brought to it by him and its
+community. Its plugin interface (`plugin_api_v1.h`), unchanged, is the module format every engine in Pung is
+written in today: 16-bit stereo at 44.1 kHz in blocks of 128 frames, parameters as text, with Schwung's own
+`docs/MODULES.md` as its reference; and Schwung's host plays a chain of modules inside Pung. The same code
+built for a Move runs there under Schwung: one codebase for both, kept by its maker. On a Move, Schwung is a
+platform of its own, far more than a screen for a module (skipback, song mode, overtake modules, audio
+routing and more), and what a module carries for it is Schwung's to describe, not this document's. Pung does
+not change that interface and does not call it its own.
 
 ## What holds today
 
 | | Today |
 |---|---|
-| Sound | Holds. It is Schwung's plugin ABI, unchanged. |
+| Sound | Holds. Every engine is written in one module format today ("Makers and sources", Credit). |
 | Parameters | Keys hold. The numbers hold where a module is in the registry (`src/registry.json`): `docs/SET-CONTRACT.md`. A module the registry does not name yet keeps a local order. |
 | State | Holds for most modules; nothing checks the round trip for every module of the pack. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the Push's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
-| Hardware interface | A Push: default for every module, designed for some. A computer in a host: Live on a Mac, from Pung 0.6.6 (`docs/PUNG-MACOS.md`, "The device's window"): the Push's screens in the device's window, with the pointer and the keys. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). (A Move is Schwung's.) |
-| Web interface | A module's own page keeps rule 1 (it talks to the remote interface Schwung has, which Pung serves unchanged). **Pung's default page does not**: it talks to Pung's own interface. |
+| Hardware interface | A Push: default for every module, designed for some. A computer in a host: Live on a Mac, from Pung 0.6.6 (`docs/PUNG-MACOS.md`, "The device's window"): the Push's screens in the device's window, with the pointer and the keys. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). |
+| Web interface | A module's own page keeps rule 1 (it talks to the remote interface its source defines, which Pung serves unchanged). **Pung's default page does not**: it talks to Pung's own interface. |
 | What stands around | The governor knows which instruments rest, which run one at a time and what each costs from **a list of its own, by module** (`src/limits.go`), not from what the instrument says. |
 | Describing a module | No tool yet says how far a module goes. `scripts/dev-module.sh` and `scripts/render-check.sh` build one, play it and round-trip its state. |
 
@@ -223,4 +243,6 @@ ignores, and a module that does not answer an optional key loses nothing it had.
   compartments; they are meaning (the same on every hardware interface) and belong beside the structure.
 - Where an instrument says whether it may rest and how many of it may run: in its package, or in its engine.
 - A check that reads a module and states its description.
-- Which of Pung's optional keys become a convention in Schwung's own module documents (asked 2026-11-28).
+- A second module format: what it takes to play an engine that is not written in today's (the place in
+  Pung's code where a source plugs in).
+- Makers by name on every page that shows an instrument: today the Modules page's sheet has them in one line.

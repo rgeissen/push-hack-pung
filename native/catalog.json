@@ -1,5 +1,5 @@
 {
- "_about": "Pung-native modules: built for the Push only, from native/<id>/ in this repository. Same entry shape as Schwung's module-catalog.json, plus native, modsrc (the folder under build/modsrc) and deps (source trees a module is built with, synced beside it). docs/NATIVE-MODULES.md.",
+ "_about": "Pung-native modules: built for the Push only, from native/<id>/ in this repository. Same entry shape as the other source's module-catalog.json, plus native, modsrc (the folder under build/modsrc) and deps (source trees a module is built with, synced beside it). docs/NATIVE-MODULES.md.",
  "modules": [
   {
    "id": "nodalred",

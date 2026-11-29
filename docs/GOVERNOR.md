@@ -36,7 +36,7 @@ What a Set with emulators cost in silence, each emulator's process:
 | OsTIrus | 84 | 100 | 0.0 |
 | Xenia | 67 | about 80 | 0.0 |
 | Vavra | 41 | 64 | 0.0 |
-| JE-8086 (Schwung's: all of it, its three processes) | 97 | | 7.6 |
+| JE-8086 (from another source: all of it, its three processes) | 97 | | 7.6 |
 
 ## What Pung cannot reach
 
@@ -172,10 +172,10 @@ parameter from Live, no note, no sound and the transport stopped it now looks 10
 is back at 500 with the first thing that happens (a note from the web page at once). Notes from Live
 never went through the pump: playing is not touched.
 
-### 6. Schwung's emulators rest from outside (`rtloop.c`, `rt_set_rest`; `limits.go`, `HostRests`)
+### 6. Emulators from another source rest from outside (`rtloop.c`, `rt_set_rest`; `limits.go`, `HostRests`)
 
-JE-8086 and Osirus are Schwung's modules: they do not know `rest_after_ms`. They do know a host that
-stops asking for sound: Schwung's own host on Move leaves `render_block` out for every module whose
+JE-8086 and Osirus come from another source: they do not know `rest_after_ms`. They do know a host that
+stops asking for sound: their own host on a Move leaves `render_block` out for every module whose
 output stayed within 4 of 32768 for a second, and looks again twice a second (`schwung_shim.c`), and
 JE-8086's emulator, which renders ahead of what is read, idles when nobody reads. So for these two the
 device's own thread does the same after the governor's rest time: output within 4 of 32768, no key
@@ -192,7 +192,7 @@ within 1.5 ms of each other, no rested note later than the latest awake one. **O
 unmeasured**: it is not installed on the Push these measurements were taken on. It runs under the same
 idling on Move every day, at a tenth of the wait.
 
-Only these two. Every other Schwung module is rendered always (below, "Decided against").
+Only these two. Every other module from that source is rendered always (below, "Decided against").
 
 ### 7. A cold emulator keeps its ring deep (`emu_shm.h`, `ostirus_shm.h`: `Cold`)
 

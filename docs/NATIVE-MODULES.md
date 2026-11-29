@@ -6,9 +6,9 @@ a restart of Pung. It is not in the published catalog yet.
 
 ## Two kinds of module
 
-| | Schwung-derived | Pung-native |
+| | From another source | Pung-native |
 |---|---|---|
-| Source | the module's own repository, listed in Schwung's `module-catalog.json` | `native/<id>/` in this repository, listed in `native/catalog.json` |
+| Source code | the module's own repository, listed in its source's `module-catalog.json` | `native/<id>/` in this repository, listed in `native/catalog.json` |
 | Built for | Move (ARM) by its author, and for the Push by Pung | the Push only (x86-64) |
 | Build | a recipe read from the module's build script, never run (`docs/push-module-builds.md`) | its own CMake and a hand recipe, `scripts/recipes/<id>.sh` |
 | Limits | Move's processor, Move's 128x64 screen, Move's `ui.js` | the Push's: four cores, its screen, its eight encoders |
@@ -134,7 +134,7 @@ Docker's 64 MB.
 ## Layout
 
 ```
-native/catalog.json          the native modules: Schwung's entry shape, plus native, modsrc, deps
+native/catalog.json          the native modules: the catalogue's entry shape, plus native, modsrc, deps
 native/<id>/module.json
 native/<id>/CMakeLists.txt
 native/<id>/dsp/...
