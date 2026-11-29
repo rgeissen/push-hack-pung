@@ -23,10 +23,28 @@
 
   // which step of the rail the phase belongs to
   const STEP = { find: "find", finding: "find", key: "key", waiting: "key", inspecting: "ready", ready: "ready", installing: "install", done: "install", failed: "install" };
-  const ORDER = ["find", "key", "ready", "install"];
+  // the steps, by where Pung goes: onto a Push (found over the network, which lets this computer in first), or
+  // onto this Mac (nothing to find)
+  const RAILS = {
+    push: [["find", "Find your Push"], ["key", "Let this computer in"], ["ready", "Check"], ["install", "Install"]],
+    mac: [["ready", "This Mac"], ["install", "Install"]],
+  };
+  let ORDER = [], railFor = null;
+  const mac = () => S.target === "mac";
+  // n: a step's number in the rail shown ("Step 3" on the way to a Push is "Step 1" on a Mac)
+  const n = (step) => ORDER.indexOf(step) + 1;
 
   function rail() {
-    const cur = STEP[S.phase] || "find";
+    const box = $("rail"), steps = RAILS[S.target];
+    box.hidden = !steps;
+    box.parentElement.classList.toggle("wide", !steps);
+    if (railFor !== S.target) {
+      railFor = S.target;
+      ORDER = (steps || []).map((x) => x[0]);
+      box.innerHTML = (steps || []).map(([id, name]) => `<li data-step="${id}"><b></b><span>${name}</span></li>`).join("");
+    }
+    if (!steps) return;
+    const cur = STEP[S.phase] || ORDER[0];
     const at = ORDER.indexOf(cur);
     document.querySelectorAll("#rail li").forEach((li) => {
       const i = ORDER.indexOf(li.dataset.step);
@@ -55,7 +73,7 @@
   }
 
   // The logo's ride (ride.js): while Pung is installed the dot rides from the G to the P again and again,
-  // and when Pung is on the Push it rides once more and stays in its place. It stands outside the panel,
+  // and when Pung is on the Push or the Mac it rides once more and stays in its place. It stands outside the panel,
   // which is written anew with every change. Where motion is turned down, the logo stands still.
   let ride = null, ridePhase = "", rideTimer = 0;
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,7 +98,15 @@
   function view() {
     const a = esc(S.addr);
     const err = S.error ? `<div class="alert" role="alert"><p>${esc(S.error)}</p>${S.error_why === "host-changed" ? `<div class="row"><button class="btn" id="forget">Forget the old one and find it again</button></div>` : ""}</div>` : "";
+    const other = S.on_mac ? `<button class="btn ghost" id="where" type="button">Not a Push: this Mac</button>` : "";
     switch (S.phase) {
+      case "choose":
+        return `<p class="kicker">Pung Installer</p><h1>Where should Pung go?</h1>
+          <p class="lead">Pung runs on an Ableton Push 3, and on a Mac beside Ableton Live. The installer does one at a time; run it again for the other.</p>
+          <div class="choice">
+            <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
+            <button class="pick" id="pick-mac" type="button"><b>This Mac</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>
+          </div>`;
       case "find":
       case "finding": {
         const busy = S.phase === "finding";
@@ -90,7 +116,8 @@
             <div class="row"><input id="addr" type="text" value="${a}" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}>
             <button class="btn primary" type="submit" ${busy ? "disabled" : ""}>${busy ? spin + " Looking…" : "Find it"}</button></div></form>
           ${err}
-          <p class="sub">If push.local is not found, use the Push's IP address: your router's list of devices shows it.</p>`;
+          <p class="sub">If push.local is not found, use the Push's IP address: your router's list of devices shows it.</p>
+          ${other ? `<div class="row">${other}</div>` : ""}`;
       }
       case "key":
       case "waiting":
@@ -109,15 +136,15 @@
       case "inspecting":
         return `<p class="kicker">Step 3</p><h1>Looking at your Push</h1><div class="wait">${spin}<span>Reading what is installed on ${a}…</span></div>`;
       case "ready":
-        return ready();
+        return mac() ? readyMac(err) : ready();
       case "installing":
         return installing();
       case "done":
-        return done();
+        return mac() ? doneMac() : done();
       case "failed":
-        return `<p class="kicker">Step 4</p><h1>Something went wrong</h1>${steps()}${err}
+        return `<p class="kicker">Step ${n("install")}</p><h1>Something went wrong</h1>${steps()}${err}
           <p class="sub">Nothing was left half done: Pung stays as it was until a new one is in place. Try again, or ask on the Pung page.</p>
-          <div class="row"><button class="btn primary" id="install" type="button">Try again</button><button class="btn ghost" id="recheck" type="button">Look at the Push again</button></div>`;
+          <div class="row"><button class="btn primary" id="install" type="button">Try again</button><button class="btn ghost" id="recheck" type="button">${mac() ? "Look at this Mac again" : "Look at the Push again"}</button></div>`;
     }
     return "";
   }
@@ -154,6 +181,56 @@
         <button class="btn ghost" id="back" type="button">Another Push</button></div>`;
   }
 
+  // ---- this Mac --------------------------------------------------------------------------------
+  function readyMac(err) {
+    const m = S.mac || {}, l = S.latest, lm = l && l.macos;
+    const back = `<button class="btn ghost" id="where" type="button">A Push instead</button>`;
+    if (!m.supported) {
+      return `<p class="kicker">Step 1</p><h1>Pung does not run on this Mac</h1>
+        <div class="alert" role="alert"><p>${esc(m.why)}</p></div>
+        <p class="sub">Pung on a Push 3 needs nothing of this computer but the installer.</p><div class="row">${back}</div>`;
+    }
+    const act = !m.pung ? "install" : lm && lm.version !== m.pung ? "update" : "reinstall";
+    const rows = [];
+    rows.push(`<div><span class="dot ok">✓</span><span><b>macOS</b> <span class="sub">Apple silicon, ${esc("14.4")} or later</span></span><span class="v">${esc(m.os)}</span></div>`);
+    rows.push(m.live
+      ? `<div><span class="dot ok">✓</span><span><b>Ableton Live</b> <span class="sub">${m.live_open ? "open now" : "where Pung's devices appear"}</span></span><span class="v">${esc(m.live.replace(/^Ableton /, ""))}</span></div>`
+      : `<div><span class="dot">–</span><span><b>Ableton Live</b> <span class="sub">not found in Applications: Pung's devices need it</span></span><span class="v"></span></div>`);
+    rows.push(!m.pung
+      ? `<div><span class="dot add">+</span><span><b>Pung</b> <span class="sub">not installed yet</span></span><span class="v">${lm ? esc(lm.version) : "…"}</span></div>`
+      : act === "update"
+        ? `<div><span class="dot up">↑</span><span><b>Pung</b> <span class="sub">${esc(m.pung)} installed, a newer one is out</span></span><span class="v">${esc(m.pung)} → ${esc(lm.version)}</span></div>`
+        : `<div><span class="dot ok">✓</span><span><b>Pung</b> <span class="sub">${lm ? "the newest, " : ""}${m.running ? "running" : "installed, not running"}</span></span><span class="v">${esc(m.pung)}</span></div>`);
+    const label = !lm ? "Install Pung" : act === "install" ? `Install Pung ${esc(lm.version)}` : act === "update" ? `Update Pung to ${esc(lm.version)}` : `Install Pung ${esc(lm.version)} again`;
+    const notes = [];
+    if (m.pung && m.live_open) notes.push(`<p>Live is open. Pung restarts while it is replaced: its devices in your Set pause for a few seconds and come back by themselves, as they were.</p>`);
+    else if (m.pung) notes.push(`<p>Your sounds, samples, installed modules and settings stay.</p>`);
+    const gone = S.removed ? `<div class="alert ok"><p>Pung was removed from this Mac. Your sounds and settings are still in its folder, for the next time.</p></div>` : "";
+    const none = l && !lm ? `<div class="alert" role="alert"><p>Pung ${esc(l.version)} has no package for a Mac. Try again when a newer Pung is out.</p></div>` : "";
+    return `<p class="kicker">Step 1</p><h1>This Mac</h1>
+      <p class="lead">Pung goes into your own Library folder; nothing asks for a password. This is what the installer will do:</p>
+      <div class="have">${rows.join("")}</div>
+      ${gone}${none}${err}
+      ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
+      ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
+      <div class="row"><button class="btn primary" id="install" type="button" ${lm ? "" : "disabled"}>${label}</button>
+        ${m.pung ? `<button class="btn ghost" id="remove-mac" type="button">Remove Pung from this Mac</button>` : ""}${back}</div>`;
+  }
+
+  function doneMac() {
+    const m = S.mac || {};
+    const port = m.port || 7720;
+    const items = [];
+    items.push(`<div class="item"><span class="n">1</span><div><p><b>${m.live_open ? "Restart Live once." : "Start Ableton Live."}</b> Pung's devices are in Live's browser under Plug-Ins, in the folder Pung: one for every module.${m.live_open ? " Save your Set first." : ""}</p>
+      <p class="sub">Not there? In Live's Settings, under Plug-Ins, turn on "Use VST3 Plug-In System Folders" and press Rescan.</p></div></div>`);
+    items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this Mac installs them in one press; pung.live shows every one.</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this Mac ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
+    return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on this Mac</h1>${steps()}
+      <div class="alert ok"><p>Pung runs in the background and starts with your Mac. You can close the installer.</p></div>
+      <div class="next">${items.join("")}</div>
+      <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
+  }
+
   function steps() {
     if (!S.steps || !S.steps.length) return "";
     return `<ul class="steps">${S.steps.map((s) => `<li class="${s.state}"><span class="s">${s.state === "doing" ? spin : s.state === "done" ? "✓" : "✕"}</span><span>${esc(s.text)}</span></li>`).join("")}</ul>`;
@@ -163,8 +240,8 @@
     const t = S.dl_total, d = S.dl_done;
     const dl = d > 0 && t > 0 && d < t ? `<div class="dl"><div class="bar-dl" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((100 * d) / t)}"><i style="width:${((100 * d) / t).toFixed(1)}%"></i></div>
       <span class="sub">${mb(d)} of ${mb(t)}</span></div>` : "";
-    return `<p class="kicker">Step 4</p><h1>Installing</h1>${steps()}${dl}
-      <p class="sub">Keep the Push on and this page open. It takes a minute or two.</p>`;
+    return `<p class="kicker">Step ${n("install")}</p><h1>Installing</h1>${steps()}${dl}
+      <p class="sub">${mac() ? "Keep this page open. It takes a minute." : "Keep the Push on and this page open. It takes a minute or two."}</p>`;
   }
 
   function done() {
@@ -198,6 +275,12 @@
     });
     on("restart", () => {
       if (confirm("Restart Live on your Push now? Save your Set first: Live reopens it.")) act("restart-live");
+    });
+    on("pick-push", () => act("target", { target: "push" }));
+    on("pick-mac", () => act("target", { target: "mac" }));
+    on("where", () => act("target", { target: mac() ? "" : "mac" }));
+    on("remove-mac", () => {
+      if (confirm("Remove Pung from this Mac? Its devices in your Sets stay silent until Pung is installed again. Your sounds and settings are kept.")) act("remove-mac");
     });
     on("quit", () => { call("quit").catch(() => {}); setTimeout(gone, 400); });
     // the key step waits by itself

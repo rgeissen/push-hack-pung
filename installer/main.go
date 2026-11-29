@@ -49,8 +49,14 @@ type state struct {
 	Online   bool     `json:"online"` // pung.live answered
 	Latest   *release `json:"latest"`
 
+	// Target: where Pung goes: "push", or "mac" (this computer, where it is one: mac.go). "": not chosen yet.
+	Target  string   `json:"target"`
+	OnMac   bool     `json:"on_mac"` // the installer runs on a Mac
+	Mac     *macInfo `json:"mac"`
+	Removed bool     `json:"removed"` // Pung was just taken off this Mac
+
 	Addr           string    `json:"addr"`
-	Phase          string    `json:"phase"` // find | finding | key | waiting | inspecting | ready | installing | done | failed
+	Phase          string    `json:"phase"` // choose | find | finding | key | waiting | inspecting | ready | installing | done | failed
 	Error          string    `json:"error"`
 	ErrorWhy       string    `json:"error_why"` // unreachable | host-changed | ...
 	PubKey         string    `json:"pubkey"`
@@ -187,8 +193,9 @@ func waitKey() {
 	})
 }
 
-func (s *state) phase() string { s.mu.Lock(); defer s.mu.Unlock(); return s.Phase }
-func (s *state) addr() string  { s.mu.Lock(); defer s.mu.Unlock(); return s.Addr }
+func (s *state) phase() string  { s.mu.Lock(); defer s.mu.Unlock(); return s.Phase }
+func (s *state) target() string { s.mu.Lock(); defer s.mu.Unlock(); return s.Target }
+func (s *state) addr() string   { s.mu.Lock(); defer s.mu.Unlock(); return s.Addr }
 
 // install: Push Hack where it is missing, then Pung
 func install() {
@@ -257,6 +264,53 @@ func install() {
 	})
 }
 
+// installOnMac: Pung onto this computer
+func installOnMac() {
+	st.set(func() {
+		st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Did, st.DLDone, st.DLTotal, st.Removed = "installing", "", "", nil, nil, 0, 0, false
+	})
+	st.done.Store(0)
+	st.total.Store(0)
+	fail := func(why, msg string) {
+		st.fail(why, msg)
+		in := inspectMac()
+		st.set(func() { st.Phase, st.Mac = "failed", &in })
+	}
+	st.say("Finding the newest Pung")
+	rel, err := latestPung(st.Manifest)
+	if err != nil {
+		fail("release", "The newest Pung could not be found: "+err.Error())
+		return
+	}
+	st.set(func() { st.Latest = &rel })
+	stop := make(chan bool)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(250 * time.Millisecond):
+				st.set(func() { st.DLDone, st.DLTotal = st.done.Load(), st.total.Load() })
+			}
+		}
+	}()
+	err = installMac(rel, st.done.Store, st.total.Store, st.say)
+	close(stop)
+	st.set(func() { st.DLDone, st.DLTotal = st.done.Load(), st.total.Load() })
+	if err != nil {
+		fail("pung", "Pung could not be installed: "+err.Error())
+		return
+	}
+	in := inspectMac()
+	st.say("Pung " + in.Pung + " runs on this Mac")
+	st.set(func() {
+		for i := range st.Steps {
+			st.Steps[i].State = "done"
+		}
+		st.Mac, st.Phase, st.Did = &in, "done", []string{"pung"}
+	})
+}
+
 // ---- the page and its calls -----------------------------------------------------------------
 
 var token string
@@ -269,7 +323,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 	}
 	lastSeen.Store(time.Now().Unix())
 	var body struct {
-		Addr string `json:"addr"`
+		Addr       string `json:"addr"`
+		Target     string `json:"target"`
+		Everything bool   `json:"everything"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	busy := func() bool { p := st.phase(); return p == "installing" || p == "finding" || p == "inspecting" }
@@ -288,16 +344,54 @@ func api(w http.ResponseWriter, r *http.Request) {
 		if st.phase() == "key" {
 			go waitKey()
 		}
+	case "/api/target": // a Push, or this Mac; "": back to the choice
+		if !busy() {
+			switch {
+			case body.Target == "mac" && onMac:
+				in := inspectMac()
+				st.set(func() {
+					st.Target, st.Mac, st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Removed = "mac", &in, "ready", "", "", nil, false
+				})
+			case body.Target == "push":
+				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "push", "find", "", "", nil })
+			case onMac:
+				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "", "choose", "", "", nil })
+			}
+		}
 	case "/api/back":
 		if !busy() {
 			st.set(func() { st.Phase, st.Error = "find", "" })
 		}
 	case "/api/install":
 		if st.phase() == "ready" || st.phase() == "failed" || st.phase() == "done" {
-			go install()
+			if st.target() == "mac" {
+				go installOnMac()
+			} else {
+				go install()
+			}
+		}
+	case "/api/remove-mac":
+		if !busy() && st.target() == "mac" {
+			err := removeMac(body.Everything)
+			in := inspectMac()
+			st.set(func() {
+				st.Mac, st.Phase, st.Steps, st.Removed = &in, "ready", nil, err == nil
+				st.Error = ""
+				if err != nil {
+					st.Error = "Pung could not be removed: " + err.Error()
+				}
+			})
 		}
 	case "/api/recheck":
-		if !busy() && st.signer != nil {
+		if !busy() && st.target() == "mac" {
+			in := inspectMac()
+			st.set(func() {
+				if st.Phase == "failed" {
+					st.Steps, st.Did, st.Phase = nil, nil, "ready"
+				}
+				st.Mac, st.Error, st.ErrorWhy = &in, "", ""
+			})
+		} else if !busy() && st.signer != nil {
 			go func() {
 				if c, err := dial(st.addr(), "root", st.signer); err == nil {
 					// it answers again: what the last try said is no longer true (the page
@@ -354,8 +448,22 @@ func main() {
 	addr := flag.String("addr", "push.local", "the Push's address")
 	noBrowser := flag.Bool("no-browser", false, "print the page's address instead of opening it")
 	listen := flag.String("listen", "127.0.0.1:0", "where the page is served (this computer only)")
+	target := flag.String("target", "", "push, or mac (this computer): skips the first question")
 	flag.Parse()
 	st.Addr = normAddr(*addr)
+	// on a Mac the first question is where Pung goes; elsewhere it goes onto a Push
+	st.OnMac = onMac
+	st.Target = "push"
+	if onMac {
+		st.Target, st.Phase = "", "choose"
+		switch *target {
+		case "mac":
+			in := inspectMac()
+			st.Target, st.Mac, st.Phase = "mac", &in, "ready"
+		case "push":
+			st.Target, st.Phase = "push", "find"
+		}
+	}
 
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)

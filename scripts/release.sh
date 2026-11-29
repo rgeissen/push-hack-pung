@@ -7,7 +7,8 @@
 # a binary) go to pung.live/sources/ on the DiskStation (pung-live-env.sh),
 # and the bundled catalog links each module's source there.
 #
-#   scripts/release.sh             build dist/pung.tar.gz and dist/release.json
+#   scripts/release.sh             build dist/pung.tar.gz and dist/release.json (and take in the Mac's
+#                                  package, build/macos/package: macos/package.sh)
 #   scripts/release.sh --publish   and publish to pung.live: the sources (only
 #                                  the ones not there yet), the package at
 #                                  releases/v<version>/, release.json beside
@@ -92,13 +93,44 @@ SIZE=$(wc -c < dist/pung.tar.gz | tr -d ' ')
 [ "$SIZE" -gt 1000000 ] || { echo "dist/pung.tar.gz is $SIZE bytes: packaging failed" >&2; exit 1; }
 echo "dist/pung.tar.gz: $((SIZE / 1048576)) MB, Pung $VERSION"
 
-cat > dist/release.json <<EOF
-{
-  "version": "$VERSION",
-  "download_url": "$SITE_URL/releases/v$VERSION/pung.tar.gz",
-  "released_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-}
-EOF
+# The same release for a Mac (macos/package.sh, built on a Mac from this very commit): its package goes
+# out beside the Push's, and release.json names it ("macos": the Pung Installer and a Mac's Pung read it
+# there). A release without one says so on purpose: PUNG_NO_MAC=1 (a Mac's Pung then stays where it is).
+MAC=build/macos/package
+MACJSON=""
+if [ "${PUNG_NO_MAC:-}" = 1 ]; then
+  echo "no Mac package in this release (PUNG_NO_MAC=1)"
+else
+  [ -f "$MAC/macos.json" ] && [ -f "$MAC/pung-macos-arm64.tar.gz" ] || {
+    echo "missing $MAC: the Mac's package (macos/package.sh, on a Mac). PUNG_NO_MAC=1 releases for the Push alone." >&2; exit 1; }
+  MACJSON=$(python3 - "$MAC" "$VERSION" "$SITE_URL" "$(git rev-parse HEAD)" "${PUNG_ALLOW_DIRTY:-}" <<'PY'
+import hashlib, json, os, sys
+d, version, site, head, loose = sys.argv[1:6]
+m = json.load(open(os.path.join(d, "macos.json")))
+data = open(os.path.join(d, "pung-macos-arm64.tar.gz"), "rb").read()
+if m.get("version") != version:
+    sys.exit("the Mac's package is Pung %s, this release is %s: macos/build.sh and macos/package.sh" % (m.get("version"), version))
+if hashlib.sha256(data).hexdigest() != m.get("sha256") or len(data) != m.get("size"):
+    sys.exit("the Mac's package is not the one macos.json names: macos/package.sh")
+if m.get("commit") != head and loose != "1":
+    sys.exit("the Mac's package was built from %s, this release is %s: build it again from the committed tree" % (str(m.get("commit"))[:12], head[:12]))
+m["download_url"] = "%s/releases/v%s/pung-macos-arm64.tar.gz" % (site, version)
+print(json.dumps({k: m[k] for k in ("version", "download_url", "sha256", "size", "min_os", "arch")}))
+PY
+) || exit 1
+  cp "$MAC/pung-macos-arm64.tar.gz" dist/pung-macos-arm64.tar.gz
+  echo "dist/pung-macos-arm64.tar.gz: $(($(wc -c < dist/pung-macos-arm64.tar.gz) / 1048576)) MB, the same Pung for a Mac"
+fi
+
+python3 - "$VERSION" "$SITE_URL" "$MACJSON" > dist/release.json <<'PY'
+import datetime, json, sys
+version, site, mac = sys.argv[1:4]
+r = {"version": version, "download_url": "%s/releases/v%s/pung.tar.gz" % (site, version),
+     "released_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+if mac:
+    r["macos"] = json.loads(mac)
+print(json.dumps(r, indent=2))
+PY
 
 [ $PUBLISH = 1 ] || { echo "not published (--publish)"; exit 0; }
 
@@ -124,6 +156,13 @@ live_put dist/pung.tar.gz "releases/v$VERSION/pung.tar.gz"
 echo "$(shasum -a 256 dist/pung.tar.gz | cut -d' ' -f1)  pung.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
 live_check "$SITE_URL/releases/v$VERSION/pung.tar.gz" "$SIZE"
 for a in $(head -3 dist/sources.txt); do live_check "$SOURCES_URL/$(basename "$a")" "$(wc -c < "$CATALOG_DIR/$a" | tr -d ' ')"; done
+
+if [ -f dist/pung-macos-arm64.tar.gz ]; then
+  MSIZE=$(wc -c < dist/pung-macos-arm64.tar.gz | tr -d ' ')
+  live_put dist/pung-macos-arm64.tar.gz "releases/v$VERSION/pung-macos-arm64.tar.gz"
+  echo "$(shasum -a 256 dist/pung-macos-arm64.tar.gz | cut -d' ' -f1)  pung-macos-arm64.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
+  live_check "$SITE_URL/releases/v$VERSION/pung-macos-arm64.tar.gz" "$MSIZE"
+fi
 
 # then what names it: pung.live's release.json, and main's (the store's)
 live_put dist/release.json release.json

@@ -21,6 +21,8 @@ type release struct {
 	Version     string `json:"version"`
 	DownloadURL string `json:"download_url"`
 	ReleasedAt  string `json:"released_at"`
+	// Macos: the same release's package for a Mac (mac.go), where it has one
+	Macos *macRelease `json:"macos,omitempty"`
 }
 
 // latestPung: the newest Pung, from pung.live, else from the copy on GitHub

@@ -126,6 +126,34 @@ else:
 if not os.path.exists(os.path.join(ROOT, "build", "modules", "chain", "dsp.so")):
     problems.append("build/modules/chain/dsp.so is missing: the chain host (make modules); Pung does not start without it")
 
+# the Mac's package (macos/package.sh, on a Mac): the same Pung, from this very commit, with the Mac's
+# pack made from this release's pack. PUNG_NO_MAC=1: a release for the Push alone, on purpose.
+if os.environ.get("PUNG_NO_MAC") != "1":
+    mp = os.path.join(ROOT, "build/macos/package/macos.json")
+    if not os.path.exists(mp):
+        problems.append("build/macos/package/macos.json is missing: the Mac's package (macos/build.sh, macos/package.sh; "
+                        "PUNG_NO_MAC=1 for a release without one)")
+    else:
+        mac = json.load(open(mp))
+        head = git("rev-parse", "HEAD")
+        if mac.get("version") != version:
+            problems.append(f"the Mac's package is Pung {mac.get('version')}, this release is {version}: build it again")
+        if mac.get("commit") != head:
+            problems.append(f"the Mac's package was built from {str(mac.get('commit'))[:12]}, HEAD is {head[:12]}: "
+                            "macos/build.sh and macos/package.sh from the committed tree")
+        mc = os.path.join(ROOT, "build/macos/catalog/catalog.json")
+        if os.path.exists(mc) and os.path.exists(cat_path):
+            mdoc = json.load(open(mc))
+            if mdoc.get("platform") != "macos-arm64":
+                problems.append("build/macos/catalog is not a Mac's pack")
+            if mdoc.get("push_pack") != json.load(open(cat_path)).get("generated_at"):
+                problems.append("the Mac's pack was made from another pack than build/catalog: macos/package-pack.py --only-checked")
+            push = {m["id"]: m["version"] for m in mods}
+            for m in mdoc["modules"]:
+                if push.get(m["id"]) != m["version"]:
+                    problems.append(f"the Mac's pack has {m['id']} {m['version']}, this release's pack {push.get(m['id'])}")
+            print(f"the Mac's pack: {len(mdoc['modules'])} of {len(mods)} modules")
+
 # what make release builds
 if AFTER:
     built_after("pung", "src")
