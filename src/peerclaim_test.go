@@ -146,3 +146,35 @@ func TestAGoodGrantRegistersNothingUntilItIsLetIn(t *testing.T) {
 		t.Fatal("a press at the machine did not let it in")
 	}
 }
+
+// A deployment that is ALREADY in an account was put there by its player,
+// before there was anything to ask. It must not stand there on the next
+// update asking to be let into the account it has been synchronizing with
+// for weeks - and it must ask again once it is taken out.
+func TestTheAccountItAlreadyBelongsToIsLetIn(t *testing.T) {
+	netWorld(t)
+	d := newDep(t, "A", true)
+	signedInAlone(t, d) // (as a player's own page did, before any of this)
+	_, account, _ := d.pl.ps.held()
+	if account == "" {
+		t.Fatal("it is in no account to begin with")
+	}
+	// the update: a new claim store beside a deployment that already belongs
+	again := newClaims(d.h.dataDir)
+	if again.allows(account) {
+		t.Fatal("the store knows the account before anybody looked")
+	}
+	// what the peer layer does at its start
+	again.wants(account, "")
+	if _, ok := again.allow(); !ok {
+		t.Fatal("it could not be let in")
+	}
+	if !again.allows(account) {
+		t.Fatal("the account it already belongs to was not let in")
+	}
+	// and taking it out means asking again
+	again.forget(account)
+	if again.allows(account) {
+		t.Fatal("taken out, it is still let in")
+	}
+}

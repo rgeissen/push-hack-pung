@@ -192,7 +192,19 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 	}
 	pn := newPeerNet(ps)
 	s := newSyncer(h, ps, pn)
-	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: newClaims(h.dataDir)}
+	claims := newClaims(h.dataDir)
+	// A deployment that is ALREADY in an account was put there by its
+	// player, before there was anything to ask: that account is let in
+	// (peerclaim.go). Without this, every Pung in the world would stand
+	// there asking to be let into the account it has been happily
+	// synchronizing with for weeks. Taken out and added again, it asks.
+	if _, account, _ := ps.held(); account != "" && claims.none() {
+		claims.wants(account, "")
+		if a, ok := claims.allow(); ok {
+			log.Printf("peers: the account this deployment already belongs to is let in (%s)", a[:min(8, len(a))])
+		}
+	}
+	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: claims}
 	// the open instrument network answers on the same port, with an
 	// authorization of its own: a stranger with pung.live's network grant
 	// (network.go). One identity, one certificate, two tiers.
