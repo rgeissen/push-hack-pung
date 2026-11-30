@@ -336,6 +336,13 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 			os.WriteFile(hjp, b, 0o644) //nolint:errcheck
 		}
 	}
+	// the door: Pung.app in the player's own Applications folder, so an
+	// instrument is opened the way an instrument is opened. It is a window
+	// onto Pung's own page and makes no sound of its own (macos/app/main.m);
+	// ~/Applications needs no password, which is what keeps this install
+	// free of one.
+	macPlaceApp(app, say)
+
 	say("Starting Pung")
 	if b, err := exec.Command(filepath.Join(app, "pung"), append([]string{"-agent", "install"}, macPungArgs()...)...).CombinedOutput(); err != nil {
 		back()
@@ -362,7 +369,7 @@ func removeMac(everything bool) error {
 		}
 	}
 	for _, p := range []string{app, filepath.Join(macSupport(), ".app-old"), filepath.Join(macSupport(), ".app-new"),
-		filepath.Join(macVST3(), "Pung.vst3"), filepath.Join(macVST3(), "Pung.classes.json")} {
+		macAppInApplications(), filepath.Join(macVST3(), "Pung.vst3"), filepath.Join(macVST3(), "Pung.classes.json")} {
 		if err := os.RemoveAll(p); err != nil {
 			return err
 		}
@@ -371,4 +378,48 @@ func removeMac(everything bool) error {
 		return os.RemoveAll(macSupport())
 	}
 	return nil
+}
+
+// ---- the door in the Dock ----------------------------------------------------
+
+// macAppInApplications: where Pung.app goes. The player's own Applications
+// folder, never /Applications: that one needs a password, and this install
+// asks for none.
+func macAppInApplications() string {
+	return filepath.Join(macHome(), "Applications", "Pung.app")
+}
+
+// macPlaceApp: Pung.app out of the package and into ~/Applications. It is a
+// window onto Pung's own page (macos/app/main.m) - the rack is in Pung, and
+// this is how a player opens it without typing an address into a browser.
+//
+// It is never the reason an install fails: a Mac without it has a Pung that
+// works in Live and a page in a browser, which is what every Mac had until
+// 2026-11-30.
+func macPlaceApp(app string, say func(string)) {
+	from := filepath.Join(app, "Pung.app")
+	if !isDir(from) {
+		return // a package from before this (the installer is newer than the Pung it fetched)
+	}
+	to := macAppInApplications()
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return
+	}
+	os.RemoveAll(to + ".old")
+	if isDir(to) {
+		os.Rename(to, to+".old") //nolint:errcheck
+	}
+	if err := exec.Command("/bin/cp", "-R", from, to).Run(); err != nil {
+		os.Rename(to+".old", to) //nolint:errcheck
+		return
+	}
+	os.RemoveAll(to + ".old")
+	// not a download, so macOS opens it rather than holding it back
+	exec.Command("/usr/bin/xattr", "-dr", "com.apple.quarantine", to).Run() //nolint:errcheck
+	say("Pung is in your Applications folder")
+}
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }

@@ -15,7 +15,9 @@
 # Beside the package: macos.json (its version, address, checksum), which
 # scripts/release.sh puts into release.json: the Pung Installer reads it there.
 # The Pung Installer puts the package into ~/Library/Application Support/Pung/app
-# and has Pung install its launch agent (pung -agent install).
+# and has Pung install its launch agent (pung -agent install). Pung.app travels
+# with it and goes into ~/Applications: the door a player opens to play without
+# a DAW (macos/build-app.sh, docs/PUNG-RACK.md).
 set -eu
 cd "$(dirname "$0")/.."
 VERSION=$(python3 -c 'import json; print(json.load(open("hack.json"))["version"])')
@@ -38,6 +40,10 @@ done
 
 rm -rf "$D" && mkdir -p "$D/pung/catalog/modules" "$D/pung/modules"
 cp $M/dist/pung $M/dist/libpungpaths.dylib $M/dist/livedevice.so LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
+# Pung.app: the window a player opens to play without a DAW (macos/build-app.sh).
+# The installer puts it in ~/Applications; everything it shows is Pung's own page.
+[ -d "$M/Pung.app" ] || macos/build-app.sh >/dev/null
+cp -R "$M/Pung.app" "$D/pung/Pung.app"
 cp -R licenses overrides "$D/pung/"
 cp -R build/screens "$D/pung/screens"
 [ -d build/patches ] && cp -R build/patches "$D/pung/patches"
