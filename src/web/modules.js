@@ -290,6 +290,7 @@
     if (j && j.state === "failed") return `<button type="button" class="act retry" data-act="install">Try again</button>`;
     if (x.status === "needs-pung") return `<a class="act" href="${PUBLIC ? "../manual.html#update" : "https://pung.live/manual.html#update"}" ${PUBLIC ? "" : 'target="_blank" rel="noopener"'} title="This module needs Pung ${esc(x.needs_pung)} or later: update Pung first">Needs Pung ${esc(x.needs_pung)}</a>`;
     if (x.status === "update") return `<button type="button" class="act primary" data-act="install"${x.repacked ? ' title="The same version, packed again by Pung with files the first package left out"' : ""}>${x.repacked ? "Update (new build)" : "Update to " + esc(x.version)}</button>`;
+    if (x.status === "installed" && x.asleep) return `<span class="done mod-asleep" title="It came over the open instrument network, which this deployment has left. Nothing was deleted: rejoin the network and it plays again.">Asleep \u00b7 rejoin the network</span>`;
     if (x.status === "installed") return `<span class="done">Installed ${esc(x.installed || "")}</span>`;
     if (x.status === "builtin") return `<span class="done">Built into Pung</span>`;
     return `<button type="button" class="act" data-act="install">Install</button>`;
@@ -363,7 +364,7 @@
     ];
     // where the module comes from, and what its module format gives the player, said as that
     facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
-    if (!native(x)) facts.push(["Also runs on", "Ableton Move. Sounds you save move between the two."]);
+    if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
     // a full address (a bundled catalog keeps its sources on GitHub), or one under the catalog's
@@ -592,7 +593,7 @@
     try { localStorage.setItem("pung.view", view); } catch (e) { /* remembered for this visit only */ }
     ["devices", "library", "modules", "network", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
     if (view !== "devices" && window.PungDrawer) PungDrawer.close();
-    document.title = { devices: "Pung", library: "Sounds · Pung", modules: "Modules · Pung", network: "Network · Pung", setup: "Setup · Pung" }[view] || "Pung";
+    document.title = { devices: "Pung", library: "Presets · Pung", modules: "Modules · Pung", network: "Network · Pung", setup: "Setup · Pung" }[view] || "Pung";
     document.querySelectorAll(".views button").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"));
     const want = view === "devices" ? "" : "#" + view;
     if (!(want && location.hash.startsWith(want)) && !(!want && !location.hash)) history.replaceState(null, "", want || location.pathname);

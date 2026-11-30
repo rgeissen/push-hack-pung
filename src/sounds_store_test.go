@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,5 +221,115 @@ func TestExportImportAll(t *testing.T) {
 	lib := a.Library()
 	if len(lib) != 2 || lib[0].ID != "dexed" || !lib[0].User[0].Fav || lib[1].User[0].Name != "Fat Brass" {
 		t.Fatalf("library: %+v", lib)
+	}
+}
+
+// ---- the player's own banks (sounds_store.go) ------------------------------
+
+// A module's FACTORY banks are the module's own; a USER bank is the
+// player's, made here, holding presets of theirs. A preset is in at most
+// one, and nothing of the player's is ever deleted by a bank going.
+func TestUserBanks(t *testing.T) {
+	ix := &soundIndex{}
+	for _, name := range []string{"Live", "Studio"} {
+		if got, err := ix.makeBank(name); err != nil || got != name {
+			t.Fatalf("making %q: %q %v", name, got, err)
+		}
+	}
+	// a name that is taken gets a number, as Save As does
+	if got, _ := ix.makeBank("live"); got != "live 2" {
+		t.Fatalf("a second bank of the same name is %q", got)
+	}
+	if _, err := ix.makeBank("  "); err == nil {
+		t.Fatal("a bank with no name was made")
+	}
+	if _, err := ix.makeBank("a/b\\c:d"); err != nil {
+		t.Fatal(err)
+	}
+	if n := ix.Banks[len(ix.Banks)-1].Name; strings.ContainsAny(n, `/\:`) {
+		t.Fatalf("a bank is named %q: a name is not a path", n)
+	}
+
+	// a preset is in at most one bank
+	if err := ix.putInBank("Fat Brass", "Live"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ix.bankOf("Fat Brass"); got != "Live" {
+		t.Fatalf("it is in %q", got)
+	}
+	if err := ix.putInBank("Fat Brass", "Studio"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ix.bankOf("Fat Brass"); got != "Studio" {
+		t.Fatalf("after moving it is in %q", got)
+	}
+	for _, b := range ix.Banks {
+		if b.Name == "Live" && len(b.Presets) != 0 {
+			t.Fatalf("it is still in Live as well: %v", b.Presets)
+		}
+	}
+	if err := ix.putInBank("Fat Brass", "Nowhere"); err == nil {
+		t.Fatal("it went into a bank that is not there")
+	}
+	// out of every bank
+	if err := ix.putInBank("Fat Brass", ""); err != nil || ix.bankOf("Fat Brass") != "" {
+		t.Fatalf("out of its bank: %v, %q", err, ix.bankOf("Fat Brass"))
+	}
+
+	// renaming
+	ix.putInBank("Fat Brass", "Studio") //nolint:errcheck
+	if err := ix.renameBank("Studio", "Evening"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ix.bankOf("Fat Brass"); got != "Evening" {
+		t.Fatalf("after the bank was renamed the preset is in %q", got)
+	}
+	if err := ix.renameBank("Evening", "Live"); err == nil {
+		t.Fatal("two banks of one name")
+	}
+	if err := ix.renameBank("Nowhere", "x"); err == nil {
+		t.Fatal("a bank that is not there was renamed")
+	}
+
+	// a bank goes; its presets stay, in no bank
+	if err := ix.removeBank("Evening"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ix.bankOf("Fat Brass"); got != "" {
+		t.Fatalf("after its bank went the preset is in %q", got)
+	}
+	if err := ix.removeBank("Evening"); err == nil {
+		t.Fatal("a bank went twice")
+	}
+	// and there is a limit
+	for i := 0; i < maxUserBanks+5; i++ {
+		ix.makeBank(fmt.Sprintf("B%d", i)) //nolint:errcheck
+	}
+	if len(ix.Banks) > maxUserBanks {
+		t.Fatalf("%d banks", len(ix.Banks))
+	}
+}
+
+// A preset renamed or deleted keeps its bank in step: a bank never names a
+// preset that is not there.
+func TestABankFollowsItsPresets(t *testing.T) {
+	ix := &soundIndex{Tags: map[string][]string{}}
+	ix.makeBank("Live")         //nolint:errcheck
+	ix.putInBank("Pad", "Live") //nolint:errcheck
+	ix.renameUser("Pad", "Wide Pad")
+	if got := ix.bankOf("Wide Pad"); got != "Live" {
+		t.Fatalf("after renaming it is in %q", got)
+	}
+	if got := ix.bankOf("Pad"); got != "" {
+		t.Fatal("its old name is still in the bank")
+	}
+	ix.forgetUser("Wide Pad")
+	if got := ix.bankOf("Wide Pad"); got != "" {
+		t.Fatalf("a deleted preset is still in %q", got)
+	}
+	for _, b := range ix.Banks {
+		if len(b.Presets) != 0 {
+			t.Fatalf("the bank still names %v", b.Presets)
+		}
 	}
 }

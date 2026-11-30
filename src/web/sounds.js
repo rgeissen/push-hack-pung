@@ -1,8 +1,8 @@
-/* Pung on Push: the Sounds section (docs/PRESETS.md, "On the web page").
+/* Pung on Push: the Presets section (docs/PRESETS.md, "On the web page").
  *
- * The selected device's sounds, as on the Push: Factory, User, Favourites,
- * Recent; a bank, a search; a sound plays where the cursor rests, Load keeps
- * it, Cancel puts back the sound from before. A list of 4133 is drawn as a
+ * The selected device's presets, as on the Push: Factory, User, Favourites,
+ * Recent; a bank, a search; a preset plays where the cursor rests, Load keeps
+ * it, Cancel puts back the preset from before. A list of 4133 is drawn as a
  * window of rows (the ones in view), never as 4133 elements. */
 (function () {
   "use strict";
@@ -21,6 +21,13 @@
   const refKey = (r) => (r.source === "user" ? "u:" + r.name : `f:${r.bank || ""}:${r.index}`);
   const same = (a, b) => a && b && a.source === b.source && (a.source === "user" ? a.name === b.name : (a.bank || "") === (b.bank || "") && a.index === b.index);
 
+  // ubank: which of the player's own banks the User source shows -
+  // "" everything, a bank's name, or UNFILED (sounds_store.go)
+  let ubank = "";
+  // a token no bank can be called: cleanBankName (sounds_store.go) strips
+  // "*" out of a name, so this can never collide with one
+  const UNFILED = "*unfiled*";
+
   function buildRows() {
     if (!v) return [];
     const favs = new Set((v.favourites || []).map(refKey));
@@ -32,7 +39,11 @@
         out.push({ ref, num: i + 1, name: names[i] || "", fav: favs.has(refKey(ref)) });
       }
     } else if (source === "user") {
-      out = (v.user || []).map((u, i) => ({ ref: { source: "user", name: u.name }, num: i + 1, name: u.name, fav: !!u.fav, user: true }));
+      let list = v.user || [];
+      if (ubank === UNFILED) list = list.filter((u) => !u.bank);
+      else if (ubank) list = list.filter((u) => u.bank === ubank);
+      out = list.map((u, i) => ({ ref: { source: "user", name: u.name }, num: i + 1, name: u.name,
+        fav: !!u.fav, user: true, asleep: !!u.asleep, tag: u.asleep ? "asleep" : ubank ? "" : u.bank || "" }));
     } else if (source === "favourites" || source === "recent") {
       out = ((source === "recent" ? v.recent : v.favourites) || []).map((r) => ({
         ref: r, num: r.source === "factory" ? r.index + 1 : 0, name: r.name || "", fav: favs.has(refKey(r)),
@@ -61,7 +72,7 @@
   }
 
   function hide() { $("sounds").hidden = true; tell(null); }
-  // the device's sound, for the unit's header (app.js)
+  // the device's preset, for the unit's header (app.js)
   function tell(view) { window.dispatchEvent(new CustomEvent("pung:sound", { detail: { v: view } })); }
 
   // ---- drawing -----------------------------------------------------------
@@ -85,17 +96,25 @@
       b.onclick = () => { source = id; cursor = 0; render(true); $("snd-list").focus(); };
       seg.appendChild(b);
     });
-    // the bank
+    // the bank. A FACTORY bank is the module's own and is chosen through
+    // the module; a USER bank is the player's, made here (sounds_store.go).
     const sel = $("snd-bank");
     const f = v.factory;
     const banks = source === "factory" && f && f.banks && f.banks.length ? f.banks : null;
-    sel.hidden = !banks;
+    const mine = source === "user" && (v.banks || []).length ? v.banks : null;
+    sel.hidden = !(banks || mine);
+    sel.dataset.mine = mine ? "1" : "";
     if (banks) {
       const at = bankIndex(f);
       sel.innerHTML = banks.map((b, i) => `<option value="${b.index}"${i === at ? " selected" : ""}>${esc(b.name)}</option>`).join("") +
         (at < 0 ? `<option value="" selected disabled>${esc(f.bank || "Bank")}</option>` : "");
+    } else if (mine) {
+      sel.innerHTML = `<option value=""${ubank === "" ? " selected" : ""}>All my presets</option>` +
+        mine.map((b) => `<option value="${esc(b.name)}"${ubank === b.name ? " selected" : ""}>${esc(b.name)} (${b.count})</option>`).join("") +
+        (v.unfiled ? `<option value="${UNFILED}"${ubank === UNFILED ? " selected" : ""}>In no bank (${v.unfiled})</option>` : "");
     }
-    // the actions that need a user sound
+    $("snd-newbank").hidden = source !== "user" || !v.has_state;
+    // the actions that need a preset of the player's
     const canSave = cur && cur.source === "user" && !v.browsing;
     $("snd-save").disabled = !canSave;
     $("snd-saveas").disabled = !v.has_state;
@@ -124,19 +143,20 @@
     if (!v) return "";
     const f = v.factory;
     if (source === "factory" && f) {
-      if (f.count < 0) return "The module is still loading its sounds.";
+      if (f.count < 0) return "The module is still loading its presets.";
       const named = Object.keys(f.names || {}).length;
       const tail = f.all_named || named >= f.count ? "" : ` · reading the names (${named} of ${f.count})`;
       const match = filter.trim() ? `${rows.length} of ` : "";
-      return `${match}${f.count} sounds${f.mode ? " · " + f.mode + " mode" : ""}${tail}`;
+      return `${match}${f.count} presets${f.mode ? " · " + f.mode + " mode" : ""}${tail}`;
     }
-    if (source === "user") return v.user.length ? `${v.user.length} sound${v.user.length === 1 ? "" : "s"} of yours · kept in the module's own preset format: an Ableton Move opens them too` : "";
+    if (source === "user" && v.asleep) return `${v.asleep} of these came from the network and are asleep while you are out of it \u00b7 rejoin and they play again`;
+    if (source === "user") return v.user.length ? `${v.user.length} preset${v.user.length === 1 ? "" : "s"} of yours · kept in the module's own format: an Ableton Move opens them too` : "";
     return "";
   }
 
   function emptyText() {
     if (filter.trim()) return "Nothing matches.";
-    if (source === "user") return v.has_state ? "No sounds of yours yet: Save As keeps the device's sound." : "This module cannot save its sound.";
+    if (source === "user") return v.has_state ? "No presets of yours yet: Save As keeps the device's." : "This module cannot save its preset.";
     if (source === "favourites") return "No favourites yet: the star on a sound adds it.";
     if (source === "recent") return "Nothing chosen yet.";
     return "This module has no sounds of its own.";
@@ -165,14 +185,15 @@
       let st = "";
       if (playing && same(r.ref, playing)) st = "playing";
       else if (v.current && same(r.ref, v.current)) st = v.edited ? "edited" : "current";
-      html += `<div class="snd-row${on ? " on" : ""}" role="option" id="snd-r${i}" aria-selected="${on}" data-i="${i}" style="top:${i * ROW}px">` +
+      html += `<div class="snd-row${on ? " on" : ""}${r.asleep ? " asleep" : ""}" role="option" id="snd-r${i}" aria-selected="${on}" data-i="${i}" style="top:${i * ROW}px">` +
         `<span class="num">${r.num || ""}</span>` +
         `<span class="nm${r.name ? "" : " unknown"}">${r.name ? esc(r.name) : "–"}</span>` +
         (r.tag ? `<span class="tg">${esc(r.tag)}</span>` : "") +
         (st ? `<span class="st">${st}</span>` : "") +
         (r.user && askDelete === i ? `<span class="ask">Delete?</span><button type="button" class="ico" data-act="delete-no" data-i="${i}" id="snd-no">No</button>` +
                   `<button type="button" class="ico yes" data-act="delete-yes" data-i="${i}">Yes</button>` :
-         r.user ? `<button type="button" class="ico" data-act="rename" data-i="${i}" title="Rename" aria-label="Rename ${esc(r.name)}">Ren</button>` +
+         r.user ? `<button type="button" class="ico" data-act="bank" data-i="${i}" title="Put it in a bank" aria-label="Put ${esc(r.name)} in a bank">Bank</button>` +
+                  `<button type="button" class="ico" data-act="rename" data-i="${i}" title="Rename" aria-label="Rename ${esc(r.name)}">Ren</button>` +
                   `<button type="button" class="ico" data-act="delete" data-i="${i}" title="Delete" aria-label="Delete ${esc(r.name)}">Del</button>` : "") +
         `<button type="button" class="ico star" data-act="fav" data-i="${i}" aria-pressed="${r.fav}" title="Favourite" aria-label="Favourite ${esc(r.name || "#" + r.num)}">${r.fav ? "★" : "☆"}</button>` +
         `</div>`;
@@ -284,9 +305,44 @@
         if (to !== r.name) act("rename", { name: r.name, to }, "Renamed");
       });
     }
+    if (kind === "bank") return putInBank(r.name);
     if (kind === "delete") { askDelete = i; drawList(false); const no = $("snd-no"); if (no) no.focus(); }
     if (kind === "delete-no") { askDelete = -1; drawList(false); $("snd-list").focus(); }
     if (kind === "delete-yes") { askDelete = -1; act("delete", { name: r.name }, `Deleted ${r.name}`); }
+  }
+
+  // putInBank: which of the player's banks this preset of theirs goes in.
+  // The banks are the player's; the module is never asked (sounds_store.go).
+  function putInBank(preset) {
+    const mine = v.banks || [];
+    const now = (v.user || []).find((u) => u.name === preset);
+    const box = document.createElement("div");
+    box.className = "snd-bankpick";
+    box.innerHTML = `<p>Put <b>${esc(preset)}</b> in</p>` +
+      mine.map((b) => `<button type="button" class="btn" data-b="${esc(b.name)}"${now && now.bank === b.name ? " disabled" : ""}>${esc(b.name)}</button>`).join("") +
+      (now && now.bank ? `<button type="button" class="btn" data-b="">Out of ${esc(now.bank)}</button>` : "") +
+      `<button type="button" class="btn primary" data-new="1">A new bank\u2026</button>` +
+      `<button type="button" class="btn" data-x="1">Cancel</button>`;
+    const host = $("snd-list").parentElement;
+    const old = host.querySelector(".snd-bankpick");
+    if (old) old.remove();
+    host.appendChild(box);
+    box.onclick = async (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      box.remove();
+      if (b.dataset.x) return;
+      if (b.dataset.new) {
+        askName(`A new bank for "${preset}", called`, "Bank", "Make it", async (name) => {
+          const r = await act("banks", { name });
+          if (r && r.ok) { await act("banks/put", { preset, bank: name }); await load(true); say(`${preset} is in ${name}.`); }
+        });
+        return;
+      }
+      await act("banks/put", { preset, bank: b.dataset.b });
+      await load(true);
+      say(b.dataset.b ? `${preset} is in ${b.dataset.b}.` : `${preset} is in no bank.`);
+    };
   }
 
   async function importFiles(files) {
@@ -326,9 +382,21 @@
     });
     $("snd-search").addEventListener("input", (e) => { filter = e.target.value; cursor = 0; rows = buildRows(); drawList(true); $("snd-status").textContent = status(); });
     $("snd-bank").addEventListener("change", async (e) => {
+      if (e.target.dataset.mine) { // the player's own banks: nobody is asked
+        ubank = e.target.value;
+        cursor = 0;
+        rows = buildRows();
+        drawList(true);
+        $("snd-status").textContent = status();
+        return;
+      }
       if (e.target.value === "") return;
       await act("bank", { index: +e.target.value });
       setTimeout(() => load(false), 500); // the list follows the bank
+    });
+    $("snd-newbank").onclick = () => askName("A new bank, called", "Bank", "Make it", async (name) => {
+      const r = await act("banks", { name });
+      if (r && r.ok) { await load(true); say(`The bank ${name} is there.`); }
     });
     $("snd-load").onclick = keep;
     $("snd-cancel").onclick = cancel;

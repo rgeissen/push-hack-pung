@@ -510,6 +510,11 @@ func (p *provider) New(c *livedevice.Class) (livedevice.Device, error) {
 	for _, d := range p.list() {
 		running = append(running, d.c.module)
 	}
+	if p.h.sleeping(sc.module) {
+		why := sc.module + " " + whySleeping + ". Rejoin it on Pung's page and this plays again."
+		p.refusedLog(c.Name, why)
+		return nil, errors.New(why)
+	}
 	if why := emulatorRefused(sc.module, running); why != "" {
 		p.refusedLog(c.Name, why)
 		return nil, errors.New(why)

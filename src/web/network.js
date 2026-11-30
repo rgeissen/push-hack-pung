@@ -78,10 +78,10 @@
   }
 
   function off(n) {
-    return `<div class="net-off">
+    return `${asleepLine(n)}<div class="net-off">
       <p class="lede">Switched on, this deployment joins the players who are in the network. <b>Modules and their updates travel both ways</b> from that moment: what you install comes from whoever is nearest, and what you have, you pass on. Your stacks and presets travel only if you say so.</p>
       <ul class="net-facts">
-        <li><b>Nothing of your firmware, your ROMs or your factory sounds is ever in it.</b> Those stay between your own deployments.</li>
+        <li><b>Nothing of your firmware, your ROMs or your factory presets is ever in it.</b> Those stay between your own deployments.</li>
         <li>A module is taken only when it carries the registry's signature, so a stranger can hand you an instrument and nothing else.</li>
         <li>You are a fingerprint and a name you choose. No address of yours is shown to anyone but the deployments you exchange with.</li>
       </ul>
@@ -89,10 +89,22 @@
     </div>`;
   }
 
+  function asleepLine(n) {
+    const a = n.asleep;
+    if (!a) return "";
+    const bits = [];
+    if (a.modules) bits.push(`${a.modules} instrument${a.modules === 1 ? "" : "s"}`);
+    if (a.presets) bits.push(`${a.presets} preset${a.presets === 1 ? "" : "s"}`);
+    if (a.stacks) bits.push(`${a.stacks} stack${a.stacks === 1 ? "" : "s"}`);
+    return `<p class="net-asleep"><b>${bits.join(", ")} asleep.</b> What the network gave you does not play
+      while you are out of it. Nothing was deleted: switch the network on and it all wakes.</p>`;
+  }
+
   function body(n) {
     const sh = n.shares || {};
     const inc = n.incoming || [];
     return `
+    ${asleepLine(n)}
     <div class="net-grid">
       <section class="card">
         <p class="kicker">This deployment</p>
@@ -149,7 +161,7 @@
 
   // ---- the finder: everything the network holds ---------------------------
   //
-  // The network is meant to hold millions of sounds, so nothing here reads
+  // The network is meant to hold millions of presets, so nothing here reads
   // "everything": the deployment filters and counts, this page asks for the
   // rows it is about to draw, and the list is windowed - the rows in view
   // are in the page and no others. A hundred thousand rows scroll the same
@@ -244,7 +256,7 @@
     return p ? p[i % PAGE] : undefined;
   };
 
-  const KINDS = { module: "instrument", stack: "stack", preset: "sound" };
+  const KINDS = { module: "instrument", stack: "stack", preset: "preset" };
 
   function stars(o, big) {
     let out = "";
@@ -347,7 +359,7 @@
   function empty() {
     if (!S.n || !S.n.member) return "This deployment is not a member yet.";
     if (B.q || B.module || B.maker || B.tag || B.stars || B.days) return "Nothing here answers that. Try fewer words, or let go of a filter.";
-    if (B.plays && B.kind === "preset") return "No sounds yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
+    if (B.plays && B.kind === "preset") return "No presets yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
     return "Nothing has been heard of yet. The members tell each other what they can answer as they meet; a moment after joining, this fills.";
   }
 
@@ -357,13 +369,13 @@
     const el = $("nb-both");
     if (!el) return;
     const sh = (S.n && S.n.shares) || {};
-    const want = B.kind === "stack" ? "stacks" : B.kind === "preset" ? "sounds" : "";
+    const want = B.kind === "stack" ? "stacks" : B.kind === "preset" ? "presets" : "";
     const none = !sh.stacks && !sh.presets;
     let msg = "";
     if (B.kind === "module") msg = "";
-    else if (want === "sounds" && !sh.presets) msg = "sounds";
+    else if (want === "presets" && !sh.presets) msg = "presets";
     else if (want === "stacks" && !sh.stacks) msg = "stacks";
-    else if (!want && none) msg = "stacks or sounds";
+    else if (!want && none) msg = "stacks or presets";
     el.hidden = !msg;
     if (msg) {
       el.innerHTML = `You share no ${esc(msg)}, so you can look at every one here and take none.
@@ -491,7 +503,7 @@
         ${o.here ? '<span class="nb-here">in your library</span>'
           : o.kind === "module" ? `<a class="btn primary" href="#modules/${encodeURIComponent(o.id)}">Install it</a>`
           : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`
-          : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "sounds"} and you can take others'</span>`}
+          : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "presets"} and you can take others'</span>`}
         <span class="grow"></span>
         <button type="button" class="btn" data-sheet-flag="${esc(o.kind)}/${esc(o.id)}">Report it</button>
       </div>`;

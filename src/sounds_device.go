@@ -381,6 +381,9 @@ func (lib *soundLib) load(d *device, r soundRef) error {
 		if err != nil {
 			return err
 		}
+		if _, path, e := lib.store.find(d.c.module, r.Name); e == nil && lib.h.sleepingFile(path) {
+			return errors.New(whySleeping)
+		}
 		d.SetOutside(prefix+":state", st)
 		return nil
 	case "network":
@@ -402,7 +405,7 @@ func (lib *soundLib) load(d *device, r soundRef) error {
 		cm := lib.meta(d)
 		pl, ok := lib.activeList(d, cm)
 		if !ok {
-			return errors.New("this module has no factory sounds")
+			return errors.New("this module has no factory presets")
 		}
 		if pl.BankItems != "" && !pl.Jump && r.Bank != "" {
 			fv, _, _ := lib.factory(d)
@@ -543,7 +546,7 @@ func (lib *soundLib) Save(d *device) error {
 	cur := d.snd.current
 	d.snd.mu.Unlock()
 	if cur == nil || cur.Source != "user" {
-		return errors.New("only a user sound can be saved over; use Save As")
+		return errors.New("only a preset of yours can be saved over; use Save As")
 	}
 	st, err := lib.state(d)
 	if err != nil {
@@ -632,7 +635,7 @@ func (lib *soundLib) Compare(d *device, before bool) {
 func (lib *soundLib) SetBank(d *device, index int) error {
 	pl, ok := lib.activeList(d, lib.meta(d))
 	if !ok || pl.BankSelect == "" {
-		return errors.New("this module's sounds have no banks")
+		return errors.New("this module's presets have no banks")
 	}
 	d.SetOutside(d.c.component()+":"+pl.BankSelect, fmt.Sprint(index))
 	return nil
@@ -727,24 +730,38 @@ func (lib *soundLib) Import(module string, data []byte) (added []string, skipped
 // ---- the web API ------------------------------------------------------------
 
 type soundsView struct {
-	Module     string       `json:"module"`
-	Current    *soundRef    `json:"current"`
-	Edited     bool         `json:"edited"`
-	Browsing   bool         `json:"browsing"`
-	Applied    *soundRef    `json:"applied,omitempty"` // the sound auditioned, while browsing
-	Loading    bool         `json:"loading"`
-	Error      string       `json:"error,omitempty"`
-	HasState   bool         `json:"has_state"` // user sounds are possible
-	Factory    *factoryView `json:"factory,omitempty"`
-	User       []userRow    `json:"user"`
-	Favourites []soundRef   `json:"favourites"`
-	Recent     []soundRef   `json:"recent"`
+	Module     string        `json:"module"`
+	Current    *soundRef     `json:"current"`
+	Edited     bool          `json:"edited"`
+	Browsing   bool          `json:"browsing"`
+	Applied    *soundRef     `json:"applied,omitempty"` // the sound auditioned, while browsing
+	Loading    bool          `json:"loading"`
+	Error      string        `json:"error,omitempty"`
+	HasState   bool          `json:"has_state"` // user sounds are possible
+	Factory    *factoryView  `json:"factory,omitempty"`
+	User       []userRow     `json:"user"`
+	Banks      []userBankRow `json:"banks"` // the player's own banks (sounds_store.go)
+	Unfiled    int           `json:"unfiled"`
+	Asleep     int           `json:"asleep,omitempty"` // of them, how many the network gave (netdormant.go)
+	Favourites []soundRef    `json:"favourites"`
+	Recent     []soundRef    `json:"recent"`
 }
 
 type userRow struct {
 	Name string   `json:"name"`
 	Fav  bool     `json:"fav,omitempty"`
+	Bank string   `json:"bank,omitempty"` // the player's own bank it is in
 	Tags []string `json:"tags,omitempty"`
+	// Asleep: it came from the open instrument network, which this
+	// deployment has left. It is here, it is not deleted, and it plays
+	// again the moment its player rejoins (netdormant.go).
+	Asleep bool `json:"asleep,omitempty"`
+}
+
+// userBankRow: one of the player's own banks, as a browser shows it
+type userBankRow struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
 }
 
 func (lib *soundLib) View(d *device) soundsView {
@@ -753,10 +770,29 @@ func (lib *soundLib) View(d *device) soundsView {
 	_, err := lib.state(d)
 	v.HasState = err == nil
 	ix := lib.store.Index(d.c.module)
+	v.Banks = []userBankRow{}
 	if list, err := lib.store.List(d.c.module); err == nil {
 		for _, s := range list {
+			bank := ix.bankOf(s.Name)
+			if bank == "" {
+				v.Unfiled++
+			}
+			asleep := false
+			if _, path, err := lib.store.find(d.c.module, s.Name); err == nil {
+				asleep = lib.h.sleepingFile(path)
+			}
+			if asleep {
+				v.Asleep++
+			}
 			v.User = append(v.User, userRow{Name: s.Name, Fav: ix.isFavourite(soundRef{Source: "user", Name: s.Name}),
-				Tags: ix.Tags["user:"+s.Name]})
+				Bank: bank, Tags: ix.Tags["user:"+s.Name], Asleep: asleep})
+		}
+		have := map[string]int{}
+		for _, u := range v.User {
+			have[u.Bank]++
+		}
+		for _, b := range ix.Banks {
+			v.Banks = append(v.Banks, userBankRow{Name: b.Name, Count: have[b.Name]})
 		}
 	}
 	v.Favourites, v.Recent = ix.Favourites, ix.Recent
@@ -894,6 +930,87 @@ func (lib *soundLib) routes(mux *http.ServeMux) {
 			return
 		}
 		done(w, d, lib.SetBank(d, b.Index))
+	})
+	// the player's own banks (sounds_store.go): made, renamed, removed, and
+	// a preset put into one. A factory bank is the module's and is chosen
+	// through the module itself (.../sounds/bank above); these are the
+	// player's and are kept beside their presets.
+	mux.HandleFunc("POST /api/devices/{n}/sounds/banks", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := dev(w, r)
+		if !ok {
+			return
+		}
+		var b struct{ Name string }
+		if body(r, &b) != nil {
+			fail(w, 400, `body must be {"name":...}`)
+			return
+		}
+		var made string
+		err := lib.store.Update(d.c.module, func(ix *soundIndex) {
+			var e error
+			if made, e = ix.makeBank(b.Name); e != nil {
+				made = ""
+			}
+		})
+		if err == nil && made == "" {
+			fail(w, 400, "that bank cannot be made")
+			return
+		}
+		done(w, d, err)
+	})
+	mux.HandleFunc("POST /api/devices/{n}/sounds/banks/rename", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := dev(w, r)
+		if !ok {
+			return
+		}
+		var b struct{ Name, To string }
+		if body(r, &b) != nil || b.Name == "" {
+			fail(w, 400, `body must be {"name":...,"to":...}`)
+			return
+		}
+		var bad error
+		err := lib.store.Update(d.c.module, func(ix *soundIndex) { bad = ix.renameBank(b.Name, b.To) })
+		if bad != nil {
+			fail(w, 400, "%v", bad)
+			return
+		}
+		done(w, d, err)
+	})
+	mux.HandleFunc("POST /api/devices/{n}/sounds/banks/remove", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := dev(w, r)
+		if !ok {
+			return
+		}
+		var b struct{ Name string }
+		if body(r, &b) != nil || b.Name == "" {
+			fail(w, 400, `body must be {"name":...}`)
+			return
+		}
+		var bad error
+		err := lib.store.Update(d.c.module, func(ix *soundIndex) { bad = ix.removeBank(b.Name) })
+		if bad != nil {
+			fail(w, 400, "%v", bad)
+			return
+		}
+		done(w, d, err)
+	})
+	mux.HandleFunc("POST /api/devices/{n}/sounds/banks/put", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := dev(w, r)
+		if !ok {
+			return
+		}
+		var b struct{ Preset, Bank string }
+		if body(r, &b) != nil || b.Preset == "" {
+			fail(w, 400, `body must be {"preset":...,"bank":...}`)
+			return
+		}
+		var bad error
+		err := lib.store.Update(d.c.module, func(ix *soundIndex) { bad = ix.putInBank(b.Preset, b.Bank) })
+		if bad != nil {
+			fail(w, 400, "%v", bad)
+			return
+		}
+		done(w, d, err)
 	})
 	mux.HandleFunc("POST /api/devices/{n}/sounds/compare", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := dev(w, r)

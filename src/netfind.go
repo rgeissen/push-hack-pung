@@ -55,13 +55,17 @@ type netQuery struct {
 	Tag    string    `json:"tag,omitempty"`    // only what is tagged so (Live's own tags: sndtags.go)
 	Q      string    `json:"q,omitempty"`      // words in the name
 	Newer  time.Time `json:"newer,omitempty"`  // only what was made after this
-	Limit  int       `json:"limit,omitempty"`
+	// Factory: name the FACTORY presets you have heard too (netfactory.go).
+	// A factory preset is a reference, not a file: nothing of a module's own
+	// content travels, and it is asked for only where a player wants it.
+	Factory bool `json:"factory,omitempty"`
+	Limit   int  `json:"limit,omitempty"`
 }
 
 func (q netQuery) clean() netQuery {
-	out := netQuery{Newer: q.Newer, Limit: q.Limit}
+	out := netQuery{Newer: q.Newer, Limit: q.Limit, Factory: q.Factory}
 	switch q.Kind {
-	case "stack", "preset":
+	case "stack", "preset", kindFactory:
 		out.Kind = q.Kind
 	}
 	out.Module = cleanModuleID(q.Module)
@@ -79,7 +83,11 @@ func (q netQuery) clean() netQuery {
 }
 
 func (q netQuery) key() string {
-	return q.Kind + "|" + q.Module + "|" + q.Tag + "|" + q.Q + "|" + q.Newer.UTC().Format(time.RFC3339)
+	f := ""
+	if q.Factory {
+		f = "|f"
+	}
+	return q.Kind + "|" + q.Module + "|" + q.Tag + "|" + q.Q + "|" + q.Newer.UTC().Format(time.RFC3339) + f
 }
 
 // netFound: one item in an answer, with what the answering member holds of
@@ -112,6 +120,12 @@ func (n *network) answerFind(w http.ResponseWriter, r *http.Request, c *netCalle
 	q = q.clean()
 	mine := n.shares()
 	items, more := n.libFind(q)
+	if q.Factory || q.Kind == kindFactory {
+		fq := q
+		fq.Limit = max(0, q.Limit-len(items))
+		fac, fmore := n.factoryFind(fq)
+		items, more = append(items, fac...), more || fmore
+	}
 	out := netAnswer{Items: make([]netFound, 0, len(items)),
 		Count: map[string]int{}, More: more}
 	if mine.any() {
@@ -297,7 +311,7 @@ func (n *network) whoCanAnswer(q netQuery) []*netMember {
 			if !m.Seeder {
 				continue
 			}
-		} else if !d.canAnswer(q.Kind, q.Module) {
+		} else if !d.canAnswer(q.Kind, q.Module) && !(q.Factory && d.Factory > 0) {
 			continue
 		}
 		out = append(out, m)
@@ -324,6 +338,9 @@ func (n *network) whoCanAnswer(q netQuery) []*netMember {
 // and nothing more. Never a path, never a file name, never a number this
 // Pung has not checked.
 func cleanFound(it netLibraryItem) (netLibraryItem, error) {
+	if it.Kind == kindFactory {
+		return factoryClean(it) // a reference, not a file (netfactory.go)
+	}
 	if !validSHA(it.ID) || (it.Kind != "stack" && it.Kind != "preset") {
 		return it, errors.New("that is not an item")
 	}
@@ -345,7 +362,7 @@ func cleanFound(it netLibraryItem) (netLibraryItem, error) {
 		}
 	}
 	if out.Kind == "preset" && out.Module == "" {
-		return out, errors.New("a sound says what instrument it is for")
+		return out, errors.New("a preset says what instrument it is for")
 	}
 	return out, nil
 }
@@ -355,16 +372,17 @@ func cleanFound(it netLibraryItem) (netLibraryItem, error) {
 // browseWant: what the player is looking at. Everything here is this
 // deployment's own doing: the network is never told any of it.
 type browseWant struct {
-	Kind   string // stack | preset | module | ""
-	Module string // only what is for this instrument
-	Tag    string // only what is tagged so (sndtags.go)
-	Q      string
-	Plays  bool    // only what every instrument of it is installed here
-	Stars  float64 // at least this many
-	Days   int     // made within so many days
-	Sort   string  // rank | new | name | offers
-	Offset int
-	Limit  int
+	Kind    string // stack | preset | module | ""
+	Module  string // only what is for this instrument
+	Tag     string // only what is tagged so (sndtags.go)
+	Factory bool   // show the FACTORY presets members have heard, too (netfactory.go)
+	Q       string
+	Plays   bool    // only what every instrument of it is installed here
+	Stars   float64 // at least this many
+	Days    int     // made within so many days
+	Sort    string  // rank | new | name | offers
+	Offset  int
+	Limit   int
 }
 
 type browseFacet struct {
@@ -468,7 +486,7 @@ func (n *network) browse(w browseWant) browseResult {
 	if w.Days > 0 {
 		since = time.Now().AddDate(0, 0, -w.Days)
 	}
-	kinds := map[string]int{"module": 0, "preset": 0, "stack": 0}
+	kinds := map[string]int{"module": 0, "preset": 0, "stack": 0, kindFactory: 0}
 	modCount := map[string]int{}
 	makeCount := map[string]int{}
 	tagCount := map[string]int{}
@@ -492,6 +510,9 @@ func (n *network) browse(w browseWant) browseResult {
 		pass := func(skip string) bool {
 			if w.Kind != "" && o.Kind != w.Kind {
 				return false
+			}
+			if o.Kind == kindFactory && !w.Factory && w.Kind != kindFactory {
+				return false // a module's own presets are shown when asked for
 			}
 			if skip != "module" && w.Module != "" && !objectFor(o, w.Module) {
 				return false

@@ -274,3 +274,117 @@ func TestNameEditorJog(t *testing.T) {
 		t.Fatal("the cursor stops at the start, the window with it")
 	}
 }
+
+// The browser's bank level, for the player's own banks: the same hierarchy
+// as a module's factory banks, and the list follows the bank chosen.
+func TestTheBrowserWalksTheUsersOwnBanks(t *testing.T) {
+	initFaces()
+	u, sb := testBrowser()
+	sb.m.v.Banks = []userBankRow{{Name: "Live", Count: 2}, {Name: "Studio", Count: 1}}
+	sb.m.v.Unfiled = 1
+	sb.m.v.User = []userRow{
+		{Name: "Fat Brass", Bank: "Live"},
+		{Name: "An Extremely Long User Sound Name That Never Ends At All", Bank: "Live", Fav: true},
+		{Name: "Pad", Bank: "Studio"},
+		{Name: "Nowhere", Bank: ""},
+	}
+	sb.source, sb.cache = srcUser, nil
+
+	// the bank level exists now, and it is ALL, the banks, UNFILED
+	if !sb.hasBanks() {
+		t.Fatal("the player's own banks give the browser no bank level")
+	}
+	rows := sb.bankRows()
+	if len(rows) != 4 || rows[0].Name != "ALL" || !strings.HasPrefix(rows[3].Name, "UNFILED") {
+		t.Fatalf("the bank level is %+v", rows)
+	}
+
+	// ALL shows every preset of the player's, each saying which bank it is in
+	if n := len(sb.rows()); n != 4 {
+		t.Fatalf("ALL shows %d of 4", n)
+	}
+	if tag := sb.rows()[0].tag; tag != "LIVE" {
+		t.Fatalf("a preset in a bank says %q", tag)
+	}
+	// one bank shows what is in it, and nothing else
+	sb.ubank, sb.cache = 1, nil
+	got := []string{}
+	for _, r := range sb.rows() {
+		got = append(got, r.name)
+	}
+	if len(got) != 2 || got[0] != "Fat Brass" {
+		t.Fatalf("the bank Live holds %v", got)
+	}
+	if name, unfiled := sb.userBankName(); name != "Live" || unfiled {
+		t.Fatalf("the browser says it is in %q (unfiled %v)", name, unfiled)
+	}
+	// UNFILED shows what is in no bank
+	sb.ubank, sb.cache = 3, nil
+	if rows := sb.rows(); len(rows) != 1 || rows[0].name != "Nowhere" {
+		t.Fatalf("UNFILED holds %+v", rows)
+	}
+	if _, unfiled := sb.userBankName(); !unfiled {
+		t.Fatal("the browser does not know it is showing what is unfiled")
+	}
+	// stepping a bank asks nobody and moves the list
+	sb.ubank, sb.cache = 0, nil
+	u.mu.Lock()
+	u.sbBank(2)
+	u.mu.Unlock()
+	if sb.ubank != 2 {
+		t.Fatalf("stepping two banks landed on %d", sb.ubank)
+	}
+	// a module with no banks of the player's has no bank level in User
+	sb.m.v.Banks, sb.m.v.Unfiled, sb.ubank, sb.cache = nil, 0, 0, nil
+	if sb.hasBanks() {
+		t.Fatal("a bank level with no banks")
+	}
+	if n := len(sb.rows()); n != 4 {
+		t.Fatalf("without banks the list holds %d of 4", n)
+	}
+}
+
+// Every screen of the browser holds its text with the player's own banks in
+// it, at the bank level as at the preset level.
+func TestTheBankLevelKeepsItsText(t *testing.T) {
+	initFaces()
+	u, sb := testBrowser()
+	sb.m.v.Banks = []userBankRow{{Name: "Live", Count: 2}, {Name: "A Bank With A Name Far Too Long To Fit", Count: 9}}
+	sb.m.v.Unfiled = 3
+	sb.m.v.User = []userRow{{Name: "Fat Brass", Bank: "Live"}, {Name: "Pad"}}
+	sb.source, sb.level, sb.cache = srcUser, lvBank, nil
+	screen := image.Rect(0, 0, scrW, scrH)
+	for _, cur := range []int{0, 1, 2, 3} {
+		sb.bankCur = cur
+		img := newFrame()
+		boxes := spy(func() { u.drawSounds(img) })
+		what := fmt.Sprintf("the player's banks, row %d", cur)
+		within(t, what, boxes, screen)
+		apart(t, what, boxes)
+		if cur == 1 {
+			gallery(t, "sounds-user-banks", img)
+		}
+	}
+	// and the menu of what can be done to one of them
+	sb.bankCur = 1
+	u.mu.Lock()
+	u.sbBankLevelMenu()
+	open := sb.menu != nil
+	u.mu.Unlock()
+	if !open {
+		t.Fatal("a nudge right on one of the player's banks offers nothing")
+	}
+	img := newFrame()
+	boxes := spy(func() { u.drawSounds(img) })
+	within(t, "the bank's menu", boxes, screen)
+	apart(t, "the bank's menu", boxes)
+	// ALL and UNFILED are not the player's banks: nothing to do to them
+	u.mu.Lock()
+	sb.menu, sb.bankCur = nil, 0
+	u.sbBankLevelMenu()
+	none := sb.menu == nil
+	u.mu.Unlock()
+	if !none {
+		t.Fatal("ALL was offered a menu of its own")
+	}
+}

@@ -1,6 +1,6 @@
-/* Pung on Push: Sounds, the library over every module (docs/PRESETS.md).
+/* Pung on Push: Presets, the library over every module (docs/PRESETS.md).
  *
- * Every module's own sounds and favourites, starred, renamed and deleted
+ * Every module's own presets and favourites, starred, renamed and deleted
  * without a device, loaded onto any Pung device in Live running that
  * module; the whole library exported as the folder a Move keeps, and
  * imported back sorted by module. */
@@ -34,12 +34,12 @@
     const needle = q.trim().toLowerCase();
     const total = mods.reduce((n, m) => n + m.user.length, 0);
     const nmods = mods.filter((m) => m.user.length).length;
-    $("lib-status").textContent = `${total} sound${total === 1 ? "" : "s"} of yours, in ${nmods} module${nmods === 1 ? "" : "s"}`;
+    $("lib-status").textContent = `${total} preset${total === 1 ? "" : "s"} of yours, in ${nmods} module${nmods === 1 ? "" : "s"}`;
     $("lib-export").hidden = !total;
     let html = "";
     let shown = 0;
     mods.forEach((m) => {
-      // a module's rows: its own sounds, then its favourite factory sounds
+      // a module's rows: its own presets, then its favourite factory presets
       let rows = m.user.map((u) => ({ kind: "user", name: u.name, fav: u.fav, ref: { source: "user", name: u.name } }));
       m.favourites.filter((f) => f.source === "factory").forEach((f) => rows.push({
         kind: "factory", name: f.name || `#${f.index + 1}`, fav: true, ref: f, src: `Factory${f.bank ? " · " + f.bank : ""} · ${f.index + 1}`,
@@ -54,7 +54,7 @@
       html += `<section class="lib-mod ${cls}" data-module="${esc(m.id)}"><header><h3>${esc(m.name)}</h3><span class="sub">${esc(kind)} · ${esc(sub)}</span>` +
         `<span class="acts">${m.user.length ? `<a class="tool" href="/api/sounds/${encodeURIComponent(m.id)}/export" download>Export</a>` : ""}` +
         `<label class="tool file">Import…<input type="file" data-import="${esc(m.id)}" accept=".zip,.json,application/zip,application/json" multiple></label></span></header>`;
-      if (!rows.length) { html += `<p class="sub">No sounds of yours yet: Save As in the device's Sound section, or on the Push, keeps one.</p></section>`; return; }
+      if (!rows.length) { html += `<p class="sub">No presets of yours yet: Save As in the device's Preset section, or on the Push, keeps one.</p></section>`; return; }
       html += `<ul class="lib-sounds">`;
       rows.forEach((r) => {
         const k = key(m.id, r.ref.source === "user" ? r.name : `f:${r.ref.bank}:${r.ref.index}`);
@@ -75,7 +75,7 @@
       });
       html += `</ul></section>`;
     });
-    if (!shown) html = `<div class="lib-empty">${needle ? "Nothing matches." : "No sounds of yours yet. Save As on a device keeps one; Import brings them from a Move or another Push."}</div>`;
+    if (!shown) html = `<div class="lib-empty">${needle ? "Nothing matches." : "No presets of yours yet. Save As on a device keeps one; Import brings them from a Move or another Push."}</div>`;
     list.innerHTML = html;
     const inp = list.querySelector("input.rename");
     if (inp) { inp.focus(); inp.select(); }
@@ -126,7 +126,7 @@
       skipped = skipped.concat(res.skipped || []);
     }
     await load();
-    $("lib-status").textContent = `${added} sound${added === 1 ? "" : "s"} added` + (skipped.length ? ` · left out: ${skipped.slice(0, 5).join("; ")}${skipped.length > 5 ? "…" : ""}` : "");
+    $("lib-status").textContent = `${added} preset${added === 1 ? "" : "s"} added` + (skipped.length ? ` · left out: ${skipped.slice(0, 5).join("; ")}${skipped.length > 5 ? "…" : ""}` : "");
   }
 
   function wire() {

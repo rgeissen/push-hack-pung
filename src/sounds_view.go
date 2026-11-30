@@ -69,6 +69,7 @@ type sbState struct {
 	key       string // the selection it was opened for (liveKey)
 	source    int
 	cursor    [5]int
+	ubank     int      // which of the player's own banks is shown (ubankAll, or a row of bankRows)
 	level     int      // lvSource, lvBank or lvSound: where turning moves
 	bankCur   int      // the bank level's highlighted row (a bank is applied going down)
 	bankMoved bool     // the hands turned to another bank: going down applies it
@@ -87,6 +88,7 @@ type sbState struct {
 	// made the hands wait (Mini-JV, 2026-11-15)
 	cacheM   *sbModel
 	cacheSrc int
+	cacheUB  int
 	cache    []sbRow
 	netWhy   string // why the network source is empty, in the player's words
 	// in a device's window (sounds_win.go): the first column of sounds shown,
@@ -101,14 +103,26 @@ type sbMenu struct {
 	of    sbRow
 	items []sbItem
 	cur   int
+	bank  string // the bank level's menu: which bank it is about
 }
 
 type sbItem struct {
 	label string
-	act   int // an action (actFav...), or actConfirmDelete
+	act   int    // an action (actFav...), or actConfirmDelete
+	bank  string // what a bank item is about
 }
 
-const actConfirmDelete = 100
+const (
+	actConfirmDelete = 100
+	// the player's own banks, from the preset's menu and the bank level's
+	actBankMenu   = 101 // open the list of banks to put this preset in
+	actBankPut    = 102 // ... and put it in the one chosen (sbMenu.bank)
+	actBankNew    = 103 // a new bank, named in the editor, with this preset in it
+	actBankOut    = 104 // out of the bank it is in
+	actBankRename = 105
+	actBankRemove = 106
+	actBankGone   = 107 // ... confirmed
+)
 
 type sbModel struct {
 	v      soundsView
@@ -118,11 +132,12 @@ type sbModel struct {
 }
 
 type sbRow struct {
-	ref  soundRef
-	num  int    // shown in the number column (0: none)
-	name string // "" while not known
-	tag  string // a second word: FACTORY / USER, a bank
-	fav  bool
+	ref    soundRef
+	num    int    // shown in the number column (0: none)
+	name   string // "" while not known
+	tag    string // a second word: FACTORY / USER, a bank
+	fav    bool
+	asleep bool // the network gave it and the player left it (netdormant.go)
 }
 
 // nameEd: a name, edited with the encoders (one letter each) and the jog.
@@ -145,7 +160,7 @@ func (u *surface) openSounds() {
 	}
 	d, _ := u.pungDevice()
 	if d == nil {
-		u.say("SOUNDS ARE FOR PUNG DEVICES")
+		u.say("PRESETS ARE FOR PUNG DEVICES")
 		return
 	}
 	u.sb = &sbState{dev: d, key: u.liveKey, source: srcFactory, level: lvSound}
@@ -155,7 +170,7 @@ func (u *surface) openSounds() {
 		err := lib.Open(d)
 		u.mu.Lock()
 		if err != nil && u.sb != nil && u.sb.dev == d {
-			u.say("THIS MODULE DOES NOT GIVE ITS SOUND: TRYING SOUNDS CANNOT BE UNDONE")
+			u.say("THIS MODULE DOES NOT GIVE ITS STATE: TRYING PRESETS CANNOT BE UNDONE")
 		}
 		u.mu.Unlock()
 		u.readSounds(true)
@@ -184,7 +199,7 @@ func (u *surface) closeSounds(keep bool) {
 			lib.Keep(d, r)
 			u.mu.Lock()
 			if c := d.snd.current; c != nil && c.Name != "" {
-				u.say("SOUND: " + strings.ToUpper(c.Name))
+				u.say("PRESET: " + strings.ToUpper(c.Name))
 			}
 			u.mu.Unlock()
 		}()
@@ -277,10 +292,10 @@ func (sb *sbState) rows() []sbRow {
 	if sb.m == nil {
 		return nil
 	}
-	if sb.cacheM == sb.m && sb.cacheSrc == sb.source && sb.cache != nil {
+	if sb.cacheM == sb.m && sb.cacheSrc == sb.source && sb.cacheUB == sb.ubank && sb.cache != nil {
 		return sb.cache
 	}
-	sb.cache, sb.cacheM, sb.cacheSrc = sb.buildRows(), sb.m, sb.source
+	sb.cache, sb.cacheM, sb.cacheSrc, sb.cacheUB = sb.buildRows(), sb.m, sb.source, sb.ubank
 	return sb.cache
 }
 
@@ -303,8 +318,25 @@ func (sb *sbState) buildRows() []sbRow {
 			}
 		}
 	case srcUser:
-		for i, s := range v.User {
-			out = append(out, sbRow{ref: soundRef{Source: "user", Name: s.Name}, num: i + 1, name: s.Name, fav: s.Fav})
+		bank, unfiled := sb.userBankName()
+		n := 0
+		for _, s := range v.User {
+			if unfiled && s.Bank != "" {
+				continue
+			}
+			if bank != "" && s.Bank != bank {
+				continue
+			}
+			n++
+			tag := ""
+			if bank == "" && !unfiled && s.Bank != "" {
+				tag = strings.ToUpper(s.Bank)
+			}
+			if s.Asleep {
+				tag = "ASLEEP" // the network gave it, and it was left (netdormant.go)
+			}
+			out = append(out, sbRow{ref: soundRef{Source: "user", Name: s.Name}, num: n,
+				name: s.Name, fav: s.Fav, tag: tag, asleep: s.Asleep})
 		}
 	case srcNetwork:
 		for i, s := range sb.m.net {
@@ -335,6 +367,16 @@ func (sb *sbState) buildRows() []sbRow {
 		}
 	}
 	return out
+}
+
+// bankOfUser: the player's bank a preset of theirs is in ("" for none)
+func (v soundsView) bankOfUser(name string) string {
+	for _, u := range v.User {
+		if u.Name == name {
+			return u.Bank
+		}
+	}
+	return ""
 }
 
 func refKey(r soundRef) string {
@@ -384,6 +426,10 @@ func (u *surface) sbAudition() {
 	if !ok {
 		return
 	}
+	if row.asleep {
+		u.say("ASLEEP: THE NETWORK GAVE IT. REJOIN AND IT PLAYS AGAIN")
+		return
+	}
 	if sb.timer != nil {
 		sb.timer.Stop()
 	}
@@ -412,6 +458,20 @@ func (u *surface) sbAudition() {
 // sbBank steps a factory list's bank (or jumps to a category). Caller holds u.mu.
 func (u *surface) sbBank(delta int) {
 	sb := u.sb
+	if sb.source == srcUser { // the player's own banks: nobody is asked
+		rows := sb.bankRows()
+		if len(rows) == 0 {
+			return
+		}
+		n := max(0, min(len(rows)-1, sb.ubank+delta))
+		if n == sb.ubank {
+			return
+		}
+		sb.ubank, sb.cursor[srcUser] = n, 0
+		sb.cache = nil
+		u.dirty.Store(true)
+		return
+	}
 	if sb.m == nil || !sb.m.fvOK || sb.source != srcFactory {
 		return
 	}
@@ -466,7 +526,7 @@ func (u *surface) sbAction(a int, press bool) {
 	case actFav:
 		if !hasRow || row.ref.Source == "network" {
 			if hasRow {
-				u.say("A SOUND FROM THE NETWORK IS STARRED ONCE IT IS YOURS: LOAD KEEPS IT")
+				u.say("A PRESET FROM THE NETWORK IS STARRED ONCE IT IS YOURS: LOAD KEEPS IT")
 			}
 			return
 		}
@@ -477,9 +537,9 @@ func (u *surface) sbAction(a int, press bool) {
 	case actSave:
 		if !u.sbActionOn(actSave) {
 			if c := sb.current(); c != nil && c.Source == "user" {
-				u.say("ANOTHER SOUND IS PLAYING: SAVE AS KEEPS IT, OR CANCEL")
+				u.say("ANOTHER PRESET IS PLAYING: SAVE AS KEEPS IT, OR CANCEL")
 			} else {
-				u.say("SAVE KEEPS CHANGES TO ONE OF YOUR SOUNDS: USE SAVE AS")
+				u.say("SAVE KEEPS CHANGES TO ONE OF YOUR PRESETS: USE SAVE AS")
 			}
 			return
 		}
@@ -496,7 +556,7 @@ func (u *surface) sbAction(a int, press bool) {
 		}()
 	case actSaveAs:
 		if sb.m != nil && !sb.m.v.HasState {
-			u.say("THIS MODULE CANNOT SAVE ITS SOUND")
+			u.say("THIS MODULE CANNOT SAVE ITS PRESET")
 			return
 		}
 		name := lib.suggestName(d, sb.current())
@@ -506,7 +566,7 @@ func (u *surface) sbAction(a int, press bool) {
 		u.view = "name"
 	case actRename:
 		if !hasRow || row.ref.Source != "user" {
-			u.say("RENAME IS FOR YOUR OWN SOUNDS")
+			u.say("RENAME IS FOR YOUR OWN PRESETS")
 			return
 		}
 		sb.ed = &nameEd{action: "rename", of: row.ref.Name, r: []rune(row.ref.Name), suggest: row.ref.Name}
@@ -515,7 +575,7 @@ func (u *surface) sbAction(a int, press bool) {
 		u.view = "name"
 	case actDelete:
 		if !hasRow || row.ref.Source != "user" {
-			u.say("DELETE IS FOR YOUR OWN SOUNDS")
+			u.say("DELETE IS FOR YOUR OWN PRESETS")
 			return
 		}
 		if sb.confirm != row.ref.Name || time.Since(sb.confAt) > 3*time.Second {
@@ -549,8 +609,77 @@ func (sb *sbState) current() *soundRef {
 	return sb.m.v.Current
 }
 
+// A module's FACTORY presets come in the module's own banks; a player's own
+// presets come in the banks the player made (sounds_store.go). Both are a
+// level of the same browser - Source > Bank > Preset - and the only
+// difference is who owns them: choosing a factory bank asks the module,
+// choosing a user bank asks nobody.
+const ubankAll = 0 // the row of "ALL" in the player's own bank list
+
 func (sb *sbState) hasBanks() bool {
-	return sb.source == srcFactory && sb.m != nil && sb.m.fvOK && sb.m.banksN > 0
+	if sb.m == nil {
+		return false
+	}
+	switch sb.source {
+	case srcFactory:
+		return sb.m.fvOK && sb.m.banksN > 0
+	case srcUser:
+		return len(sb.m.v.Banks) > 0
+	}
+	return false
+}
+
+// bankRows: the bank level of the source shown. For the player's own
+// presets that is ALL, each of their banks, and UNFILED where something is
+// in none.
+func (sb *sbState) bankRows() []bankRow {
+	if sb.m == nil {
+		return nil
+	}
+	if sb.source == srcFactory {
+		if sb.m.v.Factory == nil {
+			return nil
+		}
+		return sb.m.v.Factory.Banks
+	}
+	if sb.source != srcUser || len(sb.m.v.Banks) == 0 {
+		return nil
+	}
+	out := []bankRow{{Index: 0, Name: "ALL"}}
+	for i, b := range sb.m.v.Banks {
+		out = append(out, bankRow{Index: i + 1, Name: fmt.Sprintf("%s  (%d)", b.Name, b.Count)})
+	}
+	if sb.m.v.Unfiled > 0 {
+		out = append(out, bankRow{Index: len(out), Name: fmt.Sprintf("UNFILED  (%d)", sb.m.v.Unfiled)})
+	}
+	return out
+}
+
+// bankAt: the bank row the browser is in now
+func (sb *sbState) bankAt() int {
+	if sb.source == srcFactory {
+		if sb.m == nil || sb.m.v.Factory == nil {
+			return -1
+		}
+		return bankIndex(sb.m.v.Factory)
+	}
+	return max(0, min(len(sb.bankRows())-1, sb.ubank))
+}
+
+// userBankName: the player's bank the browser is in ("" for all; the second
+// answer says "only what is in no bank")
+func (sb *sbState) userBankName() (string, bool) {
+	rows := sb.bankRows()
+	if sb.source != srcUser || sb.ubank <= ubankAll || sb.ubank >= len(rows) {
+		return "", false
+	}
+	if sb.m.v.Unfiled > 0 && sb.ubank == len(rows)-1 {
+		return "", true
+	}
+	if i := sb.ubank - 1; i >= 0 && i < len(sb.m.v.Banks) {
+		return sb.m.v.Banks[i].Name, false
+	}
+	return "", false
 }
 
 // bankIndex: the row of the factory list's current bank (-1 none known).
@@ -592,8 +721,8 @@ func (u *surface) sbTurn(delta int) {
 		sb.source, sb.confirm = max(0, min(len(sourceNames)-1, sb.source+sign(delta))), ""
 		u.sbSourceOpened()
 	case lvBank: // highlighted only: going down applies it
-		if sb.hasBanks() {
-			sb.bankCur = max(0, min(sb.m.banksN-1, sb.bankCur+sign(delta)))
+		if n := len(sb.bankRows()); n > 0 {
+			sb.bankCur = max(0, min(n-1, sb.bankCur+sign(delta)))
 			sb.bankMoved = true
 		}
 	default:
@@ -612,7 +741,7 @@ func (u *surface) sbDown() {
 	switch sb.level {
 	case lvSource:
 		if sb.hasBanks() {
-			sb.level, sb.bankCur, sb.bankMoved = lvBank, max(0, bankIndex(sb.m.v.Factory)), false
+			sb.level, sb.bankCur, sb.bankMoved = lvBank, max(0, sb.bankAt()), false
 			return
 		}
 		sb.level = lvSound
@@ -620,7 +749,7 @@ func (u *surface) sbDown() {
 		sb.level = lvSound
 		// only a bank the hands turned to: going down through the one shown
 		// changes nothing you hear
-		if at := bankIndex(sb.m.v.Factory); sb.hasBanks() && sb.bankMoved && sb.bankCur != at {
+		if at := sb.bankAt(); sb.hasBanks() && sb.bankMoved && sb.bankCur != at {
 			u.sbBank(sb.bankCur - max(0, at)) // into the bank chosen: the list follows
 		}
 		sb.bankMoved = false
@@ -633,7 +762,7 @@ func (u *surface) sbUp() {
 	switch sb.level {
 	case lvSound:
 		if sb.hasBanks() {
-			sb.level, sb.bankCur, sb.bankMoved = lvBank, max(0, bankIndex(sb.m.v.Factory)), false
+			sb.level, sb.bankCur, sb.bankMoved = lvBank, max(0, sb.bankAt()), false
 			return
 		}
 		sb.level = lvSource
@@ -653,7 +782,7 @@ func (u *surface) sbOpenMenu() {
 	m := &sbMenu{of: row}
 	if row.ref.Source == "network" {
 		// a stranger's sound: it is heard, and it is kept or it is not
-		m.items = append(m.items, sbItem{"KEEP IT AS MY OWN SOUND", actLoad})
+		m.items = append(m.items, sbItem{label: "KEEP IT AS MY OWN PRESET", act: actLoad})
 		sb.menu = m
 		return
 	}
@@ -661,17 +790,63 @@ func (u *surface) sbOpenMenu() {
 	if row.fav {
 		fav = "REMOVE FROM FAVOURITES"
 	}
-	m.items = append(m.items, sbItem{fav, actFav})
+	m.items = append(m.items, sbItem{label: fav, act: actFav})
 	if u.sbActionOn(actSave) {
-		m.items = append(m.items, sbItem{"SAVE", actSave})
+		m.items = append(m.items, sbItem{label: "SAVE", act: actSave})
 	}
 	if u.sbActionOn(actSaveAs) {
-		m.items = append(m.items, sbItem{"SAVE AS...", actSaveAs})
+		m.items = append(m.items, sbItem{label: "SAVE AS...", act: actSaveAs})
 	}
 	if row.ref.Source == "user" {
-		m.items = append(m.items, sbItem{"RENAME...", actRename}, sbItem{"DELETE", actDelete})
+		m.items = append(m.items, sbItem{label: "PUT IN A BANK...", act: actBankMenu})
+		if sb.m != nil && sb.m.v.bankOfUser(row.ref.Name) != "" {
+			m.items = append(m.items, sbItem{label: "OUT OF ITS BANK", act: actBankOut})
+		}
+		m.items = append(m.items, sbItem{label: "RENAME...", act: actRename}, sbItem{label: "DELETE", act: actDelete})
 	}
 	sb.menu = m
+}
+
+// sbBankMenu: the player's own banks, to put a preset in one. Caller holds u.mu.
+func (u *surface) sbBankMenu(of sbRow) {
+	sb := u.sb
+	m := &sbMenu{of: of}
+	in := ""
+	if sb.m != nil {
+		in = sb.m.v.bankOfUser(of.ref.Name)
+		for _, b := range sb.m.v.Banks {
+			if b.Name == in {
+				continue
+			}
+			m.items = append(m.items, sbItem{label: strings.ToUpper(b.Name), act: actBankPut, bank: b.Name})
+		}
+	}
+	m.items = append(m.items, sbItem{label: "A NEW BANK...", act: actBankNew})
+	sb.menu = m
+}
+
+// sbBankLevelMenu: what can be done to one of the player's own banks
+// (a nudge right at the bank level). Caller holds u.mu.
+func (u *surface) sbBankLevelMenu() {
+	sb := u.sb
+	if sb.source != srcUser {
+		return // a module's own banks are the module's: nothing to do to them
+	}
+	rows := sb.bankRows()
+	if sb.bankCur <= ubankAll || sb.bankCur >= len(rows) {
+		return
+	}
+	name := ""
+	if i := sb.bankCur - 1; sb.m != nil && i >= 0 && i < len(sb.m.v.Banks) {
+		name = sb.m.v.Banks[i].Name
+	}
+	if name == "" {
+		return // ALL, or UNFILED
+	}
+	sb.menu = &sbMenu{bank: name, items: []sbItem{
+		{label: "RENAME THE BANK...", act: actBankRename, bank: name},
+		{label: "REMOVE THE BANK", act: actBankRemove, bank: name},
+	}}
 }
 
 // sbMenuChoose: the highlighted item of the menu. Delete asks first, as
@@ -685,7 +860,7 @@ func (u *surface) sbMenuChoose() {
 	it := m.items[m.cur]
 	switch it.act {
 	case actDelete:
-		m.items = []sbItem{{"DELETE " + strings.ToUpper(m.of.ref.Name), actConfirmDelete}, {"KEEP IT", -1}}
+		m.items = []sbItem{{label: "DELETE " + strings.ToUpper(m.of.ref.Name), act: actConfirmDelete}, {label: "KEEP IT", act: -1}}
 		m.cur = 1 // the safe one first
 		return
 	case actConfirmDelete:
@@ -693,12 +868,86 @@ func (u *surface) sbMenuChoose() {
 		sb.confirm, sb.confAt = m.of.ref.Name, time.Now() // the lower row's Delete, confirmed
 		u.sbAction(actDelete, true)
 		return
+	case actBankMenu:
+		u.sbBankMenu(m.of)
+		return
+	case actBankPut:
+		sb.menu = nil
+		u.putInBank(m.of.ref.Name, it.bank)
+		return
+	case actBankOut:
+		sb.menu = nil
+		u.putInBank(m.of.ref.Name, "")
+		return
+	case actBankNew:
+		sb.menu = nil
+		sb.ed = &nameEd{action: "newbank", of: m.of.ref.Name, r: []rune("Bank"), suggest: "Bank"}
+		sb.ed.cur, sb.ed.win = 3, 0
+		u.view = "name"
+		return
+	case actBankRename:
+		sb.menu = nil
+		sb.ed = &nameEd{action: "renamebank", of: it.bank, r: []rune(it.bank), suggest: it.bank}
+		sb.ed.cur = max(0, len(sb.ed.r)-1)
+		sb.ed.win = max(0, len(sb.ed.r)-7)
+		u.view = "name"
+		return
+	case actBankRemove:
+		m.items = []sbItem{{label: "REMOVE " + strings.ToUpper(it.bank), act: actBankGone, bank: it.bank},
+			{label: "KEEP IT", act: -1}}
+		m.cur = 1 // the safe one first
+		return
+	case actBankGone:
+		sb.menu = nil
+		u.removeBank(it.bank)
+		return
 	case -1:
 		sb.menu = nil
 		return
 	}
 	sb.menu = nil
 	u.sbAction(it.act, true)
+}
+
+// putInBank: a preset of the player's into one of their banks (or out of
+// every one). Caller holds u.mu.
+func (u *surface) putInBank(preset, bank string) {
+	sb := u.sb
+	d, lib := sb.dev, u.h.sounds
+	go func() {
+		err := lib.store.Update(d.c.module, func(ix *soundIndex) { ix.putInBank(preset, bank) }) //nolint:errcheck
+		u.readSounds(false)
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if err != nil {
+			u.say(strings.ToUpper(err.Error()))
+		} else if bank == "" {
+			u.say(strings.ToUpper(preset) + " IS IN NO BANK")
+		} else {
+			u.say(strings.ToUpper(preset) + " IS IN " + strings.ToUpper(bank))
+		}
+	}()
+}
+
+// removeBank: one of the player's banks goes; the presets in it stay and
+// are in no bank. Caller holds u.mu.
+func (u *surface) removeBank(name string) {
+	sb := u.sb
+	d, lib := sb.dev, u.h.sounds
+	sb.ubank = ubankAll
+	sb.cache = nil
+	go func() {
+		var bad error
+		lib.store.Update(d.c.module, func(ix *soundIndex) { bad = ix.removeBank(name) }) //nolint:errcheck
+		u.readSounds(false)
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if bad != nil {
+			u.say(strings.ToUpper(bad.Error()))
+			return
+		}
+		u.say("THE BANK IS GONE; ITS PRESETS ARE NOT")
+	}()
 }
 
 // sbButton: the browser's buttons. Returns false for one it does not take.
@@ -730,15 +979,18 @@ func (u *surface) sbButton(n byte, press bool) bool {
 		}
 	case n == 93 || n == 44: // jog nudged left, D-pad left: back up a level
 		u.sbUp()
-	case n == 95 || n == 45: // jog nudged right: a sound's context menu; else down a level
+	case n == 95 || n == 45: // jog nudged right: a preset's context menu; at
+		// the bank level, what can be done to one of the player's own banks
 		if sb.level == lvSound {
 			u.sbOpenMenu()
+		} else if sb.level == lvBank && sb.source == srcUser {
+			u.sbBankLevelMenu()
 		} else {
 			u.sbDown()
 		}
 	case n == 62 || n == 63: // Page: the bank, else a page of the list
 		d := map[bool]int{true: -1, false: 1}[n == 62]
-		if sb.source == srcFactory && sb.m != nil && sb.m.banksN > 0 {
+		if sb.hasBanks() {
 			u.sbBank(d)
 		} else {
 			u.sbMove(d * 5)
@@ -886,11 +1138,44 @@ func (u *surface) edDone() {
 	ed := sb.ed
 	name := strings.TrimSpace(string(ed.r))
 	if name == "" {
-		u.say("A SOUND NEEDS A NAME")
+		if strings.HasSuffix(ed.action, "bank") {
+			u.say("A BANK NEEDS A NAME")
+		} else {
+			u.say("A PRESET NEEDS A NAME")
+		}
 		return
 	}
 	sb.ed, u.view = nil, "sounds"
 	d, lib := sb.dev, u.h.sounds
+	if ed.action == "newbank" || ed.action == "renamebank" {
+		was, preset := ed.of, ed.of
+		go func() {
+			var bad error
+			var made string
+			lib.store.Update(d.c.module, func(ix *soundIndex) { //nolint:errcheck
+				if ed.action == "renamebank" {
+					bad = ix.renameBank(was, name)
+					return
+				}
+				if made, bad = ix.makeBank(name); bad == nil && preset != "" {
+					bad = ix.putInBank(preset, made)
+				}
+			})
+			u.readSounds(false)
+			u.mu.Lock()
+			defer u.mu.Unlock()
+			if bad != nil {
+				u.say(strings.ToUpper(bad.Error()))
+				return
+			}
+			if ed.action == "renamebank" {
+				u.say("THE BANK IS CALLED " + strings.ToUpper(name))
+				return
+			}
+			u.say(strings.ToUpper(preset) + " IS IN " + strings.ToUpper(made))
+		}()
+		return
+	}
 	if sb.fromSave {
 		u.closeSounds(false) // nothing auditioned: nothing comes back; the save below names the sound
 	}
@@ -974,20 +1259,27 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 			crumb += "  /  " + strings.ToUpper(f.Mode)
 		}
 	}
+	if sb.m != nil && sb.source == srcUser {
+		if bank, unfiled := sb.userBankName(); unfiled {
+			crumb += "  /  UNFILED"
+		} else if bank != "" {
+			crumb += "  /  " + strings.ToUpper(bank)
+		}
+	}
 	if xr-hx > 3*7 {
 		label(img, xr, hdBase, fitLabel(crumb, xr-hx), cFg, 1)
 	}
 
 	// the band: the bank panel (encoder 1) and the list
 	listX := 0
-	if sb.m != nil && sb.source == srcFactory && sb.m.banksN > 0 {
+	if sb.hasBanks() {
 		u.drawBankPanel(img, sc)
 		listX = 2 * colW
 		rect(img, listX, 30, 1, 102, cFaint)
 	}
 	switch {
 	case sb.m == nil:
-		label(img, (listX+scrW)/2, 84, "READING THE SOUNDS", cDim, 0)
+		label(img, (listX+scrW)/2, 84, "READING THE PRESETS", cDim, 0)
 	case len(rows) == 0:
 		label(img, (listX+scrW)/2, 84, fitLabel(emptyText(sb), scrW-listX-24), cDim, 0)
 	default:
@@ -1098,16 +1390,16 @@ func emptyText(sb *sbState) string {
 	switch sb.source {
 	case srcFactory:
 		if sb.m.fvOK && sb.m.v.Factory.Count < 0 {
-			return "THE MODULE IS STILL LOADING ITS SOUNDS"
+			return "THE MODULE IS STILL LOADING ITS PRESETS"
 		}
-		return "THIS MODULE HAS NO SOUNDS OF ITS OWN: SAVE AS KEEPS YOURS"
+		return "THIS MODULE HAS NO PRESETS OF ITS OWN: SAVE AS KEEPS YOURS"
 	case srcUser:
 		if !sb.m.v.HasState {
-			return "THIS MODULE CANNOT SAVE ITS SOUND"
+			return "THIS MODULE CANNOT SAVE ITS PRESET"
 		}
-		return "NO SOUNDS OF YOURS YET: SAVE AS KEEPS THIS ONE"
+		return "NO PRESETS OF YOURS YET: SAVE AS KEEPS THIS ONE"
 	case srcFavs:
-		return "NO FAVOURITES YET: FAV STARS THE HIGHLIGHTED SOUND"
+		return "NO FAVOURITES YET: FAV STARS THE HIGHLIGHTED PRESET"
 	case srcNetwork:
 		return strings.ToUpper(sb.netWhy)
 	}
@@ -1189,8 +1481,8 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 // drawBankPanel: the banks over encoders 1 and 2, the current one lit.
 func (u *surface) drawBankPanel(img *image.NRGBA, sc color.NRGBA) {
 	sb := u.sb
-	f := sb.m.v.Factory
-	at := bankIndex(f)
+	banks := sb.bankRows()
+	at := sb.bankAt()
 	focused := sb.level == lvBank
 	if focused {
 		at = sb.bankCur
@@ -1201,10 +1493,10 @@ func (u *surface) drawBankPanel(img *image.NRGBA, sc color.NRGBA) {
 	}
 	label(img, 12, 40, "BANK", hc, -1)
 	label(img, 2*colW-12, 40, "ENCODER 1", cFaint, 1)
-	first := max(0, min(at-1, len(f.Banks)-4))
-	for i := 0; i < 4 && first+i < len(f.Banks); i++ {
+	first := max(0, min(at-1, len(banks)-4))
+	for i := 0; i < 4 && first+i < len(banks); i++ {
 		y := 48 + i*21
-		b := f.Banks[first+i]
+		b := banks[first+i]
 		if first+i == at {
 			rect(img, 8, y, 2*colW-16, 19, mixColor(sc, 0.28))
 			rect(img, 8, y, 3, 19, sc)
@@ -1226,8 +1518,13 @@ func (u *surface) drawNameEditor(img *image.NRGBA) {
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
 	title := "SAVE AS"
-	if ed.action == "rename" {
+	switch ed.action {
+	case "rename":
 		title = "RENAME " + strings.ToUpper(ed.of)
+	case "newbank":
+		title = "A NEW BANK FOR " + strings.ToUpper(ed.of)
+	case "renamebank":
+		title = "RENAME THE BANK " + strings.ToUpper(ed.of)
 	}
 	label(img, 12, hdBase, fitLabel(title+" - TURN: LETTER, NUDGE: CURSOR, PRESS: DONE (OR ONE LETTER PER ENCODER)", scrW-24), cFg, -1)
 	// the whole name, the eight letters under the hands framed
@@ -1336,7 +1633,7 @@ func (u *surface) paintSoundLEDs() {
 		}
 		u.led(false, 20+uint8(i), v)
 	}
-	banks := u.view == "sounds" && sb.source == srcFactory && sb.m != nil && sb.m.banksN > 0
+	banks := u.view == "sounds" && sb.hasBanks()
 	u.led(false, 62, map[bool]uint8{true: 63, false: 0}[banks || u.view == "sounds"])
 	u.led(false, 63, map[bool]uint8{true: 63, false: 0}[banks || u.view == "sounds"])
 	u.led(false, 44, map[bool]uint8{true: 63, false: 0}[u.view == "sounds" && sb.level > lvSource])

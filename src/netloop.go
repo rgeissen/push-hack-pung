@@ -395,6 +395,9 @@ func (n *network) seedFrom(ctx context.Context, sha string) error {
 // A deployment that knows no member yet asks the directory first: a player
 // who has just switched the network on and presses Install should not wait
 // for the next round to come by.
+// Get: a package from the network, for the module manager. What comes this
+// way is remembered, so that it can be put to sleep if its player leaves
+// the network (netdormant.go).
 func (n *network) Get(sha string, size int64) error {
 	if !n.live() {
 		return errors.New("the network is off here")
@@ -407,7 +410,11 @@ func (n *network) Get(sha string, size int64) error {
 		cancel2()
 		n.greetRound(ctx)
 	}
-	return n.get(ctx, sha, size)
+	err := n.get(ctx, sha, size)
+	if err == nil {
+		n.packageCame(sha) // (it is the network's gift: netdormant.go)
+	}
+	return err
 }
 
 // ---- stacks and presets --------------------------------------------------
@@ -554,6 +561,11 @@ func (n *network) status() map[string]any {
 	}
 	want := n.wantList()
 	out["wanted"] = len(want)
+	// what the network gave and what sleeps because the player left it
+	// (netdormant.go): the page says it in one line, and rejoining wakes it
+	if c := n.sleepingCount(); c["modules"]+c["presets"]+c["stacks"] > 0 {
+		out["asleep"] = c
+	}
 	return out
 }
 

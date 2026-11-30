@@ -96,8 +96,8 @@ func (sb *sbState) swBankFirst() int {
 	if !sb.hasBanks() {
 		return 0
 	}
-	at := max(0, bankIndex(sb.m.v.Factory))
-	return max(0, min(at-swRows/2, sb.m.banksN-swRows))
+	at := max(0, sb.bankAt())
+	return max(0, min(at-swRows/2, len(sb.bankRows())-swRows))
 }
 
 // swShow: the sounds' columns moved so that the cursor is among them
@@ -142,17 +142,16 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 
 	// the banks of the source shown
 	label(img, swSrcW+10, swHeadY, "BANK", swQuiet, -1)
-	if sb.hasBanks() {
-		f := sb.m.v.Factory
-		at, first := bankIndex(f), sb.swBankFirst()
-		for i := 0; i < swRows && first+i < len(f.Banks); i++ {
+	if banks := sb.bankRows(); len(banks) > 0 {
+		at, first := sb.bankAt(), sb.swBankFirst()
+		for i := 0; i < swRows && first+i < len(banks); i++ {
 			y := swTop + i*swRowH
 			col := swText
 			if first+i == at {
 				rect(img, swSrcW, y, swBankW-1, swRowH, swAt)
 				col = cFg
 			}
-			label(img, swSrcW+10, y+12, fitLabel(swBank(f.Banks[first+i].Name), swBankW-20), col, -1)
+			label(img, swSrcW+10, y+12, fitLabel(swBank(banks[first+i].Name), swBankW-20), col, -1)
 		}
 	}
 
@@ -165,9 +164,9 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 	}
 	sb.swClamp()
 	x := swGridX + 10
-	head := "SOUNDS"
+	head := "PRESETS"
 	if sb.m != nil {
-		head = fmt.Sprintf("%d SOUNDS", len(rows))
+		head = fmt.Sprintf("%d PRESETS", len(rows))
 	}
 	label(img, x, swHeadY, head, swQuiet, -1)
 	x += textWidth(head, nil) + 16
@@ -194,9 +193,9 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 		state := ""
 		switch {
 		case cr != nil && cr.same(row.ref):
-			state = "THE SOUND YOU HAVE"
+			state = "THE PRESET YOU HAVE"
 			if sb.m.v.Edited {
-				state = "THE SOUND YOU HAVE, EDITED"
+				state = "THE PRESET YOU HAVE, EDITED"
 			}
 		case applied != nil && applied.same(row.ref):
 			state = "HEARING IT, NOT KEPT YET"
@@ -217,7 +216,7 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 	}
 	switch {
 	case sb.m == nil:
-		label(img, (swGridX+scrW)/2, 84, "READING THE SOUNDS", swQuiet, 0)
+		label(img, (swGridX+scrW)/2, 84, "READING THE PRESETS", swQuiet, 0)
 	case len(rows) == 0:
 		label(img, (swGridX+scrW)/2, 84, fitLabel(emptyText(sb), scrW-swGridX-24), swQuiet, 0)
 	default:
@@ -267,7 +266,7 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 
 	// the foot: what a press and the keys do here
 	fx := 10
-	for _, h := range [][2]string{{"CLICK", "HEAR IT"}, {"DOUBLE CLICK OR ENTER", "KEEP IT"}, {"ESC", "BACK TO THE SOUND YOU HAD"}, {"RIGHT CLICK", "SAVE, RENAME, DELETE"}} {
+	for _, h := range [][2]string{{"CLICK", "HEAR IT"}, {"DOUBLE CLICK OR ENTER", "KEEP IT"}, {"ESC", "BACK TO THE PRESET YOU HAD"}, {"RIGHT CLICK", "SAVE, RENAME, DELETE"}} {
 		label(img, fx, swFootY+13, h[0], swText, -1)
 		fx += textWidth(h[0], nil) + 7
 		label(img, fx, swFootY+13, h[1], swQuiet, -1)
@@ -334,7 +333,7 @@ func (u *surface) soundsWinAt(x, y int) (string, int) {
 		}
 	case x < swGridX:
 		if sb.hasBanks() && r < swRows {
-			if i := sb.swBankFirst() + r; i < sb.m.banksN {
+			if i := sb.swBankFirst() + r; i < len(sb.bankRows()) {
 				return "bank", i
 			}
 		}
@@ -380,7 +379,7 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 			sb.source, sb.level, sb.confirm, sb.winCol = i, lvSound, "", 0
 			sb.swShow()
 		case "bank":
-			if at := max(0, bankIndex(sb.m.v.Factory)); i != at {
+			if at := max(0, sb.bankAt()); i != at {
 				u.sbBank(i - at)
 				sb.winCol = 0
 			}
@@ -455,12 +454,12 @@ const (
 	swTagA = 16 // an arrow's cell
 )
 
-// soundTag: what the tag says of the device's sound ("SOUNDS" while it has
+// soundTag: what the tag says of the device's preset ("PRESETS" while it has
 // no name yet). Caller holds u.mu.
 func (u *surface) soundTag() string {
 	t := u.soundTitle()
 	if t == "" {
-		return "SOUNDS"
+		return "PRESETS"
 	}
 	if d, _ := u.pungDevice(); d != nil {
 		d.snd.mu.Lock()

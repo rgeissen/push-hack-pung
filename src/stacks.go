@@ -642,6 +642,9 @@ func (h *Host) stackKept() []map[string]any {
 	}
 	for _, st := range h.stacks.list() {
 		e := map[string]any{"id": st.ID, "name": st.Name, "taken": st.Taken}
+		if h.sleepingFile(h.stacks.find(st.ID, st.Name)) {
+			e["asleep"] = true // the network gave it and its player left (netdormant.go)
+		}
 		var ids []string
 		for _, m := range st.Modules {
 			ids = append(ids, m.ID)
@@ -778,6 +781,9 @@ func stackWhy(u stackUnmet) string {
 func (h *Host) stackLoad(n int, st *stackDoc) error {
 	if h.prov == nil {
 		return errors.New("no Pung devices")
+	}
+	if h.stacks != nil && h.sleepingFile(h.stacks.find(st.ID, st.Name)) {
+		return errors.New(whySleeping + ". Rejoin it on Pung's page and this plays again")
 	}
 	d := h.prov.device(n)
 	if d == nil {

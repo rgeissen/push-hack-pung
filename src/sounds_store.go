@@ -57,7 +57,7 @@ type soundStore struct {
 	mu   sync.Mutex
 }
 
-var errNoSound = errors.New("no such sound")
+var errNoSound = errors.New("no such preset")
 
 // notModule: folders in the presets root that are not a module's.
 func notModule(id string) bool {
@@ -66,7 +66,7 @@ func notModule(id string) bool {
 
 func (st *soundStore) dir(module string) (string, error) {
 	if notModule(module) {
-		return "", fmt.Errorf("no sounds for %q", module)
+		return "", fmt.Errorf("no presets for %q", module)
 	}
 	return filepath.Join(st.root, module), nil
 }
@@ -138,7 +138,7 @@ func (st *soundStore) Read(module, name string) (string, *pungMeta, error) {
 		return "", nil, fmt.Errorf("%s: %v", filepath.Base(path), err)
 	}
 	if doc.Module != "" && doc.Module != module {
-		return "", nil, fmt.Errorf("%q is a sound for %s", name, doc.Module)
+		return "", nil, fmt.Errorf("%q is a preset for %s", name, doc.Module)
 	}
 	return stateFromFile(doc.State), doc.Pung, nil
 }
@@ -360,13 +360,145 @@ func (r soundRef) same(o soundRef) bool {
 
 const maxRecent = 32
 
+// userBank: a bank of the player's own presets, made in the preset browser.
+//
+// A module's FACTORY presets come in FACTORY BANKS, which are the module's
+// own and are chosen through its own parameters (sounds_source.go). A
+// player's presets are theirs, and so are the banks they put them in: a
+// USER BANK is a name and the presets in it, kept here and nowhere else -
+// the files stay where they are, flat in the module's folder, so an Ableton
+// Move still reads them and nothing of the network's shape changes.
+//
+// A preset is in at most ONE bank, as a factory preset is in one factory
+// bank. That is the model the hardware browser is built on (Source > Bank >
+// Preset), and it is what makes "unfiled" mean something.
+type userBank struct {
+	Name    string   `json:"name"`
+	Presets []string `json:"presets"`
+}
+
 // soundIndex: ".pung" in a module's folder.
 type soundIndex struct {
 	Version    int                          `json:"version"`
 	Favourites []soundRef                   `json:"favourites"`
 	Recent     []soundRef                   `json:"recent"`
+	Banks      []userBank                   `json:"banks,omitempty"` // the player's own banks
 	Tags       map[string][]string          `json:"tags,omitempty"`  // "user:<name>" -> tags
 	Names      map[string]map[string]string `json:"names,omitempty"` // "factory/<bank>" -> index -> name
+}
+
+// ---- the player's own banks ------------------------------------------------
+
+const maxUserBanks = 64
+
+// bankOf: the bank a preset of the player's is in ("" where it is in none)
+func (ix *soundIndex) bankOf(preset string) string {
+	for _, b := range ix.Banks {
+		for _, p := range b.Presets {
+			if p == preset {
+				return b.Name
+			}
+		}
+	}
+	return ""
+}
+
+// makeBank: a bank of that name, made if it is not there. It answers the
+// name it has (a name that is taken gets a number, as Save As does).
+func (ix *soundIndex) makeBank(name string) (string, error) {
+	name = cleanBankName(name)
+	if name == "" {
+		return "", errors.New("a bank needs a name")
+	}
+	if len(ix.Banks) >= maxUserBanks {
+		return "", fmt.Errorf("%d banks is as many as one module keeps", maxUserBanks)
+	}
+	try := name
+	for i := 2; ; i++ {
+		taken := false
+		for _, b := range ix.Banks {
+			if strings.EqualFold(b.Name, try) {
+				taken = true
+			}
+		}
+		if !taken {
+			break
+		}
+		try = fmt.Sprintf("%s %d", name, i)
+	}
+	ix.Banks = append(ix.Banks, userBank{Name: try, Presets: []string{}})
+	return try, nil
+}
+
+func (ix *soundIndex) renameBank(from, to string) error {
+	to = cleanBankName(to)
+	if to == "" {
+		return errors.New("a bank needs a name")
+	}
+	at := -1
+	for i, b := range ix.Banks {
+		if b.Name == from {
+			at = i
+		} else if strings.EqualFold(b.Name, to) {
+			return fmt.Errorf("there is a bank called %q already", b.Name)
+		}
+	}
+	if at < 0 {
+		return fmt.Errorf("no bank called %q", from)
+	}
+	ix.Banks[at].Name = to
+	return nil
+}
+
+// removeBank: the bank goes; the presets in it stay where they are and are
+// in no bank afterwards. Nothing of the player's is ever deleted by this.
+func (ix *soundIndex) removeBank(name string) error {
+	for i, b := range ix.Banks {
+		if b.Name == name {
+			ix.Banks = append(ix.Banks[:i], ix.Banks[i+1:]...)
+			return nil
+		}
+	}
+	return fmt.Errorf("no bank called %q", name)
+}
+
+// putInBank: a preset into a bank, or out of every bank (bank "")
+func (ix *soundIndex) putInBank(preset, bank string) error {
+	for i := range ix.Banks { // out of the one it was in
+		keep := ix.Banks[i].Presets[:0]
+		for _, p := range ix.Banks[i].Presets {
+			if p != preset {
+				keep = append(keep, p)
+			}
+		}
+		ix.Banks[i].Presets = append([]string{}, keep...)
+	}
+	if bank == "" {
+		return nil
+	}
+	for i := range ix.Banks {
+		if ix.Banks[i].Name == bank {
+			ix.Banks[i].Presets = append(ix.Banks[i].Presets, preset)
+			return nil
+		}
+	}
+	return fmt.Errorf("no bank called %q", bank)
+}
+
+// cleanBankName: a name a bank may have - one line, no path, not endless
+func cleanBankName(s string) string {
+	s = strings.TrimSpace(s)
+	out := make([]rune, 0, 40)
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(`/\:*?"<>|`, r) {
+			continue
+		}
+		out = append(out, r)
+		if len(out) >= 40 {
+			break
+		}
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func (st *soundStore) indexPath(module string) (string, error) {
@@ -495,6 +627,13 @@ func (ix *soundIndex) renameUser(from, to string) {
 		delete(ix.Tags, "user:"+from)
 		ix.Tags["user:"+to] = t
 	}
+	for i := range ix.Banks {
+		for j, p := range ix.Banks[i].Presets {
+			if p == from {
+				ix.Banks[i].Presets[j] = to
+			}
+		}
+	}
 }
 
 // forgetUser drops a deleted user sound from the index.
@@ -510,4 +649,5 @@ func (ix *soundIndex) forgetUser(name string) {
 	}
 	ix.Favourites, ix.Recent = keep(ix.Favourites), keep(ix.Recent)
 	delete(ix.Tags, "user:"+name)
+	ix.putInBank(name, "") //nolint:errcheck
 }

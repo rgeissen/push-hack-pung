@@ -45,6 +45,10 @@ type settings struct {
 	// asked for and is refused where another asks (netproto.go).
 	ShareStacks  bool `json:"share_stacks,omitempty"`
 	SharePresets bool `json:"share_presets,omitempty"`
+	// ShareFactory: this deployment also names the FACTORY presets it has
+	// seen - as references, never as files (netfactory.go). Off by
+	// default, and never for a module whose files are its player's own.
+	ShareFactory bool `json:"share_factory,omitempty"`
 	// NetSeed: this deployment seeds the registry's pack - it holds every
 	// package and keeps them all. What pung.live runs as a member of the
 	// network like any other.

@@ -22,7 +22,7 @@ p2p. The inner circle p2p gets active when a user signs in - and the outer circl
 modules for signed users with your in option for stacks/presets."*
 
 - **The inner circle** is a player's own deployments (`src/peers.go`, 0.7.0). It begins when they sign
-  in on pung.live and add their deployments: from then on those keep each other's firmware and sounds
+  in on pung.live and add their deployments: from then on those keep each other's firmware and presets
   in step, directly, on the home network.
 - **The outer circle** is this document: every signed-in player. **It needs no switch.** A deployment
   that is in an account is in the network, and modules travel from that moment. Stacks and presets
@@ -36,7 +36,7 @@ modules for signed users with your in option for stacks/presets."*
 
 | | Who | What travels | What it costs |
 |---|---|---|---|
-| **Own deployments** (`docs/`, `src/peers.go`, 0.7.0) | one player's own Pungs | firmware and the sounds beside it | free, core |
+| **Own deployments** (`docs/`, `src/peers.go`, 0.7.0) | one player's own Pungs | firmware and the presets beside it | free, core |
 | **The network** (this document) | every signed-in player | modules and their updates; stacks and presets by opt-in | free, core |
 | **Hosted** (the site's) | pung.live for a player | a library kept for them, what needs a place beyond their own machines | sold, private |
 
@@ -63,7 +63,7 @@ and not by a setting: see "What never travels".
 **Stacks and presets, by the player's word, both ways or neither.**
 
 - A **stack** is what one project uses (`docs/SET-CONTRACT.md`, `src/setstack.go`): a Set's or a rack's,
-  naming modules and carrying their states. A **preset** is a sound from the library
+  naming modules and carrying their states. A **preset** is a preset from the library
   (`sounds_device.go`).
 - The switch is one yes: **share them and you may take others'; share neither and you may take none.**
   That is enforced on both sides of the wire - a peer that does not share is refused - and not only in
@@ -78,9 +78,9 @@ and not by a setting: see "What never travels".
 
 A network nobody can look into is a rumour. A network whose catalogue every deployment has to hold is
 a toy. **The first shape of this was the second**: a member gossiped its whole library as one signed
-page, so a player with five thousand sounds could announce two hundred of them, and every deployment
+page, so a player with five thousand presets could announce two hundred of them, and every deployment
 held everything every member offered. It was rebuilt on 2026-11-30, when the owner asked whether the
-browser was best practice *"there can be thousands of modules and millions of sounds or stacks"*. It
+browser was best practice *"there can be thousands of modules and millions of presets or stacks"*. It
 was not. Where it broke, measured against the code as it stood:
 
 | | as it was | broke at |
@@ -88,24 +88,24 @@ was not. Where it broke, measured against the code as it stood:
 | a member announces its library | 200 items, the whole list re-signed on every change | a library of 5 000 announced 200, for good |
 | every deployment hears everything | 4 000 sayings kept, ~55 KB each at full page | ~200 members ≈ 220 MB of index on a Push, re-marshalled on every change |
 | `objects()` merged everything per request | fine at 120 | 200 000 objects = a map build and a sort per keystroke |
-| the page drew every row | 300 | a flat list is not a way to find one sound in a million |
+| the page drew every row | 300 | a flat list is not a way to find one preset in a million |
 
 Three things replace it, and they are what makes the size possible.
 
 **A digest, not a list** (`netindex.go`, `netDigest`). A member says what it can *answer*: how many
-stacks and sounds, **which instruments** there are sounds for, and a root that moves when anything of
-its library did. A few hundred bytes whatever the library's size (held: 1 800 sounds grew the digest
+stacks and presets, **which instruments** there are presets for, and a root that moves when anything of
+its library did. A few hundred bytes whatever the library's size (held: 1 800 presets grew the digest
 by under 400 bytes, `TestADigestDoesNotGrowWithTheLibrary`), and **not one item's name is gossiped**.
 
 **A query, not a broadcast** (`netfind.go`). An object is found by *asking* the members whose digest
 says they can answer - this kind, this instrument - at most eight at a time, those asked longest ago
-first, with a deadline. Answers merge by checksum: the same sound offered by forty members is one
+first, with a deadline. Answers merge by checksum: the same preset offered by forty members is one
 thing offered forty times. What came back is remembered, bounded and shaped by what the player looked
 for, so looking again is instant and works with the network unplugged
-(`TestWhatIsAskedForIsRememberedAndNothingElse`). It also *says less*: a player's sound becomes known
+(`TestWhatIsAskedForIsRememberedAndNothingElse`). It also *says less*: a player's preset becomes known
 to the members that asked for that kind of thing, not to everyone alive.
 
-**An offer index by folder** (`netlib.go`). A sound's folder is the instrument it is for, which is the
+**An offer index by folder** (`netlib.go`). A preset's folder is the instrument it is for, which is the
 shape a query asks in. A folder whose own time has not moved is not read again, and a file whose size
 and time have not moved is not read or summed again (`sumCache`, `<data>/network/sums.json`), so a
 library of tens of thousands costs one directory listing a minute. One deployment offers up to 20 000
@@ -137,9 +137,9 @@ members reachable now.** pung.live's seeder is simply the member that can always
   the asker to share its own of that kind (`answerFind` is open, `answerItem` is not). That is the
   opt-in motivation made visible rather than argued.
 
-## Tags: what a sound is, in Live's own words
+## Tags: what a preset is, in Live's own words
 
-At a million sounds a name is not findable. **A tag is.** A sound is tagged where it enters the
+At a million presets a name is not findable. **A tag is.** A preset is tagged where it enters the
 network - in the maker's own offer index, which is where the instrument and the state are - and the
 tags travel with the item (`sndtags.go`, `netLibraryItem.Tags`).
 
@@ -151,35 +151,35 @@ library; they were learned there and are not re-learned here:
   `Character|…`) or it is not a tag. So a tag means the same in Pung, in Live's browser and on the
   Push, and **a stranger cannot invent one** (`cleanTags`; `TestOnlyLivesOwnTagsAreEverTags`).
 - **Best evidence first**, each rule only near a group no better rule has spoken for: the maker's own
-  word, then the sound's name, then the instrument it is for. Where a name names several sound classes
+  word, then the preset's name, then the instrument it is for. Where a name names several preset classes
   the **last** one is what it is ("String Bass" is a bass, "Bass Strings" strings).
 - **A wrong tag is worse than none.** "Acid Meltdown" is a mood, "Preset 3" is a number: both get
   nothing (`TestANameThatSaysNothingGetsNothing`). Nothing is guessed to fill a row.
 - **Every tag says why**: its rule and its evidence travel with it and are shown on the thing's own
   page, so a derived tag is never dressed as a person's word.
-- **A tag belongs to the sound, not to a copy** - here, to its SHA-256, which is what the network
+- **A tag belongs to the preset, not to a copy** - here, to its SHA-256, which is what the network
   calls things anyway.
 - **A receiver never takes a stranger's tags for the truth**: it keeps them as the maker's word,
   checks them against the vocabulary, and works out its own beside them (it has the same instrument).
 
 Two of abletonSync's rules are deliberately **not** carried over. Its **AI step** (a model reads a
 vendor's folder names, cached once in the reference) has no place between strangers: a tag that cost
-an API call on somebody else's sound is a tag nobody can check, and a deployment does not send a
-maker's sound names to a third party on its own. And its **folder rule** (a tag four fifths of a
-folder's tagged sounds share is the folder's) does not carry over: in an Ableton library a folder is
-the vendor's classification of what is in it, while here a sound's folder is the **instrument**, and
-an instrument is not a classification of its sounds - that rule would tag every sound of one synth
+an API call on somebody else's preset is a tag nobody can check, and a deployment does not send a
+maker's preset names to a third party on its own. And its **folder rule** (a tag four fifths of a
+folder's tagged presets share is the folder's) does not carry over: in an Ableton library a folder is
+the vendor's classification of what is in it, while here a preset's folder is the **instrument**, and
+an instrument is not a classification of its presets - that rule would tag every preset of one synth
 alike.
 
 **What is owed, and why it is not claimed yet.** The strongest rule of all is the sound's own shape -
 the attack, the release, the cutoff, the glide, the voice count - which decides pad against lead
-against keys. Pung is better placed for it than abletonSync, which only ever sees files: here a sound
+against keys. Pung is better placed for it than abletonSync, which only ever sees files: here a preset
 is a state for a module whose parameters Pung knows. But abletonSync only uses that rule where it
 **measured** that it works (per instrument and per pair of tags, against Ableton's own tagged presets:
 recall at least 0.6, wrong at most 0.15 of the time, else the ambiguity stands), and there is no
-tagged corpus of Pung sounds to measure against. So `tagsFromShape` is one empty function with the
+tagged corpus of Pung presets to measure against. So `tagsFromShape` is one empty function with the
 measurement written beside it, rather than a guess sprinkled through the derivation. A player editing
-a sound's tags on the page is owed too (the field is in the sound's own file already,
+a preset's tags on the page is owed too (the field is in the preset's own file already,
 `pungMeta.Tags`).
 
 ## What never travels
@@ -187,8 +187,8 @@ a sound's tags on the page is owed too (the field is in the sound's own file alr
 Three rules, in the code, with a test each:
 
 1. **Nothing of a module that needs files of its player's.** A module one of whose asset folders is
-   required and names files (every emulator) is excluded whole: not its firmware, not its sounds, not a
-   preset for it, and not a stack that names it. An emulator's patch is the manufacturer's factory sound
+   required and names files (every emulator) is excluded whole: not its firmware, not its presets, not a
+   preset for it, and not a stack that names it. An emulator's patch is the manufacturer's factory preset
    as often as not, and it is not ours to pass on. Those files have their own tier, inside one player's
    own deployments.
 2. **Nothing that is not a module package, a stack or a preset.** A package is verified against the
@@ -278,7 +278,7 @@ unless something travels (UX-GUIDELINES.md).
 meant to reach:
 
 - a rail of facets, and the one that matters most is **"only what plays here", on by default**: a
-  sound for an instrument you have not got is a sound you cannot hear. Beside it: **what it is** (the
+  preset for an instrument you have not got is a preset you cannot hear. Beside it: **what it is** (the
   tags, with counts), **for an instrument** (searchable, the ones installed here first with a dot),
   **made by**, four stars or better, made in the last week. A facet's count is of everything that
   passes the *other* filters, so a count never promises an empty list.
@@ -295,13 +295,13 @@ meant to reach:
   much is remembered here - and that what you see is what the members you asked answered, not a
   central catalogue.
 
-**And where a sound is actually consumed** (`src/netsounds.go`): the network is a **fifth source in
-the instrument's own sound browser**, beside FACTORY, USER, FAVOURITES and RECENT, on the Push and in
+**And where a preset is actually consumed** (`src/netsounds.go`): the network is a **fifth source in
+the instrument's own preset browser**, beside FACTORY, USER, FAVOURITES and RECENT, on the Push and in
 the device's window. It shows what the network has for *this* instrument, best first; the cursor
-resting on one **plays it**, exactly as it plays a factory sound, so a stranger's sound is heard
+resting on one **plays it**, exactly as it plays a factory preset, so a stranger's preset is heard
 before anything is decided. Nothing is fetched until the cursor rests on it, what was heard is kept
 where everything from the network waits (so coming back to it plays it at once), and LOAD writes it
-into the player's own sounds under its own name - and it is not offered back to the network, because
+into the player's own presets under its own name - and it is not offered back to the network, because
 it is not theirs to pass on. An instrument whose files are its player's own has no network source at
 all, and the source says in the player's own words why it is empty when it is.
 
@@ -395,12 +395,12 @@ word.
   each the inner circle's grant - and all three were in the outer circle by themselves within a round,
   members, **with stacks and presets not shared**. Nobody touched a network switch.
 - **The index.** A member's page crossed to the others; the browser then showed 120 objects on a
-  deployment: the pack's 116 instruments and the shared stacks and sounds, each with who offers it and
+  deployment: the pack's 116 instruments and the shared stacks and presets, each with who offers it and
   how many do.
-- **Ratings.** A deployment rated a sound five stars and an instrument four; both reached the other two
+- **Ratings.** A deployment rated a preset five stars and an instrument four; both reached the other two
   within a round, including the one that shares nothing - it sees everything and may take none of it.
 - **The page**, with a real pointer: search, the kind and order buttons, rating by pressing a star
-  (kept, counted, and the player's own shown apart), taking a sound in (in the library afterwards), and
+  (kept, counted, and the player's own shown apart), taking a preset in (in the library afterwards), and
   a deployment that shares nothing seeing "share yours" where the button would be. Dark, light, 430 px,
   no console error.
 - **A deadlock, found and held**: reading the status locked the network and then asked a question that

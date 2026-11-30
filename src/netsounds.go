@@ -77,9 +77,9 @@ func (n *network) soundsWhy(module string) string {
 	case !n.member():
 		return "this deployment is not a member yet: sign in on pung.live"
 	case n.excluded(module):
-		return "this instrument needs files of yours: its sounds are never on the network"
+		return "this instrument needs files of yours: its presets are never on the network"
 	case !n.shares().Presets:
-		return "share your sounds and you receive others' (it is both ways or neither)"
+		return "share your presets and you receive others' (it is both ways or neither)"
 	case len(n.netSoundsFor(module)) == 0:
 		if len(n.askable()) == 0 {
 			return "no member within reach just now"
@@ -112,7 +112,7 @@ func (n *network) netSoundState(ctx context.Context, module, id string) (string,
 		return "", "", errors.New("this deployment is not in the network")
 	}
 	if !validSHA(id) {
-		return "", "", errors.New("that is not a sound")
+		return "", "", errors.New("that is not a preset")
 	}
 	raw, err := os.ReadFile(filepath.Join(n.incomingDir(), "preset", id+".json"))
 	if err != nil {
@@ -129,10 +129,10 @@ func (n *network) netSoundState(ctx context.Context, module, id string) (string,
 		State  json.RawMessage `json:"state"`
 	}
 	if json.Unmarshal(raw, &s) != nil || len(s.State) == 0 {
-		return "", "", errors.New("that is not a sound")
+		return "", "", errors.New("that is not a preset")
 	}
 	if module != "" && s.Module != module {
-		return "", "", errors.New("that sound is for another instrument")
+		return "", "", errors.New("that preset is for another instrument")
 	}
 	var state string
 	if json.Unmarshal(s.State, &state) != nil {

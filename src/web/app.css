@@ -852,3 +852,19 @@ ul.nb-why .g { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform
   border-left: 3px solid var(--amber); background: #ffb0000d; }
 .nb-both b { color: var(--fg); font-weight: 600; }
 .nb-both button { background: none; border: 0; padding: 0; font: inherit; color: var(--amber); cursor: pointer; text-decoration: underline; }
+
+/* putting a preset of the player's into one of their own banks (sounds.js) */
+.snd-bankpick { position: absolute; right: 16px; bottom: 112px; z-index: 5; display: flex; flex-direction: column; gap: 4px;
+  background: var(--panel); border: 1px solid var(--line2); padding: 10px; max-width: 260px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.snd-bankpick p { font: 400 12.5px var(--sans); color: var(--muted); margin: 0 0 4px; }
+.snd-bankpick p b { color: var(--fg); font-weight: 600; }
+.snd-bankpick .btn { justify-content: flex-start; font-size: 12.5px; padding: 5px 9px; }
+#snd-newbank { font-size: 12px; padding: 5px 10px; }
+
+/* what the network gave, asleep because its player left (netdormant.go) */
+.net-asleep { margin: 0 0 16px; padding: 10px 14px; font: 400 13px/1.6 var(--sans); color: var(--muted);
+  border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.net-asleep b { color: var(--fg); font-weight: 600; }
+.snd-row.asleep .nm, .lib-row.asleep .nm { opacity: .5; }
+.snd-row.asleep .tg, .mod-asleep { color: var(--warn); }

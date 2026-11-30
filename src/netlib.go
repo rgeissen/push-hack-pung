@@ -346,10 +346,10 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 			Pung   *pungMeta       `json:"pung"`
 		}
 		if json.Unmarshal(raw, &s) != nil || s.Name == "" || len(s.State) == 0 {
-			return libFact{}, errors.New("not a sound")
+			return libFact{}, errors.New("not a preset")
 		}
 		if s.Module != "" && s.Module != module {
-			return libFact{}, errors.New("a sound of another module")
+			return libFact{}, errors.New("a preset of another module")
 		}
 		var mine []string
 		if s.Pung != nil {
@@ -576,10 +576,10 @@ func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLib
 			State  json.RawMessage `json:"state"`
 		}
 		if json.Unmarshal(raw, &s) != nil || s.Name == "" || len(s.State) == 0 || notModule(s.Module) {
-			return item, errors.New("that is not a sound")
+			return item, errors.New("that is not a preset")
 		}
 		if n.excluded(s.Module) {
-			return item, fmt.Errorf("%s needs files of its player's: its sounds are not the network's", s.Module)
+			return item, fmt.Errorf("%s needs files of its player's: its presets are not the network's", s.Module)
 		}
 		item = netLibraryItem{ID: id, Kind: kind, Name: cleanNick(s.Name), Module: s.Module, Size: int64(len(raw))}
 	case "stack":
@@ -708,13 +708,13 @@ func (n *network) adopt(kind, id string) (string, error) {
 			State  json.RawMessage `json:"state"`
 		}
 		if json.Unmarshal(raw, &s) != nil || notModule(s.Module) {
-			return "", errors.New("that is not a sound")
+			return "", errors.New("that is not a preset")
 		}
 		if n.excluded(s.Module) {
 			return "", fmt.Errorf("%s needs files of its player's", s.Module)
 		}
 		if n.h.sounds == nil {
-			return "", errors.New("this deployment has no sound library")
+			return "", errors.New("this deployment has no preset library")
 		}
 		name, err := n.h.sounds.store.SaveAs(s.Module, s.Name, string(s.State),
 			&pungMeta{Created: time.Now().UTC().Format(time.RFC3339), From: &soundRef{Source: "network", Name: s.Name}})

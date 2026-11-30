@@ -949,6 +949,11 @@ func (mm *modMgr) install(id string) error {
 		}
 		break
 	}
+	// what the network gave is remembered, so that it sleeps if its player
+	// leaves the network and wakes when they rejoin (netdormant.go)
+	if got == nil {
+		mm.h.netw.moduleCame(id, e.SHA256)
+	}
 	// kept, so that this deployment can hand it on and install it again
 	// with no network at all (netstore.go)
 	if got == nil && e.SHA256 != "" {
@@ -1285,6 +1290,9 @@ type moduleRow struct {
 	Installed           string `json:"installed,omitempty"` // its version
 	Managed             bool   `json:"managed"`
 	Status              string `json:"status"` // available | installed | update | builtin
+	// Asleep: it came over the open instrument network and its player has
+	// left it, so it is installed and does not play (netdormant.go).
+	Asleep bool `json:"asleep,omitempty"`
 	// Repacked: the update is the same version, packed again by Pung
 	Repacked    bool         `json:"repacked,omitempty"`
 	InUse       int          `json:"in_use"`
@@ -1336,6 +1344,7 @@ func (mm *modMgr) view() map[string]any {
 		r := moduleRow{catalogEntry: e, InCatalog: true, Supported: sup, Status: "available", InUse: inUse[e.ID], Job: jobs[e.ID], Limits: limitsOf(e.ID)}
 		if i, ok := inst[e.ID]; ok {
 			r.Installed, r.Managed, r.Status = i.Version, i.Managed, "installed"
+			r.Asleep = mm.h.sleeping(e.ID)
 			// a module built into Pung comes with Pung, in the build Pung
 			// ships: only a catalog install is compared by its revision
 			rev := max(1, e.Rev)

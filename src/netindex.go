@@ -71,6 +71,7 @@ const (
 type netDigest struct {
 	Stacks  int      `json:"stacks"`
 	Presets int      `json:"presets"`
+	Factory int      `json:"factory,omitempty"` // factory presets it can name (netfactory.go)
 	Modules []string `json:"modules,omitempty"` // the instruments there is something for
 	More    int      `json:"more,omitempty"`    // instruments beyond the ones named
 	Root    string   `json:"root,omitempty"`    // over its whole library: it moves when anything did
@@ -281,6 +282,9 @@ func validObject(kind, id string) bool {
 		return validSHA(id)
 	case "module":
 		return cleanModuleID(id) == id && id != ""
+	case kindFactory:
+		_, _, _, ok := readFactoryID(id)
+		return ok
 	}
 	return false
 }
@@ -797,10 +801,12 @@ func (n *network) digestSay() (*signedSay, error) {
 func (n *network) myDigest() *netDigest {
 	d := &netDigest{}
 	if !n.shares().any() {
+		d.Factory = len(n.factoryOffer()) // naming them is a switch of its own
 		return d
 	}
 	ix := n.library()
 	d.Stacks, d.Presets, d.Root, d.Trim = ix.Count["stack"], ix.Count["preset"], ix.Root, ix.Trim
+	d.Factory = len(n.factoryOffer())
 	mods := make([]string, 0, len(ix.Mods))
 	for m := range ix.Mods {
 		mods = append(mods, m)

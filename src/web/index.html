@@ -21,7 +21,7 @@
   </div>
   <nav class="views" aria-label="Sections">
     <button type="button" data-view="devices" aria-current="page"><span class="lb">Devices</span><span class="count" id="view-devices-count" hidden></span></button>
-    <button type="button" data-view="library" aria-current="false"><span class="lb">Sounds</span></button>
+    <button type="button" data-view="library" aria-current="false"><span class="lb">Presets</span></button>
     <button type="button" data-view="modules" aria-current="false"><span class="lb">Modules</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
     <button type="button" data-view="network" aria-current="false" hidden><span class="lb">Network</span><span class="count" id="view-network-count" hidden></span></button>
     <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span></button>
@@ -72,13 +72,13 @@
           <p class="unit-meta" id="unit-meta"></p>
         </div>
         <div class="unit-sound" id="unit-sound" hidden>
-          <p class="kicker">Sound</p>
+          <p class="kicker">Preset</p>
           <p class="sound-name" id="unit-sound-name"></p>
           <p class="sound-bank" id="unit-sound-bank"></p>
           <div class="sound-acts">
-            <button type="button" class="btn icon" id="snd-prev" aria-label="Previous sound" title="Previous sound">◀</button>
-            <button type="button" class="btn icon" id="snd-next" aria-label="Next sound" title="Next sound">▶</button>
-            <button type="button" class="btn primary" id="snd-open">Browse sounds</button>
+            <button type="button" class="btn icon" id="snd-prev" aria-label="The preset before" title="The preset before">◀</button>
+            <button type="button" class="btn icon" id="snd-next" aria-label="The next preset" title="The next preset">▶</button>
+            <button type="button" class="btn primary" id="snd-open">Browse presets</button>
           </div>
         </div>
       </header>
@@ -87,21 +87,22 @@
     </article>
   </section>
 
-  <!-- the sound browser: a drawer over the device -->
+  <!-- the preset browser: a drawer over the device -->
   <div class="drawer-back" id="drawer-back" hidden></div>
   <aside class="drawer sounds" id="sounds" hidden aria-labelledby="snd-title">
     <header class="snd-head">
       <div class="snd-title">
-        <p class="kicker">Sound browser</p>
-        <h2 id="snd-title">Sound</h2>
+        <p class="kicker">Preset browser</p>
+        <h2 id="snd-title">Preset</h2>
         <span class="snd-cur" id="snd-cur" aria-live="polite"></span>
       </div>
-      <button type="button" class="btn icon" id="snd-close" aria-label="Close the sound browser">✕</button>
+      <button type="button" class="btn icon" id="snd-close" aria-label="Close the preset browser">✕</button>
     </header>
     <div class="snd-tools">
       <div class="seg" id="snd-sources" role="group" aria-label="Source"></div>
       <select id="snd-bank" aria-label="Bank" hidden></select>
-      <input type="search" id="snd-search" placeholder="Search sounds" aria-label="Search sounds" autocomplete="off">
+      <button type="button" class="btn" id="snd-newbank" hidden title="A bank of your own, for your own presets">New bank</button>
+      <input type="search" id="snd-search" placeholder="Search presets" aria-label="Search presets" autocomplete="off">
     </div>
     <form class="snd-form" id="snd-form" hidden>
       <label for="snd-name" id="snd-form-label">Save as</label>
@@ -109,38 +110,38 @@
       <button type="submit" class="btn primary" id="snd-form-ok">Save</button>
       <button type="button" class="btn" id="snd-form-cancel">Cancel</button>
     </form>
-    <div class="snd-list" id="snd-list" role="listbox" tabindex="0" aria-label="Sounds: arrows play, Enter keeps, Escape puts back the sound from before">
+    <div class="snd-list" id="snd-list" role="listbox" tabindex="0" aria-label="Presets: arrows play, Enter keeps, Escape puts back the preset from before">
       <div class="snd-inner" id="snd-inner"></div>
     </div>
     <p class="snd-status" id="snd-status" aria-live="polite"></p>
     <div class="snd-file">
-      <button type="button" class="btn" id="snd-save" title="Write the device's sound over the user sound it is">Save</button>
+      <button type="button" class="btn" id="snd-save" title="Write the device's preset over the one of yours it is">Save</button>
       <button type="button" class="btn" id="snd-saveas">Save as…</button>
       <a class="btn" id="snd-export" download hidden>Export</a>
       <label class="btn file">Import…<input type="file" id="snd-import" accept=".zip,.json,application/zip,application/json" multiple></label>
     </div>
     <footer class="snd-foot">
-      <button type="button" class="btn" id="snd-compare" aria-pressed="false" title="Hold: the sound from before">Hold to compare</button>
+      <button type="button" class="btn" id="snd-compare" aria-pressed="false" title="Hold: the preset from before">Hold to compare</button>
       <span class="grow"></span>
       <button type="button" class="btn" id="snd-cancel">Cancel</button>
       <button type="button" class="btn primary" id="snd-load">Load</button>
     </footer>
   </aside>
 
-  <!-- ============ 02 SOUNDS ============ -->
+  <!-- ============ 02 PRESETS ============ -->
   <section class="view library" id="library-view" hidden aria-labelledby="lib-title">
     <header class="view-head">
-      <p class="kicker">02 / Sounds</p>
-      <h1 id="lib-title">Your sound library</h1>
+      <p class="kicker">02 / Presets</p>
+      <h1 id="lib-title">Your presets</h1>
       <span class="grow"></span>
       <a class="btn" id="lib-export" href="/api/library/export" download>Export all</a>
       <label class="btn file">Import…<input type="file" id="lib-import" accept=".zip,application/zip"></label>
     </header>
-    <p class="lede">Every sound you saved, by module. They are kept in each module's own preset format, so an Ableton Move opens them too. <span class="mod-status" id="lib-status" aria-live="polite"></span></p>
+    <p class="lede">Every preset you saved, by module. They are kept in each module's own preset format, so an Ableton Move opens them too. <span class="mod-status" id="lib-status" aria-live="polite"></span></p>
     <div class="toolbar">
-      <input type="search" id="lib-search" placeholder="Search all sounds" aria-label="Search all sounds" autocomplete="off">
+      <input type="search" id="lib-search" placeholder="Search every preset" aria-label="Search every preset" autocomplete="off">
       <div class="seg" id="lib-shows" role="group" aria-label="Show">
-        <button type="button" data-show="mine" aria-pressed="true">With sounds</button>
+        <button type="button" data-show="mine" aria-pressed="true">With presets</button>
         <button type="button" data-show="all" aria-pressed="false">All modules</button>
       </div>
     </div>
@@ -199,14 +200,14 @@
     <div id="net-browser" hidden>
       <div class="nb-head">
         <p class="kicker">The network</p>
-        <h2>Instruments, stacks and sounds, from every player who shares them</h2>
+        <h2>Instruments, stacks and presets, from every player who shares them</h2>
       </div>
       <div class="nb-bar">
-        <input type="search" id="nb-q" placeholder="Look for a sound, a stack, an instrument, a maker" spellcheck="false" aria-label="Look in the network">
+        <input type="search" id="nb-q" placeholder="Look for a preset, a stack, an instrument, a maker" spellcheck="false" aria-label="Look in the network">
         <div class="nb-kinds" role="group" aria-label="What to show">
           <button type="button" data-kind="all" aria-pressed="true">All</button>
           <button type="button" data-kind="module" aria-pressed="false">Instruments <i></i></button>
-          <button type="button" data-kind="preset" aria-pressed="false">Sounds <i></i></button>
+          <button type="button" data-kind="preset" aria-pressed="false">Presets <i></i></button>
           <button type="button" data-kind="stack" aria-pressed="false">Stacks <i></i></button>
         </div>
         <div class="nb-sorts" role="group" aria-label="In which order">
@@ -282,16 +283,16 @@
       </section>
       <section class="card" id="peers-card" aria-labelledby="peers-title">
         <p class="kicker">Your deployments</p>
-        <h2 id="peers-title">Firmware and sounds, on every Pung you play</h2>
+        <h2 id="peers-title">Firmware and presets, on every Pung you play</h2>
         <div id="peers-none">
-          <p class="note">Sign in on pung.live and add your deployments there. From then on they keep each instrument's firmware and the sounds beside it in step, directly between them on your home network: nothing of it passes pung.live, and it costs nothing. A Pung that plays alone needs no account.</p>
+          <p class="note">Sign in on pung.live and add your deployments there. From then on they keep each instrument's firmware and the presets beside it in step, directly between them on your home network: nothing of it passes pung.live, and it costs nothing. A Pung that plays alone needs no account.</p>
           <p><a class="btn" id="peers-register" href="https://pung.live/deployments.html" target="_blank" rel="noopener">Sign in on pung.live ↗</a></p>
         </div>
         <div id="peers-some" hidden>
           <label class="switch wide">
             <input type="checkbox" role="switch" id="pref-peer-sync">
             <span class="track" aria-hidden="true"></span>
-            <span class="lb">Keep firmware and sounds in step with them</span>
+            <span class="lb">Keep firmware and presets in step with them</span>
           </label>
           <ul class="peers" id="peers-list"></ul>
           <p class="note" id="peers-doing" aria-live="polite"></p>

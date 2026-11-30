@@ -247,12 +247,12 @@ func TestWindowSoundTag(t *testing.T) {
 	if hit := string(w.hitMap()); !strings.Contains(hit, `"press":[]`) {
 		t.Fatalf("with the tag gone there is nothing of it to press: %s", hit)
 	}
-	// a device whose sound has no name yet: the tag is the way in all the same
+	// a device whose preset has no name yet: the tag is the way in all the same
 	d.snd.current = nil
 	u.mu.Lock()
 	said = u.soundTag()
 	u.mu.Unlock()
-	if said != "SOUNDS" {
-		t.Fatalf("a sound without a name: the tag says %q", said)
+	if said != "PRESETS" {
+		t.Fatalf("a preset without a name: the tag says %q", said)
 	}
 }

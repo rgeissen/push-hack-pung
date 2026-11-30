@@ -234,6 +234,9 @@ type network struct {
 	limOnce sync.Once
 	lim     *netLimiter
 
+	givenOnce sync.Once
+	gave      *netGiven // what the network gave this deployment (netdormant.go)
+
 	findMu  sync.Mutex
 	findAt  map[string]time.Time // a query -> when the members were last asked it
 	askedAt map[string]time.Time // a member -> when it was last asked anything
