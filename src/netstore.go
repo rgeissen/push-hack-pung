@@ -36,15 +36,38 @@ type packStore struct {
 	h   *Host
 	dir string
 
-	mu   sync.Mutex
-	used int64
-	when map[string]time.Time // sha -> when it was last useful (served, or taken)
+	mu     sync.Mutex
+	used   int64
+	when   map[string]time.Time // sha -> when it was last useful (served, or taken)
+	taking map[string]bool      // sha -> a writer has its .part file now
 }
 
 func newPackStore(h *Host, dir string) *packStore {
-	s := &packStore{h: h, dir: dir, when: map[string]time.Time{}}
+	s := &packStore{h: h, dir: dir, when: map[string]time.Time{}, taking: map[string]bool{}}
 	s.scan()
 	return s
+}
+
+var errOnItsWay = errors.New("that package is already on its way")
+
+// begin: this caller may write sha's .part file; nobody else may until end.
+// Two fetches of one package at once (a round's, and an Install press's)
+// wrote the same .part file over each other, and the sum then failed for
+// both (found in review, 2026-11-30).
+func (s *packStore) begin(sha string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.taking[sha] {
+		return false
+	}
+	s.taking[sha] = true
+	return true
+}
+
+func (s *packStore) end(sha string) {
+	s.mu.Lock()
+	delete(s.taking, sha)
+	s.mu.Unlock()
 }
 
 // budget: how many bytes the store may use. A seeder holds the whole pack
@@ -83,6 +106,12 @@ func (s *packStore) scan() {
 	s.used = 0
 	for _, e := range ents {
 		name := e.Name()
+		if !e.IsDir() && strings.HasSuffix(name, ".part") {
+			// a fetch that was cut off by Pung ending: nobody will finish it,
+			// and it would otherwise sit on the disk for good
+			os.Remove(filepath.Join(s.dir, name)) //nolint:errcheck
+			continue
+		}
 		if e.IsDir() || !strings.HasSuffix(name, ".pkg") {
 			continue
 		}
@@ -147,6 +176,10 @@ func (s *packStore) keep(sha, from string) error {
 	if s.has(sha) {
 		return nil
 	}
+	if !s.begin(sha) {
+		return errOnItsWay
+	}
+	defer s.end(sha)
 	src, err := os.Open(from)
 	if err != nil {
 		return err
@@ -198,6 +231,13 @@ func (s *packStore) take(sha string, r io.Reader, size int64) (int64, error) {
 	sha = strings.ToLower(sha)
 	if size > maxPackageBytes {
 		return 0, errors.New("that package is too large")
+	}
+	if !s.begin(sha) {
+		return 0, errOnItsWay
+	}
+	defer s.end(sha)
+	if s.has(sha) {
+		return 0, nil // (the other writer finished while this one waited to begin)
 	}
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return 0, err

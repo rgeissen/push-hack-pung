@@ -268,6 +268,12 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 	// what came from the network: taken into the library, or dropped
 	mux.HandleFunc("POST /api/network/incoming/{kind}/{id}/add", own(func(w http.ResponseWriter, r *http.Request, n *network) {
 		kind, id := r.PathValue("kind"), strings.ToLower(r.PathValue("id"))
+		// (a path is made of these below: the mux admits one segment each,
+		// and this says so in one place rather than leaning on it)
+		if (kind != "stack" && kind != "preset") || !validSHA(id) {
+			fail(w, 400, "a stack or a preset, by its checksum")
+			return
+		}
 		name, err := n.adopt(kind, id)
 		if err != nil {
 			fail(w, 400, "%v", err)

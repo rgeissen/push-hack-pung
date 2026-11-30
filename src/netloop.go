@@ -213,8 +213,12 @@ func (n *network) takePack(raw, sig []byte, from string) error {
 	if mine := n.signedPackDoc(); mine != nil && !packNewer(doc.GeneratedAt, mine.GeneratedAt) {
 		return nil // (not newer: nothing to do)
 	}
-	writeFileAtomic(mm.path("pack.json"), raw)
-	writeFileAtomic(mm.path("pack.json.sig"), sig)
+	if err := writeFileAtomic(mm.path("pack.json"), raw); err != nil {
+		return fmt.Errorf("keeping the pack: %w", err)
+	}
+	if err := writeFileAtomic(mm.path("pack.json.sig"), sig); err != nil {
+		return fmt.Errorf("keeping the pack's signature: %w", err)
+	}
 	log.Printf("network: a newer pack (%s) came from %s", doc.GeneratedAt, from)
 	n.helloChanged() // (the members hear which pack this deployment holds now)
 	n.note(netTransfer{Way: "in", Kind: "pack", What: doc.GeneratedAt, Who: from, Size: int64(len(raw))})
@@ -475,10 +479,15 @@ func (n *network) sayRound(ctx context.Context) {
 			if got > 0 {
 				n.certs.save() // once for the batch (netcert.go)
 			}
+			cancel()
 			// and what this one has heard, so that a member which cannot be
-			// called is not a dead end
-			n.callJSON(c, m, "POST", netProtocol+"/says", map[string]any{"says": n.index.since(after, saysPerCall),
+			// called is not a dead end - with a budget of its own, not what
+			// the read above left of its
+			c2, cancel2 := context.WithTimeout(ctx, netCallWait)
+			n.callJSON(c2, m, "POST", netProtocol+"/says", map[string]any{"says": n.index.since(after, saysPerCall),
 				"certs": n.certs.all(saysPerCall)}, nil) //nolint:errcheck
+			cancel2()
+			continue
 		}
 		cancel()
 	}

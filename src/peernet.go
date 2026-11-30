@@ -72,7 +72,14 @@ func (pn *peerNet) serverTLS() *tls.Config {
 
 // serve: the peer port, answered by h
 func (pn *peerNet) serve(ln net.Listener, h http.Handler) *http.Server {
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute, ErrorLog: log.New(discard{}, "", 0)}
+	// ReadTimeout bounds the request, body included: the largest thing a
+	// caller sends here is a list of sayings (netproto.go, netListMax), and
+	// files move the other way, by GET. Without it a caller could hold a
+	// connection open with a body that never finishes. No WriteTimeout: a
+	// package of hundreds of megabytes goes out on a Push's uplink at the
+	// speed it has.
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second,
+		IdleTimeout: 2 * time.Minute, ErrorLog: log.New(discard{}, "", 0)}
 	go func() { _ = srv.Serve(tls.NewListener(ln, pn.serverTLS())) }()
 	return srv
 }

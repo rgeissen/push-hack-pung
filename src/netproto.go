@@ -15,6 +15,7 @@ package main
 // how many may be served at once, how much one may take in an hour.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -427,7 +428,14 @@ func (n *network) sharesOf(id string) netShares {
 // netCall: one request to a member, at the first of its addresses that
 // answers. The connection is pinned to its fingerprint (peernet.go,
 // clientTLS), so an address that answers with another certificate is not it.
-func (n *network) netCall(ctx context.Context, m *netMember, method, path string, body io.Reader, length int64) (*http.Response, error) {
+//
+// The body is bytes, not a reader, on purpose: each address is tried with a
+// fresh copy. A reader consumed by the first attempt had nothing left for
+// the second, which was then sent an empty body under a Content-Length that
+// promised more, and the far side waited for the rest (found in review,
+// 2026-11-30). GetBody lets the client itself re-send on a redirect or a
+// broken keep-alive for the same reason.
+func (n *network) netCall(ctx context.Context, m *netMember, method, path string, body []byte) (*http.Response, error) {
 	sg, _ := n.heldGrant()
 	if sg.Grant == "" {
 		return nil, errors.New("this deployment is not a member")
@@ -439,8 +447,9 @@ func (n *network) netCall(ctx context.Context, m *netMember, method, path string
 			continue
 		}
 		if body != nil {
-			req.Body = io.NopCloser(body)
-			req.ContentLength = length
+			req.Body = io.NopCloser(bytes.NewReader(body))
+			req.ContentLength = int64(len(body))
+			req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 			req.Header.Set("Content-Type", "application/json")
 		}
 		req.Header.Set(netGrantHeader, sg.Grant+"."+sg.Sig)
@@ -484,7 +493,7 @@ func (e *netError) Error() string { return e.Msg }
 func (n *network) callItem(ctx context.Context, m *netMember, kind, id string) ([]byte, error) {
 	c, cancel := context.WithTimeout(ctx, netCallWait)
 	defer cancel()
-	res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil, 0)
+	res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -497,16 +506,15 @@ func (n *network) callItem(ctx context.Context, m *netMember, kind, id string) (
 }
 
 func (n *network) callJSON(ctx context.Context, m *netMember, method, path string, in, out any) error {
-	var body io.Reader
-	var length int64
+	var body []byte
 	if in != nil {
 		raw, err := json.Marshal(in)
 		if err != nil {
 			return err
 		}
-		body, length = strings.NewReader(string(raw)), int64(len(raw))
+		body = raw
 	}
-	res, err := n.netCall(ctx, m, method, path, body, length)
+	res, err := n.netCall(ctx, m, method, path, body)
 	if err != nil {
 		return err
 	}
@@ -537,7 +545,7 @@ func (n *network) greet(ctx context.Context, m *netMember) (*netHello, error) {
 func (n *network) fetchPackage(ctx context.Context, m *netMember, sha string, size int64) error {
 	ctx, cancel := context.WithTimeout(ctx, netFetchWait)
 	defer cancel()
-	res, err := n.netCall(ctx, m, "GET", netProtocol+"/package?sha="+sha, nil, 0)
+	res, err := n.netCall(ctx, m, "GET", netProtocol+"/package?sha="+sha, nil)
 	if err != nil {
 		return err
 	}

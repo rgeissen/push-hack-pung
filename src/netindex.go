@@ -53,9 +53,15 @@ const (
 	sayRating     = "rating"
 	sayFlag       = "flag"
 
-	maxDigests       = 512   // members whose digest is kept
-	maxRatings       = 5000  // what players said, kept here (the rest comes with the items)
-	maxFlags         = 2000  //
+	maxDigests = 512  // members whose digest is kept
+	maxRatings = 5000 // what players said, kept here (the rest comes with the items)
+	maxFlags   = 2000 //
+	// perAccountSays: ratings, and flags, one account may hold here. One
+	// account, one vote - and one account, one bounded voice: the cap above
+	// is per kind and lets the oldest go, so a single member minting sayings
+	// about a million objects would otherwise push every other player's out
+	// of the index (found in review, 2026-11-30).
+	perAccountSays   = 400
 	maxDigestModules = 256   // instruments one digest may name
 	maxObjects       = 20000 // things this deployment has been shown, kept to show again
 	sayLife          = 30 * 24 * time.Hour
@@ -344,6 +350,7 @@ type netIndex struct {
 	read   map[string]*netSay        // key -> as it was read
 	orders map[string][]string       // kind -> keys, oldest first (each kind bounded on its own)
 	byObj  map[string]map[string]any // object -> the keys of the sayings about it
+	byAcct map[string][]string       // kind/account -> its keys, oldest first (perAccountSays)
 	dirty  bool
 	seq    uint64 // grows with every change: the page reads again when it moves
 
@@ -360,7 +367,8 @@ func newNetIndex(n *network) *netIndex {
 		opath: filepath.Join(n.h.dataDir, "network", "seen.json"),
 		says:  map[string]signedSay{}, read: map[string]*netSay{},
 		orders: map[string][]string{}, byObj: map[string]map[string]any{},
-		objs: map[string]*netObject{}}
+		byAcct: map[string][]string{},
+		objs:   map[string]*netObject{}}
 	ix.load()
 	return ix
 }
@@ -469,6 +477,7 @@ func (ix *netIndex) take(ss signedSay, now time.Time) error {
 	} else {
 		ix.orders[say.Kind] = append(ix.orders[say.Kind], k)
 	}
+	_, replacing := ix.says[k]
 	ix.says[k], ix.read[k] = ss, say
 	if about := say.about(); about != "" {
 		if ix.byObj[about] == nil {
@@ -483,7 +492,32 @@ func (ix *netIndex) take(ss signedSay, now time.Time) error {
 		ix.dropLocked(order[0])
 		ix.orders[say.Kind] = ix.orders[say.Kind][1:]
 	}
+	// and what is too much from one account: its own oldest goes, never
+	// anybody else's (a digest is one per member already, by its key)
+	if say.Kind != sayDigest && !replacing {
+		ak := say.Kind + "/" + say.Account
+		ix.byAcct[ak] = append(ix.byAcct[ak], k)
+		for len(ix.byAcct[ak]) > perAccountSays {
+			old := ix.byAcct[ak][0]
+			ix.byAcct[ak] = ix.byAcct[ak][1:]
+			if _, held := ix.read[old]; held {
+				ix.dropLocked(old)
+				ix.orders[say.Kind] = without(ix.orders[say.Kind], old)
+			}
+		}
+	}
 	return nil
+}
+
+// without: the order with one key taken out (an account's eviction, which
+// is rare; the kind's own eviction takes from the front and needs nothing)
+func without(order []string, k string) []string {
+	for i, x := range order {
+		if x == k {
+			return append(order[:i:i], order[i+1:]...)
+		}
+	}
+	return order
 }
 
 // dropLocked: one saying out of the index (its place in the order is the

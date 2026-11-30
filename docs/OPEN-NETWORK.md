@@ -430,3 +430,24 @@ word.
 **Still owed**: the browser on pung.live (the deployment's own page has it; the site's Deployments page
 does not), a way to see *who* rated something (only counts travel today, by design), and the network
 between two real Pushes.
+
+## Since it was built (2026-11-30, a review before the release)
+
+What the network holds is **distributed**, never hosted: a member hands on a package whose checksum
+the signed pack names, and pung.live's index (`index.pung.live`, `site/index/`) is a rendezvous for
+what exists and a place to search it - it holds no file and no file passes it.
+
+**pung.live's word about an object** comes in two signed forms, both checked by every deployment
+against the key built into Pung and nothing else (`netcert.go`): a **certification**, which travels
+between members with the sayings and is the finder's default filter; and a **takedown**, which is
+the index's alone (`site/index/down.go`) and hides an object from every member's search. A takedown
+must say why, and can be lifted; a certification can only be replaced by a newer one. Both are made
+at pung.live's desk (`site/admin.src.html`), where the private half of the key is, and every press
+is written down there before the index is told.
+
+**What a stranger learns of a member**: a fingerprint, a nickname, what it holds as a count, what it
+shares, and where it can be reached. A private address - a home network's own - is handed by the
+directory only to a member behind the same public address, and a deployment keeps none that is not
+on a network it is on itself; so nobody learns what another player's home looks like, and nobody
+dials into it. One account has one vote and one bounded voice: at most `perAccountSays` ratings and
+flags of its own in any index, so that no member can push the others' out.

@@ -1272,11 +1272,19 @@ func (mm *modMgr) addPending(s string) {
 	writeFileAtomic(mm.path("pending-changes.json"), raw)
 }
 
-func writeFileAtomic(p string, raw []byte) {
+// writeFileAtomic: the file whole or not at all (written beside, then moved
+// over). It says whether it did: a caller that goes on as if a write took
+// when the disk was full tells its player something that is not so.
+func writeFileAtomic(p string, raw []byte) error {
 	os.MkdirAll(filepath.Dir(p), 0o755) //nolint:errcheck
-	if err := os.WriteFile(p+".tmp", raw, 0o644); err == nil {
-		os.Rename(p+".tmp", p) //nolint:errcheck
+	if err := os.WriteFile(p+".tmp", raw, 0o644); err != nil {
+		return err
 	}
+	if err := os.Rename(p+".tmp", p); err != nil {
+		os.Remove(p + ".tmp") //nolint:errcheck
+		return err
+	}
+	return nil
 }
 
 // ---- the view the web page draws ------------------------------------------------------

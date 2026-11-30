@@ -211,6 +211,60 @@ func netAddr(s string) (string, bool) {
 // members at 127.0.0.1. Never in a release build's normal run.
 var netAllowLoopback = os.Getenv("PUNG_NET_LOOPBACK") == "1"
 
+// reachableFromHere: a private address is only anybody's on the network it
+// belongs to. One from a network this machine is not on (another player's
+// home, as the directory used to hand them round) is a dial into nowhere
+// and a line in somebody's router log; it is not kept. A public address, a
+// name, and loopback where a test allows it, are kept as they are.
+func reachableFromHere(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if ip == nil || !ip.IsPrivate() {
+		return true
+	}
+	for _, r := range ownRanges() {
+		if r.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	ownRangesMu sync.Mutex
+	ownRangesAt time.Time
+	ownRangesV  []*net.IPNet
+)
+
+// ownRanges: the private networks this machine is on now, asked of its
+// interfaces and kept for half a minute (learn is called for every hello)
+func ownRanges() []*net.IPNet {
+	ownRangesMu.Lock()
+	defer ownRangesMu.Unlock()
+	if time.Since(ownRangesAt) < 30*time.Second {
+		return ownRangesV
+	}
+	var out []*net.IPNet
+	if ifs, err := net.Interfaces(); err == nil {
+		for _, i := range ifs {
+			addrs, err := i.Addrs()
+			if err != nil {
+				continue
+			}
+			for _, a := range addrs {
+				if n, ok := a.(*net.IPNet); ok && n.IP.IsPrivate() {
+					out = append(out, n)
+				}
+			}
+		}
+	}
+	ownRangesAt, ownRangesV = time.Now(), out
+	return out
+}
+
 // ---- this deployment's membership -----------------------------------------
 
 // netSelf: what this deployment is in the network, as it is kept on the disk
@@ -491,7 +545,7 @@ func (n *network) learn(list []netMember) int {
 		}
 		var addrs []string
 		for _, a := range m.Addrs {
-			if c, ok := netAddr(a); ok && len(addrs) < 6 {
+			if c, ok := netAddr(a); ok && len(addrs) < 6 && reachableFromHere(c) {
 				addrs = append(addrs, c)
 			}
 		}
