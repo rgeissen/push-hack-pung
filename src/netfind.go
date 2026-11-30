@@ -219,6 +219,26 @@ func wordsMatch(it netLibraryItem, words []string) bool {
 
 // ---- asking -----------------------------------------------------------------
 
+// findAnywhere: a query answered the best way there is just now - pung.live's
+// index, which is complete and knows what is offline too, and the members
+// themselves where it cannot be reached (site/docs/INDEX.md, "The dependency
+// this creates"). Either way what comes back goes into the same place
+// (netindex.go), so the page reads one thing.
+func (n *network) findAnywhere(ctx context.Context, q netQuery, want browseWant) (where string, found int) {
+	if !n.live() {
+		return "", 0
+	}
+	if n.reg != nil && n.reg.up() {
+		iq := netIndexQuery{Kind: q.Kind, Module: q.Module, Tag: q.Tag, Maker: want.Maker,
+			Q: q.Q, Stars: want.Stars, Newer: q.Newer, Factory: q.Factory, Limit: indexMaxRows}
+		if a, err := n.reg.ask(ctx, iq); err == nil {
+			return "index", len(a.Objects)
+		}
+	}
+	_, _, got := n.findNetwork(ctx, q)
+	return "peers", got
+}
+
 // findNetwork: a query put to the members that can answer it. What comes
 // back goes into the index of things seen; the browser reads from there, so
 // a slow member never holds up a page.
@@ -375,6 +395,7 @@ type browseWant struct {
 	Kind    string // stack | preset | module | ""
 	Module  string // only what is for this instrument
 	Tag     string // only what is tagged so (sndtags.go)
+	Maker   string // only what this maker made
 	Factory bool   // show the FACTORY presets members have heard, too (netfactory.go)
 	Q       string
 	Plays   bool    // only what every instrument of it is installed here
@@ -520,6 +541,9 @@ func (n *network) browse(w browseWant) browseResult {
 			if skip != "tag" && w.Tag != "" && !hasTag(o.Tags, w.Tag) {
 				return false
 			}
+			if skip != "maker" && w.Maker != "" && o.By != w.Maker {
+				return false
+			}
 			if w.Plays && !playsHere(o, installed) {
 				return false
 			}
@@ -556,6 +580,9 @@ func (n *network) browse(w browseWant) browseResult {
 				for _, t := range o.Tags {
 					tagCount[t]++
 				}
+			}
+			if pass("maker") && o.By != "" {
+				makeCount[o.By]++
 			}
 		}
 	}

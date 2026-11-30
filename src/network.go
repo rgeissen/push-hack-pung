@@ -228,7 +228,8 @@ type network struct {
 	dir   *netDirectory
 	pn    *peerNet
 	st    *packStore
-	index *netIndex // what the network holds, as this deployment has heard (netindex.go)
+	reg   *netRegistry // pung.live's index of the network (netregistry.go)
+	index *netIndex    // what the network holds, as this deployment has heard (netindex.go)
 	path  string
 
 	limOnce sync.Once
@@ -301,6 +302,7 @@ func newNetwork(h *Host, id *peerIdentity, pn *peerNet, port int) *network {
 	}
 	n.st = newPackStore(h, filepath.Join(h.dataDir, "packages"))
 	n.dir = newNetDirectory(n)
+	n.reg = newNetRegistry(n)
 	n.load()
 	n.index = newNetIndex(n)
 	return n

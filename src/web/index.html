@@ -21,8 +21,9 @@
   </div>
   <nav class="views" aria-label="Sections">
     <button type="button" data-view="devices" aria-current="page"><span class="lb">Devices</span><span class="count" id="view-devices-count" hidden></span></button>
-    <button type="button" data-view="library" aria-current="false"><span class="lb">Presets</span></button>
     <button type="button" data-view="modules" aria-current="false"><span class="lb">Modules</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
+    <button type="button" data-view="stacks" aria-current="false"><span class="lb">Stacks</span></button>
+    <button type="button" data-view="library" aria-current="false"><span class="lb">Presets</span></button>
     <button type="button" data-view="network" aria-current="false" hidden><span class="lb">Network</span><span class="count" id="view-network-count" hidden></span></button>
     <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span></button>
   </nav>
@@ -131,13 +132,19 @@
   <!-- ============ 02 PRESETS ============ -->
   <section class="view library" id="library-view" hidden aria-labelledby="lib-title">
     <header class="view-head">
-      <p class="kicker">02 / Presets</p>
+      <p class="kicker">04 / Presets</p>
       <h1 id="lib-title">Your presets</h1>
       <span class="grow"></span>
       <a class="btn" id="lib-export" href="/api/library/export" download>Export all</a>
       <label class="btn file">Import…<input type="file" id="lib-import" accept=".zip,application/zip"></label>
     </header>
     <p class="lede">Every preset you saved, by module. They are kept in each module's own preset format, so an Ableton Move opens them too. <span class="mod-status" id="lib-status" aria-live="polite"></span></p>
+    <div class="scope" role="group" aria-label="Where to look">
+      <button type="button" data-scope="local" data-of="lib" aria-pressed="true">Local</button>
+      <button type="button" data-scope="global" data-of="lib" aria-pressed="false">Global</button>
+      <p class="scope-says" id="lib-scope-says">Every preset you saved, by module and bank.</p>
+    </div>
+    <div class="local" id="lib-local">
     <div class="toolbar">
       <input type="search" id="lib-search" placeholder="Search every preset" aria-label="Search every preset" autocomplete="off">
       <div class="seg" id="lib-shows" role="group" aria-label="Show">
@@ -146,12 +153,32 @@
       </div>
     </div>
     <div class="lib-list" id="lib-list"></div>
+    </div>
+    <div class="global" id="lib-global" hidden></div>
   </section>
 
-  <!-- ============ 03 MODULES ============ -->
+  <!-- ============ STACKS ============ -->
+  <section class="view stacks" id="stacks-view" hidden aria-labelledby="stk-title">
+    <header class="view-head">
+      <p class="kicker">03 / Stacks</p>
+      <h1 id="stk-title">Stacks</h1>
+      <span class="grow"></span>
+      <span class="mod-status" id="stk-status" aria-live="polite"></span>
+    </header>
+    <p class="lede">A stack is what one project uses of Pung: its devices, their modules and what each one holds.</p>
+    <div class="scope" role="group" aria-label="Where to look">
+      <button type="button" data-scope="local" data-of="stk" aria-pressed="true">Local</button>
+      <button type="button" data-scope="global" data-of="stk" aria-pressed="false">Global</button>
+      <p class="scope-says" id="stk-scope-says">The stacks this deployment keeps.</p>
+    </div>
+    <div class="local" id="stk-local"><div class="lib-list" id="stk-list"></div></div>
+    <div class="global" id="stk-global" hidden></div>
+  </section>
+
+  <!-- ============ 02 MODULES ============ -->
   <section class="view modules" id="modules-view" hidden aria-labelledby="mod-title">
     <header class="view-head">
-      <p class="kicker">03 / Modules</p>
+      <p class="kicker">02 / Modules</p>
       <h1 id="mod-title">Modules</h1>
       <span class="grow"></span>
       <span class="mod-status" id="mod-status" aria-live="polite"></span>
@@ -159,6 +186,11 @@
       <button type="button" class="btn primary" id="mod-update-all" hidden>Update all</button>
     </header>
     <div class="mod-banner" id="mod-banner" hidden aria-live="polite"></div>
+    <div class="scope" role="group" aria-label="Where to look">
+      <button type="button" data-scope="local" data-of="mod" aria-pressed="false">Local</button>
+      <button type="button" data-scope="global" data-of="mod" aria-pressed="true">Global</button>
+      <p class="scope-says" id="mod-scope-says"></p>
+    </div>
     <div class="toolbar">
       <input type="search" id="mod-search" placeholder="Search modules" aria-label="Search modules" autocomplete="off">
       <div class="seg" id="mod-types" role="group" aria-label="Kind">
@@ -197,59 +229,6 @@
       </label>
     </header>
     <p class="rk-err" id="net-err" role="status" hidden></p>
-    <div id="net-browser" hidden>
-      <div class="nb-head">
-        <p class="kicker">The network</p>
-        <h2>Instruments, stacks and presets, from every player who shares them</h2>
-      </div>
-      <div class="nb-bar">
-        <input type="search" id="nb-q" placeholder="Look for a preset, a stack, an instrument, a maker" spellcheck="false" aria-label="Look in the network">
-        <div class="nb-kinds" role="group" aria-label="What to show">
-          <button type="button" data-kind="all" aria-pressed="true">All</button>
-          <button type="button" data-kind="module" aria-pressed="false">Instruments <i></i></button>
-          <button type="button" data-kind="preset" aria-pressed="false">Presets <i></i></button>
-          <button type="button" data-kind="stack" aria-pressed="false">Stacks <i></i></button>
-        </div>
-        <div class="nb-sorts" role="group" aria-label="In which order">
-          <button type="button" data-sort="rank" aria-pressed="true">Top</button>
-          <button type="button" data-sort="new" aria-pressed="false">New</button>
-          <button type="button" data-sort="offers" aria-pressed="false">Held by most</button>
-          <button type="button" data-sort="name" aria-pressed="false">Name</button>
-        </div>
-        <span class="grow"></span>
-        <p class="kicker" id="nb-count"></p>
-      </div>
-      <div class="nb-main">
-        <aside class="nb-rail" aria-label="Narrow it down">
-          <label class="nb-check"><input type="checkbox" id="nb-plays" checked>
-            <span>Only what plays here</span></label>
-          <label class="nb-check"><input type="checkbox" id="nb-stars">
-            <span>Rated four stars or better</span></label>
-          <label class="nb-check"><input type="checkbox" id="nb-new">
-            <span>Made in the last week</span></label>
-          <div class="nb-facet">
-            <p class="kicker">For an instrument</p>
-            <input type="search" id="nb-mq" placeholder="Which instrument" spellcheck="false" aria-label="Find an instrument">
-            <ul id="nb-mods"></ul>
-          </div>
-          <div class="nb-facet">
-            <p class="kicker">What it is</p>
-            <ul id="nb-tags"></ul>
-          </div>
-          <div class="nb-facet">
-            <p class="kicker">Made by</p>
-            <ul id="nb-makers"></ul>
-          </div>
-        </aside>
-        <div class="nb-pane">
-          <p class="nb-both" id="nb-both" hidden></p>
-          <div class="nb-scroll" id="nb-scroll" tabindex="0" role="listbox" aria-label="What the network holds">
-            <div class="nb-tall" id="nb-tall"><div class="nb-rows" id="nb-list"></div></div>
-          </div>
-          <p class="nb-foot" id="nb-foot"></p>
-        </div>
-      </div>
-    </div>
     <div id="net-body"></div>
   </section>
 
@@ -335,6 +314,61 @@
   <button type="button" class="btn icon close" id="mod-sheet-close" aria-label="Close">✕</button>
   <div id="mod-sheet-body"></div>
 </dialog>
+<template id="nb-template">
+    <div id="net-browser" hidden>
+      <div class="nb-head">
+        <p class="kicker">The network</p>
+        <h2>Instruments, stacks and presets, from every player who shares them</h2>
+      </div>
+      <div class="nb-bar">
+        <input type="search" id="nb-q" placeholder="Look for a preset, a stack, an instrument, a maker" spellcheck="false" aria-label="Look in the network">
+        <div class="nb-kinds" role="group" aria-label="What to show">
+          <button type="button" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" data-kind="module" aria-pressed="false">Instruments <i></i></button>
+          <button type="button" data-kind="preset" aria-pressed="false">Presets <i></i></button>
+          <button type="button" data-kind="stack" aria-pressed="false">Stacks <i></i></button>
+        </div>
+        <div class="nb-sorts" role="group" aria-label="In which order">
+          <button type="button" data-sort="rank" aria-pressed="true">Top</button>
+          <button type="button" data-sort="new" aria-pressed="false">New</button>
+          <button type="button" data-sort="offers" aria-pressed="false">Held by most</button>
+          <button type="button" data-sort="name" aria-pressed="false">Name</button>
+        </div>
+        <span class="grow"></span>
+        <p class="kicker" id="nb-count"></p>
+      </div>
+      <div class="nb-main">
+        <aside class="nb-rail" aria-label="Narrow it down">
+          <label class="nb-check"><input type="checkbox" id="nb-plays" checked>
+            <span>Only what plays here</span></label>
+          <label class="nb-check"><input type="checkbox" id="nb-stars">
+            <span>Rated four stars or better</span></label>
+          <label class="nb-check"><input type="checkbox" id="nb-new">
+            <span>Made in the last week</span></label>
+          <div class="nb-facet">
+            <p class="kicker">For an instrument</p>
+            <input type="search" id="nb-mq" placeholder="Which instrument" spellcheck="false" aria-label="Find an instrument">
+            <ul id="nb-mods"></ul>
+          </div>
+          <div class="nb-facet">
+            <p class="kicker">What it is</p>
+            <ul id="nb-tags"></ul>
+          </div>
+          <div class="nb-facet">
+            <p class="kicker">Made by</p>
+            <ul id="nb-makers"></ul>
+          </div>
+        </aside>
+        <div class="nb-pane">
+          <p class="nb-both" id="nb-both" hidden></p>
+          <div class="nb-scroll" id="nb-scroll" tabindex="0" role="listbox" aria-label="What the network holds">
+            <div class="nb-tall" id="nb-tall"><div class="nb-rows" id="nb-list"></div></div>
+          </div>
+          <p class="nb-foot" id="nb-foot"></p>
+        </div>
+      </div>
+    </div>
+</template>
 <dialog class="mod-sheet" id="nb-sheet" aria-labelledby="nb-sheet-title">
   <button type="button" class="btn icon close" id="nb-sheet-close" aria-label="Close">✕</button>
   <div id="nb-sheet-body"></div>
@@ -351,6 +385,8 @@
 <script src="/files.js"></script>
 <script src="/app.js"></script>
 <script src="/sounds.js"></script>
+<script src="/stacks.js"></script>
+<script src="/scopes.js"></script>
 <script src="/library.js"></script>
 <script src="/network.js"></script>
 <script src="/modules.js"></script>

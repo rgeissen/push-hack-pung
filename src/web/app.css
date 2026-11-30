@@ -868,3 +868,17 @@ ul.nb-why .g { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform
 .net-asleep b { color: var(--fg); font-weight: 600; }
 .snd-row.asleep .nm, .lib-row.asleep .nm { opacity: .5; }
 .snd-row.asleep .tg, .mod-asleep { color: var(--warn); }
+
+/* Local and Global: one switch, the same in Modules, Stacks and Presets
+   (scopes.js) */
+.scope { display: flex; align-items: center; gap: 12px; margin: 16px 0 6px; flex-wrap: wrap; }
+.scope button { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: 7px 16px; cursor: pointer; }
+.scope button + button { border-left: 0; }
+.scope button[aria-pressed="true"] { background: var(--raise2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--amber); }
+.scope button:hover { color: var(--fg); }
+.scope .scope-says { font: 400 12.5px var(--sans); color: var(--muted); margin: 0; }
+.view .global > #net-browser { display: block; }
+.view .global .nb-head { margin-top: 0; }
+.nb-kind.stack { color: var(--midi); border-color: color-mix(in srgb, var(--midi) 50%, transparent); }
+#stk-list .nb-row { grid-template-columns: 74px minmax(120px, 1.5fr) minmax(80px, 1fr) auto auto auto 26px; }

@@ -97,7 +97,16 @@ stacks and presets, **which instruments** there are presets for, and a root that
 its library did. A few hundred bytes whatever the library's size (held: 1 800 presets grew the digest
 by under 400 bytes, `TestADigestDoesNotGrowWithTheLibrary`), and **not one item's name is gossiped**.
 
-**A query, not a broadcast** (`netfind.go`). An object is found by *asking* the members whose digest
+**An index, and a query when it cannot be reached.** From 2026-11-30 pung.live keeps a central index
+of what the network holds (the design is the site's: `site/docs/INDEX.md`), because a federated query
+cannot show a thing whose only holder is offline, and a player cannot want what they cannot see. The
+index is a catalogue: **no byte of anybody's music passes it**, and the bytes still go between the
+deployments themselves. A deployment announces what it offers at item level (`netregistry.go`), asks
+the index first, and falls back to the members when it cannot be reached - which is what makes
+depending on a home connection acceptable. **It costs this, said on the page rather than buried:
+pung.live learns what each member offers.**
+
+**A query, not a broadcast** (`netfind.go`), the fallback and the original. An object is found by *asking* the members whose digest
 says they can answer - this kind, this instrument - at most eight at a time, those asked longest ago
 first, with a deadline. Answers merge by checksum: the same preset offered by forty members is one
 thing offered forty times. What came back is remembered, bounded and shaped by what the player looked

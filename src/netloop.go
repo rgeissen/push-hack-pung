@@ -91,6 +91,16 @@ func (n *network) round(ctx context.Context) {
 	if !n.live() {
 		return
 	}
+	// what this deployment offers, to the index: only where the library's
+	// root has moved, and now and then anyway, so an index that lost
+	// everything fills again by itself (netregistry.go)
+	if n.shares().any() || n.h.settings.get().ShareFactory {
+		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+		if err := n.reg.announceLibrary(c, false); err != nil && err != errNoIndex {
+			log.Printf("network: the index: %v", err)
+		}
+		cancel()
+	}
 	n.greetRound(ctx)
 	n.packRound(ctx)
 	n.fetchRound(ctx)

@@ -46,7 +46,8 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		v := r.URL.Query()
 		num := func(k string) int { i, _ := strconv.Atoi(v.Get(k)); return i }
 		want := browseWant{
-			Q: v.Get("q"), Module: cleanModuleID(v.Get("module")), Tag: v.Get("tag"), Sort: v.Get("sort"),
+			Q: v.Get("q"), Module: cleanModuleID(v.Get("module")), Tag: v.Get("tag"),
+			Maker: cleanNick(v.Get("maker")), Sort: v.Get("sort"),
 			Plays: v.Get("plays") == "1", Days: num("days"), Offset: num("offset"), Limit: num("limit"),
 		}
 		if k := v.Get("kind"); k != "" && k != "all" {
@@ -71,9 +72,9 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			}
 			if v.Get("wait") == "1" {
 				ctx, cancel := context.WithTimeout(r.Context(), findWait+time.Second)
-				asked, answered, found := n.findNetwork(ctx, q)
+				where, found := n.findAnywhere(ctx, q, want)
 				cancel()
-				out["asked"], out["answered"], out["found"] = asked, answered, found
+				out["from"], out["found"] = where, found
 				res = n.browse(want)
 				out["objects"], out["total"], out["more"] = res.Objects, res.Total, res.More
 				out["kinds"], out["modules"], out["makers"], out["tags"] = res.Kinds, res.Modules, res.Makers, res.Tags
@@ -82,7 +83,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 				go func() {
 					ctx, cancel := context.WithTimeout(context.Background(), findWait+time.Second)
 					defer cancel()
-					n.findNetwork(ctx, q)
+					n.findAnywhere(ctx, q, want)
 				}()
 			}
 		}

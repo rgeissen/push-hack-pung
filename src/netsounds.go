@@ -153,8 +153,26 @@ func (n *network) fetchItem(ctx context.Context, kind, id string) ([]byte, error
 	for _, by := range n.whoHas(kind, id) {
 		want[by] = true
 	}
+	ask := n.askable()
+	// nobody this deployment knows holds it: the index says who does, and
+	// each one is taken as a member only because its grant holds
+	// (netregistry.go). This is how a thing whose holders it has never met
+	// is fetched at all.
+	if len(want) == 0 && n.reg != nil {
+		if more, err := n.reg.holders(ctx, kind, id); err == nil && len(more) > 0 {
+			for _, m := range more {
+				want[m.ID] = true
+			}
+			ask = append(more, ask...)
+		}
+	}
 	var last error = errors.New("nobody within reach offers it")
-	for _, m := range n.askable() {
+	seen := map[string]bool{}
+	for _, m := range ask {
+		if seen[m.ID] {
+			continue
+		}
+		seen[m.ID] = true
 		if len(want) > 0 && !want[m.ID] {
 			continue
 		}

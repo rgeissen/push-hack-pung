@@ -66,14 +66,19 @@ type netHello struct {
 // what a page may show and nothing else: no path, no account, no file name
 // of its player's.
 type netLibraryItem struct {
-	ID      string    `json:"id"`   // SHA-256 of its bytes: what it is, not where it is
-	Kind    string    `json:"kind"` // stack | preset
-	Name    string    `json:"name"`
-	Module  string    `json:"module,omitempty"` // what it is for (a preset), or what it leads with (a stack)
-	Modules []string  `json:"modules,omitempty"`
-	Size    int64     `json:"size"`
-	Made    time.Time `json:"made,omitempty"`
-	By      string    `json:"by,omitempty"` // the maker's nickname, their own word
+	ID      string   `json:"id"`   // SHA-256 of its bytes: what it is, not where it is
+	Kind    string   `json:"kind"` // stack | preset
+	Name    string   `json:"name"`
+	Module  string   `json:"module,omitempty"` // what it is for (a preset), or what it leads with (a stack)
+	Modules []string `json:"modules,omitempty"`
+	// Bank: the bank its maker put it in. Empty where they named none, and
+	// the index then files it under their account, so that every preset has
+	// the three levels the owner asked for: module / bank / preset
+	// (site/docs/INDEX.md).
+	Bank string    `json:"bank,omitempty"`
+	Size int64     `json:"size"`
+	Made time.Time `json:"made,omitempty"`
+	By   string    `json:"by,omitempty"` // the maker's nickname, their own word
 	// Tags: the tags its MAKER GAVE IT THEMSELVES, and only those
 	// (sndtags.go). What a deployment works out from a name and an
 	// instrument does not travel: the receiver has the name and the

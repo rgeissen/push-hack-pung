@@ -73,8 +73,12 @@
     }
     $("net-body").innerHTML = n.on ? body(n) : off(n);
     wire();
-    $("net-browser").hidden = !(n.on && n.member);
-    if (n.on && n.member) browse();
+    wireBarOnce();
+    const nb = $("net-browser");
+    if (nb && nb.parentElement && nb.parentElement.classList.contains("global")) {
+      nb.hidden = !(n.on && n.member);
+      if (n.on && n.member) browse();
+    }
   }
 
   function off(n) {
@@ -523,8 +527,6 @@
     if (!dlg.open) dlg.showModal();
   }
 
-  $("nb-sheet-close").onclick = () => $("nb-sheet").close();
-
   // ---- the bar, the rail and the keys ----------------------------------------
   function wireBar() {
     const q = $("nb-q");
@@ -559,7 +561,34 @@
       draw();
     };
   }
-  wireBar();
+  let wired = false;
+  function wireBarOnce() {
+    if (wired || !$("nb-q")) return;
+    wired = true;
+    wireBar();
+    const close = $("nb-sheet-close");
+    if (close) close.onclick = () => $("nb-sheet").close();
+  }
+
+  // PungFinder: the finder, mounted in a section's Global half with its kind
+  // fixed by that section (scopes.js). The Network section no longer browses:
+  // the things are where the things are.
+  window.PungFinder = {
+    mount(kind) {
+      wireBarOnce();
+      B.kind = kind || "all";
+      B.module = B.maker = B.tag = "";
+      B.q = "";
+      const q = $("nb-q");
+      if (q) q.value = "";
+      const kinds = document.querySelector("#net-browser .nb-kinds");
+      if (kinds) kinds.hidden = !!kind;
+      const head = document.querySelector("#net-browser .nb-head");
+      if (head) head.hidden = !!kind;
+      B.pages.clear();
+      fresh(true);
+    },
+  };
 
   // browse: called when the panel was read. The finder asks for itself.
   async function browse(force) {
