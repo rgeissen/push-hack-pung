@@ -826,10 +826,26 @@ this network by letting pung core participate as a client."*
 
 ## Words
 
+- **Open Instrument Network** (the owner, 2026-11-30, renaming it from Open Instrument **Platform**):
+  Pung's own name, the tagline **"Open · Instrument · Network"** and what every public text calls it.
+  The word was held back on purpose until something could be shared between different players (the
+  Vision's section 05 said so); the outer circle made that true and the name followed. **"Platform" is
+  not forbidden - it is the word Pung is MORE than**: the Vision defines it to draw the contrast, and
+  Schwung on a Move is a module platform, which it is. What no public text says any more is that Pung
+  is one.
+- **Distribute, never host** (the same word, the same hour): pung.live and Pung **distribute** modules
+  and the network's objects; they do not **host** them. "Host" keeps its two precise jobs and only
+  those: a **host** is the program a module becomes a device in (Live today, `docs/OPEN-INSTRUMENT.md`),
+  and the **chain host** is the program that plays a chain of modules. A hosting company is a hosting
+  company. Everywhere else it was doing the custody job - "Pung hosts instruments", "it hosts them
+  inside your DAW" - it is now "runs" or "distributes", whichever is true of that sentence.
+  **The sweep, after any change to a public text**: `grep -rniE "open instrument platform|Pung hosts|
+  hosts (instruments|modules|objects)"` over README, `docs/`, `skills/`, `hack.json`, `src/web/` and the
+  site's sources must find nothing.
 - **Instrument** (the owner's word, 2026-11-30: "I tend to call them instruments ... as we ourselves also
   call it an open instrument platform and soon an open instrument network"): **the thing that is built,
-  signed, installed and shared, whatever it does.** It is what the open instrument platform and the open
-  instrument network are named after, so one word runs through the whole of it with no exception.
+  signed, installed and shared, whatever it does.** It is what the open instrument network is named
+  after, so one word runs through the whole of it with no exception.
   **Three types, and only these three words** (the owner settled them the same hour): **sound**,
   **audio fx**, **midi fx** - written "Sound", "Audio FX", "MIDI FX" where a player reads them. "Audio
   instrument" and "MIDI instrument" were tried and dropped: a reverb is not an instrument in any musician's

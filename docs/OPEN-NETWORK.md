@@ -15,6 +15,12 @@ And the ambition it serves (2026-11-29): *a platform is what one maker runs; a n
 instruments, and what players make with them, get around in. pung.live is its registry and largest
 contributor, not its owner.*
 
+**On 2026-11-30 the name followed the ambition**: Pung is the **Open Instrument Network**, and the
+tagline is "Open · Instrument · Network". The word had been held back until something could be shared
+between different players, which this is. With it: pung.live and Pung **distribute** modules and the
+network's objects - they do not **host** them. "Host" keeps its two precise jobs (the program a module
+becomes a device in, and the chain host) and does no other work in any public text.
+
 ## Two circles (the owner's words, 2026-11-30)
 
 *"There is a hierarchy - an inner circle p2p of deployments of a user - and then there is user to user

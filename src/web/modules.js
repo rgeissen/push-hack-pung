@@ -16,8 +16,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // THE WORDS (the owner, 2026-11-30). An INSTRUMENT is the thing that is
   // built, signed, installed and shared - whatever it does; it is what the
-  // open instrument platform and the open instrument network are named
-  // after. A DEVICE is what one becomes on a track in a host, which is
+  // open instrument network is named after. A DEVICE is what one becomes
+  // on a track in a host, which is
   // Live's word and only that. And an instrument is of one of three types:
   //
   //    sound      it makes sound      (the catalog's own word: sound_generator)

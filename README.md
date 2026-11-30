@@ -1,7 +1,8 @@
 # Pung
 
-**Open · Instrument · Platform.** Pung hosts open instruments, audio effects and MIDI generators inside your
-music program as native devices, and gives each one a designed interface on the hardware under your hands.
+**Open · Instrument · Network.** Pung distributes open instruments, audio effects and MIDI generators, runs
+them inside your music program as native devices, and gives each one a designed interface on the hardware
+under your hands.
 
 Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 modules, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
@@ -17,7 +18,7 @@ problem that shows on a Push or a Mac is Pung's to hear of, whoever made the mod
 
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
 
-## What the platform gives every module
+## What Pung gives every module
 
 - **A host.** A module becomes a device in Live: in Push's browser, on a track, saved with the Set. Modules
   run in Pung, not in Live: if one fails, Live goes on.
