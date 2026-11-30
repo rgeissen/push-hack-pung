@@ -184,8 +184,17 @@
     if (!d) { s.textContent = ""; return; }
     const c = d.catalog || {};
     const when = c.fetched_at ? ago(new Date(c.fetched_at)) : "";
-    if (c.offline && c.have) s.innerHTML = `<span class="warn">Offline</span> · the catalog as read ${esc(when)} · ${esc(c.error || "")}`;
-    else if (c.offline) s.innerHTML = `<span class="warn">The catalog cannot be read</span> · ${esc(c.error || "")}`;
+    // A player reads what it MEANS; the machine's own words are kept for
+    // whoever needs them (the title, and the log). "Get \"http://…\": dial
+    // tcp …: connect: connection refused" in a view head is a developer
+    // talking to himself (the owner saw one, 2026-11-30).
+    if (c.offline && c.have) {
+      s.innerHTML = `<span class="warn">Offline</span> · your instruments are all here; this list was read ${esc(when)}`;
+      s.title = c.error || "";
+    } else if (c.offline) {
+      s.innerHTML = `<span class="warn">pung.live cannot be reached</span> · the instruments on this deployment are unaffected`;
+      s.title = c.error || "";
+    }
     else {
       // where the pack is from (modpack.go): pung.live's, or the one that came with Pung
       const when = c.generated_at ? ago(new Date(c.generated_at)) : "?";
