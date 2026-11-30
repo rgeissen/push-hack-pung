@@ -1,0 +1,99 @@
+Pung: a chain's saved MIDI effect or audio effect is found by its own "type", not by the
+first "type" inside its state.
+
+A chain is saved as JSON, and each effect in it is one object: {"bypassed":0,"params":
+{"state":{...}},"type":"chord"}. The module's own state travels inside "params", and a
+state may hold a key called "type" - the Chord Track's chord type is one ("type":"major").
+The loader took the first "type" after the object's brace, and the state is written before
+the element's own key (a Pung state is written with its keys in order: bypassed, params,
+type), so the module's name was read out of the state: "major" was dlopened as a MIDI FX,
+failed, and the chain came back WITHOUT its MIDI effect. Silently: the device still passed
+notes through, so what was lost was the effect, not the sound.
+
+Found 2026-11-30 through the Pung Rack, where a rack is saved and opened by hand: a chain
+of the Chord Track in front of Braids came back playing single notes. It is not the rack's:
+every host that reloads a saved chain had it, Live included ("the MIDI generator gone",
+Pung's notes of 2026-11-28, was most likely this).
+
+The fix reads the element's own key, depth- and string-aware, from its own brace. Both
+arrays of a chain are read that way now (audio_fx, midi_fx). v2_save_patch's own scan of
+"audio_fx" is left as it is: it only builds a name for a saved file.
+
+Proven on a Mac, 2026-11-30: a rack of Chord Track -> Braids, Pung restarted, one C3 played
+into the chain and the master recorded. Before: C3 alone. After: C3, E3, G3.
+
+Against Schwung's worktree-vst at 97a30523.
+
+diff -ruN a/src/modules/chain/dsp/chain_patch.c b/src/modules/chain/dsp/chain_patch.c
+--- a/src/modules/chain/dsp/chain_patch.c	2026-11-30 01:50:31
++++ b/src/modules/chain/dsp/chain_patch.c	2026-11-30 01:50:31
+@@ -175,6 +175,46 @@
+     return 0;
+ }
+ 
++/* Pung: an element's OWN "type", not the first one anywhere inside it.
++ *
++ * A module's own state travels in the same object ("params":{"state":{...}}),
++ * and a state may hold a key called "type" - the Chord Track's chord type is
++ * one ("type":"major"). The scans below took the first "type" after the
++ * object's brace, and a state is written before the element's own key
++ * (alphabetical order: bypassed, params, type), so the module's name was read
++ * out of the state: "major" was dlopened as a MIDI FX, failed, and the saved
++ * chain came back without its MIDI effect - silently, every time it was
++ * loaded. Found 2026-11-30 through the Pung Rack, where a chain is saved and
++ * opened by hand; it was the same in every host that reloads a chain.
++ *
++ * Depth- and string-aware, from the object's own brace, so only its own keys
++ * are seen. Returns the key's opening quote, as strstr did. */
++static const char *chain_obj_own_key(const char *obj_start, const char *obj_end, const char *key) {
++    if (!obj_start || !obj_end || !key) return NULL;
++    int depth = 0;
++    size_t klen = strlen(key);
++    for (const char *p = obj_start; p && p < obj_end; p++) {
++        if (*p == '"') {
++            const char *q = p + 1;
++            while (q < obj_end && *q != '"') {
++                if (*q == '\\' && q + 1 < obj_end) q++;
++                q++;
++            }
++            if (q >= obj_end) return NULL;
++            if (depth == 1 && (size_t)(q - p - 1) == klen && strncmp(p + 1, key, klen) == 0) {
++                const char *c = q + 1; /* a key, not a value: a colon follows */
++                while (c < obj_end && (*c == ' ' || *c == '\t' || *c == '\n' || *c == '\r')) c++;
++                if (c < obj_end && *c == ':') return p;
++            }
++            p = q;
++            continue;
++        }
++        if (*p == '{' || *p == '[') depth++;
++        else if (*p == '}' || *p == ']') depth--;
++    }
++    return NULL;
++}
++
+ /* V2 save patch - uses instance data instead of globals */
+ int v2_save_patch(chain_instance_t *inst, const char *json_data) {
+     char msg[256];
+@@ -958,8 +998,8 @@
+                 audio_fx_config_t *cfg = &patch->audio_fx[patch->audio_fx_count];
+                 memset(cfg, 0, sizeof(*cfg));
+ 
+-                /* Parse "type" field */
+-                const char *type_pos = strstr(obj_start, "\"type\"");
++                /* Parse "type" field (its own, not one inside its state) */
++                const char *type_pos = chain_obj_own_key(obj_start, obj_end, "type");
+                 if (!type_pos || type_pos > obj_end) {
+                     bracket = obj_end + 1;
+                     continue;
+@@ -1196,8 +1236,9 @@
+                 midi_fx_config_t *cfg = &patch->midi_fx[patch->midi_fx_count];
+                 memset(cfg, 0, sizeof(*cfg));
+ 
+-                /* Parse "type" (module name) - consistent with audio_fx format */
+-                const char *type_pos = strstr(obj_start, "\"type\"");
++                /* Parse "type" (module name) - consistent with audio_fx format.
++                 * Its own key: a state's "type" is not the module's name. */
++                const char *type_pos = chain_obj_own_key(obj_start, obj_end, "type");
+                 if (type_pos && type_pos < obj_end) {
+                     const char *q1 = strchr(strchr(type_pos, ':'), '"');
+                     if (q1 && q1 < obj_end) {

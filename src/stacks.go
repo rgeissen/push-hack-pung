@@ -125,7 +125,13 @@ func stackFromState(state string) (*stackDoc, error) {
 	for _, f := range c.MidiFX {
 		out.Modules = append(out.Modules, stackModule{Role: "midi_fx", ID: f.Type, Bypassed: f.Bypassed, State: f.Params.State})
 	}
-	if c.Synth != nil && c.Synth.Module != "" {
+	// Pung's own MIDI sink is not a module the player chose: it is how a MIDI
+	// generator's notes leave the device (sinkMIDI), and it is put back
+	// wherever such a state is loaded. In a stack it had made the sink the
+	// stack's instrument, so a MIDI generator's patch named midi-sink as its
+	// lead and no class could play it (found 2026-11-30 through the rack: a
+	// Chord Track came back without its own state).
+	if c.Synth != nil && c.Synth.Module != "" && c.Synth.Module != sinkModule {
 		out.Modules = append(out.Modules, stackModule{Role: "synth", ID: c.Synth.Module, Bypassed: c.Synth.Bypassed, State: c.Synth.Config.State})
 	}
 	for _, f := range c.AudioFX {
@@ -580,6 +586,15 @@ func (h *Host) stackOf(d *device) (*stackDoc, error) {
 	host, _ := os.Hostname()
 	st.MadeOn = map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host}
 	st.Taken = time.Now().UTC().Format(time.RFC3339)
+	h.stackFill(st)
+	return st, nil
+}
+
+// stackFill: each module's name and version as this deployment has it, and
+// what the stack needs of a deployment that is to play it. The same for a
+// patch taken from a device in a host and for one read from a rack's file
+// (rackstack.go), so a saved rack says what it needs like any other stack.
+func (h *Host) stackFill(st *stackDoc) {
 	needs := &stackNeeds{}
 	inst := map[string]installed{}
 	if h.mods != nil {
@@ -607,7 +622,6 @@ func (h *Host) stackOf(d *device) (*stackDoc, error) {
 	if needs.Pung != "" || needs.Firmware != nil || needs.Emulators > 0 {
 		st.Needs = needs
 	}
-	return st, nil
 }
 
 // stackPlaying: the Pung devices in the Set, each a stack that can be taken

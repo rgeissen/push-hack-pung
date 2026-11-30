@@ -20,6 +20,7 @@ release, and native instruments built from gearmulator (`native/`).
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
+| The Pung Rack: playing without a DAW on a Mac - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
@@ -337,6 +338,46 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
 - Sound on this Mac at night: mute the output first (`osascript -e 'set volume output muted true'`), put
   it back after.
 
+## The Pung Rack (built 2026-11-30, `docs/PUNG-RACK.md`)
+
+Pung playing without a DAW on a Mac: chains down the page, each one a MIDI channel and a key zone,
+holding what Live's words call a chain (MIDI effects, one instrument, audio effects). The document has
+the design, the files and the measurements; what is not in it:
+
+- **The audio thread never enters Go** (`src/rack_rt.c`, as `rtloop.c` on the Push): Go publishes a plan
+  into one of two buffers and commits it; the block reads whichever is current and allocates nothing.
+  A device of the rack's is an ordinary Pung device in a slot of its own (`src/rackdev.go`), so its
+  window, its sounds, its modulation and `/api/devices/{n}/param` all work on it with no second code.
+- **Opening an audio device is watched** (`audioStartWatched`, 5 s): macOS asks for the microphone
+  before a process may open a device that also records (a loopback driver, an interface, a webcam), and
+  a Pung under a launch agent has nowhere to show that question - BlackHole 2ch sat in coreaudiod for an
+  hour that way on 2026-11-29 and opened in 0.1 s once the owner answered. An attempt that does not come
+  back is given up on by number (`rack_audio_abandon`) and never touches the running rack.
+- **256 frames, not the device's own** (`newRack`): on this Mac the built-in speakers at 512 cost five
+  times as much processor per frame as at 256. Measured, not assumed; the table is in the document.
+- **Prove sound by recording it**, never by a meter: `POST /api/rack/record`, then the WAV under
+  `<data>/recordings` (`scripts`-free: the scratch `rack/wav.py` names the notes it hears).
+- **A rack is saved and opened as a stack** (`src/rackstack.go`, 2026-11-30, the owner asked): one
+  format for both kinds of project (`pung_stack` 2), `host.kind` saying `live` or `rack`, Live's stack
+  carrying `live` places and a rack's its chains, zones and mixer in `rack`. A stack never carries the
+  machine (the audio device and its block stay the deployment's). The racks kept here are
+  `<data>/racks/<name>.json`; the page's first fact is the rack's name and its panel the library.
+  **It found two faults older than the rack**, both fixed and both proven by ear: the chain host read an
+  effect's module name out of the first `"type"` inside its element, so a saved chain lost a Chord Track
+  (its state holds `"type":"major"`) in every host, Live included - Pung's patch
+  `scripts/patches/chain-host-an-effects-own-type.patch`, held by
+  `TestASavedChainKeepsAnEffectWhoseStateNamesAType`; and a MIDI generator's patch named `midi-sink`,
+  Pung's own sink, as its instrument, so no class could play such a stack (`stackFromState` leaves it
+  out now). **A test that starts the chain host runs in a child process**: `engineInit` is once per
+  process and `TestOwnThreadServesBlocks` counted its blocks differently beside it.
+- Tests: `src/rack_test.go` (the routing through what each chain counts, with no module and no audio
+  device at all; the Go half directly). The page and its keyboard are driven with a real pointer in
+  WebKit (the scratch `rack/uitest.py`, `rack/kbtest.py`).
+- The Installer's "This Mac" asks **"Play without a DAW too"**; on yes it writes `<data>/rack-on`, which
+  a Pung with no rack of its own reads once. After that the player's own switch is the last word.
+- **Not seen yet**: a real MIDI keyboard played into it, an audio interface of its own, and the rack and
+  Live holding one device at the same time.
+
 ## Ask first
 
 - **Apply** (`POST :7720/api/catalog/apply`) restarts Pung and **Live**: only on the user's word. It keeps
@@ -388,9 +429,12 @@ back as of the previous restart. Then ask the user to save the Set.
    without it, so a fresh install did not start (found 2026-11-26; `release.sh` and `release-check.py` now
    refuse). `make modules` needs a Schwung checkout that has `chain_bus.c` (upstream's `worktree-vst`, 97a30523;
    the local `../schwung` main has not; `git -C ../schwung archive 97a30523 src | tar -x -C <dir>` gives the
-   source without touching that checkout, then `make modules SCHWUNG=<dir>`). **From 0.6.5 the chain host is
+   source without touching that checkout, then `make modules SCHWUNG=<dir>`. On this Mac
+   `build/deps/schwung-vst` is already that source, fetched by `macos/build-modules.sh`:
+   `make modules SCHWUNG=$PWD/build/deps/schwung-vst` is the short way). **From 0.6.5 the chain host is
    that source with Pung's patches** (`scripts/patches/chain-host-*.patch`, applied to a copy by the build,
-   which refuses a source they do not fit). Built without them it has the code of 0.4.2's chain host byte for
+   which refuses a source they do not fit; two of them since 2026-11-30: the host interface that outlives
+   its instance, and an effect found by its own `"type"`). Built without them it has the code of 0.4.2's chain host byte for
    byte (md5 of the file 8574dd39…; a rebuild differs in debug information only: compare `.text` with
    `objcopy -O binary --only-section=.text`). `TestHostInterfaceOutlivesItsDevice` fails against a chain
    host built without the patch. Prove a package on a stand-in Push before publishing:

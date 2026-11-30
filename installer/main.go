@@ -54,6 +54,7 @@ type state struct {
 	OnMac   bool     `json:"on_mac"` // the installer runs on a Mac
 	Mac     *macInfo `json:"mac"`
 	Removed bool     `json:"removed"` // Pung was just taken off this Mac
+	Rack    bool     `json:"rack"`    // the player asked to play without a DAW
 
 	Addr           string    `json:"addr"`
 	Phase          string    `json:"phase"` // choose | find | finding | key | waiting | inspecting | ready | installing | done | failed
@@ -294,6 +295,12 @@ func installOnMac() {
 			}
 		}
 	}()
+	// "play without a DAW": the rack is part of Pung, so nothing is installed
+	// for it - Pung is only told to open its audio device at its first start
+	// (src/rack.go reads this where it has no rack of its own yet)
+	if st.Rack {
+		macWantsRack(st.say)
+	}
 	err = installMac(rel, st.done.Store, st.total.Store, st.say)
 	close(stop)
 	st.set(func() { st.DLDone, st.DLTotal = st.done.Load(), st.total.Load() })
@@ -326,6 +333,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		Addr       string `json:"addr"`
 		Target     string `json:"target"`
 		Everything bool   `json:"everything"`
+		Rack       bool   `json:"rack"` // play without a DAW: the rack on at Pung's first start
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	busy := func() bool { p := st.phase(); return p == "installing" || p == "finding" || p == "inspecting" }
@@ -365,6 +373,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "/api/install":
 		if st.phase() == "ready" || st.phase() == "failed" || st.phase() == "done" {
 			if st.target() == "mac" {
+				rack := body.Rack
+				st.set(func() { st.Rack = rack })
 				go installOnMac()
 			} else {
 				go install()

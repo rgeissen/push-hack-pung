@@ -609,9 +609,9 @@
     // browser with no device) on every switch back
     document.body.dataset.view = view;
     try { localStorage.setItem("pung.view", view); } catch (e) { /* remembered for this visit only */ }
-    ["devices", "library", "stacks", "modules", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
+    ["devices", "rack", "library", "stacks", "modules", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
     if (view !== "devices" && window.PungDrawer) PungDrawer.close();
-    document.title = { devices: "Pung", library: "Presets · Pung", stacks: "Stacks · Pung", modules: "Instruments · Pung", setup: "Setup · Pung" }[view] || "Pung";
+    document.title = { devices: "Pung", rack: "Rack · Pung", library: "Presets · Pung", stacks: "Stacks · Pung", modules: "Instruments · Pung", setup: "Setup · Pung" }[view] || "Pung";
     document.querySelectorAll(".views button").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"));
     const want = view === "devices" ? "" : "#" + view;
     if (!(want && location.hash.startsWith(want)) && !(!want && !location.hash)) history.replaceState(null, "", want || location.pathname);
@@ -623,6 +623,7 @@
     const h = location.hash.match(/^#modules(?:\/(.+))?$/);
     if (h && h[1]) { m.wantOpen = decodeURIComponent(h[1]); if (m.data && m.data.modules.some((x) => x.id === m.wantOpen)) { const id = m.wantOpen; m.wantOpen = null; openSheet(id); } }
     show(h ? "modules"
+      : location.hash.startsWith("#rack") ? "rack"
       : location.hash.startsWith("#presets") || location.hash.startsWith("#library") ? "library"
       : location.hash.startsWith("#stacks") ? "stacks"
       : location.hash.startsWith("#network") || location.hash.startsWith("#setup") ? "setup"
@@ -717,7 +718,7 @@
       let last = "";
       try { last = localStorage.getItem("pung.view") || ""; } catch (e) { last = ""; }
       if (last === "network") last = "setup"; // (the network moved into Setup)
-      if (["library", "stacks", "modules", "setup"].includes(last)) history.replaceState(null, "", location.pathname + location.search + "#" + last);
+      if (["rack", "library", "stacks", "modules", "setup"].includes(last)) history.replaceState(null, "", location.pathname + location.search + "#" + last);
     }
     // #modules, or #modules/<id>: a module's sheet, to link to
     const h = route();

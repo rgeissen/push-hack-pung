@@ -103,7 +103,7 @@
     // the section is named after the host as well: "Instruments in your
     // Live stack" - a stack being what one project uses of Pung
     const eye = $("dev-eyebrow"), h = $("dev-h");
-    if (eye) eye.textContent = "01 / " + host;
+    if (eye) { eye.dataset.name = host; numberViews(); }
     if (h) h.textContent = `Instruments in your ${host} stack`;
     const led = $("view-devices-led");
     led.className = "led" + (n ? " on" : "");
@@ -228,6 +228,24 @@
   // where the module's modulation has each slider now: a dot on its track
   // in the modulation colour (UX-GUIDELINES.md, Live pictures, Modulation)
   let modShown = new Set();
+  // numberViews: the sections are numbered in the order they are SHOWN. The
+  // Rack is there only where this deployment has an audio device of its own
+  // (rack.js), and a number that skipped from 01 to 03 would be the page
+  // telling the player something is missing.
+  function numberViews() {
+    let n = 0;
+    document.querySelectorAll(".views button[data-view]").forEach((b) => {
+      if (b.hidden) return;
+      n++;
+      const head = document.querySelector(`[data-view-of="${b.dataset.view}"] .kicker[data-num], #${b.dataset.view}-view .kicker[data-num]`);
+      if (!head) return;
+      const name = head.dataset.name || head.dataset.num || head.textContent.replace(/^\d+\s*\/\s*/, "").trim();
+      head.dataset.num = name;
+      head.textContent = String(n).padStart(2, "0") + " / " + name;
+    });
+  }
+  window.PungNumberViews = numberViews;
+
   function showMod(mod) {
     const now = new Set();
     Object.entries(mod).forEach(([k, raw]) => {

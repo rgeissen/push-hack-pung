@@ -30,6 +30,12 @@
         const ds = (await api("/api/devices")).devices || [];
         const d = ds.find((x) => String(x.id) === ID) || (Q.get("n") !== null ? ds.find((x) => String(x.n) === Q.get("n")) : null);
         if (d) return d;
+        // a device of the rack's (rackdev.go) is not in that list, which is
+        // what Live has and only that: Pung is asked for it by its slot
+        if (Q.get("n") !== null) {
+          const one = await api("/api/window/device?n=" + encodeURIComponent(Q.get("n")));
+          if (one && one.ok) return one.device;
+        }
       } catch (e) { /* Pung is starting */ }
       await new Promise((r) => setTimeout(r, 250));
     }
@@ -206,6 +212,13 @@
     window.addEventListener("keydown", key(true));
     window.addEventListener("keyup", key(false));
     window.addEventListener("blur", () => { if (held) { held = false; put({ e: "leave", x: -1, y: -1 }); } });
+
+    // "?sounds=1": the window opens with its sounds (the rack's page asks for that; the list is
+    // Pung's own, the one Enter opens inside the window)
+    if (Q.get("sounds") === "1") setTimeout(() => {
+      put({ e: "key", k: "Enter", on: true, x: -1, y: -1 });
+      setTimeout(() => put({ e: "key", k: "Enter", on: false, x: -1, y: -1 }), 40);
+    }, 300);
 
     // the window is the device's screen: its proportions, at the scale the player left it
     tell({ op: "size", w: W, h: H, s: scaleOf(dev.module) || 1.5 });

@@ -1,0 +1,1005 @@
+package main
+
+// rack.go: the Pung Rack (docs/PUNG-RACK.md).
+//
+// The rack is chains; a chain is Pung devices in the order Live puts them
+// in (MIDI effects, one instrument, audio effects), each device a slot of
+// its own (rackdev.go). A chain listens to a MIDI source and channel within
+// a key and velocity zone, and has a mixer strip; the master is a chain of
+// audio effects over the sum.
+//
+// This file owns what the rack IS and says it to the realtime half
+// (rack_rt.h) as a plan, which the audio device's thread plays. Nothing
+// here is on the audio path: every change is a new plan, committed whole.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+var errNoRackAudioHere = errors.New("the rack plays where Pung has an audio device of its own")
+
+const (
+	rackFile     = "rack.json"
+	rackSaveWait = 1500 * time.Millisecond // a change is written this long after the last one
+)
+
+type rackDevice struct {
+	ID     int    `json:"id"`
+	Module string `json:"module"`
+	Kind   string `json:"kind"` // midi_fx | instrument | audio_fx
+	Name   string `json:"name"`
+	Bypass bool   `json:"bypass"`
+
+	d     *device         // nil while the rack is off
+	State json.RawMessage `json:"state,omitempty"` // what it was, for the next start
+	Sound string          `json:"sound,omitempty"`
+}
+
+type rackChain struct {
+	ID        int           `json:"id"`
+	Name      string        `json:"name"`
+	Devices   []*rackDevice `json:"devices"`
+	Source    int           `json:"source"`  // -1: any source
+	Channel   int           `json:"channel"` // -1: any; else 0..15
+	KeyLo     int           `json:"key_lo"`
+	KeyHi     int           `json:"key_hi"`
+	VelLo     int           `json:"vel_lo"`
+	VelHi     int           `json:"vel_hi"`
+	Transpose int           `json:"transpose"`
+	GainDB    float64       `json:"gain_db"`
+	Pan       float64       `json:"pan"` // -1 left, 1 right
+	Mute      bool          `json:"mute"`
+	Solo      bool          `json:"solo"`
+
+	rtIndex int // where it stands in the plan the blocks play
+}
+
+type rackSave struct {
+	Version    int           `json:"pung_rack"`
+	Name       string        `json:"name,omitempty"`
+	On         bool          `json:"on"`
+	Device     uint32        `json:"device"` // the audio device, 0: the Mac's own
+	Frames     int           `json:"frames"`
+	Chains     []*rackChain  `json:"chains"`
+	Master     []*rackDevice `json:"master"`
+	MasterGain float64       `json:"master_gain_db"`
+	Limiter    bool          `json:"limiter"`
+	Tempo      float64       `json:"tempo"`
+	NextID     int           `json:"next_id"`
+}
+
+type rack struct {
+	h   *Host
+	dir string
+
+	mu         sync.Mutex
+	on         bool
+	name       string
+	device     uint32
+	frames     int
+	chains     []*rackChain
+	master     []*rackDevice
+	masterGain float64
+	limiter    bool
+	tempo      float64
+	nextID     int
+	err        string // why it is not playing, when it should be
+
+	gen     uint64 // bumped whenever the rack's shape or settings change
+	saveAt  time.Time
+	saving  bool
+	started time.Time
+
+	rec recorder // what it played, into a file (rackrec.go)
+}
+
+func newRack(h *Host) *rack {
+	// 256 frames to begin with, not whatever the device last had: measured on
+	// this Mac (docs/PUNG-RACK.md), the built-in speakers at 512 cost five
+	// times as much processor per frame as at 256, and answer 6 ms later. A
+	// device that will not have 256 keeps its own.
+	r := &rack{h: h, dir: h.dataDir, masterGain: 0, limiter: true, tempo: 120, nextID: 1, frames: 256}
+	r.load()
+	return r
+}
+
+// ---- what it is ---------------------------------------------------------
+
+func (r *rack) load() {
+	b, err := os.ReadFile(filepath.Join(r.dir, rackFile))
+	if err != nil {
+		// no rack of its own yet: the installer may have been asked for one
+		// ("Play without a DAW too"), which is this file and nothing else
+		if _, e := os.Stat(filepath.Join(r.dir, "rack-on")); e == nil {
+			r.on = true
+			log.Printf("rack: the installer was asked to play without a DAW")
+		}
+		return
+	}
+	var s rackSave
+	if json.Unmarshal(b, &s) != nil || s.Version != 1 {
+		return
+	}
+	r.name, r.device, r.frames = s.Name, s.Device, s.Frames
+	r.chains, r.master = s.Chains, s.Master
+	r.masterGain, r.limiter, r.tempo = s.MasterGain, s.Limiter, s.Tempo
+	r.nextID, r.on = s.NextID, s.On
+	if r.tempo < 20 {
+		r.tempo = 120
+	}
+	if r.nextID < 1 {
+		r.nextID = 1
+	}
+	for _, c := range r.chains {
+		if c.KeyHi == 0 && c.KeyLo == 0 {
+			c.KeyHi = 127
+		}
+		if c.VelHi == 0 {
+			c.VelLo, c.VelHi = 1, 127
+		}
+	}
+}
+
+// saveSoon: the rack as it stands is written a moment after the last change
+// (a fader moved is not a file written a hundred times).
+func (r *rack) saveSoon() {
+	r.saveAt = time.Now().Add(rackSaveWait)
+	if r.saving {
+		return
+	}
+	r.saving = true
+	go func() {
+		for {
+			r.mu.Lock()
+			wait := time.Until(r.saveAt)
+			if wait <= 0 {
+				r.saving = false
+				r.writeLocked()
+				r.mu.Unlock()
+				return
+			}
+			r.mu.Unlock()
+			time.Sleep(wait)
+		}
+	}()
+}
+
+// writeLocked: caller holds the lock.
+func (r *rack) writeLocked() {
+	for _, c := range r.chains {
+		for _, rd := range c.Devices {
+			rd.keep()
+		}
+	}
+	for _, rd := range r.master {
+		rd.keep()
+	}
+	s := rackSave{Version: 1, Name: r.name, On: r.on, Device: r.device, Frames: r.frames,
+		Chains: r.chains, Master: r.master, MasterGain: r.masterGain, Limiter: r.limiter,
+		Tempo: r.tempo, NextID: r.nextID}
+	b, err := json.MarshalIndent(s, "", " ")
+	if err != nil {
+		return
+	}
+	tmp := filepath.Join(r.dir, rackFile+".new")
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		os.Rename(tmp, filepath.Join(r.dir, rackFile)) //nolint:errcheck
+	}
+}
+
+// keep: what a device holds now, for the file (and for the next start).
+func (rd *rackDevice) keep() {
+	if rd.d == nil {
+		return
+	}
+	if st, err := rd.d.State(); err == nil && st != "" {
+		// never over the one it has with a state that does not name this
+		// module: a device asked in its first moments answers with the chain
+		// before its module is in, and the next start then refuses it
+		// ("a state for \"\", not chord", 2026-11-30)
+		if len(rd.State) == 0 || stateIsFor(st, rd.d.c.Class.Kind, rd.Module) {
+			rd.State = json.RawMessage(st)
+		}
+	}
+	rd.d.snd.mu.Lock()
+	if c := rd.d.snd.current; c != nil {
+		rd.Sound = c.Name
+	}
+	rd.d.snd.mu.Unlock()
+}
+
+// ---- the plan the blocks play -------------------------------------------
+
+// stateIsFor: does this state name the module it is kept for?
+func stateIsFor(state, kind, module string) bool {
+	var st struct {
+		Chain json.RawMessage `json:"chain"`
+	}
+	if json.Unmarshal([]byte(state), &st) != nil || len(st.Chain) == 0 {
+		return false
+	}
+	return patchModule(st.Chain, kind) == module
+}
+
+func rackKindOf(k string) int32 {
+	switch k {
+	case "midi_fx":
+		return rackdMIDI
+	case "audio_fx":
+		return rackdFX
+	}
+	return rackdInst
+}
+
+func dbToGain(db float64) float64 {
+	if db <= -60 {
+		return 0
+	}
+	if db > 12 {
+		db = 12
+	}
+	return math.Pow(10, db/20)
+}
+
+// publish: the rack as the realtime half is to play it. Caller holds the lock.
+func (r *rack) publishLocked() {
+	r.gen++ // the page reads the whole rack again when this moves
+	rtEditBegin()
+	n := 0
+	for _, c := range r.chains {
+		if n >= rackMaxChains {
+			break
+		}
+		var slots, kinds, byp []int32
+		for _, rd := range c.Devices {
+			if rd.d == nil {
+				continue
+			}
+			slots = append(slots, int32(rd.d.s.Index))
+			kinds = append(kinds, rackKindOf(rd.Kind))
+			b := int32(0)
+			if rd.Bypass {
+				b = 1
+			}
+			byp = append(byp, b)
+		}
+		rtEditChain(n, slots, kinds, byp, c.Source, c.Channel, c.KeyLo, c.KeyHi, c.VelLo, c.VelHi,
+			c.Transpose, dbToGain(c.GainDB), c.Pan, c.Mute, c.Solo)
+		c.rtIndex = n
+		n++
+	}
+	var ms, mb []int32
+	for _, rd := range r.master {
+		if rd.d == nil {
+			continue
+		}
+		ms = append(ms, int32(rd.d.s.Index))
+		b := int32(0)
+		if rd.Bypass {
+			b = 1
+		}
+		mb = append(mb, b)
+	}
+	rtEditMaster(ms, mb, dbToGain(r.masterGain), r.limiter)
+	rtEditCount(n)
+	rtCommit()
+}
+
+// ---- on and off ---------------------------------------------------------
+
+// start: the devices are made, the audio device opened, the MIDI listened to.
+func (r *rack) start() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.startLocked()
+}
+
+func (r *rack) startLocked() error {
+	if !rackHasAudio {
+		return errNoRackAudioHere
+	}
+	r.err = ""
+	for _, c := range r.chains {
+		for _, rd := range c.Devices {
+			if err := r.makeLocked(rd); err != nil {
+				r.err = err.Error()
+				log.Printf("rack: %s: %v", rd.Module, err)
+			}
+		}
+	}
+	for _, rd := range r.master {
+		if err := r.makeLocked(rd); err != nil {
+			r.err = err.Error()
+		}
+	}
+	r.publishLocked()
+	if err := midiStart(); err != nil {
+		log.Printf("rack: MIDI: %v", err)
+	}
+	if err := audioStartWatched(r.device, r.frames); err != nil {
+		r.err = err.Error()
+		return err
+	}
+	r.on, r.started = true, time.Now()
+	id, name, rate, frames, lat := audioNow()
+	log.Printf("rack: playing through %s (%d Hz, %d frames, %.1f ms), %d chains", name, rate, frames, lat, len(r.chains))
+	r.device = id
+	r.saveSoon()
+	return nil
+}
+
+// stop: the audio device is given back; the devices stay as they are, so
+// the rack comes back with every sound where it was.
+func (r *rack) stop() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stopLocked()
+}
+
+func (r *rack) stopLocked() {
+	if !r.on {
+		return
+	}
+	audioStop()
+	midiStop()
+	r.on = false
+	r.writeLocked()
+	log.Printf("rack: stopped")
+}
+
+// close: everything goes, the slots are given back (Pung is ending).
+func (r *rack) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stopLocked()
+	for _, c := range r.chains {
+		for _, rd := range c.Devices {
+			r.dropLocked(rd)
+		}
+	}
+	for _, rd := range r.master {
+		r.dropLocked(rd)
+	}
+}
+
+func (r *rack) makeLocked(rd *rackDevice) error {
+	if rd.d != nil {
+		return nil
+	}
+	d, err := r.h.prov.newRackDevice(rd.Module, rd.Kind)
+	if err != nil {
+		return err
+	}
+	rd.d = d
+	rd.Name = d.c.Class.Name
+	if len(rd.State) > 0 {
+		st := string(rd.State)
+		go func() { // a state is a module load: never on the caller's way
+			// adopt, not SetState: no host gave this state, so the values a
+			// host would send a moment later are not held off and the states
+			// kept for Live's devices are not looked in (devices.go, adopt)
+			if err := d.adopt(st, false); err != nil {
+				log.Printf("rack: %s did not take its state: %v", rd.Module, err)
+			}
+		}()
+	}
+	return nil
+}
+
+func (r *rack) dropLocked(rd *rackDevice) {
+	if rd.d == nil {
+		return
+	}
+	rd.keep()
+	r.h.prov.dropRackDevice(rd.d)
+	rd.d = nil
+}
+
+// ---- changing it --------------------------------------------------------
+
+func (r *rack) addChain(module string) (*rackChain, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.chains) >= rackMaxChains {
+		return nil, fmt.Errorf("a rack holds %d chains", rackMaxChains)
+	}
+	c := &rackChain{ID: r.take(), Source: -1, Channel: -1, KeyLo: 0, KeyHi: 127, VelLo: 1, VelHi: 127,
+		GainDB: 0, Pan: 0}
+	c.Name = fmt.Sprintf("Chain %d", len(r.chains)+1)
+	if module != "" {
+		rd := &rackDevice{ID: r.take(), Module: module, Kind: "instrument"}
+		if r.on {
+			if err := r.makeLocked(rd); err != nil {
+				return nil, err
+			}
+		}
+		rd.Name = r.nameOf(module, "instrument")
+		c.Name = rd.Name
+		c.Devices = append(c.Devices, rd)
+	}
+	r.chains = append(r.chains, c)
+	r.publishLocked()
+	r.saveSoon()
+	return c, nil
+}
+
+func (r *rack) take() int {
+	id := r.nextID
+	r.nextID++
+	return id
+}
+
+func (r *rack) nameOf(module, kind string) string {
+	if r.h.prov != nil {
+		if sc := r.h.prov.classFor(module, kind); sc != nil {
+			return sc.Class.Name
+		}
+	}
+	return module
+}
+
+func (r *rack) chainByID(id int) *rackChain {
+	for _, c := range r.chains {
+		if c.ID == id {
+			return c
+		}
+	}
+	return nil
+}
+
+func (r *rack) removeChain(id int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, c := range r.chains {
+		if c.ID != id {
+			continue
+		}
+		for _, rd := range c.Devices {
+			r.dropLocked(rd)
+		}
+		r.chains = append(r.chains[:i], r.chains[i+1:]...)
+		r.publishLocked()
+		r.saveSoon()
+		return nil
+	}
+	return errors.New("no such chain")
+}
+
+// addDevice: a module into a chain, in the place its kind belongs
+// (MIDI effects before, the instrument, audio effects after). chain 0: the master.
+func (r *rack) addDevice(chainID int, module, kind string) (*rackDevice, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rd := &rackDevice{ID: r.take(), Module: module, Kind: kind, Name: r.nameOf(module, kind)}
+	if chainID == 0 {
+		if kind != "audio_fx" {
+			return nil, errors.New("the master takes audio effects")
+		}
+		if len(r.master) >= 8 {
+			return nil, errors.New("the master holds eight")
+		}
+		if r.on {
+			if err := r.makeLocked(rd); err != nil {
+				return nil, err
+			}
+		}
+		r.master = append(r.master, rd)
+		r.publishLocked()
+		r.saveSoon()
+		return rd, nil
+	}
+	c := r.chainByID(chainID)
+	if c == nil {
+		return nil, errors.New("no such chain")
+	}
+	nm, ninst, nfx := 0, 0, 0
+	for _, x := range c.Devices {
+		switch x.Kind {
+		case "midi_fx":
+			nm++
+		case "instrument":
+			ninst++
+		default:
+			nfx++
+		}
+	}
+	switch kind {
+	case "midi_fx":
+		if nm >= 8 {
+			return nil, errors.New("a chain holds eight MIDI effects")
+		}
+	case "instrument":
+		if ninst >= 1 {
+			return nil, errors.New("a chain holds one instrument")
+		}
+	case "audio_fx":
+		if nfx >= 8 {
+			return nil, errors.New("a chain holds eight audio effects")
+		}
+	default:
+		return nil, errors.New("no such kind")
+	}
+	if r.on {
+		if err := r.makeLocked(rd); err != nil {
+			return nil, err
+		}
+	}
+	c.Devices = append(c.Devices, rd)
+	sortChain(c)
+	if c.Name == "" || strings.HasPrefix(c.Name, "Chain ") {
+		if kind == "instrument" {
+			c.Name = rd.Name
+		}
+	}
+	r.publishLocked()
+	r.saveSoon()
+	return rd, nil
+}
+
+// sortChain: the order the signal travels, whatever order they were added in.
+func sortChain(c *rackChain) {
+	rank := map[string]int{"midi_fx": 0, "instrument": 1, "audio_fx": 2}
+	sort.SliceStable(c.Devices, func(i, j int) bool {
+		return rank[c.Devices[i].Kind] < rank[c.Devices[j].Kind]
+	})
+}
+
+func (r *rack) deviceByID(id int) (*rackChain, *rackDevice, int) {
+	for _, c := range r.chains {
+		for i, rd := range c.Devices {
+			if rd.ID == id {
+				return c, rd, i
+			}
+		}
+	}
+	for i, rd := range r.master {
+		if rd.ID == id {
+			return nil, rd, i
+		}
+	}
+	return nil, nil, -1
+}
+
+func (r *rack) removeDevice(id int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, rd, i := r.deviceByID(id)
+	if rd == nil {
+		return errNoSuchDevice
+	}
+	r.dropLocked(rd)
+	if c == nil {
+		r.master = append(r.master[:i], r.master[i+1:]...)
+	} else {
+		c.Devices = append(c.Devices[:i], c.Devices[i+1:]...)
+	}
+	r.publishLocked()
+	r.saveSoon()
+	return nil
+}
+
+// moveDevice: one place along its own kind's part of the chain.
+func (r *rack) moveDevice(id, to int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, rd, i := r.deviceByID(id)
+	if rd == nil {
+		return errNoSuchDevice
+	}
+	list := r.master
+	if c != nil {
+		list = c.Devices
+	}
+	if to < 0 || to >= len(list) {
+		return errors.New("not a place in this chain")
+	}
+	if c != nil && list[to].Kind != rd.Kind {
+		return errors.New("a device moves among its own kind")
+	}
+	list = append(list[:i], list[i+1:]...)
+	rest := append([]*rackDevice{}, list[to:]...)
+	list = append(append(list[:to], rd), rest...)
+	if c != nil {
+		c.Devices = list
+	} else {
+		r.master = list
+	}
+	r.publishLocked()
+	r.saveSoon()
+	return nil
+}
+
+func (r *rack) setDevice(id int, bypass *bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, rd, _ := r.deviceByID(id)
+	if rd == nil {
+		return errNoSuchDevice
+	}
+	if bypass != nil {
+		rd.Bypass = *bypass
+	}
+	r.publishLocked()
+	r.saveSoon()
+	return nil
+}
+
+// setChain: what the page changed of a chain. Only what is given is changed.
+type rackChainSet struct {
+	Name      *string  `json:"name"`
+	Source    *int     `json:"source"`
+	Channel   *int     `json:"channel"`
+	KeyLo     *int     `json:"key_lo"`
+	KeyHi     *int     `json:"key_hi"`
+	VelLo     *int     `json:"vel_lo"`
+	VelHi     *int     `json:"vel_hi"`
+	Transpose *int     `json:"transpose"`
+	GainDB    *float64 `json:"gain_db"`
+	Pan       *float64 `json:"pan"`
+	Mute      *bool    `json:"mute"`
+	Solo      *bool    `json:"solo"`
+	Limiter   *bool    `json:"limiter"` // the master's
+}
+
+func clampi(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func (r *rack) setChain(id int, s rackChainSet) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if id == 0 { // the master
+		if s.GainDB != nil {
+			r.masterGain = math.Max(-60, math.Min(12, *s.GainDB))
+		}
+		if s.Limiter != nil {
+			r.limiter = *s.Limiter
+		}
+		r.publishLocked()
+		r.saveSoon()
+		return nil
+	}
+	c := r.chainByID(id)
+	if c == nil {
+		return errors.New("no such chain")
+	}
+	if s.Name != nil {
+		n := strings.TrimSpace(*s.Name)
+		if len([]rune(n)) > 40 {
+			n = string([]rune(n)[:40])
+		}
+		if n != "" {
+			c.Name = n
+		}
+	}
+	if s.Source != nil {
+		c.Source = clampi(*s.Source, -1, 63)
+	}
+	if s.Channel != nil {
+		c.Channel = clampi(*s.Channel, -1, 15)
+	}
+	if s.KeyLo != nil {
+		c.KeyLo = clampi(*s.KeyLo, 0, 127)
+	}
+	if s.KeyHi != nil {
+		c.KeyHi = clampi(*s.KeyHi, 0, 127)
+	}
+	if c.KeyHi < c.KeyLo {
+		c.KeyLo, c.KeyHi = c.KeyHi, c.KeyLo
+	}
+	if s.VelLo != nil {
+		c.VelLo = clampi(*s.VelLo, 1, 127)
+	}
+	if s.VelHi != nil {
+		c.VelHi = clampi(*s.VelHi, 1, 127)
+	}
+	if c.VelHi < c.VelLo {
+		c.VelLo, c.VelHi = c.VelHi, c.VelLo
+	}
+	if s.Transpose != nil {
+		c.Transpose = clampi(*s.Transpose, -48, 48)
+	}
+	if s.GainDB != nil {
+		c.GainDB = math.Max(-60, math.Min(12, *s.GainDB))
+	}
+	if s.Pan != nil {
+		c.Pan = math.Max(-1, math.Min(1, *s.Pan))
+	}
+	if s.Mute != nil {
+		c.Mute = *s.Mute
+	}
+	if s.Solo != nil {
+		c.Solo = *s.Solo
+	}
+	r.publishLocked()
+	r.saveSoon()
+	return nil
+}
+
+// setAudio: another audio device, or another block size. It is opened at
+// once, so the player hears what they chose.
+func (r *rack) setAudio(id uint32, frames int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	was := r.on
+	if was {
+		audioStop()
+		r.on = false
+	}
+	r.device, r.frames = id, frames
+	r.saveSoon()
+	if !was {
+		return nil
+	}
+	if err := audioStartWatched(r.device, r.frames); err != nil {
+		r.err = err.Error()
+		return err
+	}
+	r.on, r.err = true, ""
+	id, _, _, _, _ = audioNow()
+	r.device = id
+	return nil
+}
+
+func (r *rack) setTempo(bpm float64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if bpm < 20 || bpm > 400 {
+		return
+	}
+	r.tempo = bpm
+	setTempo(bpm)
+	r.saveSoon()
+}
+
+// note: a key played on Pung's own keyboard or by the page.
+// note: a key of Pung's own keyboard. chain 0: every chain that wants it (its
+// zones still hold); a chain's id: that chain alone, whatever it listens to.
+func (r *rack) note(note, vel, chain int) {
+	if note < 0 || note > 127 {
+		return
+	}
+	to := r.rtIndexOf(chain)
+	if vel > 0 {
+		r.message([]byte{0x90, byte(note), byte(clampi(vel, 1, 127))}, to)
+		return
+	}
+	r.message([]byte{0x80, byte(note), 0}, to)
+}
+
+// message: a MIDI message of the rack's own (its keyboard's wheel, its pedal).
+func (r *rack) message(msg []byte, to int) {
+	if to >= 0 {
+		rtMidiTo(-1, msg, to)
+		return
+	}
+	midiInject(msg)
+}
+
+// rtIndexOf: a chain's place in the plan, or -1 for "all of them".
+func (r *rack) rtIndexOf(id int) int {
+	if id <= 0 {
+		return -1
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.chains {
+		if c.ID == id {
+			return c.rtIndex
+		}
+	}
+	return -1
+}
+
+// ---- what the page reads ------------------------------------------------
+
+type rackView struct {
+	OK       bool            `json:"ok"`
+	Possible bool            `json:"possible"` // this deployment can play a rack at all
+	On       bool            `json:"on"`
+	Error    string          `json:"error,omitempty"`
+	Name     string          `json:"name,omitempty"`
+	Audio    rackAudioView   `json:"audio"`
+	MIDI     []midiSrc       `json:"midi"`
+	Tempo    float64         `json:"tempo"`
+	Chains   []rackChainView `json:"chains"`
+	Master   rackChainView   `json:"master"`
+	Load     rackLoadView    `json:"load"`
+	Rec      recView         `json:"rec"`
+}
+
+type rackAudioView struct {
+	Devices   []audioDev `json:"devices"`
+	ID        uint32     `json:"id"`
+	Name      string     `json:"name"`
+	Rate      int        `json:"rate"`
+	Frames    int        `json:"frames"`
+	LatencyMs float64    `json:"latency_ms"`
+	Stuck     uint32     `json:"stuck,omitempty"` // a device whose driver did not answer
+}
+
+type rackDeviceView struct {
+	ID     int    `json:"id"`
+	N      int    `json:"n"` // the device number the rest of Pung's API knows it by (-1: not made)
+	Module string `json:"module"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Bypass bool   `json:"bypass"`
+	Sound  string `json:"sound,omitempty"`
+}
+
+type rackChainView struct {
+	ID        int              `json:"id"`
+	Name      string           `json:"name"`
+	Devices   []rackDeviceView `json:"devices"`
+	Source    int              `json:"source"`
+	Channel   int              `json:"channel"`
+	KeyLo     int              `json:"key_lo"`
+	KeyHi     int              `json:"key_hi"`
+	VelLo     int              `json:"vel_lo"`
+	VelHi     int              `json:"vel_hi"`
+	Transpose int              `json:"transpose"`
+	GainDB    float64          `json:"gain_db"`
+	Pan       float64          `json:"pan"`
+	Mute      bool             `json:"mute"`
+	Solo      bool             `json:"solo"`
+	Meter     float64          `json:"meter"`
+	Notes     int              `json:"notes"`
+	Limiter   bool             `json:"limiter,omitempty"`
+}
+
+type rackLoadView struct {
+	Share   float64 `json:"share"` // of a block's time
+	WorstUs int64   `json:"worst_us"`
+	Blocks  uint64  `json:"blocks"`
+	Late    uint64  `json:"late"`
+	Skipped uint64  `json:"skipped"`
+	Voices  int     `json:"voices"`
+	Chains  int     `json:"chains"`
+}
+
+func (r *rack) view() rackView {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v := rackView{OK: true, Possible: rackHasAudio, On: r.on, Error: r.err, Name: r.name, Tempo: r.tempo}
+	id, name, rate, frames, lat := audioNow()
+	v.Audio = rackAudioView{Devices: audioDevices(), ID: id, Name: name, Rate: rate, Frames: frames,
+		LatencyMs: lat, Stuck: audioStuck.Load()}
+	if !r.on {
+		v.Audio.ID = r.device
+	}
+	v.MIDI = midiSources()
+	v.Chains = make([]rackChainView, 0, len(r.chains)) // an empty rack answers [], never null
+	for _, c := range r.chains {
+		v.Chains = append(v.Chains, r.chainView(c))
+	}
+	v.Master = rackChainView{ID: 0, Name: "Master", GainDB: r.masterGain, Limiter: r.limiter,
+		Meter: rtMeter(-1), Devices: devViews(r.master)}
+	v.Load = rackLoadView{Share: rtLoad(), WorstUs: rtWorstUs(), Blocks: rtBlocks(), Late: rtLate(),
+		Skipped: rtSkipped(), Voices: rtVoices(), Chains: len(r.chains)}
+	v.Rec = r.recView()
+	return v
+}
+
+func devViews(list []*rackDevice) []rackDeviceView {
+	out := make([]rackDeviceView, 0, len(list))
+	for _, rd := range list {
+		n := -1
+		if rd.d != nil {
+			n = rd.d.s.Index
+		}
+		sound := rd.Sound
+		if rd.d != nil {
+			rd.d.snd.mu.Lock()
+			if c := rd.d.snd.current; c != nil {
+				sound = c.Name
+			}
+			rd.d.snd.mu.Unlock()
+		}
+		out = append(out, rackDeviceView{ID: rd.ID, N: n, Module: rd.Module, Kind: rd.Kind,
+			Name: rd.Name, Bypass: rd.Bypass, Sound: sound})
+	}
+	return out
+}
+
+func (r *rack) chainView(c *rackChain) rackChainView {
+	return rackChainView{ID: c.ID, Name: c.Name, Devices: devViews(c.Devices), Source: c.Source,
+		Channel: c.Channel, KeyLo: c.KeyLo, KeyHi: c.KeyHi, VelLo: c.VelLo, VelHi: c.VelHi,
+		Transpose: c.Transpose, GainDB: c.GainDB, Pan: c.Pan, Mute: c.Mute, Solo: c.Solo,
+		Meter: rtMeter(c.rtIndex), Notes: rtNotes(c.rtIndex)}
+}
+
+// ---- a driver that does not come back -----------------------------------
+//
+// Opening an audio device is someone else's code on this machine, and it may
+// never come back: macOS asks for the microphone before it opens a device
+// that also records, and a Pung started by its launch agent has nowhere to
+// show that question, so the open waits inside coreaudiod (BlackHole 2ch,
+// this Mac, 2026-11-29: stuck an hour, then 0.1 s once the question was
+// answered). A driver of its own can hang the same way. So the open happens
+// under a watch: after five seconds the rack says what to look for and goes
+// on, the attempt is given up on (rackaudio_darwin.c: it drops its own unit
+// if it ever returns), and nothing else of Pung waits on it.
+
+var audioOpening atomic.Bool
+var audioStuck atomic.Uint32 // the last device whose driver did not answer: the page says so
+
+func audioStartWatched(id uint32, frames int) error {
+	if !audioOpening.CompareAndSwap(false, true) {
+		return fmt.Errorf("an audio device is still being opened")
+	}
+	done := make(chan error, 1)
+	go func() {
+		err := audioStart(id, frames)
+		audioOpening.Store(false)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		audioOpening.Store(false) // the next choice may be made at once
+		audioAbandon()            // the next start is clean; that thread is left where it is
+		log.Printf("rack: the audio driver for device %d did not answer in 5 s; left it", id)
+		audioStuck.Store(id)
+		return fmt.Errorf("that audio device did not answer. A device that also records needs your word on the microphone first: look for that question, or choose another device")
+	}
+}
+
+// ---- what moves ---------------------------------------------------------
+//
+// The page draws a meter, a lit key and the load from this; everything else
+// it reads once and when it changes. So nothing moves unless something
+// sounds (UX-GUIDELINES.md), and a page at rest asks for 300 bytes.
+
+type movingChain struct {
+	ID    int     `json:"id"`
+	Meter float64 `json:"meter"`
+	Notes int     `json:"notes"`
+	Held  []int   `json:"held,omitempty"`
+}
+
+type movingView struct {
+	OK       bool          `json:"ok"`
+	Possible bool          `json:"possible"`
+	On       bool          `json:"on"`
+	Gen      uint64        `json:"gen"` // the shape of the rack: a change means read it again
+	Chains   []movingChain `json:"chains"`
+	Master   float64       `json:"master"`
+	Load     rackLoadView  `json:"load"`
+	Rec      recView       `json:"rec"`
+	MIDI     uint64        `json:"midi"` // messages seen, so the page can light its lamp
+	Err      string        `json:"error,omitempty"`
+}
+
+func (r *rack) moving() movingView {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v := movingView{OK: true, Possible: rackHasAudio, On: r.on, Gen: r.gen, Err: r.err,
+		Master: rtMeter(-1), MIDI: midiSeen()}
+	for _, c := range r.chains {
+		v.Chains = append(v.Chains, movingChain{ID: c.ID, Meter: rtMeter(c.rtIndex),
+			Notes: rtNotes(c.rtIndex), Held: rtHeld(c.rtIndex)})
+	}
+	v.Load = rackLoadView{Share: rtLoad(), WorstUs: rtWorstUs(), Blocks: rtBlocks(), Late: rtLate(),
+		Skipped: rtSkipped(), Voices: rtVoices(), Chains: len(r.chains)}
+	v.Rec = r.recView()
+	return v
+}

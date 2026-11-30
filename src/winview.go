@@ -675,6 +675,29 @@ func (w *winView) input(ev winEvent) {
 }
 
 func (h *Host) winRoutes(mux *http.ServeMux) {
+	// which device a window is for: the one Live has, or one of the rack's
+	// (rackdev.go). A rack's device is not in /api/devices, which is what
+	// Live has and only that, so the window asks here first.
+	mux.HandleFunc("GET /api/window/device", func(w http.ResponseWriter, r *http.Request) {
+		if h.prov == nil {
+			writeJSON(w, 404, map[string]any{"ok": false})
+			return
+		}
+		n, err := strconv.Atoi(r.URL.Query().Get("n"))
+		if err != nil {
+			writeJSON(w, 404, map[string]any{"ok": false})
+			return
+		}
+		d := h.prov.device(n)
+		if d == nil {
+			writeJSON(w, 404, map[string]any{"ok": false})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "device": map[string]any{
+			"n": d.s.Index, "name": d.c.Class.Name, "module": d.c.module, "kind": d.c.Class.Kind,
+			"rack": h.prov.rackDevice(d.s.Index) != nil}})
+	})
+
 	mux.HandleFunc("GET /api/devices/{n}/window/stream", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)
 		if !ok {

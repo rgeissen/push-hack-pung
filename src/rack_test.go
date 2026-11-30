@@ -1,0 +1,410 @@
+package main
+
+// rack_test.go: the rack without an audio device and without modules
+// (docs/PUNG-RACK.md). Two halves are tested here:
+//
+//   * the realtime half (rack_rt.c) through what it counts: a message is
+//     given to the plan and each chain is asked what reached it. That is the
+//     whole of the routing - source, channel, key zone, velocity zone, a note
+//     off that always finds the chain holding the key, panic.
+//   * the Go half: what a chain may hold, how it is saved and read back,
+//     decibels, and the recorder's file.
+//
+// What needs sound (the mixer's gain, pan, mute, solo, the limiter) is
+// measured on a real rack instead, against its meters and a recording:
+// docs/PUNG-RACK.md, "What was measured".
+
+import (
+	"encoding/binary"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// a plan of n chains, each one told what to listen to
+type testChain struct {
+	src, ch, lo, hi, vlo, vhi, transpose int
+}
+
+func plan(t *testing.T, chains ...testChain) {
+	t.Helper()
+	// every key let go first: these tests share one engine, as one Pung's
+	// chains do, and a key held by the test before is not this test's
+	rtPanic()
+	blockRT()
+	rtEditBegin()
+	for i, c := range chains {
+		rtEditChain(i, nil, nil, nil, c.src, c.ch, c.lo, c.hi, c.vlo, c.vhi, c.transpose, 1, 0, false, false)
+	}
+	rtEditMaster(nil, nil, 1, false)
+	rtEditCount(len(chains))
+	rtCommit()
+	drainRT(len(chains))
+}
+
+// one block, so what was sent is taken in, then the counters are read clean
+func blockRT() {
+	l := make([]float32, 128)
+	r := make([]float32, 128)
+	rtRender(l, r, 128, 44100)
+}
+
+func drainRT(n int) {
+	blockRT()
+	for i := 0; i < n; i++ {
+		rtNotes(i)
+		rtMeter(i)
+	}
+	rtMeter(-1)
+}
+
+// replan: the same, without letting the held keys go
+func replan(chains ...testChain) {
+	rtEditBegin()
+	for i, c := range chains {
+		rtEditChain(i, nil, nil, nil, c.src, c.ch, c.lo, c.hi, c.vlo, c.vhi, c.transpose, 1, 0, false, false)
+	}
+	rtEditMaster(nil, nil, 1, false)
+	rtEditCount(len(chains))
+	rtCommit()
+	blockRT()
+}
+
+// notesAfter: a message is sent, played into a block, and each chain says
+// how many notes reached it.
+func notesAfter(n int, msgs ...[]byte) []int {
+	for _, m := range msgs {
+		rtMidi(0, m)
+	}
+	blockRT()
+	out := make([]int, n)
+	for i := range out {
+		out[i] = rtNotes(i)
+	}
+	return out
+}
+
+func on(note, vel int) []byte { return []byte{0x90, byte(note), byte(vel)} }
+func off(note int) []byte     { return []byte{0x80, byte(note), 0} }
+func onCh(ch, note, vel int) []byte {
+	return []byte{byte(0x90 | ch), byte(note), byte(vel)}
+}
+
+func TestRackRoutesByChannel(t *testing.T) {
+	plan(t, testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127},
+		testChain{src: -1, ch: 2, lo: 0, hi: 127, vlo: 1, vhi: 127})
+	// channel 3 (the third, counted from nothing): both hear it, the first
+	// because it listens to every channel
+	if got := notesAfter(2, onCh(2, 60, 100)); got[0] != 1 || got[1] != 1 {
+		t.Fatalf("a note on channel 3: %v, wanted one each", got)
+	}
+	rtMidi(0, offCh(2, 60))
+	blockRT()
+	drainRT(2)
+	// channel 1: only the chain that listens to every channel
+	if got := notesAfter(2, onCh(0, 60, 100)); got[0] != 1 || got[1] != 0 {
+		t.Fatalf("a note on channel 1: %v, wanted it only in the first chain", got)
+	}
+}
+
+func offCh(ch, note int) []byte { return []byte{byte(0x80 | ch), byte(note), 0} }
+
+func TestRackRoutesBySource(t *testing.T) {
+	plan(t, testChain{src: 1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127},
+		testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
+	rtMidi(2, on(60, 100)) // another source
+	blockRT()
+	if n := rtNotes(0); n != 0 {
+		t.Fatalf("a chain took %d notes from a source it does not listen to", n)
+	}
+	if n := rtNotes(1); n != 1 {
+		t.Fatalf("the chain that listens to any source took %d", n)
+	}
+	rtMidi(0, off(60))
+	blockRT()
+	drainRT(2)
+	rtMidi(1, on(62, 100)) // its own
+	blockRT()
+	if n := rtNotes(0); n != 1 {
+		t.Fatalf("the chain took %d notes from its own source", n)
+	}
+	// and what the rack itself plays (its keyboard) reaches every chain
+	rtMidi(-1, on(64, 100))
+	blockRT()
+	if n := rtNotes(0); n != 1 {
+		t.Fatalf("Pung's own keyboard reached a chain %d times, wanted once", n)
+	}
+}
+
+func TestRackKeyAndVelocityZones(t *testing.T) {
+	plan(t, testChain{src: -1, ch: -1, lo: 48, hi: 59, vlo: 1, vhi: 127}, // the lower keys
+		testChain{src: -1, ch: -1, lo: 60, hi: 127, vlo: 1, vhi: 127},  // the upper ones
+		testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 100, vhi: 127}) // struck hard only
+	got := notesAfter(3, on(50, 90))
+	if got[0] != 1 || got[1] != 0 || got[2] != 0 {
+		t.Fatalf("a soft low note: %v, wanted it in the lower zone alone", got)
+	}
+	rtMidi(0, off(50))
+	blockRT()
+	drainRT(3)
+	got = notesAfter(3, on(72, 120))
+	if got[0] != 0 || got[1] != 1 || got[2] != 1 {
+		t.Fatalf("a hard high note: %v, wanted the upper zone and the hard one", got)
+	}
+}
+
+func TestRackNoteOffAlwaysFindsItsChain(t *testing.T) {
+	plan(t, testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
+	rtMidi(0, on(60, 100))
+	blockRT()
+	if len(rtHeld(0)) != 1 {
+		t.Fatalf("the chain holds %v, wanted one key", rtHeld(0))
+	}
+	// the zone moves while the key is down (the player drags the split): the
+	// note off must still reach the chain that holds it
+	replan(testChain{src: -1, ch: -1, lo: 90, hi: 127, vlo: 1, vhi: 127})
+	if len(rtHeld(0)) != 1 {
+		t.Fatalf("the key was dropped when the zone moved: %v", rtHeld(0))
+	}
+	rtMidi(0, off(60))
+	blockRT()
+	if n := rtHeld(0); len(n) != 0 {
+		t.Fatalf("the chain still holds %v after the note off", n)
+	}
+}
+
+func TestRackPanicLetsEveryKeyGo(t *testing.T) {
+	plan(t, testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127},
+		testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
+	for _, n := range []int{60, 64, 67} {
+		rtMidi(0, on(n, 100))
+	}
+	blockRT()
+	if rtVoices() != 6 {
+		t.Fatalf("two chains holding a triad: %d voices, wanted 6", rtVoices())
+	}
+	rtPanic()
+	blockRT()
+	if rtVoices() != 0 {
+		t.Fatalf("after Panic: %d voices, wanted none", rtVoices())
+	}
+}
+
+func TestRackAimsAtOneChain(t *testing.T) {
+	plan(t, testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127},
+		testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
+	rtMidiTo(-1, on(60, 100), 1) // the keyboard, aimed at the second chain
+	blockRT()
+	if a, b := len(rtHeld(0)), len(rtHeld(1)); a != 0 || b != 1 {
+		t.Fatalf("aimed at the second chain, the first holds %d and the second %d", a, b)
+	}
+	rtPanic()
+	blockRT()
+}
+
+// ---- the Go half ---------------------------------------------------------
+
+func testRack(t *testing.T) *rack {
+	t.Helper()
+	dir := t.TempDir()
+	return &rack{h: &Host{}, dir: dir, masterGain: 0, limiter: true, tempo: 120, nextID: 1}
+}
+
+func TestRackHoldsWhatLiveHolds(t *testing.T) {
+	r := testRack(t)
+	c, err := r.addChain("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 8; i++ {
+		if _, err := r.addDevice(c.ID, "m", "midi_fx"); err != nil {
+			t.Fatalf("MIDI effect %d: %v", i+1, err)
+		}
+	}
+	if _, err := r.addDevice(c.ID, "m", "midi_fx"); err == nil {
+		t.Fatal("a ninth MIDI effect was taken")
+	}
+	if _, err := r.addDevice(c.ID, "i", "instrument"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.addDevice(c.ID, "i2", "instrument"); err == nil {
+		t.Fatal("a second instrument was taken")
+	}
+	for i := 0; i < 8; i++ {
+		if _, err := r.addDevice(c.ID, "fx", "audio_fx"); err != nil {
+			t.Fatalf("audio effect %d: %v", i+1, err)
+		}
+	}
+	if _, err := r.addDevice(c.ID, "fx", "audio_fx"); err == nil {
+		t.Fatal("a ninth audio effect was taken")
+	}
+	// and in the order the signal meets them, whatever order they were added in
+	kinds := []string{}
+	for _, d := range c.Devices {
+		kinds = append(kinds, d.Kind)
+	}
+	for i := 1; i < len(kinds); i++ {
+		if rackKindOf(kinds[i-1]) > rackKindOf(kinds[i]) {
+			t.Fatalf("the chain is out of order: %v", kinds)
+		}
+	}
+	// the master takes audio effects and nothing else
+	if _, err := r.addDevice(0, "i", "instrument"); err == nil {
+		t.Fatal("the master took an instrument")
+	}
+	if _, err := r.addDevice(0, "fx", "audio_fx"); err != nil {
+		t.Fatalf("the master refused an audio effect: %v", err)
+	}
+}
+
+func TestRackMovesADeviceAmongItsOwnKind(t *testing.T) {
+	r := testRack(t)
+	c, _ := r.addChain("")
+	a, _ := r.addDevice(c.ID, "a", "audio_fx")
+	b, _ := r.addDevice(c.ID, "b", "audio_fx")
+	m, _ := r.addDevice(c.ID, "m", "midi_fx")
+	if err := r.moveDevice(b.ID, 0); err == nil {
+		t.Fatal("an audio effect was moved in front of a MIDI effect")
+	}
+	// (0 is the MIDI effect's place after sorting)
+	at := -1
+	for i, d := range c.Devices {
+		if d.ID == a.ID {
+			at = i
+		}
+	}
+	if err := r.moveDevice(b.ID, at); err != nil {
+		t.Fatalf("an audio effect could not take another's place: %v", err)
+	}
+	if c.Devices[0].ID != m.ID {
+		t.Fatalf("the MIDI effect is no longer first: %v", c.Devices[0].Kind)
+	}
+	if c.Devices[at].ID != b.ID {
+		t.Fatal("the move did not happen")
+	}
+}
+
+func TestRackIsKeptAndReadBack(t *testing.T) {
+	r := testRack(t)
+	c, _ := r.addChain("")
+	r.addDevice(c.ID, "braids", "instrument") //nolint:errcheck
+	r.addDevice(c.ID, "verb", "audio_fx")     //nolint:errcheck
+	r.setChain(c.ID, rackChainSet{Channel: p(3), KeyLo: p(48), KeyHi: p(72), Transpose: p(-12),
+		GainDB: pf(-6), Pan: pf(-0.5), Name: ps("Low pad")}) //nolint:errcheck
+	r.device, r.frames, r.on = 7, 256, true
+	r.mu.Lock()
+	r.writeLocked()
+	r.mu.Unlock()
+
+	back := &rack{h: &Host{}, dir: r.dir, nextID: 1}
+	back.load()
+	if len(back.chains) != 1 {
+		t.Fatalf("%d chains came back", len(back.chains))
+	}
+	g := back.chains[0]
+	if g.Name != "Low pad" || g.Channel != 3 || g.KeyLo != 48 || g.KeyHi != 72 || g.Transpose != -12 ||
+		g.GainDB != -6 || g.Pan != -0.5 {
+		t.Fatalf("a chain came back changed: %+v", g)
+	}
+	if len(g.Devices) != 2 || g.Devices[0].Module != "braids" || g.Devices[1].Module != "verb" {
+		t.Fatalf("its devices came back as %+v", g.Devices)
+	}
+	if back.device != 7 || back.frames != 256 || !back.on {
+		t.Fatalf("what it plays through came back as %d, %d, %v", back.device, back.frames, back.on)
+	}
+}
+
+func p(i int) *int          { return &i }
+func pf(f float64) *float64 { return &f }
+func ps(s string) *string   { return &s }
+
+func TestRackClampsWhatItIsGiven(t *testing.T) {
+	r := testRack(t)
+	c, _ := r.addChain("")
+	r.setChain(c.ID, rackChainSet{Channel: p(99), KeyLo: p(900), KeyHi: p(-9), VelLo: p(0),
+		Transpose: p(999), GainDB: pf(99), Pan: pf(-9)}) //nolint:errcheck
+	if c.Channel != 15 || c.KeyHi != 127 || c.KeyLo != 0 || c.VelLo != 1 || c.Transpose != 48 ||
+		c.GainDB != 12 || c.Pan != -1 {
+		t.Fatalf("a chain took what it should have clamped: %+v", c)
+	}
+	// a zone given the wrong way round is turned around, not refused
+	r.setChain(c.ID, rackChainSet{KeyLo: p(80), KeyHi: p(40)}) //nolint:errcheck
+	if c.KeyLo != 40 || c.KeyHi != 80 {
+		t.Fatalf("a key zone given high to low came out %d..%d", c.KeyLo, c.KeyHi)
+	}
+}
+
+func TestRackDecibels(t *testing.T) {
+	for _, c := range []struct {
+		db   float64
+		gain float64
+	}{{0, 1}, {-6, 0.501}, {-12, 0.251}, {6, 1.995}, {-60, 0.001}, {-61, 0}} {
+		got := dbToGain(c.db)
+		if math.Abs(got-c.gain) > 0.002 {
+			t.Fatalf("%g dB is %g, wanted %g", c.db, got, c.gain)
+		}
+	}
+}
+
+func TestRackRecorderWritesAWavEveryoneCanRead(t *testing.T) {
+	h := wavHeader(44100, 8*100)
+	if string(h[0:4]) != "RIFF" || string(h[8:12]) != "WAVE" || string(h[36:40]) != "data" {
+		t.Fatal("that is not a WAV")
+	}
+	if binary.LittleEndian.Uint16(h[20:]) != 3 {
+		t.Fatal("the samples are not said to be floats")
+	}
+	if binary.LittleEndian.Uint16(h[22:]) != 2 || binary.LittleEndian.Uint32(h[24:]) != 44100 ||
+		binary.LittleEndian.Uint16(h[34:]) != 32 {
+		t.Fatal("not 44100 Hz stereo, 32 bits")
+	}
+	if binary.LittleEndian.Uint32(h[4:]) != 36+800 || binary.LittleEndian.Uint32(h[40:]) != 800 {
+		t.Fatal("the lengths in the header are wrong")
+	}
+}
+
+func TestRackTakesAreListedNewestFirst(t *testing.T) {
+	r := testRack(t)
+	os.MkdirAll(r.recDir(), 0o755) //nolint:errcheck
+	for i, n := range []string{"a.wav", "b.wav", "c.txt"} {
+		path := filepath.Join(r.recDir(), n)
+		os.WriteFile(path, make([]byte, 44+800), 0o644)                                                          //nolint:errcheck
+		os.Chtimes(path, time.Now().Add(time.Duration(i)*time.Hour), time.Now().Add(time.Duration(i)*time.Hour)) //nolint:errcheck
+	}
+	list := r.takes()
+	if len(list) != 2 {
+		t.Fatalf("%d takes, wanted the two WAVs", len(list))
+	}
+	if list[0]["name"] != "b.wav" {
+		t.Fatalf("the newest take is %v", list[0]["name"])
+	}
+}
+
+func TestRackStartsPlayingWhereTheInstallerWasAsked(t *testing.T) {
+	dir := t.TempDir()
+	// nothing yet, and no mark: the rack is off
+	r := &rack{h: &Host{}, dir: dir, nextID: 1}
+	r.load()
+	if r.on {
+		t.Fatal("a rack nobody asked for is playing")
+	}
+	// the installer's mark ("Play without a DAW too"): it plays at the first start
+	os.WriteFile(filepath.Join(dir, "rack-on"), []byte("x\n"), 0o644) //nolint:errcheck
+	r = &rack{h: &Host{}, dir: dir, nextID: 1}
+	r.load()
+	if !r.on {
+		t.Fatal("the installer's mark was not read")
+	}
+	// and from then on the player's own switch is the last word, mark or not
+	r.on = false
+	r.mu.Lock()
+	r.writeLocked()
+	r.mu.Unlock()
+	r = &rack{h: &Host{}, dir: dir, nextID: 1}
+	r.load()
+	if r.on {
+		t.Fatal("the mark came back over the player's own switch")
+	}
+}

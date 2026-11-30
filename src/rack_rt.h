@@ -1,0 +1,77 @@
+/*
+ * rack_rt.h: the Pung Rack's realtime half (docs/PUNG-RACK.md).
+ *
+ * The rack is chains; a chain is Pung devices in the order Live puts them in
+ * (MIDI effects, one instrument, audio effects), each device a chain-host
+ * slot of its own, as a Pung device in Live is. This file is what happens
+ * inside one block of the audio device, and it is C for the same reason
+ * rtloop.c is: the thread the audio driver calls on must never enter Go.
+ *
+ * Go owns what the rack IS (rack.go): it makes the slots, loads the modules,
+ * and publishes a plan. The plan is double buffered: Go fills the spare one
+ * and commits it, the block reads whichever is current, and nothing here
+ * allocates, locks against Go or waits on it.
+ *
+ *   rack_rt_edit()/..._commit()   Go says what the chains are
+ *   rack_rt_midi()                a MIDI message arrives (CoreMIDI's thread,
+ *                                 the page, the rack's own keyboard)
+ *   rack_rt_render()              one block: the audio driver's thread only
+ *
+ * Modules render at 44100 Hz. A device that runs at another rate is served
+ * through one rate bridge for the whole rack (ratebridge.h), not one per
+ * module: inside the rack everything is at the modules' own rate.
+ */
+#ifndef PUNG_RACK_RT_H
+#define PUNG_RACK_RT_H
+
+#include <stdint.h>
+
+#define RACK_MAX_CHAINS 64
+#define RACK_MAX_DEV 17   /* 8 MIDI effects, an instrument, 8 audio effects */
+#define RACK_MAX_FRAMES 4096
+
+/* what a device is, in the order the signal meets it */
+enum { RACKD_MIDI = 0, RACKD_INST = 1, RACKD_FX = 2 };
+
+/* rack_rt_edit: the plan Go is to fill; it is not played until it is committed. */
+void rack_rt_edit_begin(void);
+void rack_rt_edit_chain(int i, int ndev, const int *slot, const int *kind, const int *bypass,
+                        int src, int ch, int lo, int hi, int vlo, int vhi, int transpose,
+                        float gain, float pan, int mute, int solo);
+/* the master: audio effects over the mix, then its gain */
+void rack_rt_edit_master(int ndev, const int *slot, const int *bypass, float gain, int limiter);
+void rack_rt_edit_count(int n);
+void rack_rt_commit(void);
+
+/* a MIDI message from anywhere but the audio thread. src: which source it
+ * came from (rack.go's numbering), -1 for "the rack itself" (its keyboard,
+ * the page), which every chain hears whatever source it listens to. */
+void rack_rt_midi(int src, const uint8_t *msg, int len);
+/* the same, aimed at one chain by its place in the plan (-1: whoever wants
+ * it). A chain's own keyboard plays into that chain alone. */
+void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to);
+/* every note off, everywhere, at the next block */
+void rack_rt_panic(void);
+
+/* one block, on the audio device's thread. outL/outR: the device's buffers,
+ * `frames` each; rate: the device's rate. */
+void rack_rt_render(float *outL, float *outR, int frames, int rate);
+
+/* recording what the rack plays: the block fills a ring, Go empties it into
+ * a file. Off, nothing is copied. */
+void rack_rt_record(int on);
+int rack_rt_take_audio(float *buf, int max_frames); /* interleaved stereo; frames taken */
+uint64_t rack_rt_recorded(void);                    /* frames the ring has had to drop */
+
+/* what Go reads for the page (never on the audio thread) */
+float rack_rt_meter(int chain);        /* the loudest since the last read; chain -1: the master */
+int rack_rt_notes(int chain);          /* notes that reached it since the last read */
+uint64_t rack_rt_blocks(void);
+uint64_t rack_rt_late(void);           /* blocks the audio device asked for while one still ran */
+uint64_t rack_rt_skipped(void);        /* devices passed over (a module was loading) */
+double rack_rt_load(void);             /* the share of a block's time the last blocks took */
+long long rack_rt_worst_us(void);      /* and the worst of them, since the last read */
+int rack_rt_voices(void);
+void rack_rt_held(int chain, uint8_t *bits); /* 16 bytes: a bit per note held (chain -1: all) */              /* keys held across the rack */
+
+#endif

@@ -13,3 +13,5 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 }
 
 func removeMac(everything bool) error { return errNotMac }
+
+func macWantsRack(say func(string)) {}

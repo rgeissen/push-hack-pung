@@ -85,6 +85,7 @@ type Host struct {
 	peers    *peerLayer     // this player's other deployments (peers.go); nil: none
 	netw     *network       // the open instrument network (network.go); nil: none
 	sounds   *soundLib      // every module's sounds (sounds_device.go)
+	rack     *rack          // the rack: Pung played without a DAW (rack.go); nil where it is not offered
 	stacks   *stackKeep     // the stacks this device was sent (stacks.go)
 	fresh    []*sclass      // the devices as built afresh at this start (layouts.go)
 	files    *fileLib       // the files modules ask for: samples, wavetables (files.go)

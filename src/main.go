@@ -186,6 +186,7 @@ func main() {
 	h.contractRoutes(mux)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
+	h.rackRoutes(mux)
 	h.windowFacesRoute(mux)
 	srv := &http.Server{Addr: listenAddr(cfg.Port), Handler: withGuard(withSiteCORS(mux)), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
 	if ln == nil {
@@ -332,6 +333,16 @@ func main() {
 		log.Printf("devices: %v (Pung devices in Live stay silent)", err)
 	}
 	h.mods.afterStart(base) // an Apply that started this Pung: Live next
+
+	// the rack: Pung played without a DAW (rack.go). It is made wherever Pung
+	// runs, so its page can say what it would be; it holds an audio device
+	// only where it can have one, and only once it is switched on.
+	h.rack = newRack(h)
+	if rackHasAudio && h.rack.on {
+		if err := h.rack.start(); err != nil {
+			log.Printf("rack: it does not play: %v", err)
+		}
+	}
 
 	go runEngine(h, stop)
 	lv := newLive(h)

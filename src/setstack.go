@@ -10,6 +10,10 @@ package main
 // through the Remote Script (the track, and the device's path on it). That
 // part is named for its host ("live"); another host leaves it out.
 //
+// The Pung Rack is such a host, and a rack is a project: its stack is this
+// same format with host.kind "rack" and its chains in the "rack" part
+// (rackstack.go). Nothing in this format is Live's alone.
+//
 // A device's own part is the patch stacks.go makes of it. Nothing here
 // changes a project: Pung never reads or writes a host's file.
 
@@ -39,16 +43,22 @@ type stackEntry struct {
 	// every Pung); false: a device from before it, or of a module the registry does not know
 	Portable bool        `json:"portable"`
 	Live     *stackPlace `json:"live,omitempty"`
+	Rack     *rackPlace  `json:"rack,omitempty"` // where it stands in a rack (rackstack.go)
 	Patch    *stackDoc   `json:"patch"`
 }
 
 type setStack struct {
-	Format  int               `json:"pung_stack"`
-	Host    map[string]string `json:"host"` // kind ("live"), and what the host says of itself
-	MadeOn  map[string]string `json:"made_on"`
-	Taken   string            `json:"taken"`
-	Entries []stackEntry      `json:"modules"`
-	Needs   *stackNeeds       `json:"needs,omitempty"`
+	Format int               `json:"pung_stack"`
+	Name   string            `json:"name,omitempty"` // given when it is saved (a rack's own name)
+	Host   map[string]string `json:"host"`           // kind ("live", "rack"), and what the host says of itself
+	MadeOn map[string]string `json:"made_on"`
+	Taken  string            `json:"taken"`
+	// Rack: the host's own arrangement where the host is a rack: its chains,
+	// what each listens to and its strip. A host that is a DAW leaves it out
+	// and says where each device sits instead (Live).
+	Rack    *rackLayout  `json:"rack,omitempty"`
+	Entries []stackEntry `json:"modules"`
+	Needs   *stackNeeds  `json:"needs,omitempty"`
 	// Unplaced: Pung devices the host did not show a place for (it is not
 	// asked, or does not answer): they are in the stack all the same
 	Unplaced int `json:"unplaced,omitempty"`
