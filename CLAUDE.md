@@ -22,7 +22,7 @@ release, and native instruments built from gearmulator (`native/`).
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
-| A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go` |
+| A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
 | The open instrument network: between DIFFERENT players, modules by default, stacks and presets by opt-in, pung.live seeding as a member | `docs/OPEN-NETWORK.md`, `src/network.go` (its head says the whole) |
 | Architecture and history | `docs/DESIGN-v2.md`, `docs/DESIGN.md` |
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |

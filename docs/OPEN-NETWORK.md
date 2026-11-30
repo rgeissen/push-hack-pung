@@ -224,7 +224,12 @@ its own so one kind of grant can never be read as the other):
 - It **expires** (30 days). A deployment renews it in the background while its player is signed in.
   Expired, it stops answering strangers and keeps everything it has.
 - Taken out of an account, a deployment's grant is not renewed and it is out within its expiry. For the
-  moment that matters now, the directory stops naming it at once.
+  moment that matters now, the directory stops naming it at once. **And it does not wait to be told
+  that it is out**: from 2026-11-30 a deployment asks pung.live whether the account still holds it
+  (`src/peerstanding.go`, the inner circle's own call), and a plain "no" twice takes it out of the
+  account - so out of the network with it, since the outer circle reads that registration. Silence
+  (no internet, a service that is down) changes nothing: this network goes on working while pung.live
+  is away, and that must not become a way of emptying an account.
 
 ## Finding each other
 
@@ -395,7 +400,7 @@ word.
 |---|---|
 | The index: sayings, the pages, the ratings, the rankings | `src/netindex.go` |
 | The browser | the Network section in `src/web/index.html`, `src/web/network.js`, the styles in `app.css` |
-| The outer circle following the inner one | `network.go` (`on`, `signedIn`), `peers.go` (`registered`) |
+| The outer circle following the inner one | `network.go` (`on`, `signedIn`), `peers.go` (`registered`), `peerstanding.go` (and letting go of it) |
 
 **Proven on this Mac** (three deployments, the real account service, a staging registry):
 

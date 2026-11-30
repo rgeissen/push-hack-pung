@@ -6,12 +6,14 @@ package main
 // peer to peer sync layer in pung core - no shortcuts"; "only the
 // registration is going through pung.live").
 //
-// The layer, in four files:
+// The layer, in six files:
 //
-//	peers.go     who the peers are: this Pung's identity, and the list of its player's deployments
-//	peernet.go   how two Pungs talk: one encrypted connection, each side known by its certificate
-//	peersync.go  what they say: what each holds, what each lacks, a file out, a file in
-//	peerapi.go   what this Pung's own page and pung.live may ask of it
+//	peers.go        who the peers are: this Pung's identity, and the list of its player's deployments
+//	peernet.go      how two Pungs talk: one encrypted connection, each side known by its certificate
+//	peersync.go     what they say: what each holds, what each lacks, a file out, a file in
+//	peerapi.go      what this Pung's own page and pung.live may ask of it
+//	peerclaim.go    which account this deployment belongs to: let in once, by somebody at the machine
+//	peerstanding.go whether that account still holds it, asked of pung.live by the deployment itself
 //
 // Registration. Synchronizing is what a login on pung.live gives its player
 // (the owner, 2026-11-29: "we should offer a login to sync between
@@ -42,6 +44,20 @@ package main
 // it is at home (netid.go: a network known by its router, learned when its
 // player registers it and whenever one of their deployments answers it);
 // elsewhere its port is closed, and it only calls.
+//
+// Being let in, and being taken out. A grant is not enough to take a
+// deployment into an account: somebody at the machine says yes once, and on
+// a Push that press is made on the Push (peerclaim.go, claimview.go).
+// Taking it out again is the same thing backwards, and it must be as
+// dependable: so it is NOT a message. The page posts dismiss to whatever it
+// can reach, and whether that arrives or not the deployment asks pung.live
+// itself whether the account still holds it (peerstanding.go), proving who
+// it is with its certificate and no browser. Silence - a Push with no
+// internet, a service that is down - changes nothing there; only a plain
+// "no", twice, and then the account is forgotten and it must be let in
+// again. Before 2026-11-30 the one lost call was enough for a deployment to
+// stay in an account it had been taken out of, which is how the owner's own
+// Push was put back without a question.
 //
 // What is synchronized on this tier: a module's firmware and the sounds
 // beside it (peersync.go, shared). It needs no further yes than the
