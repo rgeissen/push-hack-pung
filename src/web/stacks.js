@@ -55,7 +55,7 @@
         <span class="nb-kind stack">stack</span>
         <span class="nb-name">${esc(x.name || "(no name)")}</span>
         <span class="nb-what">${mods.map(esc).join(", ")}</span>
-        <span class="nb-offers">${mods.length} module${mods.length === 1 ? "" : "s"}</span>
+        <span class="nb-offers">${mods.length} instrument${mods.length === 1 ? "" : "s"}</span>
         <span class="nb-by"></span>
         ${why}
         <button type="button" class="rk-sq" data-drop="${esc(x.name)}" title="This deployment keeps it no longer">✕</button>

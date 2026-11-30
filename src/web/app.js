@@ -15,7 +15,8 @@
   const MAC = document.documentElement.dataset.kind === "mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const KIND = { instrument: "Instrument", effect: "Audio effect", audio_fx: "Audio effect", midi_fx: "MIDI effect", midi: "MIDI effect" };
+  // the three types of instrument (modules.js has the words)
+  const KIND = { instrument: "Sound", effect: "Audio FX", audio_fx: "Audio FX", midi_fx: "MIDI FX", midi: "MIDI FX" };
 
   let state = { comp: "synth", info: null, values: {}, meta: {}, host: {}, base: "", devices: [], dev: -1, follow: true,
                 comps: null, enabled: null, shown: "", pics: {}, status: null };
@@ -80,7 +81,7 @@
     state.status = st;
     // a newer release (newest.go): said beside the version, with the way to the Pung Installer on pung.live
     const rv = $("rail-version");
-    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/deployments.html#installer" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? "Mac" : "Push"}; your modules, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
+    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/deployments.html#installer" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? "Mac" : "Push"}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
     else rv.textContent = st.version ? "v" + st.version : "";
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }
@@ -92,8 +93,22 @@
       `<span class="row"><i class="led on"></i>Pung running</span>` +
       `<span class="row"><i class="led ${n ? "on" : ""}"></i>${n ? n + " device" + (n > 1 ? "s" : "") + " in Live" : "No device in Live"}</span>` +
       (load ? `<span class="row"><i class="led ${load > 80 ? "warn" : "on"}"></i>Engine ${load}%</span>` : "");
-    const cnt = $("view-devices-count");
-    cnt.textContent = n || ""; cnt.hidden = !n;
+    // the section is named after the host this Pung plays in, and a green
+    // dot says the stack has something in it (the owner, 2026-11-30). Live
+    // is the only host there is today, so that is what it says; the day
+    // Pung learns the host's own name (another DAW, the Pung Rack), it
+    // comes in `host` and the tab follows without another change here.
+    const host = st.host || "Live";
+    $("view-devices-lb").textContent = host;
+    // the section is named after the host as well: "Instruments in your
+    // Live stack" - a stack being what one project uses of Pung
+    const eye = $("dev-eyebrow"), h = $("dev-h");
+    if (eye) eye.textContent = "01 / " + host;
+    if (h) h.textContent = `Instruments in your ${host} stack`;
+    const led = $("view-devices-led");
+    led.className = "led" + (n ? " on" : "");
+    led.title = n ? `${n} Pung device${n > 1 ? "s" : ""} in ${host}` : `No Pung device in ${host}`;
+    $("view-devices-says").textContent = led.title; // (said, for a reader that does not see a dot)
     renderSystem(st);
     let want = state.dev;
     if (EMBED_ID) {
@@ -263,7 +278,7 @@
     body.innerHTML = "";
     frame = null; frameComp = null; frameSubscribed = false;
     if (!info.module) {
-      body.innerHTML = `<div class="bank"><div class="empty">This device holds no module.</div></div>`;
+      body.innerHTML = `<div class="bank"><div class="empty">This device holds no instrument.</div></div>`;
       return;
     }
     state.comps = null; state.shown = "";
@@ -440,7 +455,7 @@
       if (rest.length) banks.push({ name: "More", keys: rest });
     }
     if (!banks.length) {
-      wrap.innerHTML = `<div class="bank"><div class="empty">This module publishes no parameters.</div></div>`;
+      wrap.innerHTML = `<div class="bank"><div class="empty">This instrument publishes no parameters.</div></div>`;
       return wrap;
     }
     state.pics = {};

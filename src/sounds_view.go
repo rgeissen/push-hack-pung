@@ -170,7 +170,7 @@ func (u *surface) openSounds() {
 		err := lib.Open(d)
 		u.mu.Lock()
 		if err != nil && u.sb != nil && u.sb.dev == d {
-			u.say("THIS MODULE DOES NOT GIVE ITS STATE: TRYING PRESETS CANNOT BE UNDONE")
+			u.say("THIS INSTRUMENT DOES NOT GIVE ITS STATE: TRYING PRESETS CANNOT BE UNDONE")
 		}
 		u.mu.Unlock()
 		u.readSounds(true)
@@ -556,7 +556,7 @@ func (u *surface) sbAction(a int, press bool) {
 		}()
 	case actSaveAs:
 		if sb.m != nil && !sb.m.v.HasState {
-			u.say("THIS MODULE CANNOT SAVE ITS PRESET")
+			u.say("THIS INSTRUMENT CANNOT SAVE ITS PRESET")
 			return
 		}
 		name := lib.suggestName(d, sb.current())
@@ -1390,12 +1390,12 @@ func emptyText(sb *sbState) string {
 	switch sb.source {
 	case srcFactory:
 		if sb.m.fvOK && sb.m.v.Factory.Count < 0 {
-			return "THE MODULE IS STILL LOADING ITS PRESETS"
+			return "THE INSTRUMENT IS STILL LOADING ITS PRESETS"
 		}
-		return "THIS MODULE HAS NO PRESETS OF ITS OWN: SAVE AS KEEPS YOURS"
+		return "THIS INSTRUMENT HAS NO PRESETS OF ITS OWN: SAVE AS KEEPS YOURS"
 	case srcUser:
 		if !sb.m.v.HasState {
-			return "THIS MODULE CANNOT SAVE ITS PRESET"
+			return "THIS INSTRUMENT CANNOT SAVE ITS PRESET"
 		}
 		return "NO PRESETS OF YOURS YET: SAVE AS KEEPS THIS ONE"
 	case srcFavs:

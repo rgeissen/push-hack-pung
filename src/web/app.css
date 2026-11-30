@@ -882,3 +882,19 @@ ul.nb-why .g { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform
 .view .global .nb-head { margin-top: 0; }
 .nb-kind.stack { color: var(--midi); border-color: color-mix(in srgb, var(--midi) 50%, transparent); }
 #stk-list .nb-row { grid-template-columns: 74px minmax(120px, 1.5fr) minmax(80px, 1fr) auto auto auto 26px; }
+
+/* the network, inside Setup (the owner, 2026-11-30): who you are in it, and
+   where what it holds is to be found */
+.net-in-setup { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 20px; }
+.net-in-setup .view-head { align-items: center; margin-bottom: 4px; }
+/* the eyebrow takes its own row (as every view head's does); what says how
+   the network stands belongs beside the switch, not above it */
+.net-in-setup .view-head #net-state { flex-basis: auto; margin-left: auto; }
+.net-in-setup .view-head h2 { font: 600 20px/1.2 var(--sans); margin: 2px 0 0; }
+.net-in-setup > .note { max-width: 70ch; margin: 0 0 16px; }
+.net-in-setup > .note a { color: var(--amber); }
+
+/* the host's section: its name, and a green dot while the stack has
+   something in it (app.js) */
+.views button .led { margin-left: 7px; vertical-align: 1px; }
+.vis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -143,23 +143,23 @@
     if (!v) return "";
     const f = v.factory;
     if (source === "factory" && f) {
-      if (f.count < 0) return "The module is still loading its presets.";
+      if (f.count < 0) return "The instrument is still loading its presets.";
       const named = Object.keys(f.names || {}).length;
       const tail = f.all_named || named >= f.count ? "" : ` · reading the names (${named} of ${f.count})`;
       const match = filter.trim() ? `${rows.length} of ` : "";
       return `${match}${f.count} presets${f.mode ? " · " + f.mode + " mode" : ""}${tail}`;
     }
     if (source === "user" && v.asleep) return `${v.asleep} of these came from the network and are asleep while you are out of it \u00b7 rejoin and they play again`;
-    if (source === "user") return v.user.length ? `${v.user.length} preset${v.user.length === 1 ? "" : "s"} of yours · kept in the module's own format: an Ableton Move opens them too` : "";
+    if (source === "user") return v.user.length ? `${v.user.length} preset${v.user.length === 1 ? "" : "s"} of yours · kept in the instrument's own format: an Ableton Move opens them too` : "";
     return "";
   }
 
   function emptyText() {
     if (filter.trim()) return "Nothing matches.";
-    if (source === "user") return v.has_state ? "No presets of yours yet: Save As keeps the device's." : "This module cannot save its preset.";
+    if (source === "user") return v.has_state ? "No presets of yours yet: Save As keeps the device's." : "This instrument cannot save its preset.";
     if (source === "favourites") return "No favourites yet: the star on a sound adds it.";
     if (source === "recent") return "Nothing chosen yet.";
-    return "This module has no sounds of its own.";
+    return "This instrument has no presets of its own.";
   }
 
   function drawList(scrollTo) {

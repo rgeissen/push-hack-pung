@@ -704,7 +704,23 @@ this network by letting pung core participate as a client."*
 
 ## Words
 
-- **Module**: one instrument, audio effect or MIDI generator.
+- **Instrument** (the owner's word, 2026-11-30: "I tend to call them instruments ... as we ourselves also
+  call it an open instrument platform and soon an open instrument network"): **the thing that is built,
+  signed, installed and shared, whatever it does.** It is what the open instrument platform and the open
+  instrument network are named after, so one word runs through the whole of it with no exception.
+  **Three types, and only these three words** (the owner settled them the same hour): **sound**,
+  **audio fx**, **midi fx** - written "Sound", "Audio FX", "MIDI FX" where a player reads them. "Audio
+  instrument" and "MIDI instrument" were tried and dropped: a reverb is not an instrument in any musician's
+  vocabulary, and "audio instrument" reads as one that makes audio, which is a synth. "Audio effect" and
+  "MIDI effect" (Ableton's own) were the step between, and lost to the shorter pair, which fits the Push's
+  screen and is read the same by everybody.
+  **In code, the catalog's JSON, the API and a file's name it stays `module`** (`module.json`, `modules/`,
+  `/api/.../module`, `sound_generator`), exactly as a deployment is still `pung.devices` in a browser's
+  storage: a name a player never reads is not a word this rule is about. **What a player reads says
+  instrument** - every page, the Push's view, the device's window, the manual, the docs.
+- **Module**: what an instrument is called in the code, the catalog and the API (above). In the format
+  document and the skills, where the reader is a developer, it is still the word: one instrument, audio
+  effect or MIDI effect, as a package.
 - **The Open Instrument format** (`docs/OPEN-INSTRUMENT.md`, a draft): Pung's own name for how it looks at
   an instrument. Three parts: the **engine** (five layers: sound, parameters, state, structure, live
   signals), the **hardware interface** (one per kind of hardware) and the **web interface** (independent of
@@ -800,6 +816,9 @@ this network by letting pung core participate as a client."*
   and **the public word stays "platform" until something can be shared with other players** (the Vision
   says so, section 05). Paired with the Open Instrument format: the format says how an instrument is built,
   the network how it gets around.
+- **The host's section is named after the host** (the owner, 2026-11-30): Pung's own page calls its first
+  section **Live**, with a green dot while the Set holds Pung devices. Live is the only host there is today;
+  the day Pung learns another host's name it comes in `/api/status` as `host` and the tab follows.
 - **Deployment** (the owner's word, 2026-11-27, in place of "device"): a Pung that runs somewhere, a Push 3
   today (`site/pushlink.js` `KINDS`); what Pung runs on is "hardware" or its kind. **Device** is Live's word
   and only that: what a module becomes on a track ("a device in Live", "Pung device"). The site's code and

@@ -20,12 +20,11 @@
     <span class="ver" id="rail-version"></span>
   </div>
   <nav class="views" aria-label="Sections">
-    <button type="button" data-view="devices" aria-current="page"><span class="lb">Devices</span><span class="count" id="view-devices-count" hidden></span></button>
-    <button type="button" data-view="modules" aria-current="false"><span class="lb">Modules</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
+    <button type="button" data-view="devices" aria-current="page"><span class="lb" id="view-devices-lb">Live</span><i class="led" id="view-devices-led" aria-hidden="true"></i><span class="vis" id="view-devices-says"></span></button>
+    <button type="button" data-view="modules" aria-current="false"><span class="lb">Instruments</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
     <button type="button" data-view="stacks" aria-current="false"><span class="lb">Stacks</span></button>
     <button type="button" data-view="library" aria-current="false"><span class="lb">Presets</span></button>
-    <button type="button" data-view="network" aria-current="false" hidden><span class="lb">Network</span><span class="count" id="view-network-count" hidden></span></button>
-    <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span></button>
+    <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span><span class="count" id="view-network-count" hidden title="Waiting for you in the network"></span></button>
   </nav>
   <div data-places="deployment"></div>
   <button class="theme-sw" id="theme-sw" type="button" aria-label="Switch between light and dark"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg></button>
@@ -36,8 +35,8 @@
   <!-- ============ 01 DEVICES ============ -->
   <section class="view" id="devices-view" aria-labelledby="dev-h">
     <header class="view-head">
-      <p class="kicker">01 / Devices</p>
-      <h1 id="dev-h">Devices in your Live Set</h1>
+      <p class="kicker" id="dev-eyebrow">01 / Live</p>
+      <h1 id="dev-h">Instruments in your Live stack</h1>
       <span class="grow"></span>
       <label class="switch on-push" title="The page shows the device selected in Live, and follows when you select another">
         <input type="checkbox" role="switch" id="follow-live" checked>
@@ -62,7 +61,7 @@
         <li>Put an instrument on a MIDI track. It appears here, and this page edits it live.</li>
         <li>Its plug-in window in Live is the instrument's own panel, played with the pointer.</li>
       </ol>
-      <p class="hint">Modules you have not installed yet are under <a href="#modules" data-goto="modules">Modules</a>.</p>
+      <p class="hint">Instruments you have not installed yet are under <a href="#modules" data-goto="modules">Instruments</a>.</p>
     </div>
 
     <article class="unit" id="unit" hidden>
@@ -138,18 +137,18 @@
       <a class="btn" id="lib-export" href="/api/library/export" download>Export all</a>
       <label class="btn file">Import…<input type="file" id="lib-import" accept=".zip,application/zip"></label>
     </header>
-    <p class="lede">Every preset you saved, by module. They are kept in each module's own preset format, so an Ableton Move opens them too. <span class="mod-status" id="lib-status" aria-live="polite"></span></p>
+    <p class="lede">Every preset you saved, by instrument. They are kept in each instrument's own preset format, so an Ableton Move opens them too. <span class="mod-status" id="lib-status" aria-live="polite"></span></p>
     <div class="scope" role="group" aria-label="Where to look">
       <button type="button" data-scope="local" data-of="lib" aria-pressed="true">Local</button>
       <button type="button" data-scope="global" data-of="lib" aria-pressed="false">Global</button>
-      <p class="scope-says" id="lib-scope-says">Every preset you saved, by module and bank.</p>
+      <p class="scope-says" id="lib-scope-says">Every preset you saved, by instrument and bank.</p>
     </div>
     <div class="local" id="lib-local">
     <div class="toolbar">
       <input type="search" id="lib-search" placeholder="Search every preset" aria-label="Search every preset" autocomplete="off">
       <div class="seg" id="lib-shows" role="group" aria-label="Show">
         <button type="button" data-show="mine" aria-pressed="true">With presets</button>
-        <button type="button" data-show="all" aria-pressed="false">All modules</button>
+        <button type="button" data-show="all" aria-pressed="false">All instruments</button>
       </div>
     </div>
     <div class="lib-list" id="lib-list"></div>
@@ -165,7 +164,7 @@
       <span class="grow"></span>
       <span class="mod-status" id="stk-status" aria-live="polite"></span>
     </header>
-    <p class="lede">A stack is what one project uses of Pung: its devices, their modules and what each one holds.</p>
+    <p class="lede">A stack is what one project uses of Pung: its devices, their instruments and what each one holds.</p>
     <div class="scope" role="group" aria-label="Where to look">
       <button type="button" data-scope="local" data-of="stk" aria-pressed="true">Local</button>
       <button type="button" data-scope="global" data-of="stk" aria-pressed="false">Global</button>
@@ -175,11 +174,11 @@
     <div class="global" id="stk-global" hidden></div>
   </section>
 
-  <!-- ============ 02 MODULES ============ -->
+  <!-- ============ 02 INSTRUMENTS ============ -->
   <section class="view modules" id="modules-view" hidden aria-labelledby="mod-title">
     <header class="view-head">
-      <p class="kicker">02 / Modules</p>
-      <h1 id="mod-title">Modules</h1>
+      <p class="kicker">02 / Instruments</p>
+      <h1 id="mod-title">Instruments</h1>
       <span class="grow"></span>
       <span class="mod-status" id="mod-status" aria-live="polite"></span>
       <button type="button" class="btn" id="mod-refresh">Check for updates</button>
@@ -192,22 +191,22 @@
       <p class="scope-says" id="mod-scope-says"></p>
     </div>
     <div class="toolbar">
-      <input type="search" id="mod-search" placeholder="Search modules" aria-label="Search modules" autocomplete="off">
+      <input type="search" id="mod-search" placeholder="Search instruments" aria-label="Search instruments" autocomplete="off">
       <div class="seg" id="mod-types" role="group" aria-label="Kind">
         <button type="button" data-type="all" aria-pressed="true">All kinds</button>
-        <button type="button" data-type="sound_generator" aria-pressed="false">Instruments</button>
-        <button type="button" data-type="audio_fx" aria-pressed="false">Audio effects</button>
-        <button type="button" data-type="midi_fx" aria-pressed="false">MIDI effects</button>
+        <button type="button" data-type="sound_generator" aria-pressed="false">Sound</button>
+        <button type="button" data-type="audio_fx" aria-pressed="false">Audio FX</button>
+        <button type="button" data-type="midi_fx" aria-pressed="false">MIDI FX</button>
       </div>
       <div class="seg" id="mod-shows" role="group" aria-label="Show">
         <button type="button" data-show="installed" aria-pressed="false">Installed <span class="count" id="mod-count-installed"></span></button>
         <button type="button" data-show="updates" aria-pressed="false">Updates <span class="count" id="mod-count-updates"></span></button>
-        <button type="button" data-show="face" aria-pressed="false" title="Modules that open on a front panel of their own">Custom interface <span class="count" id="mod-count-face"></span></button>
+        <button type="button" data-show="face" aria-pressed="false" title="Instruments that open on a front panel of their own">Custom interface <span class="count" id="mod-count-face"></span></button>
       </div>
       <div class="seg" id="mod-source" role="group" aria-label="Source">
         <span class="seg-lbl" aria-hidden="true">Source</span>
-        <button type="button" data-source="schwung" aria-pressed="false" title="Modules from Schwung: written in its module format, which began on Ableton Move, and played as they are">Schwung <span class="count" id="mod-count-schwung"></span></button>
-        <button type="button" data-source="pung" aria-pressed="false" title="Modules built for Pung and released in its own pack: they may use all of the processor and the screen">Pung <span class="count" id="mod-count-pung"></span></button>
+        <button type="button" data-source="schwung" aria-pressed="false" title="Instruments from Schwung: written in its module format, which began on Ableton Move, and played as they are">Schwung <span class="count" id="mod-count-schwung"></span></button>
+        <button type="button" data-source="pung" aria-pressed="false" title="Instruments built for Pung and released in its own pack: they may use all of the processor and the screen">Pung <span class="count" id="mod-count-pung"></span></button>
       </div>
     </div>
     <div class="mod-grid" id="mod-grid" aria-live="polite"></div>
@@ -215,26 +214,9 @@
   </section>
 
   <!-- ============ 04 SETUP ============ -->
-  <!-- ============ 04 NETWORK (docs/OPEN-NETWORK.md) ============ -->
-  <section class="view network" id="network-view" hidden aria-labelledby="net-h">
-    <header class="view-head">
-      <p class="kicker">04 / Network</p>
-      <h1 id="net-h">The open instrument network</h1>
-      <span class="grow"></span>
-      <p class="kicker" id="net-state"></p>
-      <label class="switch" title="Modules and their updates travel between the players who are in it">
-        <input type="checkbox" role="switch" id="net-on">
-        <span class="track" aria-hidden="true"></span>
-        <span class="lb">In the network</span>
-      </label>
-    </header>
-    <p class="rk-err" id="net-err" role="status" hidden></p>
-    <div id="net-body"></div>
-  </section>
-
   <section class="view setup" id="setup-view" hidden aria-labelledby="setup-title">
     <header class="view-head">
-      <p class="kicker">04 / Setup</p>
+      <p class="kicker">05 / Setup</p>
       <h1 id="setup-title">Setup</h1>
     </header>
     <p class="lede" id="setup-site" hidden>This <span class="on-push">Push</span><span class="on-mac">Mac</span> at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
@@ -251,14 +233,14 @@
         <p class="note" id="pref-msg" role="status"></p>
       </section>
       <section class="card" aria-labelledby="pack-title">
-        <p class="kicker">Modules</p>
-        <h2 id="pack-title">Where modules come from</h2>
+        <p class="kicker">Instruments</p>
+        <h2 id="pack-title">Where instruments come from</h2>
         <label class="switch wide">
           <input type="checkbox" role="switch" id="pref-own-pack">
           <span class="track" aria-hidden="true"></span>
-          <span class="lb">Only the modules that came with this Pung</span>
+          <span class="lb">Only the instruments that came with this Pung</span>
         </label>
-        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-mac">this Mac</span> is online, Pung asks pung.live for newer and new modules; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-mac">this Mac's</span> own disk. On: Pung never asks, and offers the modules of its own release.</p>
+        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-mac">this Mac</span> is online, Pung asks pung.live for newer and new instruments; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-mac">this Mac's</span> own disk. On: Pung never asks, and offers the instruments of its own release.</p>
       </section>
       <section class="card" id="peers-card" aria-labelledby="peers-title">
         <p class="kicker">Your deployments</p>
@@ -299,6 +281,26 @@
         <p class="note on-push">On the Push: Shift + Help opens Home, then <b>Pung</b>.</p>
       </section>
     </div>
+
+    <section class="net-in-setup" id="net-section" hidden aria-labelledby="net-h">
+      <header class="view-head">
+        <p class="kicker">The open instrument network</p>
+        <h2 id="net-h">Every player who shares</h2>
+        <span class="grow"></span>
+        <p class="kicker" id="net-state"></p>
+        <label class="switch" title="Instruments and their updates travel between the players who are in it">
+          <input type="checkbox" role="switch" id="net-on">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">In the network</span>
+        </label>
+      </header>
+      <p class="note">What the network holds is in <a href="#modules" data-goto="modules">Instruments</a>,
+        <a href="#stacks" data-goto="stacks">Stacks</a> and <a href="#presets" data-goto="library">Presets</a>,
+        under Global. This is who you are in it.</p>
+      <p class="rk-err" id="net-err" role="status" hidden></p>
+      <div id="net-body"></div>
+    </section>
+
   </section>
 </main>
 <!-- the foot: how Pung stands; the manual is on pung.live (shown while this browser reaches it: app.js,

@@ -26,7 +26,7 @@
       "Every instrument in the network. Bring one in and it is installed here."],
     stk: ["The stacks your Pungs keep.",
       "Every stack players share. Bring one in and this deployment keeps it."],
-    lib: ["Every preset of yours, by module and bank.",
+    lib: ["Every preset of yours, by instrument and bank.",
       "Every preset players share. Bring in one, or a whole bank."],
   };
   const KIND = { mod: "module", stk: "stack", lib: "preset" };

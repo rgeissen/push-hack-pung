@@ -449,7 +449,7 @@ func (u *surface) fbAction(a int, press bool) {
 			if press && fb.before == "" {
 				u.say("THE DEVICE HAD NO FILE BEFORE")
 			} else if press {
-				u.say("THIS MODULE HEARS A FILE ONLY ONCE IT IS LOADED")
+				u.say("THIS INSTRUMENT HEARS A FILE ONLY ONCE IT IS LOADED")
 			}
 			return
 		}

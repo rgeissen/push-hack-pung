@@ -4,7 +4,7 @@
     "abbrev": "NR",
     "version": "0.1.5",
     "description": "Clavia Nord Lead 2X emulator (Gearmulator Nodal Red 2x): 4 slots, 20 voices, morphing",
-    "author": "dsp56300/gearmulator (Pung module: rgeissen)",
+    "author": "dsp56300/gearmulator (Pung instrument: rgeissen)",
     "license": "GPL-3.0",
     "origin": "pung",
     "dsp": "dsp.so",

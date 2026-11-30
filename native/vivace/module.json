@@ -4,7 +4,7 @@
     "abbrev": "VV",
     "version": "0.1.1",
     "description": "Spectral warping wavetable synthesizer: three wavetable oscillators with spectral morph and phase warp, a sample source, two filters, six envelopes, eight LFOs, a 64-slot modulation matrix, nine effects, and a library of 187 wavetables in 14 types (any table a sound file carries can be taken into another sound). A port of open-source GPLv3 code (licenses/NOTICE)",
-    "author": "rgeissen (Pung module), on GPLv3 open-source synthesis code (licenses/NOTICE)",
+    "author": "rgeissen (Pung instrument), on GPLv3 open-source synthesis code (licenses/NOTICE)",
     "license": "GPL-3.0",
     "origin": "pung",
     "dsp": "dsp.so",

@@ -647,7 +647,7 @@ func (lib *fileLib) resolve(path string, fs *fileSpec) (string, error) {
 		return path, nil
 	}
 	if !fs.convertible(path) {
-		return "", fmt.Errorf("this module does not load %s files", strings.TrimPrefix(filepath.Ext(path), "."))
+		return "", fmt.Errorf("this instrument does not load %s files", strings.TrimPrefix(filepath.Ext(path), "."))
 	}
 	src, err := os.Stat(path)
 	if err != nil {

@@ -14,10 +14,23 @@
   const MAC = document.documentElement.dataset.kind === "mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // THE WORDS (the owner, 2026-11-30). An INSTRUMENT is the thing that is
+  // built, signed, installed and shared - whatever it does; it is what the
+  // open instrument platform and the open instrument network are named
+  // after. A DEVICE is what one becomes on a track in a host, which is
+  // Live's word and only that. And an instrument is of one of three types:
+  //
+  //    sound      it makes sound      (the catalog's own word: sound_generator)
+  //    audio fx   it works on audio
+  //    midi fx    it works on notes
+  //
+  // "Module" stays in the code, the catalog's JSON and the API, as
+  // "device" stays in the browser's keys for a deployment: a name a player
+  // never reads is not a word this rule is about.
   const TYPE = {
-    sound_generator: { label: "Instrument", plural: "Instruments", cls: "inst" },
-    audio_fx: { label: "Audio effect", plural: "Audio effects", cls: "afx" },
-    midi_fx: { label: "MIDI effect", plural: "MIDI effects", cls: "midi" },
+    sound_generator: { label: "Sound", plural: "Sound", cls: "inst" },
+    audio_fx: { label: "Audio FX", plural: "Audio FX", cls: "afx" },
+    midi_fx: { label: "MIDI FX", plural: "MIDI FX", cls: "midi" },
   };
   const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? "Testing on this Mac" : "Testing on the Push" };
   const PUBLIC = document.body.dataset.public === "1";
@@ -125,11 +138,11 @@
     setText("mod-count-schwung", all.filter((x) => !native(x)).length);
     setText("mod-count-updates", counts.updates);
     if ($("mod-count-face")) $("mod-count-face").textContent = all.filter((x) => customOf(x)).length || "";
-    $("mod-search").placeholder = `Search ${all.length} modules`;
+    $("mod-search").placeholder = `Search ${all.length} instruments`;
     const grid = $("mod-grid");
     if (!d) { grid.innerHTML = `<div class="empty">${PUBLIC && m.tried ? "The catalog could not be read." : "Reading the catalog…"}</div>`; return; }
     if (!list.length) {
-      grid.innerHTML = `<div class="empty">${all.length ? "No module matches." : "The catalog is empty or could not be read."}</div>`;
+      grid.innerHTML = `<div class="empty">${all.length ? "No instrument matches." : "The catalog is empty or could not be read."}</div>`;
     } else {
       // keep the cards (and the focus) where they are; replace what changed
       const keep = new Map([...grid.querySelectorAll(".mod")].map((el) => [el.dataset.id, el]));
@@ -171,9 +184,9 @@
     else {
       // where the pack is from (modpack.go): pung.live's, or the one that came with Pung
       const when = c.generated_at ? ago(new Date(c.generated_at)) : "?";
-      const from = c.source === "pung.live" ? "Modules from pung.live" : c.source === "pung" ? "The modules that came with Pung" : "Catalog";
+      const from = c.source === "pung.live" ? "Instruments from pung.live" : c.source === "pung" ? "The instruments that came with Pung" : "Catalog";
       s.textContent = `${from} · updated ${when}`;
-      s.title = c.source === "pung" && c.pack_error ? `pung.live was not read (${c.pack_error}): Pung goes on with its own modules` : "";
+      s.title = c.source === "pung" && c.pack_error ? `pung.live was not read (${c.pack_error}): Pung goes on with its own instruments` : "";
     }
   }
 
@@ -189,7 +202,7 @@
     if (!ups.length) return;
     b.disabled = !left;
     b.textContent = left ? `Update all (${left})` : `Updating ${going}…`;
-    b.title = left ? `Update the ${left} module${left === 1 ? "" : "s"} with a newer version in the catalog` : "";
+    b.title = left ? `Update the ${left} instrument${left === 1 ? "" : "s"} with a newer version in the catalog` : "";
   }
 
   function renderBanner(d) {
@@ -201,14 +214,14 @@
     if (m.down || (d && d.restarting)) {
       b.hidden = false;
       b.className = "mod-banner busy";
-      b.innerHTML = MAC ? `<div><b>Applying.</b> Pung is starting again with the new modules. Its devices in Live pause for a few seconds and come back as they were.</div><span class="spin" aria-hidden="true"></span>`
-        : `<div><b>Applying.</b> Pung is starting again with the new modules, then Live restarts and opens your Set again.</div><span class="spin" aria-hidden="true"></span>`;
+      b.innerHTML = MAC ? `<div><b>Applying.</b> Pung is starting again with the new instruments. Its devices in Live pause for a few seconds and come back as they were.</div><span class="spin" aria-hidden="true"></span>`
+        : `<div><b>Applying.</b> Pung is starting again with the new instruments, then Live restarts and opens your Set again.</div><span class="spin" aria-hidden="true"></span>`;
       return;
     }
     if (ap && ap.state === "restarting-live") {
       b.hidden = false;
       b.className = "mod-banner busy";
-      b.innerHTML = `<div><b>Live is restarting.</b> It opens your Set again in a few seconds: the new modules are in its browser under Pung.</div><span class="spin" aria-hidden="true"></span>`;
+      b.innerHTML = `<div><b>Live is restarting.</b> It opens your Set again in a few seconds: the new instruments are in its browser under Pung.</div><span class="spin" aria-hidden="true"></span>`;
       return;
     }
     const pend = (d && d.pending) || [];
@@ -217,10 +230,10 @@
       b.className = "mod-banner";
       // a Mac: Pung never touches Live on a computer. It takes the modules in itself, and says what is the player's to do.
       b.innerHTML = MAC ? `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
-        <span class="sub">Pung starts again to take them in: its devices in Live pause for a few seconds and come back as they were. Live lists new modules after you have restarted it.</span></div>
+        <span class="sub">Pung starts again to take them in: its devices in Live pause for a few seconds and come back as they were. Live lists new instruments after you have restarted it.</span></div>
         <button type="button" class="primary" id="mod-apply">Take them in</button>`
         : `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
-        <span class="sub">Live shows new modules after it restarts. It reopens your Set as it is now, unsaved changes included.</span></div>
+        <span class="sub">Live shows new instruments after it restarts. It reopens your Set as it is now, unsaved changes included.</span></div>
         <button type="button" class="primary" id="mod-apply">Restart Live now</button>`;
       $("mod-apply").onclick = apply;
       return;
@@ -235,7 +248,7 @@
     if (ap && ap.state === "failed") {
       b.hidden = false;
       b.className = "mod-banner bad";
-      b.innerHTML = `<div><b>Live did not restart:</b> ${esc(ap.error || "")}. Restart it from the Push to see the new modules.</div>`;
+      b.innerHTML = `<div><b>Live did not restart:</b> ${esc(ap.error || "")}. Restart it from the Push to see the new instruments.</div>`;
       return;
     }
     b.hidden = true;
@@ -288,7 +301,7 @@
         <span class="pstate">${esc(STATE[j.state] || j.state)}${pct !== null ? " " + pct + "%" : "…"}</span>`;
     }
     if (j && j.state === "failed") return `<button type="button" class="act retry" data-act="install">Try again</button>`;
-    if (x.status === "needs-pung") return `<a class="act" href="${PUBLIC ? "../manual.html#update" : "https://pung.live/manual.html#update"}" ${PUBLIC ? "" : 'target="_blank" rel="noopener"'} title="This module needs Pung ${esc(x.needs_pung)} or later: update Pung first">Needs Pung ${esc(x.needs_pung)}</a>`;
+    if (x.status === "needs-pung") return `<a class="act" href="${PUBLIC ? "../manual.html#update" : "https://pung.live/manual.html#update"}" ${PUBLIC ? "" : 'target="_blank" rel="noopener"'} title="This instrument needs Pung ${esc(x.needs_pung)} or later: update Pung first">Needs Pung ${esc(x.needs_pung)}</a>`;
     if (x.status === "update") return `<button type="button" class="act primary" data-act="install"${x.repacked ? ' title="The same version, packed again by Pung with files the first package left out"' : ""}>${x.repacked ? "Update (new build)" : "Update to " + esc(x.version)}</button>`;
     if (x.status === "installed" && x.asleep) return `<span class="done mod-asleep" title="It came over the open instrument network, which this deployment has left. Nothing was deleted: rejoin the network and it plays again.">Asleep \u00b7 rejoin the network</span>`;
     if (x.status === "installed") return `<span class="done">Installed ${esc(x.installed || "")}</span>`;
@@ -472,7 +485,7 @@
       const sp = specs(x).filter((a) => (a.files || []).some((f) => f.required) || a.description);
       if (!sp.length) return "";
       return `<section class="assets"><h3>Files it needs</h3>${sp.map((a) =>
-        `<p>${esc(a.description || a.label)}</p>`).join("")}<p class="sub">${PUBLIC ? "Add them where the module is installed, on that deployment's own Modules page." : "Install it first; then add them here."} Pung never downloads them: they are yours to add.</p></section>`;
+        `<p>${esc(a.description || a.label)}</p>`).join("")}<p class="sub">${PUBLIC ? "Add them where the instrument is installed, on that deployment's own Instruments page." : "Install it first; then add them here."} Pung never downloads them: they are yours to add.</p></section>`;
     }
     if (!st.length) return "";
     return `<section class="assets"><h3>Files it needs</h3>${st.map((a) => `
@@ -546,7 +559,7 @@
     if (!ups.length) return;
     const size = ups.reduce((n, x) => n + (x.size || 0), 0);
     const names = ups.slice(0, 6).map((x) => x.name).join(", ") + (ups.length > 6 ? ` and ${ups.length - 6} more` : "");
-    if (!(await PungConfirm(`Update ${ups.length} module${ups.length === 1 ? "" : "s"}${size ? ` (${bytes(size)})` : ""}: ${names}? ` +
+    if (!(await PungConfirm(`Update ${ups.length} instrument${ups.length === 1 ? "" : "s"}${size ? ` (${bytes(size)})` : ""}: ${names}? ` +
       "They install one after another; Live sees them once it restarts, which this page then offers.", "Update all"))) return;
     $("mod-update-all").disabled = true;
     const r = await api("/api/catalog/update-all", { method: "POST" });
@@ -591,9 +604,9 @@
     // browser with no device) on every switch back
     document.body.dataset.view = view;
     try { localStorage.setItem("pung.view", view); } catch (e) { /* remembered for this visit only */ }
-    ["devices", "library", "stacks", "modules", "network", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
+    ["devices", "library", "stacks", "modules", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
     if (view !== "devices" && window.PungDrawer) PungDrawer.close();
-    document.title = { devices: "Pung", library: "Presets · Pung", stacks: "Stacks · Pung", modules: "Modules · Pung", network: "Network · Pung", setup: "Setup · Pung" }[view] || "Pung";
+    document.title = { devices: "Pung", library: "Presets · Pung", stacks: "Stacks · Pung", modules: "Instruments · Pung", setup: "Setup · Pung" }[view] || "Pung";
     document.querySelectorAll(".views button").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"));
     const want = view === "devices" ? "" : "#" + view;
     if (!(want && location.hash.startsWith(want)) && !(!want && !location.hash)) history.replaceState(null, "", want || location.pathname);
@@ -607,8 +620,8 @@
     show(h ? "modules"
       : location.hash.startsWith("#presets") || location.hash.startsWith("#library") ? "library"
       : location.hash.startsWith("#stacks") ? "stacks"
-      : location.hash.startsWith("#network") ? "network"
-      : location.hash.startsWith("#setup") ? "setup" : "devices");
+      : location.hash.startsWith("#network") || location.hash.startsWith("#setup") ? "setup"
+      : "devices");
     return h;
   }
 
@@ -698,6 +711,7 @@
     if (new URLSearchParams(location.search).has("places") && !location.hash) {
       let last = "";
       try { last = localStorage.getItem("pung.view") || ""; } catch (e) { last = ""; }
+      if (last === "network") last = "setup"; // (the network moved into Setup)
       if (["library", "stacks", "modules", "setup"].includes(last)) history.replaceState(null, "", location.pathname + location.search + "#" + last);
     }
     // #modules, or #modules/<id>: a module's sheet, to link to

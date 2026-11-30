@@ -10,7 +10,8 @@
   const api = (path, opts) => fetch(path, opts).then((r) => r.json());
   const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const KIND = { sound_generator: ["Instrument", ""], audio_fx: ["Audio effect", "afx"], midi_fx: ["MIDI effect", "midi"] };
+  // the three types of instrument (modules.js has the words)
+  const KIND = { sound_generator: ["Sound", ""], audio_fx: ["Audio FX", "afx"], midi_fx: ["MIDI FX", "midi"] };
 
   let mods = [], devices = [], q = "", show = "mine", ask = "", renaming = "";
   let rowsByKey = {}; // what each row's buttons act on
@@ -34,7 +35,7 @@
     const needle = q.trim().toLowerCase();
     const total = mods.reduce((n, m) => n + m.user.length, 0);
     const nmods = mods.filter((m) => m.user.length).length;
-    $("lib-status").textContent = `${total} preset${total === 1 ? "" : "s"} of yours, in ${nmods} module${nmods === 1 ? "" : "s"}`;
+    $("lib-status").textContent = `${total} preset${total === 1 ? "" : "s"} of yours, in ${nmods} instrument${nmods === 1 ? "" : "s"}`;
     $("lib-export").hidden = !total;
     let html = "";
     let shown = 0;
@@ -47,7 +48,7 @@
       if (needle) rows = rows.filter((r) => r.name.toLowerCase().includes(needle) || m.name.toLowerCase().includes(needle));
       if (!rows.length && (needle || show === "mine")) return;
       shown++;
-      const [kind, cls] = KIND[m.type] || ["Module", ""];
+      const [kind, cls] = KIND[m.type] || ["Instrument", ""];
       const devs = devices.filter((d) => m.devices.includes(d.n));
       const sub = [`${m.user.length} of yours`, m.favourites.length ? `${m.favourites.length} favourites` : "",
         m.named ? `${m.named} names known` : "", m.installed ? "" : "not installed"].filter(Boolean).join(" · ");

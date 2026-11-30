@@ -318,7 +318,7 @@ func (lib *soundLib) learn(module, bank string, index int, name string) {
 func (lib *soundLib) state(d *device) (string, error) {
 	v, ok := d.s.Get(d.c.component() + ":state")
 	if !ok {
-		return "", errors.New("the module did not give its state")
+		return "", errors.New("the instrument did not give its state")
 	}
 	return v, nil
 }

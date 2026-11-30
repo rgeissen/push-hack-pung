@@ -108,7 +108,7 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 		}
 	}
 	if set := u.ov.get(u.h.modulesDir, p.Module); set != nil && set.failed != "" && cm != nil && b != nil {
-		hd.warn = "MODULE UI OFF"
+		hd.warn = "INSTRUMENT UI OFF"
 	}
 	hd.right = hdRight
 	drawHeader(img, nb*colW+4, hd, sc)
@@ -119,9 +119,9 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 		label(img, scrW/2, 76, fitLabel(strings.ToUpper(p.Name)+" IS NOT A PUNG DEVICE", 900), cDim, 0)
 		label(img, scrW/2, 96, "PUSH'S OWN DEVICE VIEW SHOWS IT: PRESS DEVICE VIEW", cDim, 0)
 	case p.Kind == "add" || (p.Kind == "synth" && p.Module == ""):
-		msg := "PRESS ADD OR A + BUTTON TO PUT A MODULE HERE"
+		msg := "PRESS ADD OR A + BUTTON TO PUT AN INSTRUMENT HERE"
 		if p.Kind == "synth" {
-			msg = "NO SYNTH: PRESS SWAP TO CHOOSE ONE"
+			msg = "NO INSTRUMENT YET: PRESS SWAP TO CHOOSE ONE"
 		}
 		label(img, scrW/2, 84, msg, cDim, 0)
 	case cm == nil || b == nil:
@@ -161,7 +161,7 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 					covered[c] = true
 				}
 			} else {
-				u.say("MODULE UI OFF: " + set.failed)
+				u.say("INSTRUMENT UI OFF: " + set.failed)
 			}
 		} else {
 			for _, pl := range set.place(b.Keys) {
@@ -177,7 +177,7 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 						covered[c] = true
 					}
 				} else {
-					u.say("MODULE UI OFF: " + set.failed)
+					u.say("INSTRUMENT UI OFF: " + set.failed)
 				}
 			}
 		}
@@ -821,7 +821,7 @@ func (u *surface) drawTakeover(img *image.NRGBA, p position, cm *compMeta, b *ba
 	pl := placement{w: &ovWidget{keys: comp.screenKeys(), draw: comp.screen}, full: true, info: info,
 		live: u.liveSess(), liveOut: u.liveOut, liveKey: fmt.Sprintf("push/%s/%s/takeover", p.Module, b.Name), fx: p.Kind == "fx"}
 	if !set.render(img, pl, u.ovValues(p, cm, comp.screenKeys()), touched, sc) {
-		u.say("MODULE UI OFF: " + set.failed)
+		u.say("INSTRUMENT UI OFF: " + set.failed)
 		return false
 	}
 	u.segAt = set.segRects() // where it put its segments this frame (segments.go)

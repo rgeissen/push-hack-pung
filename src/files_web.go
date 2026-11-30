@@ -88,7 +88,7 @@ func (h *Host) fileParamOf(d *device, key string) (string, *paramMeta, error) {
 	}
 	cm := h.sounds.meta(d)
 	if cm == nil {
-		return "", nil, errors.New("the module's parameters are not known yet")
+		return "", nil, errors.New("the instrument's parameters are not known yet")
 	}
 	m := cm.Params[key]
 	if m == nil || m.Type != "file" || m.File == nil {

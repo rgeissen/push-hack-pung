@@ -291,7 +291,7 @@ func (u *surface) readModMap(force bool) *modMap {
 	a.m = m
 	if p := a.pending; p != nil && time.Since(a.pendingAt) > 500*time.Millisecond {
 		if m.route(p.Src, p.Dst) == nil {
-			u.say("NO FREE SLOT IN THE SYNTH: " + strings.ToUpper(m.sourceName(p.Src)) + " WAS NOT ADDED. PUNG'S LFO A STILL CAN")
+			u.say("NO FREE SLOT IN THE INSTRUMENT: " + strings.ToUpper(m.sourceName(p.Src)) + " WAS NOT ADDED. PUNG'S LFO A STILL CAN")
 		}
 		a.pending = nil
 	}

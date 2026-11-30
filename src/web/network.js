@@ -49,9 +49,12 @@
     render();
   }
 
+  // the network is part of Setup (the owner, 2026-11-30): what it HOLDS is
+  // in Modules, Stacks and Presets under Global; what is shown here is who
+  // this deployment is in it, beside the inner circle's own card.
   function show(yes) {
-    const b = document.querySelector('.views button[data-view="network"]');
-    if (b) b.hidden = !yes;
+    const sec = $("net-section");
+    if (sec) sec.hidden = !yes;
   }
 
   function render() {
@@ -83,10 +86,10 @@
 
   function off(n) {
     return `${asleepLine(n)}<div class="net-off">
-      <p class="lede">Switched on, this deployment joins the players who are in the network. <b>Modules and their updates travel both ways</b> from that moment: what you install comes from whoever is nearest, and what you have, you pass on. Your stacks and presets travel only if you say so.</p>
+      <p class="lede">Switched on, this deployment joins the players who are in the network. <b>Instruments and their updates travel both ways</b> from that moment: what you install comes from whoever is nearest, and what you have, you pass on. Your stacks and presets travel only if you say so.</p>
       <ul class="net-facts">
         <li><b>Nothing of your firmware, your ROMs or your factory presets is ever in it.</b> Those stay between your own deployments.</li>
-        <li>A module is taken only when it carries the registry's signature, so a stranger can hand you an instrument and nothing else.</li>
+        <li>An instrument is taken only when it carries the registry's signature, so a stranger can hand you one and nothing else.</li>
         <li>You are a fingerprint and a name you choose. No address of yours is shown to anyone but the deployments you exchange with.</li>
       </ul>
       <p class="note">It needs an account: sign in on pung.live and add this deployment, then switch this on.</p>
@@ -123,12 +126,12 @@
       <section class="card">
         <p class="kicker">What travels</p>
         <h2>Modules, both ways</h2>
-        <p class="note">Every module and every update, from whoever has it. ${n.packages} package${n.packages === 1 ? "" : "s"} here (${bytes(n.bytes)}), ${n.wanted} wanted.${n.pack ? ` The pack of ${esc(String(n.pack).slice(0, 10))}.` : ""}</p>
+        <p class="note">Every instrument and every update, from whoever has it. ${n.packages} package${n.packages === 1 ? "" : "s"} here (${bytes(n.bytes)}), ${n.wanted} wanted.${n.pack ? ` The pack of ${esc(String(n.pack).slice(0, 10))}.` : ""}</p>
         <label class="switch wide"><input type="checkbox" role="switch" id="net-stacks"${sh.stacks ? " checked" : ""}>
           <span class="track" aria-hidden="true"></span><span class="lb">Share my stacks</span></label>
         <label class="switch wide"><input type="checkbox" role="switch" id="net-presets"${sh.presets ? " checked" : ""}>
           <span class="track" aria-hidden="true"></span><span class="lb">Share my presets</span></label>
-        <p class="note"><b>Off is off both ways:</b> what you do not share, you do not receive. Nothing of a module that needs a firmware of yours is ever shared, whatever these say, and what you took in from the network is not passed on: you share what you made here.</p>
+        <p class="note"><b>Off is off both ways:</b> what you do not share, you do not receive. Nothing of an instrument that needs a firmware of yours is ever shared, whatever these say, and what you took in from the network is not passed on: you share what you made here.</p>
         ${n.offering ? `<p class="note">You offer ${n.offering.stack || 0} stack${n.offering.stack === 1 ? "" : "s"} and ${n.offering.preset || 0} preset${n.offering.preset === 1 ? "" : "s"}.</p>` : ""}
       </section>
 
@@ -157,7 +160,7 @@
         <p class="kicker">Seeding</p>
         <h2>${n.seeder ? "This deployment seeds the pack" : "An ordinary member"}</h2>
         <label class="switch wide"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}>
-          <span class="track" aria-hidden="true"></span><span class="lb">Hold every module of the pack and serve it</span></label>
+          <span class="track" aria-hidden="true"></span><span class="lb">Hold every instrument of the pack and serve it</span></label>
         <p class="note">What pung.live runs so that the network always has somebody to ask. On a machine that is always on and has the room, you can run one too.</p>
       </section>
     </div>`;
@@ -650,6 +653,14 @@
     }));
   }
 
+  // "what the network holds is in Modules, Stacks and Presets": those links
+  // switch the section rather than reloading the page
+  document.querySelectorAll("#net-section [data-goto]").forEach((a) => (a.onclick = (e) => {
+    e.preventDefault();
+    const b = document.querySelector(`.views button[data-view="${a.dataset.goto}"]`);
+    if (b) b.click();
+  }));
+
   $("net-on").onchange = async (e) => {
     if (!e.target.checked && !(await page("Leave the network? What you have stays; nothing more comes or goes.", "Leave", true))) {
       e.target.checked = true; return;
@@ -664,11 +675,12 @@
   async function loop() {
     for (;;) {
       const view = document.body.dataset.view;
+      const here = view === "setup" || document.querySelector(".view .global:not([hidden]) #net-browser");
       const busy = S.n && ((S.n.wanted || 0) > 0 || (S.n.incoming || []).length > 0);
-      if (view === "network" || !S.tried) await read();
-      await new Promise((r) => setTimeout(r, view === "network" ? (busy ? 3000 : 8000) : 60000));
+      if (here || !S.tried) await read();
+      await new Promise((r) => setTimeout(r, here ? (busy ? 3000 : 8000) : 60000));
     }
   }
-  window.addEventListener("pung:view", (e) => { if (e.detail && e.detail.view === "network") read(); });
+  window.addEventListener("pung:view", (e) => { if (e.detail && e.detail.view === "setup") read(); });
   loop();
 })();

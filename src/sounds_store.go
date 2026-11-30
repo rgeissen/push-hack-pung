@@ -411,7 +411,7 @@ func (ix *soundIndex) makeBank(name string) (string, error) {
 		return "", errors.New("a bank needs a name")
 	}
 	if len(ix.Banks) >= maxUserBanks {
-		return "", fmt.Errorf("%d banks is as many as one module keeps", maxUserBanks)
+		return "", fmt.Errorf("%d banks is as many as one instrument keeps", maxUserBanks)
 	}
 	try := name
 	for i := 2; ; i++ {

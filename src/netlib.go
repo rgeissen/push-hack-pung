@@ -349,7 +349,7 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 			return libFact{}, errors.New("not a preset")
 		}
 		if s.Module != "" && s.Module != module {
-			return libFact{}, errors.New("a preset of another module")
+			return libFact{}, errors.New("a preset of another instrument")
 		}
 		var mine []string
 		if s.Pung != nil {
@@ -455,7 +455,7 @@ func stackNames(raw []byte) (string, []string, error) {
 		}
 	}
 	if len(mods) == 0 {
-		return "", nil, errors.New("the stack names no module")
+		return "", nil, errors.New("the stack names no instrument")
 	}
 	return doc.Name, mods, nil
 }
