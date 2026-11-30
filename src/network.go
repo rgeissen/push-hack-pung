@@ -1,0 +1,649 @@
+package main
+
+// network.go: the open instrument network (docs/OPEN-NETWORK.md) - the tier
+// between the deployments of DIFFERENT players, where modules and their
+// updates travel by default and stacks and presets travel by the player's
+// word.
+//
+// The layer, in six files:
+//
+//	network.go   who may be in it: this deployment's membership, the members it knows, the switches
+//	netstore.go  the packages it keeps, so that it can hand them on
+//	netproto.go  what two members say to each other (over the peer port, /net/v1)
+//	netdir.go    pung.live's directory: where the members are, and the grant that says who is one
+//	netloop.go   what it does by itself: announce, take a newer pack, fetch, offer
+//	netapi.go    what this Pung's own page asks of it
+//
+// What makes it safe among strangers: a module package is taken only when
+// its SHA-256 is the one the SIGNED pack document names (modpack.go). A
+// member can therefore hand over a module and can hand over nothing else.
+// Everything that is not a signed package - a stack, a preset - is JSON that
+// Pung reads and writes again, never a path and never a program.
+//
+// What is never on this network, by rule and not by setting: anything of a
+// module that needs files of its player's (an emulator's firmware, the
+// sounds beside it, a preset for it, a stack that names it). Those have
+// their own tier, inside one player's own deployments (peers.go).
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	netProtocol = "/net/v1"
+	// netGrantContext stands before a network grant's bytes in what is
+	// signed. It is not the other grant's context: a grant of one kind can
+	// never be read as the other, whatever a signature covers.
+	netGrantContext = "pung-net-grant-v1\n"
+	netGrantKind    = "net"
+
+	maxNetMembers  = 256 // members kept in mind at once
+	maxNetNick     = 40  // characters a player may call themselves
+	netRenewBefore = 7 * 24 * time.Hour
+)
+
+// ---- the grant ------------------------------------------------------------
+
+// netGrant: pung.live's word that this deployment is one signed-in player's
+// and may be in the network. Unlike the other grant (peers.go), it speaks of
+// ONE deployment, so that a stranger can check it with nothing else at hand.
+type netGrant struct {
+	V       int       `json:"v"`
+	Kind    string    `json:"kind"`    // "net"
+	Account string    `json:"account"` // the account's name without meaning
+	Member  string    `json:"member"`  // the deployment's certificate fingerprint
+	Nick    string    `json:"nick,omitempty"`
+	Issued  time.Time `json:"issued"`
+	Expires time.Time `json:"expires"`
+}
+
+var (
+	errNetGrantSig  = errors.New("this is not signed by pung.live: a deployment joins the network signed in on pung.live")
+	errNetGrantKind = errors.New("that is a grant of another kind")
+	errNetGrantOld  = errors.New("that grant has run out")
+)
+
+// readNetGrant: a signed network grant, checked and read. now is the clock
+// to judge its dates by (a test gives its own).
+func readNetGrant(sg signedGrant, now time.Time) (*netGrant, error) {
+	raw, err := base64.StdEncoding.DecodeString(sg.Grant)
+	if err != nil || len(raw) == 0 || len(raw) > 8<<10 {
+		return nil, errNetGrantSig
+	}
+	sig, err := base64.StdEncoding.DecodeString(sg.Sig)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return nil, errNetGrantSig
+	}
+	msg := append([]byte(netGrantContext), raw...)
+	ok := false
+	for _, k := range grantSigners() {
+		if ed25519.Verify(k, msg, sig) {
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		return nil, errNetGrantSig
+	}
+	var g netGrant
+	if err := json.Unmarshal(raw, &g); err != nil {
+		return nil, errNetGrantSig
+	}
+	if g.V != 1 {
+		return nil, errors.New("that grant is of a kind a newer Pung reads: update Pung")
+	}
+	if g.Kind != netGrantKind {
+		return nil, errNetGrantKind
+	}
+	if !validFingerprint(g.Member) || len(g.Account) < 8 || len(g.Account) > 64 {
+		return nil, errors.New("the grant is not a whole one")
+	}
+	if g.Expires.IsZero() || !now.Before(g.Expires) {
+		return nil, errNetGrantOld
+	}
+	if g.Issued.After(now.Add(24 * time.Hour)) {
+		return nil, errors.New("the grant is dated ahead")
+	}
+	g.Nick = cleanNick(g.Nick)
+	return &g, nil
+}
+
+func cleanNick(s string) string {
+	s = strings.TrimSpace(s)
+	out := make([]rune, 0, maxNetNick)
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f { // (what is drawn in a page or a log is text, never control)
+			continue
+		}
+		out = append(out, r)
+		if len(out) >= maxNetNick {
+			break
+		}
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// ---- a member -------------------------------------------------------------
+
+// netShares: what a member offers beside modules. Modules are not in it:
+// they travel from the moment the network is on, both ways.
+type netShares struct {
+	Stacks  bool `json:"stacks"`
+	Presets bool `json:"presets"`
+}
+
+func (s netShares) any() bool { return s.Stacks || s.Presets }
+
+// netMember: another player's deployment, as this one knows it.
+type netMember struct {
+	ID      string      `json:"id"`
+	Nick    string      `json:"nick,omitempty"`
+	Account string      `json:"account,omitempty"`
+	Addrs   []string    `json:"addrs,omitempty"` // host:port, where it says it can be reached
+	Seeder  bool        `json:"seeder,omitempty"`
+	Shares  netShares   `json:"shares"`
+	Grant   signedGrant `json:"grant"`
+
+	// what this deployment has learned of it
+	Pack    string    `json:"pack,omitempty"` // the pack it holds, by generated_at
+	Seen    time.Time `json:"seen,omitempty"`
+	greeted uint64    // which of this deployment's hellos it has been told
+	Failed  int       `json:"failed,omitempty"`
+	Until   time.Time `json:"until,omitempty"` // not called again before this
+}
+
+// reachable: it says where it listens
+func (m *netMember) reachable() bool { return len(m.Addrs) > 0 }
+
+// netAddr: an address a member may be reached at. Unlike the first tier's
+// roster (homeHost: the home network and nowhere else), the network's
+// members are elsewhere in the world, so this allows a public address - and
+// nothing that points back inside this machine or at a name of this network
+// that is not a member's own business.
+func netAddr(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	host, port, err := net.SplitHostPort(s)
+	if err != nil {
+		return "", false
+	}
+	p, err := strconv.Atoi(port)
+	if err != nil || p < 1 || p > 65535 {
+		return "", false
+	}
+	host = strings.Trim(host, "[]")
+	if host == "" || len(host) > 100 {
+		return "", false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		// loopback, multicast and the rest are nobody's address out there;
+		// a private one is allowed (two players in one room, a test)
+		if ip.IsLoopback() && !netAllowLoopback {
+			return "", false
+		}
+		if ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+			return "", false
+		}
+		return net.JoinHostPort(ip.String(), port), true
+	}
+	l := strings.ToLower(host)
+	if strings.Trim(l, "abcdefghijklmnopqrstuvwxyz0123456789-._") != "" {
+		return "", false
+	}
+	if l == "localhost" && !netAllowLoopback {
+		return "", false
+	}
+	return net.JoinHostPort(l, port), true
+}
+
+// netAllowLoopback: a test, and a stand-in network on one machine, reach
+// members at 127.0.0.1. Never in a release build's normal run.
+var netAllowLoopback = os.Getenv("PUNG_NET_LOOPBACK") == "1"
+
+// ---- this deployment's membership -----------------------------------------
+
+// netSelf: what this deployment is in the network, as it is kept on the disk
+// (<data>/peer/network.json; beside the identity it belongs to).
+type netSelf struct {
+	Grant   signedGrant `json:"grant"`
+	Nick    string      `json:"nick,omitempty"`
+	Joined  time.Time   `json:"joined,omitempty"`
+	Account string      `json:"account,omitempty"`
+}
+
+type network struct {
+	h    *Host
+	id   *peerIdentity
+	dir  *netDirectory
+	pn   *peerNet
+	st   *packStore
+	path string
+
+	limOnce sync.Once
+	lim     *netLimiter
+
+	libMu   sync.Mutex
+	lib     map[string][]netItem // what it offers, by kind (netlib.go)
+	libAt   time.Time
+	knMu    sync.Mutex
+	kn      map[string]bool // every item ever given to this deployment (netlib.go)
+	knOrder []string
+	adMu    sync.Mutex
+	ad      map[string]bool // what came from the network and is here now (netlib.go)
+	exMu    sync.Mutex
+	ex      map[string]bool // module -> it needs files of its player's, so it is not the network's
+	exAt    time.Time
+
+	mu       sync.Mutex
+	self     netSelf
+	grant    *netGrant // read from self.Grant, while it holds
+	members  map[string]*netMember
+	port     int    // where this deployment listens for members (0: it only calls)
+	public   string // host:port the directory or the router says this deployment is at
+	mapped   string // what the router mapped, where it did (portmap.go)
+	lastDir  time.Time
+	lastWant string // what it last told the directory it is looking for
+	helloGen uint64 // grows whenever what this deployment says of itself changes
+	dirErr   string
+	recent   []netTransfer
+	wantErr  map[string]string // a package it is looking for -> why it has not come
+	stats    netStats
+	kick     chan struct{}
+	done     chan struct{} // closed when its loop has ended (a test waits for it)
+	mapDone  chan struct{} // the same for the port the router gave (portmap.go)
+}
+
+// netTransfer: a package, a stack or a preset that came or went
+type netTransfer struct {
+	At   time.Time `json:"at"`
+	Way  string    `json:"way"`  // "in" | "out"
+	Kind string    `json:"kind"` // "module" | "pack" | "stack" | "preset"
+	What string    `json:"what"`
+	Who  string    `json:"who,omitempty"` // the member's nickname, or the start of its fingerprint
+	Size int64     `json:"size,omitempty"`
+}
+
+type netStats struct {
+	In       int64 `json:"in"`        // bytes taken
+	Out      int64 `json:"out"`       // bytes given
+	Modules  int   `json:"modules"`   // packages that came
+	Served   int   `json:"served"`    // packages given
+	Refused  int   `json:"refused"`   // callers turned away
+	Announce int   `json:"announces"` // times it told the directory where it is
+}
+
+const netRecentKept = 30
+
+func newNetwork(h *Host, id *peerIdentity, pn *peerNet, port int) *network {
+	n := &network{h: h, id: id, pn: pn, port: port,
+		path:    filepath.Join(h.dataDir, "peer", "network.json"),
+		members: map[string]*netMember{},
+		kick:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+		mapDone: make(chan struct{}),
+	}
+	n.st = newPackStore(h, filepath.Join(h.dataDir, "packages"))
+	n.dir = newNetDirectory(n)
+	n.load()
+	return n
+}
+
+func (n *network) load() {
+	raw, err := os.ReadFile(n.path)
+	if err != nil {
+		return
+	}
+	var s netSelf
+	if json.Unmarshal(raw, &s) != nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.self = s
+	if g, err := readNetGrant(s.Grant, time.Now()); err == nil && g.Member == n.id.Fingerprint {
+		n.grant = g
+		n.self.Account = g.Account
+	}
+}
+
+func (n *network) saveLocked() {
+	raw, err := json.MarshalIndent(n.self, "", " ")
+	if err != nil {
+		return
+	}
+	if err := writeWhole(n.path, raw, 0o600); err != nil {
+		log.Printf("network: keeping the membership: %v", err)
+	}
+}
+
+// on: the player has switched this deployment into the network.
+func (n *network) on() bool { return n.h.settings.get().Network }
+
+// shares: what this deployment offers beside modules. Opting out of a kind
+// is also opting out of receiving it (the client asks for nothing it does
+// not give, and a member refuses a caller that gives nothing).
+func (n *network) shares() netShares {
+	s := n.h.settings.get()
+	return netShares{Stacks: s.ShareStacks, Presets: s.SharePresets}
+}
+
+func (n *network) seeder() bool { return n.h.settings.get().NetSeed }
+
+// member: this deployment holds a grant that still holds
+func (n *network) member() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.grant != nil && time.Now().Before(n.grant.Expires)
+}
+
+// live: it is switched on and it is a member
+func (n *network) live() bool { return n.on() && n.member() }
+
+func (n *network) heldGrant() (signedGrant, *netGrant) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.grant == nil {
+		return signedGrant{}, nil
+	}
+	g := *n.grant
+	return n.self.Grant, &g
+}
+
+// takeGrant: a grant for this deployment, from pung.live through the
+// directory or through this Pung's own page. The newer one is kept.
+func (n *network) takeGrant(sg signedGrant) (*netGrant, error) {
+	g, err := readNetGrant(sg, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if g.Member != n.id.Fingerprint {
+		return nil, errors.New("that grant is another deployment's")
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.grant != nil && !g.Issued.After(n.grant.Issued) && n.grant.Expires.After(g.Expires) {
+		return n.grant, nil // (an older one: what is held says more)
+	}
+	first := n.grant == nil
+	n.grant, n.self.Grant, n.self.Account = g, sg, g.Account
+	if n.self.Joined.IsZero() {
+		n.self.Joined = time.Now().UTC()
+	}
+	if g.Nick != "" {
+		n.self.Nick = g.Nick
+	}
+	n.saveLocked()
+	if first {
+		log.Printf("network: this deployment is a member (until %s)", g.Expires.Format(time.RFC3339))
+	}
+	return g, nil
+}
+
+// needsGrant: there is none, or it runs out soon
+func (n *network) needsGrant() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.grant == nil || time.Until(n.grant.Expires) < netRenewBefore
+}
+
+// leave: the player switched the network off here, or took this deployment
+// out. What it has stays; what it is in the network goes.
+func (n *network) leave() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.grant, n.self = nil, netSelf{Nick: n.self.Nick}
+	n.members = map[string]*netMember{}
+	n.saveLocked()
+	log.Printf("network: this deployment left the network")
+}
+
+func (n *network) nick() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.self.Nick
+}
+
+func (n *network) setNick(s string) {
+	s = cleanNick(s)
+	n.mu.Lock()
+	n.self.Nick = s
+	n.saveLocked()
+	n.mu.Unlock()
+	n.helloChanged()
+}
+
+// ---- the members this deployment knows -------------------------------------
+
+// learn: members the directory named, or one that called here. Each one's
+// grant is checked: what the directory says is read, never believed.
+func (n *network) learn(list []netMember) int {
+	now := time.Now()
+	took := 0
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for i := range list {
+		m := list[i]
+		g, err := readNetGrant(m.Grant, now)
+		if err != nil || g.Member != strings.ToLower(strings.TrimSpace(m.ID)) {
+			continue
+		}
+		if g.Member == n.id.Fingerprint {
+			continue // (itself)
+		}
+		var addrs []string
+		for _, a := range m.Addrs {
+			if c, ok := netAddr(a); ok && len(addrs) < 6 {
+				addrs = append(addrs, c)
+			}
+		}
+		old := n.members[g.Member]
+		if old == nil {
+			if len(n.members) >= maxNetMembers {
+				continue
+			}
+			old = &netMember{ID: g.Member}
+			n.members[g.Member] = old
+		}
+		old.Nick, old.Account, old.Grant = g.Nick, g.Account, m.Grant
+		old.Seeder, old.Shares = m.Seeder, m.Shares
+		if len(addrs) > 0 {
+			old.Addrs = addrs
+		}
+		if m.Pack != "" {
+			old.Pack = m.Pack
+		}
+		took++
+	}
+	return took
+}
+
+// known: the members, seeders first and then by when they were last heard
+func (n *network) known() []*netMember {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := make([]*netMember, 0, len(n.members))
+	for _, m := range n.members {
+		c := *m
+		out = append(out, &c)
+	}
+	sortMembers(out)
+	return out
+}
+
+func sortMembers(out []*netMember) {
+	// seeders first (they always answer), then those heard from most recently
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0; j-- {
+			a, b := out[j-1], out[j]
+			better := false
+			switch {
+			case a.Seeder != b.Seeder:
+				better = b.Seeder
+			case !a.Seen.Equal(b.Seen):
+				better = b.Seen.After(a.Seen)
+			default:
+				better = b.ID < a.ID
+			}
+			if !better {
+				break
+			}
+			out[j-1], out[j] = out[j], out[j-1]
+		}
+	}
+}
+
+func (n *network) memberByID(id string) *netMember {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if m := n.members[id]; m != nil {
+		c := *m
+		return &c
+	}
+	return nil
+}
+
+// heard: it answered
+func (n *network) heard(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if m := n.members[id]; m != nil {
+		m.Seen = time.Now()
+		m.Failed, m.Until = 0, time.Time{}
+	}
+}
+
+// told: it has heard what this deployment now says of itself
+func (n *network) told(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if m := n.members[id]; m != nil {
+		m.greeted = n.helloGen
+	}
+}
+
+// helloChanged: what this deployment says of itself is not what it said
+// (its nickname, what it shares, the pack it holds, whether it seeds). The
+// members are told at the next round rather than at the next half hour.
+func (n *network) helloChanged() {
+	n.mu.Lock()
+	n.helloGen++
+	n.mu.Unlock()
+	n.wake()
+}
+
+// needsGreeting: this member has not heard the latest, or not lately
+func (n *network) needsGreeting(m *netMember) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return m.greeted != n.helloGen || time.Since(m.Seen) >= netGreetIn
+}
+
+// netBackoff: how long a member that did not answer is left alone
+func netBackoff(failed int) time.Duration {
+	d := time.Duration(1<<min(failed, 6)) * 30 * time.Second
+	if d > 30*time.Minute {
+		d = 30 * time.Minute
+	}
+	return d
+}
+
+// silent: it did not answer, so it is left alone for a while
+func (n *network) silent(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if m := n.members[id]; m != nil {
+		m.Failed++
+		m.Until = time.Now().Add(netBackoff(m.Failed))
+	}
+}
+
+// askable: members worth calling now
+func (n *network) askable() []*netMember {
+	now := time.Now()
+	out := []*netMember{}
+	for _, m := range n.known() {
+		if !m.reachable() || now.Before(m.Until) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func (n *network) note(t netTransfer) {
+	t.At = time.Now().UTC()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.recent = append(n.recent, t)
+	if len(n.recent) > netRecentKept {
+		n.recent = n.recent[len(n.recent)-netRecentKept:]
+	}
+	switch {
+	case t.Way == "in":
+		n.stats.In += t.Size
+		if t.Kind == "module" {
+			n.stats.Modules++
+		}
+	case t.Way == "out":
+		n.stats.Out += t.Size
+		if t.Kind == "module" {
+			n.stats.Served++
+		}
+	}
+}
+
+// wait: until its loop has ended (Pung is going down; a test's cleanup)
+func (n *network) wait() {
+	select {
+	case <-n.done:
+	case <-time.After(10 * time.Second):
+	}
+	select {
+	case <-n.mapDone:
+	case <-time.After(10 * time.Second):
+	}
+}
+
+func (n *network) wake() {
+	select {
+	case n.kick <- struct{}{}:
+	default:
+	}
+}
+
+// who: a member in a line of log or a page, by its nickname or the start of
+// its fingerprint. Never an address, and never anything of its player's.
+func who(m *netMember) string {
+	if m == nil {
+		return "?"
+	}
+	if m.Nick != "" {
+		return m.Nick
+	}
+	return m.ID[:8]
+}
+
+func (n *network) describe() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	switch {
+	case n.grant == nil:
+		return "not a member"
+	case n.port == 0:
+		return "a member, calling only"
+	case n.public != "":
+		return fmt.Sprintf("a member at %s", n.public)
+	}
+	return "a member"
+}

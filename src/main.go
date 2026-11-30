@@ -178,6 +178,7 @@ func main() {
 	h.setStackRoutes(mux)
 	h.mods.routes(mux)
 	h.peerRoutes(mux)
+	h.networkRoutes(mux)
 	h.sounds.routes(mux)
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)

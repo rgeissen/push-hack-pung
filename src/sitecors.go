@@ -60,9 +60,25 @@ func sitePeerCall(method, path string) bool {
 	return false
 }
 
+// The open instrument network (network.go): pung.live signs the grant that
+// makes a deployment a member, so its page may hand one over and may read
+// how the network stands there, to show it. It may not switch the network
+// on, may not change what is shared, and never sees an item: those are the
+// player's, on their deployment's own page (netapi.go refuses them from
+// pung.live whatever this list says).
+func siteNetCall(method, path string) bool {
+	switch method {
+	case http.MethodGet:
+		return path == "/api/network"
+	case http.MethodPost:
+		return path == "/api/network/grant"
+	}
+	return false
+}
+
 // siteCall: a call pung.live's Modules page may make
 func siteCall(method, path string) bool {
-	if sitePeerCall(method, path) {
+	if sitePeerCall(method, path) || siteNetCall(method, path) {
 		return true
 	}
 	switch method {

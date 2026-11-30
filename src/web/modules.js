@@ -590,9 +590,9 @@
     // browser with no device) on every switch back
     document.body.dataset.view = view;
     try { localStorage.setItem("pung.view", view); } catch (e) { /* remembered for this visit only */ }
-    ["devices", "library", "modules", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
+    ["devices", "library", "modules", "network", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
     if (view !== "devices" && window.PungDrawer) PungDrawer.close();
-    document.title = { devices: "Pung", library: "Sounds · Pung", modules: "Modules · Pung", setup: "Setup · Pung" }[view] || "Pung";
+    document.title = { devices: "Pung", library: "Sounds · Pung", modules: "Modules · Pung", network: "Network · Pung", setup: "Setup · Pung" }[view] || "Pung";
     document.querySelectorAll(".views button").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"));
     const want = view === "devices" ? "" : "#" + view;
     if (!(want && location.hash.startsWith(want)) && !(!want && !location.hash)) history.replaceState(null, "", want || location.pathname);
@@ -603,7 +603,7 @@
   function route() {
     const h = location.hash.match(/^#modules(?:\/(.+))?$/);
     if (h && h[1]) { m.wantOpen = decodeURIComponent(h[1]); if (m.data && m.data.modules.some((x) => x.id === m.wantOpen)) { const id = m.wantOpen; m.wantOpen = null; openSheet(id); } }
-    show(h ? "modules" : location.hash.startsWith("#library") ? "library" : location.hash.startsWith("#setup") ? "setup" : "devices");
+    show(h ? "modules" : location.hash.startsWith("#library") ? "library" : location.hash.startsWith("#network") ? "network" : location.hash.startsWith("#setup") ? "setup" : "devices");
     return h;
   }
 

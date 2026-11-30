@@ -25,6 +25,7 @@ import (
 
 // peerLayer: the three parts, as the Host holds them
 type peerLayer struct {
+	h    *Host
 	ps   *peerSet
 	pn   *peerNet
 	sync *syncer
@@ -115,7 +116,10 @@ func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net
 	pl.ps.mu.Unlock()
 	var srv *http.Server
 	look := func() {
-		want := ctx.Err() == nil && pl.ps.active() && pl.ps.atHome()
+		// at home, and either tier wants the port: this player's own
+		// deployments, or the network (network.go)
+		want := ctx.Err() == nil && pl.ps.atHome() &&
+			(pl.ps.active() || (pl.h != nil && pl.h.netw != nil && pl.h.netw.live()))
 		switch {
 		case want && srv == nil:
 			ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
@@ -125,7 +129,7 @@ func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net
 			if inChildren != nil {
 				inChildren(ln)
 			}
-			srv = pl.pn.serve(&homeListener{Listener: ln, ps: pl.ps}, pl.sync.routes())
+			srv = pl.pn.serve(&homeListener{Listener: ln, ps: pl.ps}, pl.h.peerHandler())
 			log.Printf("peers: at home: on :%d for this player's other deployments", port)
 			pl.ps.keepSelf()
 		case !want && srv != nil:
@@ -187,12 +191,30 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 	}
 	pn := newPeerNet(ps)
 	s := newSyncer(h, ps, pn)
-	h.peers = &peerLayer{ps: ps, pn: pn, sync: s}
+	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s}
+	// the open instrument network answers on the same port, with an
+	// authorization of its own: a stranger with pung.live's network grant
+	// (network.go). One identity, one certificate, two tiers.
+	h.netw = newNetwork(h, ps.id, pn, port)
 	if ln != nil {
-		h.peers.srv = pn.serve(ln, s.routes())
+		h.peers.srv = pn.serve(ln, h.peerHandler())
 	}
 	s.start(ctx)
+	go h.netw.run(ctx)
+	go h.netw.keepReachable(ctx) // a port from the router, where it gives one (portmap.go)
 	return nil
+}
+
+// peerHandler: the peer port's routes - this player's own deployments
+// (peersync.go) and the network's members (netproto.go).
+func (h *Host) peerHandler() http.Handler {
+	mux := http.NewServeMux()
+	if h.netw != nil {
+		h.netw.routes(mux)
+	}
+	peer := h.peers.sync.routes()
+	mux.Handle("/", peer)
+	return mux
 }
 
 // status: how it stands, for the pages

@@ -773,6 +773,23 @@ func (ps *peerSet) learnHomeLocked() {
 	writeFileAtomic(filepath.Join(ps.dir, "home.json"), raw)
 }
 
+// learnHome: the network this machine is on now is one it is at home on.
+// The player is at it: they switched the network on from this deployment's
+// own page, which is reached from their own network or the machine itself
+// (netapi.go), exactly as registering on pung.live's page means they sit at
+// it (learnHomeLocked).
+func (ps *peerSet) learnHome() {
+	ps.mu.Lock()
+	ps.learnHomeLocked()
+	notify := append([]func(){}, ps.notify...)
+	ps.mu.Unlock()
+	// whoever watches the port (homeGate) looks again now, rather than at
+	// its next tick: the player has just asked for this
+	for _, f := range notify {
+		go f()
+	}
+}
+
 // atHome: this machine is on a network it is at home on, right now
 func (ps *peerSet) atHome() bool {
 	now := netIDs()

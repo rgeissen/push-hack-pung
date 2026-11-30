@@ -102,6 +102,9 @@ func newDep(t *testing.T, name string, listens bool) *dep {
 			h.peers.srv.Close()
 		}
 		h.peers.sync.run.Wait()
+		if h.netw != nil {
+			h.netw.wait() // (the network's own loop: network.go)
+		}
 	})
 	return &dep{t: t, name: name, h: h, pl: h.peers, root: root}
 }

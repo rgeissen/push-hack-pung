@@ -23,6 +23,7 @@
     <button type="button" data-view="devices" aria-current="page"><span class="lb">Devices</span><span class="count" id="view-devices-count" hidden></span></button>
     <button type="button" data-view="library" aria-current="false"><span class="lb">Sounds</span></button>
     <button type="button" data-view="modules" aria-current="false"><span class="lb">Modules</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
+    <button type="button" data-view="network" aria-current="false" hidden><span class="lb">Network</span><span class="count" id="view-network-count" hidden></span></button>
     <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span></button>
   </nav>
   <div data-places="deployment"></div>
@@ -181,6 +182,23 @@
   </section>
 
   <!-- ============ 04 SETUP ============ -->
+  <!-- ============ 04 NETWORK (docs/OPEN-NETWORK.md) ============ -->
+  <section class="view network" id="network-view" hidden aria-labelledby="net-h">
+    <header class="view-head">
+      <p class="kicker">04 / Network</p>
+      <h1 id="net-h">The open instrument network</h1>
+      <span class="grow"></span>
+      <p class="kicker" id="net-state"></p>
+      <label class="switch" title="Modules and their updates travel between the players who are in it">
+        <input type="checkbox" role="switch" id="net-on">
+        <span class="track" aria-hidden="true"></span>
+        <span class="lb">In the network</span>
+      </label>
+    </header>
+    <p class="rk-err" id="net-err" role="status" hidden></p>
+    <div id="net-body"></div>
+  </section>
+
   <section class="view setup" id="setup-view" hidden aria-labelledby="setup-title">
     <header class="view-head">
       <p class="kicker">04 / Setup</p>
@@ -276,6 +294,7 @@
 <script src="/app.js"></script>
 <script src="/sounds.js"></script>
 <script src="/library.js"></script>
+<script src="/network.js"></script>
 <script src="/modules.js"></script>
 <script src="/places.js"></script>
 </body>

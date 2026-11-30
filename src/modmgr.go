@@ -287,6 +287,17 @@ func (mm *modMgr) catalog(force bool) {
 	writeFileAtomic(mm.path("catalog-cache.json"), raw)
 }
 
+// catalogEntries: the pack as it stands, copied (the network's store asks
+// what is still worth keeping: netstore.go)
+func (mm *modMgr) catalogEntries() []catalogEntry {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	if mm.cat == nil {
+		return nil
+	}
+	return append([]catalogEntry(nil), mm.cat.Modules...)
+}
+
 func (mm *modMgr) entry(id string) (catalogEntry, bool) {
 	mm.mu.Lock()
 	defer mm.mu.Unlock()
@@ -876,15 +887,24 @@ func (mm *modMgr) assetSource(e catalogEntry) string { return mm.assetSources(e)
 // not whole) is fetched as if it had never come with Pung.
 func (mm *modMgr) assetSources(e catalogEntry) []string {
 	mm.mu.Lock()
-	defer mm.mu.Unlock()
 	served := strings.TrimSuffix(mm.cat.BaseURL, "/") + "/" + e.Asset
+	var out []string
 	if p := mm.local[e.SHA256]; p != "" && e.SHA256 != "" {
+		out = append(out, p)
 		if strings.HasPrefix(served, "http://") || strings.HasPrefix(served, "https://") {
-			return []string{p, served}
+			out = append(out, served)
 		}
-		return []string{p}
+	} else {
+		out = append(out, served)
 	}
-	return []string{served}
+	mm.mu.Unlock()
+	// the package store (netstore.go): a package the network brought, or one
+	// kept from an install before, is a file on this disk. It is named by
+	// its checksum, so it is that package or it is not there.
+	if n := mm.h.netw; n != nil && e.SHA256 != "" && n.st.has(e.SHA256) {
+		out = append([]string{"file://" + n.st.path(e.SHA256)}, out...)
+	}
+	return out
 }
 
 func (mm *modMgr) install(id string) error {
@@ -903,6 +923,16 @@ func (mm *modMgr) install(id string) error {
 	os.MkdirAll(mm.path(".downloads"), 0o755) //nolint:errcheck
 	pkg := mm.path(".downloads", filepath.Base(e.Asset))
 	defer os.Remove(pkg)
+	// the network first, where this deployment is in it: a member may have
+	// the package, and then nothing is asked of pung.live at all
+	// (docs/OPEN-NETWORK.md). What comes is checked against the signed
+	// pack's checksum below, as everything is.
+	if n := mm.h.netw; n != nil && e.SHA256 != "" && !n.st.has(e.SHA256) && n.live() {
+		mm.setJob(id, func(j *modJob) { j.State = "network" })
+		if err := n.Get(e.SHA256, e.Size); err != nil {
+			log.Printf("modules: %s: the network: %v", id, err)
+		}
+	}
 	var got error
 	for i, src := range mm.assetSources(e) {
 		if i > 0 {
@@ -918,6 +948,15 @@ func (mm *modMgr) install(id string) error {
 			continue
 		}
 		break
+	}
+	// kept, so that this deployment can hand it on and install it again
+	// with no network at all (netstore.go)
+	if got == nil && e.SHA256 != "" {
+		if n := mm.h.netw; n != nil {
+			if err := n.st.keep(e.SHA256, pkg); err != nil {
+				log.Printf("modules: %s: keeping its package: %v", id, err)
+			}
+		}
 	}
 	if got != nil {
 		return got

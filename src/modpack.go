@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,31 @@ func init() {
 // packKey: the public half of Pung's pack key (a var for the tests)
 var packKey = mustPackKey("LM3sFLTEKYdrVh9O0auJkXvcaMSYFkI+OEHfE7h2oJk=")
 
+// packKeys: the keys a pack's signature is checked against: Pung's own, and
+// a staging key named in the environment (PUNG_PACK_KEY, as PUNG_GRANT_KEY
+// names a staging registration). It is how a pack and its way through the
+// network are tried before anything is published. Setting it needs the
+// power to set this process's environment, which is the power to replace
+// the program; Pung's own key is always among them, so a staging key can
+// take nothing away.
+func packKeys() []ed25519.PublicKey {
+	out := []ed25519.PublicKey{packKey}
+	for _, k := range strings.Split(os.Getenv("PUNG_PACK_KEY"), ",") {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		if raw, err := base64.StdEncoding.DecodeString(k); err == nil && len(raw) == ed25519.PublicKeySize {
+			out = append(out, ed25519.PublicKey(raw))
+			continue
+		}
+		if raw, err := hex.DecodeString(k); err == nil && len(raw) == ed25519.PublicKeySize {
+			out = append(out, ed25519.PublicKey(raw))
+		}
+	}
+	return out
+}
+
 func mustPackKey(b64 string) ed25519.PublicKey {
 	b, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil || len(b) != ed25519.PublicKeySize {
@@ -59,10 +85,12 @@ func verifyPack(doc, sig []byte) error {
 	if err != nil || len(s) != ed25519.SignatureSize {
 		return errors.New("its signature is not one")
 	}
-	if !ed25519.Verify(packKey, doc, s) {
-		return errors.New("it is not signed with Pung's key")
+	for _, k := range packKeys() {
+		if ed25519.Verify(k, doc, s) {
+			return nil
+		}
 	}
-	return nil
+	return errors.New("it is not signed with Pung's key")
 }
 
 func readURL(ctx context.Context, url string, limit int64) ([]byte, error) {

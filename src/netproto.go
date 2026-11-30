@@ -1,0 +1,489 @@
+package main
+
+// netproto.go: what two members of the network say to each other
+// (docs/OPEN-NETWORK.md; network.go has the whole of it).
+//
+// The connection is the peer port's (peernet.go): TLS 1.3, both sides with
+// their own certificate, nobody's signed by an authority. On the first tier
+// the caller is looked up in the roster; here it is a stranger, so it says
+// who it is with pung.live's network grant in a header of every request,
+// and the grant is only good on a connection made with the certificate it
+// names. A grant is checked against the key built into Pung, so answering a
+// stranger needs no call to pung.live and works while pung.live is down.
+//
+// Everything is bounded: what a body may hold, how often a member may ask,
+// how many may be served at once, how much one may take in an hour.
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	netGrantHeader = "Pung-Net-Grant"
+	netHelloMax    = 64 << 10
+	netListMax     = 4 << 20
+	netItemMax     = 2 << 20 // a stack or a preset
+	netServeAtOnce = 4       // packages given out at the same time
+	netTakeAtOnce  = 2       // packages taken at the same time
+)
+
+// (variables: the tests do not wait)
+var (
+	netAskEvery  = time.Minute // a member's share of requests is counted over this
+	netAskBurst  = 120         // requests a member may make in that time
+	netByteHour  = int64(8) << 30
+	netDialWait  = 6 * time.Second
+	netCallWait  = 30 * time.Second
+	netFetchWait = 20 * time.Minute // a package may take this long
+)
+
+// ---- what is said ---------------------------------------------------------
+
+// netHello: who I am and what I hold. Said when two members meet, and again
+// when what it says has changed.
+type netHello struct {
+	Version string    `json:"version"`
+	Nick    string    `json:"nick,omitempty"`
+	Seeder  bool      `json:"seeder,omitempty"`
+	Shares  netShares `json:"shares"`
+	Pack    string    `json:"pack,omitempty"`  // the signed pack it holds, by generated_at
+	Addrs   []string  `json:"addrs,omitempty"` // where else it can be reached
+	Store   int       `json:"store,omitempty"` // how many packages it can hand on
+	Kind    string    `json:"kind,omitempty"`  // push | mac (what it runs on, nothing of its player)
+}
+
+// netLibraryItem: one stack or preset a member offers. What it says of it is
+// what a page may show and nothing else: no path, no account, no file name
+// of its player's.
+type netLibraryItem struct {
+	ID      string    `json:"id"`   // SHA-256 of its bytes: what it is, not where it is
+	Kind    string    `json:"kind"` // stack | preset
+	Name    string    `json:"name"`
+	Module  string    `json:"module,omitempty"` // what it is for (a preset), or what it leads with (a stack)
+	Modules []string  `json:"modules,omitempty"`
+	Size    int64     `json:"size"`
+	Made    time.Time `json:"made,omitempty"`
+	By      string    `json:"by,omitempty"` // the maker's nickname, their own word
+}
+
+type netLibrary struct {
+	Items []netLibraryItem `json:"items"`
+	More  bool             `json:"more,omitempty"`
+}
+
+// ---- answering a member ----------------------------------------------------
+
+// netCaller: a member on the other end of a connection, once its grant has
+// been read
+type netCaller struct {
+	id    string
+	grant *netGrant
+}
+
+type netLimiter struct {
+	mu    sync.Mutex
+	asks  map[string]*netAsks
+	serve chan struct{}
+}
+
+type netAsks struct {
+	n     int
+	since time.Time
+	bytes int64
+	hour  time.Time
+}
+
+func newNetLimiter() *netLimiter {
+	return &netLimiter{asks: map[string]*netAsks{}, serve: make(chan struct{}, netServeAtOnce)}
+}
+
+// may: this member may ask again now
+func (l *netLimiter) may(id string) bool {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.asks[id]
+	if a == nil {
+		if len(l.asks) > 4096 {
+			l.asks = map[string]*netAsks{} // (a day's strangers: counted afresh)
+		}
+		a = &netAsks{since: now, hour: now}
+		l.asks[id] = a
+	}
+	if now.Sub(a.since) > netAskEvery {
+		a.n, a.since = 0, now
+	}
+	a.n++
+	return a.n <= netAskBurst
+}
+
+// took: bytes a member has had from here in this hour
+func (l *netLimiter) took(id string, n int64) bool {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.asks[id]
+	if a == nil {
+		return true
+	}
+	if now.Sub(a.hour) > time.Hour {
+		a.bytes, a.hour = 0, now
+	}
+	a.bytes += n
+	return a.bytes <= netByteHour
+}
+
+func (n *network) limiter() *netLimiter {
+	n.limOnce.Do(func() { n.lim = newNetLimiter() })
+	return n.lim
+}
+
+// grantOf: the grant a request carries, checked, and checked to be the
+// certificate's own. Anything else is nobody.
+func (n *network) grantOf(r *http.Request) (*netCaller, error) {
+	id := peerOf(r)
+	if id == "" {
+		return nil, errors.New("no certificate")
+	}
+	raw := r.Header.Get(netGrantHeader)
+	parts := strings.SplitN(strings.TrimSpace(raw), ".", 2)
+	if len(parts) != 2 || len(raw) > 8<<10 {
+		return nil, errors.New("a member says who it is with pung.live's network grant")
+	}
+	g, err := readNetGrant(signedGrant{Grant: parts[0], Sig: parts[1]}, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if g.Member != id {
+		// the grant is bound to the connection: holding someone else's is
+		// worth nothing without their key
+		return nil, errors.New("that grant is not this connection's")
+	}
+	return &netCaller{id: id, grant: g}, nil
+}
+
+// routes: what a member may ask of this one. Mounted on the peer port
+// beside the first tier's (peerapi.go).
+func (n *network) routes(mux *http.ServeMux) {
+	member := func(f func(w http.ResponseWriter, r *http.Request, c *netCaller)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !n.live() {
+				netFail(w, http.StatusServiceUnavailable, "this deployment is not in the network")
+				return
+			}
+			c, err := n.grantOf(r)
+			if err != nil {
+				n.mu.Lock()
+				n.stats.Refused++
+				n.mu.Unlock()
+				netFail(w, http.StatusForbidden, "%v", err)
+				return
+			}
+			if !n.limiter().may(c.id) {
+				netFail(w, http.StatusTooManyRequests, "too many requests: try again in a minute")
+				return
+			}
+			f(w, r, c)
+		}
+	}
+	mux.HandleFunc("POST "+netProtocol+"/hello", member(n.answerHello))
+	mux.HandleFunc("GET "+netProtocol+"/pack", member(n.answerPack))
+	mux.HandleFunc("GET "+netProtocol+"/have", member(n.answerHave))
+	mux.HandleFunc("GET "+netProtocol+"/package", member(n.answerPackage))
+	mux.HandleFunc("GET "+netProtocol+"/library", member(n.answerLibrary))
+	mux.HandleFunc("GET "+netProtocol+"/item", member(n.answerItem))
+}
+
+func netFail(w http.ResponseWriter, code int, format string, a ...any) {
+	writeJSON(w, code, map[string]any{"ok": false, "error": fmt.Sprintf(format, a...)})
+}
+
+// hello: who this deployment is, for a member it talks to
+func (n *network) hello() netHello {
+	packAt := ""
+	if doc := n.signedPackDoc(); doc != nil {
+		packAt = doc.GeneratedAt
+	}
+	held, _ := n.st.count()
+	n.mu.Lock()
+	addrs := []string{}
+	if n.public != "" {
+		addrs = append(addrs, n.public)
+	}
+	port := n.port
+	n.mu.Unlock()
+	// and where it answers on the network it is on: two members in one room
+	// find each other without the directory having to name them again
+	for _, a := range localAddrsFor(port) {
+		if len(addrs) >= 6 {
+			break
+		}
+		addrs = append(addrs, a)
+	}
+	return netHello{Version: buildVersion, Nick: n.nick(), Seeder: n.seeder(), Shares: n.shares(),
+		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind}
+}
+
+func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	var in netHello
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, netHelloMax)).Decode(&in) != nil {
+		netFail(w, 400, "that is no hello")
+		return
+	}
+	// a member that called here is worth knowing: it may be the one that has
+	// what this deployment wants next, and it is checked like any other
+	m := netMember{ID: c.id, Nick: c.grant.Nick, Account: c.grant.Account, Seeder: in.Seeder,
+		Shares: in.Shares, Pack: in.Pack, Grant: signedGrant{}}
+	raw := r.Header.Get(netGrantHeader)
+	if parts := strings.SplitN(raw, ".", 2); len(parts) == 2 {
+		m.Grant = signedGrant{Grant: parts[0], Sig: parts[1]}
+	}
+	for _, a := range in.Addrs {
+		m.Addrs = append(m.Addrs, a)
+	}
+	n.learn([]netMember{m})
+	n.heard(c.id)
+	writeJSON(w, 200, map[string]any{"ok": true, "hello": n.hello()})
+}
+
+// answerPack: the signed pack document this deployment holds. The signature
+// goes with it: what the other side believes is Pung's pack key, not this
+// deployment.
+func (n *network) answerPack(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	raw, sig, err := n.signedPack()
+	if err != nil {
+		netFail(w, 404, "this deployment holds no signed pack")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true,
+		"pack": base64.StdEncoding.EncodeToString(raw), "sig": strings.TrimSpace(string(sig))})
+}
+
+func (n *network) answerHave(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	sha := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("sha")))
+	if !validSHA(sha) {
+		netFail(w, 400, "a package is asked for by its checksum")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "have": n.st.has(sha), "size": n.st.size(sha)})
+}
+
+// answerPackage: the bytes of a package this deployment holds. Resumable:
+// a member that lost the connection asks for the rest.
+func (n *network) answerPackage(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	sha := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("sha")))
+	if !validSHA(sha) {
+		netFail(w, 400, "a package is asked for by its checksum")
+		return
+	}
+	f, size, err := n.st.open(sha)
+	if err != nil {
+		netFail(w, 404, "this deployment does not hold that package")
+		return
+	}
+	defer f.Close()
+	if !n.limiter().took(c.id, size) {
+		netFail(w, 429, "that is enough for this hour")
+		return
+	}
+	select { // only so many at once: a Push is a musical instrument first
+	case n.limiter().serve <- struct{}{}:
+		defer func() { <-n.limiter().serve }()
+	case <-r.Context().Done():
+		return
+	case <-time.After(20 * time.Second):
+		netFail(w, 503, "it is giving out as much as it can: try again")
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Accept-Ranges", "bytes")
+	http.ServeContent(w, r, sha+".tar.gz", time.Time{}, f)
+	n.note(netTransfer{Way: "out", Kind: "module", What: sha[:8], Who: who(n.memberByID(c.id)), Size: size})
+}
+
+// answerLibrary: what this deployment offers of stacks and presets. A member
+// that offers neither is told nothing: opting out is opting out of both
+// directions, which is the whole of the bargain.
+func (n *network) answerLibrary(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	kind := r.URL.Query().Get("kind")
+	mine := n.shares()
+	theirs := n.sharesOf(c.id)
+	switch kind {
+	case "stack":
+		if !mine.Stacks {
+			netFail(w, 403, "this deployment does not share stacks")
+			return
+		}
+		if !theirs.Stacks {
+			netFail(w, 403, "stacks are shared with deployments that share theirs")
+			return
+		}
+	case "preset":
+		if !mine.Presets {
+			netFail(w, 403, "this deployment does not share presets")
+			return
+		}
+		if !theirs.Presets {
+			netFail(w, 403, "presets are shared with deployments that share theirs")
+			return
+		}
+	default:
+		netFail(w, 400, "stack or preset")
+		return
+	}
+	lib := n.offer(kind)
+	writeJSON(w, 200, map[string]any{"ok": true, "library": lib})
+}
+
+func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	kind, id := r.URL.Query().Get("kind"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("id")))
+	mine, theirs := n.shares(), n.sharesOf(c.id)
+	if (kind == "stack" && !(mine.Stacks && theirs.Stacks)) || (kind == "preset" && !(mine.Presets && theirs.Presets)) {
+		netFail(w, 403, "that is not shared with a deployment that shares none")
+		return
+	}
+	if !validSHA(id) {
+		netFail(w, 400, "an item is asked for by its checksum")
+		return
+	}
+	raw, item, err := n.itemBytes(kind, id)
+	if err != nil {
+		netFail(w, 404, "this deployment does not hold that")
+		return
+	}
+	if !n.limiter().took(c.id, int64(len(raw))) {
+		netFail(w, 429, "that is enough for this hour")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(raw) //nolint:errcheck
+	n.note(netTransfer{Way: "out", Kind: kind, What: item.Name, Who: who(n.memberByID(c.id)), Size: int64(len(raw))})
+}
+
+// sharesOf: what a member said it offers, when it last said hello
+func (n *network) sharesOf(id string) netShares {
+	if m := n.memberByID(id); m != nil {
+		return m.Shares
+	}
+	return netShares{}
+}
+
+// ---- calling a member ------------------------------------------------------
+
+// netCall: one request to a member, at the first of its addresses that
+// answers. The connection is pinned to its fingerprint (peernet.go,
+// clientTLS), so an address that answers with another certificate is not it.
+func (n *network) netCall(ctx context.Context, m *netMember, method, path string, body io.Reader, length int64) (*http.Response, error) {
+	sg, _ := n.heldGrant()
+	if sg.Grant == "" {
+		return nil, errors.New("this deployment is not a member")
+	}
+	var last error = errors.New("it does not answer")
+	for _, a := range m.Addrs {
+		req, err := http.NewRequestWithContext(ctx, method, "https://"+a+path, nil)
+		if err != nil {
+			continue
+		}
+		if body != nil {
+			req.Body = io.NopCloser(body)
+			req.ContentLength = length
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set(netGrantHeader, sg.Grant+"."+sg.Sig)
+		req.Header.Set("User-Agent", "Pung/"+buildVersion)
+		res, err := n.pn.client(m.ID).Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			last = err
+			continue
+		}
+		if res.StatusCode >= 400 {
+			raw, _ := io.ReadAll(io.LimitReader(res.Body, 8<<10))
+			res.Body.Close()
+			var e struct {
+				Error string `json:"error"`
+			}
+			if json.Unmarshal(raw, &e) != nil || e.Error == "" {
+				e.Error = "it answered " + strconv.Itoa(res.StatusCode)
+			}
+			return nil, &netError{Code: res.StatusCode, Msg: e.Error}
+		}
+		n.heard(m.ID)
+		return res, nil
+	}
+	n.silent(m.ID)
+	return nil, last
+}
+
+type netError struct {
+	Code int
+	Msg  string
+}
+
+func (e *netError) Error() string { return e.Msg }
+
+func (n *network) callJSON(ctx context.Context, m *netMember, method, path string, in, out any) error {
+	var body io.Reader
+	var length int64
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body, length = strings.NewReader(string(raw)), int64(len(raw))
+	}
+	res, err := n.netCall(ctx, m, method, path, body, length)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if out == nil {
+		io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20)) //nolint:errcheck
+		return nil
+	}
+	return json.NewDecoder(io.LimitReader(res.Body, netListMax)).Decode(out)
+}
+
+// greet: hello to a member, and what it answers
+func (n *network) greet(ctx context.Context, m *netMember) (*netHello, error) {
+	var out struct {
+		Hello netHello `json:"hello"`
+	}
+	if err := n.callJSON(ctx, m, "POST", netProtocol+"/hello", n.hello(), &out); err != nil {
+		return nil, err
+	}
+	up := netMember{ID: m.ID, Grant: m.Grant, Nick: m.Nick, Account: m.Account,
+		Seeder: out.Hello.Seeder, Shares: out.Hello.Shares, Pack: out.Hello.Pack, Addrs: m.Addrs}
+	n.learn([]netMember{up})
+	return &out.Hello, nil
+}
+
+// fetchPackage: a package from a member, into the store, summed as it
+// arrives. What is returned is in the store and IS that package.
+func (n *network) fetchPackage(ctx context.Context, m *netMember, sha string, size int64) error {
+	ctx, cancel := context.WithTimeout(ctx, netFetchWait)
+	defer cancel()
+	res, err := n.netCall(ctx, m, "GET", netProtocol+"/package?sha="+sha, nil, 0)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	got, err := n.st.take(sha, res.Body, size)
+	if err != nil {
+		return err
+	}
+	n.note(netTransfer{Way: "in", Kind: "module", What: sha[:8], Who: who(m), Size: got})
+	return nil
+}

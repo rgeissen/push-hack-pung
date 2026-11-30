@@ -29,6 +29,29 @@ type settings struct {
 	// other deployments (peers.go), though it is registered with them. Off
 	// unless the player says so on Pung's own page; pung.live cannot change it.
 	NoPeerSync bool `json:"no_peer_sync,omitempty"`
+
+	// The open instrument network (network.go, docs/OPEN-NETWORK.md): the
+	// tier between the deployments of different players.
+	//
+	// Network: this deployment is in it. Switched on by its player, signed
+	// in on pung.live; off, it talks to no stranger at all. While it is on,
+	// modules and their updates travel both ways: that is what joining is.
+	Network bool `json:"network,omitempty"`
+	// ShareStacks, SharePresets: the player's word on the two that are not
+	// modules. Each one is both ways or neither: what is not offered is not
+	// asked for and is refused where another asks (netproto.go).
+	ShareStacks  bool `json:"share_stacks,omitempty"`
+	SharePresets bool `json:"share_presets,omitempty"`
+	// NetSeed: this deployment seeds the registry's pack - it holds every
+	// package and keeps them all. What pung.live runs as a member of the
+	// network like any other.
+	NetSeed bool `json:"net_seed,omitempty"`
+	// NetStoreMB: what the package store may use (0: the default, 1 GB)
+	NetStoreMB int `json:"net_store_mb,omitempty"`
+	// NetNoAuto: packages are not fetched before they are asked for. The
+	// updates of what is installed here are pre-fetched otherwise, so that
+	// an update is there when the player presses it, and offline too.
+	NetNoAuto bool `json:"net_no_auto,omitempty"`
 }
 
 type settingsStore struct {

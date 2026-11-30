@@ -1,0 +1,553 @@
+package main
+
+// netloop.go: what the network does by itself (docs/OPEN-NETWORK.md;
+// network.go has the whole of it).
+//
+// Every round, while the player has it switched on:
+//
+//	the directory   where this deployment is, what it is looking for, who else is there
+//	hello           to the members it has not greeted lately
+//	the pack        a signed pack newer than this one, from any member: this is how a
+//	                module update reaches a deployment that cannot reach pung.live
+//	packages        what is wanted - an update of something installed here, or
+//	                everything, where this deployment seeds - taken from a member that has it
+//	the library     stacks and presets, where the player shares them (and only then)
+//
+// Nothing here blocks anything a player is doing. A round is a few seconds
+// of waiting at most, and a package comes in on a goroutine of its own.
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"log"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// (variables: the tests do not wait minutes)
+var (
+	netRound      = 5 * time.Minute  // how often a round comes round by itself
+	netAnnounceIn = 10 * time.Minute // how often the directory is told where this deployment is
+	netGreetIn    = 30 * time.Minute // how often a member is greeted again
+	netFirstRound = 20 * time.Second // the first round after a start
+	netGetWait    = 90 * time.Second // what an install waits for the network before it goes to pung.live
+)
+
+func (n *network) run(ctx context.Context) {
+	defer close(n.done)
+	t := time.NewTimer(netFirstRound)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-n.kick:
+		}
+		if !t.Stop() {
+			select {
+			case <-t.C:
+			default:
+			}
+		}
+		n.round(ctx)
+		t.Reset(netRound)
+	}
+}
+
+func (n *network) round(ctx context.Context) {
+	if !n.on() {
+		return
+	}
+	want := n.wantList()
+	key := strings.Join(want, ",")
+	n.mu.Lock()
+	since, same := time.Since(n.lastDir), n.lastWant == key
+	n.mu.Unlock()
+	// the directory is told where this deployment is now and then, and
+	// whenever what it is looking for has changed (so a member that has it
+	// is named back at once)
+	if since > netAnnounceIn || !same || n.needsGrant() || !n.member() {
+		c, cancel := context.WithTimeout(ctx, 25*time.Second)
+		n.mu.Lock()
+		n.lastWant = key
+		n.mu.Unlock()
+		if _, err := n.dir.announce(c, want); err != nil {
+			n.mu.Lock()
+			n.dirErr = err.Error()
+			n.mu.Unlock()
+			if n.needsGrant() {
+				log.Printf("network: the directory: %v", err)
+			}
+		}
+		cancel()
+	}
+	if !n.live() {
+		return
+	}
+	n.greetRound(ctx)
+	n.packRound(ctx)
+	n.fetchRound(ctx)
+	n.libraryRound(ctx)
+}
+
+// greetRound: hello to the members not greeted lately, so that each knows
+// what the other holds and shares. A member that does not answer is left
+// alone for a while (netBackoff).
+func (n *network) greetRound(ctx context.Context) {
+	for _, m := range n.askable() {
+		if !n.needsGreeting(m) {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, netCallWait)
+		if _, err := n.greet(c, m); err == nil {
+			n.told(m.ID)
+		}
+		cancel()
+	}
+}
+
+// ---- the pack --------------------------------------------------------------
+
+// signedPack: the signed pack document this deployment holds, as bytes and
+// signature (what pung.live served last, or what a member handed over).
+// Pung's own pack, which came with the binary, carries no signature and is
+// not passed on: what travels must be checkable by whoever gets it.
+func (n *network) signedPack() ([]byte, []byte, error) {
+	if n.h == nil || n.h.mods == nil {
+		return nil, nil, errors.New("no modules here")
+	}
+	raw, err := os.ReadFile(n.h.mods.path("pack.json"))
+	if err != nil {
+		return nil, nil, err
+	}
+	sig, err := os.ReadFile(n.h.mods.path("pack.json.sig"))
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := verifyPack(raw, sig); err != nil {
+		return nil, nil, err
+	}
+	return raw, sig, nil
+}
+
+func (n *network) signedPackDoc() *catalogDoc {
+	raw, _, err := n.signedPack()
+	if err != nil {
+		return nil
+	}
+	doc, err := parsePack(raw)
+	if err != nil {
+		return nil
+	}
+	return doc
+}
+
+// packRound: a signed pack newer than the one here, from a member. The
+// signature is Pung's pack key's, so what is taken is the registry's work
+// whoever carried it; a member that hands over anything else is ignored.
+func (n *network) packRound(ctx context.Context) {
+	mine := ""
+	if doc := n.signedPackDoc(); doc != nil {
+		mine = doc.GeneratedAt
+	}
+	for _, m := range n.askable() {
+		// a member whose pack is not known yet is asked all the same (the
+		// document is small): it may not have said hello here
+		if m.Pack != "" && mine != "" && !packNewer(m.Pack, mine) {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, netCallWait)
+		var out struct {
+			Pack string `json:"pack"`
+			Sig  string `json:"sig"`
+		}
+		err := n.callJSON(c, m, "GET", netProtocol+"/pack", nil, &out)
+		cancel()
+		if err != nil {
+			continue
+		}
+		raw, derr := base64.StdEncoding.DecodeString(out.Pack)
+		if derr != nil || len(raw) == 0 {
+			continue
+		}
+		if err := n.takePack(raw, []byte(out.Sig), who(m)); err != nil {
+			log.Printf("network: the pack %s offered: %v", who(m), err)
+			continue
+		}
+		return
+	}
+}
+
+// takePack: a pack document from a member, checked and put in place as the
+// one this deployment goes by. Signed with Pung's pack key, for this kind
+// of machine, and newer than the one here, or it is not taken.
+func (n *network) takePack(raw, sig []byte, from string) error {
+	if err := verifyPack(raw, sig); err != nil {
+		return err
+	}
+	doc, err := parsePack(raw)
+	if err != nil {
+		return err
+	}
+	mm := n.h.mods
+	if mm == nil {
+		return errors.New("no modules here")
+	}
+	if mine := n.signedPackDoc(); mine != nil && !packNewer(doc.GeneratedAt, mine.GeneratedAt) {
+		return nil // (not newer: nothing to do)
+	}
+	writeFileAtomic(mm.path("pack.json"), raw)
+	writeFileAtomic(mm.path("pack.json.sig"), sig)
+	log.Printf("network: a newer pack (%s) came from %s", doc.GeneratedAt, from)
+	n.helloChanged() // (the members hear which pack this deployment holds now)
+	n.note(netTransfer{Way: "in", Kind: "pack", What: doc.GeneratedAt, Who: from, Size: int64(len(raw))})
+	mm.catalogPack(true) // (it reads the file that was just written, and pung.live if it answers)
+	n.wake()
+	return nil
+}
+
+// ---- packages ---------------------------------------------------------------
+
+// wantList: the packages this deployment is looking for. A seeder wants
+// every package of the pack; everyone else wants the ones it would install
+// next - an update of a module it has - so that an update is there when its
+// player presses it, and offline too.
+func (n *network) wantList() []string {
+	mm := n.h.mods
+	if mm == nil {
+		return nil
+	}
+	ents := mm.catalogEntries()
+	if len(ents) == 0 {
+		return nil
+	}
+	seed := n.seeder()
+	if !seed && n.h.settings.get().NetNoAuto {
+		return nil
+	}
+	inst := mm.installed()
+	var want []string
+	for _, e := range ents {
+		if e.SHA256 == "" || n.st.has(e.SHA256) {
+			continue
+		}
+		if seed {
+			want = append(want, e.SHA256)
+			continue
+		}
+		in, ok := inst[e.ID]
+		if !ok || pungTooOld(e) {
+			continue // (not installed here: it is fetched when its player asks for it)
+		}
+		if versionLess(in.Version, e.Version) {
+			want = append(want, e.SHA256) // an update of something that is here
+		}
+	}
+	return want
+}
+
+// fetchRound: what is wanted, from the members that have it. A few at a
+// time, seeders last among equals (they serve everyone; a member nearer by
+// serves one).
+func (n *network) fetchRound(ctx context.Context) {
+	want := n.wantList()
+	if len(want) == 0 {
+		return
+	}
+	sizes := map[string]int64{}
+	for _, e := range n.h.mods.catalogEntries() {
+		if e.SHA256 != "" {
+			sizes[strings.ToLower(e.SHA256)] = e.Size
+		}
+	}
+	sem := make(chan struct{}, netTakeAtOnce)
+	var wg sync.WaitGroup
+	for _, sha := range want {
+		if ctx.Err() != nil {
+			break
+		}
+		sha := strings.ToLower(sha)
+		if n.st.has(sha) {
+			continue
+		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if err := n.get(ctx, sha, sizes[sha]); err != nil && !errors.Is(err, context.Canceled) {
+				// a seeder is where the pack enters the network: what no
+				// member has, it fetches from the registry itself
+				if n.seeder() {
+					if err2 := n.seedFrom(ctx, sha); err2 != nil {
+						n.noteWant(sha, err2)
+					}
+					return
+				}
+				n.noteWant(sha, err)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func (n *network) noteWant(sha string, err error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.wantErr == nil {
+		n.wantErr = map[string]string{}
+	}
+	if len(n.wantErr) > 200 {
+		n.wantErr = map[string]string{}
+	}
+	n.wantErr[sha] = err.Error()
+}
+
+// get: one package from whichever member has it. The store checks the
+// checksum as it arrives, so what lands is that package or nothing.
+func (n *network) get(ctx context.Context, sha string, size int64) error {
+	if n.st.has(sha) {
+		return nil
+	}
+	if !n.live() {
+		return errors.New("this deployment is not in the network")
+	}
+	var last error = errors.New("no member has it")
+	for _, m := range n.askable() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		c, cancel := context.WithTimeout(ctx, netCallWait)
+		var have struct {
+			Have bool  `json:"have"`
+			Size int64 `json:"size"`
+		}
+		err := n.callJSON(c, m, "GET", netProtocol+"/have?sha="+sha, nil, &have)
+		cancel()
+		if err != nil || !have.Have {
+			if err != nil {
+				last = err
+			}
+			continue
+		}
+		if err := n.fetchPackage(ctx, m, sha, size); err != nil {
+			last = err
+			continue
+		}
+		return nil
+	}
+	return last
+}
+
+// seedFrom: a package from the registry into the store, for a seeder. It is
+// the ordinary download (modmgr.go, openURL), summed into the store as a
+// member's would be, so a seeder can never seed something else.
+func (n *network) seedFrom(ctx context.Context, sha string) error {
+	mm := n.h.mods
+	if mm == nil {
+		return errors.New("no modules here")
+	}
+	var ent *catalogEntry
+	for _, e := range mm.catalogEntries() {
+		if strings.EqualFold(e.SHA256, sha) {
+			c := e
+			ent = &c
+			break
+		}
+	}
+	if ent == nil {
+		return errors.New("the pack does not name that package")
+	}
+	ctx, cancel := context.WithTimeout(ctx, netFetchWait)
+	defer cancel()
+	var last error = errors.New("nowhere to fetch it from")
+	for _, src := range mm.assetSources(*ent) {
+		if strings.HasPrefix(src, "file://") {
+			continue // (the store itself, or Pung's own copy: handled elsewhere)
+		}
+		body, err := openURL(ctx, src)
+		if err != nil {
+			last = err
+			continue
+		}
+		_, err = n.st.take(sha, body, ent.Size)
+		body.Close()
+		if err != nil {
+			last = err
+			continue
+		}
+		log.Printf("network: seeding %s (%s)", ent.ID, sha[:8])
+		return nil
+	}
+	return last
+}
+
+// Get: the network's answer to "install this now" (modmgr.install). It
+// waits a bounded time and says whether the package is in the store.
+//
+// A deployment that knows no member yet asks the directory first: a player
+// who has just switched the network on and presses Install should not wait
+// for the next round to come by.
+func (n *network) Get(sha string, size int64) error {
+	if !n.live() {
+		return errors.New("the network is off here")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), netGetWait)
+	defer cancel()
+	if len(n.askable()) == 0 {
+		c, cancel2 := context.WithTimeout(ctx, 20*time.Second)
+		n.dir.announce(c, []string{sha}) //nolint:errcheck
+		cancel2()
+		n.greetRound(ctx)
+	}
+	return n.get(ctx, sha, size)
+}
+
+// ---- stacks and presets --------------------------------------------------
+
+// libraryRound: what the members offer, where this deployment offers its
+// own. Opting out is opting out of both directions: nothing is even asked
+// for (and a member refuses a deployment that offers nothing: netproto.go).
+func (n *network) libraryRound(ctx context.Context) {
+	mine := n.shares()
+	if !mine.any() {
+		return
+	}
+	for _, m := range n.askable() {
+		for _, kind := range []string{"stack", "preset"} {
+			if (kind == "stack" && !(mine.Stacks && m.Shares.Stacks)) ||
+				(kind == "preset" && !(mine.Presets && m.Shares.Presets)) {
+				continue
+			}
+			c, cancel := context.WithTimeout(ctx, netCallWait)
+			var out struct {
+				Library netLibrary `json:"library"`
+			}
+			err := n.callJSON(c, m, "GET", netProtocol+"/library?kind="+kind, nil, &out)
+			cancel()
+			if err != nil {
+				continue
+			}
+			took := 0
+			for _, it := range out.Library.Items {
+				if ctx.Err() != nil || took >= 20 {
+					break
+				}
+				if !validSHA(it.ID) || n.knownItem(it.ID) || n.hasItem(kind, it.ID) {
+					continue // it has been here (taken in, or dropped), or it is this deployment's own
+				}
+				if it.Size > netItemMax {
+					continue
+				}
+				if n.excluded(it.Module) {
+					continue
+				}
+				c, cancel := context.WithTimeout(ctx, netCallWait)
+				res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+it.ID, nil, 0)
+				if err != nil {
+					cancel()
+					continue
+				}
+				raw := make([]byte, 0, it.Size)
+				buf := make([]byte, 32<<10)
+				for int64(len(raw)) <= netItemMax {
+					k, rerr := res.Body.Read(buf)
+					raw = append(raw, buf[:k]...)
+					if rerr != nil {
+						break
+					}
+				}
+				res.Body.Close()
+				cancel()
+				if _, err := n.keepIncoming(kind, raw, m); err != nil {
+					continue
+				}
+				took++
+			}
+		}
+	}
+}
+
+// hasItem: this deployment already offers that very item (the same bytes)
+func (n *network) hasItem(kind, id string) bool {
+	n.libMu.Lock()
+	defer n.libMu.Unlock()
+	for _, it := range n.lib[kind] {
+		if it.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- how it stands ----------------------------------------------------------
+
+func (n *network) status() map[string]any {
+	sg, g := n.heldGrant()
+	held, bytes := n.st.count()
+	n.mu.Lock()
+	out := map[string]any{
+		"ok": true, "on": n.on(), "member": g != nil, "nick": n.self.Nick,
+		"id": n.id.Fingerprint, "short": n.id.Fingerprint[:8],
+		"seeder": n.seeder(), "shares": n.shares(), "port": n.port,
+		"public": n.public, "mapped": n.mapped, "listens": n.port > 0,
+		"packages": held, "bytes": bytes, "stats": n.stats,
+		"directory": netDirAddress, "recent": append([]netTransfer{}, n.recent...),
+	}
+	if !n.lastDir.IsZero() {
+		out["announced"] = n.lastDir.UTC()
+	}
+	if n.dirErr != "" {
+		out["directory_error"] = n.dirErr
+	}
+	n.mu.Unlock()
+	if g != nil {
+		out["account"] = g.Account
+		out["expires"] = g.Expires
+		_ = sg
+	}
+	members := []map[string]any{}
+	for _, m := range n.known() {
+		e := map[string]any{"id": m.ID, "short": m.ID[:8], "nick": m.Nick, "seeder": m.Seeder,
+			"shares": m.Shares, "reachable": m.reachable()}
+		if !m.Seen.IsZero() {
+			e["seen"] = m.Seen.UTC()
+		}
+		if m.Failed > 0 {
+			e["failed"] = m.Failed
+		}
+		members = append(members, e)
+	}
+	out["members"] = members
+	out["incoming"] = n.incomingItems()
+	if doc := n.signedPackDoc(); doc != nil {
+		out["pack"] = doc.GeneratedAt
+	}
+	if mine := n.shares(); mine.any() {
+		lib := map[string]int{}
+		for _, k := range []string{"stack", "preset"} {
+			lib[k] = len(n.offer(k).Items)
+		}
+		out["offering"] = lib
+	}
+	want := n.wantList()
+	out["wanted"] = len(want)
+	return out
+}
+
+func (n *network) describeShares() string {
+	s := n.shares()
+	switch {
+	case s.Stacks && s.Presets:
+		return "stacks and presets"
+	case s.Stacks:
+		return "stacks"
+	case s.Presets:
+		return "presets"
+	}
+	return "modules only"
+}

@@ -23,6 +23,7 @@ release, and native instruments built from gearmulator (`native/`).
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go` |
+| The open instrument network: between DIFFERENT players, modules by default, stacks and presets by opt-in, pung.live seeding as a member | `docs/OPEN-NETWORK.md`, `src/network.go` (its head says the whole) |
 | Architecture and history | `docs/DESIGN-v2.md`, `docs/DESIGN.md` |
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |
 | The skills for people who make modules and interfaces (and their AI assistants) | `skills/README.md` |
@@ -642,6 +643,45 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   once for the test program and leave them (a deployment winding down still reads them).
 - A file added through a deployment's page is its peers' at once (`peersAdded`); one copied into a folder
   by hand is offered when it has been still for two seconds (a copy over the network is not offered half).
+
+## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
+
+The third tier, between the deployments of **different** players (the first is one player's own,
+peers.go; the hosted one is the site's). The owner's word, 2026-11-30: *"a professional peer to peer
+network for signed in users where when activated, modules and module update are shared/received by
+default and stacks and preset sharing can be opted in/out. If opted out, also nothing is received -
+this is the opt in motivation ... also seed all core modules and future core module updates through
+this network by letting pung core participate as a client."*
+
+- **What makes it safe among strangers**: a package is taken only when its SHA-256 is the one the
+  SIGNED pack names (`modpack.go`), so a member can hand over a module and nothing else. The install
+  path is unchanged: a peer is one more source in `assetSources`, and the store keeps the package
+  afterwards (`netstore.go`), which is also why an install needs no network a second time.
+- **Three rules, in code, with a test each** (`network_test.go`): a module that needs files of its
+  player's (an emulator) is on this network in no shape - not its firmware, not a preset for it, not a
+  stack that names it; **what came from the network is never offered on** (without it an item bounces
+  between two members under a new checksum each time, seen on 2026-11-30); and an item that was here
+  once never comes again (`known.json`) until its player asks for everything again.
+- **One identity, one certificate, one port** with the first tier (`peerHandler`): a request under
+  `/net/v1` is answered when the caller presents a network grant pung.live signed, which must name the
+  certificate the connection was made with. A computer opens the port where it is at home, as the first
+  tier decided; **switching the network on says this network is a home** (`learnHome`), the same thing
+  registering on pung.live's page says.
+- **The directory is the site's** (`site/account/net.go`, `POST /v1/net/announce`): a rendezvous, no
+  file, nothing of a player. A deployment proves who it is with its certificate and a signature, so a
+  Push renews its own membership with no browser. What the directory says of a member is checked
+  against pung.live's signature on that member's grant before a word of it is believed.
+- **A staging key for each half**: `PUNG_GRANT_KEY` (the registration) and, from this branch,
+  `PUNG_PACK_KEY` (a pack signed for a test; Pung's own key is always accepted beside it). With
+  `PUNG_ACCOUNT_URL` and `PUNG_NET_LOOPBACK=1` that is what a whole network on one machine needs.
+- **Tried on this Mac**: three deployments under launch agents of their own, the real account service in
+  a container, a staging registry. A module crossed between two of them with no pung.live at all; a
+  seeder carried a newer signed pack and the package of an update to a deployment whose pung.live
+  answered "connection refused", which then installed it. The scratch is `net/` (`pungs.sh`,
+  `account.py`, `pagetest.py`).
+- **The router here offers no port** (neither NAT-PMP nor UPnP, checked outside Pung too), so a member
+  on this network takes and does not give. `portmap.go` asks both ways and says plainly what the router
+  answered; `PUNG_NO_PORTMAP=1` stops it asking at all.
 
 ## Words
 
