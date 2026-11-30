@@ -34,7 +34,7 @@ for f in pung livedevice.so restart-live.sh "$CATALOG_DIR/catalog.json" build/sc
   [ -e "$f" ] || { echo "missing $f (make build; make screens; the catalog: build-catalog.py)" >&2; exit 1; }
 done
 
-rm -rf dist && mkdir -p dist/pung/catalog/modules
+rm -rf dist && mkdir -p dist/pung/catalog/modules dist/seed
 cp pung livedevice.so restart-live.sh hack.json LICENSE THIRD_PARTY_LICENSES.md dist/pung/
 cp -R licenses overrides dist/pung/
 cp -R build/screens dist/pung/screens # the Modules page's pictures of each module's own interface
@@ -46,18 +46,31 @@ cp -R build/screens dist/pung/screens # the Modules page's pictures of each modu
 [ -d build/patches ] || { echo "missing build/patches (make modules)" >&2; exit 1; }
 cp -R build/modules build/patches dist/pung/
 
-# the catalog, for this Push's disk: packages beside it, sources on pung.live
-python3 - "$CATALOG_DIR" dist/pung/catalog "$SOURCES_URL" <<'PY'
+# the catalog, for this Push's disk: packages beside it, sources on pung.live.
+# The modules of the sources the pack names as earned ("earned" in the signed
+# catalog, from scripts/catalog-policy.json) go to players who share both their
+# stacks and their presets (src/network.go, "earned by sharing"): the catalog names them, with their
+# checksums, so every Pung knows they exist and can check what arrives - but
+# their packages go to dist/seed/ for the seeder's store (scripts/seed-store.py)
+# and into no tarball and no open download. The list is empty at this time
+# (the owner, 2026-11-30): then every package is in the tarball.
+python3 - "$CATALOG_DIR" dist/pung/catalog "$SOURCES_URL" dist/seed <<'PY'
 import hashlib, json, os, shutil, sys
-src, out, sources = sys.argv[1:4]
+src, out, sources, seed = sys.argv[1:5]
 doc = json.load(open(os.path.join(src, "catalog.json")))
 doc["base_url"] = ""  # the packages are beside it (modmgr.go)
+earned = 0
+giving = set(doc.get("earned") or [])
 for m in doc["modules"]:
     p = os.path.join(src, m["asset"])
     data = open(p, "rb").read()
     if len(data) != m["size"] or hashlib.sha256(data).hexdigest() != m["sha256"]:
         sys.exit("%s does not match the catalog" % m["asset"])
-    shutil.copy2(p, os.path.join(out, "modules", os.path.basename(m["asset"])))
+    if m.get("origin") in giving:
+        shutil.copy2(p, os.path.join(seed, m["sha256"] + ".pkg"))
+        earned += 1
+    else:
+        shutil.copy2(p, os.path.join(out, "modules", os.path.basename(m["asset"])))
     m["asset"] = "modules/" + os.path.basename(m["asset"])
     s = m.get("source") or {}
     if s.get("archive"):
@@ -65,7 +78,7 @@ for m in doc["modules"]:
             sys.exit("%s: its source %s is missing" % (m["id"], s["archive"]))
         s["archive"] = sources + "/" + os.path.basename(s["archive"])
 json.dump(doc, open(os.path.join(out, "catalog.json"), "w"), indent=1)
-print("catalog: %d modules" % len(doc["modules"]))
+print("catalog: %d modules, of which %d are earned by sharing: in dist/seed/ and in no tarball" % (len(doc["modules"]), earned))
 PY
 
 # reproducible: sorted, fixed times, no owner, gzip without a timestamp (in

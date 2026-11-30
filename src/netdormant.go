@@ -164,9 +164,25 @@ func (n *network) forgetModule(id string) {
 // dormant: the player has left the network, so what it gave them sleeps
 func (n *network) dormant() bool { return n != nil && !n.on() }
 
-// sleeping: this module is one the network gave, and the player has left
+// sleeping: this module is one the network gave, and the player has left -
+// or it is one of Pung's own and the player no longer shares both
 func (h *Host) sleeping(module string) bool {
-	return h != nil && h.netw != nil && h.netw.dormant() && h.netw.moduleFromNetwork(module)
+	s, _ := h.sleepingWhy(module)
+	return s
+}
+
+// sleepingWhy: the same, with the one line that says why
+func (h *Host) sleepingWhy(module string) (bool, string) {
+	if h == nil || h.netw == nil || !h.netw.moduleFromNetwork(module) {
+		return false, ""
+	}
+	if h.netw.dormant() {
+		return true, whySleeping
+	}
+	if h.netw.earnedModule(module) && !h.netw.givesBoth() {
+		return true, whySleepingEarned
+	}
+	return false, ""
 }
 
 // sleepingFile: this preset or stack came from the network and sleeps
@@ -175,12 +191,29 @@ func (h *Host) sleepingFile(path string) bool {
 }
 
 // whySleeping: what to say about a thing that sleeps, in one line
-const whySleeping = "asleep: it came from the open instrument network, which this deployment has left"
+const (
+	whySleeping       = "asleep: it came from the open instrument network, which this deployment has left"
+	whySleepingEarned = "asleep: Pung's own instruments play for players who share their presets and stacks, and this deployment stopped"
+)
 
 // sleepingCount: how much is asleep, for the page to say it in one line
 func (n *network) sleepingCount() map[string]int {
 	out := map[string]int{"modules": 0, "presets": 0, "stacks": 0}
-	if n == nil || !n.dormant() {
+	if n == nil {
+		return out
+	}
+	if !n.dormant() {
+		// in the network, and not giving both: the earned alone sleep
+		if !n.givesBoth() {
+			g := n.given()
+			g.mu.Lock()
+			for id := range g.mods {
+				if n.earnedModule(id) {
+					out["modules"]++
+				}
+			}
+			g.mu.Unlock()
+		}
 		return out
 	}
 	g := n.given()

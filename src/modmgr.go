@@ -162,6 +162,31 @@ type catalogDoc struct {
 	Taxonomy json.RawMessage `json:"taxonomy,omitempty"`
 	// Registry: the Set contract's registry as this pack carries it (contract.go)
 	Registry *registry `json:"registry,omitempty"`
+	// Earned: the sources whose modules a player earns by sharing both their
+	// stacks and their presets (network.go, "earned by sharing").
+	// Empty: every module is open to everyone. It is the registry's word,
+	// signed with the pack, so every Pung follows the same rule, offline too,
+	// and it is turned on at a publish (scripts/catalog-policy.json "earned")
+	// with no release of Pung. The owner, 2026-11-30: off at this time.
+	Earned []string `json:"earned,omitempty"`
+}
+
+// earned: this module is one the signed pack names as earned by sharing
+func (mm *modMgr) earned(e catalogEntry) bool {
+	if mm == nil {
+		return false
+	}
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	if mm.cat == nil {
+		return false
+	}
+	for _, o := range mm.cat.Earned {
+		if o != "" && o == e.Origin {
+			return true
+		}
+	}
+	return false
 }
 
 type modJob struct {
@@ -898,6 +923,18 @@ func (mm *modMgr) assetSources(e catalogEntry) []string {
 		out = append(out, served)
 	}
 	mm.mu.Unlock()
+	// an earned module (network.go) is nowhere pung.live serves openly: what the
+	// catalog's own address would answer is 404, and asking it is a line in
+	// the log that says the wrong thing
+	if mm.earned(e) {
+		kept := out[:0]
+		for _, u := range out {
+			if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+				kept = append(kept, u)
+			}
+		}
+		out = kept
+	}
 	// the package store (netstore.go): a package the network brought, or one
 	// kept from an install before, is a file on this disk. It is named by
 	// its checksum, so it is that package or it is not there.
@@ -914,6 +951,16 @@ func (mm *modMgr) install(id string) error {
 	}
 	if pungTooOld(e) {
 		return fmt.Errorf("it needs Pung %s or later: update Pung first", e.MinPung)
+	}
+	// Pung's own instruments are earned by sharing
+	// (network.go): not fetched, not installed, until this deployment shares
+	// both - unless its package is already here from an earlier Pung
+	if mm.earned(e) && !mm.h.netw.mayHave(e) {
+		if n := mm.h.netw; n == nil || !n.st.has(e.SHA256) {
+			if _, onDisk := mm.local[e.SHA256]; !onDisk {
+				return errors.New(whyNotGiven)
+			}
+		}
 	}
 	sub := installSubdirs[e.ComponentType]
 
@@ -1299,8 +1346,14 @@ type moduleRow struct {
 	Managed             bool   `json:"managed"`
 	Status              string `json:"status"` // available | installed | update | builtin
 	// Asleep: it came over the open instrument network and its player has
-	// left it, so it is installed and does not play (netdormant.go).
-	Asleep bool `json:"asleep,omitempty"`
+	// left it - or it is earned and they stopped sharing - so it is installed
+	// and does not play (netdormant.go). AsleepWhy says which.
+	Asleep    bool   `json:"asleep,omitempty"`
+	AsleepWhy string `json:"asleep_why,omitempty"`
+	// Earned: one of Pung's own instruments, which come through the network to
+	// players who share both their stacks and their presets (network.go).
+	// Status "earn": available, and not this deployment's to take yet.
+	Earned bool `json:"earned,omitempty"`
 	// Repacked: the update is the same version, packed again by Pung
 	Repacked    bool         `json:"repacked,omitempty"`
 	InUse       int          `json:"in_use"`
@@ -1350,9 +1403,10 @@ func (mm *modMgr) view() map[string]any {
 	for _, e := range cat.Modules {
 		_, sup := installSubdirs[e.ComponentType]
 		r := moduleRow{catalogEntry: e, InCatalog: true, Supported: sup, Status: "available", InUse: inUse[e.ID], Job: jobs[e.ID], Limits: limitsOf(e.ID)}
+		r.Earned = mm.earned(e)
 		if i, ok := inst[e.ID]; ok {
 			r.Installed, r.Managed, r.Status = i.Version, i.Managed, "installed"
-			r.Asleep = mm.h.sleeping(e.ID)
+			r.Asleep, r.AsleepWhy = mm.h.sleepingWhy(e.ID)
 			// a module built into Pung comes with Pung, in the build Pung
 			// ships: only a catalog install is compared by its revision
 			rev := max(1, e.Rev)
@@ -1375,6 +1429,13 @@ func (mm *modMgr) view() map[string]any {
 			r.NeedsPung = e.MinPung
 			if r.Status == "available" {
 				r.Status = "needs-pung"
+			}
+		}
+		// an earned module this deployment may not take yet says so, in place of Install
+		if r.Earned && (r.Status == "available" || r.Status == "update") && !mm.h.netw.mayHave(e) {
+			_, onDisk := mm.local[e.SHA256]
+			if n := mm.h.netw; (n == nil || !n.st.has(e.SHA256)) && !onDisk {
+				r.Status = "earn"
 			}
 		}
 		if r.Origin != "pung" {

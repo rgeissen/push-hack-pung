@@ -502,7 +502,7 @@ func TestWhatComesInWaitsForItsPlayer(t *testing.T) {
 	netWorld(t)
 	a := newDep(t, "A", true)
 	joinNetwork(t, a, "Alex", netShares{Presets: true})
-	raw, _ := json.Marshal(map[string]any{"name": "Gift", "module": "free", "state": map[string]any{"cutoff": 0.5}})
+	raw, _ := json.Marshal(map[string]any{"name": "Keeper", "module": "free", "state": map[string]any{"cutoff": 0.5}})
 	it, err := a.h.netw.keepIncoming("preset", raw, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -513,7 +513,7 @@ func TestWhatComesInWaitsForItsPlayer(t *testing.T) {
 	// it is not in the library until its player says so
 	a.h.netw.scanLibrary()
 	for _, o := range a.h.netw.offer("preset").Items {
-		if o.Name == "Gift" {
+		if o.Name == "Keeper" {
 			t.Fatal("something from the network is in the library unasked")
 		}
 	}
@@ -521,7 +521,7 @@ func TestWhatComesInWaitsForItsPlayer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("taking it in: %v", err)
 	}
-	if name != "Gift" {
+	if name != "Keeper" {
 		t.Fatalf("it was taken in as %q", name)
 	}
 	if len(a.h.netw.incomingItems()) != 0 {
@@ -534,7 +534,7 @@ func TestWhatComesInWaitsForItsPlayer(t *testing.T) {
 	}
 	found := false
 	for _, s := range list {
-		found = found || s.Name == "Gift"
+		found = found || s.Name == "Keeper"
 	}
 	if !found {
 		t.Fatalf("it is not in the library after it was taken in: %+v", list)
@@ -544,7 +544,7 @@ func TestWhatComesInWaitsForItsPlayer(t *testing.T) {
 	// under a new checksum each time)
 	a.h.netw.scanLibrary()
 	for _, o := range a.h.netw.offer("preset").Items {
-		if o.Name == "Gift" {
+		if o.Name == "Keeper" {
 			t.Fatal("what came from the network is offered on")
 		}
 	}

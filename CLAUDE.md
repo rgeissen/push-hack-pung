@@ -675,6 +675,16 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   on the network - **the press is on the Push**, in Pung's own view (`src/claimview.go`), which takes the
   whole screen, holds every button while it stands, and lights only the two that answer (26 No, 27 Yes,
   as Live's recovery question is answered here).
+- **The question comes to the screen by itself** (`claimArrived`, `summonForClaim`, `claimOver` in
+  `claimview.go`; the owner, 2026-11-30: "a splash screen that is only visible if pung is running in the
+  foreground"): Live usually has the Push, and until then the player who had just pressed on pung.live saw
+  nothing unless they opened Pung by hand. Now the register call asks push-manager to open Pung's view
+  (`SurfaceOpen`, allowed while Live owns the surface, refused while another app does), and when the question
+  is answered or forgotten the Push goes back to Live, 3 s after the answer's line, **only if the view came up
+  for it**: a player already in Pung's view is left there. No lock of the view is taken on that path
+  (`peerclaim.go` says why). `TestTheClaimBringsPungToTheFrontAndGivesThePushBack` runs it against a fake
+  push-manager: opened once however often the page asks, given back on yes, on no and when stale, nothing
+  held when push-manager refuses.
 - The screen carries **the logo's mark drawn from its own geometry** (`pungMark`), not a picture: the same
   shape at any size. Below about 60 px it goes mushy, which is why it is drawn large.
 - **The sentence says what actually travels**: your *Pung instruments'* firmware and the presets beside it
@@ -765,6 +775,29 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   once for the test program and leave them (a deployment winding down still reads them).
 - A file added through a deployment's page is its peers' at once (`peersAdded`); one copied into a folder
   by hand is offered when it has been still for two seconds (a copy over the network is not offered half).
+- **Seen on the real machines, 2026-11-30 (the claim test: the owner's Push taken out of his account and
+  brought back, the question on the Push's screen by itself, Yes, back to Live)**: the Push did everything
+  right; the page had two faults, both fixed in `site/deployments.js`, unpublished: a pending answer taken
+  as done (the Push was never registered after the Yes, "taken out" stood until a second "Bring it back"),
+  and one Push drawn twice from two browser entries. **And the Mac's Pung (0.7.1) closed its peer port**
+  at 23:35:24 and again at 23:39:54, "not at home (or registered with none)", for minutes at a time, the
+  Push's calls refused meanwhile and the Mac shown "silent" there while the Mac, calling out, showed the
+  Push "in step". The roster was not it (`TestTakenOutAndBroughtBackEndsInStepOnBothSides` replays the
+  sequence with the port watched); **"at home" was**: `netid.go` reads the router's hardware address from
+  the ARP table, macOS forgets a neighbour it has not spoken to for 20 minutes, and a Pung speaks to its
+  peers directly and to pung.live rarely. Fixed (the last reading of a router stands for an hour while the
+  table has nothing, and the router is nudged with a datagram; `TestARouterForgottenByTheTableIsStillTheSameNetwork`),
+  the gate's log now says which of the two it was, and a peer whose calls were failing is tried again the
+  moment it calls here (`answerExchange`, `bumpLocked`). The owner's Mac runs 0.7.1 until the release.
+  **The whole flow is held in a browser** (scratch `p2p/claim-e2e.py` against `p2p/claimstage.sh up`: a
+  staging copy of the site on 7794 with the staging account service on 7793, a stand-in Push in a container
+  on 7735 that says this Mac's address with `PUNG_PEER_SAYS`, a stand-in Mac under a launch agent on 7751;
+  `reset` between runs): sign-up, the mailed link, both deployments waiting for the press at the machine
+  with the page saying where, the press (the surface's test door with `force` on the Push, `/api/peers/claim`
+  on the Mac), registered and in step 5 s later by the page's own sweep, one taken out, brought back, asked
+  again, let in, in step in 1 s, a second browser. 27 checks, all green on 2026-12-01. The stage reproduced
+  the Mac's "not at home" first (the stand-in Mac closed its port 15 s after opening it), which is how the
+  route reading was found to fail too, not only the table.
 
 ## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
 
@@ -823,6 +856,15 @@ this network by letting pung core participate as a client."*
 - **The router here offers no port** (neither NAT-PMP nor UPnP, checked outside Pung too), so a member
   on this network takes and does not give. `portmap.go` asks both ways and says plainly what the router
   answered; `PUNG_NO_PORTMAP=1` stops it asking at all.
+- **Earned by sharing, a switch that is off** (2026-11-30; `docs/OPEN-NETWORK.md`, its last section): the
+  signed pack may name sources (`"earned"` in `scripts/catalog-policy.json`, into `catalog.json`) whose
+  modules go only to players who share both stacks and presets - no tarball, no open download, through
+  the network from a seeder (`dist/seed/`, `scripts/seed-store.py`), the card says "Share both and it is
+  yours", asleep when a switch goes off. The owner wanted it for Pung's own modules, then chose to open
+  everything at launch and keep the switch: **the list is empty**; `["pung"]` and a publish turns it on
+  for every Pung, no release needed, and then a seeder must hold the packages or nobody gets them.
+  **Never the word "gift"** for these, in code or text (the owner, 2026-11-30: a module from any source
+  is as much a gift); the word is "earned" (`catalogDoc.Earned`, `mm.earned`, `whySleepingEarned`).
 
 ## Words
 

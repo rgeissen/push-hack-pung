@@ -54,12 +54,28 @@ $SSH "$HOST" "mkdir -p $DEST/modules"
 # by content: a file of the same name with other bytes is replaced (the
 # catalog's checksum must be the file's); the archives are reproducible, so
 # an unchanged module is not sent again
-rsync -rt --checksum -e "$SSH" "$SRC/modules/" "$HOST:$DEST/modules/"
+# The modules of the sources the signed catalog names as earned ("earned", from
+# scripts/catalog-policy.json; empty at this time) go to players who share
+# both their stacks and their presets (src/network.go): the catalog names them, pung.live does
+# not serve their packages. They are left out here and go to the seeder's
+# store from dist/seed/ (scripts/release.sh, scripts/seed-store.py).
+EARNED=$(mktemp)
+python3 -c 'import json,os,sys
+d = json.load(open(sys.argv[1])); g = set(d.get("earned") or [])
+for e in d["modules"]:
+    if e.get("origin") in g: print(os.path.basename(e["asset"]))' "$SRC/catalog.json" > "$EARNED"
+[ -s "$EARNED" ] && echo "not published openly (earned by sharing, through the network only): $(tr '\n' ' ' < "$EARNED")"
+rsync -rt --checksum --exclude-from="$EARNED" -e "$SSH" "$SRC/modules/" "$HOST:$DEST/modules/"
+# an earned package that an earlier publish put there is taken away: it is not for the open download
+while read -r g; do [ -n "$g" ] && $SSH "$HOST" "rm -f $DEST/modules/$g"; done < "$EARNED"
 [ $MAC = 1 ] || rsync -rt --checksum -e "$SSH" "$SRC/source/" "$HOST:$DEST/source/"
 # the server's packages are the catalog's, byte for byte, or nothing is published
 python3 -c 'import json,sys
-for e in json.load(open(sys.argv[1]))["modules"]: print(e["sha256"] + "  " + e["asset"])' "$SRC/catalog.json" \
+d = json.load(open(sys.argv[1])); g = set(d.get("earned") or [])
+for e in d["modules"]:
+    if e.get("origin") not in g: print(e["sha256"] + "  " + e["asset"])' "$SRC/catalog.json" \
   | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's packages do not match the catalog: catalog.json NOT published" >&2; exit 1; }
+rm -f "$EARNED"
 # the signature just before the pack it signs: a Pung that reads between the
 # two finds them not matching and keeps what it has
 FILES="site.css site.js catalog.json.sig catalog.json index.html"

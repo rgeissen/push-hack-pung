@@ -2,7 +2,7 @@
     "id": "xenia",
     "name": "Xenia",
     "abbrev": "XT",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "description": "Waldorf Microwave II/XT emulator (Gearmulator Xenia)",
     "author": "dsp56300/gearmulator (Pung instrument: rgeissen)",
     "license": "GPL-3.0",

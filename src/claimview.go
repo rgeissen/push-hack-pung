@@ -19,8 +19,10 @@ package main
 import (
 	"image"
 	"image/color"
+	"log"
 	"math"
 	"strings"
+	"time"
 )
 
 // the two lower buttons that answer it. CC 26 and 27 are what Live's own
@@ -31,6 +33,64 @@ const (
 	claimNo  = 26
 	claimYes = 27
 )
+
+// claimRead: how long the answer's line stands before Live has the Push
+// back, where the view came up for the question
+var claimRead = 3 * time.Second
+
+// claimArrived: an account asked for this deployment just now (the register
+// call, peerapi.go). On a Push the question is drawn in Pung's own view, and
+// Live usually has the surface: the player who pressed the button on
+// pung.live seconds ago would see nothing until they opened Pung by hand
+// (the owner, 2026-11-30: "a splash screen that is only visible if pung is
+// running in the foreground"). So the view comes to the front for the
+// question, as a device's hand-over opens an app (handover.go), and gives
+// the Push back to Live when it is answered or forgotten - only if it was
+// taken for that; a player already in Pung's view is left where they are.
+// Nothing here takes the view's lock (peerclaim.go says why), and nothing
+// here happens on a Mac, where the question is on the page.
+func (h *Host) claimArrived() {
+	if h == nil || h.ui == nil || pressedHere() {
+		return
+	}
+	h.ui.summonForClaim()
+}
+
+// summonForClaim: bring Pung's view to the front for a claim, once per
+// question. push-manager refuses while another APP owns the Push; Live
+// owning it is the normal case, and the one this is for.
+func (u *surface) summonForClaim() {
+	if u.pm == nil || u.focused.Load() || !u.claimTook.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		if err := u.pm.SurfaceOpen(); err != nil {
+			log.Printf("claim: Pung's view could not come to the front (%v): the question waits there", err)
+			u.claimTook.Store(false)
+		}
+	}()
+}
+
+// claimOver: the question is answered, or nobody answered in time. If the
+// view came up for it, Live has the Push back - after `after`, so the line
+// that says what happened is read first. Safe to call however often.
+func (u *surface) claimOver(after time.Duration) {
+	if !u.claimTook.Load() {
+		return
+	}
+	go func() {
+		time.Sleep(after)
+		if !u.claimTook.CompareAndSwap(true, false) {
+			return
+		}
+		if !u.focused.Load() || u.claimWaiting() != nil {
+			return // the Push went elsewhere by itself, or a new question stands
+		}
+		if err := u.pm.SurfaceLeave("live"); err != nil {
+			log.Printf("claim: could not give the Push back to Live: %v", err)
+		}
+	}()
+}
 
 // claimWaiting: the claim this Push's player has to answer, or nil
 func (u *surface) claimWaiting() *claim {
@@ -53,9 +113,11 @@ func (u *surface) claimButton(n byte, press bool) bool {
 			u.say("THIS PUSH IS IN THAT ACCOUNT NOW (" + strings.ToUpper(a[:min(8, len(a))]) + ")")
 			u.h.peers.sync.kick()
 		}
+		u.claimOver(claimRead)
 	case claimNo:
 		u.h.peers.claims.deny()
 		u.say("NOT ADDED. NOTHING OF THIS PUSH WENT ANYWHERE")
+		u.claimOver(claimRead)
 	}
 	u.dirty.Store(true)
 	return true

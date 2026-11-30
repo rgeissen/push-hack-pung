@@ -302,6 +302,17 @@ func (n *network) answerPackage(w http.ResponseWriter, r *http.Request, c *netCa
 		netFail(w, 400, "a package is asked for by its checksum")
 		return
 	}
+	if n.earnedSHA(sha) {
+		// Pung's own: given only to a member that shares both, as it last
+		// said hello (network.go, earned by sharing). What it said is its own claim,
+		// bound to its certificate by its grant - a member that lied about
+		// what it shares would be answered as it lied, and then refused by
+		// every member it asked for an item (answerItem, the same check).
+		if theirs := n.sharesOf(c.id); !(theirs.Stacks && theirs.Presets) {
+			netFail(w, 403, "%s", whyNotGiven)
+			return
+		}
+	}
 	f, size, err := n.st.open(sha)
 	if err != nil {
 		netFail(w, 404, "this deployment does not hold that package")

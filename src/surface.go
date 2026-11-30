@@ -100,16 +100,17 @@ type surface struct {
 	// the two levels of Push's device view: open, the lower row is the
 	// device's pages and upper button 1 goes back; closed, the upper row is
 	// the track's devices and the lower row Live's tracks
-	open     bool
-	autoOpen bool      // the selection is new: open it if its page is a front panel
-	wheelAt  time.Time // the last step along the wheel key
-	handedAt time.Time // the Push was handed to a device's surface app (handover.go)
-	inner    bool      // the jog wheel is one level inside the open device: it walks the wheel key
-	bankOff  int       // open: how far the page row is scrolled (pageSlots)
-	devOff   int       // closed: how far the device row is scrolled (deviceSlots)
-	focus    int       // closed: the device under the jog wheel (index in the track's devices), -1 none
-	view     string
-	shift    bool
+	open      bool
+	autoOpen  bool        // the selection is new: open it if its page is a front panel
+	wheelAt   time.Time   // the last step along the wheel key
+	handedAt  time.Time   // the Push was handed to a device's surface app (handover.go)
+	claimTook atomic.Bool // Pung's view came to the front for a claim, and gives the Push back (claimview.go)
+	inner     bool        // the jog wheel is one level inside the open device: it walks the wheel key
+	bankOff   int         // open: how far the page row is scrolled (pageSlots)
+	devOff    int         // closed: how far the device row is scrolled (deviceSlots)
+	focus     int         // closed: the device under the jog wheel (index in the track's devices), -1 none
+	view      string
+	shift     bool
 	// held, with a display button or a touch: Delete, Mute, Solo. They are
 	// Live's buttons too (liveButtons): Pung only reads them
 	del, mute, solo bool
@@ -2120,6 +2121,8 @@ func (u *surface) render(peak float64) *image.NRGBA {
 	if c := u.claimWaiting(); c != nil {
 		u.drawClaim(img, c)
 		return img
+	} else if u.claimTook.Load() {
+		u.claimOver(0) // nobody answered in time: Live has the Push back
 	}
 	switch {
 	case u.view == "files" && u.fb != nil:

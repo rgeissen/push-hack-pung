@@ -247,6 +247,7 @@ func (n *network) wantList() []string {
 		return nil
 	}
 	inst := mm.installed()
+	gives := n.givesBoth()
 	var want []string
 	for _, e := range ents {
 		if e.SHA256 == "" || n.st.has(e.SHA256) {
@@ -255,6 +256,9 @@ func (n *network) wantList() []string {
 		if seed {
 			want = append(want, e.SHA256)
 			continue
+		}
+		if n.earned(e) && !gives {
+			continue // (not this deployment's to take, until it shares both)
 		}
 		in, ok := inst[e.ID]
 		if !ok || pungTooOld(e) {
@@ -426,7 +430,7 @@ func (n *network) Get(sha string, size int64) error {
 	}
 	err := n.get(ctx, sha, size)
 	if err == nil {
-		n.packageCame(sha) // (it is the network's gift: netdormant.go)
+		n.packageCame(sha) // (it is earned by sharing: netdormant.go)
 	}
 	return err
 }

@@ -317,11 +317,28 @@
     if (j && j.state === "failed") return `<button type="button" class="act retry" data-act="install">Try again</button>`;
     if (x.status === "needs-pung") return `<a class="act" href="${PUBLIC ? "../manual.html#update" : "https://pung.live/manual.html#update"}" ${PUBLIC ? "" : 'target="_blank" rel="noopener"'} title="This instrument needs Pung ${esc(x.needs_pung)} or later: update Pung first">Needs Pung ${esc(x.needs_pung)}</a>`;
     if (x.status === "update") return `<button type="button" class="act primary" data-act="install"${x.repacked ? ' title="The same version, packed again by Pung with files the first package left out"' : ""}>${x.repacked ? "Update (new build)" : "Update to " + esc(x.version)}</button>`;
-    if (x.status === "installed" && x.asleep) return `<span class="done mod-asleep" title="It came over the open instrument network, which this deployment has left. Nothing was deleted: rejoin the network and it plays again.">Asleep \u00b7 rejoin the network</span>`;
+    if (x.status === "installed" && x.asleep) {
+      // asleep for one of two reasons, each with its own way back (netdormant.go)
+      const earned = /share/.test(x.asleep_why || "");
+      return earned
+        ? `<button type="button" class="act mod-asleep" data-act="earn" title="${esc(x.asleep_why)}. Nothing was deleted: share both again and it plays.">Asleep \u00b7 share both to wake it</button>`
+        : `<span class="done mod-asleep" title="It came over the open instrument network, which this deployment has left. Nothing was deleted: rejoin the network and it plays again.">Asleep \u00b7 rejoin the network</span>`;
+    }
     if (x.status === "installed") return `<span class="done">Installed ${esc(x.installed || "")}</span>`;
     if (x.status === "builtin") return `<span class="done">Built into Pung</span>`;
+    // Pung's own instruments come through the network, to players who share
+    // both their presets and their stacks (network.go, earned by sharing). The card
+    // says so where Install would be, and the press is the two switches.
+    if (x.status === "earn") {
+      if (PUBLIC) return `<span class="done mod-earn" title="${EARN_WHY}">Through the network</span>`;
+      return `<button type="button" class="act mod-earn" data-act="earn" title="${EARN_WHY}">Share both and it is yours</button>`;
+    }
     return `<button type="button" class="act" data-act="install">Install</button>`;
   }
+
+  // EARN_WHY: the one sentence, the same on the card, in the sheet and in
+  // Pung's own refusal (network.go, whyNotGiven)
+  const EARN_WHY = "Pung's own instruments come through the open instrument network, to players who share their presets and stacks. Switch both on in Setup and it is yours; switch one off and it sleeps until both are back.";
 
   // the category's name, as the catalogues and Pung's site name it
   function catLabel(x) {
@@ -357,7 +374,7 @@
   function wireCard(el, x) {
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-act]");
-      if (b) { e.stopPropagation(); install(x.id); return; }
+      if (b) { e.stopPropagation(); if (b.dataset.act === "earn") earn(x); else install(x.id); return; }
       openSheet(x.id);
     });
     el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); openSheet(x.id); } });
@@ -391,6 +408,7 @@
     ];
     // where the module comes from, and what its module format gives the player, said as that
     facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
+    if (x.earned) facts.push(["How it comes", "Through the network, to players who share their presets and stacks - the only way. It sleeps if the sharing stops, and wakes when both are back."]);
     if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
@@ -426,7 +444,7 @@
     $("mod-sheet").classList.toggle("wide", !!shotsOf(x));
     if (body.querySelector(".face-strip")) body.querySelector(".face-strip").scrollLeft = stripAt;
     wireFaces(x);
-    body.querySelectorAll("button[data-act]").forEach((b) => (b.onclick = () => install(x.id)));
+    body.querySelectorAll("button[data-act]").forEach((b) => (b.onclick = () => (b.dataset.act === "earn" ? earn(x) : install(x.id))));
     if ($("mod-remove")) $("mod-remove").onclick = () => remove(x);
     body.querySelectorAll(".drop").forEach((z) => wireDrop(z, x));
     body.querySelectorAll("button[data-del]").forEach((b) => (b.onclick = () => delAsset(x, b.dataset.path, b.dataset.del)));
@@ -566,6 +584,22 @@
     const r = await api(`/api/catalog/${encodeURIComponent(id)}/install`, { method: "POST" });
     if (!r.ok) PungToast(r.error || "It could not be installed.", true);
     load(false);
+  }
+  // earn: the two switches on, then the install - or, where this deployment
+  // is in no account yet, the way to Setup, which says what signing in gives
+  async function earn(x) {
+    const st = await api("/api/network").catch(() => null);
+    if (!st || !st.member) {
+      PungToast("Sign in on pung.live and add this deployment to your account first: Setup says how.", true);
+      const go = document.querySelector('.views button[data-view="setup"]');
+      if (go) go.click();
+      return;
+    }
+    if (!(await PungConfirm(`Share your presets and your stacks with the network, and ${x.name} is yours. ` +
+      "Both switches go on; what you share is what you made, never a factory bank or a firmware.", "Share both"))) return;
+    const r = await api("/api/network/shares", { method: "POST", body: JSON.stringify({ stacks: true, presets: true }) });
+    if (!r.ok) { PungToast(r.error || "The switches did not take.", true); return; }
+    if (x.status === "earn") await install(x.id); else load(false);
   }
   async function updateAll() {
     const ups = ((m.data && m.data.modules) || []).filter((x) => x.supported && x.status === "update" &&

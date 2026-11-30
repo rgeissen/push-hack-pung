@@ -5,8 +5,15 @@ package main
 
 import (
 	"image"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/pmclient"
 )
 
 func TestTheClaimScreenKeepsItsText(t *testing.T) {
@@ -90,5 +97,133 @@ func TestTheClaimHoldsEveryButton(t *testing.T) {
 		if !u.claimButton(n, true) {
 			t.Fatalf("button %d was let through while a claim stands", n)
 		}
+	}
+}
+
+// The question comes to the Push's screen by itself, and Live has the Push
+// back afterwards (claimArrived, summonForClaim, claimOver). The owner,
+// 2026-11-30: "a splash screen that is only visible if pung is running in
+// the foreground" - before this, a player who pressed the button on
+// pung.live saw nothing on a Push that Live had, until they opened Pung by
+// hand. push-manager is a fake here that records what it is asked.
+func TestTheClaimBringsPungToTheFrontAndGivesThePushBack(t *testing.T) {
+	if pressedHere() {
+		t.Skip("on a Mac the question is on the page: nothing comes to any front")
+	}
+	var mu sync.Mutex
+	var asked []string
+	pm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			raw, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			asked = append(asked, r.URL.Path+" "+string(raw))
+			mu.Unlock()
+		}
+		w.WriteHeader(200)
+		w.Write([]byte("{}")) //nolint:errcheck
+	}))
+	defer pm.Close()
+	wait := func(what string, want int) []string {
+		t.Helper()
+		for i := 0; i < 200; i++ {
+			mu.Lock()
+			n := len(asked)
+			mu.Unlock()
+			if n >= want {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(asked) != want {
+			t.Fatalf("%s: push-manager was asked %v, %d calls expected", what, asked, want)
+		}
+		return append([]string(nil), asked...)
+	}
+	newU := func() (*surface, *claimStore) {
+		c := newClaims(t.TempDir())
+		cl := pmclient.New(pm.URL)
+		cl.App = "pung"
+		u := &surface{touched: -1, peekEnc: -1, vals: map[string]string{}, view: "chain", pm: cl,
+			h: &Host{peers: &peerLayer{claims: c}}}
+		u.h.ui = u
+		return u, c
+	}
+	old := claimRead
+	claimRead = 20 * time.Millisecond
+	defer func() { claimRead = old }()
+
+	// 1. Live has the Push. The question arrives: Pung's view is opened; the
+	// player says yes: Live has it back, after the line was read.
+	u, c := newU()
+	c.wants("account-1", "Rainer")
+	u.h.claimArrived()
+	got := wait("the question arriving while Live has the Push", 1)
+	if !strings.Contains(got[0], "/api/surface/open") || !strings.Contains(got[0], `"id":"pung"`) {
+		t.Fatalf("Pung's view was not opened: %v", got)
+	}
+	u.h.claimArrived() // the page asks again (it does, on every visit): once is enough
+	time.Sleep(50 * time.Millisecond)
+	wait("asked twice", 1)
+	u.focused.Store(true) // push-manager gave Pung the surface
+	u.claimButton(claimYes, true)
+	if !c.allows("account-1") {
+		t.Fatal("yes did not let the account in")
+	}
+	got = wait("after yes", 2)
+	if !strings.Contains(got[1], "/api/surface/leave") || !strings.Contains(got[1], `"to":"live"`) {
+		t.Fatalf("the Push did not go back to Live: %v", got)
+	}
+	if u.claimTook.Load() {
+		t.Fatal("the view still thinks it holds the Push for a question")
+	}
+
+	// 2. The player is in Pung's view already: nothing is opened, and no
+	// is answered without the Push going anywhere.
+	mu.Lock()
+	asked = nil
+	mu.Unlock()
+	u, c = newU()
+	u.focused.Store(true)
+	c.wants("account-2", "")
+	u.h.claimArrived()
+	u.claimButton(claimNo, true)
+	time.Sleep(80 * time.Millisecond)
+	wait("a player already in Pung's view", 0)
+	if c.waiting() != nil {
+		t.Fatal("no did not end the question")
+	}
+
+	// 3. Nobody answers: when the question goes stale, Live has the Push back.
+	u, c = newU()
+	c.wants("account-3", "")
+	u.h.claimArrived()
+	wait("the question arriving, nobody there", 1)
+	u.focused.Store(true)
+	c.mu.Lock()
+	c.pending.At = time.Now().Add(-claimWait - time.Second)
+	c.mu.Unlock()
+	if u.claimWaiting() != nil {
+		t.Fatal("a stale question is still shown")
+	}
+	u.claimOver(0) // what render() does when the question is gone and the view came up for it
+	got = wait("after the question went stale", 2)
+	if !strings.Contains(got[1], "/api/surface/leave") {
+		t.Fatalf("the Push did not go back to Live after the question went stale: %v", got)
+	}
+
+	// 4. push-manager refuses (another app has the Push): nothing is held,
+	// and the question still waits in Pung's view for whoever opens it.
+	pm.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "busy", 409) })
+	u, c = newU()
+	c.wants("account-4", "")
+	u.h.claimArrived()
+	time.Sleep(100 * time.Millisecond)
+	if u.claimTook.Load() {
+		t.Fatal("a refused open left the view thinking it holds the Push")
+	}
+	if c.waiting() == nil {
+		t.Fatal("the question was dropped because the view could not come to the front")
 	}
 }

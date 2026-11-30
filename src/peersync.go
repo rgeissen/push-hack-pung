@@ -752,7 +752,9 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 		out.Wants = s.wants(in.Files)
 	}
 	out.V, _ = s.version()
+	givenUp := false
 	s.setState(id, func(st *peerState) {
+		givenUp = st.State == "silent" || st.State == "refused" || st.State == "unknown there"
 		st.At = time.Now().UTC()
 		switch {
 		case in.Off:
@@ -763,6 +765,15 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 			st.State, st.Detail = "calls", ""
 		}
 	})
+	if givenUp {
+		// its calls were failing and the loop here was waiting longer
+		// each time (backoff): it is plainly there, so the loop tries now.
+		// Seen 2026-11-30: a Mac whose port had been closed for three
+		// minutes called the Push, which showed it "silent" for minutes more.
+		s.mu.Lock()
+		s.bumpLocked()
+		s.mu.Unlock()
+	}
 	writeJSON(w, 200, out)
 }
 

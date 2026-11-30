@@ -121,8 +121,9 @@ func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net
 	look := func() {
 		// at home, and either tier wants the port: this player's own
 		// deployments, or the network (network.go)
-		want := ctx.Err() == nil && pl.ps.atHome() &&
-			(pl.ps.active() || (pl.h != nil && pl.h.netw != nil && pl.h.netw.live()))
+		home := pl.ps.atHome()
+		with := pl.ps.active() || (pl.h != nil && pl.h.netw != nil && pl.h.netw.live())
+		want := ctx.Err() == nil && home && with
 		switch {
 		case want && srv == nil:
 			ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
@@ -138,7 +139,14 @@ func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net
 		case !want && srv != nil:
 			srv.Close()
 			srv = nil
-			log.Printf("peers: not at home (or registered with none): the port is closed")
+			switch {
+			case ctx.Err() != nil:
+				log.Printf("peers: the port is closed")
+			case !home:
+				log.Printf("peers: not at home: the port is closed")
+			default:
+				log.Printf("peers: registered with none (and not on the network): the port is closed")
+			}
 		}
 	}
 	kick := make(chan struct{}, 1)
@@ -330,6 +338,7 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		}
 		if !pl.claims.allows(g.Account) {
 			pl.claims.wants(g.Account, "")
+			pl.h.claimArrived() // on a Push: the question comes to the screen by itself (claimview.go)
 			st := pl.sync.status()
 			st["pending"] = true
 			st["claim"] = pl.claims.status()

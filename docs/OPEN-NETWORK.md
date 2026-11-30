@@ -451,3 +451,32 @@ directory only to a member behind the same public address, and a deployment keep
 on a network it is on itself; so nobody learns what another player's home looks like, and nobody
 dials into it. One account has one vote and one bounded voice: at most `perAccountSays` ratings and
 flags of its own in any index, so that no member can push the others' out.
+
+## Earned by sharing: a switch, off (2026-11-30)
+
+The owner's wish, the same day: *"give access to the modules that come from the pung channel only to
+the ones that accept sharing"*, both switches, and asleep when the sharing stops. Then, an hour
+later: *"make also the pung channel modules available for all at this time - but make it an option -
+so that we can turn off the pung channel modules any time"*. So the rule is built, and it is off.
+
+**The rule**: the signed pack may name sources (`"earned"` in `catalog.json`, from
+`scripts/catalog-policy.json`) whose modules a player **earns** by sharing both their stacks and
+their presets. Such a module is in no release tarball and in no open download on pung.live
+(`scripts/release.sh` puts its package in `dist/seed/`, `scripts/publish-catalog.sh` leaves it out);
+it reaches a deployment through the network alone, from a seeder whose store
+`scripts/seed-store.py` filled; a member hands it on only to a member that shares both
+(`answerPackage`, 403 with the sentence the page shows); a deployment that does not share both
+cannot install it, and its card says what to do in place of Install ("Share both and it is yours");
+one that came this way sleeps when either switch goes off and wakes when both are back
+(`netdormant.go`, `whySleepingEarned`). Because the list travels in the signed pack, a publish turns
+it on or off for every Pung, with no release.
+
+**Off means**: the list is empty, every package is in the tarball and on pung.live, nothing says
+"earn", nothing sleeps for the sharing. `TestWithNothingEarnedEverythingIsOpen` holds the default;
+`TestAnEarnedModuleGoesOnlyToThoseWhoShare` and `TestAnEarnedModuleSleepsWhenTheSharingStops` hold the
+rule with the list set.
+
+**To turn it on**: `"earned": ["pung"]` in `scripts/catalog-policy.json`, build the catalog, release
+or publish the pack, and fill at least one seeder's store from `dist/seed/` - without a seeder the
+modules are in the catalog and nowhere else. The word is "earned", never "gift": a module from any
+source is given freely by its maker, and these are no more a gift than the others.

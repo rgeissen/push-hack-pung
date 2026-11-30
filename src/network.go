@@ -431,6 +431,74 @@ func (n *network) shares() netShares {
 
 func (n *network) seeder() bool { return n.h.settings.get().NetSeed }
 
+// ---- Pung's own instruments: earned by sharing ----------
+//
+// A module of a source the signed pack names as earned (catalogDoc.Earned;
+// Pung's own source is the one meant) comes through the network only - it
+// is in no release tarball and pung.live does not serve its package openly -
+// and a member is given it only while it shares BOTH its stacks and its
+// presets. It is the opt-in made visible at the one place every player looks
+// (the owner, 2026-11-30: "give access to the modules that come from the
+// pung channel only to the ones that accept sharing"; both switches; asleep
+// when the sharing stops, as what the network gave already sleeps when a
+// player leaves it - netdormant.go). The list is EMPTY at this time, on the
+// owner's word the same day: everything open, nothing sleeps, until the
+// network holds enough that sharing is a real offer. Turning it on is one
+// line in scripts/catalog-policy.json and a publish.
+
+// earned: this module is one of those - by the signed pack's word, not by
+// anything written here (modmgr.go, catalogDoc.Earned)
+func (n *network) earned(e catalogEntry) bool {
+	if n == nil || n.h == nil {
+		return false
+	}
+	return n.h.mods.earned(e)
+}
+
+// givesBoth: this deployment shares its stacks and its presets
+func (n *network) givesBoth() bool {
+	s := n.shares()
+	return s.Stacks && s.Presets
+}
+
+// mayHave: this deployment may take that module now. A seeder holds every
+// package of the pack whatever it shares, because serving is its whole job;
+// it is given one only to a member that gives (answerPackage).
+func (n *network) mayHave(e catalogEntry) bool {
+	if !n.earned(e) {
+		return true
+	}
+	if n == nil {
+		return false
+	}
+	return n.seeder() || (n.live() && n.givesBoth())
+}
+
+// earnedSHA: that package is an earned module's, by the signed pack this deployment holds
+func (n *network) earnedSHA(sha string) bool {
+	if n == nil || n.h == nil || n.h.mods == nil {
+		return false
+	}
+	for _, e := range n.h.mods.catalogEntries() {
+		if strings.EqualFold(e.SHA256, sha) {
+			return n.earned(e)
+		}
+	}
+	return false
+}
+
+// earnedModule: that module, by id, is earned
+func (n *network) earnedModule(id string) bool {
+	if n == nil || n.h == nil || n.h.mods == nil {
+		return false
+	}
+	e, ok := n.h.mods.entry(id)
+	return ok && n.earned(e)
+}
+
+// whyNotGiven: the sentence a player reads where an earned module is withheld
+const whyNotGiven = "Pung's own instruments come through the network, to players who share their presets and stacks: switch both on and it is yours"
+
 // member: this deployment holds a grant that still holds
 func (n *network) member() bool {
 	n.mu.Lock()

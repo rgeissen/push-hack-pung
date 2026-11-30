@@ -517,6 +517,10 @@ catalog = {
     "glibc_max": index.get("glibc_max", "2.35"),
     "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "base_url": args.base_url,
+    # the sources whose modules a player earns by sharing both their stacks and
+    # their presets (src/network.go, "earned by sharing"); empty, and so
+    # everything open, at this time
+    "earned": [o for o in policy.get("earned", []) if o],
     "modules": sorted(published, key=lambda e: e["id"]),
     # Schwung's categories, so the site and the Push name them as Schwung does
     "taxonomy": SCHWUNG_TAXONOMY,
