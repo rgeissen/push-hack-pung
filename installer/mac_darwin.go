@@ -59,6 +59,20 @@ func macPungArgs() []string {
 	return a
 }
 
+// macWantsRack: the mark Pung reads at a first start, where the player asked
+// in the installer to play without a DAW (src/rack.go). A Pung that already
+// has a rack of its own keeps it: its own switch is the player's last word.
+func macWantsRack(say func(string)) {
+	if isFile(filepath.Join(macSupport(), "rack.json")) {
+		return
+	}
+	if err := os.MkdirAll(macSupport(), 0o755); err == nil {
+		if os.WriteFile(filepath.Join(macSupport(), "rack-on"), []byte("the installer was asked for this\n"), 0o644) == nil {
+			say("Pung will play without a DAW")
+		}
+	}
+}
+
 func out(name string, args ...string) string {
 	b, _ := exec.Command(name, args...).Output()
 	return strings.TrimSpace(string(b))

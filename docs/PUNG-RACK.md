@@ -231,14 +231,58 @@ that means here, in the order it was decided in the mockup:
 - **Nothing new to learn.** It is Pung's page, its bar, its type, its colours, light and dark; a chain's
   editor is the window that already exists.
 
-## What is saved
+## What is saved: a rack is a stack (built 2026-11-30, the owner asked)
 
-- **The rack's patch**: every chain (module, state, sound, MIDI, strip), the master chain, the tempo.
-  One file, portable between Macs, the same shape as a Set's stack (`setstack.go`), so a rack can later
-  be carried into Live and back.
-- **Snapshots** inside a patch: the mixer and the sounds as they stood, recalled while playing.
-- Pung keeps the current rack as it goes, as it already keeps devices' states, so an unexpected stop
-  loses nothing but the last seconds.
+**A rack is saved and opened as a stack**, the owner's own word on the matter being the one that
+settles its shape: *"a stack is one per project, and nothing in the stack's own design may be Live's
+alone"* (CLAUDE.md, Words). A rack is a second kind of project, so there is one format and one reader
+for both:
+
+| | A Live Set | A rack |
+|---|---|---|
+| `pung_stack` | 2 | 2 |
+| `host.kind` | `live` | `rack` |
+| Where each device sits | `live`: the track and the device's path on it | `rack`: the chain and its place in it (`-1`: the master) |
+| The host's own arrangement | the Set's, which Pung never writes | `rack`: the chains with their MIDI, zones, transpose and strip, the master's gain and limiter, the tempo |
+| Each device | `patch`: its modules, their states, its sound, what it needs | the same |
+
+- **A stack is what is played, not what it is played on.** The audio device, its block size and whether
+  the rack is playing are this deployment's own and are not in the file (`TestRackStackCarriesNoMachine`).
+- `GET /api/rack/stack` hands the rack over as one; `POST /api/rack/stack` makes the rack become one.
+  The racks kept here are `<data>/racks/<name>.json`: `GET/POST /api/rack/saved`,
+  `POST /api/rack/saved/{name}/open`, `GET /api/rack/saved/{name}` (the file itself, to carry away),
+  `GET …/check` (what this deployment lacks to play it, `setStackCheck`), `DELETE`, and
+  `POST /api/rack/clear` for an empty one. `src/rackstack.go`.
+- **A name is a name, never a path** (`rackFileName`), and a rack that is opened gets new chain and
+  device ids: nothing of the file's numbering survives into the running rack.
+- **What does not fit is named, not dropped**: a hand-edited file with two instruments in one chain
+  comes back with the first, and the answer lists what was left out (`Left`) and which modules are not
+  installed here (`Missing`).
+- On the page the rack's name is the first of the facts, and its panel is the library: Save, New rack,
+  and every kept rack with what it holds, when it was saved, Open, the file, and delete.
+- **Pung also keeps the rack as it goes** (`rack.json`), as it keeps devices' states: that is the one
+  rack being played, so an unexpected stop loses nothing but the last seconds. The kept racks are the
+  player's own, saved on purpose.
+- Still to come: **snapshots** inside a rack (the mixer and the sounds as they stood, recalled while
+  playing), and carrying a rack into Live as a Set's stack and back (the format is ready for it; what
+  places devices on tracks is not written).
+
+**Two faults this found, both older than the rack** (2026-11-30, both fixed, both proven by ear):
+
+- **A saved chain lost its MIDI effect.** The chain host named each effect in a saved chain by the first
+  `"type"` inside its element, and a module's own state travels in that same element: the Chord Track's
+  `"type":"major"` was read as the module's name, `major` was dlopened, failed, and the chain came back
+  without its Chord Track - silently, the notes passing straight through. It was never the rack's: every
+  host that reloads a saved chain had it, Live included ("the MIDI generator gone", 2026-11-28, was most
+  likely this). Fixed in Pung's build of the chain host
+  (`scripts/patches/chain-host-an-effects-own-type.patch`), held by
+  `TestASavedChainKeepsAnEffectWhoseStateNamesAType`, which fails against a host built without it.
+  Proven: Chord Track -> Braids, one C3 played in, the master recorded. Before: C3 alone. After: C3, E3, G3.
+- **A MIDI generator's patch named Pung's own MIDI sink as its instrument.** `midi-sink` is how such a
+  device's notes leave it (`sinkMIDI`), not a module the player chose; in a stack it became the stack's
+  lead, so no class could play that stack and the generator's own settings were dropped. Left out of a
+  patch now (`stackFromState`), with `TestAMidiGeneratorsPatchIsItsOwnModule`. Proven on the running
+  rack: a Chord Track set to min7/open, saved, changed to major/close, opened again - min7/open.
 
 ## Installing it
 
@@ -261,13 +305,89 @@ a switch on its page and an "off while Live runs" setting.
 6. **Later, not now**: `Pung Rack.vst3`, one instance a rack, the same engine and the same page in its
    window.
 
+## What was built, and where it is (2026-11-30)
+
+Everything above but the Pung Rack VST3 is built and runs on this Mac. The files:
+
+| What | Where |
+|---|---|
+| The block: the plan, the chains, the mixer, the master, the limiter, the recording ring | `src/rack_rt.c`, `src/rack_rt.h` (C, the audio thread never enters Go) |
+| Go's side of it | `src/rack_rt.go` |
+| CoreAudio out and CoreMIDI in | `src/rackaudio_darwin.c`, `src/rack_audio_darwin.go`; `src/rack_audio_other.go` where there is no such device (a Push) |
+| What the rack is: chains, devices, what is saved | `src/rack.go` |
+| A device of the rack's (a Pung device in a slot of its own) | `src/rackdev.go` |
+| What the page asks | `src/rackweb.go` |
+| A rack saved and opened as a stack, and the racks kept here | `src/rackstack.go` |
+| Recording what it plays, as a WAV | `src/rackrec.go` |
+| The page, the keyboard | `src/web/rack.js`, the Rack section in `src/web/index.html`, the styles at the end of `src/web/app.css` |
+| The tests | `src/rack_test.go` (13), `src/rackstack_test.go` (10), `src/chainload_test.go` (1, against the chain host) |
+
+**A device of the rack's is a Pung device.** It is made the same way Live's are (`newRackDevice`), so its
+panel is the window Pung already draws (`window.html?n=<slot>`), its sounds are in that window (0.7.1),
+Pung's own modulation works on it, and `/api/devices/{n}/param` edits it. The provider keeps the two
+apart (`p.rackDevs`), so the Devices page stays what it says it is: what Live has.
+
+**What moves and what does not.** The page reads the whole rack only when it changes (a counter,
+`gen`), and `GET /api/rack/moving` - meters, the keys each chain holds, the load, 300 bytes - often
+while something sounds and twice a second when nothing does.
+
+## What was measured (this Mac, MacBook Air, 2026-11-30)
+
+Through the built-in speakers at 44100 Hz, with the output muted. "Load" is the share of a block's time;
+"worst" the longest block since the last reading.
+
+| | load | worst block | late |
+|---|---|---|---|
+| 10 chains, 40 voices, 512 frames | 15.3 % | 1991 µs | 0 |
+| 2 chains, 8 voices, 512 frames | 7.0 % | 842 µs | 0 |
+| the same at 256 frames (9.0 ms out) | 1.9 % | 119 µs | 0 |
+| the same at 128 frames (6.1 ms out) | 1.9 % | 65 µs | 0 |
+| the same at 64 frames (4.6 ms out) | 2.9 % | 90 µs | 0 |
+
+**A smaller block is both quicker and cheaper here**, which is not what one expects: at 512 frames a
+frame costs five times what it costs at 256 (1.52 µs against 0.285 µs). The likely reason is the
+scheduler - a long burst eighty-eight times a second is served differently from a short one three
+hundred and fifty times a second on Apple silicon - but it is not proven. What follows from it is in the
+code: **the rack asks a new device for 256 frames** rather than taking the 512 the speakers offer
+(`newRack`), and a device that will not have 256 keeps its own.
+
+Sound was proved by recording the master, not by a meter: a C major triad through Braids reads back from
+the WAV as C4, E4, G4 with their octaves; one C3 through the Chord Track MIDI effect comes back as
+C3-E3-G3, which is the MIDI effect's notes reaching the instrument; an audio effect in the chain shows
+in the recording as a tail and a left-right difference. Mute, solo, volume and pan were checked against
+the master's meter, which is post-mix: muting a chain drops the master to exactly the other chain's
+level, and -12 dB on a chain reading 0.083 gives 0.021 (0.083 x 0.251).
+
 ## What I do not know yet, and will measure before building on it
 
-- **CoreAudio from Go.** Pung is Go with cgo; the output unit's render callback is a realtime C thread
-  that must not call into Go. The plan is the same shape as the plugin's: C holds the callback, wakes the
-  chains' threads, mixes, and never touches Go. **To be proven first** (a few hundred lines, before
-  anything else).
-- **How many chains a Mac plays.** The governor's costs were measured on a Push. An M-series Mac will
-  carry far more, but "unlimited" needs a number to show the player.
-- **Whether the rack and Live can hold the same audio device** on the owner's Mac.
-- **Latency end to end**: a key pressed to the sound heard, at 128 and 256 frames, measured, not guessed.
+- ~~**CoreAudio from Go.**~~ Done and proved: the callback is C and calls `rack_rt_render` alone.
+- ~~**How many chains a Mac plays.**~~ Measured above; ten chains of forty voices is 15 % of a block at
+  512 frames and no late block. No limit is imposed on a Mac (`src/deployment.go`), and the page shows
+  the load so the player sees the cost.
+- **Whether the rack and Live can hold the same audio device**: not tried. Both held the built-in
+  speakers in turn, never at once, and Live was running throughout.
+- **Latency end to end**: a key pressed to the sound heard. The block's own part is known (4.6 ms at 64
+  frames, 6.1 at 128, 9.0 at 256, 14.8 at 512, as the device reports it); what a USB keyboard and
+  CoreMIDI add was not measured - there was no keyboard to press here.
+- **A MIDI keyboard of real hardware.** CoreMIDI finds the sources on this Mac (Network Session, IAC
+  bus) and the rack lists and listens to them, but nothing was plugged in: notes came from Pung's own
+  keyboard and from the API. **The owner should play one into it once.**
+- **An audio interface of its own** (not the built-in speakers): untried, and it is where a block size
+  really matters.
+
+## What a driver that does not answer taught us (2026-11-29)
+
+BlackHole 2ch would not open: `AudioUnitSetProperty` stopped inside coreaudiod's
+`_TellServerAboutStreamUsage` and never came back, for an hour. It was not the driver. **macOS asks for
+the microphone before a process may open a device that also records** - a loopback driver, an interface,
+a webcam - and a Pung started by its launch agent has nowhere to show that question. The moment the
+owner answered it, the same device opened in 0.1 s.
+
+Two things came of it, and both are in the code:
+
+- opening a device happens **under a watch** (`audioStartWatched`, five seconds), and the message names
+  the microphone question instead of blocking Pung's API;
+- the attempt that did not answer is **given up on** (`rack_audio_abandon`): it carries a number, and
+  one that comes back to find the number changed drops its own unit and touches nothing shared. So a
+  stuck driver costs one leaked thread and nothing else. Measured afterwards: BlackHole, the speakers,
+  BlackHole, the speakers - 0.1 s, 0.0, 0.0, 0.0.

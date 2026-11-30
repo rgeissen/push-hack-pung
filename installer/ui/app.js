@@ -212,6 +212,9 @@
       <div class="have">${rows.join("")}</div>
       ${gone}${none}${err}
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
+      ${m.pung ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
+        <span><b>Play without a DAW too.</b> Pung opens this Mac's audio device and answers any MIDI keyboard, with as many
+        instruments at once as you like. It is part of Pung, nothing more to install, and its switch is on Pung's own page.</span></label>`}
       ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
       <div class="row"><button class="btn primary" id="install" type="button" ${lm ? "" : "disabled"}>${label}</button>
         ${m.pung ? `<button class="btn ghost" id="remove-mac" type="button">Remove Pung from this Mac</button>` : ""}${back}</div>`;
@@ -225,6 +228,8 @@
       <p class="sub">Not there? In Live's Settings, under Plug-Ins, turn on "Use VST3 Plug-In System Folders" and press Rescan.</p></div></div>`);
     items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this Mac installs them in one press; pung.live shows every one.</p>
       <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this Mac ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
+    if (S.rack) items.push(`<div class="item"><span class="n">3</span><div><p><b>Play without a DAW.</b> The Rack is on: plug in a MIDI keyboard, add a chain, and play. It also has a keyboard of its own.</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#rack" target="_blank" rel="noopener">The Rack on this Mac ↗</a></div></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on this Mac</h1>${steps()}
       <div class="alert ok"><p>Pung runs in the background and starts with your Mac. You can close the installer.</p></div>
       <div class="next">${items.join("")}</div>
@@ -264,7 +269,10 @@
     if ($("find")) $("find").onsubmit = (e) => { e.preventDefault(); act("find", { addr: $("addr").value }); };
     on("forget", () => act("forget"));
     on("back", () => act("back"));
-    on("install", () => act("install"));
+    on("install", () => {
+      const r = document.getElementById("opt-rack");
+      act("install", r ? { rack: r.checked } : {});
+    });
     on("recheck", () => act("recheck"));
     on("copy", async () => {
       try { await navigator.clipboard.writeText(S.pubkey); } catch (e) {

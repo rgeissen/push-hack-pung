@@ -21,6 +21,7 @@
   </div>
   <nav class="views" aria-label="Sections">
     <button type="button" data-view="devices" aria-current="page"><span class="lb">Devices</span><span class="count" id="view-devices-count" hidden></span></button>
+    <button type="button" data-view="rack" aria-current="false" hidden><span class="lb">Rack</span><span class="count" id="view-rack-count" hidden></span></button>
     <button type="button" data-view="library" aria-current="false"><span class="lb">Sounds</span></button>
     <button type="button" data-view="modules" aria-current="false"><span class="lb">Modules</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
     <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span></button>
@@ -127,6 +128,47 @@
   </aside>
 
   <!-- ============ 02 SOUNDS ============ -->
+  <!-- ============ 02 RACK ============ -->
+  <!-- Pung playing without a DAW (docs/PUNG-RACK.md, web/rack.js): chains down the page, each a MIDI
+       channel and a key zone, holding the devices Live's words call a chain. Shown only where this
+       deployment has an audio device of its own. -->
+  <section class="view rack-view" id="rack-view" hidden aria-labelledby="rk-h">
+    <header class="view-head">
+      <p class="kicker">02 / Rack</p>
+      <h1 id="rk-h">Play Pung without a DAW</h1>
+      <span class="grow"></span>
+      <p class="kicker" id="rk-state"></p>
+      <label class="switch" title="The rack holds the audio device and answers your MIDI keyboard">
+        <input type="checkbox" role="switch" id="rk-on">
+        <span class="track" aria-hidden="true"></span>
+        <span class="lb">Rack on</span>
+      </label>
+      <button class="btn" id="kb-toggle" aria-pressed="false" title="Pung's own keyboard: play without a MIDI device (K)">Keyboard</button>
+      <button class="btn" id="rk-panic" title="All notes off, on every chain">Panic</button>
+    </header>
+
+    <p class="rk-err" id="rk-err" role="status" hidden></p>
+
+    <!-- what it plays through: four facts, each a press to its settings -->
+    <div class="rk-facts" id="rk-facts"></div>
+    <div class="rk-settings" id="rk-settings" hidden></div>
+
+    <div class="rk-headrow" aria-hidden="true">
+      <span></span><span>Chain</span><span>Listens to</span><span>Keys</span><span>Level</span><span></span><span></span>
+    </div>
+    <div class="rk-list" id="rk-list"></div>
+    <button class="rk-add" id="rk-addbtn"><b>+</b> Add a chain</button>
+
+    <div class="rk-master" id="rk-master"></div>
+    <div class="rk-takesbox" id="rk-takes" hidden></div>
+
+    <div class="pick" id="rk-pick" role="dialog" aria-label="What may stand here">
+      <h5>Instrument</h5>
+      <input type="text" placeholder="a name" spellcheck="false" aria-label="Look for a module">
+      <ul></ul>
+    </div>
+  </section>
+
   <section class="view library" id="library-view" hidden aria-labelledby="lib-title">
     <header class="view-head">
       <p class="kicker">02 / Sounds</p>
@@ -249,6 +291,20 @@
       </section>
     </div>
   </section>
+  <!-- Pung's own keyboard: shown on demand (the Keyboard button, or K), docked under the page, played
+       with the pointer, a touch screen or the computer's keys. It is a MIDI source like any other. -->
+  <div class="kb" id="kb">
+    <div class="kb-bar">
+      <span class="kicker">Pung's keyboard</span>
+      <span class="kb-oct"><button type="button" id="kb-down" aria-label="An octave down">−</button><b id="kb-range">C2 – C5</b><button type="button" id="kb-up" aria-label="An octave up">+</button></span>
+      <label class="kb-vel">Velocity <input type="range" min="1" max="127" value="100" id="kb-vel" aria-label="Velocity"><b id="kb-velv">100</b></label>
+      <label class="switch" title="Keys stay down until pressed again"><input type="checkbox" role="switch" id="kb-hold"><span class="track" aria-hidden="true"></span><span class="lb">Hold</span></label>
+      <span class="grow"></span>
+      <span class="kicker" id="kb-to"></span>
+    </div>
+    <div class="kb-keys" id="kb-keys"></div>
+    <p class="kicker soft kb-say">The computer's keys play it too: A W S E D F T G … · Z and X change the octave · K shows and hides it.</p>
+  </div>
 </main>
 <!-- the foot: how Pung stands; the manual is on pung.live (shown while this browser reaches it: app.js,
      siteLinks), and everything else there is one press away in the place switcher -->
@@ -277,6 +333,7 @@
 <script src="/sounds.js"></script>
 <script src="/library.js"></script>
 <script src="/modules.js"></script>
+<script src="/rack.js"></script>
 <script src="/places.js"></script>
 </body>
 </html>

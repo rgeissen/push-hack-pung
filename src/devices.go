@@ -422,7 +422,9 @@ type provider struct {
 	classes map[string]*sclass
 	used    map[int]bool    // chain slots in use by devices
 	devs    map[int]*device // by chain slot
-	kept    *keptStates     // the devices' states from the Pung before this one
+	// the rack's own devices (rackdev.go): the same thing, in no host's Set
+	rackDevs map[int]*device
+	kept     *keptStates // the devices' states from the Pung before this one
 
 	refusedAt   map[string]time.Time // under mu: when a class's refusal was last logged
 	keepMu      sync.Mutex           // the kept-states file: the stop's write is the last
@@ -589,7 +591,10 @@ func (d *device) adoptKept() {
 func (p *provider) device(n int) *device {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.devs[n]
+	if d := p.devs[n]; d != nil {
+		return d
+	}
+	return p.rackDevs[n]
 }
 
 // list: every device, by chain slot.

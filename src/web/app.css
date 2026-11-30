@@ -720,3 +720,259 @@ html:not([data-kind="mac"]) .on-mac { display: none !important; }
 .peers-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 #peers-some .note { margin-top: 10px; }
 #peers-doing:empty { display: none; }
+
+/* ======================================================================================
+   The Rack (web/rack.js, docs/PUNG-RACK.md): Pung playing without a DAW. Chains down the
+   page, each one a MIDI channel and a key zone, holding what Live's words call a chain:
+   MIDI effects, one instrument, audio effects. The three kinds keep their colours
+   everywhere (--midi, --inst, --afx), as the compartments do on the Push.
+   ====================================================================================== */
+.rk-err { margin: 14px 0 0; padding: 10px 12px; background: color-mix(in srgb, var(--warn) 12%, var(--panel));
+  border: 1px solid var(--warn); color: var(--fg); font: 13px/1.5 var(--sans); }
+.kicker.ok { color: var(--ok); }
+.kicker.soft, .soft { color: var(--faint); }
+
+/* the head's facts: what the rack plays through, at a glance; each one opens its settings */
+.rk-facts { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); background: var(--panel); margin: 16px 0 0; }
+.rk-fact { flex: 1 1 190px; min-width: 150px; padding: 11px 14px 12px; border-right: 1px solid var(--line);
+  display: grid; gap: 4px; align-content: start; text-align: left; background: none; border-top: 0; border-bottom: 0;
+  border-left: 0; cursor: pointer; font: inherit; color: inherit; }
+.rk-fact:last-child { border-right: 0; }
+.rk-fact:hover { background: var(--raise); }
+.rk-fact.on { background: var(--raise); box-shadow: inset 0 -2px 0 var(--amber); }
+.rk-fact .kicker { font-size: 9.5px; }
+.rk-fact b { font: 600 15px/1.2 var(--sans); color: var(--fg); display: flex; align-items: center; gap: 7px; min-width: 0; }
+.rk-fact b .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rk-fact small { font: 400 11.5px/1.3 var(--mono); color: var(--muted); letter-spacing: .02em; }
+.rk-fact .mini { display: flex; gap: 2px; align-items: flex-end; height: 11px; flex: none; }
+.rk-fact .mini i { width: 3px; background: var(--line2); display: block; height: 100%; transition: background .1s; }
+.rk-fact .mini i.on { background: var(--ok); }
+
+.rk-settings { border: 1px solid var(--line); border-top: 0; background: var(--raise); padding: 14px; }
+.rk-settings .rk-fields { margin: 0; }
+.rk-srcs { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 10px; }
+.rk-nums { display: flex; flex-wrap: wrap; gap: 18px 28px; margin-bottom: 10px; }
+.rk-nums div { display: grid; gap: 3px; }
+.rk-nums b { font: 600 17px var(--mono); color: var(--fg); }
+
+/* the chain list */
+.rk-headrow { display: grid; grid-template-columns: 26px 1fr 132px 150px 1fr 74px 64px; gap: 0 12px; align-items: center;
+  padding: 16px 12px 6px; font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.rk-list { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.rk-row { background: var(--panel); }
+.rk-main { display: grid; grid-template-columns: 26px 1fr 132px 150px 1fr 74px 64px; gap: 0 12px; align-items: center; padding: 10px 12px; cursor: pointer; }
+.rk-row:hover .rk-main { background: var(--raise); }
+.rk-row.on > .rk-main { background: var(--raise); box-shadow: inset 2px 0 0 var(--amber); }
+.rk-row.muted .rk-name b, .rk-row.muted .rk-db { opacity: .4; }
+.rk-n { font: 600 12px var(--mono); color: var(--faint); display: flex; align-items: center; gap: 7px; }
+.rk-n .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); transition: background .08s, box-shadow .08s; }
+.rk-n .dot.lit { background: var(--mod); box-shadow: 0 0 7px var(--mod); }
+.rk-name { display: grid; gap: 2px; min-width: 0; }
+.rk-name b { font: 600 15px/1.2 var(--sans); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-name span { font: 400 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-midi { display: flex; align-items: center; gap: 6px; font: 500 10.5px/1 var(--mono); letter-spacing: .06em; color: var(--muted);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-midi b { color: var(--midi); font-weight: 600; flex: none; }
+/* the keys a chain answers, drawn as the keyboard they are: a split is seen, not read */
+.rk-keys { height: 24px; display: block; width: 100%; background: var(--ink); border: 1px solid var(--line); }
+.rk-keys .wk { fill: var(--raise2); }
+.rk-keys .bk { fill: var(--ink); }
+.rk-keys .in-wk { fill: color-mix(in srgb, var(--midi) 55%, var(--raise2)); }
+.rk-keys .in-bk { fill: color-mix(in srgb, var(--midi) 75%, #000); }
+.rk-keys .edge { stroke: var(--midi); stroke-width: 1; }
+.rk-keys .hit { fill: var(--mod); }
+.rk-meter { height: 10px; background: var(--ink); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.rk-meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0;
+  background: linear-gradient(90deg, var(--ok), var(--ok) 72%, var(--amber) 88%, var(--warn)); transition: width .07s linear; }
+.rk-meter u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); opacity: .55; left: 0; }
+.rk-db { font: 500 12px var(--mono); color: var(--fg); text-align: right; }
+.rk-btns { display: flex; gap: 4px; justify-content: flex-end; }
+.rk-sq { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; background: var(--raise);
+  border: 1px solid var(--line); font: 600 10px var(--mono); color: var(--muted); cursor: pointer; border-radius: 2px; }
+.rk-sq:hover { border-color: var(--fg); color: var(--fg); }
+.rk-sq[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #fff; }
+.rk-sq.solo[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+.rk-sq.rec.on { background: var(--warn); border-color: var(--warn); color: #fff; animation: rk-blink 1.1s steps(2) infinite; }
+@keyframes rk-blink { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .rk-sq.rec.on { animation: none; } }
+
+/* a chain, open */
+.rk-open:empty { display: none; }
+.rk-pane { padding: 2px 12px 16px 50px; border-top: 1px dashed var(--line); }
+.rk-pane h4 { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 14px 0 8px; }
+/* down the page, the way the signal goes: a line to hang the three zones off */
+.rk-flow { display: grid; gap: 11px; padding-left: 13px; border-left: 1px solid var(--line); max-width: 760px; }
+.rk-zone { display: grid; gap: 5px; align-content: start; position: relative; }
+.rk-zone > span { font: 500 9px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.rk-zone > span::before { content: ""; position: absolute; left: -14px; top: 3px; width: 7px; height: 1px; background: var(--line2); }
+.rk-zone::after { content: ""; position: absolute; left: -16px; top: 1px; width: 5px; height: 5px; }
+.rk-zone.midi::after { background: var(--midi); } .rk-zone.inst::after { background: var(--inst); } .rk-zone.afx::after { background: var(--afx); }
+.rk-zone.midi > span { color: color-mix(in srgb, var(--midi) 75%, var(--muted)); }
+.rk-zone.inst > span { color: color-mix(in srgb, var(--inst) 75%, var(--muted)); }
+.rk-zone.afx > span { color: color-mix(in srgb, var(--afx) 75%, var(--muted)); }
+.rk-zone .row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-height: 30px; }
+
+/* a device in a chain: drag it to move it, press its name for its panel, the circle to
+   switch it off and keep it, the cross to take it out */
+.pc { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px 0 7px; background: var(--raise);
+  border: 1px solid var(--line); font: 500 11.5px var(--mono); letter-spacing: .03em; color: var(--fg); position: relative; }
+.pc:hover { border-color: var(--line2); background: var(--raise2); }
+.pc[draggable="true"] { cursor: grab; }
+.pc.drag { opacity: .35; } .pc.over { box-shadow: -2px 0 0 var(--amber); }
+.pc .gr { color: var(--faint); font-size: 10px; letter-spacing: -1px; }
+.pc .nm { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.pc .nm:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pc .x, .pc .by { width: 17px; height: 17px; display: inline-flex; align-items: center; justify-content: center; border: 0;
+  background: none; cursor: pointer; color: var(--faint); font: 600 10px var(--mono); border-radius: 2px; }
+.pc .x:hover { color: var(--warn); background: var(--ink); } .pc .by:hover { color: var(--fg); background: var(--ink); }
+.pc[data-bypassed="1"] { opacity: .5; } .pc[data-bypassed="1"] .nm { text-decoration: line-through; } .pc[data-bypassed="1"] .by { color: var(--warn); }
+.pc.midi { box-shadow: inset 2px 0 0 var(--midi); } .pc.inst { box-shadow: inset 2px 0 0 var(--inst); } .pc.afx { box-shadow: inset 2px 0 0 var(--afx); }
+.pc.add { color: var(--muted); border-style: dashed; cursor: pointer; padding: 0 10px; font: 500 11.5px var(--mono); background: none; }
+.pc.add:hover { color: var(--fg); border-color: var(--fg); background: var(--raise); }
+.pc.full { color: var(--faint); border-style: dashed; }
+
+/* the picker: what may stand in this zone, and nothing else */
+.pick { position: fixed; z-index: 120; width: 260px; background: var(--panel); border: 1px solid var(--line2);
+  box-shadow: 0 18px 50px #0009; display: none; }
+.pick.on { display: block; }
+.pick h5 { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); padding: 11px 12px 8px; }
+.pick input { width: calc(100% - 24px); margin: 0 12px 8px; min-height: 28px; height: 28px; }
+.pick ul { list-style: none; max-height: 240px; overflow: auto; border-top: 1px solid var(--line); margin: 0; padding: 0; }
+.pick li { padding: 8px 12px; font: 500 12px var(--mono); color: var(--fg); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+.pick li:hover { background: var(--raise); }
+.pick li.soft { cursor: default; }
+.pick li small { color: var(--faint); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+
+/* the collapsed row says what a chain is made of, without words */
+.rk-glyph { display: inline-flex; gap: 2px; align-items: center; margin-left: 8px; vertical-align: 1px; }
+.rk-glyph i { width: 5px; height: 5px; display: block; }
+.rk-glyph i.m { background: var(--midi); } .rk-glyph i.i { background: var(--inst); } .rk-glyph i.a { background: var(--afx); }
+
+.rk-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; max-width: 760px; }
+.rk-fields.one { grid-template-columns: minmax(0, 1fr); }
+.rk-fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; }
+.rk-f { display: grid; gap: 4px; min-width: 0; }
+.rk-f label { font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.rk-f select, .rk-f input[type=text], .rk-f input[type=number] { font: 500 12px var(--mono); color: var(--fg); background: var(--raise);
+  border: 1px solid var(--line); min-height: 30px; height: 30px; padding: 0 8px; border-radius: 2px; min-width: 0; }
+.rk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rk-fader { display: grid; grid-template-columns: 1fr 64px; gap: 10px; align-items: center; }
+.rk-fader input[type=range] { -webkit-appearance: none; appearance: none; height: 30px; background: transparent; width: 100%; }
+.rk-fader input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--line2); }
+.rk-fader input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 22px; margin-top: -9px;
+  background: var(--fg); border: 0; border-radius: 1px; cursor: ew-resize; }
+.rk-fader input[type=range]:focus { outline: none; }
+.rk-fader input[type=range]:focus-visible::-webkit-slider-thumb { background: var(--amber); }
+.rk-fader b { font: 500 12px var(--mono); color: var(--fg); text-align: right; }
+.rk-f select:focus-visible, .rk-f input:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.rk-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; max-width: 760px; }
+
+.rk-add { background: var(--panel); border: 1px dashed var(--line); margin-top: 1px; padding: 13px 12px; display: flex;
+  align-items: center; gap: 10px; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); cursor: pointer; width: 100%; }
+.rk-add:hover { color: var(--fg); border-color: var(--fg); background: var(--raise); }
+.rk-add b { font: 600 15px/1 var(--mono); color: var(--amber); }
+.rk-none { padding: 26px 16px 30px; display: grid; gap: 8px; justify-items: start; }
+.rk-none h3 { font: 700 20px/1.2 var(--display); font-stretch: 112%; }
+.rk-none p { color: var(--muted); max-width: 60ch; }
+
+/* the master: the same row, one line lower in weight */
+.rk-master { margin-top: 14px; background: var(--panel); border: 1px solid var(--line2);
+  display: grid; grid-template-columns: 26px 1fr 1fr 74px 64px; gap: 0 12px; align-items: center; padding: 12px; }
+.rk-master .rk-n { color: var(--fg); }
+.rk-master .rk-open { grid-column: 1 / -1; }
+.rk-master .rk-pane { padding-left: 38px; }
+.rk-takesbox { margin-top: 12px; }
+.rk-takesbox h4 { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 10px 0 8px; }
+.rk-takesbox .rec-now { color: var(--warn); display: flex; align-items: center; gap: 8px; }
+ul.rk-takes { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+ul.rk-takes li { background: var(--panel); display: flex; align-items: center; gap: 12px; padding: 8px 10px; font: 500 12px var(--mono); }
+ul.rk-takes li a { color: var(--fg); }
+ul.rk-takes li span { color: var(--faint); margin-left: auto; }
+
+/* the keyboard Pung brings: docked under the page, shown on demand (K) */
+.kb { position: sticky; bottom: 0; z-index: 40; margin: 18px 0 0; padding: 10px 14px 14px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line2); display: none; }
+body.kb-on[data-view="rack"] .kb { display: block; }
+.kb-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 9px; }
+.kb-bar .kicker { color: var(--faint); }
+.kb-oct { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--line); background: var(--raise); }
+.kb-oct button { width: 28px; height: 26px; background: none; border: 0; color: var(--fg); font: 600 13px var(--mono); cursor: pointer; }
+.kb-oct button:hover { background: var(--raise2); }
+.kb-oct b { font: 500 11px var(--mono); color: var(--muted); padding: 0 9px; border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line); line-height: 26px; }
+.kb-vel { display: inline-flex; align-items: center; gap: 8px; font: 500 10px var(--mono); letter-spacing: .1em;
+  text-transform: uppercase; color: var(--faint); }
+.kb-vel input { width: 90px; }
+.kb-vel b { color: var(--fg); }
+.kb-keys { position: relative; height: 92px; display: flex; gap: 1px; user-select: none; touch-action: none; }
+.kb-keys .w { position: relative; flex: 1; background: linear-gradient(180deg, #f3f1ec, #cfcdc7); border-radius: 0 0 3px 3px; cursor: pointer; }
+.kb-keys .w span { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font: 500 8px var(--mono); color: #8d887e; }
+.kb-keys .b { position: absolute; top: 0; width: 62%; height: 58%; background: linear-gradient(180deg, #2a2825, #121110);
+  border-radius: 0 0 3px 3px; z-index: 2; cursor: pointer; }
+.kb-keys .w.down { background: linear-gradient(180deg, var(--amber), #c96a0f); }
+.kb-keys .b.down { background: linear-gradient(180deg, var(--amber), #8a4708); }
+.kb-keys .w.in, .kb-keys .b.in { box-shadow: inset 0 3px 0 var(--mod); }   /* what a real keyboard plays */
+.kb-say { margin-top: 7px; }
+
+/* narrow (a tablet held upright, a phone): a chain is a small stack, in the order it is read -
+   who it is, what plays it, the keys it answers, how loud it is */
+@media (max-width: 900px) {
+  .rk-headrow { display: none; }
+  .rk-main, .rk-master { grid-template-columns: 24px minmax(0, 1fr) auto; row-gap: 7px; column-gap: 10px; }
+  .rk-main .rk-n, .rk-master .rk-n { grid-row: 1; }
+  .rk-main .rk-name, .rk-master .rk-name { grid-column: 2; grid-row: 1; }
+  .rk-main .rk-btns, .rk-master .rk-btns { grid-column: 3; grid-row: 1; }
+  .rk-main .rk-midi { grid-column: 2 / -1; grid-row: 2; }
+  .rk-main .rk-keys { grid-column: 2 / -1; grid-row: 3; }
+  .rk-main .rk-meter, .rk-master .rk-meter { grid-column: 2 / -1; grid-row: 4; }
+  .rk-main .rk-db, .rk-master .rk-db { grid-column: 2 / -1; grid-row: 5; text-align: left; }
+  .rk-master .rk-open { grid-row: 6; }
+  .rk-pane { padding-left: 12px; }
+  .rk-master .rk-pane { padding-left: 0; }
+  .rk-fields, .rk-fields.three, .rk-cols .rk-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* room under the page for the keyboard, which is docked over it */
+body.kb-on .rack-view { padding-bottom: 170px; }
+@media (max-width: 760px) {
+  .kb-keys { height: 76px; } .kb-keys .w span { display: none; }
+  .kb-bar { gap: 10px; } .kb-vel { flex: 1 1 100%; } .kb-vel input { flex: 1; width: auto; min-width: 0; }
+  .rk-fields, .rk-fields.three { grid-template-columns: minmax(0, 1fr); }
+}
+.rk-sq.more.open { background: var(--raise2); border-color: var(--fg); color: var(--fg); }
+/* a chain, open: its devices and what plays it at the left, its level and what to do with it at the right */
+.rk-cols { display: grid; grid-template-columns: 1.15fr .85fr; gap: 10px 28px; align-items: start; }
+.rk-cols > div { min-width: 0; }
+.rk-cols .rk-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rk-cols > div:last-child .rk-fields { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1180px) { .rk-cols { grid-template-columns: minmax(0, 1fr); } }
+/* the keyboard's velocity: the same fader as the rack's own */
+.kb-vel input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; background: transparent; }
+.kb-vel input[type=range]::-webkit-slider-runnable-track { height: 4px; background: var(--line2); }
+.kb-vel input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; margin-top: -7px;
+  background: var(--fg); border: 0; border-radius: 1px; cursor: ew-resize; }
+.kb-vel input[type=range]:focus { outline: none; }
+.kb-vel input[type=range]:focus-visible::-webkit-slider-thumb { background: var(--amber); }
+
+/* the racks kept here: this one by name, and the ones to open (rack.js, library) */
+.rk-lib { display: grid; gap: 12px; }
+.rk-libsave { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.rk-libsave .rk-f { flex: 0 1 280px; }
+.rk-libsave .rk-f input[type=text] { font: 500 13px var(--sans); }
+ul.rk-saved { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px;
+  background: var(--line); border: 1px solid var(--line); max-width: 860px; }
+ul.rk-saved li { background: var(--panel); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 0; }
+ul.rk-saved li.now { background: var(--raise); box-shadow: inset 2px 0 0 var(--amber); }
+.rk-open { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; text-align: left; padding: 9px 12px;
+  background: none; border: 0; cursor: pointer; color: inherit; }
+.rk-open:hover { background: var(--raise); }
+.rk-open b { font: 600 13.5px/1.25 var(--sans); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-open small { font: 400 11px/1.3 var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.rk-saved li > .kicker { color: var(--faint); white-space: nowrap; }
+a.rk-sq { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+@media (max-width: 760px) {
+  .rk-libsave .rk-f { flex: 1 1 100%; }
+  ul.rk-saved li > .kicker { display: none; }
+}
