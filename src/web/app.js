@@ -962,6 +962,42 @@
     "apart": "Neither of the two can be called right now (a computer away from home is not). A Push among your deployments carries their files between them.",
     "silent": "It is switched off, or on another network. Pung keeps looking.",
   };
+  // An account asking to take this deployment in. It is let in once, by
+  // somebody AT THE MACHINE (src/peerclaim.go). On a Mac, Pung answers
+  // 127.0.0.1 and nowhere else, so whoever has this page open is at that
+  // Mac and the press here is the proof. On a Push this page is on the home
+  // network, where a press proves nothing of the kind, so the question is
+  // answered on the Push itself and this only says so.
+  async function claimAsked() {
+    const box = $("peers-claim");
+    if (!box) return;
+    let id;
+    try { id = await api("/api/peers/identity"); } catch (e) { box.hidden = true; return; }
+    const c = (id && id.claim) || {};
+    const w = c.waiting;
+    box.hidden = !w;
+    if (!w) return;
+    const who = w.nick || (w.account || "").slice(0, 8) || "an account";
+    box.innerHTML = `<p><b>pung.live wants to add this ${MAC ? "Mac" : "Push"} to the account ${esc(who)}.</b>
+        Its deployments would then keep your Pung instruments' firmware and the presets beside it in step.
+        Nothing of yours has gone anywhere yet.</p>` +
+      (c.press_here
+        ? `<p class="peers-acts"><button type="button" class="btn primary" id="claim-yes">Yes, add it</button>
+             <button type="button" class="btn" id="claim-no">No</button></p>`
+        : `<p class="note">Answer it <b>on the Push itself</b>: Pung's view is showing the question, and the two
+             lit buttons under the screen say yes or no. A press on this page would only show that somebody is on
+             your network, which is what this guards against.</p>`);
+    const say = async (allow) => {
+      let r = { ok: false };
+      try { r = await post("/api/peers/claim", { allow }); } catch (e) { /* said below */ }
+      if (!r.ok) { toast(r.error || "That did not work.", true); return; }
+      toast(allow ? `This ${MAC ? "Mac" : "Push"} is in that account now.` : "Not added.");
+      loadPeers();
+    };
+    if ($("claim-yes")) $("claim-yes").onclick = () => say(true);
+    if ($("claim-no")) $("claim-no").onclick = () => say(false);
+  }
+
   let peersTimer = 0;
   function sizeOf(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
   async function loadPeers() {
@@ -970,6 +1006,7 @@
     let st;
     try { st = await api("/api/peers"); } catch (e) { card.hidden = true; return; }
     card.hidden = false;
+    await claimAsked();
     $("peers-none").hidden = !!st.registered;
     $("peers-some").hidden = !st.registered;
     clearTimeout(peersTimer);

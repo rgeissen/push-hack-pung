@@ -1,0 +1,222 @@
+package main
+
+// peerclaim.go: a deployment has a say in which account it belongs to.
+//
+// Until 2026-11-30, any browser on the home network that was signed in to
+// any pung.live account could register any Pung that answered there: the
+// page held the account's grant, the deployment took it, and that was
+// that. It is how a stand-in of mine ended up four times over in the
+// owner's own account, and it is also how a guest on your network could
+// quietly take your Push into theirs.
+//
+// So: AN ACCOUNT IS LET IN ONCE, BY SOMEBODY AT THE MACHINE.
+//
+// What counts as "at the machine" is not the same on both, and pretending
+// otherwise would be theatre:
+//
+//	a Mac    its Pung listens on 127.0.0.1 and nowhere else
+//	         (place_darwin.go), so whoever has its page open is already at
+//	         that Mac. A press on the page is the proof.
+//	a Push   its page is on the home network, so a press there proves only
+//	         that somebody is on the network - which is exactly what we are
+//	         guarding against. The press must be ON THE PUSH, in Pung's own
+//	         view, where only hands in the room can make it.
+//
+// Once an account is let in it stays in: renewals, a changed roster and
+// every later registration of that account go straight through, so this is
+// one press in the life of a deployment, not a question every visit.
+//
+// What is remembered is the account's name without meaning, nothing else.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+// claimWait: a claim nobody answers is forgotten, so a page that asked once
+// and went away does not leave a question standing for ever
+const claimWait = 10 * time.Minute
+
+// claim: an account asking to take this deployment in
+type claim struct {
+	Account string    `json:"account"`
+	Nick    string    `json:"nick,omitempty"` // what the account calls itself, where it said
+	At      time.Time `json:"at"`
+}
+
+type claimStore struct {
+	mu      sync.Mutex
+	path    string
+	allowed map[string]bool
+	pending *claim
+}
+
+// (There is deliberately no "tell the view" callback here. It would be
+// called from the HTTP handler holding this lock, and the view's own lock
+// is taken the other way round every frame: that is a deadlock waiting for
+// the one moment both happen at once. The view asks waiting() as it draws,
+// which is at worst half a second later and cannot hang.)
+
+func newClaims(dataDir string) *claimStore {
+	c := &claimStore{path: filepath.Join(dataDir, "peer", "claims.json"), allowed: map[string]bool{}}
+	if raw, err := os.ReadFile(c.path); err == nil {
+		var doc struct {
+			Allowed []string `json:"allowed"`
+		}
+		if json.Unmarshal(raw, &doc) == nil {
+			for _, a := range doc.Allowed {
+				c.allowed[a] = true
+			}
+		}
+	}
+	return c
+}
+
+// saveLocked: only what was allowed is kept. A claim that was never
+// answered is of the moment, and a restart is as good an answer as "no".
+func (c *claimStore) saveLocked() {
+	list := make([]string, 0, len(c.allowed))
+	for a := range c.allowed {
+		list = append(list, a)
+	}
+	sort.Strings(list)
+	raw, err := json.MarshalIndent(map[string]any{"allowed": list}, "", " ")
+	if err != nil {
+		return
+	}
+	os.MkdirAll(filepath.Dir(c.path), 0o755) //nolint:errcheck
+	writeWhole(c.path, raw, 0o600)           //nolint:errcheck
+}
+
+// allows: this account has been let in by somebody at the machine
+func (c *claimStore) allows(account string) bool {
+	if account == "" {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.allowed[account]
+}
+
+// none: no account has ever been let in. The first registration of a
+// deployment that has never belonged to anybody is not a theft, and asking
+// then would be a question with no meaning yet - see firstIsFree.
+func (c *claimStore) none() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.allowed) == 0
+}
+
+// wants: an account asks for this deployment. It is remembered until
+// somebody at the machine answers, or until it goes stale.
+func (c *claimStore) wants(account, nick string) {
+	if account == "" {
+		return
+	}
+	c.mu.Lock()
+	c.pending = &claim{Account: account, Nick: cleanNick(nick), At: time.Now()}
+	c.mu.Unlock()
+}
+
+// waiting: the claim somebody at the machine has to answer, or nil
+func (c *claimStore) waiting() *claim {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pending == nil {
+		return nil
+	}
+	if time.Since(c.pending.At) > claimWait {
+		c.pending = nil
+		return nil
+	}
+	p := *c.pending
+	return &p
+}
+
+// allow: somebody at the machine said yes. It answers the account that is
+// now let in.
+func (c *claimStore) allow() (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pending == nil || time.Since(c.pending.At) > claimWait {
+		c.pending = nil
+		return "", false
+	}
+	a := c.pending.Account
+	c.allowed[a] = true
+	c.pending = nil
+	c.saveLocked()
+	return a, true
+}
+
+// deny: somebody at the machine said no. The account may ask again; what
+// is refused is this asking, not that account for ever.
+func (c *claimStore) deny() {
+	c.mu.Lock()
+	c.pending = nil
+	c.mu.Unlock()
+}
+
+// forget: this deployment is out of that account, so it must be let in
+// again before it can be taken back. Called where a player takes it out on
+// its own page (peerapi.go).
+func (c *claimStore) forget(account string) {
+	if account == "" {
+		return
+	}
+	c.mu.Lock()
+	had := c.allowed[account]
+	delete(c.allowed, account)
+	if had {
+		c.saveLocked()
+	}
+	c.mu.Unlock()
+}
+
+// ---- who may say yes ---------------------------------------------------------
+//
+// pressedHere: a press that proves somebody is at this machine.
+//
+// On a Mac, Pung answers 127.0.0.1 and nothing else, so a request to its
+// own page came from that Mac: the press is proof. On a Push the page is on
+// the home network, so no request to it proves anything of the kind, and
+// the press has to be made on the Push itself (claimview.go).
+func pressedHere() bool { return onMac }
+
+// claimStatus: what the deployment's own page needs to show
+func (c *claimStore) status() map[string]any {
+	w := c.waiting()
+	out := map[string]any{"press_here": pressedHere()}
+	c.mu.Lock()
+	out["allowed"] = len(c.allowed)
+	c.mu.Unlock()
+	if w == nil {
+		return out
+	}
+	out["waiting"] = map[string]any{"account": w.Account, "nick": w.Nick, "at": w.At}
+	return out
+}
+
+// firstIsFree: whether a deployment that has never belonged to any account
+// lets the first one in without asking.
+//
+// It does NOT. The owner, 2026-11-30: "I want to be consistent - so we have
+// to implement this." A first registration that nobody at the machine
+// agreed to is exactly the one that put a stand-in of mine into his
+// account, and a rule with an exception for the commonest case is not a
+// rule. The cost is one press when a player first signs in, which is what
+// every other thing they own asks of them.
+const firstIsFree = false
+
+// claimAsk: where the press has to be made, in the words the page and the
+// caller both show
+func claimAsk(h *Host) string {
+	if pressedHere() {
+		return "this deployment has not been let into that account yet: allow it on this Mac's own Pung page"
+	}
+	return "this deployment has not been let into that account yet: allow it on the Push itself, in Pung's view"
+}

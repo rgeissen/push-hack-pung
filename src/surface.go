@@ -914,6 +914,10 @@ func (u *surface) cc(n, v byte) {
 		u.holdModifier(n == push3.CCMute, press)
 		return
 	}
+	if u.claimWaiting() != nil {
+		u.claimButton(n, press) // (every button: nothing else may be pressed by accident)
+		return
+	}
 	if u.fb != nil && u.view == "files" {
 		switch {
 		case n >= push3.CCEncoder1 && n < push3.CCEncoder1+8:
@@ -1699,6 +1703,10 @@ func ledOption(col int) uint8 {
 // the rest: a button that does nothing is dark, one that can be pressed is
 // never dark. Caller holds u.mu.
 func (u *surface) paintLEDs() {
+	if u.claimWaiting() != nil {
+		u.paintClaimLEDs() // the two that answer it, and nothing else (claimview.go)
+		return
+	}
 	if u.fb != nil && u.view == "files" {
 		u.paintFileLEDs()
 		return
@@ -2105,6 +2113,12 @@ func (u *surface) render(peak float64) *image.NRGBA {
 		label(img, scrW/2, 60, "THE PUNG VIEW NEEDS THE PUSHHACK REMOTE SCRIPT", cFg, 0)
 		label(img, scrW/2, 84, "LIVE'S SETTINGS > MIDI > CONTROL SURFACE: PUSHHACK", cDim, 0)
 		label(img, scrW/2, 108, "SHIFT + HELP, HELP GOES BACK TO PUSH", cDim, 0)
+		return img
+	}
+	// an account asking for this Push: a question, answered here and
+	// nowhere else (claimview.go)
+	if c := u.claimWaiting(); c != nil {
+		u.drawClaim(img, c)
 		return img
 	}
 	switch {

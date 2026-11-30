@@ -581,6 +581,31 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   0.6.8 offered the copying until the site's publish that followed 0.7.0 (the same hour): the sign-in
   and the registration stand in its place.
 
+## A deployment is let into an account by somebody at the machine (2026-11-30)
+
+**Until this, any browser on the home network signed in to any pung.live account could register any Pung
+that answered there** - the page held the account's grant, the deployment took it, and that was that. It
+is how a stand-in of mine landed four times in the owner's own account, and how a guest on your network
+could take your Push into theirs. The owner: *"I want to be consistent - so we have to implement this."*
+
+- **An account is let in once, by a press at the machine** (`src/peerclaim.go`). Until then
+  `POST /api/peers/register` reads the grant and does nothing else: no roster, no peers, no files. After
+  it, every later registration of that account goes straight through, so it is one press in a
+  deployment's life, not a question each visit. Taken out of an account, it must be let in again.
+- **What counts as "at the machine" differs, and pretending otherwise would be theatre.** A Mac's Pung
+  answers 127.0.0.1 and nowhere else (`place_darwin.go`), so whoever has its page open is at that Mac: the
+  press is on the page. A Push's page is on the home network, where a press proves only that somebody is
+  on the network - **the press is on the Push**, in Pung's own view (`src/claimview.go`), which takes the
+  whole screen, holds every button while it stands, and lights only the two that answer (26 No, 27 Yes,
+  as Live's recovery question is answered here).
+- The screen carries **the logo's mark drawn from its own geometry** (`pungMark`), not a picture: the same
+  shape at any size. Below about 60 px it goes mushy, which is why it is drawn large.
+- **The sentence says what actually travels**: your *Pung instruments'* firmware and the presets beside it
+  - never the Push's own firmware, which is Ableton's and which Pung does not touch (the owner caught that
+  wording, 2026-11-30).
+- What is kept is the account's name without meaning and nothing else (`<data>/peer/claims.json`). A claim
+  nobody answers is of the moment: it is never written down and a restart is as good an answer as no.
+
 ## Peers: a player's deployments, synchronizing directly (built and released 2026-11-29, Pung 0.7.0)
 
 `src/peers.go` has the design at its head. What it does not say, and what was learned:

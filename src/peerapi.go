@@ -25,11 +25,12 @@ import (
 
 // peerLayer: the three parts, as the Host holds them
 type peerLayer struct {
-	h    *Host
-	ps   *peerSet
-	pn   *peerNet
-	sync *syncer
-	srv  *http.Server // the peer port (nil: this Pung only calls)
+	h      *Host
+	ps     *peerSet
+	pn     *peerNet
+	sync   *syncer
+	srv    *http.Server // the peer port (nil: this Pung only calls)
+	claims *claimStore  // which accounts somebody at this machine let in (peerclaim.go)
 }
 
 // peersKick: the folders may have changed (see syncer.kick)
@@ -191,7 +192,7 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 	}
 	pn := newPeerNet(ps)
 	s := newSyncer(h, ps, pn)
-	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s}
+	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: newClaims(h.dataDir)}
 	// the open instrument network answers on the same port, with an
 	// authorization of its own: a stranger with pung.live's network grant
 	// (network.go). One identity, one certificate, two tiers.
@@ -289,7 +290,8 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		// left: its player took it out on its own page; whoever registers does not put it back unasked
 		e, has := pl.ps.entry(me.ID)
 		writeJSON(w, 200, map[string]any{"ok": true, "id": me.ID, "name": me.Name, "kind": me.Kind, "addrs": me.Addrs, "port": me.Port, "version": buildVersion,
-			"account": account, "serial": serial, "registers": len(grantSigners()) > 0, "left": has && e.Gone, "in": pl.ps.active()})
+			"account": account, "serial": serial, "registers": len(grantSigners()) > 0, "left": has && e.Gone, "in": pl.ps.active(),
+			"claim": pl.claims.status()})
 	}))
 	// these deployments belong together (this one among them)
 	mux.HandleFunc("POST /api/peers/register", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
@@ -299,6 +301,23 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in) != nil || len(in.Deployments) < 1 {
 			fail(w, 400, "pung.live's grant, and the deployments it names that are known: this one among them")
+			return
+		}
+		// WHICH ACCOUNT IS THIS? A deployment is let into an account once,
+		// by somebody at the machine (peerclaim.go). Until then the grant
+		// is read and nothing else happens: no roster, no peers, no files.
+		g, err := readGrant(in.Grant)
+		if err != nil {
+			fail(w, 403, "%v", err)
+			return
+		}
+		if !pl.claims.allows(g.Account) {
+			pl.claims.wants(g.Account, "")
+			st := pl.sync.status()
+			st["pending"] = true
+			st["claim"] = pl.claims.status()
+			st["error"] = claimAsk(pl.h)
+			writeJSON(w, 200, st)
 			return
 		}
 		if err := pl.ps.register(in.Deployments, in.Grant); err != nil {
@@ -317,6 +336,11 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 			return
 		}
 		if in.ID == pl.ps.id.Fingerprint {
+			// out of the account: it must be let in again before it can be
+			// taken back, or the next sweep of the page that put it there
+			// would quietly undo the taking out (peerclaim.go)
+			_, account, _ := pl.ps.held()
+			pl.claims.forget(account)
 			pl.sync.farewell()
 		} else {
 			pl.ps.dismiss(in.ID)
@@ -325,8 +349,37 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 	}))
 	// this deployment takes itself out (its own page)
 	mux.HandleFunc("POST /api/peers/leave", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		_, account, _ := pl.ps.held()
+		pl.claims.forget(account) // (let in again before it can be taken back)
 		pl.sync.farewell()
 		writeJSON(w, 200, pl.sync.status())
+	}))
+	// somebody at this machine answers a claim. On a Mac this page is
+	// answered on 127.0.0.1 and nowhere else, so the press is proof that
+	// they are at it; on a Push the press is made on the Push itself and
+	// this call is refused (peerclaim.go).
+	mux.HandleFunc("POST /api/peers/claim", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		var in struct {
+			Allow bool `json:"allow"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
+			fail(w, 400, "allow: true or false")
+			return
+		}
+		if !pressedHere() {
+			fail(w, 403, "%s", claimAsk(pl.h))
+			return
+		}
+		if !in.Allow {
+			pl.claims.deny()
+			writeJSON(w, 200, map[string]any{"ok": true, "claim": pl.claims.status()})
+			return
+		}
+		if _, ok := pl.claims.allow(); !ok {
+			fail(w, 409, "nothing is waiting to be allowed")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "claim": pl.claims.status()})
 	}))
 	// what its player took away here may come again (its own page only)
 	mux.HandleFunc("POST /api/peers/again", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
