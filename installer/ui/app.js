@@ -230,9 +230,16 @@
       <p class="sub">Not there? In Live's Settings, under Plug-Ins, turn on "Use VST3 Plug-In System Folders" and press Rescan.</p></div></div>`);
     items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this Mac installs them in one press; pung.live shows every one.</p>
       <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this Mac ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
-    if (S.rack) items.push(`<div class="item"><span class="n">3</span><div><p><b>Play without a DAW.</b> The Rack is on: plug in a MIDI keyboard, add a chain, and play. It also has a keyboard of its own.</p>
-      <p><b>Pung is in your Applications folder.</b> Open it there and the rack is the window; Pung itself goes on playing in the background when you close it.</p>
-      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#rack" target="_blank" rel="noopener">The Rack in a browser ↗</a></div></div></div>`);
+    // Pung.app goes into ~/Applications whether or not the Rack was asked
+    // for (mac_darwin.go), so it is said either way: an application that
+    // appears unannounced is one the player did not install on purpose.
+    items.push(S.rack
+      ? `<div class="item"><span class="n">3</span><div><p><b>Play without a DAW.</b> The Rack is on: plug in a MIDI keyboard, add a chain, and play. It also has a keyboard of its own.</p>
+      <p><b>Pung is in your Applications folder.</b> Open it there and the Rack is the window; Pung itself goes on playing in the background when you close it.</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#rack" target="_blank" rel="noopener">The Rack in a browser ↗</a></div></div></div>`
+      : `<div class="item"><span class="n">3</span><div><p><b>Pung is in your Applications folder.</b> Open it there to see everything on this Mac &mdash; its instruments, its sounds, its settings &mdash; without a browser. It is a window onto Pung, which plays on whether it is open or not.</p>
+      <p class="sub">It is also the way to play without a DAW, if you change your mind: <b>Rack on</b> in that window, or on Pung's own page.</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">Pung on this Mac ↗</a></div></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on this Mac</h1>${steps()}
       <div class="alert ok"><p>Pung runs in the background and starts with your Mac. You can close the installer.</p></div>
       <div class="next">${items.join("")}</div>
