@@ -97,6 +97,145 @@ static void keep_meter(int i, float peak) {
     if (peak > fbits(was)) atomic_store_explicit(&g_meter[i], bitsf(peak), memory_order_relaxed);
 }
 
+/* ---- what one device's sound is doing (rack_rt.h) ---------------------- */
+
+#define WMIDI_Q 256          /* messages waiting for Go */
+#define WAUD_RING (1 << 13)  /* frames of a device's own output: 186 ms */
+
+typedef struct {
+    _Atomic int slot; /* -1: nobody is looking */
+    uint32_t midi[WMIDI_Q];
+    _Atomic unsigned midi_w, midi_r;
+    float aud[WAUD_RING * 2];
+    _Atomic unsigned aud_w, aud_r;
+    _Atomic uint32_t peak;
+} rwatch;
+
+static rwatch g_watch[RACK_WATCH];
+static _Atomic int g_watching; /* nothing is looked at: the block skips the lot */
+
+static void watch_init(void) {
+    static int done = 0;
+    if (done) return;
+    done = 1;
+    for (int i = 0; i < RACK_WATCH; i++) atomic_store(&g_watch[i].slot, -1);
+}
+
+/* watch_of: the entry recording this slot, or NULL. On the audio thread. */
+static rwatch *watch_of(int slot) {
+    if (!atomic_load_explicit(&g_watching, memory_order_relaxed)) return NULL;
+    for (int i = 0; i < RACK_WATCH; i++)
+        if (atomic_load_explicit(&g_watch[i].slot, memory_order_relaxed) == slot) return &g_watch[i];
+    return NULL;
+}
+
+static inline uint32_t wpack(const uint8_t *m, int len) {
+    uint32_t p = (uint32_t)len & 3;
+    for (int i = 0; i < len && i < 3; i++) p |= (uint32_t)m[i] << (8 * (i + 1));
+    return p;
+}
+
+/* watch_midi: a message the device was given. Realtime-safe; Go behind
+ * means the screens miss it, never that the block waits. */
+static void watch_midi(rwatch *w, const uint8_t *m, int len) {
+    unsigned wr = atomic_load_explicit(&w->midi_w, memory_order_relaxed);
+    if (wr - atomic_load_explicit(&w->midi_r, memory_order_acquire) >= WMIDI_Q) return;
+    w->midi[wr & (WMIDI_Q - 1)] = wpack(m, len);
+    atomic_store_explicit(&w->midi_w, wr + 1, memory_order_release);
+}
+
+/* watch_audio: the samples the device made, and its loudest */
+static void watch_audio(rwatch *w, const float *out, int frames) {
+    float pk = 0;
+    for (int i = 0; i < frames * 2; i++) {
+        float a = fabsf(out[i]);
+        if (a > pk) pk = a;
+    }
+    uint32_t was = atomic_load_explicit(&w->peak, memory_order_relaxed);
+    if (pk > fbits(was)) atomic_store_explicit(&w->peak, bitsf(pk), memory_order_relaxed);
+    unsigned wr = atomic_load_explicit(&w->aud_w, memory_order_relaxed);
+    if (WAUD_RING - (wr - atomic_load_explicit(&w->aud_r, memory_order_acquire)) < (unsigned)frames) return;
+    for (int i = 0; i < frames; i++) {
+        unsigned k = (wr + (unsigned)i) & (WAUD_RING - 1);
+        w->aud[k * 2] = out[i * 2];
+        w->aud[k * 2 + 1] = out[i * 2 + 1];
+    }
+    atomic_store_explicit(&w->aud_w, wr + (unsigned)frames, memory_order_release);
+}
+
+int rack_rt_watch(int slot) {
+    watch_init();
+    for (int i = 0; i < RACK_WATCH; i++)
+        if (atomic_load(&g_watch[i].slot) == slot) return 1;
+    for (int i = 0; i < RACK_WATCH; i++) {
+        rwatch *w = &g_watch[i];
+        if (atomic_load(&w->slot) != -1) continue;
+        /* it starts empty: what played before nobody looked is not this look's */
+        atomic_store(&w->midi_r, atomic_load(&w->midi_w));
+        atomic_store(&w->aud_r, atomic_load(&w->aud_w));
+        atomic_store(&w->peak, 0);
+        atomic_store(&w->slot, slot);
+        atomic_store(&g_watching, 1);
+        return 1;
+    }
+    return 0;
+}
+
+void rack_rt_unwatch(int slot) {
+    watch_init();
+    int any = 0;
+    for (int i = 0; i < RACK_WATCH; i++) {
+        if (atomic_load(&g_watch[i].slot) == slot) atomic_store(&g_watch[i].slot, -1);
+        else if (atomic_load(&g_watch[i].slot) != -1) any = 1;
+    }
+    atomic_store(&g_watching, any);
+}
+
+int rack_rt_take_midi_for(int slot, uint8_t *buf, int max) {
+    watch_init();
+    rwatch *w = NULL;
+    for (int i = 0; i < RACK_WATCH; i++)
+        if (atomic_load(&g_watch[i].slot) == slot) w = &g_watch[i];
+    if (!w) return 0;
+    int n = 0;
+    while (n < max) {
+        unsigned r = atomic_load_explicit(&w->midi_r, memory_order_relaxed);
+        if (r == atomic_load_explicit(&w->midi_w, memory_order_acquire)) break;
+        uint32_t p = w->midi[r & (WMIDI_Q - 1)];
+        atomic_store_explicit(&w->midi_r, r + 1, memory_order_release);
+        buf[n * 4] = (uint8_t)(p & 3);
+        for (int i = 0; i < 3; i++) buf[n * 4 + 1 + i] = (uint8_t)(p >> (8 * (i + 1)));
+        n++;
+    }
+    return n;
+}
+
+int rack_rt_take_audio_for(int slot, float *buf, int max_frames) {
+    watch_init();
+    rwatch *w = NULL;
+    for (int i = 0; i < RACK_WATCH; i++)
+        if (atomic_load(&g_watch[i].slot) == slot) w = &g_watch[i];
+    if (!w) return 0;
+    unsigned r = atomic_load_explicit(&w->aud_r, memory_order_relaxed);
+    unsigned wr = atomic_load_explicit(&w->aud_w, memory_order_acquire);
+    int n = (int)(wr - r) < max_frames ? (int)(wr - r) : max_frames;
+    for (int i = 0; i < n; i++) {
+        unsigned k = (r + (unsigned)i) & (WAUD_RING - 1);
+        buf[i * 2] = w->aud[k * 2];
+        buf[i * 2 + 1] = w->aud[k * 2 + 1];
+    }
+    atomic_store_explicit(&w->aud_r, r + (unsigned)n, memory_order_release);
+    return n;
+}
+
+float rack_rt_peak_for(int slot) {
+    watch_init();
+    for (int i = 0; i < RACK_WATCH; i++)
+        if (atomic_load(&g_watch[i].slot) == slot)
+            return fbits(atomic_exchange_explicit(&g_watch[i].peak, 0, memory_order_relaxed));
+    return 0;
+}
+
 /* ---- what Go says the rack is ------------------------------------------ */
 
 void rack_rt_edit_begin(void) {
@@ -200,7 +339,11 @@ static int wants(const rchain *c, int ci, const rmsg *m) {
 
 /* give one device the messages waiting for it */
 static void give(int slot, const rmsg *in, int n) {
-    for (int i = 0; i < n; i++) sb_midi_nolock(slot, in[i].b, in[i].len, 0);
+    rwatch *w = watch_of(slot); /* a look at this device: its notes are its pictures' */
+    for (int i = 0; i < n; i++) {
+        sb_midi_nolock(slot, in[i].b, in[i].len, 0);
+        if (w) watch_midi(w, in[i].b, in[i].len);
+    }
 }
 
 /* what a device sent out, as messages for the next one */
@@ -257,6 +400,12 @@ static void render_chain(const rchain *c, int ci, rmsg *ev, int nev, int frames,
         give(d->slot, ev, nev);
         const float *in = (d->kind == RACKD_FX && have_audio) ? g_bus : NULL;
         sb_render_nolock(d->slot, g_tmp, in, frames);
+        /* what this device made, for a look at it (a MIDI effect's output is
+         * the sink's silence: there is no sound of its own to show) */
+        if (d->kind != RACKD_MIDI) {
+            rwatch *w = watch_of(d->slot);
+            if (w) watch_audio(w, g_tmp, frames);
+        }
         if (d->kind == RACKD_MIDI) {
             nnext = take_out(d->slot, next, 128);
             sb_slot_unlock(d->slot);
@@ -388,6 +537,8 @@ void rack_rt_render(float *outL, float *outR, int frames, int rate) {
         }
         sb_render_nolock(d->slot, g_tmp, g_mix, need);
         sb_slot_unlock(d->slot);
+        rwatch *w = watch_of(d->slot);
+        if (w) watch_audio(w, g_tmp, need);
         memcpy(g_mix, g_tmp, sizeof(float) * 2 * (size_t)need);
     }
 

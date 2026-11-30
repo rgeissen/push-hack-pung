@@ -53,6 +53,7 @@ int rack_midi_start(char *err, int err_len);
 void rack_midi_stop(void);
 /* the sources as CoreMIDI offers them now; a source keeps its number while
  * Pung runs, so a chain that listens to one keeps listening to it */
+void rack_midi_rescan(void); /* what is plugged in NOW (the notification is not heard: see the .c) */
 int rack_midi_list(rack_midi_src *out, int max);
 void rack_midi_listen(int src, int on);
 /* Pung's own keyboard and the page: played by every chain, whatever it listens to */

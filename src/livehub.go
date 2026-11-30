@@ -36,6 +36,29 @@ type liveHub struct {
 	sess map[*Slot]*liveSession
 }
 
+// liveSessionIfAny: the session for s, when one was made (nil otherwise).
+// It never makes one: it is the question "is anybody looking at this sound?",
+// which the rack asks of every one of its devices (rackwatch.go).
+func (h *Host) liveSessionIfAny(s *Slot) *liveSession {
+	if s == nil {
+		return nil
+	}
+	h.lives.mu.Lock()
+	defer h.lives.mu.Unlock()
+	return h.lives.sess[s]
+}
+
+// watched: the session is ticking, which is to say a window or a page is
+// watching this sound now.
+func (ls *liveSession) watched() bool {
+	if ls == nil {
+		return false
+	}
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	return ls.running
+}
+
 // liveSession returns the session for s (nil for no slot).
 func (h *Host) liveSession(s *Slot) *liveSession {
 	if s == nil {

@@ -20,6 +20,7 @@ const (
 	rackdMIDI     = C.RACKD_MIDI
 	rackdInst     = C.RACKD_INST
 	rackdFX       = C.RACKD_FX
+	rackWatch     = C.RACK_WATCH
 )
 
 func rtEditBegin() { C.rack_rt_edit_begin() }
@@ -83,6 +84,32 @@ func rtTakeAudio(buf []float32) int {
 }
 
 func rtRecLost() uint64 { return uint64(C.rack_rt_recorded()) }
+
+// rtWatch: record what this device is given and what it makes, for its live
+// pictures (rackwatch.go). false: the block is already recording as many
+// devices as it will.
+func rtWatch(slot int) bool { return C.rack_rt_watch(C.int(slot)) != 0 }
+
+func rtUnwatch(slot int) { C.rack_rt_unwatch(C.int(slot)) }
+
+// rtTakeMidiFor: the MIDI that device was given since the last call, as the
+// Push's pump takes it: four bytes each, the length first.
+func rtTakeMidiFor(slot int, buf []byte) int {
+	if len(buf) < 4 {
+		return 0
+	}
+	return int(C.rack_rt_take_midi_for(C.int(slot), (*C.uint8_t)(unsafe.Pointer(&buf[0])), C.int(len(buf)/4)))
+}
+
+// rtTakeAudioFor: the samples that device made, interleaved stereo.
+func rtTakeAudioFor(slot int, buf []float32) int {
+	if len(buf) < 2 {
+		return 0
+	}
+	return int(C.rack_rt_take_audio_for(C.int(slot), (*C.float)(unsafe.Pointer(&buf[0])), C.int(len(buf)/2)))
+}
+
+func rtPeakFor(slot int) float32 { return float32(C.rack_rt_peak_for(C.int(slot))) }
 
 func rtMeter(chain int) float64 { return float64(C.rack_rt_meter(C.int(chain))) }
 func rtNotes(chain int) int     { return int(C.rack_rt_notes(C.int(chain))) }

@@ -88,6 +88,10 @@ func midiStart() error {
 func midiStop() { C.rack_midi_stop() }
 
 func midiSources() []midiSrc {
+	// what is plugged in NOW, not what was plugged in when Pung started: a
+	// keyboard is plugged in after login, and CoreMIDI's own notification
+	// never reaches this process (rackaudio_darwin.c, rack_midi_rescan)
+	C.rack_midi_rescan()
 	var buf [C.RACK_SRC_MAX]C.rack_midi_src
 	n := int(C.rack_midi_list(&buf[0], C.int(len(buf))))
 	out := make([]midiSrc, 0, n)

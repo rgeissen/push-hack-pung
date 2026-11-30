@@ -95,6 +95,7 @@ type rack struct {
 	tempo      float64
 	nextID     int
 	err        string // why it is not playing, when it should be
+	trying     bool   // one goroutine is asking the audio device again (keepTrying)
 
 	gen     uint64 // bumped whenever the rack's shape or settings change
 	saveAt  time.Time
@@ -111,6 +112,9 @@ func newRack(h *Host) *rack {
 	// device that will not have 256 keeps its own.
 	r := &rack{h: h, dir: h.dataDir, masterGain: 0, limiter: true, tempo: 120, nextID: 1, frames: 256}
 	r.load()
+	// its devices' live pictures: what the blocks gave them and what they
+	// made, taken up while somebody looks (rackwatch.go)
+	go r.watchDevices()
 	return r
 }
 
@@ -125,6 +129,13 @@ func (r *rack) load() {
 			r.on = true
 			log.Printf("rack: the installer was asked to play without a DAW")
 		}
+		// A rack nobody has made yet is ONE chain, ready for an instrument -
+		// not an empty page, and not a row of them (the owner, 2026-11-30:
+		// "there is no reason to start with 10 chains - why not just start
+		// with 1"). Emptying it afterwards is the player's own doing and
+		// stays done: this is only ever the first rack.
+		r.chains = []*rackChain{{ID: r.take(), Name: "Chain 1", Source: -1, Channel: -1,
+			KeyLo: 0, KeyHi: 127, VelLo: 1, VelHi: 127}}
 		return
 	}
 	var s rackSave
@@ -328,7 +339,14 @@ func (r *rack) startLocked() error {
 		log.Printf("rack: MIDI: %v", err)
 	}
 	if err := audioStartWatched(r.device, r.frames); err != nil {
+		// A device can be busy for a moment and free the next: the Pung that
+		// was running a second ago is still letting go of it, the Mac is
+		// waking, something else took it exclusively. The rack stays ON (the
+		// player asked for it) and tries again by itself; the view says
+		// Playing is false and shows this sentence meanwhile.
 		r.err = err.Error()
+		r.on, r.started = true, time.Now()
+		r.keepTrying()
 		return err
 	}
 	r.on, r.started = true, time.Now()
@@ -337,6 +355,43 @@ func (r *rack) startLocked() error {
 	r.device = id
 	r.saveSoon()
 	return nil
+}
+
+// keepTrying: while the rack is wanted and no device is open, ask again
+// every second or so. It stops the moment it plays, or the moment the
+// player switches the rack off. One of these runs at a time.
+func (r *rack) keepTrying() {
+	if r.trying {
+		return
+	}
+	r.trying = true
+	go func() {
+		for i := 0; i < 600; i++ { // ten minutes, then it waits for a press
+			time.Sleep(time.Second)
+			r.mu.Lock()
+			if !r.on || audioRunning() {
+				r.trying = false
+				r.mu.Unlock()
+				return
+			}
+			err := audioStartWatched(r.device, r.frames)
+			if err == nil {
+				id, name, rate, frames, lat := audioNow()
+				r.device, r.err = id, ""
+				log.Printf("rack: playing through %s (%d Hz, %d frames, %.1f ms) after waiting %ds",
+					name, rate, frames, lat, i+1)
+				r.trying = false
+				r.saveSoon()
+				r.mu.Unlock()
+				return
+			}
+			r.err = err.Error()
+			r.mu.Unlock()
+		}
+		r.mu.Lock()
+		r.trying = false
+		r.mu.Unlock()
+	}()
 }
 
 // stop: the audio device is given back; the devices stay as they are, so
@@ -811,18 +866,23 @@ func (r *rack) rtIndexOf(id int) int {
 // ---- what the page reads ------------------------------------------------
 
 type rackView struct {
-	OK       bool            `json:"ok"`
-	Possible bool            `json:"possible"` // this deployment can play a rack at all
-	On       bool            `json:"on"`
-	Error    string          `json:"error,omitempty"`
-	Name     string          `json:"name,omitempty"`
-	Audio    rackAudioView   `json:"audio"`
-	MIDI     []midiSrc       `json:"midi"`
-	Tempo    float64         `json:"tempo"`
-	Chains   []rackChainView `json:"chains"`
-	Master   rackChainView   `json:"master"`
-	Load     rackLoadView    `json:"load"`
-	Rec      recView         `json:"rec"`
+	OK       bool `json:"ok"`
+	Possible bool `json:"possible"` // this deployment can play a rack at all
+	On       bool `json:"on"`       // the player's word: the rack is wanted
+	// Playing: the audio device is really open. On without Playing is a rack
+	// waiting for a device somebody else has for the moment - it says so and
+	// keeps trying, rather than looking on and making no sound (2026-11-30:
+	// the owner saw exactly that, with "on" and an error side by side).
+	Playing bool            `json:"playing"`
+	Error   string          `json:"error,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	Audio   rackAudioView   `json:"audio"`
+	MIDI    []midiSrc       `json:"midi"`
+	Tempo   float64         `json:"tempo"`
+	Chains  []rackChainView `json:"chains"`
+	Master  rackChainView   `json:"master"`
+	Load    rackLoadView    `json:"load"`
+	Rec     recView         `json:"rec"`
 }
 
 type rackAudioView struct {
@@ -878,7 +938,8 @@ type rackLoadView struct {
 func (r *rack) view() rackView {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v := rackView{OK: true, Possible: rackHasAudio, On: r.on, Error: r.err, Name: r.name, Tempo: r.tempo}
+	v := rackView{OK: true, Possible: rackHasAudio, On: r.on, Playing: audioRunning(),
+		Error: r.err, Name: r.name, Tempo: r.tempo}
 	id, name, rate, frames, lat := audioNow()
 	v.Audio = rackAudioView{Devices: audioDevices(), ID: id, Name: name, Rate: rate, Frames: frames,
 		LatencyMs: lat, Stuck: audioStuck.Load()}

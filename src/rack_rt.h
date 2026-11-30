@@ -63,6 +63,27 @@ void rack_rt_record(int on);
 int rack_rt_take_audio(float *buf, int max_frames); /* interleaved stereo; frames taken */
 uint64_t rack_rt_recorded(void);                    /* frames the ring has had to drop */
 
+/* ---- what one device's sound is doing ----------------------------------
+ * The live pictures (livestate.go, livefx.go) are drawn from the notes a
+ * module was given and the samples it made. In Live that is rtloop.c's
+ * work; here it is this. Only a device somebody is LOOKING at is recorded
+ * (a window open on it, its page watching): the rack may hold a hundred
+ * devices and the block copies nothing for the ones nobody sees.
+ *
+ * rack_rt_watch is called from Go when a look begins, rack_rt_unwatch when
+ * the last one ends; the three "..._for" calls are Go taking what the
+ * blocks left, exactly as the Push's pump takes rt_take_ui_midi and
+ * rt_take_audio. */
+#define RACK_WATCH 8 /* devices looked at at once (a window each) */
+
+int rack_rt_watch(int slot);   /* 1: recorded from now on; 0: no room left */
+void rack_rt_unwatch(int slot);
+/* the MIDI that device was given: four bytes each (length, then the message) */
+int rack_rt_take_midi_for(int slot, uint8_t *buf, int max);
+/* and the samples it made, interleaved stereo at the modules' own rate */
+int rack_rt_take_audio_for(int slot, float *buf, int max_frames);
+float rack_rt_peak_for(int slot); /* its loudest sample since the last read */
+
 /* what Go reads for the page (never on the audio thread) */
 float rack_rt_meter(int chain);        /* the loudest since the last read; chain -1: the master */
 int rack_rt_notes(int chain);          /* notes that reached it since the last read */

@@ -358,6 +358,35 @@ in the recording as a tail and a left-right difference. Mute, solo, volume and p
 the master's meter, which is post-mix: muting a chain drops the master to exactly the other chain's
 level, and -12 dB on a chain reading 0.083 gives 0.021 (0.083 x 0.251).
 
+### A rack device's pictures stood still (found and fixed 2026-11-30)
+
+The owner opened Vivace's window from the rack and saw "no animation at all"; moving pictures elsewhere
+looked laggy. Pung's live pictures - the envelopes, the filter's spectrum, an LFO's playhead, the note
+dots, the meter - are drawn from two facts kept per slot (`livestate.go`): the notes a module was given
+and the samples it made. In Live the device's own pump takes those from `rtloop.c` 500 times a second.
+**A rack device has no pump**: its blocks are `rack_rt.c`'s, and nothing took them up, so the live state
+of a rack device was empty while it played. Measured on the real rack, one chain holding Vivace, three
+notes played:
+
+| | before | after |
+|---|---|---|
+| frames saying the sound moves | 0 of 13 | 114 of 119 |
+| loudest the device reported | -120 dB (silence) | -7.6 dB |
+| keys held at once | 0 | 3 |
+| voices seen | 0 | 3 |
+| the window's frames a second, a note held | 2.5 (its resting rate) | 31.5 |
+
+That resting rate is the whole of the "lag": with nothing moving, the view draws only when a value
+changes (`surface.go`, `frames`), which is right - there was simply never anything moving to see.
+
+`rack_rt.c` now records, for a device **somebody is looking at**, the MIDI it was given and the samples
+it made, in rings of its own; `rackwatch.go` takes them up every 2 ms, as the Push's pump does, and makes
+them the slot's live state (and Pung's Wheel and Pressure sources with them). "Looking" is the live
+session (`livehub.go`), which runs exactly while a window or a page watches and stops when the last of
+them goes - so a rack of a hundred devices copies nothing for the ones nobody sees, and at most
+`RACK_WATCH` (8) are recorded at once. `rackwatch_test.go` holds the table and the rule; the numbers
+above are the proof of the rest, which needs a module making sound.
+
 ## What I do not know yet, and will measure before building on it
 
 - ~~**CoreAudio from Go.**~~ Done and proved: the callback is C and calls `rack_rt_render` alone.

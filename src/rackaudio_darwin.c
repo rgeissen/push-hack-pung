@@ -332,6 +332,23 @@ static void notify_cb(const MIDINotification *msg, void *ref) {
     if (msg->messageID == kMIDIMsgSetupChanged) connect_sources();
 }
 
+/* rack_midi_rescan: look again at what is plugged in.
+ *
+ * CoreMIDI delivers kMIDIMsgSetupChanged on the run loop that created the
+ * client, and Pung's client is created on a thread that runs none - so that
+ * notification is never heard and the list stays as it was at the start.
+ * Pung starts at login and a keyboard is plugged in afterwards, which makes
+ * that the usual case rather than the rare one: the owner's Minilab 3 was
+ * invisible until this (2026-11-30).
+ *
+ * So the list is looked at again whenever anybody asks for it. It is a
+ * handful of CoreMIDI calls - MIDIGetNumberOfSources and a comparison per
+ * source - and connect_sources already adds only what is new. */
+void rack_midi_rescan(void) {
+    if (!g_client) return;
+    connect_sources();
+}
+
 int rack_midi_start(char *err, int err_len) {
     if (g_client) return 0;
     OSStatus e = MIDIClientCreate(CFSTR("Pung"), notify_cb, NULL, &g_client);
