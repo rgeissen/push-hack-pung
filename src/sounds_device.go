@@ -12,6 +12,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -382,6 +383,21 @@ func (lib *soundLib) load(d *device, r soundRef) error {
 		}
 		d.SetOutside(prefix+":state", st)
 		return nil
+	case "network":
+		// a sound of the open instrument network, played before anything is
+		// decided about it (netsounds.go). Nothing is written to the
+		// player's library by hearing it.
+		if lib.h == nil || lib.h.netw == nil {
+			return errors.New("this Pung has no network")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		st, _, err := lib.h.netw.netSoundState(ctx, d.c.module, r.Name)
+		if err != nil {
+			return err
+		}
+		d.SetOutside(prefix+":state", st)
+		return nil
 	case "factory":
 		cm := lib.meta(d)
 		pl, ok := lib.activeList(d, cm)
@@ -437,6 +453,17 @@ func (lib *soundLib) Keep(d *device, r *soundRef) error {
 		return nil
 	}
 	k := *kept
+	if k.Source == "network" {
+		// kept: a stranger's sound becomes one of the player's own, under
+		// its own name, and is not offered back (netsounds.go)
+		if lib.h != nil && lib.h.netw != nil {
+			if name, err := lib.h.netw.netSoundKeep(k.Name); err == nil {
+				k = soundRef{Source: "user", Name: name}
+			} else {
+				k.Name = k.Label
+			}
+		}
+	}
 	if k.Source == "factory" {
 		if fv, _, ok := lib.factory(d); ok && fv.Name != "" {
 			k.Name = fv.Name

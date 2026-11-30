@@ -1,26 +1,36 @@
 package main
 
-// netindex.go: what the network holds, as every member can see it, and what
-// the players think of it (docs/OPEN-NETWORK.md; network.go has the whole).
+// netindex.go: what this deployment knows of the network - who is in it and
+// what they can answer, what the players have said about things, and the
+// things it has actually been shown (docs/OPEN-NETWORK.md; network.go has
+// the whole).
 //
-// The outer circle has to be browsable, or sharing is a rumour. Two things
-// make that possible without anyone reporting what they do:
+// The first shape of this gossiped a member's WHOLE library as one signed
+// page. That cannot reach the size the network is meant for: a player with
+// five thousand sounds could announce two hundred of them, every deployment
+// held everything every member offered, and the index grew with the network
+// rather than with the player's interest. Three things replace it:
 //
-//	a page      a member says what it offers: a signed list of its items
-//	a rating    a player says what an object is worth to them: one account, one vote
+//	a digest   a member says what it can answer: how many stacks and sounds,
+//	           which instruments there are sounds for, and a root that moves
+//	           when anything of its did. A few hundred bytes, whatever the
+//	           library's size (netdigest.go).
+//	a query    an object is found by ASKING the members whose digest says
+//	           they can answer, not by having heard of it (netfind.go). So a
+//	           deployment carries what its player looked for, not the world.
+//	a saying   a player's word on an object - stars, or a flag. One account,
+//	           one vote. It travels in the gossip and it travels attached to
+//	           the items an answer carries, so a rating goes the same way the
+//	           thing it is about goes.
 //
-// Both are SAYINGS: a small signed envelope that travels member to member
-// (an epidemic, not a server). Each carries the certificate it was signed
-// with and pung.live's membership for it, so a deployment that has never
-// spoken to the maker can still check that it is a member's word and which
-// account it belongs to. A deployment keeps what it has heard, bounded, and
-// works out its own rankings from it. Two deployments may differ by what
-// they have heard; neither is "the" answer, and nothing waits on pung.live.
+// Everything here is bounded, and what is dropped first is what nobody has
+// asked about. Two deployments differ by what they have been shown; neither
+// is "the" answer, and nothing waits on pung.live.
 //
 // What is NOT here, on purpose: nothing counts installs, plays or anything
 // a deployment does by itself. A ranking rests on what players chose to say
-// (a rating) and on what members chose to offer (how many hold a thing).
-// Making popularity out of behaviour would mean reporting behaviour.
+// and on how many members answered that they hold a thing. Making
+// popularity out of behaviour would mean reporting behaviour.
 
 import (
 	"crypto/ecdsa"
@@ -29,7 +39,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,25 +49,73 @@ import (
 
 const (
 	netSayContext = "pung-net-say-v1\n"
-	sayPage       = "page"
+	sayDigest     = "digest"
 	sayRating     = "rating"
 	sayFlag       = "flag"
 
-	maxSays      = 4000 // sayings kept here
-	maxPageItems = 200  // items one member's page may name
-	sayLife      = 30 * 24 * time.Hour
-	saysPerCall  = 200
-	maxSayBytes  = 256 << 10
+	maxDigests       = 512   // members whose digest is kept
+	maxRatings       = 5000  // what players said, kept here (the rest comes with the items)
+	maxFlags         = 2000  //
+	maxDigestModules = 256   // instruments one digest may name
+	maxObjects       = 20000 // things this deployment has been shown, kept to show again
+	sayLife          = 30 * 24 * time.Hour
+	digestLife       = 7 * 24 * time.Hour // a digest says what is true now, or nothing
+	saysPerCall      = 200
+	maxSayBytes      = 16 << 10
+	saysPerItem      = 6 // ratings and flags an answer carries with one item
 )
+
+// netDigest: what a member can answer, in a few hundred bytes. It is what
+// makes a query cheap: a deployment asks only the members whose digest says
+// they have something of the kind, and for the instrument, that is wanted.
+type netDigest struct {
+	Stacks  int      `json:"stacks"`
+	Presets int      `json:"presets"`
+	Modules []string `json:"modules,omitempty"` // the instruments there is something for
+	More    int      `json:"more,omitempty"`    // instruments beyond the ones named
+	Root    string   `json:"root,omitempty"`    // over its whole library: it moves when anything did
+	Trim    bool     `json:"trim,omitempty"`    // it holds more than it offers
+}
+
+func (d *netDigest) has(kind string) bool {
+	if d == nil {
+		return false
+	}
+	switch kind {
+	case "stack":
+		return d.Stacks > 0
+	case "preset":
+		return d.Presets > 0
+	}
+	return d.Stacks > 0 || d.Presets > 0
+}
+
+// canAnswer: this digest may hold something for that instrument. A member
+// whose instrument list was cut (More) is asked anyway: a maybe is cheap
+// and a missed library is not.
+func (d *netDigest) canAnswer(kind, module string) bool {
+	if !d.has(kind) {
+		return false
+	}
+	if module == "" {
+		return true
+	}
+	for _, m := range d.Modules {
+		if m == module {
+			return true
+		}
+	}
+	return d.More > 0
+}
 
 // netRating: what one player says an object is worth. Stars, and nothing
 // written: a line of text from a stranger needs someone to answer for it,
 // and a network of equals has nobody to. A flag is the other half of it.
 type netRating struct {
-	Object string `json:"object"`         // the object's id (an item's checksum, or "module:<id>")
+	Object string `json:"object"`         // the object's id (an item's checksum, or a module's id)
 	Kind   string `json:"kind"`           // stack | preset | module
 	Stars  int    `json:"stars"`          // 1..5
-	Name   string `json:"name,omitempty"` // what it was called where it was rated (for a browser that has not seen it)
+	Name   string `json:"name,omitempty"` // what it was called where it was rated
 }
 
 // netFlag: what a player says should not be in the network
@@ -70,15 +127,15 @@ type netFlag struct {
 
 // netSay: one signed statement of a member's
 type netSay struct {
-	V       int              `json:"v"`
-	Kind    string           `json:"kind"`
-	By      string           `json:"by"`      // the member's fingerprint
-	Account string           `json:"account"` // from its membership: one account, one vote
-	Nick    string           `json:"nick,omitempty"`
-	At      time.Time        `json:"at"`
-	Page    []netLibraryItem `json:"page,omitempty"`
-	Rating  *netRating       `json:"rating,omitempty"`
-	Flag    *netFlag         `json:"flag,omitempty"`
+	V       int        `json:"v"`
+	Kind    string     `json:"kind"`
+	By      string     `json:"by"`      // the member's fingerprint
+	Account string     `json:"account"` // from its membership: one account, one vote
+	Nick    string     `json:"nick,omitempty"`
+	At      time.Time  `json:"at"`
+	Digest  *netDigest `json:"digest,omitempty"`
+	Rating  *netRating `json:"rating,omitempty"`
+	Flag    *netFlag   `json:"flag,omitempty"`
 }
 
 // signedSay: a saying as it travels. The certificate and the membership go
@@ -93,14 +150,32 @@ type signedSay struct {
 // key: what this saying is about, for keeping one of a kind per member
 func (s netSay) key() string {
 	switch s.Kind {
-	case sayPage:
-		return "page/" + s.By
+	case sayDigest:
+		return "digest/" + s.By
 	case sayRating:
 		return "rating/" + s.Account + "/" + s.Rating.Kind + "/" + s.Rating.Object
 	case sayFlag:
 		return "flag/" + s.Account + "/" + s.Flag.Kind + "/" + s.Flag.Object
 	}
 	return ""
+}
+
+// about: the object a saying speaks of ("" for a digest)
+func (s netSay) about() string {
+	switch s.Kind {
+	case sayRating:
+		return s.Rating.Kind + "/" + s.Rating.Object
+	case sayFlag:
+		return s.Flag.Kind + "/" + s.Flag.Object
+	}
+	return ""
+}
+
+func (s netSay) life() time.Duration {
+	if s.Kind == sayDigest {
+		return digestLife
+	}
+	return sayLife
 }
 
 // ---- saying it ------------------------------------------------------------
@@ -159,32 +234,29 @@ func readSay(ss signedSay, now time.Time) (*netSay, error) {
 	if say.V != 1 || say.By != who || say.Account != g.Account {
 		return nil, errors.New("the saying does not say who said it")
 	}
-	if say.At.After(now.Add(24*time.Hour)) || now.Sub(say.At) > sayLife {
+	if say.At.After(now.Add(24*time.Hour)) || now.Sub(say.At) > say.life() {
 		return nil, errors.New("the saying is not of this time")
 	}
 	say.Nick = cleanNick(say.Nick)
 	switch say.Kind {
-	case sayPage:
-		if len(say.Page) > maxPageItems {
-			say.Page = say.Page[:maxPageItems]
+	case sayDigest:
+		if say.Digest == nil {
+			return nil, errors.New("that is no digest")
 		}
-		clean := say.Page[:0]
-		for _, it := range say.Page {
-			if !validSHA(it.ID) || (it.Kind != "stack" && it.Kind != "preset") || it.Size <= 0 || it.Size > netItemMax {
-				continue
-			}
-			it.Name, it.By = cleanNick(it.Name), cleanNick(it.By)
-			it.Module = cleanModuleID(it.Module)
-			var mods []string
-			for _, m := range it.Modules {
-				if m = cleanModuleID(m); m != "" && len(mods) < 16 {
-					mods = append(mods, m)
-				}
-			}
-			it.Modules = mods
-			clean = append(clean, it)
+		d := say.Digest
+		if d.Stacks < 0 || d.Presets < 0 || d.More < 0 {
+			return nil, errors.New("that is no digest")
 		}
-		say.Page = clean
+		mods := make([]string, 0, len(d.Modules))
+		for _, m := range d.Modules {
+			if m = cleanModuleID(m); m != "" && len(mods) < maxDigestModules {
+				mods = append(mods, m)
+			}
+		}
+		d.Modules = mods
+		if len(d.Root) > 32 {
+			d.Root = d.Root[:32]
+		}
 	case sayRating:
 		if say.Rating == nil || say.Rating.Stars < 1 || say.Rating.Stars > 5 || !validObject(say.Rating.Kind, say.Rating.Object) {
 			return nil, errors.New("that is no rating")
@@ -259,61 +331,118 @@ func verifySayProof(certPEM string, body []byte, sig string) (string, error) {
 // ---- what is kept ----------------------------------------------------------
 
 type netIndex struct {
-	n    *network
-	path string
+	n     *network
+	path  string
+	opath string
 
-	mu    sync.Mutex
-	says  map[string]signedSay // key -> as it travelled (so it can be passed on whole)
-	read  map[string]*netSay   // key -> as it was read
-	order []string             // keys, oldest first
-	dirty bool
-	seq   uint64 // grows with every change: the page reads again when it moves
+	mu     sync.Mutex
+	says   map[string]signedSay      // key -> as it travelled (so it can be passed on whole)
+	read   map[string]*netSay        // key -> as it was read
+	orders map[string][]string       // kind -> keys, oldest first (each kind bounded on its own)
+	byObj  map[string]map[string]any // object -> the keys of the sayings about it
+	dirty  bool
+	seq    uint64 // grows with every change: the page reads again when it moves
+
+	// what this deployment has been shown, kept so that it can be shown
+	// again at once and offline. Bounded, oldest looked at first.
+	objs     map[string]*netObject
+	objOrder []string
+	objDirty bool
 }
 
 func newNetIndex(n *network) *netIndex {
-	ix := &netIndex{n: n, path: filepath.Join(n.h.dataDir, "network", "index.json"),
-		says: map[string]signedSay{}, read: map[string]*netSay{}}
+	ix := &netIndex{n: n,
+		path:  filepath.Join(n.h.dataDir, "network", "index.json"),
+		opath: filepath.Join(n.h.dataDir, "network", "seen.json"),
+		says:  map[string]signedSay{}, read: map[string]*netSay{},
+		orders: map[string][]string{}, byObj: map[string]map[string]any{},
+		objs: map[string]*netObject{}}
 	ix.load()
 	return ix
 }
 
 func (ix *netIndex) load() {
-	raw, err := os.ReadFile(ix.path)
-	if err != nil {
-		return
+	if raw, err := os.ReadFile(ix.path); err == nil {
+		var list []signedSay
+		if json.Unmarshal(raw, &list) == nil {
+			now := time.Now()
+			for _, ss := range list {
+				ix.take(ss, now) //nolint:errcheck
+			}
+		}
 	}
-	var list []signedSay
-	if json.Unmarshal(raw, &list) != nil {
-		return
-	}
-	now := time.Now()
-	for _, ss := range list {
-		ix.take(ss, now) //nolint:errcheck
+	if raw, err := os.ReadFile(ix.opath); err == nil {
+		var list []netObject
+		if json.Unmarshal(raw, &list) == nil {
+			ix.mu.Lock()
+			for i := range list {
+				o := list[i]
+				if o.ID == "" || o.Kind == "" {
+					continue
+				}
+				k := o.Kind + "/" + o.ID
+				if _, ok := ix.objs[k]; !ok {
+					ix.objs[k] = &o
+					ix.objOrder = append(ix.objOrder, k)
+				}
+			}
+			ix.mu.Unlock()
+		}
 	}
 	ix.mu.Lock()
-	ix.dirty = false
+	ix.dirty, ix.objDirty = false, false
 	ix.mu.Unlock()
 }
 
 func (ix *netIndex) save() {
 	ix.mu.Lock()
-	if !ix.dirty {
+	if !ix.dirty && !ix.objDirty {
 		ix.mu.Unlock()
 		return
 	}
-	list := make([]signedSay, 0, len(ix.says))
-	for _, k := range ix.order {
-		if ss, ok := ix.says[k]; ok {
-			list = append(list, ss)
+	var says []signedSay
+	if ix.dirty {
+		says = make([]signedSay, 0, len(ix.says))
+		for _, keys := range ix.orders {
+			for _, k := range keys {
+				if ss, ok := ix.says[k]; ok {
+					says = append(says, ss)
+				}
+			}
 		}
 	}
-	ix.dirty = false
-	ix.mu.Unlock()
-	raw, err := json.Marshal(list)
-	if err != nil {
-		return
+	var objs []netObject
+	if ix.objDirty {
+		objs = make([]netObject, 0, len(ix.objOrder))
+		for _, k := range ix.objOrder {
+			if o := ix.objs[k]; o != nil {
+				objs = append(objs, *o)
+			}
+		}
 	}
-	writeWhole(ix.path, raw, 0o644) //nolint:errcheck
+	ix.dirty, ix.objDirty = false, false
+	ix.mu.Unlock()
+	if says != nil {
+		if raw, err := json.Marshal(says); err == nil {
+			writeWhole(ix.path, raw, 0o644) //nolint:errcheck
+		}
+	}
+	if objs != nil {
+		if raw, err := json.Marshal(objs); err == nil {
+			writeWhole(ix.opath, raw, 0o644) //nolint:errcheck
+		}
+	}
+}
+
+// kept: how many of a kind of saying are kept at once
+func kept(kind string) int {
+	switch kind {
+	case sayDigest:
+		return maxDigests
+	case sayRating:
+		return maxRatings
+	}
+	return maxFlags
 }
 
 // take: one saying into the index, if it is new and holds up
@@ -334,36 +463,67 @@ func (ix *netIndex) take(ss signedSay, now time.Time) error {
 		}
 		// (the newer one takes its place, and keeps its place in the order)
 	} else {
-		ix.order = append(ix.order, k)
+		ix.orders[say.Kind] = append(ix.orders[say.Kind], k)
 	}
 	ix.says[k], ix.read[k] = ss, say
+	if about := say.about(); about != "" {
+		if ix.byObj[about] == nil {
+			ix.byObj[about] = map[string]any{}
+		}
+		ix.byObj[about][k] = nil
+	}
 	ix.dirty = true
 	ix.seq++
-	// what is too old, and what is too much (the oldest first)
-	for len(ix.order) > maxSays {
-		drop := ix.order[0]
-		ix.order = ix.order[1:]
-		delete(ix.says, drop)
-		delete(ix.read, drop)
+	// what is too much of this kind: the oldest heard of it goes
+	for order := ix.orders[say.Kind]; len(order) > kept(say.Kind); order = ix.orders[say.Kind] {
+		ix.dropLocked(order[0])
+		ix.orders[say.Kind] = ix.orders[say.Kind][1:]
 	}
 	return nil
 }
 
-// sweep: sayings older than their life go
+// dropLocked: one saying out of the index (its place in the order is the
+// caller's to mend). Caller holds ix.mu.
+func (ix *netIndex) dropLocked(k string) {
+	if s := ix.read[k]; s != nil {
+		if about := s.about(); about != "" {
+			delete(ix.byObj[about], k)
+			if len(ix.byObj[about]) == 0 {
+				delete(ix.byObj, about)
+			}
+		}
+	}
+	delete(ix.says, k)
+	delete(ix.read, k)
+	ix.dirty = true
+}
+
+// sweep: sayings older than their life go, and so do the things nobody has
+// looked at for a month
 func (ix *netIndex) sweep(now time.Time) {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
-	keep := ix.order[:0]
-	for _, k := range ix.order {
-		if s := ix.read[k]; s != nil && now.Sub(s.At) <= sayLife {
+	for kind, order := range ix.orders {
+		keep := order[:0]
+		for _, k := range order {
+			if s := ix.read[k]; s != nil && now.Sub(s.At) <= s.life() {
+				keep = append(keep, k)
+				continue
+			}
+			ix.dropLocked(k)
+		}
+		ix.orders[kind] = append([]string{}, keep...)
+	}
+	keep := ix.objOrder[:0]
+	for _, k := range ix.objOrder {
+		if o := ix.objs[k]; o != nil && (o.Here || now.Sub(o.Seen) <= sayLife) {
 			keep = append(keep, k)
 			continue
 		}
-		delete(ix.says, k)
-		delete(ix.read, k)
-		ix.dirty = true
+		delete(ix.objs, k)
+		ix.objDirty = true
 	}
-	ix.order = append([]string{}, keep...)
+	ix.objOrder = append([]string{}, keep...)
 }
 
 // since: the sayings this deployment can pass on, newest first
@@ -394,20 +554,27 @@ func (ix *netIndex) since(after time.Time, max int) []signedSay {
 	return out
 }
 
-func (ix *netIndex) count() (pages, ratings, flags int) {
+// saysAbout: the signed sayings this deployment holds about one object, so
+// that they can travel with it when it is answered to somebody
+func (ix *netIndex) saysAbout(object string, max int) []signedSay {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
-	for _, s := range ix.read {
-		switch s.Kind {
-		case sayPage:
-			pages++
-		case sayRating:
-			ratings++
-		case sayFlag:
-			flags++
+	var out []signedSay
+	for k := range ix.byObj[object] {
+		if ss, ok := ix.says[k]; ok {
+			out = append(out, ss)
+			if len(out) >= max {
+				break
+			}
 		}
 	}
-	return
+	return out
+}
+
+func (ix *netIndex) count() (digests, ratings, flags int) {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return len(ix.orders[sayDigest]), len(ix.orders[sayRating]), len(ix.orders[sayFlag])
 }
 
 func (ix *netIndex) generation() uint64 {
@@ -416,9 +583,22 @@ func (ix *netIndex) generation() uint64 {
 	return ix.seq
 }
 
-// ---- what the browser shows -------------------------------------------------
+// digests: what every member says it can answer, by its fingerprint
+func (ix *netIndex) digests() map[string]*netDigest {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	out := map[string]*netDigest{}
+	for _, k := range ix.orders[sayDigest] {
+		if s := ix.read[k]; s != nil && s.Digest != nil {
+			out[s.By] = s.Digest
+		}
+	}
+	return out
+}
 
-// netObject: one thing in the network, as this deployment has heard of it
+// ---- what has been seen ----------------------------------------------------
+
+// netObject: one thing in the network, as this deployment has been shown it
 type netObject struct {
 	ID      string    `json:"id"`
 	Kind    string    `json:"kind"` // stack | preset | module
@@ -426,148 +606,169 @@ type netObject struct {
 	Module  string    `json:"module,omitempty"`
 	Modules []string  `json:"modules,omitempty"`
 	Size    int64     `json:"size,omitempty"`
-	By      string    `json:"by,omitempty"`     // who offers it, by their name in the network
-	Makers  []string  `json:"makers,omitempty"` // every member that offers it
-	Offers  int       `json:"offers"`           // how many members offer it
-	Stars   float64   `json:"stars,omitempty"`  // what the players say (0: nobody has)
-	Ratings int       `json:"ratings"`          //
-	Mine    int       `json:"mine,omitempty"`   // what this player said (0: nothing)
-	Flags   int       `json:"flags,omitempty"`  // how many said it should not be here
-	Here    bool      `json:"here,omitempty"`   // it is in this deployment's own library
-	Rank    float64   `json:"rank"`             // how it is ordered (see rank)
-	Newest  time.Time `json:"newest,omitempty"` // when it was last offered or rated
+	By      string    `json:"by,omitempty"`         // who offered it, by their name in the network
+	Maker   []string  `json:"maker_tags,omitempty"` // what its maker tagged it (sndtags.go)
+	Members []string  `json:"members,omitempty"`    // the members that answered that they hold it
+	Offers  int       `json:"offers"`               // how many
+	Made    time.Time `json:"made,omitempty"`       // when its maker made it
+	Seen    time.Time `json:"seen,omitempty"`       // when this deployment last heard of it
+
+	// worked out when it is shown, never kept
+	Tags    []string   `json:"tags,omitempty"` // every tag it has here, its maker's and this Pung's
+	Why     []soundTag `json:"why,omitempty"`  // and where each came from (a thing's own page)
+	Stars   float64    `json:"stars,omitempty"`
+	Ratings int        `json:"ratings"`
+	Mine    int        `json:"mine,omitempty"`
+	Flags   int        `json:"flags,omitempty"`
+	Here    bool       `json:"here,omitempty"` // it is in this deployment's own library
+	Rank    float64    `json:"rank"`
 }
 
-// objects: everything this deployment has heard of, merged. Modules come
-// from the pack (they are the registry's and need no page), stacks and
-// presets from the members' pages.
-func (n *network) objects() []netObject {
-	ix := n.index
+// remember: what a member answered, into the cache of things seen. Returns
+// the objects as they now stand.
+func (ix *netIndex) remember(items []netLibraryItem, from, nick string, now time.Time) {
+	if len(items) == 0 {
+		return
+	}
 	ix.mu.Lock()
-	says := make([]*netSay, 0, len(ix.read))
-	for _, s := range ix.read {
-		says = append(says, s)
+	defer ix.mu.Unlock()
+	for _, it := range items {
+		k := it.Kind + "/" + it.ID
+		o := ix.objs[k]
+		if o == nil {
+			o = &netObject{ID: it.ID, Kind: it.Kind}
+			ix.objs[k] = o
+			ix.objOrder = append(ix.objOrder, k)
+		}
+		if it.Name != "" {
+			o.Name = it.Name
+		}
+		if it.Module != "" {
+			o.Module = it.Module
+		}
+		if len(it.Modules) > 0 {
+			o.Modules = it.Modules
+		}
+		if it.Size > 0 {
+			o.Size = it.Size
+		}
+		if len(it.Tags) > 0 {
+			o.Maker = it.Tags
+		}
+		if it.Made.After(o.Made) {
+			o.Made = it.Made
+		}
+		who := nick
+		if who == "" && len(from) >= 8 {
+			who = from[:8]
+		}
+		if it.By != "" {
+			who = it.By
+		}
+		if o.By == "" {
+			o.By = who
+		}
+		known := false
+		for _, m := range o.Members {
+			if m == from {
+				known = true
+				break
+			}
+		}
+		if !known && from != "" {
+			if len(o.Members) < 16 {
+				o.Members = append(o.Members, from)
+			}
+			o.Offers = len(o.Members)
+		}
+		o.Seen = now
+		ix.objDirty = true
+		ix.seq++ // (the page reads again when this moves)
 	}
-	ix.mu.Unlock()
+	// the things looked at longest ago go first
+	for len(ix.objOrder) > maxObjects {
+		sort.Slice(ix.objOrder, func(i, j int) bool {
+			a, b := ix.objs[ix.objOrder[i]], ix.objs[ix.objOrder[j]]
+			if a == nil || b == nil {
+				return a == nil
+			}
+			return a.Seen.Before(b.Seen)
+		})
+		drop := ix.objOrder[0]
+		ix.objOrder = ix.objOrder[1:]
+		delete(ix.objs, drop)
+	}
+}
 
-	by := map[string]*netObject{}
-	key := func(kind, id string) string { return kind + "/" + id }
-	get := func(kind, id string) *netObject {
-		k := key(kind, id)
-		if o := by[k]; o != nil {
-			return o
-		}
-		o := &netObject{ID: id, Kind: kind}
-		by[k] = o
-		return o
-	}
-	// what members offer
-	for _, s := range says {
-		if s.Kind != sayPage {
-			continue
-		}
-		who := s.Nick
-		if who == "" {
-			who = s.By[:8]
-		}
-		for _, it := range s.Page {
-			o := get(it.Kind, it.ID)
-			if o.Name == "" {
-				o.Name, o.Module, o.Modules, o.Size = it.Name, it.Module, it.Modules, it.Size
-			}
-			o.Offers++
-			if len(o.Makers) < 8 {
-				o.Makers = append(o.Makers, who)
-			}
-			if o.By == "" {
-				o.By = who
-			}
-			if it.Made.After(o.Newest) {
-				o.Newest = it.Made
-			}
-		}
-	}
-	// what this deployment itself offers (its own page is in the index too,
-	// but its library may have moved on since it last said so)
-	me := n.nick()
-	if me == "" {
-		me = n.id.Fingerprint[:8]
-	}
-	for _, kind := range []string{"stack", "preset"} {
-		for _, it := range n.offer(kind).Items {
-			o := get(kind, it.ID)
-			if o.Name == "" {
-				o.Name, o.Module, o.Modules, o.Size = it.Name, it.Module, it.Modules, it.Size
-			}
-			o.Here = true
-			if o.By == "" {
-				o.By = me
-			}
-		}
-	}
-	// the modules of the pack, which every member can install
-	if n.h.mods != nil {
-		inst := n.h.mods.installed()
-		for _, e := range n.h.mods.catalogEntries() {
-			o := get("module", e.ID)
-			o.Name, o.Module = e.Name, e.ID
-			o.Size = e.Size
-			o.By = e.Author
-			if _, ok := inst[e.ID]; ok {
-				o.Here = true
-			}
-			if o.Name == "" {
-				o.Name = e.ID
-			}
-		}
-	}
-	// what the players say of them
-	mine := map[string]int{}
-	for _, s := range says {
-		switch s.Kind {
-		case sayRating:
-			o := get(s.Rating.Kind, s.Rating.Object)
-			if o.Name == "" {
-				o.Name = s.Rating.Name
-			}
-			o.Stars += float64(s.Rating.Stars)
-			o.Ratings++
-			if s.At.After(o.Newest) {
-				o.Newest = s.At
-			}
-			if s.By == n.id.Fingerprint {
-				mine[key(s.Rating.Kind, s.Rating.Object)] = s.Rating.Stars
-			}
-		case sayFlag:
-			get(s.Flag.Kind, s.Flag.Object).Flags++
-		}
-	}
-	out := make([]netObject, 0, len(by))
-	for k, o := range by {
-		if o.Ratings > 0 {
-			o.Stars = o.Stars / float64(o.Ratings)
-		}
-		o.Mine = mine[k]
-		o.Rank = rank(*o)
+// seen: every object this deployment has been shown, with what the players
+// said about it worked in. Modules are added by the caller: they come from
+// the pack, which is complete here and needs no asking.
+func (ix *netIndex) seen() []netObject {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	out := make([]netObject, 0, len(ix.objs))
+	for _, o := range ix.objs {
 		out = append(out, *o)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Rank != out[j].Rank {
-			return out[i].Rank > out[j].Rank
-		}
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-	})
 	return out
 }
 
-// rank: how an object stands, from what players said and what members
-// offer - and from nothing anybody did without saying so.
+// says: the ratings and flags held about an object - the average, how many,
+// what this account said, and the flags
+func (ix *netIndex) saysOf(object, myAccount string) (stars float64, n, mine, flags int) {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	total := 0
+	for k := range ix.byObj[object] {
+		s := ix.read[k]
+		if s == nil {
+			continue
+		}
+		switch s.Kind {
+		case sayRating:
+			total += s.Rating.Stars
+			n++
+			if s.Account == myAccount && myAccount != "" {
+				mine = s.Rating.Stars
+			}
+		case sayFlag:
+			flags++
+		}
+	}
+	if n > 0 {
+		stars = float64(total) / float64(n)
+	}
+	return
+}
+
+// nameHeard: what an object was called where somebody rated it (for a thing
+// that has been rated but never answered to this deployment)
+func (ix *netIndex) ratedNames() map[string]netObject {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	out := map[string]netObject{}
+	for _, k := range ix.orders[sayRating] {
+		s := ix.read[k]
+		if s == nil || s.Rating == nil {
+			continue
+		}
+		key := s.Rating.Kind + "/" + s.Rating.Object
+		if _, ok := out[key]; ok {
+			continue
+		}
+		out[key] = netObject{ID: s.Rating.Object, Kind: s.Rating.Kind, Name: s.Rating.Name}
+	}
+	return out
+}
+
+// rank: how an object stands, from what players said and how many members
+// answered that they hold it - and from nothing anybody did without saying.
 //
 // The stars are pulled towards the middle while there are few of them (a
 // Bayesian average with a prior of three at 3.5), so one five-star rating
-// does not beat forty fours. What several members offer counts a little:
-// it is the one honest sign of use, since a member chose to offer it.
-// Flags count against it, hard.
+// does not beat forty fours. That several members hold a thing counts a
+// little: it is the one honest sign of use, since a member chose to offer
+// it. Flags count against it, hard.
 func rank(o netObject) float64 {
 	const prior, priorStars = 3.0, 3.5
 	stars := (priorStars*prior + o.Stars*float64(o.Ratings)) / (prior + float64(o.Ratings))
@@ -585,21 +786,40 @@ func rank(o netObject) float64 {
 	return r
 }
 
-// page: what this deployment offers, as a saying for the others
-func (n *network) pageSay() (*signedSay, error) {
+// digestSay: what this deployment can answer, as a saying for the others
+func (n *network) digestSay() (*signedSay, error) {
+	return n.sign(netSay{Kind: sayDigest, Digest: n.myDigest()})
+}
+
+// myDigest: the counts, the instruments and the root of this deployment's
+// own library. A deployment that shares nothing says so with zeroes: it is
+// still a member, and it still browses.
+func (n *network) myDigest() *netDigest {
+	d := &netDigest{}
 	if !n.shares().any() {
-		return nil, errors.New("this deployment shares nothing")
+		return d
 	}
-	var items []netLibraryItem
-	for _, kind := range []string{"stack", "preset"} {
-		for _, it := range n.offer(kind).Items {
-			if len(items) >= maxPageItems {
-				break
-			}
-			items = append(items, it)
+	ix := n.library()
+	d.Stacks, d.Presets, d.Root, d.Trim = ix.Count["stack"], ix.Count["preset"], ix.Root, ix.Trim
+	mods := make([]string, 0, len(ix.Mods))
+	for m := range ix.Mods {
+		mods = append(mods, m)
+	}
+	// the instruments with the most to offer are named first, so that what
+	// is cut off is the thinnest part of the library
+	sort.Slice(mods, func(i, j int) bool {
+		if ix.Mods[mods[i]] != ix.Mods[mods[j]] {
+			return ix.Mods[mods[i]] > ix.Mods[mods[j]]
 		}
+		return mods[i] < mods[j]
+	})
+	if len(mods) > maxDigestModules {
+		d.More = len(mods) - maxDigestModules
+		mods = mods[:maxDigestModules]
 	}
-	return n.sign(netSay{Kind: sayPage, Page: items})
+	sort.Strings(mods)
+	d.Modules = mods
+	return d
 }
 
 // rate: this player's word on an object, published to the network
@@ -639,29 +859,22 @@ func (n *network) flagIt(kind, object, why string) error {
 	return nil
 }
 
-// whoHas: the members that offer this item, newest word first
+// whoHas: the members that answered that they hold this item
 func (n *network) whoHas(kind, id string) []string {
 	ix := n.index
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
-	var out []string
-	for _, s := range ix.read {
-		if s.Kind != sayPage {
-			continue
-		}
-		for _, it := range s.Page {
-			if it.Kind == kind && it.ID == id {
-				out = append(out, s.By)
-				break
-			}
-		}
+	if o := ix.objs[kind+"/"+id]; o != nil {
+		return append([]string(nil), o.Members...)
 	}
-	return out
+	return nil
 }
 
 func (n *network) indexStatus() map[string]any {
-	pages, ratings, flags := n.index.count()
-	return map[string]any{"pages": pages, "ratings": ratings, "flags": flags, "gen": n.index.generation()}
+	digests, ratings, flags := n.index.count()
+	n.index.mu.Lock()
+	seen := len(n.index.objs)
+	n.index.mu.Unlock()
+	return map[string]any{"members": digests, "ratings": ratings, "flags": flags,
+		"seen": seen, "gen": n.index.generation()}
 }
-
-var _ = fmt.Sprintf

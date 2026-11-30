@@ -406,33 +406,55 @@ func TestSharingIsBothWaysOrNeither(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// B shares nothing, so B is told nothing
-	var lib struct {
-		Library netLibrary `json:"library"`
+	ask := func(from, to *dep, q netQuery) (netAnswer, error) {
+		var out struct {
+			Answer netAnswer `json:"answer"`
+		}
+		err := from.h.netw.callJSON(ctx, from.h.netw.memberByID(to.h.netw.id.Fingerprint),
+			"POST", netProtocol+"/find", q, &out)
+		return out.Answer, err
 	}
-	err := b.h.netw.callJSON(ctx, b.h.netw.memberByID(a.h.netw.id.Fingerprint), "GET", netProtocol+"/library?kind=preset", nil, &lib)
-	if err == nil {
-		t.Fatal("a deployment that shares nothing was given a library")
+	item := func(from, to *dep, id string) error {
+		_, err := from.h.netw.callItem(ctx, from.h.netw.memberByID(to.h.netw.id.Fingerprint), "preset", id)
+		return err
 	}
-	if ne, ok := err.(*netError); !ok || ne.Code != 403 {
+	id := a.h.netw.offer("preset").Items[0].ID
+
+	// B shares nothing. It may LOOK (that is what makes opting in worth
+	// anything: you see exactly what you are missing)...
+	ans, err := ask(b, a, netQuery{Kind: "preset"})
+	if err != nil {
+		t.Fatalf("a deployment that shares nothing was refused a look: %v", err)
+	}
+	if len(ans.Items) != 1 || ans.Items[0].Name != "Fat Brass" {
+		t.Fatalf("what A answered: %+v", ans.Items)
+	}
+	// ...and it may not TAKE
+	if err := item(b, a, id); err == nil {
+		t.Fatal("a deployment that shares nothing was given an item")
+	} else if ne, ok := err.(*netError); !ok || ne.Code != 403 {
 		t.Fatalf("it was refused with %v", err)
 	}
-	// and A, which shares, is told nothing by B either
-	err = a.h.netw.callJSON(ctx, a.h.netw.memberByID(b.h.netw.id.Fingerprint), "GET", netProtocol+"/library?kind=preset", nil, &lib)
-	if err == nil {
-		t.Fatal("a deployment that shares nothing handed its library over")
+	// and A, which shares, is given nothing by B either (whatever it asks for)
+	if err := item(a, b, strings.Repeat("d", 64)); err == nil {
+		t.Fatal("a deployment that shares nothing handed an item over")
+	}
+	// B offers nothing at all, so there is nothing of its to look at
+	if ans, err := ask(a, b, netQuery{Kind: "preset"}); err != nil || len(ans.Items) != 0 {
+		t.Fatalf("a deployment that shares nothing answered %d items (%v)", len(ans.Items), err)
 	}
 
 	// B says yes: now both ways
 	raw, _ := json.Marshal(map[string]any{"share_presets": true})
 	b.h.settings.update(raw) //nolint:errcheck
 	b.h.netw.scanLibrary()
+	b.h.netw.helloChanged()
 	greetBoth(t, a, b)
-	if err := b.h.netw.callJSON(ctx, b.h.netw.memberByID(a.h.netw.id.Fingerprint), "GET", netProtocol+"/library?kind=preset", nil, &lib); err != nil {
+	if err := item(b, a, id); err != nil {
 		t.Fatalf("with both sharing: %v", err)
 	}
-	if len(lib.Library.Items) != 1 || lib.Library.Items[0].Name != "Fat Brass" {
-		t.Fatalf("what A offers: %+v", lib.Library.Items)
+	if ans, err := ask(a, b, netQuery{Kind: "preset"}); err != nil || len(ans.Items) != 1 || ans.Items[0].Name != "Bo's own" {
+		t.Fatalf("what B offers now: %+v (%v)", ans.Items, err)
 	}
 }
 
@@ -922,7 +944,7 @@ func TestStacksAndPresetsCrossOnlyBetweenThoseWhoShare(t *testing.T) {
 	c.h.netw.sayRound(ctx)
 
 	find := func(d *dep, name string) netObject {
-		for _, o := range d.h.netw.objects() {
+		for _, o := range netObjects(t, d) {
 			if o.Name == name {
 				return o
 			}
@@ -1039,12 +1061,12 @@ func TestASayingIsOnlyAMembersWord(t *testing.T) {
 	joinNetwork(t, b, "Bo", netShares{Presets: true})
 	givePreset(t, a, "free", "Fat Brass")
 
-	ss, err := a.h.netw.pageSay()
+	ss, err := a.h.netw.digestSay()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := b.h.netw.index.take(*ss, time.Now()); err != nil {
-		t.Fatalf("a member's own page was refused: %v", err)
+		t.Fatalf("a member's own digest was refused: %v", err)
 	}
 
 	// the bytes changed after signing
@@ -1052,7 +1074,7 @@ func TestASayingIsOnlyAMembersWord(t *testing.T) {
 	raw, _ := base64.StdEncoding.DecodeString(bad.Say)
 	var say netSay
 	json.Unmarshal(raw, &say) //nolint:errcheck
-	say.Page = append(say.Page, netLibraryItem{ID: strings.Repeat("c", 64), Kind: "preset", Name: "Not mine", Size: 10})
+	say.Digest.Presets = 9999
 	raw2, _ := json.Marshal(say)
 	bad.Say = base64.StdEncoding.EncodeToString(raw2)
 	if err := b.h.netw.index.take(bad, time.Now()); err == nil {
@@ -1062,7 +1084,7 @@ func TestASayingIsOnlyAMembersWord(t *testing.T) {
 	// signed by a key that is not the membership's
 	other := newDep(t, "C", false)
 	joinNetwork(t, other, "Cas", netShares{})
-	mine, _ := other.h.netw.pageSay()
+	mine, _ := other.h.netw.digestSay()
 	_ = mine
 	mixed := *ss
 	mixed.Cert = certPEM(other.h.netw.id.cert.Certificate[0])
@@ -1078,7 +1100,9 @@ func TestASayingIsOnlyAMembersWord(t *testing.T) {
 	}
 }
 
-func TestThePagesSayWhatTheNetworkHolds(t *testing.T) {
+// A member's digest says what it can answer; a query to it brings the
+// things themselves. Nothing of a library is gossiped (netfind.go).
+func TestAQueryBringsWhatMembersHold(t *testing.T) {
 	netWorld(t)
 	a, b := newDep(t, "A", true), newDep(t, "B", true)
 	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
@@ -1091,11 +1115,14 @@ func TestThePagesSayWhatTheNetworkHolds(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	a.h.netw.sayRound(ctx) // A says what it offers
+	a.h.netw.sayRound(ctx) // A says its digest
 	b.h.netw.sayRound(ctx) // B hears it
 
+	if d := b.h.netw.index.digests()[a.h.netw.id.Fingerprint]; d == nil || d.Presets != 1 || d.Stacks != 1 {
+		t.Fatalf("B did not hear A's digest: %+v", d)
+	}
 	byName := map[string]netObject{}
-	for _, o := range b.h.netw.objects() {
+	for _, o := range netObjects(t, b) {
 		byName[o.Name] = o
 	}
 	for _, want := range []string{"Fat Brass", "Evening"} {
@@ -1115,7 +1142,7 @@ func TestThePagesSayWhatTheNetworkHolds(t *testing.T) {
 	givePack(t, b, time.Now().UTC().Format(time.RFC3339),
 		catalogEntry{ID: "free", Name: "Free", Version: "2.0.0", SHA256: sha, Asset: "free.tar.gz"})
 	found := false
-	for _, o := range b.h.netw.objects() {
+	for _, o := range netObjects(t, b) {
 		if o.Kind == "module" && o.ID == "free" {
 			found = true
 			if !o.Here {
@@ -1126,6 +1153,16 @@ func TestThePagesSayWhatTheNetworkHolds(t *testing.T) {
 	if !found {
 		t.Fatal("the pack's modules are not in the browser")
 	}
+}
+
+// netObjects: what a deployment's finder shows - the members that can
+// answer asked, then read, which is what the page does (netfind.go).
+func netObjects(t *testing.T, d *dep) []netObject {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	d.h.netw.findNetwork(ctx, netQuery{})
+	return d.h.netw.browse(browseWant{Limit: 2000}).Objects
 }
 
 func objectNames(m map[string]netObject) []string {
@@ -1165,7 +1202,7 @@ func TestOneAccountOneVote(t *testing.T) {
 		}
 	}
 	var o netObject
-	for _, x := range a.h.netw.objects() {
+	for _, x := range netObjects(t, a) {
 		if x.ID == id {
 			o = x
 		}
@@ -1217,7 +1254,7 @@ func TestBrowseAlwaysTakeOnlyIfYouShare(t *testing.T) {
 	b.h.netw.sayRound(ctx)
 
 	var it netObject
-	for _, o := range b.h.netw.objects() {
+	for _, o := range netObjects(t, b) {
 		if o.Name == "Fat Brass" {
 			it = o
 		}
@@ -1274,7 +1311,5 @@ func TestTheStatusNeverHangs(t *testing.T) {
 	ask()
 	joinNetwork(t, a, "Alex", netShares{Presets: true}) // a member
 	ask()
-	if _, err := a.h.netw.objects(), error(nil); err != nil {
-		t.Fatal(err)
-	}
+	netObjects(t, a) // (and the finder, which reads the same lock)
 }

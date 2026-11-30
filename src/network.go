@@ -234,14 +234,19 @@ type network struct {
 	limOnce sync.Once
 	lim     *netLimiter
 
-	libMu sync.Mutex
-	lib   map[string][]netItem // what it offers, by kind (netlib.go)
-	libAt time.Time
-	adMu  sync.Mutex
-	ad    map[string]bool // what came from the network and is here now (netlib.go)
-	exMu  sync.Mutex
-	ex    map[string]bool // module -> it needs files of its player's, so it is not the network's
-	exAt  time.Time
+	findMu  sync.Mutex
+	findAt  map[string]time.Time // a query -> when the members were last asked it
+	askedAt map[string]time.Time // a member -> when it was last asked anything
+
+	libMu   sync.Mutex
+	lib     *netLibIndex // what it offers, folder by folder (netlib.go)
+	sumOnce sync.Once
+	sum     *sumCache // what a file of the library is, by its size and time
+	adMu    sync.Mutex
+	ad      map[string]bool // what came from the network and is here now (netlib.go)
+	exMu    sync.Mutex
+	ex      map[string]bool // module -> it needs files of its player's, so it is not the network's
+	exAt    time.Time
 
 	mu       sync.Mutex
 	self     netSelf
@@ -372,6 +377,17 @@ func (n *network) member() bool {
 
 // live: it is switched on and it is a member
 func (n *network) live() bool { return n.on() && n.member() }
+
+// account: the name without meaning that pung.live gives this player's
+// account. One account, one vote (netindex.go).
+func (n *network) account() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.grant != nil {
+		return n.grant.Account
+	}
+	return n.self.Account
+}
 
 func (n *network) heldGrant() (signedGrant, *netGrant) {
 	n.mu.Lock()
@@ -669,4 +685,12 @@ func (n *network) describe() string {
 		return fmt.Sprintf("a member at %s", n.public)
 	}
 	return "a member"
+}
+
+// forgetMembers: every member out of mind (a test: what is remembered of
+// the network is shown with nobody within reach)
+func (n *network) forgetMembers() {
+	n.mu.Lock()
+	n.members = map[string]*netMember{}
+	n.mu.Unlock()
 }

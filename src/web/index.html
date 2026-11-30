@@ -198,16 +198,16 @@
     <p class="rk-err" id="net-err" role="status" hidden></p>
     <div id="net-browser" hidden>
       <div class="nb-head">
-        <p class="kicker">What the network holds</p>
-        <h2>Instruments, stacks and sounds, as this deployment has heard of them</h2>
+        <p class="kicker">The network</p>
+        <h2>Instruments, stacks and sounds, from every player who shares them</h2>
       </div>
       <div class="nb-bar">
-        <input type="search" id="nb-q" placeholder="Look for an instrument, a stack, a sound, a maker" spellcheck="false" aria-label="Look in the network">
+        <input type="search" id="nb-q" placeholder="Look for a sound, a stack, an instrument, a maker" spellcheck="false" aria-label="Look in the network">
         <div class="nb-kinds" role="group" aria-label="What to show">
           <button type="button" data-kind="all" aria-pressed="true">All</button>
-          <button type="button" data-kind="module" aria-pressed="false">Instruments</button>
-          <button type="button" data-kind="stack" aria-pressed="false">Stacks</button>
-          <button type="button" data-kind="preset" aria-pressed="false">Sounds</button>
+          <button type="button" data-kind="module" aria-pressed="false">Instruments <i></i></button>
+          <button type="button" data-kind="preset" aria-pressed="false">Sounds <i></i></button>
+          <button type="button" data-kind="stack" aria-pressed="false">Stacks <i></i></button>
         </div>
         <div class="nb-sorts" role="group" aria-label="In which order">
           <button type="button" data-sort="rank" aria-pressed="true">Top</button>
@@ -218,7 +218,36 @@
         <span class="grow"></span>
         <p class="kicker" id="nb-count"></p>
       </div>
-      <div class="nb-list" id="nb-list"></div>
+      <div class="nb-main">
+        <aside class="nb-rail" aria-label="Narrow it down">
+          <label class="nb-check"><input type="checkbox" id="nb-plays" checked>
+            <span>Only what plays here</span></label>
+          <label class="nb-check"><input type="checkbox" id="nb-stars">
+            <span>Rated four stars or better</span></label>
+          <label class="nb-check"><input type="checkbox" id="nb-new">
+            <span>Made in the last week</span></label>
+          <div class="nb-facet">
+            <p class="kicker">For an instrument</p>
+            <input type="search" id="nb-mq" placeholder="Which instrument" spellcheck="false" aria-label="Find an instrument">
+            <ul id="nb-mods"></ul>
+          </div>
+          <div class="nb-facet">
+            <p class="kicker">What it is</p>
+            <ul id="nb-tags"></ul>
+          </div>
+          <div class="nb-facet">
+            <p class="kicker">Made by</p>
+            <ul id="nb-makers"></ul>
+          </div>
+        </aside>
+        <div class="nb-pane">
+          <p class="nb-both" id="nb-both" hidden></p>
+          <div class="nb-scroll" id="nb-scroll" tabindex="0" role="listbox" aria-label="What the network holds">
+            <div class="nb-tall" id="nb-tall"><div class="nb-rows" id="nb-list"></div></div>
+          </div>
+          <p class="nb-foot" id="nb-foot"></p>
+        </div>
+      </div>
     </div>
     <div id="net-body"></div>
   </section>
@@ -304,6 +333,10 @@
 <dialog class="mod-sheet" id="mod-sheet" aria-labelledby="mod-sheet-title">
   <button type="button" class="btn icon close" id="mod-sheet-close" aria-label="Close">✕</button>
   <div id="mod-sheet-body"></div>
+</dialog>
+<dialog class="mod-sheet" id="nb-sheet" aria-labelledby="nb-sheet-title">
+  <button type="button" class="btn icon close" id="nb-sheet-close" aria-label="Close">✕</button>
+  <div id="nb-sheet-body"></div>
 </dialog>
 <dialog class="confirm" id="confirm" aria-labelledby="confirm-text">
   <p id="confirm-text"></p>

@@ -753,7 +753,9 @@ ul.net-recent .who, ul.net-recent .size { color: var(--faint); }
 .net-grid .bad { color: var(--warn); }
 @media (max-width: 760px) { .net-grid { grid-template-columns: 1fr; } }
 
-/* the network's object browser (network.js): what the network holds */
+/* the network's finder (network.js): a million things, found in one place.
+   The list is windowed - only the rows in view are in the page - so the
+   same markup holds at a hundred thousand rows as at ten. */
 .nb-head { margin: 18px 0 0; }
 .nb-head h2 { font: 600 17px/1.3 var(--sans); color: var(--fg); margin: 3px 0 0; }
 .nb-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 20px 0 10px; }
@@ -763,14 +765,39 @@ ul.net-recent .who, ul.net-recent .size { color: var(--faint); }
 .nb-kinds, .nb-sorts { display: flex; border: 1px solid var(--line); }
 .nb-kinds button, .nb-sorts button { font: 500 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase;
   color: var(--muted); background: var(--panel); border: 0; border-right: 1px solid var(--line); padding: 7px 11px; cursor: pointer; }
+.nb-kinds button i { font-style: normal; color: var(--faint); margin-left: 4px; }
 .nb-kinds button:last-child, .nb-sorts button:last-child { border-right: 0; }
 .nb-kinds button[aria-pressed="true"], .nb-sorts button[aria-pressed="true"] { background: var(--raise2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--amber); }
 .nb-kinds button:hover, .nb-sorts button:hover { color: var(--fg); }
-.nb-list { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+
+.nb-main { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 16px; align-items: start; }
+.nb-rail { display: grid; gap: 14px; position: sticky; top: calc(var(--barh) + 12px); }
+.nb-check { display: flex; align-items: center; gap: 8px; font: 500 12.5px var(--sans); color: var(--fg); cursor: pointer; }
+.nb-check input { accent-color: var(--amber); width: 14px; height: 14px; }
+.nb-facet .kicker { margin: 0 0 6px; }
+.nb-facet input[type=search] { width: 100%; font: 500 12px var(--sans); color: var(--fg); background: var(--raise);
+  border: 1px solid var(--line); padding: 5px 8px; margin-bottom: 4px; }
+.nb-facet ul { list-style: none; margin: 0; padding: 0; max-height: 207px; overflow-y: auto; }  /* nine rows exactly: never half a row */
+.nb-facet li { display: flex; align-items: center; gap: 6px; height: 23px; }
+.nb-facet button { flex: 1; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0;
+  font: 500 12px var(--sans); color: var(--muted); padding: 4px 6px; cursor: pointer; width: 100%; }
+.nb-facet button:hover { color: var(--fg); background: var(--raise); }
+.nb-facet button[aria-pressed="true"] { color: var(--fg); background: var(--raise2); box-shadow: inset 2px 0 0 var(--amber); }
+.nb-facet .n { margin-left: auto; font: 400 10.5px var(--mono); color: var(--faint); }
+.nb-facet .dot { width: 5px; height: 5px; background: var(--ok); flex: 0 0 5px; }
+.nb-facet .dot.no { background: transparent; }
+
+.nb-pane { min-width: 0; }
+.nb-scroll { height: min(62vh, 620px); overflow-y: auto; background: var(--line); border: 1px solid var(--line); }
+.nb-scroll:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+.nb-tall { position: relative; }
+.nb-rows { position: absolute; left: 0; right: 0; }
 .nb-none { background: var(--panel); padding: 18px; margin: 0; }
-.nb-row { background: var(--panel); display: grid; align-items: center; gap: 10px; padding: 8px 10px;
-  grid-template-columns: 74px minmax(120px, 1.4fr) minmax(80px, 1fr) auto 86px 86px 110px auto auto 26px; }
-.nb-row:hover { background: var(--raise); }
+.nb-foot { font: 400 11.5px var(--mono); color: var(--faint); margin: 8px 0 0; }
+.nb-row { background: var(--panel); display: grid; align-items: center; gap: 10px; padding: 0 10px; height: 43px;
+  border-bottom: 1px solid var(--line); cursor: pointer;
+  grid-template-columns: 74px minmax(120px, 1.5fr) minmax(80px, 1fr) auto 72px 84px auto auto 26px; }
+.nb-row:hover, .nb-row.at { background: var(--raise); }
 .nb-kind { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
   border: 1px solid var(--line2); padding: 2px 5px; text-align: center; }
 .nb-kind.module { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 50%, transparent); }
@@ -784,15 +811,44 @@ ul.net-recent .who, ul.net-recent .size { color: var(--faint); }
 .nb-here { font: 500 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ok); }
 .nb-locked { font: 400 11px var(--mono); color: var(--faint); }
 .nb-flagged { font: 500 11px var(--mono); color: var(--warn); }
-.nb-row .btn { padding: 5px 10px; font-size: 11.5px; }
+.nb-row .btn { padding: 4px 9px; font-size: 11.5px; }
 .nb-flag { opacity: .35; }
 .nb-row:hover .nb-flag { opacity: 1; }
+
+/* a thing's own page: what it is, who has it, what the players said */
+.nb-sheet-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.nb-sheet-facts div { border-left: 2px solid var(--line2); padding-left: 10px; }
+.nb-sheet-facts dt { font: 500 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.nb-sheet-facts dd { font: 500 13px var(--sans); color: var(--fg); margin: 3px 0 0; }
+.nb-bars { display: grid; gap: 3px; margin: 10px 0 16px; max-width: 340px; }
+.nb-bars .b { display: grid; grid-template-columns: 22px 1fr 26px; align-items: center; gap: 8px;
+  font: 400 11px var(--mono); color: var(--muted); }
+.nb-bars .b span.t { height: 7px; background: var(--line2); }
+.nb-bars .b span.t i { display: block; height: 7px; background: var(--amber); }
+
 @media (max-width: 1100px) {
-  .nb-row { grid-template-columns: 70px minmax(100px, 1.4fr) auto 80px auto 26px; }
+  .nb-main { grid-template-columns: 1fr; }
+  .nb-rail { position: static; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .nb-row { grid-template-columns: 70px minmax(100px, 1.4fr) auto 72px auto 26px; }
   .nb-what, .nb-by, .nb-offers { display: none; }
 }
 @media (max-width: 640px) {
   .nb-bar input[type=search] { flex: 1 1 100%; min-width: 0; }
-  .nb-row { grid-template-columns: 1fr auto; gap: 6px 10px; }
+  .nb-row { grid-template-columns: 1fr auto auto; gap: 6px 10px; }
   .nb-kind, .nb-n { display: none; }
 }
+
+/* what a thing is, in Live's own words (sndtags.go) */
+.nb-tag { font: 500 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  border: 1px solid var(--line2); padding: 1px 4px; margin-left: 8px; vertical-align: 1px; }
+ul.nb-why { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+#nb-sheet-body .kicker { margin-top: 18px; }
+ul.nb-why li { background: var(--panel); display: grid; grid-template-columns: minmax(90px, auto) 70px 1fr; gap: 10px;
+  align-items: center; padding: 6px 10px; font: 400 11.5px var(--mono); color: var(--muted); }
+ul.nb-why .t { font: 600 12.5px var(--sans); color: var(--fg); }
+ul.nb-why .g { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+
+.nb-both { margin: 0 0 8px; padding: 8px 12px; font: 400 12.5px/1.5 var(--sans); color: var(--muted);
+  border-left: 3px solid var(--amber); background: #ffb0000d; }
+.nb-both b { color: var(--fg); font-weight: 600; }
+.nb-both button { background: none; border: 0; padding: 0; font: inherit; color: var(--amber); cursor: pointer; text-decoration: underline; }

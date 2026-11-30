@@ -74,6 +74,14 @@ type netLibraryItem struct {
 	Size    int64     `json:"size"`
 	Made    time.Time `json:"made,omitempty"`
 	By      string    `json:"by,omitempty"` // the maker's nickname, their own word
+	// Tags: the tags its MAKER GAVE IT THEMSELVES, and only those
+	// (sndtags.go). What a deployment works out from a name and an
+	// instrument does not travel: the receiver has the name and the
+	// instrument too, and works it out again - so a worked-out tag is never
+	// dressed as a person's word on the way over. (A rule that reads the
+	// sound's own shape would have to travel, because only the maker's
+	// deployment can read it; there is none yet.)
+	Tags []string `json:"tags,omitempty"`
 }
 
 type netLibrary struct {
@@ -200,7 +208,7 @@ func (n *network) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+netProtocol+"/pack", member(n.answerPack))
 	mux.HandleFunc("GET "+netProtocol+"/have", member(n.answerHave))
 	mux.HandleFunc("GET "+netProtocol+"/package", member(n.answerPackage))
-	mux.HandleFunc("GET "+netProtocol+"/library", member(n.answerLibrary))
+	mux.HandleFunc("POST "+netProtocol+"/find", member(n.answerFind))
 	mux.HandleFunc("GET "+netProtocol+"/says", member(n.answerSays))
 	mux.HandleFunc("POST "+netProtocol+"/says", member(n.answerTellSays))
 	mux.HandleFunc("GET "+netProtocol+"/item", member(n.answerItem))
@@ -313,40 +321,10 @@ func (n *network) answerPackage(w http.ResponseWriter, r *http.Request, c *netCa
 	n.note(netTransfer{Way: "out", Kind: "module", What: sha[:8], Who: who(n.memberByID(c.id)), Size: size})
 }
 
-// answerLibrary: what this deployment offers of stacks and presets. A member
-// that offers neither is told nothing: opting out is opting out of both
-// directions, which is the whole of the bargain.
-func (n *network) answerLibrary(w http.ResponseWriter, r *http.Request, c *netCaller) {
-	kind := r.URL.Query().Get("kind")
-	mine := n.shares()
-	theirs := n.sharesOf(c.id)
-	switch kind {
-	case "stack":
-		if !mine.Stacks {
-			netFail(w, 403, "this deployment does not share stacks")
-			return
-		}
-		if !theirs.Stacks {
-			netFail(w, 403, "stacks are shared with deployments that share theirs")
-			return
-		}
-	case "preset":
-		if !mine.Presets {
-			netFail(w, 403, "this deployment does not share presets")
-			return
-		}
-		if !theirs.Presets {
-			netFail(w, 403, "presets are shared with deployments that share theirs")
-			return
-		}
-	default:
-		netFail(w, 400, "stack or preset")
-		return
-	}
-	lib := n.offer(kind)
-	writeJSON(w, 200, map[string]any{"ok": true, "library": lib})
-}
-
+// answerItem: one item's bytes. Browsing is open to every member
+// (answerFind); taking needs the asker to share its own of that kind. A
+// member that offers neither is given neither, which is the whole of the
+// bargain.
 func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCaller) {
 	kind, id := r.URL.Query().Get("kind"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("id")))
 	mine, theirs := n.shares(), n.sharesOf(c.id)
@@ -475,6 +453,24 @@ type netError struct {
 }
 
 func (e *netError) Error() string { return e.Msg }
+
+// callItem: one item's bytes from a member. The bytes are the item: what
+// comes back is summed where it is kept (keepIncoming), never trusted for
+// what the member said it was.
+func (n *network) callItem(ctx context.Context, m *netMember, kind, id string) ([]byte, error) {
+	c, cancel := context.WithTimeout(ctx, netCallWait)
+	defer cancel()
+	res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, rerr := io.ReadAll(io.LimitReader(res.Body, netItemMax+1))
+	if rerr != nil || len(raw) == 0 {
+		return nil, errors.New("it stopped halfway")
+	}
+	return raw, nil
+}
 
 func (n *network) callJSON(ctx context.Context, m *netMember, method, path string, in, out any) error {
 	var body io.Reader

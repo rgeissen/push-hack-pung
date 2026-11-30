@@ -24,9 +24,13 @@ const (
 	srcUser
 	srcFavs
 	srcRecent
+	// srcNetwork: what the open instrument network has for THIS instrument
+	// (netsounds.go). The cursor resting on one plays it, as on any other
+	// sound; keeping it writes it into the player's own sounds.
+	srcNetwork
 )
 
-var sourceNames = [4]string{"FACTORY", "USER", "FAVOURITES", "RECENT"}
+var sourceNames = [5]string{"FACTORY", "USER", "FAVOURITES", "RECENT", "NETWORK"}
 
 // The browser is a hierarchy, Source > Bank > Sound, driven the way Push's
 // own browser is (Push 3 manual, 4.1 and 5.3): turning moves within the level
@@ -64,7 +68,7 @@ type sbState struct {
 	dev       *device
 	key       string // the selection it was opened for (liveKey)
 	source    int
-	cursor    [4]int
+	cursor    [5]int
 	level     int      // lvSource, lvBank or lvSound: where turning moves
 	bankCur   int      // the bank level's highlighted row (a bank is applied going down)
 	bankMoved bool     // the hands turned to another bank: going down applies it
@@ -84,6 +88,7 @@ type sbState struct {
 	cacheM   *sbModel
 	cacheSrc int
 	cache    []sbRow
+	netWhy   string // why the network source is empty, in the player's words
 	// in a device's window (sounds_win.go): the first column of sounds shown,
 	// and whether the list was drawn yet (its cursor is brought into view once)
 	winCol  int
@@ -109,6 +114,7 @@ type sbModel struct {
 	v      soundsView
 	fvOK   bool
 	banksN int
+	net    []netSound // what the network has for this instrument (netsounds.go)
 }
 
 type sbRow struct {
@@ -211,7 +217,13 @@ func (u *surface) readSounds(first bool) {
 			u.mu.Unlock()
 			return
 		}
-		m := &sbModel{v: v, fvOK: v.Factory != nil}
+		var net []netSound
+		why := "THE OPEN INSTRUMENT NETWORK IS NOT ON (SET IT UP ON PUNG'S OWN PAGE)"
+		if u.h.netw != nil && d != nil {
+			net, why = u.h.netw.netSoundsFor(d.c.module), u.h.netw.soundsWhy(d.c.module)
+		}
+		m := &sbModel{v: v, fvOK: v.Factory != nil, net: net}
+		sb.netWhy = why
 		if v.Factory != nil {
 			m.banksN = len(v.Factory.Banks)
 		}
@@ -293,6 +305,17 @@ func (sb *sbState) buildRows() []sbRow {
 	case srcUser:
 		for i, s := range v.User {
 			out = append(out, sbRow{ref: soundRef{Source: "user", Name: s.Name}, num: i + 1, name: s.Name, fav: s.Fav})
+		}
+	case srcNetwork:
+		for i, s := range sb.m.net {
+			tag := ""
+			if s.Here {
+				tag = "HERE"
+			} else if s.Ratings > 0 {
+				tag = fmt.Sprintf("%.1f\u2605", s.Stars)
+			}
+			out = append(out, sbRow{ref: soundRef{Source: "network", Name: s.ID, Label: s.Name},
+				num: i + 1, name: s.Name, tag: tag})
 		}
 	case srcFavs, srcRecent:
 		list := v.Favourites
@@ -441,7 +464,10 @@ func (u *surface) sbAction(a int, press bool) {
 	d, lib := sb.dev, u.h.sounds
 	switch a {
 	case actFav:
-		if !hasRow {
+		if !hasRow || row.ref.Source == "network" {
+			if hasRow {
+				u.say("A SOUND FROM THE NETWORK IS STARRED ONCE IT IS YOURS: LOAD KEEPS IT")
+			}
 			return
 		}
 		go func() {
@@ -563,7 +589,8 @@ func (u *surface) sbTurn(delta int) {
 	}
 	switch sb.level {
 	case lvSource: // a source is looked at, never played
-		sb.source, sb.confirm = max(0, min(3, sb.source+sign(delta))), ""
+		sb.source, sb.confirm = max(0, min(len(sourceNames)-1, sb.source+sign(delta))), ""
+		u.sbSourceOpened()
 	case lvBank: // highlighted only: going down applies it
 		if sb.hasBanks() {
 			sb.bankCur = max(0, min(sb.m.banksN-1, sb.bankCur+sign(delta)))
@@ -624,6 +651,12 @@ func (u *surface) sbOpenMenu() {
 		return
 	}
 	m := &sbMenu{of: row}
+	if row.ref.Source == "network" {
+		// a stranger's sound: it is heard, and it is kept or it is not
+		m.items = append(m.items, sbItem{"KEEP IT AS MY OWN SOUND", actLoad})
+		sb.menu = m
+		return
+	}
 	fav := "ADD TO FAVOURITES"
 	if row.fav {
 		fav = "REMOVE FROM FAVOURITES"
@@ -926,7 +959,7 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 	rows := sb.rows()
 	cur := sb.cursor[sb.source]
 	// the header's right: the device, the bank, where in the list
-	hx := 4*colW + 8
+	hx := len(sourceNames)*colW + 8
 	xr := scrW - 8
 	if len(rows) > 0 {
 		pos := fmt.Sprintf("%d / %d", min(cur+1, len(rows)), len(rows))
@@ -1014,7 +1047,9 @@ func (u *surface) sbActionOn(a int) bool {
 	sb := u.sb
 	row, ok := u.sbRow(sb)
 	switch a {
-	case actFav, actLoad:
+	case actFav:
+		return ok && row.ref.Source != "network"
+	case actLoad:
 		return ok
 	case actSave:
 		// one of your sounds, and that is what plays: while another is
@@ -1035,6 +1070,30 @@ func (u *surface) sbActionOn(a int) bool {
 	return true
 }
 
+// sbSourceOpened: the hands came to rest on a source. The network's is the
+// one that has something to do: the members that hold sounds for this
+// instrument are asked, and the model is read again when they answer.
+func (u *surface) sbSourceOpened() {
+	sb := u.sb
+	if sb == nil || sb.source != srcNetwork || u.h == nil || u.h.netw == nil || sb.dev == nil {
+		return
+	}
+	module := sb.dev.c.module
+	u.h.netw.netSoundsAsk(module)
+	go func() {
+		for i := 0; i < 10; i++ {
+			time.Sleep(600 * time.Millisecond)
+			u.mu.Lock()
+			gone := u.sb != sb
+			u.mu.Unlock()
+			if gone {
+				return
+			}
+			u.readSounds(false)
+		}
+	}()
+}
+
 func emptyText(sb *sbState) string {
 	switch sb.source {
 	case srcFactory:
@@ -1049,6 +1108,8 @@ func emptyText(sb *sbState) string {
 		return "NO SOUNDS OF YOURS YET: SAVE AS KEEPS THIS ONE"
 	case srcFavs:
 		return "NO FAVOURITES YET: FAV STARS THE HIGHLIGHTED SOUND"
+	case srcNetwork:
+		return strings.ToUpper(sb.netWhy)
 	}
 	return "NOTHING CHOSEN YET"
 }

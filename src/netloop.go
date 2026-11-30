@@ -18,11 +18,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"strings"
@@ -418,13 +418,13 @@ func (n *network) Get(sha string, size int64) error {
 func (n *network) sayRound(ctx context.Context) {
 	now := time.Now()
 	n.index.sweep(now)
-	// its own page, said again when what it offers has changed or a day has passed
-	if n.shares().any() {
-		if ss, err := n.pageSay(); err == nil {
-			if cur := n.myPage(); cur == nil || pageDiffers(cur, ss) || now.Sub(cur.At) > 12*time.Hour {
-				if err := n.index.take(*ss, now); err == nil {
-					n.index.save()
-				}
+	// its own digest, said again when its library has moved or half a day
+	// has passed (a digest that is not said again goes stale and is dropped)
+	if ss, err := n.digestSay(); err == nil {
+		cur := n.myDigestSaid()
+		if cur == nil || cur.Digest == nil || cur.Digest.Root != n.myDigest().Root || now.Sub(cur.At) > 12*time.Hour {
+			if err := n.index.take(*ss, now); err == nil {
+				n.index.save()
 			}
 		}
 	}
@@ -453,36 +453,11 @@ func (n *network) sayRound(ctx context.Context) {
 	}
 }
 
-// myPage: this deployment's own page in the index
-func (n *network) myPage() *netSay {
+// myDigestSaid: the digest this deployment last said of itself
+func (n *network) myDigestSaid() *netSay {
 	n.index.mu.Lock()
 	defer n.index.mu.Unlock()
-	return n.index.read["page/"+n.id.Fingerprint]
-}
-
-// pageDiffers: the page about to be said is not the one already said
-func pageDiffers(cur *netSay, ss *signedSay) bool {
-	raw, err := base64.StdEncoding.DecodeString(ss.Say)
-	if err != nil {
-		return false
-	}
-	var next netSay
-	if json.Unmarshal(raw, &next) != nil {
-		return false
-	}
-	if len(cur.Page) != len(next.Page) {
-		return true
-	}
-	have := map[string]bool{}
-	for _, it := range cur.Page {
-		have[it.ID] = true
-	}
-	for _, it := range next.Page {
-		if !have[it.ID] {
-			return true
-		}
-	}
-	return false
+	return n.index.read["digest/"+n.id.Fingerprint]
 }
 
 // takeObject: one item from whichever member offers it, checked, and into
@@ -499,50 +474,23 @@ func (n *network) takeObject(ctx context.Context, kind, id string) (string, erro
 	if !validSHA(id) {
 		return "", errors.New("that is not an item")
 	}
-	want := map[string]bool{}
-	for _, by := range n.whoHas(kind, id) {
-		want[by] = true
+	raw, err := n.fetchItem(ctx, kind, id)
+	if err != nil {
+		return "", err
 	}
-	var last error = errors.New("nobody within reach offers it")
-	for _, m := range n.askable() {
-		if len(want) > 0 && !want[m.ID] {
-			continue
-		}
-		c, cancel := context.WithTimeout(ctx, netCallWait)
-		res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil, 0)
-		if err != nil {
-			cancel()
-			last = err
-			continue
-		}
-		raw, rerr := io.ReadAll(io.LimitReader(res.Body, netItemMax+1))
-		res.Body.Close()
-		cancel()
-		if rerr != nil || len(raw) == 0 {
-			last = errors.New("it stopped halfway")
-			continue
-		}
-		it, err := n.keepIncoming(kind, raw, m)
-		if err != nil {
-			last = err
-			continue
-		}
-		name, err := n.adopt(kind, it.ID)
-		if err != nil {
-			return "", err
-		}
-		n.helloChanged()
-		n.wake()
-		return name, nil
+	sum := sha256.Sum256(raw)
+	name, err := n.adopt(kind, hex.EncodeToString(sum[:]))
+	if err != nil {
+		return "", err
 	}
-	return "", last
+	n.helloChanged()
+	n.wake()
+	return name, nil
 }
 
 // hasItem: this deployment already offers that very item (the same bytes)
 func (n *network) hasItem(kind, id string) bool {
-	n.libMu.Lock()
-	defer n.libMu.Unlock()
-	for _, it := range n.lib[kind] {
+	for _, it := range n.library().items(kind) {
 		if it.ID == id {
 			return true
 		}
@@ -600,11 +548,9 @@ func (n *network) status() map[string]any {
 		out["pack"] = doc.GeneratedAt
 	}
 	if mine := n.shares(); mine.any() {
-		lib := map[string]int{}
-		for _, k := range []string{"stack", "preset"} {
-			lib[k] = len(n.offer(k).Items)
-		}
-		out["offering"] = lib
+		ix := n.library()
+		out["offering"] = map[string]any{"stack": ix.Count["stack"], "preset": ix.Count["preset"],
+			"instruments": len(ix.Mods), "trimmed": ix.Trim}
 	}
 	want := n.wantList()
 	out["wanted"] = len(want)

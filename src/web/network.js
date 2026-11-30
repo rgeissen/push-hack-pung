@@ -23,8 +23,7 @@
   const ask = (t, yes, danger) => (window.PungConfirm ? PungConfirm(t, yes, danger) : Promise.resolve(true));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  const S = { n: null, busy: false, fast: 0, tried: false,
-    q: "", kind: "all", sort: "rank", objects: [], total: 0, gen: -1, open: "" };
+  const S = { n: null, busy: false, fast: 0, tried: false };
 
   function bytes(n) {
     if (!n) return "0";
@@ -148,119 +147,421 @@
     </div>`;
   }
 
-  // ---- the browser: everything the network holds -------------------------
+  // ---- the finder: everything the network holds ---------------------------
   //
-  // The index is gossiped, so what is shown is what this deployment has
-  // heard; it says so rather than pretending to be the whole world. Stars
-  // are what players said, one account one vote; "held by" is how many
-  // members offer a thing. Nothing here counts what anybody did.
-  async function browse(force) {
-    const n = S.n;
-    if (!n || !n.member) return;
-    const gen = (n.index || {}).gen;
-    if (!force && gen === S.gen && S.objects.length) { drawList(); return; }
-    S.gen = gen;
-    const v = await api(`/api/network/objects?kind=${encodeURIComponent(S.kind)}&sort=${encodeURIComponent(S.sort)}&q=${encodeURIComponent(S.q)}`);
-    if (v.ok === false) return;
-    S.objects = v.objects || [];
-    S.total = v.total || 0;
-    drawList();
+  // The network is meant to hold millions of sounds, so nothing here reads
+  // "everything": the deployment filters and counts, this page asks for the
+  // rows it is about to draw, and the list is windowed - the rows in view
+  // are in the page and no others. A hundred thousand rows scroll the same
+  // as ten.
+  //
+  // What is shown is what this deployment has been shown by the members it
+  // asked. The foot says so rather than pretending to be the whole world.
+  const ROWH = 44;       // one row, border included (app.css)
+  const PAGE = 100;      // rows asked for at a time
+  const OVER = 6;        // rows drawn above and below the view
+
+  const B = { q: "", kind: "all", sort: "rank", module: "", maker: "", tag: "", mq: "",
+    plays: true, stars: 0, days: 0,
+    pages: new Map(), total: 0, kinds: {}, mods: [], makers: [], tags: [], at: -1,
+    asked: 0, answered: 0, gen: -1, want: 0, first: 0, hold: 0, said: "" };
+
+  function filterKey() {
+    return [B.q, B.kind, B.sort, B.module, B.maker, B.tag, B.plays, B.stars, B.days].join("\u0001");
   }
+
+  function params(offset, extra) {
+    const p = new URLSearchParams();
+    if (B.q) p.set("q", B.q);
+    if (B.kind !== "all") p.set("kind", B.kind);
+    p.set("sort", B.sort);
+    if (B.module) p.set("module", B.module);
+    if (B.tag) p.set("tag", B.tag);
+    if (B.plays) p.set("plays", "1");
+    if (B.stars) p.set("stars", String(B.stars));
+    if (B.days) p.set("days", String(B.days));
+    p.set("offset", String(offset));
+    p.set("limit", String(PAGE));
+    for (const k in extra || {}) p.set(k, extra[k]);
+    return p.toString();
+  }
+
+  // ask: one page of rows. ask=1 also puts the query to the members; wait=1
+  // waits for them (the first read of a query, so the first view is full).
+  async function page(offset, opts) {
+    const key = filterKey();
+    const v = await api(`/api/network/find?${params(offset, opts || {})}`);
+    if (v.ok === false || key !== filterKey()) return null;
+    B.total = v.total || 0;
+    B.kinds = v.kinds || {};
+    B.mods = v.modules || [];
+    B.makers = v.makers || [];
+    B.tags = v.tags || [];
+    if (v.asked !== undefined) { B.asked = v.asked; B.answered = v.answered; }
+    B.gen = (v.index || {}).gen;
+    const rows = (v.objects || []).filter((o) => !B.maker || o.by === B.maker);
+    B.pages.set(Math.floor(offset / PAGE), rows);
+    if (B.pages.size > 40) { // (what was scrolled past is asked again if needed)
+      for (const k of B.pages.keys()) { if (B.pages.size <= 40) break; if (k !== Math.floor(offset / PAGE)) B.pages.delete(k); }
+    }
+    return v;
+  }
+
+  // fresh: the filters moved. Everything held is of the old question.
+  async function fresh(wait) {
+    B.pages.clear(); B.at = -1;
+    const sc = $("nb-scroll");
+    if (sc) sc.scrollTop = 0;
+    B.first = 0;
+    draw();
+    await page(0, wait ? { wait: "1" } : {});
+    draw();
+    rail();
+    if (!wait) later();
+  }
+
+  // later: the members were asked beside the answer; their answers arrive
+  // within a few seconds, so the page looks again - twice, and no more.
+  function later() {
+    clearTimeout(B.hold);
+    B.hold = setTimeout(async () => {
+      const was = B.gen;
+      await page(pageOf(B.first), { ask: "0" });
+      if (B.gen !== was) { B.pages.clear(); await page(pageOf(B.first), { ask: "0" }); rail(); }
+      draw();
+      B.hold = setTimeout(async () => {
+        const w2 = B.gen;
+        await page(pageOf(B.first), { ask: "0" });
+        if (B.gen !== w2) { B.pages.clear(); await page(pageOf(B.first), { ask: "0" }); rail(); }
+        draw();
+      }, 2600);
+    }, 1400);
+  }
+
+  const pageOf = (i) => Math.floor(i / PAGE) * PAGE;
+  const rowAt = (i) => {
+    const p = B.pages.get(Math.floor(i / PAGE));
+    return p ? p[i % PAGE] : undefined;
+  };
 
   const KINDS = { module: "instrument", stack: "stack", preset: "sound" };
 
-  function stars(o) {
-    const full = Math.round(o.stars || 0);
+  function stars(o, big) {
     let out = "";
+    const full = Math.round(o.stars || 0);
     for (let i = 1; i <= 5; i++) {
       const on = (o.mine ? i <= o.mine : i <= full) ? " on" : "";
-      const mine = o.mine ? " mine" : "";
-      out += `<button type="button" class="st${on}${mine}" data-rate="${i}" title="${i} star${i === 1 ? "" : "s"}">★</button>`;
+      out += `<button type="button" class="st${on}${o.mine ? " mine" : ""}" data-rate="${i}" title="${i} star${i === 1 ? "" : "s"}">★</button>`;
     }
-    return `<span class="nb-stars" data-for="${esc(o.kind)}/${esc(o.id)}">${out}</span>`;
+    return `<span class="nb-stars${big ? " big" : ""}" data-for="${esc(o.kind)}/${esc(o.id)}">${out}</span>`;
   }
 
-  function drawList() {
-    const n = S.n, sh = (n && n.shares) || {};
-    const box = $("nb-list");
-    const list = S.objects;
-    $("nb-count").textContent = list.length
-      ? `${S.total} in the network as this deployment has heard it`
-      : "nothing yet";
-    if (!list.length) {
-      box.innerHTML = `<p class="note nb-none">Nothing has been heard of yet. The members tell each other what they offer as they meet; a moment after joining, this fills.</p>`;
+  function canTake(o) {
+    const sh = (S.n && S.n.shares) || {};
+    return o.kind === "module" ? true : o.kind === "stack" ? !!sh.stacks : !!sh.presets;
+  }
+
+  function act(o) {
+    if (o.here) return `<span class="nb-here">here</span>`;
+    if (o.kind === "module") return `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`;
+    if (!canTake(o)) return `<span class="nb-locked" title="Sharing is both ways: share yours and you can take others'">share yours</span>`;
+    return `<button type="button" class="btn" data-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`;
+  }
+
+  // chip: what a thing is, in one word - the leaf of its most specific
+  // Sounds tag, which is what a player looks for first (sndtags.go)
+  function chip(o) {
+    const t = (o.tags || []).filter((x) => x.indexOf("Sounds|") === 0).sort((a, b) => b.length - a.length)[0]
+      || (o.tags || [])[0];
+    if (!t) return "";
+    const leaf = t.slice(t.lastIndexOf("|") + 1);
+    return `<span class="nb-tag" title="${esc(t)}">${esc(leaf)}</span>`;
+  }
+
+  function rowHTML(o, i) {
+    if (!o) return `<article class="nb-row" data-i="${i}"><span class="nb-kind"> </span><span class="nb-name" style="opacity:.35">…</span></article>`;
+    const what = o.kind === "module"
+      ? (o.by ? esc(o.by) : "")
+      : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map(esc).join(", ");
+    return `<article class="nb-row${i === B.at ? " at" : ""}" data-i="${i}" data-id="${esc(o.kind)}/${esc(o.id)}" role="option" aria-selected="${i === B.at}">
+      <span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}</span>
+      <span class="nb-name">${esc(o.name || o.id.slice(0, 8))}${chip(o)}</span>
+      <span class="nb-what">${what}</span>
+      ${stars(o)}
+      <span class="nb-n">${o.ratings ? `${(o.stars || 0).toFixed(1)} · ${o.ratings}` : "—"}</span>
+      <span class="nb-offers">${o.kind === "module" ? "" : `held by ${o.offers || 0}`}</span>
+      <span class="nb-by">${o.kind === "module" ? "" : o.by ? "from " + esc(o.by) : ""}</span>
+      ${act(o)}
+      ${o.flags ? `<span class="nb-flagged" title="Members flagged this">⚑ ${o.flags}</span>` : `<span></span>`}
+    </article>`;
+  }
+
+  // draw: the rows in view, and only those
+  function draw() {
+    const sc = $("nb-scroll"), box = $("nb-list"), tall = $("nb-tall");
+    if (!sc || !box) return;
+    const set = (k, n) => {
+      const b = document.querySelector(`#net-browser [data-kind="${k}"] i`);
+      if (b) b.textContent = n === undefined || n === null ? "" : n.toLocaleString();
+    };
+    set("module", B.kinds.module); set("preset", B.kinds.preset); set("stack", B.kinds.stack);
+    $("nb-count").textContent = B.total
+      ? `${B.total.toLocaleString()} ${B.total === 1 ? "thing" : "things"}`
+      : "nothing to show";
+    tall.style.height = `${Math.max(0, B.total) * ROWH}px`;
+    if (!B.total) {
+      box.style.transform = "translateY(0)";
+      box.innerHTML = `<p class="note nb-none">${esc(empty())}</p>`;
+      foot();
+      both();
       return;
     }
-    box.innerHTML = list.map((o) => {
-      const can = o.kind === "module" ? true : o.kind === "stack" ? sh.stacks : sh.presets;
-      const act = o.here
-        ? `<span class="nb-here">here</span>`
-        : o.kind === "module"
-          ? `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`
-          : can
-            ? `<button type="button" class="btn" data-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`
-            : `<span class="nb-locked" title="Sharing is both ways">share yours</span>`;
-      const what = o.kind === "module" ? (o.by ? esc(o.by) : "") : (o.modules || [o.module]).filter(Boolean).map(esc).join(", ");
-      return `<article class="nb-row" data-id="${esc(o.kind)}/${esc(o.id)}">
-        <span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}</span>
-        <span class="nb-name">${esc(o.name || o.id.slice(0, 8))}</span>
-        <span class="nb-what">${what}</span>
-        ${stars(o)}
-        <span class="nb-n">${o.ratings ? `${(o.stars || 0).toFixed(1)} · ${o.ratings}` : "not rated"}</span>
-        <span class="nb-offers">${o.kind === "module" ? "" : `held by ${o.offers || 0}`}</span>
-        <span class="nb-by">${o.kind === "module" ? "" : o.by ? "from " + esc(o.by) : ""}</span>
-        ${o.flags ? `<span class="nb-flagged" title="Members flagged this">⚑ ${o.flags}</span>` : ""}
-        ${act}
-        <button type="button" class="rk-sq nb-flag" data-flag="${esc(o.kind)}/${esc(o.id)}" title="Say this should not be in the network">⚑</button>
-      </article>`;
-    }).join("");
-    wireList();
+    const view = sc.clientHeight || 520;
+    const first = Math.max(0, Math.floor(sc.scrollTop / ROWH) - OVER);
+    const last = Math.min(B.total - 1, first + Math.ceil(view / ROWH) + 2 * OVER);
+    B.first = first;
+    box.style.transform = `translateY(${first * ROWH}px)`;
+    let html = "";
+    const need = new Set();
+    for (let i = first; i <= last; i++) {
+      const o = rowAt(i);
+      if (o === undefined) need.add(pageOf(i));
+      html += rowHTML(o, i);
+    }
+    box.innerHTML = html;
+    wireRows();
+    foot();
+    both();
+    for (const off of need) fill(off);
   }
 
-  function wireList() {
-    document.querySelectorAll("[data-take]").forEach((b) => (b.onclick = async () => {
-      const [kind, id] = b.dataset.take.split("/");
-      b.disabled = true; b.textContent = "taking…";
-      const v = await post("/api/network/take", { kind, id });
-      if (v.ok === false) { toast(v.error, true); b.disabled = false; b.textContent = "Take it in"; return; }
-      toast(`Taken in as “${v.name}”`);
-      await read(); await browse(true);
+  let filling = new Set();
+  async function fill(offset) {
+    if (filling.has(offset)) return;
+    filling.add(offset);
+    await page(offset, { ask: "0" });
+    filling.delete(offset);
+    draw();
+  }
+
+  function empty() {
+    if (!S.n || !S.n.member) return "This deployment is not a member yet.";
+    if (B.q || B.module || B.maker || B.tag || B.stars || B.days) return "Nothing here answers that. Try fewer words, or let go of a filter.";
+    if (B.plays && B.kind === "preset") return "No sounds yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
+    return "Nothing has been heard of yet. The members tell each other what they can answer as they meet; a moment after joining, this fills.";
+  }
+
+  // both: one line saying what sharing nothing costs, where it costs
+  // something - instead of the same words on every row
+  function both() {
+    const el = $("nb-both");
+    if (!el) return;
+    const sh = (S.n && S.n.shares) || {};
+    const want = B.kind === "stack" ? "stacks" : B.kind === "preset" ? "sounds" : "";
+    const none = !sh.stacks && !sh.presets;
+    let msg = "";
+    if (B.kind === "module") msg = "";
+    else if (want === "sounds" && !sh.presets) msg = "sounds";
+    else if (want === "stacks" && !sh.stacks) msg = "stacks";
+    else if (!want && none) msg = "stacks or sounds";
+    el.hidden = !msg;
+    if (msg) {
+      el.innerHTML = `You share no ${esc(msg)}, so you can look at every one here and take none.
+        <b>It is both ways or neither.</b> <button type="button" id="nb-share">Share mine</button>`;
+      const b = $("nb-share");
+      if (b) b.onclick = () => {
+        const t = document.getElementById(B.kind === "stack" ? "net-stacks" : "net-presets");
+        if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); t.focus(); }
+      };
+    }
+  }
+
+  function foot() {
+    const parts = [];
+    if (B.asked) parts.push(`${B.answered} of ${B.asked} member${B.asked === 1 ? "" : "s"} answered`);
+    const mem = ((S.n || {}).index || {}).members;
+    if (mem) parts.push(`${mem} member${mem === 1 ? "" : "s"} known`);
+    const seen = ((S.n || {}).index || {}).seen;
+    if (seen) parts.push(`${seen.toLocaleString()} things remembered here`);
+    parts.push("what you see is what the members you asked answered, not a central catalogue");
+    $("nb-foot").textContent = parts.join(" · ");
+  }
+
+  // rail: the facets. Their counts are of everything that passes the other
+  // filters, so a count never promises an empty list.
+  function rail() {
+    const mods = $("nb-mods"), makers = $("nb-makers"), tags = $("nb-tags");
+    if (!mods) return;
+    tags.innerHTML = B.tags.slice(0, 40).map((m) => `<li><button type="button" data-tag="${esc(m.id)}" aria-pressed="${B.tag === m.id}">
+      <span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
+      || `<li><span class="n" style="padding:4px 6px">nothing tagged yet</span></li>`;
+    tags.querySelectorAll("[data-tag]").forEach((b) => (b.onclick = () => {
+      B.tag = B.tag === b.dataset.tag ? "" : b.dataset.tag;
+      fresh(true);
     }));
-    document.querySelectorAll(".nb-stars").forEach((row) => {
-      row.querySelectorAll("[data-rate]").forEach((b) => (b.onclick = async () => {
-        const [kind, id] = row.dataset.for.split("/");
-        const o = S.objects.find((x) => x.kind === kind && x.id === id) || {};
-        const v = await post("/api/network/rate", { kind, object: id, stars: +b.dataset.rate, name: o.name || "" });
-        if (v.ok === false) { toast(v.error, true); return; }
-        await browse(true);
-      }));
+    const q = B.mq.toLowerCase();
+    const list = B.mods.filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.includes(q));
+    mods.innerHTML = list.slice(0, 200).map((m) => `<li><button type="button" data-mod="${esc(m.id)}" aria-pressed="${B.module === m.id}">
+      <span class="dot${m.here ? "" : " no"}" title="${m.here ? "installed here" : "not installed here"}"></span>
+      <span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
+      || `<li><span class="n" style="padding:4px 6px">nothing to narrow by</span></li>`;
+    makers.innerHTML = B.makers.slice(0, 24).map((m) => `<li><button type="button" data-maker="${esc(m.id)}" aria-pressed="${B.maker === m.id}">
+      <span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
+      || `<li><span class="n" style="padding:4px 6px">nobody yet</span></li>`;
+    mods.querySelectorAll("[data-mod]").forEach((b) => (b.onclick = () => {
+      B.module = B.module === b.dataset.mod ? "" : b.dataset.mod;
+      fresh(true);
+    }));
+    makers.querySelectorAll("[data-maker]").forEach((b) => (b.onclick = () => {
+      B.maker = B.maker === b.dataset.maker ? "" : b.dataset.maker;
+      fresh(false);
+    }));
+  }
+
+  function wireRows() {
+    document.querySelectorAll("#nb-list .nb-row").forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest("button, a")) return;
+        const o = rowAt(+el.dataset.i);
+        if (o) sheet(o);
+      };
     });
-    document.querySelectorAll("[data-flag]").forEach((b) => (b.onclick = async () => {
-      const [kind, id] = b.dataset.flag.split("/");
-      if (!(await ask("Say this should not be in the network? Every member hears it, with your account behind it.", "Flag it", true))) return;
-      const v = await post("/api/network/flag", { kind, object: id, why: "wrong" });
-      if (v.ok === false) { toast(v.error, true); return; }
-      toast("Flagged");
-      await browse(true);
-    }));
+    document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = () => take(b, b.dataset.take)));
+    document.querySelectorAll("#nb-list .nb-stars").forEach((row) => {
+      row.querySelectorAll("[data-rate]").forEach((b) => (b.onclick = () => rate(row.dataset.for, +b.dataset.rate)));
+    });
   }
 
+  async function take(b, what) {
+    const [kind, id] = what.split("/");
+    if (b) { b.disabled = true; b.textContent = "taking…"; }
+    const v = await post("/api/network/take", { kind, id });
+    if (v.ok === false) {
+      toast(v.error, true);
+      if (b) { b.disabled = false; b.textContent = "Take it in"; }
+      return;
+    }
+    toast(`Taken in as “${v.name}”`);
+    await read();
+    B.pages.clear();
+    await page(pageOf(B.first), { ask: "0" });
+    draw();
+  }
+
+  async function rate(what, n) {
+    const [kind, id] = what.split("/");
+    const o = rowAt(B.at) || {};
+    const v = await post("/api/network/rate", { kind, object: id, stars: n, name: o.id === id ? o.name : "" });
+    if (v.ok === false) { toast(v.error, true); return; }
+    B.pages.clear();
+    await page(pageOf(B.first), { ask: "0" });
+    draw();
+    if ($("nb-sheet").open) {
+      const cur = rowAt(B.at);
+      if (cur && cur.kind === kind && cur.id === id) sheet(cur);
+    }
+  }
+
+  // ---- a thing's own page ----------------------------------------------------
+  function sheet(o) {
+    const dlg = $("nb-sheet"), body = $("nb-sheet-body");
+    const mods = (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean);
+    const cls = o.kind === "module" ? "" : o.kind === "stack" ? "midi" : "afx";
+    body.innerHTML = `
+      <header class="sheet-head ${cls}">
+        <p class="kind"><span>${esc(KINDS[o.kind] || o.kind)}</span>${o.here ? '<span class="nb-here">here</span>' : ""}${o.flags ? `<span class="nb-flagged">⚑ ${o.flags} flagged</span>` : ""}</p>
+        <h2 id="nb-sheet-title">${esc(o.name || o.id.slice(0, 8))}</h2>
+        <p class="by">${o.by ? "from " + esc(o.by) : "maker unknown"}</p>
+      </header>
+      <div class="nb-sheet-facts">
+        <div><dt>What the players say</dt><dd>${o.ratings ? `${(o.stars || 0).toFixed(1)} of 5, ${o.ratings} vote${o.ratings === 1 ? "" : "s"}` : "not rated yet"}</dd></div>
+        ${o.kind === "module" ? "" : `<div><dt>Held by</dt><dd>${o.offers || 0} member${o.offers === 1 ? "" : "s"}</dd></div>`}
+        ${mods.length ? `<div><dt>${o.kind === "preset" ? "For" : "Instruments"}</dt><dd>${mods.map(esc).join(", ")}</dd></div>` : ""}
+        ${o.size ? `<div><dt>Size</dt><dd>${esc(bytes(o.size))}</dd></div>` : ""}
+        ${o.made ? `<div><dt>Made</dt><dd>${esc(ago(o.made))}</dd></div>` : ""}
+      </div>
+      ${(o.why || []).length ? `<p class="kicker">What it is</p>
+      <ul class="nb-why">${o.why.map((t) => `<li><span class="t">${esc(t.tag.slice(t.tag.lastIndexOf("|") + 1))}</span>
+        <span class="g">${esc(t.tag.split("|")[0])}</span><span class="w">${esc(t.why || "")}</span></li>`).join("")}</ul>
+      <p class="note">Tags are Live's own, so they mean the same here, in Live's browser and on the Push. A tag its maker gave it is their word; the others are worked out from the name and the instrument, and say so.</p>` : ""}
+      <p class="kicker">Your vote</p>
+      ${stars(o, true)}
+      <p class="note">One account, one vote. Your stars travel the network signed with your deployment's own key, and the order everyone sees is worked out on their own machine from what they have heard.</p>
+      <div class="sheet-actions">
+        ${o.here ? '<span class="nb-here">in your library</span>'
+          : o.kind === "module" ? `<a class="btn primary" href="#modules/${encodeURIComponent(o.id)}">Install it</a>`
+          : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`
+          : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "sounds"} and you can take others'</span>`}
+        <span class="grow"></span>
+        <button type="button" class="btn" data-sheet-flag="${esc(o.kind)}/${esc(o.id)}">Report it</button>
+      </div>`;
+    body.querySelectorAll(".nb-stars [data-rate]").forEach((b) => (b.onclick = () => rate(`${o.kind}/${o.id}`, +b.dataset.rate)));
+    const t = body.querySelector("[data-sheet-take]");
+    if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
+    body.querySelector("[data-sheet-flag]").onclick = async () => {
+      if (!(await ask("Say this should not be in the network? Every member hears it, with your account behind it.", "Report it", true))) return;
+      const v = await post("/api/network/flag", { kind: o.kind, object: o.id, why: "wrong" });
+      if (v.ok === false) { toast(v.error, true); return; }
+      toast("Reported. Every member hears it.");
+      dlg.close();
+      B.pages.clear();
+      await page(pageOf(B.first), { ask: "0" });
+      draw();
+    };
+    if (!dlg.open) dlg.showModal();
+  }
+
+  $("nb-sheet-close").onclick = () => $("nb-sheet").close();
+
+  // ---- the bar, the rail and the keys ----------------------------------------
   function wireBar() {
     const q = $("nb-q");
     let t = 0;
-    q.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.q = q.value.trim(); browse(true); }, 250); };
+    q.oninput = () => { clearTimeout(t); t = setTimeout(() => { B.q = q.value.trim(); fresh(!!B.q); }, 220); };
+    const mq = $("nb-mq");
+    mq.oninput = () => { B.mq = mq.value.trim(); rail(); };
     document.querySelectorAll("#net-browser [data-kind]").forEach((b) => (b.onclick = () => {
-      S.kind = b.dataset.kind;
+      B.kind = b.dataset.kind;
       document.querySelectorAll("#net-browser [data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-      browse(true);
+      fresh(true);
     }));
     document.querySelectorAll("#net-browser [data-sort]").forEach((b) => (b.onclick = () => {
-      S.sort = b.dataset.sort;
+      B.sort = b.dataset.sort;
       document.querySelectorAll("#net-browser [data-sort]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-      browse(true);
+      fresh(false);
     }));
+    $("nb-plays").onchange = (e) => { B.plays = e.target.checked; fresh(false); };
+    $("nb-stars").onchange = (e) => { B.stars = e.target.checked ? 4 : 0; fresh(false); };
+    $("nb-new").onchange = (e) => { B.days = e.target.checked ? 7 : 0; fresh(false); };
+    const sc = $("nb-scroll");
+    let raf = 0;
+    sc.onscroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+    sc.onkeydown = (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+      e.preventDefault();
+      if (e.key === "Enter") { const o = rowAt(B.at); if (o) sheet(o); return; }
+      B.at = Math.max(0, Math.min(B.total - 1, (B.at < 0 ? -1 : B.at) + (e.key === "ArrowDown" ? 1 : -1)));
+      const top = B.at * ROWH, bot = top + ROWH;
+      if (top < sc.scrollTop) sc.scrollTop = top;
+      else if (bot > sc.scrollTop + sc.clientHeight) sc.scrollTop = bot - sc.clientHeight;
+      draw();
+    };
   }
   wireBar();
+
+  // browse: called when the panel was read. The finder asks for itself.
+  async function browse(force) {
+    const n = S.n;
+    if (!n || !n.member) return;
+    if (force || !B.pages.size) { await fresh(true); return; }
+    const gen = (n.index || {}).gen;
+    if (gen !== B.gen) {
+      B.pages.clear();
+      await page(pageOf(B.first), { ask: "0" });
+      rail();
+    }
+    draw();
+  }
 
   function reach(n) {
     if (!n.listens) return "This deployment does not listen for members: it calls them, takes what it wants, and gives nothing back.";
@@ -287,7 +588,7 @@
     if ($("net-stacks")) $("net-stacks").onchange = shares;
     if ($("net-presets")) $("net-presets").onchange = shares;
     if ($("net-seed")) $("net-seed").onchange = async (e) => {
-      if (e.target.checked && !(await ask("Hold every module of the pack on this deployment? It will use the disk it needs and serve them to the network.", "Seed"))) {
+      if (e.target.checked && !(await page("Hold every module of the pack on this deployment? It will use the disk it needs and serve them to the network.", "Seed"))) {
         e.target.checked = false; return;
       }
       const v = await post("/api/network/seed", { seed: e.target.checked });
@@ -309,7 +610,7 @@
   }
 
   $("net-on").onchange = async (e) => {
-    if (!e.target.checked && !(await ask("Leave the network? What you have stays; nothing more comes or goes.", "Leave", true))) {
+    if (!e.target.checked && !(await page("Leave the network? What you have stays; nothing more comes or goes.", "Leave", true))) {
       e.target.checked = true; return;
     }
     const v = await post("/api/network/on", { on: e.target.checked });

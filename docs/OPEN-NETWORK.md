@@ -74,32 +74,113 @@ and not by a setting: see "What never travels".
 - **What came from the network is never offered on.** You share what you made here. Without that rule
   an item bounces between two members, under a new checksum at every hop - seen on the first live run.
 
-## What the network holds, and what players think of it
+## What the network holds, and how a million things are found
 
-A network nobody can look into is a rumour. The browser (`src/netindex.go`, `web/network.js`) shows
-instruments, stacks and sounds together, with what players have said about them - and it is built so
-that **nothing reports what anybody does**.
+A network nobody can look into is a rumour. A network whose catalogue every deployment has to hold is
+a toy. **The first shape of this was the second**: a member gossiped its whole library as one signed
+page, so a player with five thousand sounds could announce two hundred of them, and every deployment
+held everything every member offered. It was rebuilt on 2026-11-30, when the owner asked whether the
+browser was best practice *"there can be thousands of modules and millions of sounds or stacks"*. It
+was not. Where it broke, measured against the code as it stood:
 
-- **A page** is a member's signed list of what it offers. **A rating** is one player's stars on one
-  object. **A flag** says something should not be in the network. All three are *sayings*: a small
-  signed envelope carrying the certificate it was signed with and pung.live's membership for it, so a
-  deployment that has never spoken to the maker can still check whose word it is and which account it
-  belongs to.
-- Sayings **gossip**: every member hands on what it has heard (`/net/v1/says`, both ways, bounded and
-  swept after thirty days). Each deployment keeps its own index and works out its own rankings. Two
-  deployments may differ by what they have heard; neither is "the" answer, and nothing waits on
-  pung.live.
-- **One account, one vote.** A rating is kept per account, not per deployment, and the newest word of
-  an account replaces its older one. Faking a thousand votes would mean a thousand accounts.
-- **A ranking rests on what players said and what members offer**, never on behaviour: the stars
-  (pulled towards the middle while there are few of them, so one five-star does not beat forty fours),
-  how many members hold a thing, and flags counting hard against it. Counting installs or plays would
+| | as it was | broke at |
+|---|---|---|
+| a member announces its library | 200 items, the whole list re-signed on every change | a library of 5 000 announced 200, for good |
+| every deployment hears everything | 4 000 sayings kept, ~55 KB each at full page | ~200 members ≈ 220 MB of index on a Push, re-marshalled on every change |
+| `objects()` merged everything per request | fine at 120 | 200 000 objects = a map build and a sort per keystroke |
+| the page drew every row | 300 | a flat list is not a way to find one sound in a million |
+
+Three things replace it, and they are what makes the size possible.
+
+**A digest, not a list** (`netindex.go`, `netDigest`). A member says what it can *answer*: how many
+stacks and sounds, **which instruments** there are sounds for, and a root that moves when anything of
+its library did. A few hundred bytes whatever the library's size (held: 1 800 sounds grew the digest
+by under 400 bytes, `TestADigestDoesNotGrowWithTheLibrary`), and **not one item's name is gossiped**.
+
+**A query, not a broadcast** (`netfind.go`). An object is found by *asking* the members whose digest
+says they can answer - this kind, this instrument - at most eight at a time, those asked longest ago
+first, with a deadline. Answers merge by checksum: the same sound offered by forty members is one
+thing offered forty times. What came back is remembered, bounded and shaped by what the player looked
+for, so looking again is instant and works with the network unplugged
+(`TestWhatIsAskedForIsRememberedAndNothingElse`). It also *says less*: a player's sound becomes known
+to the members that asked for that kind of thing, not to everyone alive.
+
+**An offer index by folder** (`netlib.go`). A sound's folder is the instrument it is for, which is the
+shape a query asks in. A folder whose own time has not moved is not read again, and a file whose size
+and time have not moved is not read or summed again (`sumCache`, `<data>/network/sums.json`), so a
+library of tens of thousands costs one directory listing a minute. One deployment offers up to 20 000
+items and says when it holds more.
+
+What it costs, said plainly on the page rather than hidden: **an answer is only as complete as the
+members reachable now.** pung.live's seeder is simply the member that can always be reached.
+
+### What players say about things
+
+- **A rating** is one player's stars on one object; **a flag** says something should not be in the
+  network. Both are *sayings*: a small signed envelope carrying the certificate it was signed with and
+  pung.live's membership for it, so a deployment that has never spoken to the maker can still check
+  whose word it is and which account it belongs to. The digest is a saying too.
+- Sayings **gossip** (`/net/v1/says`, both ways, bounded, swept) **and travel with the thing they are
+  about**: a member answering a query hands over the ratings it holds for each item it returns
+  (`netFound.Says`), so what players said goes the way the things go and no index has to hold the
+  world (`TestRatingsTravelWithTheItems`).
+- **One account, one vote.** A rating is kept per account, not per deployment, and an account's newest
+  word replaces its older one. Faking a thousand votes would mean a thousand accounts.
+- **A ranking rests on what players said and how many members answered that they hold a thing**, never
+  on behaviour: the stars (pulled towards the middle while there are few, so one five-star does not
+  beat forty fours), the offers, and flags counting hard against it. Counting installs or plays would
   mean reporting installs and plays, and this network does not do that.
 - **Stars and flags, no written reviews.** Text from strangers needs somebody to answer for it, and a
   network of equals has nobody to. A flag says which of three things it is (broken, not what it says,
   somebody else's work) and is signed like anything else.
-- **Browse always, take only if you share.** Every member sees the whole index, including what it may
-  not take. That is the opt-in motivation made visible rather than argued.
+- **Browse always, take only if you share.** Every member may ask and may see; taking an item needs
+  the asker to share its own of that kind (`answerFind` is open, `answerItem` is not). That is the
+  opt-in motivation made visible rather than argued.
+
+## Tags: what a sound is, in Live's own words
+
+At a million sounds a name is not findable. **A tag is.** A sound is tagged where it enters the
+network - in the maker's own offer index, which is where the instrument and the state are - and the
+tags travel with the item (`sndtags.go`, `netLibraryItem.Tags`).
+
+The shape and the rules are **abletonSync's**, the owner's other project, which tags an Ableton
+library; they were learned there and are not re-learned here:
+
+- **One vocabulary, never free text.** A tag is one of Live's own (`src/ableton-tags.json`,
+  `vocabulary`, read from what Live 12/13 ships on a Push 3: nine `Sounds|…` classes, 26
+  `Character|…`) or it is not a tag. So a tag means the same in Pung, in Live's browser and on the
+  Push, and **a stranger cannot invent one** (`cleanTags`; `TestOnlyLivesOwnTagsAreEverTags`).
+- **Best evidence first**, each rule only near a group no better rule has spoken for: the maker's own
+  word, then the sound's name, then the instrument it is for. Where a name names several sound classes
+  the **last** one is what it is ("String Bass" is a bass, "Bass Strings" strings).
+- **A wrong tag is worse than none.** "Acid Meltdown" is a mood, "Preset 3" is a number: both get
+  nothing (`TestANameThatSaysNothingGetsNothing`). Nothing is guessed to fill a row.
+- **Every tag says why**: its rule and its evidence travel with it and are shown on the thing's own
+  page, so a derived tag is never dressed as a person's word.
+- **A tag belongs to the sound, not to a copy** - here, to its SHA-256, which is what the network
+  calls things anyway.
+- **A receiver never takes a stranger's tags for the truth**: it keeps them as the maker's word,
+  checks them against the vocabulary, and works out its own beside them (it has the same instrument).
+
+Two of abletonSync's rules are deliberately **not** carried over. Its **AI step** (a model reads a
+vendor's folder names, cached once in the reference) has no place between strangers: a tag that cost
+an API call on somebody else's sound is a tag nobody can check, and a deployment does not send a
+maker's sound names to a third party on its own. And its **folder rule** (a tag four fifths of a
+folder's tagged sounds share is the folder's) does not carry over: in an Ableton library a folder is
+the vendor's classification of what is in it, while here a sound's folder is the **instrument**, and
+an instrument is not a classification of its sounds - that rule would tag every sound of one synth
+alike.
+
+**What is owed, and why it is not claimed yet.** The strongest rule of all is the sound's own shape -
+the attack, the release, the cutoff, the glide, the voice count - which decides pad against lead
+against keys. Pung is better placed for it than abletonSync, which only ever sees files: here a sound
+is a state for a module whose parameters Pung knows. But abletonSync only uses that rule where it
+**measured** that it works (per instrument and per pair of tags, against Ableton's own tagged presets:
+recall at least 0.6, wrong at most 0.15 of the time, else the ambiguity stands), and there is no
+tagged corpus of Pung sounds to measure against. So `tagsFromShape` is one empty function with the
+measurement written beside it, rather than a guess sprinkled through the derivation. A player editing
+a sound's tags on the page is owed too (the field is in the sound's own file already,
+`pungMeta.Tags`).
 
 ## What never travels
 
@@ -177,7 +258,7 @@ presents a valid network grant, whoever they are.
 | `GET /net/v1/pack` | the signed pack document and its signature, as this member holds them |
 | `GET /net/v1/have?sha=…` | whether it has that package |
 | `GET /net/v1/package?sha=…` | the bytes, resumable (`Range`), rate-limited |
-| `GET /net/v1/library?kind=stack\|preset` | what it offers - refused where the caller offers nothing |
+| `POST /net/v1/find` | a query (kind, instrument, tag, words, newer) answered from its own library, bounded, with the ratings it holds for each item - open to every member, sharing or not |
 | `GET /net/v1/item?kind=…&id=…` | one of them, when a player has asked for it |
 | `GET /net/v1/says?after=…` | the sayings it has heard: the pages, the ratings, the flags |
 | `POST /net/v1/says` | the sayings the caller has heard, so a member that cannot be called is not a dead end |
@@ -187,11 +268,42 @@ much a peer may take an hour. A member that misbehaves is dropped and not asked 
 
 ## What the player sees
 
-A section of its own on Pung's own page: the switch, what the deployment is in the network (its
-nickname, its fingerprint's first characters), whether it is reachable and how (mapped port, directory,
-home), the two sharing switches with the sentence that says opting out stops receiving, what has come
-and gone lately, and the seeder's state where it is one. Nothing moves unless something travels
-(UX-GUIDELINES.md).
+**The panel**, a section of its own on Pung's own page: the switch, what the deployment is in the
+network (its nickname, its fingerprint's first characters), whether it is reachable and how (mapped
+port, directory, home), the two sharing switches with the sentence that says opting out stops
+receiving, what has come and gone lately, and the seeder's state where it is one. Nothing moves
+unless something travels (UX-GUIDELINES.md).
+
+**The finder**, under it (`web/network.js`, `nb-*` in `app.css`), built for the size the network is
+meant to reach:
+
+- a rail of facets, and the one that matters most is **"only what plays here", on by default**: a
+  sound for an instrument you have not got is a sound you cannot hear. Beside it: **what it is** (the
+  tags, with counts), **for an instrument** (searchable, the ones installed here first with a dot),
+  **made by**, four stars or better, made in the last week. A facet's count is of everything that
+  passes the *other* filters, so a count never promises an empty list.
+- a **windowed list**: the rows in view are in the page and no others, and the rows themselves are
+  asked for a hundred at a time as the player scrolls (`/api/network/find?offset=&limit=`). A hundred
+  thousand rows scroll like ten. A row says what the thing is in one word (its most specific tag), who
+  has it, its stars, and does the one thing there is to do with it.
+- **typing never waits for a stranger's deployment**: the deployment answers from what it has been
+  shown, and the members are asked beside the answer; the page looks again twice, a second and three
+  seconds later, and only redraws if the index moved.
+- a **thing's own page** on a press: what it is with every tag's evidence, who holds it, the stars,
+  your vote, take it in, report it.
+- the foot says **what this is**: how many members answered of those asked, how many are known, how
+  much is remembered here - and that what you see is what the members you asked answered, not a
+  central catalogue.
+
+**And where a sound is actually consumed** (`src/netsounds.go`): the network is a **fifth source in
+the instrument's own sound browser**, beside FACTORY, USER, FAVOURITES and RECENT, on the Push and in
+the device's window. It shows what the network has for *this* instrument, best first; the cursor
+resting on one **plays it**, exactly as it plays a factory sound, so a stranger's sound is heard
+before anything is decided. Nothing is fetched until the cursor rests on it, what was heard is kept
+where everything from the network waits (so coming back to it plays it at once), and LOAD writes it
+into the player's own sounds under its own name - and it is not offered back to the network, because
+it is not theirs to pass on. An instrument whose files are its player's own has no network source at
+all, and the source says in the player's own words why it is empty when it is.
 
 ## What is tested, and how
 

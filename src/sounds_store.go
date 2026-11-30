@@ -339,17 +339,20 @@ func stateHash(s string) string {
 // soundRef names one sound: a factory one by its place (and the name it was
 // last heard as), a user one by its name.
 type soundRef struct {
-	Source string `json:"source"` // factory | user
+	Source string `json:"source"` // factory | user | network
 	Bank   string `json:"bank,omitempty"`
 	Index  int    `json:"index"`
 	Name   string `json:"name,omitempty"`
+	// Label: what a sound is called where its Name is not a name - a sound
+	// from the network, which is named by its checksum (netsounds.go)
+	Label string `json:"label,omitempty"`
 }
 
 func (r soundRef) same(o soundRef) bool {
 	if r.Source != o.Source {
 		return false
 	}
-	if r.Source == "user" {
+	if r.Source == "user" || r.Source == "network" {
 		return r.Name == o.Name
 	}
 	return r.Bank == o.Bank && r.Index == o.Index

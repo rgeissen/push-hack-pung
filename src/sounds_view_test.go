@@ -30,7 +30,14 @@ func testBrowser() (*surface, *sbState) {
 		Favourites: []soundRef{{Source: "user", Name: "An Extremely Long User Sound Name That Never Ends At All"},
 			{Source: "factory", Bank: banks[3].Name, Index: 5, Name: "Pop Piano 3"}},
 		Recent: []soundRef{{Source: "factory", Bank: banks[13].Name, Index: 4000, Name: ""}, {Source: "user", Name: "Pad"}}}
-	sb := &sbState{dev: d, m: &sbModel{v: v, fvOK: true, banksN: len(banks)}}
+	// and what the network has for this instrument (netsounds.go): the fifth
+	// source, with names as long as any other's
+	net := []netSound{
+		{ID: strings.Repeat("a", 64), Name: "A Stranger's Sound With A Name Far Too Long To Fit Anywhere", By: "someone", Stars: 4.5, Ratings: 12},
+		{ID: strings.Repeat("b", 64), Name: "Fat Brass", By: "Bo", Stars: 5, Ratings: 1},
+		{ID: strings.Repeat("c", 64), Name: "Already Here", By: "Alex", Here: true},
+	}
+	sb := &sbState{dev: d, m: &sbModel{v: v, fvOK: true, banksN: len(banks), net: net}}
 	u := &surface{touched: -1, peekEnc: -1, vals: map[string]string{}, view: "sounds", sb: sb}
 	return u, sb
 }
@@ -39,7 +46,7 @@ func TestSoundBrowserKeepsItsText(t *testing.T) {
 	initFaces()
 	u, sb := testBrowser()
 	screen := image.Rect(0, 0, scrW, scrH)
-	for src := 0; src < 4; src++ {
+	for src := 0; src < len(sourceNames); src++ {
 		sb.source = src
 		n := len(sb.rows())
 		for _, c := range []int{0, 1, n / 2, n - 1} {

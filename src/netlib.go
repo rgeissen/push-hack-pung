@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -37,16 +38,152 @@ func (h *Host) soundsRoot() string {
 }
 
 const (
-	maxOffered  = 400       // items one member offers at once
-	maxIncoming = 300       // items kept that came from the network
-	incomingMB  = int64(64) // what they may take on the disk
-	libFresh    = 30 * time.Second
+	// What one deployment may offer. A player with more sounds than this
+	// offers the newest of them: the limit is the memory one listing takes
+	// on a Push, not a judgement about libraries.
+	maxLibItems    = 20000 // items held in the offer index at once
+	maxLibDirItems = 5000  // items taken from one folder
+	maxIncoming    = 300   // items kept that came from the network
+	incomingMB     = int64(64)
+	libFresh       = 60 * time.Second
+	maxSumCache    = 60000 // checksums remembered, so a folder is summed once
 )
 
-// netItem: one offered stack or preset, with where it is here
+// netItem: one offered stack or preset, with where it is here. Tags (in
+// netLibraryItem) are its maker's own and travel; tags is every tag it has
+// here, its maker's and what this Pung worked out, which is what a query is
+// matched against (sndtags.go).
 type netItem struct {
 	netLibraryItem
 	path string
+	tags []string
+}
+
+// ---- the offer index -------------------------------------------------------
+//
+// What this deployment offers, kept by the folder it is in - which for a
+// sound is the instrument it is for. That is the shape the network asks in
+// ("sounds for Braids"), and it is what makes a large library cheap: a
+// folder whose own time has not moved is not read again, and a file whose
+// size and time have not moved is not summed again.
+//
+// What goes to the network is never this listing. It is a count, the
+// instruments there are sounds for, and a root that changes when anything
+// here did (netdigest.go); the items themselves are answered one query at a
+// time (netfind.go).
+
+type libDir struct {
+	Kind   string    // stack | preset
+	Module string    // the instrument (a sound); "" for the stack folders
+	Dir    string    // where it is
+	Mod    time.Time // the folder's own time when it was last read
+	Items  []netItem
+}
+
+type netLibIndex struct {
+	At    time.Time
+	Dirs  map[string]*libDir // kind:dir -> what is in it
+	Count map[string]int     // kind -> how many
+	Mods  map[string]int     // module -> how many sounds and stacks name it
+	Root  string             // over every item: it changes when anything did
+	Trim  bool               // there is more here than is offered
+}
+
+func (ix *netLibIndex) items(kind string) []netItem {
+	var out []netItem
+	for _, d := range ix.Dirs {
+		if kind == "" || d.Kind == kind {
+			out = append(out, d.Items...)
+		}
+	}
+	return out
+}
+
+// sumCache: what a file is, remembered by its size and its time - its
+// checksum, its name, and the instruments it names. Reading and summing a
+// hundred thousand sounds takes seconds; doing it once takes none.
+type libFact struct {
+	ID   string   `json:"id"`
+	Name string   `json:"name"`
+	Mods []string `json:"mods,omitempty"` // a stack's modules
+	Tags []string `json:"tags,omitempty"` // what its player tagged it (never what was worked out)
+	Bad  bool     `json:"bad,omitempty"`  // it is not an item for the network (and need not be read again)
+}
+
+type sumCache struct {
+	mu   sync.Mutex
+	path string
+	m    map[string]libFact
+	dirt bool
+}
+
+func newSumCache(path string) *sumCache {
+	c := &sumCache{path: path, m: map[string]libFact{}}
+	if raw, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(raw, &c.m) //nolint:errcheck
+	}
+	return c
+}
+
+func sumKey(path string, size int64, mod time.Time) string {
+	return fmt.Sprintf("%s|%d|%d", path, size, mod.UnixNano())
+}
+
+// of: what this file is. read is called only where it is not known yet.
+func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) (libFact, error)) (libFact, error) {
+	k := sumKey(path, size, mod)
+	c.mu.Lock()
+	got, ok := c.m[k]
+	c.mu.Unlock()
+	if ok {
+		if got.Bad {
+			return libFact{}, errors.New("not an item for the network")
+		}
+		return got, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return libFact{}, err
+	}
+	f, rerr := read(raw)
+	if rerr == nil {
+		sum := sha256.Sum256(raw)
+		f.ID = hex.EncodeToString(sum[:])
+	} else {
+		f = libFact{Bad: true}
+	}
+	c.mu.Lock()
+	if len(c.m) >= maxSumCache {
+		c.m = map[string]libFact{} // (what was known longest is not worth more than the room)
+	}
+	c.m[k], c.dirt = f, true
+	c.mu.Unlock()
+	if rerr != nil {
+		return libFact{}, rerr
+	}
+	return f, nil
+}
+
+func (c *sumCache) save() {
+	c.mu.Lock()
+	if !c.dirt {
+		c.mu.Unlock()
+		return
+	}
+	c.dirt = false
+	raw, err := json.Marshal(c.m)
+	c.mu.Unlock()
+	if err == nil {
+		writeWhole(c.path, raw, 0o644) //nolint:errcheck
+	}
+}
+
+func (n *network) sums() *sumCache {
+	n.sumOnce.Do(func() {
+		os.MkdirAll(filepath.Join(n.h.dataDir, "network"), 0o755) //nolint:errcheck
+		n.sum = newSumCache(filepath.Join(n.h.dataDir, "network", "sums.json"))
+	})
+	return n.sum
 }
 
 // excluded: a module whose files are its player's own (an emulator). It is
@@ -79,60 +216,121 @@ func (n *network) stackDirs() []string {
 	return []string{filepath.Join(n.h.dataDir, "stacks"), filepath.Join(n.h.dataDir, "racks")}
 }
 
-// scanLibrary: what this deployment offers, read from the disk. Cheap
-// enough to do now and then: the files are small and few.
+// scanLibrary: what this deployment offers, folder by folder. A folder
+// whose own time has not moved since the last read is taken from the index
+// as it stood, so a library of tens of thousands costs one directory
+// listing a minute and nothing more.
 func (n *network) scanLibrary() {
 	sh := n.shares()
-	items := map[string][]netItem{"stack": {}, "preset": {}}
+	n.libMu.Lock()
+	was := n.lib
+	n.libMu.Unlock()
+	old := map[string]*libDir{}
+	if was != nil {
+		for k, d := range was.Dirs {
+			old[k] = d
+		}
+	}
+	ix := &netLibIndex{At: time.Now(), Dirs: map[string]*libDir{},
+		Count: map[string]int{"stack": 0, "preset": 0}, Mods: map[string]int{}}
+	total := 0
+	// a sound's folder is the instrument it is for
 	if sh.Presets {
-		items["preset"] = n.scanPresets()
+		if root := n.h.soundsRoot(); root != "" {
+			dirs, _ := os.ReadDir(root)
+			for _, d := range dirs {
+				module := d.Name()
+				if !d.IsDir() || notModule(module) || n.excluded(module) {
+					continue
+				}
+				if total >= maxLibItems {
+					ix.Trim = true
+					break
+				}
+				if ld := n.scanDir("preset", module, filepath.Join(root, module), old); ld != nil {
+					ix.Dirs["preset:"+ld.Dir] = ld
+					total += len(ld.Items)
+				}
+			}
+		}
 	}
 	if sh.Stacks {
-		items["stack"] = n.scanStacks()
+		for _, dir := range n.stackDirs() {
+			if total >= maxLibItems {
+				ix.Trim = true
+				break
+			}
+			if ld := n.scanDir("stack", "", dir, old); ld != nil {
+				ix.Dirs["stack:"+ld.Dir] = ld
+				total += len(ld.Items)
+			}
+		}
 	}
+	// the counts, the instruments there is something for, and the root
+	ids := make([]string, 0, total)
+	for _, d := range ix.Dirs {
+		for _, it := range d.Items {
+			ix.Count[it.Kind]++
+			ids = append(ids, it.Kind+"/"+it.ID)
+			for _, m := range it.allModules() {
+				ix.Mods[m]++
+			}
+		}
+	}
+	sort.Strings(ids)
+	sum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
+	ix.Root = hex.EncodeToString(sum[:12])
 	n.libMu.Lock()
-	n.lib, n.libAt = items, time.Now()
+	n.lib = ix
 	n.libMu.Unlock()
+	n.sums().save()
 }
 
-func (n *network) scanPresets() []netItem {
-	var out []netItem
-	root := n.h.soundsRoot()
-	if root == "" {
-		return out
+// scanDir: one folder of the library, read again only where it has moved
+func (n *network) scanDir(kind, module, dir string, old map[string]*libDir) *libDir {
+	fi, err := os.Stat(dir)
+	if err != nil || !fi.IsDir() {
+		return nil
 	}
-	dirs, err := os.ReadDir(root)
+	key := kind + ":" + dir
+	if was := old[key]; was != nil && was.Mod.Equal(fi.ModTime()) {
+		return was // (a file inside it changing moves the folder's time too)
+	}
+	ld := &libDir{Kind: kind, Module: module, Dir: dir, Mod: fi.ModTime()}
+	files, err := os.ReadDir(dir)
 	if err != nil {
-		return out
+		return nil
 	}
-	for _, d := range dirs {
-		module := d.Name()
-		if !d.IsDir() || notModule(module) || n.excluded(module) {
+	// what was read before, by path: a file that has not moved is not read
+	before := map[string]netItem{}
+	if was := old[key]; was != nil {
+		for _, it := range was.Items {
+			before[it.path] = it
+		}
+	}
+	for _, f := range files {
+		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") || strings.HasPrefix(f.Name(), ".") {
 			continue
 		}
-		files, err := os.ReadDir(filepath.Join(root, module))
+		p := filepath.Join(dir, f.Name())
+		if n.came(p) {
+			continue // it came from the network: it is not this player's to pass on
+		}
+		if len(ld.Items) >= maxLibDirItems {
+			break
+		}
+		var it netItem
+		if kind == "preset" {
+			it, err = n.readPreset(p, module)
+		} else {
+			it, err = n.readStack(p)
+		}
 		if err != nil {
 			continue
 		}
-		for _, f := range files {
-			if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") || strings.HasPrefix(f.Name(), ".") {
-				continue
-			}
-			p := filepath.Join(root, module, f.Name())
-			if n.came(p) {
-				continue // it came from the network: it is not this player's to pass on
-			}
-			it, err := n.readPreset(p, module)
-			if err != nil {
-				continue
-			}
-			out = append(out, it)
-			if len(out) >= maxOffered {
-				return out
-			}
-		}
+		ld.Items = append(ld.Items, it)
 	}
-	return out
+	return ld
 }
 
 func (n *network) readPreset(path, module string) (netItem, error) {
@@ -140,52 +338,36 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 	if err != nil || fi.Size() > netItemMax {
 		return netItem{}, errors.New("not a preset")
 	}
-	raw, err := os.ReadFile(path)
+	f, err := n.sums().of(path, fi.Size(), fi.ModTime(), func(raw []byte) (libFact, error) {
+		var s struct {
+			Name   string          `json:"name"`
+			Module string          `json:"module"`
+			State  json.RawMessage `json:"state"`
+			Pung   *pungMeta       `json:"pung"`
+		}
+		if json.Unmarshal(raw, &s) != nil || s.Name == "" || len(s.State) == 0 {
+			return libFact{}, errors.New("not a sound")
+		}
+		if s.Module != "" && s.Module != module {
+			return libFact{}, errors.New("a sound of another module")
+		}
+		var mine []string
+		if s.Pung != nil {
+			mine = s.Pung.Tags
+		}
+		return libFact{Name: s.Name, Tags: cleanTags(mine)}, nil
+	})
 	if err != nil {
 		return netItem{}, err
 	}
-	var s struct {
-		Name   string          `json:"name"`
-		Module string          `json:"module"`
-		State  json.RawMessage `json:"state"`
-	}
-	if json.Unmarshal(raw, &s) != nil || s.Name == "" || len(s.State) == 0 {
-		return netItem{}, errors.New("not a sound")
-	}
-	if s.Module != "" && s.Module != module {
-		return netItem{}, errors.New("a sound of another module")
-	}
-	sum := sha256.Sum256(raw)
-	return netItem{netLibraryItem{ID: hex.EncodeToString(sum[:]), Kind: "preset", Name: cleanNick(s.Name),
-		Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick()}, path}, nil
-}
-
-func (n *network) scanStacks() []netItem {
-	var out []netItem
-	for _, dir := range n.stackDirs() {
-		files, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, f := range files {
-			if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
-				continue
-			}
-			p := filepath.Join(dir, f.Name())
-			if n.came(p) {
-				continue
-			}
-			it, err := n.readStack(p)
-			if err != nil {
-				continue
-			}
-			out = append(out, it)
-			if len(out) >= maxOffered {
-				return out
-			}
-		}
-	}
-	return out
+	// what the sound is, in Live's words (sndtags.go): its player's own
+	// tags travel; the rest is worked out here and by whoever receives it.
+	return netItem{
+		netLibraryItem: netLibraryItem{ID: f.ID, Kind: "preset", Name: cleanNick(f.Name),
+			Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick(), Tags: f.Tags},
+		path: path,
+		tags: tagList(deriveSoundTags(f.Name, module, f.Tags)),
+	}, nil
 }
 
 // readStack: a stack this deployment keeps, and the modules it names. A
@@ -195,29 +377,43 @@ func (n *network) readStack(path string) (netItem, error) {
 	if err != nil || fi.Size() > netItemMax {
 		return netItem{}, errors.New("not a stack")
 	}
-	raw, err := os.ReadFile(path)
+	f, err := n.sums().of(path, fi.Size(), fi.ModTime(), func(raw []byte) (libFact, error) {
+		name, mods, err := stackNames(raw)
+		if err != nil {
+			return libFact{}, err
+		}
+		if name == "" {
+			name = strings.TrimSuffix(filepath.Base(path), ".json")
+		}
+		return libFact{Name: name, Mods: mods}, nil
+	})
 	if err != nil {
 		return netItem{}, err
 	}
-	name, mods, err := stackNames(raw)
-	if err != nil {
-		return netItem{}, err
-	}
-	for _, m := range mods {
+	// a module whose files are its player's keeps the whole stack off the
+	// network (and is not cached: a module installed later changes this)
+	for _, m := range f.Mods {
 		if n.excluded(m) {
 			return netItem{}, fmt.Errorf("%s needs files of its player's", m)
 		}
 	}
-	if name == "" {
-		name = strings.TrimSuffix(filepath.Base(path), ".json")
-	}
 	lead := ""
-	if len(mods) > 0 {
-		lead = mods[0]
+	if len(f.Mods) > 0 {
+		lead = f.Mods[0]
 	}
-	sum := sha256.Sum256(raw)
-	return netItem{netLibraryItem{ID: hex.EncodeToString(sum[:]), Kind: "stack", Name: cleanNick(name),
-		Module: lead, Modules: mods, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick()}, path}, nil
+	return netItem{netLibraryItem: netLibraryItem{ID: f.ID, Kind: "stack", Name: cleanNick(f.Name),
+		Module: lead, Modules: f.Mods, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick()}, path: path}, nil
+}
+
+// allModules: every instrument an item names (a sound: the one it is for)
+func (it netLibraryItem) allModules() []string {
+	if len(it.Modules) > 0 {
+		return it.Modules
+	}
+	if it.Module != "" {
+		return []string{it.Module}
+	}
+	return nil
 }
 
 // stackNames: a stack's name and the modules it names, of either shape -
@@ -264,17 +460,31 @@ func stackNames(raw []byte) (string, []string, error) {
 	return doc.Name, mods, nil
 }
 
-// offer: what this deployment offers of a kind, for a member that asked
-func (n *network) offer(kind string) netLibrary {
+// library: the offer index, read again where it has gone stale
+func (n *network) library() *netLibIndex {
 	n.libMu.Lock()
-	stale := time.Since(n.libAt) > libFresh || n.lib == nil
+	ix := n.lib
+	stale := ix == nil || time.Since(ix.At) > libFresh
 	n.libMu.Unlock()
 	if stale {
 		n.scanLibrary()
+		n.libMu.Lock()
+		ix = n.lib
+		n.libMu.Unlock()
 	}
-	n.libMu.Lock()
-	defer n.libMu.Unlock()
-	items := n.lib[kind]
+	if ix == nil {
+		ix = &netLibIndex{Dirs: map[string]*libDir{}, Count: map[string]int{}, Mods: map[string]int{}}
+	}
+	return ix
+}
+
+// offer: what this deployment offers of a kind. The network is never handed
+// this (a listing of a large library is nobody's business and nobody's
+// bandwidth): it is what this deployment's own page and its digest read.
+func (n *network) offer(kind string) netLibrary {
+	ix := n.library()
+	items := ix.items(kind)
+	sort.Slice(items, func(i, j int) bool { return items[i].Made.After(items[j].Made) })
 	out := netLibrary{Items: []netLibraryItem{}}
 	for _, it := range items {
 		out.Items = append(out.Items, it.netLibraryItem)
@@ -285,10 +495,7 @@ func (n *network) offer(kind string) netLibrary {
 // itemBytes: one offered item, by its checksum. The bytes are read again
 // and summed: what is handed over is what the checksum says, or nothing.
 func (n *network) itemBytes(kind, id string) ([]byte, netLibraryItem, error) {
-	n.offer(kind) // (keeps the list fresh)
-	n.libMu.Lock()
-	items := append([]netItem(nil), n.lib[kind]...)
-	n.libMu.Unlock()
+	items := n.library().items(kind)
 	for _, it := range items {
 		if it.ID != id {
 			continue

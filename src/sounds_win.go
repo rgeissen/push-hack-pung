@@ -85,6 +85,8 @@ func (sb *sbState) swCount(src int) int {
 		return len(v.User)
 	case srcFavs:
 		return len(v.Favourites)
+	case srcNetwork:
+		return len(sb.m.net)
 	}
 	return len(v.Recent)
 }

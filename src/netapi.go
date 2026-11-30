@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,39 +39,54 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		})
 	}
 
-	// the browser: everything the network holds, as this deployment has
-	// heard of it, with what the players say of it (netindex.go)
-	mux.HandleFunc("GET /api/network/objects", need(func(w http.ResponseWriter, r *http.Request, n *network) {
-		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-		kind := r.URL.Query().Get("kind")
-		sortBy := r.URL.Query().Get("sort")
-		all := n.objects()
-		out := make([]netObject, 0, len(all))
-		for _, o := range all {
-			if kind != "" && kind != "all" && o.Kind != kind {
-				continue
+	// the finder (netfind.go): what this deployment has been shown of the
+	// network, filtered here, with the members asked beside the answer so
+	// that typing never waits for a stranger's deployment.
+	mux.HandleFunc("GET /api/network/find", need(func(w http.ResponseWriter, r *http.Request, n *network) {
+		v := r.URL.Query()
+		num := func(k string) int { i, _ := strconv.Atoi(v.Get(k)); return i }
+		want := browseWant{
+			Q: v.Get("q"), Module: cleanModuleID(v.Get("module")), Tag: v.Get("tag"), Sort: v.Get("sort"),
+			Plays: v.Get("plays") == "1", Days: num("days"), Offset: num("offset"), Limit: num("limit"),
+		}
+		if k := v.Get("kind"); k != "" && k != "all" {
+			want.Kind = k
+		}
+		if s := v.Get("stars"); s != "" {
+			want.Stars, _ = strconv.ParseFloat(s, 64)
+		}
+		res := n.browse(want)
+		out := map[string]any{"ok": true, "objects": res.Objects, "total": res.Total, "more": res.More,
+			"kinds": res.Kinds, "modules": res.Modules, "makers": res.Makers, "tags": res.Tags,
+			"index": res.Index, "shares": res.Shares, "member": n.member()}
+		// and the members, asked for this query: the next read has their
+		// answer. A query already put to them within the minute asks nobody.
+		if v.Get("ask") != "0" && n.live() {
+			q := netQuery{Kind: want.Kind, Module: want.Module, Tag: want.Tag, Q: want.Q}
+			if want.Kind == "module" {
+				q.Kind = "" // (instruments come from the pack; the query is for the rest)
 			}
-			if q != "" && !strings.Contains(strings.ToLower(o.Name+" "+o.Module+" "+o.By+" "+strings.Join(o.Modules, " ")), q) {
-				continue
+			if want.Days > 0 {
+				q.Newer = time.Now().AddDate(0, 0, -want.Days)
 			}
-			out = append(out, o)
+			if v.Get("wait") == "1" {
+				ctx, cancel := context.WithTimeout(r.Context(), findWait+time.Second)
+				asked, answered, found := n.findNetwork(ctx, q)
+				cancel()
+				out["asked"], out["answered"], out["found"] = asked, answered, found
+				res = n.browse(want)
+				out["objects"], out["total"], out["more"] = res.Objects, res.Total, res.More
+				out["kinds"], out["modules"], out["makers"], out["tags"] = res.Kinds, res.Modules, res.Makers, res.Tags
+				out["index"] = res.Index
+			} else {
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), findWait+time.Second)
+					defer cancel()
+					n.findNetwork(ctx, q)
+				}()
+			}
 		}
-		switch sortBy {
-		case "new":
-			sort.SliceStable(out, func(i, j int) bool { return out[i].Newest.After(out[j].Newest) })
-		case "name":
-			sort.SliceStable(out, func(i, j int) bool {
-				return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-			})
-		case "offers":
-			sort.SliceStable(out, func(i, j int) bool { return out[i].Offers > out[j].Offers })
-		}
-		total := len(out)
-		if len(out) > 300 {
-			out = out[:300]
-		}
-		writeJSON(w, 200, map[string]any{"ok": true, "objects": out, "total": total,
-			"index": n.indexStatus(), "shares": n.shares(), "member": n.member()})
+		writeJSON(w, 200, out)
 	}))
 
 	// what this player says of an object, for everyone in the network
