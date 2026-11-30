@@ -367,14 +367,19 @@ func (n *network) answerSays(w http.ResponseWriter, r *http.Request, c *netCalle
 		}
 	}
 	says := n.index.since(after, saysPerCall)
-	writeJSON(w, 200, map[string]any{"ok": true, "says": says, "now": time.Now().UTC()})
+	// the certifications travel with the sayings, so a member that cannot
+	// reach pung.live still learns what it has certified, and a deployment
+	// shows the same mark and the same default filter offline (netcert.go)
+	writeJSON(w, 200, map[string]any{"ok": true, "says": says, "certs": n.certs.all(saysPerCall),
+		"now": time.Now().UTC()})
 }
 
 // answerTellSays: a member hands over what it has heard (so a deployment
 // that cannot be called is not a dead end in the gossip)
 func (n *network) answerTellSays(w http.ResponseWriter, r *http.Request, c *netCaller) {
 	var in struct {
-		Says []signedSay `json:"says"`
+		Says  []signedSay  `json:"says"`
+		Certs []signedCert `json:"certs"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, netListMax)).Decode(&in) != nil {
 		netFail(w, 400, "that is no list of sayings")
@@ -392,7 +397,21 @@ func (n *network) answerTellSays(w http.ResponseWriter, r *http.Request, c *netC
 	if took > 0 {
 		n.index.save()
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "took": took})
+	// a certification is pung.live's signature or it is nothing: whoever
+	// hands it over is not asked to be trusted (netcert.go, readCert)
+	certs := 0
+	for i, sc := range in.Certs {
+		if i >= saysPerCall {
+			break
+		}
+		if n.certs.learn(sc) {
+			certs++
+		}
+	}
+	if certs > 0 {
+		n.certs.save() // once for the batch (netcert.go)
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "took": took, "certs": certs})
 }
 
 // sharesOf: what a member said it offers, when it last said hello

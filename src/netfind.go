@@ -397,13 +397,17 @@ type browseWant struct {
 	Tag     string // only what is tagged so (sndtags.go)
 	Maker   string // only what this maker made
 	Factory bool   // show the FACTORY presets members have heard, too (netfactory.go)
-	Q       string
-	Plays   bool    // only what every instrument of it is installed here
-	Stars   float64 // at least this many
-	Days    int     // made within so many days
-	Sort    string  // rank | new | name | offers
-	Offset  int
-	Limit   int
+	// Certified: only what pung.live has looked at and signed (netcert.go).
+	// The finder has this ON by default, everywhere, and says in a line what
+	// it is keeping out.
+	Certified bool
+	Q         string
+	Plays     bool    // only what every instrument of it is installed here
+	Stars     float64 // at least this many
+	Days      int     // made within so many days
+	Sort      string  // rank | new | name | offers
+	Offset    int
+	Limit     int
 }
 
 type browseFacet struct {
@@ -414,8 +418,13 @@ type browseFacet struct {
 }
 
 type browseResult struct {
-	Objects []netObject            `json:"objects"`
-	Total   int                    `json:"total"`
+	Objects []netObject `json:"objects"`
+	Total   int         `json:"total"`
+	// Rest: how many pass every other filter and are NOT certified - what
+	// the default filter is keeping out when it is on, and how much of what
+	// is shown nobody has looked at when it is off. The finder owes its
+	// reader this number either way (network.js, certLine).
+	Rest    int                    `json:"rest"`
 	Kinds   map[string]int         `json:"kinds"`
 	Modules []browseFacet          `json:"modules"`
 	Makers  []browseFacet          `json:"makers"`
@@ -479,11 +488,13 @@ func (n *network) browse(w browseWant) browseResult {
 	// the instruments of the pack, which every member can install
 	installed := map[string]bool{}
 	names := map[string]string{}
+	inPack := map[string]bool{}
 	if n.h != nil && n.h.mods != nil {
 		for id := range n.h.mods.installed() {
 			installed[id] = true
 		}
 		for _, e := range n.h.mods.catalogEntries() {
+			inPack[e.ID] = true // the pack is pung.live's own signed work: certified by construction
 			names[e.ID] = e.Name
 			if e.Name == "" {
 				names[e.ID] = e.ID
@@ -508,6 +519,7 @@ func (n *network) browse(w browseWant) browseResult {
 		since = time.Now().AddDate(0, 0, -w.Days)
 	}
 	kinds := map[string]int{"module": 0, "preset": 0, "stack": 0, kindFactory: 0}
+	rest := 0
 	modCount := map[string]int{}
 	makeCount := map[string]int{}
 	tagCount := map[string]int{}
@@ -515,6 +527,13 @@ func (n *network) browse(w browseWant) browseResult {
 	for i := range all {
 		o := all[i]
 		o.Stars, o.Ratings, o.Mine, o.Flags = ix.saysOf(o.Kind+"/"+o.ID, account)
+		// certified: pung.live signed this one, or - for an instrument - it is
+		// in the pack pung.live builds and signs, which is the same word kept
+		// by other means (netcert.go)
+		if c := n.certified(o.Kind, o.ID, inPack); c != nil {
+			o.Certified = true
+			o.CertifiedAt = c.At
+		}
 		if o.Name == "" {
 			o.Name = o.ID
 			if len(o.ID) > 8 && o.Kind != "module" {
@@ -547,6 +566,9 @@ func (n *network) browse(w browseWant) browseResult {
 			if w.Plays && !playsHere(o, installed) {
 				return false
 			}
+			if skip != "cert" && w.Certified && !o.Certified {
+				return false
+			}
 			if w.Stars > 0 && (o.Ratings == 0 || o.Stars < w.Stars) {
 				return false
 			}
@@ -557,6 +579,9 @@ func (n *network) browse(w browseWant) browseResult {
 				return false
 			}
 			return true
+		}
+		if !o.Certified && pass("cert") {
+			rest++ // it answers everything but the certified filter
 		}
 		if pass("") {
 			kinds[o.Kind]++
@@ -613,7 +638,7 @@ func (n *network) browse(w browseWant) browseResult {
 			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 		})
 	}
-	res := browseResult{Total: len(out), Kinds: kinds, Shares: n.shares(), Index: n.indexStatus()}
+	res := browseResult{Total: len(out), Rest: rest, Kinds: kinds, Shares: n.shares(), Index: n.indexStatus()}
 	res.Modules = facets(modCount, func(id string) (string, bool) {
 		nm := names[id]
 		if nm == "" {
@@ -723,4 +748,18 @@ func facets(count map[string]int, name func(string) (string, bool), max int) []b
 		out = out[:max]
 	}
 	return out
+}
+
+// certified: pung.live's word about one object, or nil. An instrument of the
+// signed pack counts as certified without a certification of its own: the
+// pack IS pung.live's signed word about those, and saying it twice would
+// only mean the two could disagree.
+func (n *network) certified(kind, id string, inPack map[string]bool) *netCert {
+	if c := n.certs.of(kind + "/" + id); c != nil {
+		return c
+	}
+	if kind == "module" && inPack[id] {
+		return &netCert{V: 1, Kind: kind, Object: id, Why: "in the pack"}
+	}
+	return nil
 }

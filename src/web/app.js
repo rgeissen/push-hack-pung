@@ -81,7 +81,7 @@
     state.status = st;
     // a newer release (newest.go): said beside the version, with the way to the Pung Installer on pung.live
     const rv = $("rail-version");
-    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/deployments.html#installer" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? "Mac" : "Push"}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
+    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/install.html" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? "Mac" : "Push"}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
     else rv.textContent = st.version ? "v" + st.version : "";
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }

@@ -449,7 +449,8 @@ func (n *network) sayRound(ctx context.Context) {
 	for _, m := range n.askable() {
 		c, cancel := context.WithTimeout(ctx, netCallWait)
 		var out struct {
-			Says []signedSay `json:"says"`
+			Says  []signedSay  `json:"says"`
+			Certs []signedCert `json:"certs"`
 		}
 		err := n.callJSON(c, m, "GET", netProtocol+"/says?after="+after.UTC().Format(time.RFC3339), nil, &out)
 		if err == nil {
@@ -462,9 +463,22 @@ func (n *network) sayRound(ctx context.Context) {
 			if took > 0 {
 				n.index.save()
 			}
+			// pung.live's certifications come along with the sayings. They are
+			// taken from any member, because what makes one is pung.live's
+			// signature and not who carries it (netcert.go).
+			got := 0
+			for _, sc := range out.Certs {
+				if n.certs.learn(sc) {
+					got++
+				}
+			}
+			if got > 0 {
+				n.certs.save() // once for the batch (netcert.go)
+			}
 			// and what this one has heard, so that a member which cannot be
 			// called is not a dead end
-			n.callJSON(c, m, "POST", netProtocol+"/says", map[string]any{"says": n.index.since(after, saysPerCall)}, nil) //nolint:errcheck
+			n.callJSON(c, m, "POST", netProtocol+"/says", map[string]any{"says": n.index.since(after, saysPerCall),
+				"certs": n.certs.all(saysPerCall)}, nil) //nolint:errcheck
 		}
 		cancel()
 	}

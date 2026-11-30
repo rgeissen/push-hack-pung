@@ -319,6 +319,12 @@
   <button type="button" class="btn icon close" id="mod-sheet-close" aria-label="Close">✕</button>
   <div id="mod-sheet-body"></div>
 </dialog>
+<!-- finder:start - DO NOT MOVE THIS MARKER. pung.live's own pages show the
+     same finder: site/build.py takes everything between these markers (the
+     template and the thing's own page) into its Instruments, Stacks and
+     Presets pages, and refuses to build if they are not here. Markup added
+     outside them is a difference between a deployment's page and
+     pung.live's, which is what this is meant to prevent. -->
 <template id="nb-template">
     <div id="net-browser" hidden>
       <div class="nb-head">
@@ -344,7 +350,9 @@
       </div>
       <div class="nb-main">
         <aside class="nb-rail" aria-label="Narrow it down">
-          <label class="nb-check"><input type="checkbox" id="nb-plays" checked>
+          <label class="nb-check cert"><input type="checkbox" id="nb-cert" checked>
+            <span>Certified by pung.live</span></label>
+          <label class="nb-check only-dep"><input type="checkbox" id="nb-plays" checked>
             <span>Only what plays here</span></label>
           <label class="nb-check"><input type="checkbox" id="nb-stars">
             <span>Rated four stars or better</span></label>
@@ -365,6 +373,7 @@
           </div>
         </aside>
         <div class="nb-pane">
+          <p class="nb-cert-line" id="nb-cert-line" hidden></p>
           <p class="nb-both" id="nb-both" hidden></p>
           <div class="nb-scroll" id="nb-scroll" tabindex="0" role="listbox" aria-label="What the network holds">
             <div class="nb-tall" id="nb-tall"><div class="nb-rows" id="nb-list"></div></div>
@@ -378,6 +387,7 @@
   <button type="button" class="btn icon close" id="nb-sheet-close" aria-label="Close">✕</button>
   <div id="nb-sheet-body"></div>
 </dialog>
+<!-- finder:end -->
 <dialog class="confirm" id="confirm" aria-labelledby="confirm-text">
   <p id="confirm-text"></p>
   <div class="confirm-acts">

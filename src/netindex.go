@@ -581,10 +581,17 @@ func (ix *netIndex) count() (digests, ratings, flags int) {
 	return len(ix.orders[sayDigest]), len(ix.orders[sayRating]), len(ix.orders[sayFlag])
 }
 
+// generation: it moves whenever anything the finder draws has changed, so a
+// page that is open redraws. A certification arriving counts: it changes
+// what the default filter lets through (netcert.go).
 func (ix *netIndex) generation() uint64 {
 	ix.mu.Lock()
-	defer ix.mu.Unlock()
-	return ix.seq
+	seq := ix.seq
+	ix.mu.Unlock()
+	if ix.n != nil && ix.n.certs != nil {
+		seq += ix.n.certs.version()
+	}
+	return seq
 }
 
 // digests: what every member says it can answer, by its fingerprint
@@ -626,6 +633,11 @@ type netObject struct {
 	Flags   int        `json:"flags,omitempty"`
 	Here    bool       `json:"here,omitempty"` // it is in this deployment's own library
 	Rank    float64    `json:"rank"`
+
+	// pung.live has looked at this one and signed it (netcert.go). A fact,
+	// not a recommendation, and the finder's default filter.
+	Certified   bool      `json:"certified,omitempty"`
+	CertifiedAt time.Time `json:"certified_at,omitempty"`
 }
 
 // remember: what a member answered, into the cache of things seen. Returns
@@ -882,5 +894,5 @@ func (n *network) indexStatus() map[string]any {
 	seen := len(n.index.objs)
 	n.index.mu.Unlock()
 	return map[string]any{"members": digests, "ratings": ratings, "flags": flags,
-		"seen": seen, "gen": n.index.generation()}
+		"seen": seen, "certified": n.certs.count(), "gen": n.index.generation()}
 }

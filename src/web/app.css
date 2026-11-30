@@ -753,7 +753,14 @@ ul.net-recent .who, ul.net-recent .size { color: var(--faint); }
 .net-grid .bad { color: var(--warn); }
 @media (max-width: 760px) { .net-grid { grid-template-columns: 1fr; } }
 
-/* the network's finder (network.js): a million things, found in one place.
+/* finder:start - DO NOT MOVE THIS MARKER.
+   pung.live's own pages show the same finder (site/build.py takes everything
+   between these two markers into site/finder.css, and refuses to build if
+   they are not here). So these rules are the finder's EVERYWHERE: a rule
+   written outside them is a difference between a deployment's page and
+   pung.live's, which is the one thing this is meant to prevent.
+
+   the network's finder (network.js): a million things, found in one place.
    The list is windowed - only the rows in view are in the page - so the
    same markup holds at a hundred thousand rows as at ten. */
 .nb-head { margin: 18px 0 0; }
@@ -763,6 +770,10 @@ ul.net-recent .who, ul.net-recent .size { color: var(--faint); }
   border: 1px solid var(--line2); padding: 7px 10px; min-width: 280px; flex: 0 1 360px; }
 .nb-bar input[type=search]:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .nb-kinds, .nb-sorts { display: flex; border: 1px solid var(--line); }
+/* a display rule beats the hidden attribute, and the finder hides these when
+   the section it is mounted in fixes the kind (PungFinder.mount): without
+   this, the Presets page offered a button for Stacks */
+.nb-kinds[hidden], .nb-head[hidden], #net-browser[hidden] { display: none; }
 .nb-kinds button, .nb-sorts button { font: 500 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase;
   color: var(--muted); background: var(--panel); border: 0; border-right: 1px solid var(--line); padding: 7px 11px; cursor: pointer; }
 .nb-kinds button i { font-style: normal; color: var(--faint); margin-left: 4px; }
@@ -788,7 +799,13 @@ ul.net-recent .who, ul.net-recent .size { color: var(--faint); }
 .nb-facet .dot.no { background: transparent; }
 
 .nb-pane { min-width: 0; }
-.nb-scroll { height: min(62vh, 620px); overflow-y: auto; background: var(--line); border: 1px solid var(--line); }
+/* the list takes the room its rows need, up to the screen's. It had a fixed
+   height, so one stack sat in six hundred pixels of empty grey (the owner,
+   2026-11-30). draw() sets the height from the row count; this is the bound
+   it may not pass, and the floor under an empty list. */
+.nb-scroll { height: min(62vh, 620px); min-height: 132px; overflow-y: auto; background: var(--line); border: 1px solid var(--line); }
+/* nothing to show: the sentence is the whole of it, with no grey under it */
+.nb-scroll[style*="height: auto"] { min-height: 0; background: var(--panel); }
 .nb-scroll:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
 .nb-tall { position: relative; }
 .nb-rows { position: absolute; left: 0; right: 0; }
@@ -848,6 +865,29 @@ ul.nb-why li { background: var(--panel); display: grid; grid-template-columns: m
 ul.nb-why .t { font: 600 12.5px var(--sans); color: var(--fg); }
 ul.nb-why .g { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
 
+/* Certified: pung.live has looked at an object and signed its checksum
+   (network.js). The filter is ON by default, so the line under the bar must
+   always say what it is keeping out - a default filter that says nothing is
+   a filter that lies. The mark is quiet: a fact, not a medal. */
+.nb-check.cert input { accent-color: var(--ok); }
+.nb-cert { color: var(--ok); font: 700 11px var(--sans); margin-right: 5px; }
+.nb-cert-line { margin: 0 0 8px; padding: 8px 12px; font: 400 12.5px/1.5 var(--sans); color: var(--muted);
+  border-left: 3px solid var(--ok); background: #39d35312; }
+.nb-cert-line b { color: var(--fg); font-weight: 600; }
+.nb-cert-line button { background: none; border: 0; padding: 0; font: inherit; color: var(--ok); cursor: pointer; text-decoration: underline; }
+.nb-cert-line button:hover { color: var(--fg); }
+#nb-sheet-body .nb-where { margin: 0; color: var(--muted); }
+
+/* the same finder on pung.live, where nothing is taken: the deployment's own
+   filter has no meaning there, the stars are a reading, and the row's last
+   cell keeps its width so the columns line up with a deployment's */
+body[data-public] .nb-check.only-dep { display: none; }
+/* "installed here" has no meaning without a deployment */
+body[data-public] .nb-rail .dot { display: none; }
+.nb-plaintags { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.nb-stars.read .st { cursor: default; }
+.nb-look { display: inline-block; min-width: 1px; }
+
 .nb-both { margin: 0 0 8px; padding: 8px 12px; font: 400 12.5px/1.5 var(--sans); color: var(--muted);
   border-left: 3px solid var(--amber); background: #ffb0000d; }
 .nb-both b { color: var(--fg); font-weight: 600; }
@@ -881,7 +921,13 @@ ul.nb-why .g { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform
 .view .global > #net-browser { display: block; }
 .view .global .nb-head { margin-top: 0; }
 .nb-kind.stack { color: var(--midi); border-color: color-mix(in srgb, var(--midi) 50%, transparent); }
+.nb-kind.preset { color: var(--steel); border-color: color-mix(in srgb, var(--steel) 50%, transparent); }
+/* a thing's own page wears the same colour its row does: a preset was muted
+   in the list and green on its page, which is the audio effect's colour */
+.sheet-head.preset { --k: var(--steel); }
+.sheet-head.stack { --k: var(--midi); }
 #stk-list .nb-row { grid-template-columns: 74px minmax(120px, 1.5fr) minmax(80px, 1fr) auto auto auto 26px; }
+/* finder:end */
 
 /* the network, inside Setup (the owner, 2026-11-30): who you are in it, and
    where what it holds is to be found */

@@ -34,6 +34,11 @@
   };
   const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? "Testing on this Mac" : "Testing on the Push" };
   const PUBLIC = document.body.dataset.public === "1";
+  // where the catalog and the screens are. On a deployment they are Pung's
+  // own, at the root; on pung.live they are beside the page, or - since this
+  // page is served as /instruments/ while a Push reads /modules/catalog.json
+  // and must go on doing so - wherever data-data says (site/build.py).
+  const DBASE = PUBLIC ? String(document.body.dataset.data || "") : "/";
   // pung.live's Modules page is the catalog alone (the owner, 2026-11-27: nothing about one Pung install on
   // pung.live outside Deployments). It asks no deployment anything; once the site is launched it knows the
   // visitor's deployments by their names (their browser's list, site/pushlink.js) for the place switcher,
@@ -62,7 +67,7 @@
     shotsAsked = true;
     // (asked for afresh each time, and each picture named by the index it came with: a browser that kept
     // an older one would show the pictures of before, or none)
-    fetch(PUBLIC ? "screens/index.json" : "/screens/index.json", { cache: "no-cache" }).then((r) => {
+    fetch(DBASE + "screens/index.json", { cache: "no-cache" }).then((r) => {
       shotsV = ((r.headers.get("etag") || r.headers.get("last-modified") || "").match(/[0-9a-z]+/gi) || []).join("").slice(-16);
       return r.ok ? r.json() : {};
     }).then((j) => { m.shots = j || {}; render(); }).catch(() => {});
@@ -71,13 +76,13 @@
   const shotsOf = (x) => m.shots[x.id];
   // a module with a front panel of its own ("custom interface"), against one Pung draws its own pages for
   const customOf = (x) => { const sh = shotsOf(x); return sh && sh.panel ? sh : null; };
-  const shotURL = (x, f) => `${PUBLIC ? "" : "/"}screens/${encodeURIComponent(x.id)}/${encodeURIComponent(f)}${shotsV ? "?v=" + shotsV : ""}`;
+  const shotURL = (x, f) => `${DBASE}screens/${encodeURIComponent(x.id)}/${encodeURIComponent(f)}${shotsV ? "?v=" + shotsV : ""}`;
 
   async function load(refresh) {
     loadShots();
     let d;
     if (PUBLIC) {
-      if (!m.site) { try { m.site = await (await fetch("catalog.json", { cache: "no-cache" })).json(); } catch (e) { m.site = null; } }
+      if (!m.site) { try { m.site = await (await fetch(DBASE + "catalog.json", { cache: "no-cache" })).json(); } catch (e) { m.site = null; } }
       d = m.data = m.site;
       if (d && m.wantOpen && d.modules.some((x) => x.id === m.wantOpen)) { const id = m.wantOpen; m.wantOpen = null; render(); openSheet(id); }
       render();

@@ -25,6 +25,28 @@
 
   const S = { n: null, busy: false, fast: 0, tried: false };
 
+  // ---- one finder, two places -------------------------------------------------
+  //
+  // This finder is the network's list wherever it is shown, so that a player
+  // who learns it on pung.live knows it on their Push and the other way
+  // round. It differs in two ways only, and both are read here rather than
+  // in the drawing:
+  //
+  //	WHERE THE ROWS COME FROM   on a deployment, that deployment's own index
+  //	                           (/api/network/find). On pung.live, the
+  //	                           registry's index: the page defines
+  //	                           PungFinderSource before this file runs
+  //	                           (site/netpublic.js).
+  //	WHAT MAY BE DONE           on a deployment: take it in, rate it, report
+  //	                           it. On pung.live: nothing. It shows the
+  //	                           objects; taking one is a press on the
+  //	                           deployment that will hold it (the owner,
+  //	                           2026-11-30: "this is just to showcase the
+  //	                           objects - the actual deployment is happening
+  //	                           on the individual deployment pages").
+  const PUBLIC = !!(document.body && document.body.dataset && document.body.dataset.public);
+  const SRC = window.PungFinderSource || { find: (qs) => api("/api/network/find?" + qs) };
+
   function bytes(n) {
     if (!n) return "0";
     if (n >= 1 << 30) return (n / (1 << 30)).toFixed(1) + " GB";
@@ -181,12 +203,12 @@
   const OVER = 6;        // rows drawn above and below the view
 
   const B = { q: "", kind: "all", sort: "rank", module: "", maker: "", tag: "", mq: "",
-    plays: true, stars: 0, days: 0,
+    plays: true, stars: 0, days: 0, cert: true,
     pages: new Map(), total: 0, kinds: {}, mods: [], makers: [], tags: [], at: -1,
-    asked: 0, answered: 0, gen: -1, want: 0, first: 0, hold: 0, said: "" };
+    asked: 0, answered: 0, gen: -1, want: 0, first: 0, hold: 0, said: "", rest: 0 };
 
   function filterKey() {
-    return [B.q, B.kind, B.sort, B.module, B.maker, B.tag, B.plays, B.stars, B.days].join("\u0001");
+    return [B.q, B.kind, B.sort, B.module, B.maker, B.tag, B.plays, B.stars, B.days, B.cert].join("\u0001");
   }
 
   function params(offset, extra) {
@@ -197,6 +219,7 @@
     if (B.module) p.set("module", B.module);
     if (B.tag) p.set("tag", B.tag);
     if (B.plays) p.set("plays", "1");
+    if (B.cert) p.set("certified", "1");
     if (B.stars) p.set("stars", String(B.stars));
     if (B.days) p.set("days", String(B.days));
     p.set("offset", String(offset));
@@ -209,14 +232,23 @@
   // waits for them (the first read of a query, so the first view is full).
   async function page(offset, opts) {
     const key = filterKey();
-    const v = await api(`/api/network/find?${params(offset, opts || {})}`);
-    if (v.ok === false || key !== filterKey()) return null;
+    const v = await SRC.find(params(offset, opts || {}));
+    if (v.ok === false) {
+      // a service that is down and a network that is empty are not the same
+      // thing, and a page that cannot tell them apart teaches nothing
+      B.said = v.error || "That could not be read.";
+      draw();
+      return null;
+    }
+    B.said = "";
+    if (key !== filterKey()) return null;
     B.total = v.total || 0;
     B.kinds = v.kinds || {};
     B.mods = v.modules || [];
     B.makers = v.makers || [];
     B.tags = v.tags || [];
     if (v.asked !== undefined) { B.asked = v.asked; B.answered = v.answered; }
+    B.rest = v.rest || 0; // what the certified filter is keeping out of this list
     B.gen = (v.index || {}).gen;
     const rows = (v.objects || []).filter((o) => !B.maker || o.by === B.maker);
     B.pages.set(Math.floor(offset / PAGE), rows);
@@ -270,9 +302,24 @@
     const full = Math.round(o.stars || 0);
     for (let i = 1; i <= 5; i++) {
       const on = (o.mine ? i <= o.mine : i <= full) ? " on" : "";
-      out += `<button type="button" class="st${on}${o.mine ? " mine" : ""}" data-rate="${i}" title="${i} star${i === 1 ? "" : "s"}">★</button>`;
+      // on pung.live they are a reading, not a vote: a span, not a button, so
+      // nothing here offers a press that would have to be refused
+      out += PUBLIC
+        ? `<span class="st${on}" aria-hidden="true">★</span>`
+        : `<button type="button" class="st${on}${o.mine ? " mine" : ""}" data-rate="${i}" title="${i} star${i === 1 ? "" : "s"}">★</button>`;
     }
-    return `<span class="nb-stars${big ? " big" : ""}" data-for="${esc(o.kind)}/${esc(o.id)}">${out}</span>`;
+    const label = o.ratings ? `${(o.stars || 0).toFixed(1)} of 5 from ${o.ratings} vote${o.ratings === 1 ? "" : "s"}` : "not rated yet";
+    return `<span class="nb-stars${big ? " big" : ""}${PUBLIC ? " read" : ""}" data-for="${esc(o.kind)}/${esc(o.id)}"${PUBLIC ? ` role="img" aria-label="${esc(label)}"` : ""}>${out}</span>`;
+  }
+
+  // cert: pung.live has looked at this and signed its checksum. It is shown
+  // the same way everywhere, and it is a fact about the object rather than a
+  // recommendation: what is NOT certified says so in its own words, and is
+  // never dressed up to look as though it were.
+  function cert(o) {
+    return o.certified
+      ? `<span class="nb-cert" title="Certified: pung.live has looked at this">✓</span>`
+      : "";
   }
 
   function canTake(o) {
@@ -281,6 +328,7 @@
   }
 
   function act(o) {
+    if (PUBLIC) return `<span class="nb-look" aria-hidden="true"></span>`;
     if (o.here) return `<span class="nb-here">here</span>`;
     if (o.kind === "module") return `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`;
     if (!canTake(o)) return `<span class="nb-locked" title="Sharing is both ways: share yours and you can take others'">share yours</span>`;
@@ -304,7 +352,7 @@
       : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map(esc).join(", ");
     return `<article class="nb-row${i === B.at ? " at" : ""}" data-i="${i}" data-id="${esc(o.kind)}/${esc(o.id)}" role="option" aria-selected="${i === B.at}">
       <span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}</span>
-      <span class="nb-name">${esc(o.name || o.id.slice(0, 8))}${chip(o)}</span>
+      <span class="nb-name">${cert(o)}${esc(o.name || o.id.slice(0, 8))}${chip(o)}</span>
       <span class="nb-what">${what}</span>
       ${stars(o)}
       <span class="nb-n">${o.ratings ? `${(o.stars || 0).toFixed(1)} · ${o.ratings}` : "—"}</span>
@@ -319,6 +367,9 @@
   function draw() {
     const sc = $("nb-scroll"), box = $("nb-list"), tall = $("nb-tall");
     if (!sc || !box) return;
+    // the box is as tall as its rows, up to what the stylesheet allows. A
+    // fixed height put one stack in six hundred pixels of empty grey.
+    fit(sc);
     const set = (k, n) => {
       const b = document.querySelector(`#net-browser [data-kind="${k}"] i`);
       if (b) b.textContent = n === undefined || n === null ? "" : n.toLocaleString();
@@ -333,6 +384,7 @@
       box.innerHTML = `<p class="note nb-none">${esc(empty())}</p>`;
       foot();
       both();
+      certLine();
       return;
     }
     const view = sc.clientHeight || 520;
@@ -351,7 +403,26 @@
     wireRows();
     foot();
     both();
+    certLine();
     for (const off of need) fill(off);
+  }
+
+  // fit: the list's height, from the rows it has. Read from the stylesheet
+  // once (its min and max are the design's), then set per draw.
+  let bounds = null;
+  function fit(sc) {
+    if (!bounds) {
+      const cs = getComputedStyle(sc);
+      bounds = { min: parseFloat(cs.minHeight) || 132, max: sc.clientHeight || 620 };
+      if (bounds.max < bounds.min) bounds.max = bounds.min;
+    }
+    if (!B.total) {
+      // nothing to show: the words are the whole of it. A floor here left an
+      // empty grey slab under the sentence.
+      sc.style.height = "auto";
+      return;
+    }
+    sc.style.height = Math.max(bounds.min, Math.min(bounds.max, B.total * ROWH + 2)) + "px";
   }
 
   let filling = new Set();
@@ -364,9 +435,12 @@
   }
 
   function empty() {
-    if (!S.n || !S.n.member) return "This deployment is not a member yet.";
+    if (B.said) return B.said;
+    if (!PUBLIC && (!S.n || !S.n.member)) return "This deployment is not a member yet.";
     if (B.q || B.module || B.maker || B.tag || B.stars || B.days) return "Nothing here answers that. Try fewer words, or let go of a filter.";
-    if (B.plays && B.kind === "preset") return "No presets yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
+    if (B.cert && B.rest) return "Nothing certified answers that. There is more that nobody at pung.live has looked at.";
+    if (!PUBLIC && B.plays && B.kind === "preset") return "No presets yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
+    if (PUBLIC) return "Nothing here yet. Players publish to the network from their own deployments, and what they offer appears here.";
     return "Nothing has been heard of yet. The members tell each other what they can answer as they meet; a moment after joining, this fills.";
   }
 
@@ -375,6 +449,7 @@
   function both() {
     const el = $("nb-both");
     if (!el) return;
+    if (PUBLIC) { el.hidden = true; return; } // nothing is taken here, so nothing is owed here
     const sh = (S.n && S.n.shares) || {};
     const want = B.kind === "stack" ? "stacks" : B.kind === "preset" ? "presets" : "";
     const none = !sh.stacks && !sh.presets;
@@ -395,8 +470,40 @@
     }
   }
 
+  // certLine: the one sentence the default filter owes its reader. A filter
+  // that is on by default and silent is a filter that lies, so this says
+  // what it is keeping out, in numbers, with the press that shows it - and
+  // when it is off it says how much of what you see nobody has looked at.
+  function certLine() {
+    const el = $("nb-cert-line");
+    if (!el) return;
+    if (!B.rest) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = B.cert
+      ? `Showing what pung.live has certified. <b>${B.rest.toLocaleString()} more</b>
+         ${B.rest === 1 ? "has" : "have"} not been looked at.
+         <button type="button" id="nb-cert-all">Show ${B.rest === 1 ? "it" : "them"} too</button>`
+      : `Everything the network holds, certified or not: <b>${B.rest.toLocaleString()}</b> of these
+         ${B.rest === 1 ? "has" : "have"} not been looked at by anybody at pung.live.
+         <button type="button" id="nb-cert-all">Certified only</button>`;
+    const b = $("nb-cert-all");
+    if (b) b.onclick = () => {
+      B.cert = !B.cert;
+      const sw = $("nb-cert");
+      if (sw) sw.checked = B.cert;
+      fresh(true);
+    };
+  }
+
   function foot() {
     const parts = [];
+    if (PUBLIC) {
+      if (B.total) parts.push(`${B.total.toLocaleString()} of what the network holds`);
+      parts.push("pung.live's own index of what members offer, whether they are online now or not");
+      parts.push("taking one is a press on the deployment that will hold it");
+      $("nb-foot").textContent = parts.join(" · ");
+      return;
+    }
     if (B.asked) parts.push(`${B.answered} of ${B.asked} member${B.asked === 1 ? "" : "s"} answered`);
     const mem = ((S.n || {}).index || {}).members;
     if (mem) parts.push(`${mem} member${mem === 1 ? "" : "s"} known`);
@@ -485,7 +592,7 @@
   function sheet(o) {
     const dlg = $("nb-sheet"), body = $("nb-sheet-body");
     const mods = (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean);
-    const cls = o.kind === "module" ? "" : o.kind === "stack" ? "midi" : "afx";
+    const cls = o.kind === "module" ? "" : o.kind; // its own page wears its row's colour (app.css)
     body.innerHTML = `
       <header class="sheet-head ${cls}">
         <p class="kind"><span>${esc(KINDS[o.kind] || o.kind)}</span>${o.here ? '<span class="nb-here">here</span>' : ""}${o.flags ? `<span class="nb-flagged">⚑ ${o.flags} flagged</span>` : ""}</p>
@@ -493,31 +600,43 @@
         <p class="by">${o.by ? "from " + esc(o.by) : "maker unknown"}</p>
       </header>
       <div class="nb-sheet-facts">
+        <div><dt>Certified</dt><dd>${o.certified
+          ? `Yes${o.certified_at ? ", " + esc(String(o.certified_at).slice(0, 10)) : ""} — pung.live has looked at this and signed it`
+          : "Not yet: nobody at pung.live has looked at this"}</dd></div>
         <div><dt>What the players say</dt><dd>${o.ratings ? `${(o.stars || 0).toFixed(1)} of 5, ${o.ratings} vote${o.ratings === 1 ? "" : "s"}` : "not rated yet"}</dd></div>
         ${o.kind === "module" ? "" : `<div><dt>Held by</dt><dd>${o.offers || 0} member${o.offers === 1 ? "" : "s"}</dd></div>`}
         ${mods.length ? `<div><dt>${o.kind === "preset" ? "For" : "Instruments"}</dt><dd>${mods.map(esc).join(", ")}</dd></div>` : ""}
         ${o.size ? `<div><dt>Size</dt><dd>${esc(bytes(o.size))}</dd></div>` : ""}
         ${o.made ? `<div><dt>Made</dt><dd>${esc(ago(o.made))}</dd></div>` : ""}
       </div>
+      ${!(o.why || []).length && (o.tags || []).length ? `<p class="kicker">What it is</p>
+      <p class="nb-plaintags">${o.tags.slice(0, 12).map((t) => `<span class="nb-tag">${esc(t.slice(t.lastIndexOf("|") + 1))}</span>`).join("")}</p>
+      <p class="note">Tags are Live's own, so they mean the same here, in Live's browser and on the Push.</p>` : ""}
       ${(o.why || []).length ? `<p class="kicker">What it is</p>
       <ul class="nb-why">${o.why.map((t) => `<li><span class="t">${esc(t.tag.slice(t.tag.lastIndexOf("|") + 1))}</span>
         <span class="g">${esc(t.tag.split("|")[0])}</span><span class="w">${esc(t.why || "")}</span></li>`).join("")}</ul>
       <p class="note">Tags are Live's own, so they mean the same here, in Live's browser and on the Push. A tag its maker gave it is their word; the others are worked out from the name and the instrument, and say so.</p>` : ""}
-      <p class="kicker">Your vote</p>
+      <p class="kicker">${PUBLIC ? "What the players say" : "Your vote"}</p>
       ${stars(o, true)}
-      <p class="note">One account, one vote. Your stars travel the network signed with your deployment's own key, and the order everyone sees is worked out on their own machine from what they have heard.</p>
+      <p class="note">${PUBLIC
+        ? "One account, one vote. The stars are cast on the players' own deployments and travel the network signed; this page only reads them."
+        : "One account, one vote. Your stars travel the network signed with your deployment's own key, and the order everyone sees is worked out on their own machine from what they have heard."}</p>
       <div class="sheet-actions">
-        ${o.here ? '<span class="nb-here">in your library</span>'
+        ${PUBLIC
+          ? `<p class="note nb-where">This page shows what the network holds. ${o.kind === "module"
+              ? `Install it on one of your deployments, on its own page.`
+              : `Take it in on the deployment that is to hold it, on its own page.`}</p>`
+          : `${o.here ? '<span class="nb-here">in your library</span>'
           : o.kind === "module" ? `<a class="btn primary" href="#modules/${encodeURIComponent(o.id)}">Install it</a>`
           : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`
           : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "presets"} and you can take others'</span>`}
         <span class="grow"></span>
-        <button type="button" class="btn" data-sheet-flag="${esc(o.kind)}/${esc(o.id)}">Report it</button>
+        <button type="button" class="btn" data-sheet-flag="${esc(o.kind)}/${esc(o.id)}">Report it</button>`}
       </div>`;
     body.querySelectorAll(".nb-stars [data-rate]").forEach((b) => (b.onclick = () => rate(`${o.kind}/${o.id}`, +b.dataset.rate)));
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
-    body.querySelector("[data-sheet-flag]").onclick = async () => {
+    if (body.querySelector("[data-sheet-flag]")) body.querySelector("[data-sheet-flag]").onclick = async () => {
       if (!(await ask("Say this should not be in the network? Every member hears it, with your account behind it.", "Report it", true))) return;
       const v = await post("/api/network/flag", { kind: o.kind, object: o.id, why: "wrong" });
       if (v.ok === false) { toast(v.error, true); return; }
@@ -547,9 +666,10 @@
       document.querySelectorAll("#net-browser [data-sort]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       fresh(false);
     }));
-    $("nb-plays").onchange = (e) => { B.plays = e.target.checked; fresh(false); };
-    $("nb-stars").onchange = (e) => { B.stars = e.target.checked ? 4 : 0; fresh(false); };
-    $("nb-new").onchange = (e) => { B.days = e.target.checked ? 7 : 0; fresh(false); };
+    if ($("nb-cert")) $("nb-cert").onchange = (e) => { B.cert = e.target.checked; fresh(true); };
+    if ($("nb-plays")) $("nb-plays").onchange = (e) => { B.plays = e.target.checked; fresh(false); };
+    if ($("nb-stars")) $("nb-stars").onchange = (e) => { B.stars = e.target.checked ? 4 : 0; fresh(false); };
+    if ($("nb-new")) $("nb-new").onchange = (e) => { B.days = e.target.checked ? 7 : 0; fresh(false); };
     const sc = $("nb-scroll");
     let raf = 0;
     sc.onscroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
@@ -579,6 +699,7 @@
   window.PungFinder = {
     mount(kind) {
       wireBarOnce();
+      if (PUBLIC) B.plays = false; // nothing plays "here": there is no deployment
       B.kind = kind || "all";
       B.module = B.maker = B.tag = "";
       B.q = "";
@@ -632,7 +753,7 @@
     if ($("net-stacks")) $("net-stacks").onchange = shares;
     if ($("net-presets")) $("net-presets").onchange = shares;
     if ($("net-seed")) $("net-seed").onchange = async (e) => {
-      if (e.target.checked && !(await page("Hold every module of the pack on this deployment? It will use the disk it needs and serve them to the network.", "Seed"))) {
+      if (e.target.checked && !(await ask("Hold every instrument of the pack on this deployment? It will use the disk it needs and serve them to the network.", "Seed"))) {
         e.target.checked = false; return;
       }
       const v = await post("/api/network/seed", { seed: e.target.checked });
@@ -661,8 +782,8 @@
     if (b) b.click();
   }));
 
-  $("net-on").onchange = async (e) => {
-    if (!e.target.checked && !(await page("Leave the network? What you have stays; nothing more comes or goes.", "Leave", true))) {
+  if ($("net-on")) $("net-on").onchange = async (e) => {
+    if (!e.target.checked && !(await ask("Leave the network? What you have stays; nothing more comes or goes.", "Leave", true))) {
       e.target.checked = true; return;
     }
     const v = await post("/api/network/on", { on: e.target.checked });
@@ -682,5 +803,7 @@
     }
   }
   window.addEventListener("pung:view", (e) => { if (e.detail && e.detail.view === "setup") read(); });
-  loop();
+  // On pung.live there is no deployment to read, no switch to show and
+  // nothing to poll: the finder is mounted by the page and that is all.
+  if (!PUBLIC) loop();
 })();

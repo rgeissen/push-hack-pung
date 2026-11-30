@@ -49,6 +49,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			Q: v.Get("q"), Module: cleanModuleID(v.Get("module")), Tag: v.Get("tag"),
 			Maker: cleanNick(v.Get("maker")), Sort: v.Get("sort"),
 			Plays: v.Get("plays") == "1", Days: num("days"), Offset: num("offset"), Limit: num("limit"),
+			Certified: v.Get("certified") == "1",
 		}
 		if k := v.Get("kind"); k != "" && k != "all" {
 			want.Kind = k
@@ -57,7 +58,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			want.Stars, _ = strconv.ParseFloat(s, 64)
 		}
 		res := n.browse(want)
-		out := map[string]any{"ok": true, "objects": res.Objects, "total": res.Total, "more": res.More,
+		out := map[string]any{"ok": true, "objects": res.Objects, "total": res.Total, "rest": res.Rest, "more": res.More,
 			"kinds": res.Kinds, "modules": res.Modules, "makers": res.Makers, "tags": res.Tags,
 			"index": res.Index, "shares": res.Shares, "member": n.member()}
 		// and the members, asked for this query: the next read has their

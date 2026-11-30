@@ -226,6 +226,7 @@ type network struct {
 	h     *Host
 	id    *peerIdentity
 	dir   *netDirectory
+	certs *certStore // pung.live's certifications, as heard (netcert.go)
 	pn    *peerNet
 	st    *packStore
 	reg   *netRegistry // pung.live's index of the network (netregistry.go)
@@ -305,6 +306,9 @@ func newNetwork(h *Host, id *peerIdentity, pn *peerNet, port int) *network {
 	n.reg = newNetRegistry(n)
 	n.load()
 	n.index = newNetIndex(n)
+	// what pung.live has looked at and signed, which travels between members
+	// and is the finder's default filter (netcert.go)
+	n.certs = newCertStore(filepath.Join(h.dataDir, "peer"))
 	return n
 }
 
