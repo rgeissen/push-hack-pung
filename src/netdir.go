@@ -21,7 +21,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -92,21 +91,7 @@ type netAnnounced struct {
 // certificate travels with it; the directory checks that its fingerprint is
 // the one it claims and that the signature is the key's behind it.
 func (d *netDirectory) sign(body []byte) (cert string, sig string, err error) {
-	id := d.n.id
-	if len(id.cert.Certificate) == 0 {
-		return "", "", errors.New("no certificate")
-	}
-	key, ok := id.cert.PrivateKey.(*ecdsa.PrivateKey)
-	if !ok {
-		return "", "", errors.New("the identity's key is of another kind")
-	}
-	sum := sha256.Sum256(append([]byte(netProofContext), body...))
-	raw, err := ecdsa.SignASN1(rand.Reader, key, sum[:])
-	if err != nil {
-		return "", "", err
-	}
-	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: id.cert.Certificate[0]})
-	return string(pemBytes), base64.StdEncoding.EncodeToString(raw), nil
+	return signProof(netProofContext, d.n.id, body)
 }
 
 // verifyNetProof: the other side of sign, for whoever checks it (the

@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -31,6 +32,7 @@ type peerLayer struct {
 	sync   *syncer
 	srv    *http.Server // the peer port (nil: this Pung only calls)
 	claims *claimStore  // which accounts somebody at this machine let in (peerclaim.go)
+	stood  atomic.Bool  // pung.live has confirmed this deployment's standing since this start (peerstanding.go)
 }
 
 // peersKick: the folders may have changed (see syncer.kick)
@@ -213,6 +215,9 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 		h.peers.srv = pn.serve(ln, h.peerHandler())
 	}
 	s.start(ctx)
+	// being taken out of an account is a fact this deployment establishes
+	// for itself, not a message it has to receive (peerstanding.go)
+	go h.peers.watchStanding(ctx)
 	go h.netw.run(ctx)
 	go h.netw.keepReachable(ctx) // a port from the router, where it gives one (portmap.go)
 	return nil

@@ -605,6 +605,26 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   wording, 2026-11-30).
 - What is kept is the account's name without meaning and nothing else (`<data>/peer/claims.json`). A claim
   nobody answers is of the moment: it is never written down and a restart is as good an answer as no.
+- **Being taken out is a FACT the deployment establishes, not a message it must receive** (`src/peerstanding.go`,
+  the same day, after the owner's own Push): taking a deployment out posts `/api/peers/dismiss` to whatever the
+  browser can reach at that moment, and that call is lost easily - another browser did it, this one cannot
+  reach the Push, the page was closed. The page's comment said "it hears it from the others", which is false:
+  nothing in the peer protocol says "you are out", a peer whose grant no longer names you simply answers 403.
+  So a deployment asks pung.live itself (`POST /v1/standing`, `site/account/standing.go`), proving who it is
+  with its certificate exactly as it does for the network's directory - no browser, no cookie - 90 s after a
+  start and every 30 minutes. **Silence says nothing**: an unreachable service, a 404 from a service older
+  than the question, an answer that cannot be read, all change nothing, and a "no" is asked again a minute
+  later before it is believed (one wrong answer would otherwise unregister a whole fleet where nobody is
+  watching). A "no" twice: `claims.forget`, `sync.farewell`, one line in the log, and the next registration
+  asks on the Push again. `peerstanding_test.go` holds both halves of that.
+- **And pung.live's page never puts back what the account let go** (`site/deployments.js`): "taken out" was
+  remembered per browser (`pung.account.out`), so another browser's sweep added the deployment straight back
+  under the name it knew it by - which is what happened on 2026-11-30 (the owner took "Ableton Push" out and
+  a "push" appeared, the same certificate, with nothing asked of the Push, which never heard either and still
+  held the grant of an hour before). The durable signal is the deployment's own grant: one that holds a grant
+  of THIS account while the account no longer lists it was taken out, in any browser. It is told, and never
+  added again unasked ("Bring it back" is the asking). A Pung that was installed again is not that case: it
+  is in no account at all, and the page asks which it is.
 
 ## Peers: a player's deployments, synchronizing directly (built and released 2026-11-29, Pung 0.7.0)
 

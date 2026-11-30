@@ -53,6 +53,10 @@ func peerWorld(t *testing.T) {
 		peerGateEvery = 40 * time.Millisecond
 		selfAddrs = func() []string { return []string{"127.0.0.1"} }
 		peerHold, peerRescan, peerFresh, peerRetry, peerCalm = 2*time.Second, 150*time.Millisecond, 20*time.Millisecond, 60*time.Millisecond, 30*time.Millisecond
+		// the standing watch never fires by itself in a test: each test asks
+		// for a round, or runs the loop with waits of its own
+		// (peerstanding_test.go)
+		standingFirst, standingEvery, standingAgain, standingWait = time.Hour, time.Hour, 10*time.Millisecond, 4*time.Second
 	})
 }
 

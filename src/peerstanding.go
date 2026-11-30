@@ -1,0 +1,209 @@
+package main
+
+// peerstanding.go: a deployment establishes FOR ITSELF whether the account
+// it believes it is in still holds it.
+//
+// Why this is here. A deployment is let into an account once, by somebody
+// at the machine (peerclaim.go), and taken out again on pung.live's
+// Deployments page. Until 2026-11-30 the taking out was a MESSAGE: the page
+// posted /api/peers/dismiss to each deployment it could reach and swallowed
+// the failure, with the comment "it hears it from the others" - which it
+// does not. Nothing in the peer protocol says "you are out", and a peer
+// that no longer holds you in its grant simply answers 403.
+//
+// So the one call could be lost, and with it everything that hangs off it:
+// the deployment kept the account allowed, and the next sweep of the page
+// that had just taken it out put it straight back with no question asked.
+// It happened to the owner's own Push that day, which is what this answers.
+//
+// The rule, then: BEING TAKEN OUT IS A FACT A DEPLOYMENT CAN ESTABLISH, not
+// a message it has to receive. It proves who it is with its certificate, as
+// it already does for the network's directory, and asks pung.live whether
+// the account holds it (site: account/standing.go). It needs no browser.
+//
+// What it will NOT do:
+//
+//   - act on silence. A Push in a rehearsal room with no internet, a
+//     service that is down, an answer that cannot be read: nothing changes.
+//     Only an answer from pung.live, signed for by the deployment's own
+//     certificate, counts - and only a plain "no".
+//   - act on one answer. A "no" is asked again a minute later and must
+//     come twice. One wrong answer (a service restored from yesterday's
+//     copy, a half-finished deploy) would otherwise unregister a player's
+//     whole fleet, and this runs where nobody is watching.
+//   - say anything about the account it is not already holding. The
+//     question carries its fingerprint and the account it believes in; the
+//     answer is in or out. Nothing of its player is in either.
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// standingContext: what the signature covers. A proof of one kind can never
+// be read as another's (site: standingContext, the same bytes).
+const standingContext = "pung-account-standing-v1\n"
+
+var (
+	standingFirst = 90 * time.Second // after a start: not in the way of anything
+	standingEvery = 30 * time.Minute // and then
+	standingAgain = 60 * time.Second // a "no" is asked once more before it is believed
+	standingWait  = 20 * time.Second // one question's patience
+)
+
+// standingAsk: what the deployment sends
+type standingAsk struct {
+	V       int       `json:"v"`
+	Member  string    `json:"member"`
+	At      time.Time `json:"at"`
+	Account string    `json:"account,omitempty"`
+}
+
+// standingSaid: what pung.live answers
+type standingSaid struct {
+	OK      bool   `json:"ok"`
+	In      bool   `json:"in"`
+	Account string `json:"account,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// watchStanding: the watch itself, for as long as ctx lives
+func (pl *peerLayer) watchStanding(ctx context.Context) {
+	pl.standingWatch(ctx, standingFirst, standingEvery)
+}
+
+// standingWatch: the watch, with its waits said out loud (so that a test
+// can run the loop itself rather than a copy of it)
+func (pl *peerLayer) standingWatch(ctx context.Context, first, every time.Duration) {
+	if len(grantSigners()) == 0 {
+		return // no signer: this Pung cannot be registered at all
+	}
+	t := time.NewTimer(first)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		pl.standingRound(ctx)
+		t.Reset(every)
+	}
+}
+
+// standingRound: one look. It answers whether it did anything, for the test.
+func (pl *peerLayer) standingRound(ctx context.Context) bool {
+	_, account, _ := pl.ps.held()
+	if account == "" {
+		return false // in no account: nothing to lose and nothing to ask
+	}
+	in, err := pl.standing(ctx, account)
+	if err != nil || in {
+		// one line the first time it is established after a start, so that a
+		// log says plainly that this works - a confirmation is otherwise
+		// indistinguishable from never having asked
+		if in && pl.stood.CompareAndSwap(false, true) {
+			log.Printf("peers: pung.live confirms this deployment is in that account (%s)", account[:min(8, len(account))])
+		}
+		return false // silence says nothing (see the head of this file)
+	}
+	// a "no" is asked once more before it is believed
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(standingAgain):
+	}
+	if _, now, _ := pl.ps.held(); now != account {
+		return false // it moved on by itself while we waited
+	}
+	if in, err := pl.standing(ctx, account); err != nil || in {
+		return false
+	}
+	log.Printf("peers: pung.live says this deployment is no longer in that account (%s): leaving it, and it must be let in again",
+		account[:min(8, len(account))])
+	pl.claims.forget(account)
+	pl.sync.farewell()
+	return true
+}
+
+// standing: the question, and what pung.live answered. An error means
+// nothing could be established - never that the deployment is out.
+func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error) {
+	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account}
+	raw, err := json.Marshal(ask)
+	if err != nil {
+		return false, err
+	}
+	cert, sig, err := signProof(standingContext, pl.ps.id, raw)
+	if err != nil {
+		return false, err
+	}
+	body, err := json.Marshal(map[string]any{"standing": json.RawMessage(raw), "cert": cert, "sig": sig})
+	if err != nil {
+		return false, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, standingWait)
+	defer cancel()
+	req, err := http.NewRequestWithContext(cctx, "POST", netDirAddress+"/v1/standing", bytes.NewReader(body))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+	raw, err = io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	if err != nil {
+		return false, err
+	}
+	// a service that does not know this question (one older than this Pung)
+	// says nothing about anything
+	if res.StatusCode != 200 {
+		return false, fmt.Errorf("pung.live answered %d", res.StatusCode)
+	}
+	var said standingSaid
+	if json.Unmarshal(raw, &said) != nil || !said.OK {
+		return false, errors.New("that answer could not be read")
+	}
+	if said.In && !strings.EqualFold(said.Account, account) {
+		// in an account, but not this one: out of the one it holds
+		return false, nil
+	}
+	return said.In, nil
+}
+
+// signProof: the proof that these bytes are this deployment's, under a
+// context of its own. The certificate travels with it; whoever checks it
+// (verifyProof) reads the fingerprint out of the certificate itself.
+func signProof(purpose string, id *peerIdentity, body []byte) (cert string, sig string, err error) {
+	if id == nil || len(id.cert.Certificate) == 0 {
+		return "", "", errors.New("no certificate")
+	}
+	key, ok := id.cert.PrivateKey.(*ecdsa.PrivateKey)
+	if !ok {
+		return "", "", errors.New("the identity's key is of another kind")
+	}
+	sum := sha256.Sum256(append([]byte(purpose), body...))
+	raw, err := ecdsa.SignASN1(rand.Reader, key, sum[:])
+	if err != nil {
+		return "", "", err
+	}
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: id.cert.Certificate[0]})
+	return string(pemBytes), base64.StdEncoding.EncodeToString(raw), nil
+}
