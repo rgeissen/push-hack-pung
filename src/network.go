@@ -223,27 +223,25 @@ type netSelf struct {
 }
 
 type network struct {
-	h    *Host
-	id   *peerIdentity
-	dir  *netDirectory
-	pn   *peerNet
-	st   *packStore
-	path string
+	h     *Host
+	id    *peerIdentity
+	dir   *netDirectory
+	pn    *peerNet
+	st    *packStore
+	index *netIndex // what the network holds, as this deployment has heard (netindex.go)
+	path  string
 
 	limOnce sync.Once
 	lim     *netLimiter
 
-	libMu   sync.Mutex
-	lib     map[string][]netItem // what it offers, by kind (netlib.go)
-	libAt   time.Time
-	knMu    sync.Mutex
-	kn      map[string]bool // every item ever given to this deployment (netlib.go)
-	knOrder []string
-	adMu    sync.Mutex
-	ad      map[string]bool // what came from the network and is here now (netlib.go)
-	exMu    sync.Mutex
-	ex      map[string]bool // module -> it needs files of its player's, so it is not the network's
-	exAt    time.Time
+	libMu sync.Mutex
+	lib   map[string][]netItem // what it offers, by kind (netlib.go)
+	libAt time.Time
+	adMu  sync.Mutex
+	ad    map[string]bool // what came from the network and is here now (netlib.go)
+	exMu  sync.Mutex
+	ex    map[string]bool // module -> it needs files of its player's, so it is not the network's
+	exAt  time.Time
 
 	mu       sync.Mutex
 	self     netSelf
@@ -296,6 +294,7 @@ func newNetwork(h *Host, id *peerIdentity, pn *peerNet, port int) *network {
 	n.st = newPackStore(h, filepath.Join(h.dataDir, "packages"))
 	n.dir = newNetDirectory(n)
 	n.load()
+	n.index = newNetIndex(n)
 	return n
 }
 
@@ -327,8 +326,32 @@ func (n *network) saveLocked() {
 	}
 }
 
-// on: the player has switched this deployment into the network.
-func (n *network) on() bool { return n.h.settings.get().Network }
+// on: this deployment is in the network. It is in it by itself once its
+// player has signed in and added it on pung.live - the inner circle's
+// registration is what says so - unless its player has said no here (the
+// owner, 2026-11-30: the inner circle comes with signing in, the outer one
+// is on for modules from then on, and stacks and presets wait for a yes).
+//
+// A deployment that is in no account is in no network, and tells pung.live
+// nothing: not a fingerprint, not that it exists.
+func (n *network) on() bool {
+	if n.h.settings.get().NetworkOff {
+		return false
+	}
+	return n.signedIn()
+}
+
+// signedIn: this deployment is one a signed-in player has added to their
+// account - either the inner circle's registration says so (peers.go), or
+// it already holds a membership of the network's own.
+func (n *network) signedIn() bool {
+	if n.h != nil && n.h.peers != nil && n.h.peers.ps.registered() {
+		return true
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.grant != nil
+}
 
 // shares: what this deployment offers beside modules. Opting out of a kind
 // is also opting out of receiving it (the client asks for nothing it does

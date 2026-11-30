@@ -33,10 +33,13 @@ type settings struct {
 	// The open instrument network (network.go, docs/OPEN-NETWORK.md): the
 	// tier between the deployments of different players.
 	//
-	// Network: this deployment is in it. Switched on by its player, signed
-	// in on pung.live; off, it talks to no stranger at all. While it is on,
-	// modules and their updates travel both ways: that is what joining is.
-	Network bool `json:"network,omitempty"`
+	// NetworkOff: this deployment stays out of the network although its
+	// player is signed in. The network is ON by itself for a deployment
+	// that is in an account (the owner, 2026-11-30: "the outer circle is
+	// auto on for modules for signed users"), and this is how a player
+	// says no. A deployment that is in no account is in no network either,
+	// and asks pung.live nothing.
+	NetworkOff bool `json:"network_off,omitempty"`
 	// ShareStacks, SharePresets: the player's word on the two that are not
 	// modules. Each one is both ways or neither: what is not offered is not
 	// asked for and is refused where another asks (netproto.go).

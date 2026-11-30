@@ -352,73 +352,6 @@ func (n *network) markAdopted(path string) {
 
 func (n *network) came(path string) bool { return n.adopted()[path] }
 
-// knownFile: every item this deployment has ever been given, by its
-// checksum. It is never taken twice: once its player has taken it into the
-// library or dropped it, it does not come again (the first tier keeps the
-// same promise about a file its player removed).
-func (n *network) knownFile() string { return filepath.Join(n.h.dataDir, "network", "known.json") }
-
-const maxKnownItems = 5000
-
-func (n *network) knownItems() []string {
-	n.knMu.Lock()
-	defer n.knMu.Unlock()
-	if n.kn != nil {
-		return n.knOrder
-	}
-	n.kn = map[string]bool{}
-	raw, err := os.ReadFile(n.knownFile())
-	if err == nil {
-		var list []string
-		if json.Unmarshal(raw, &list) == nil {
-			for _, id := range list {
-				if !n.kn[id] {
-					n.kn[id] = true
-					n.knOrder = append(n.knOrder, id)
-				}
-			}
-		}
-	}
-	return n.knOrder
-}
-
-func (n *network) knownItem(id string) bool {
-	n.knownItems()
-	n.knMu.Lock()
-	defer n.knMu.Unlock()
-	return n.kn[id]
-}
-
-func (n *network) rememberItem(id string) {
-	n.knownItems()
-	n.knMu.Lock()
-	if n.kn[id] {
-		n.knMu.Unlock()
-		return
-	}
-	n.kn[id] = true
-	n.knOrder = append(n.knOrder, id)
-	if len(n.knOrder) > maxKnownItems {
-		for _, old := range n.knOrder[:len(n.knOrder)-maxKnownItems] {
-			delete(n.kn, old)
-		}
-		n.knOrder = append([]string{}, n.knOrder[len(n.knOrder)-maxKnownItems:]...)
-	}
-	list := append([]string{}, n.knOrder...)
-	n.knMu.Unlock()
-	raw, _ := json.Marshal(list)
-	writeWhole(n.knownFile(), raw, 0o644) //nolint:errcheck
-}
-
-// forgetItems: what was given and taken away here may come again (the page
-// asks for this, as the first tier's "bring back what I removed here")
-func (n *network) forgetItems() {
-	n.knMu.Lock()
-	n.kn, n.knOrder = map[string]bool{}, nil
-	n.knMu.Unlock()
-	os.Remove(n.knownFile()) //nolint:errcheck
-}
-
 // keepIncoming: an item from a member, checked and kept where it waits for
 // its player. It is never written into the library by itself.
 func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLibraryItem, error) {
@@ -472,7 +405,6 @@ func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLib
 	}
 	meta, _ := json.Marshal(item)
 	writeWhole(filepath.Join(dir, id+".about"), meta, 0o644) //nolint:errcheck
-	n.rememberItem(id)
 	n.sweepIncoming()
 	n.note(netTransfer{Way: "in", Kind: kind, What: item.Name, Who: who(from), Size: item.Size})
 	return item, nil
@@ -654,7 +586,6 @@ func (n *network) dropIncoming(kind, id string) {
 	if !validSHA(id) || (kind != "stack" && kind != "preset") {
 		return
 	}
-	n.rememberItem(id)                                           // dropped here: it does not come again
 	os.Remove(filepath.Join(n.incomingDir(), kind, id+".json"))  //nolint:errcheck
 	os.Remove(filepath.Join(n.incomingDir(), kind, id+".about")) //nolint:errcheck
 }

@@ -597,6 +597,16 @@ func (ps *peerSet) takeGrantLocked(sg signedGrant, g *grant, registered bool) (b
 	return true, nil
 }
 
+// registered: its player signed in on pung.live and added this deployment
+// to their account - whether or not they have another. That is what the
+// outer circle goes by (network.go, signedIn); the inner circle needs a
+// second deployment to do anything, which is what active says.
+func (ps *peerSet) registered() bool {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	return ps.inLocked()
+}
+
 // active: this deployment is registered with at least one other
 func (ps *peerSet) active() bool {
 	ps.mu.Lock()

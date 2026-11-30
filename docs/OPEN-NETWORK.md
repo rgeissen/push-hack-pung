@@ -15,6 +15,23 @@ And the ambition it serves (2026-11-29): *a platform is what one maker runs; a n
 instruments, and what players make with them, get around in. pung.live is its registry and largest
 contributor, not its owner.*
 
+## Two circles (the owner's words, 2026-11-30)
+
+*"There is a hierarchy - an inner circle p2p of deployments of a user - and then there is user to user
+p2p. The inner circle p2p gets active when a user signs in - and the outer circle p2p is auto on for
+modules for signed users with your in option for stacks/presets."*
+
+- **The inner circle** is a player's own deployments (`src/peers.go`, 0.7.0). It begins when they sign
+  in on pung.live and add their deployments: from then on those keep each other's firmware and sounds
+  in step, directly, on the home network.
+- **The outer circle** is this document: every signed-in player. **It needs no switch.** A deployment
+  that is in an account is in the network, and modules travel from that moment. Stacks and presets
+  wait for the player's yes - and that yes is both ways: what you do not share, you do not receive.
+- A deployment in **no** account is in neither circle and **tells pung.live nothing at all** - not a
+  fingerprint, not that it exists. The inner circle's registration is what says "this player is signed
+  in", and the outer circle reads it (`network.go`, `signedIn`).
+- A player can still stay out (`network_off`), and leaving keeps everything they have.
+
 ## The three tiers, kept apart
 
 | | Who | What travels | What it costs |
@@ -48,9 +65,41 @@ and not by a setting: see "What never travels".
 - A **stack** is what one project uses (`docs/SET-CONTRACT.md`, `src/setstack.go`): a Set's or a rack's,
   naming modules and carrying their states. A **preset** is a sound from the library
   (`sounds_device.go`).
-- The switch is one yes: **share them and you receive them; share neither and you receive neither.**
-  That is enforced on both sides of the wire - a peer that does not share is refused the list - and not
-  only in the page, which is what makes it mean anything.
+- The switch is one yes: **share them and you may take others'; share neither and you may take none.**
+  That is enforced on both sides of the wire - a peer that does not share is refused - and not only in
+  the page, which is what makes it mean anything.
+- **Nothing is fetched before a player asks for it.** They are listed in the browser; a press takes one
+  in. (The first build fetched everything shared, which does not scale past a few members and filled an
+  inbox nobody asked for.)
+- **What came from the network is never offered on.** You share what you made here. Without that rule
+  an item bounces between two members, under a new checksum at every hop - seen on the first live run.
+
+## What the network holds, and what players think of it
+
+A network nobody can look into is a rumour. The browser (`src/netindex.go`, `web/network.js`) shows
+instruments, stacks and sounds together, with what players have said about them - and it is built so
+that **nothing reports what anybody does**.
+
+- **A page** is a member's signed list of what it offers. **A rating** is one player's stars on one
+  object. **A flag** says something should not be in the network. All three are *sayings*: a small
+  signed envelope carrying the certificate it was signed with and pung.live's membership for it, so a
+  deployment that has never spoken to the maker can still check whose word it is and which account it
+  belongs to.
+- Sayings **gossip**: every member hands on what it has heard (`/net/v1/says`, both ways, bounded and
+  swept after thirty days). Each deployment keeps its own index and works out its own rankings. Two
+  deployments may differ by what they have heard; neither is "the" answer, and nothing waits on
+  pung.live.
+- **One account, one vote.** A rating is kept per account, not per deployment, and the newest word of
+  an account replaces its older one. Faking a thousand votes would mean a thousand accounts.
+- **A ranking rests on what players said and what members offer**, never on behaviour: the stars
+  (pulled towards the middle while there are few of them, so one five-star does not beat forty fours),
+  how many members hold a thing, and flags counting hard against it. Counting installs or plays would
+  mean reporting installs and plays, and this network does not do that.
+- **Stars and flags, no written reviews.** Text from strangers needs somebody to answer for it, and a
+  network of equals has nobody to. A flag says which of three things it is (broken, not what it says,
+  somebody else's work) and is signed like anything else.
+- **Browse always, take only if you share.** Every member sees the whole index, including what it may
+  not take. That is the opt-in motivation made visible rather than argued.
 
 ## What never travels
 
@@ -78,7 +127,8 @@ its own so one kind of grant can never be read as the other):
  "nick":"<what the player calls themselves, or empty>","issued":"…","expires":"…"}
 ```
 
-- A deployment asks for it when its player, signed in on pung.live, switches the network on for it.
+- A deployment asks for it by itself, as soon as it knows its player is signed in (the inner circle's
+  registration). Nothing is switched on by hand.
 - Every member verifies it **offline**, against the key built into Pung (`grantKeys`): no call to
   pung.live to answer a stranger, and the network goes on working while pung.live is down.
 - It **expires** (30 days). A deployment renews it in the background while its player is signed in.
@@ -128,7 +178,9 @@ presents a valid network grant, whoever they are.
 | `GET /net/v1/have?sha=…` | whether it has that package |
 | `GET /net/v1/package?sha=…` | the bytes, resumable (`Range`), rate-limited |
 | `GET /net/v1/library?kind=stack\|preset` | what it offers - refused where the caller offers nothing |
-| `GET /net/v1/item?kind=…&id=…` | one of them |
+| `GET /net/v1/item?kind=…&id=…` | one of them, when a player has asked for it |
+| `GET /net/v1/says?after=…` | the sayings it has heard: the pages, the ratings, the flags |
+| `POST /net/v1/says` | the sayings the caller has heard, so a member that cannot be called is not a dead end |
 
 Everything is bounded: a body's size, a peer's requests a minute, how many peers answer at once, how
 much a peer may take an hour. A member that misbehaves is dropped and not asked again for a while.
@@ -215,3 +267,34 @@ different machines, so they never exchange a package: that is correct and means 
 needs two Pushes); a member reached through a router that does map a port; a hole punched between two
 routers (not built); and the directory on pung.live itself, which is a publish away and the owner's
 word.
+
+## The browser, and the hierarchy (2026-11-30, the owner asked for both)
+
+| What | Where |
+|---|---|
+| The index: sayings, the pages, the ratings, the rankings | `src/netindex.go` |
+| The browser | the Network section in `src/web/index.html`, `src/web/network.js`, the styles in `app.css` |
+| The outer circle following the inner one | `network.go` (`on`, `signedIn`), `peers.go` (`registered`) |
+
+**Proven on this Mac** (three deployments, the real account service, a staging registry):
+
+- **The hierarchy.** Three deployments in no account: in no network, and the directory was told nothing
+  at all (0 announcements). Their player signed in on pung.live and added them, pung.live's page handed
+  each the inner circle's grant - and all three were in the outer circle by themselves within a round,
+  members, **with stacks and presets not shared**. Nobody touched a network switch.
+- **The index.** A member's page crossed to the others; the browser then showed 120 objects on a
+  deployment: the pack's 116 instruments and the shared stacks and sounds, each with who offers it and
+  how many do.
+- **Ratings.** A deployment rated a sound five stars and an instrument four; both reached the other two
+  within a round, including the one that shares nothing - it sees everything and may take none of it.
+- **The page**, with a real pointer: search, the kind and order buttons, rating by pressing a star
+  (kept, counted, and the player's own shown apart), taking a sound in (in the library afterwards), and
+  a deployment that shares nothing seeing "share yours" where the button would be. Dark, light, 430 px,
+  no console error.
+- **A deadlock, found and held**: reading the status locked the network and then asked a question that
+  takes the same lock, so a deployment whose player was not signed in hung on its own page. Found with
+  a goroutine dump, fixed, and `TestTheStatusNeverHangs` reads the status in each of the three states.
+
+**Still owed**: the browser on pung.live (the deployment's own page has it; the site's Deployments page
+does not), a way to see *who* rated something (only counts travel today, by design), and the network
+between two real Pushes.

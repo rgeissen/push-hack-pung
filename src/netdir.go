@@ -113,6 +113,13 @@ func (d *netDirectory) sign(body []byte) (cert string, sig string, err error) {
 // directory does this; it is here so that one reading says what the other
 // must do, and so that a test can check both halves).
 func verifyNetProof(certPEM string, body []byte, sig string) (fingerprint string, err error) {
+	return verifyProof(netProofContext, certPEM, body, sig)
+}
+
+// verifyProof: a certificate's signature over some bytes, under a context
+// of its own (the directory's announcement, or a saying: netindex.go). The
+// fingerprint it answers is who signed.
+func verifyProof(context, certPEM string, body []byte, sig string) (string, error) {
 	block, _ := pem.Decode([]byte(certPEM))
 	if block == nil || block.Type != "CERTIFICATE" {
 		return "", errors.New("that is no certificate")
@@ -129,7 +136,7 @@ func verifyNetProof(certPEM string, body []byte, sig string) (fingerprint string
 	if err != nil {
 		return "", errors.New("that is no signature")
 	}
-	sum := sha256.Sum256(append([]byte(netProofContext), body...))
+	sum := sha256.Sum256(append([]byte(context), body...))
 	if !ecdsa.VerifyASN1(key, sum[:], raw) {
 		return "", errors.New("the signature is not the certificate's")
 	}

@@ -9,10 +9,13 @@ package main
 // sees an item.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
+	"time"
 )
 
 func (h *Host) networkRoutes(mux *http.ServeMux) {
@@ -36,6 +39,98 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		})
 	}
 
+	// the browser: everything the network holds, as this deployment has
+	// heard of it, with what the players say of it (netindex.go)
+	mux.HandleFunc("GET /api/network/objects", need(func(w http.ResponseWriter, r *http.Request, n *network) {
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		kind := r.URL.Query().Get("kind")
+		sortBy := r.URL.Query().Get("sort")
+		all := n.objects()
+		out := make([]netObject, 0, len(all))
+		for _, o := range all {
+			if kind != "" && kind != "all" && o.Kind != kind {
+				continue
+			}
+			if q != "" && !strings.Contains(strings.ToLower(o.Name+" "+o.Module+" "+o.By+" "+strings.Join(o.Modules, " ")), q) {
+				continue
+			}
+			out = append(out, o)
+		}
+		switch sortBy {
+		case "new":
+			sort.SliceStable(out, func(i, j int) bool { return out[i].Newest.After(out[j].Newest) })
+		case "name":
+			sort.SliceStable(out, func(i, j int) bool {
+				return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+			})
+		case "offers":
+			sort.SliceStable(out, func(i, j int) bool { return out[i].Offers > out[j].Offers })
+		}
+		total := len(out)
+		if len(out) > 300 {
+			out = out[:300]
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "objects": out, "total": total,
+			"index": n.indexStatus(), "shares": n.shares(), "member": n.member()})
+	}))
+
+	// what this player says of an object, for everyone in the network
+	mux.HandleFunc("POST /api/network/rate", own(func(w http.ResponseWriter, r *http.Request, n *network) {
+		var in struct {
+			Kind   string `json:"kind"`
+			Object string `json:"object"`
+			Stars  int    `json:"stars"`
+			Name   string `json:"name"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil {
+			fail(w, 400, "an object and one to five stars")
+			return
+		}
+		if err := n.rate(in.Kind, in.Object, in.Stars, in.Name); err != nil {
+			fail(w, 400, "%v", err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	}))
+
+	// and what should not be in it at all
+	mux.HandleFunc("POST /api/network/flag", own(func(w http.ResponseWriter, r *http.Request, n *network) {
+		var in struct {
+			Kind   string `json:"kind"`
+			Object string `json:"object"`
+			Why    string `json:"why"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil {
+			fail(w, 400, "an object, and why")
+			return
+		}
+		if err := n.flagIt(in.Kind, in.Object, in.Why); err != nil {
+			fail(w, 400, "%v", err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	}))
+
+	// take one into the library, now (nothing is fetched before this)
+	mux.HandleFunc("POST /api/network/take", own(func(w http.ResponseWriter, r *http.Request, n *network) {
+		var in struct {
+			Kind string `json:"kind"`
+			ID   string `json:"id"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil {
+			fail(w, 400, "what to take")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		name, err := n.takeObject(ctx, in.Kind, in.ID)
+		if err != nil {
+			fail(w, 400, "%v", err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "name": name})
+	}))
+
 	mux.HandleFunc("GET /api/network", need(func(w http.ResponseWriter, r *http.Request, n *network) {
 		st := n.status()
 		if siteOrigins[r.Header.Get("Origin")] {
@@ -49,14 +144,14 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, st)
 	}))
 
-	// the switch. On, this deployment joins: it asks the directory for the
-	// grant that says its player is signed in and holds it.
+	// the switch. The network is on by itself for a deployment in an
+	// account; this is how a player stays out of it, or comes back in.
 	mux.HandleFunc("POST /api/network/on", own(func(w http.ResponseWriter, r *http.Request, n *network) {
 		var in struct {
 			On bool `json:"on"`
 		}
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) //nolint:errcheck
-		if err := h.setNetSetting(map[string]any{"network": in.On}); err != nil {
+		if err := h.setNetSetting(map[string]any{"network_off": !in.On}); err != nil {
 			fail(w, 500, "%v", err)
 			return
 		}
@@ -162,13 +257,6 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "name": name, "network": n.status()})
-	}))
-
-	// what was given and dropped here may come again
-	mux.HandleFunc("POST /api/network/again", own(func(w http.ResponseWriter, r *http.Request, n *network) {
-		n.forgetItems()
-		n.wake()
-		writeJSON(w, 200, n.status())
 	}))
 
 	mux.HandleFunc("DELETE /api/network/incoming/{kind}/{id}", own(func(w http.ResponseWriter, r *http.Request, n *network) {

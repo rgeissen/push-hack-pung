@@ -201,6 +201,8 @@ func (n *network) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+netProtocol+"/have", member(n.answerHave))
 	mux.HandleFunc("GET "+netProtocol+"/package", member(n.answerPackage))
 	mux.HandleFunc("GET "+netProtocol+"/library", member(n.answerLibrary))
+	mux.HandleFunc("GET "+netProtocol+"/says", member(n.answerSays))
+	mux.HandleFunc("POST "+netProtocol+"/says", member(n.answerTellSays))
 	mux.HandleFunc("GET "+netProtocol+"/item", member(n.answerItem))
 }
 
@@ -368,6 +370,46 @@ func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCalle
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(raw) //nolint:errcheck
 	n.note(netTransfer{Way: "out", Kind: kind, What: item.Name, Who: who(n.memberByID(c.id)), Size: int64(len(raw))})
+}
+
+// answerSays: what this deployment has heard, for a member catching up.
+// Browsing the network is open to every member: you see what you are
+// missing, which is the whole of the bargain. Taking an item still needs
+// the one asking to share theirs (answerItem).
+func (n *network) answerSays(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	after := time.Time{}
+	if v := r.URL.Query().Get("after"); v != "" {
+		if t, err := time.Parse(time.RFC3339, v); err == nil {
+			after = t
+		}
+	}
+	says := n.index.since(after, saysPerCall)
+	writeJSON(w, 200, map[string]any{"ok": true, "says": says, "now": time.Now().UTC()})
+}
+
+// answerTellSays: a member hands over what it has heard (so a deployment
+// that cannot be called is not a dead end in the gossip)
+func (n *network) answerTellSays(w http.ResponseWriter, r *http.Request, c *netCaller) {
+	var in struct {
+		Says []signedSay `json:"says"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, netListMax)).Decode(&in) != nil {
+		netFail(w, 400, "that is no list of sayings")
+		return
+	}
+	took, now := 0, time.Now()
+	for i, ss := range in.Says {
+		if i >= saysPerCall {
+			break
+		}
+		if n.index.take(ss, now) == nil {
+			took++
+		}
+	}
+	if took > 0 {
+		n.index.save()
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "took": took})
 }
 
 // sharesOf: what a member said it offers, when it last said hello

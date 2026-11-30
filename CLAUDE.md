@@ -646,8 +646,14 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
 
 ## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
 
-The third tier, between the deployments of **different** players (the first is one player's own,
-peers.go; the hosted one is the site's). The owner's word, 2026-11-30: *"a professional peer to peer
+**Two circles** (the owner's words, 2026-11-30): the **inner circle** is a player's own deployments
+(`peers.go`, 0.7.0) and begins when they sign in on pung.live; the **outer circle** is this, between
+different players, and **turns itself on for a deployment that is in an account** - no switch, modules
+both ways from that moment, stacks and presets by the player's yes. A deployment in no account is in
+neither and tells pung.live nothing at all. `network.go`'s `on()` reads the inner circle's
+registration (`peers.go`, `registered`); `network_off` is how a player stays out.
+
+The owner's word, 2026-11-30: *"a professional peer to peer
 network for signed in users where when activated, modules and module update are shared/received by
 default and stacks and preset sharing can be opted in/out. If opted out, also nothing is received -
 this is the opt in motivation ... also seed all core modules and future core module updates through
@@ -679,6 +685,19 @@ this network by letting pung core participate as a client."*
   seeder carried a newer signed pack and the package of an update to a deployment whose pung.live
   answered "connection refused", which then installed it. The scratch is `net/` (`pungs.sh`,
   `account.py`, `pagetest.py`).
+- **The browser** (`netindex.go`, `web/network.js`): the network's objects - instruments, stacks,
+  sounds - with ratings and rankings, and **nothing that reports what anybody does**. A member
+  publishes a signed *page* of what it offers; a player's *rating* (stars) and *flag* are signed the
+  same way; all of them gossip (`/net/v1/says`, both ways) and each deployment keeps its own index and
+  works out its own order. **One account, one vote** (a rating is kept per account, the newest
+  replacing the older). A ranking is the stars (pulled to the middle while there are few), how many
+  members hold a thing, and flags counting hard against it. **Stars and flags, no written reviews**:
+  text from strangers needs somebody to answer for it. **Browse always, take only if you share** - the
+  opt-in motivation made visible. Nothing is fetched before a player presses for it.
+- **A deadlock worth remembering**: `status()` held `n.mu` and called `on()`, which takes `n.mu`, so a
+  deployment whose player was not signed in hung on its own page. Read everything that locks BEFORE
+  taking the lock (`TestTheStatusNeverHangs`; found with `kill -QUIT` and a goroutine dump, which is
+  the way to find these on a Mac).
 - **The router here offers no port** (neither NAT-PMP nor UPnP, checked outside Pung too), so a member
   on this network takes and does not give. `portmap.go` asks both ways and says plainly what the router
   answered; `PUNG_NO_PORTMAP=1` stops it asking at all.

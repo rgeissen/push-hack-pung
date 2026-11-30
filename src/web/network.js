@@ -23,7 +23,8 @@
   const ask = (t, yes, danger) => (window.PungConfirm ? PungConfirm(t, yes, danger) : Promise.resolve(true));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  const S = { n: null, busy: false, fast: 0, tried: false };
+  const S = { n: null, busy: false, fast: 0, tried: false,
+    q: "", kind: "all", sort: "rank", objects: [], total: 0, gen: -1, open: "" };
 
   function bytes(n) {
     if (!n) return "0";
@@ -73,6 +74,8 @@
     }
     $("net-body").innerHTML = n.on ? body(n) : off(n);
     wire();
+    $("net-browser").hidden = !(n.on && n.member);
+    if (n.on && n.member) browse();
   }
 
   function off(n) {
@@ -125,19 +128,6 @@
         <p class="note">${n.announced ? `pung.live's directory, last spoken to ${esc(ago(n.announced))}.` : "The directory has not answered yet."}${n.directory_error ? ` <span class="bad">${esc(n.directory_error)}</span>` : ""}</p>
       </section>
 
-      ${inc.length ? `<section class="card wide">
-        <p class="kicker">From the network</p>
-        <h2>${inc.length} waiting for you</h2>
-        <p class="note">Nothing from the network is put into your library by itself. Look at it, and take in what you want.</p>
-        <ul class="net-inbox">${inc.map((it) => `
-          <li><span class="kind ${esc(it.kind)}">${esc(it.kind)}</span>
-            <span class="nm">${esc(it.name)}</span>
-            <span class="for">${esc((it.modules || [it.module]).filter(Boolean).join(", "))}</span>
-            <span class="by">${it.by ? "from " + esc(it.by) : ""}</span>
-            <button type="button" class="btn" data-add="${esc(it.kind)}/${esc(it.id)}">Take it in</button>
-            <button type="button" class="rk-sq" data-drop="${esc(it.kind)}/${esc(it.id)}" title="Drop it">✕</button></li>`).join("")}</ul>
-      </section>` : ""}
-
       ${(n.recent || []).length ? `<section class="card wide">
         <p class="kicker">Lately</p>
         <h2>What came and went</h2>
@@ -157,6 +147,120 @@
       </section>
     </div>`;
   }
+
+  // ---- the browser: everything the network holds -------------------------
+  //
+  // The index is gossiped, so what is shown is what this deployment has
+  // heard; it says so rather than pretending to be the whole world. Stars
+  // are what players said, one account one vote; "held by" is how many
+  // members offer a thing. Nothing here counts what anybody did.
+  async function browse(force) {
+    const n = S.n;
+    if (!n || !n.member) return;
+    const gen = (n.index || {}).gen;
+    if (!force && gen === S.gen && S.objects.length) { drawList(); return; }
+    S.gen = gen;
+    const v = await api(`/api/network/objects?kind=${encodeURIComponent(S.kind)}&sort=${encodeURIComponent(S.sort)}&q=${encodeURIComponent(S.q)}`);
+    if (v.ok === false) return;
+    S.objects = v.objects || [];
+    S.total = v.total || 0;
+    drawList();
+  }
+
+  const KINDS = { module: "instrument", stack: "stack", preset: "sound" };
+
+  function stars(o) {
+    const full = Math.round(o.stars || 0);
+    let out = "";
+    for (let i = 1; i <= 5; i++) {
+      const on = (o.mine ? i <= o.mine : i <= full) ? " on" : "";
+      const mine = o.mine ? " mine" : "";
+      out += `<button type="button" class="st${on}${mine}" data-rate="${i}" title="${i} star${i === 1 ? "" : "s"}">★</button>`;
+    }
+    return `<span class="nb-stars" data-for="${esc(o.kind)}/${esc(o.id)}">${out}</span>`;
+  }
+
+  function drawList() {
+    const n = S.n, sh = (n && n.shares) || {};
+    const box = $("nb-list");
+    const list = S.objects;
+    $("nb-count").textContent = list.length
+      ? `${S.total} in the network as this deployment has heard it`
+      : "nothing yet";
+    if (!list.length) {
+      box.innerHTML = `<p class="note nb-none">Nothing has been heard of yet. The members tell each other what they offer as they meet; a moment after joining, this fills.</p>`;
+      return;
+    }
+    box.innerHTML = list.map((o) => {
+      const can = o.kind === "module" ? true : o.kind === "stack" ? sh.stacks : sh.presets;
+      const act = o.here
+        ? `<span class="nb-here">here</span>`
+        : o.kind === "module"
+          ? `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`
+          : can
+            ? `<button type="button" class="btn" data-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`
+            : `<span class="nb-locked" title="Sharing is both ways">share yours</span>`;
+      const what = o.kind === "module" ? (o.by ? esc(o.by) : "") : (o.modules || [o.module]).filter(Boolean).map(esc).join(", ");
+      return `<article class="nb-row" data-id="${esc(o.kind)}/${esc(o.id)}">
+        <span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}</span>
+        <span class="nb-name">${esc(o.name || o.id.slice(0, 8))}</span>
+        <span class="nb-what">${what}</span>
+        ${stars(o)}
+        <span class="nb-n">${o.ratings ? `${(o.stars || 0).toFixed(1)} · ${o.ratings}` : "not rated"}</span>
+        <span class="nb-offers">${o.kind === "module" ? "" : `held by ${o.offers || 0}`}</span>
+        <span class="nb-by">${o.kind === "module" ? "" : o.by ? "from " + esc(o.by) : ""}</span>
+        ${o.flags ? `<span class="nb-flagged" title="Members flagged this">⚑ ${o.flags}</span>` : ""}
+        ${act}
+        <button type="button" class="rk-sq nb-flag" data-flag="${esc(o.kind)}/${esc(o.id)}" title="Say this should not be in the network">⚑</button>
+      </article>`;
+    }).join("");
+    wireList();
+  }
+
+  function wireList() {
+    document.querySelectorAll("[data-take]").forEach((b) => (b.onclick = async () => {
+      const [kind, id] = b.dataset.take.split("/");
+      b.disabled = true; b.textContent = "taking…";
+      const v = await post("/api/network/take", { kind, id });
+      if (v.ok === false) { toast(v.error, true); b.disabled = false; b.textContent = "Take it in"; return; }
+      toast(`Taken in as “${v.name}”`);
+      await read(); await browse(true);
+    }));
+    document.querySelectorAll(".nb-stars").forEach((row) => {
+      row.querySelectorAll("[data-rate]").forEach((b) => (b.onclick = async () => {
+        const [kind, id] = row.dataset.for.split("/");
+        const o = S.objects.find((x) => x.kind === kind && x.id === id) || {};
+        const v = await post("/api/network/rate", { kind, object: id, stars: +b.dataset.rate, name: o.name || "" });
+        if (v.ok === false) { toast(v.error, true); return; }
+        await browse(true);
+      }));
+    });
+    document.querySelectorAll("[data-flag]").forEach((b) => (b.onclick = async () => {
+      const [kind, id] = b.dataset.flag.split("/");
+      if (!(await ask("Say this should not be in the network? Every member hears it, with your account behind it.", "Flag it", true))) return;
+      const v = await post("/api/network/flag", { kind, object: id, why: "wrong" });
+      if (v.ok === false) { toast(v.error, true); return; }
+      toast("Flagged");
+      await browse(true);
+    }));
+  }
+
+  function wireBar() {
+    const q = $("nb-q");
+    let t = 0;
+    q.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.q = q.value.trim(); browse(true); }, 250); };
+    document.querySelectorAll("#net-browser [data-kind]").forEach((b) => (b.onclick = () => {
+      S.kind = b.dataset.kind;
+      document.querySelectorAll("#net-browser [data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      browse(true);
+    }));
+    document.querySelectorAll("#net-browser [data-sort]").forEach((b) => (b.onclick = () => {
+      S.sort = b.dataset.sort;
+      document.querySelectorAll("#net-browser [data-sort]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      browse(true);
+    }));
+  }
+  wireBar();
 
   function reach(n) {
     if (!n.listens) return "This deployment does not listen for members: it calls them, takes what it wants, and gives nothing back.";

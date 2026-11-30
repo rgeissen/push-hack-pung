@@ -19,7 +19,10 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -91,7 +94,7 @@ func (n *network) round(ctx context.Context) {
 	n.greetRound(ctx)
 	n.packRound(ctx)
 	n.fetchRound(ctx)
-	n.libraryRound(ctx)
+	n.sayRound(ctx)
 }
 
 // greetRound: hello to the members not greeted lately, so that each knows
@@ -409,67 +412,130 @@ func (n *network) Get(sha string, size int64) error {
 
 // ---- stacks and presets --------------------------------------------------
 
-// libraryRound: what the members offer, where this deployment offers its
-// own. Opting out is opting out of both directions: nothing is even asked
-// for (and a member refuses a deployment that offers nothing: netproto.go).
-func (n *network) libraryRound(ctx context.Context) {
-	mine := n.shares()
-	if !mine.any() {
-		return
-	}
-	for _, m := range n.askable() {
-		for _, kind := range []string{"stack", "preset"} {
-			if (kind == "stack" && !(mine.Stacks && m.Shares.Stacks)) ||
-				(kind == "preset" && !(mine.Presets && m.Shares.Presets)) {
-				continue
-			}
-			c, cancel := context.WithTimeout(ctx, netCallWait)
-			var out struct {
-				Library netLibrary `json:"library"`
-			}
-			err := n.callJSON(c, m, "GET", netProtocol+"/library?kind="+kind, nil, &out)
-			cancel()
-			if err != nil {
-				continue
-			}
-			took := 0
-			for _, it := range out.Library.Items {
-				if ctx.Err() != nil || took >= 20 {
-					break
+// sayRound: this deployment's page (what it offers), and the sayings it
+// and the members have heard. The index is how the network can be browsed
+// without anybody reporting what they do (netindex.go).
+func (n *network) sayRound(ctx context.Context) {
+	now := time.Now()
+	n.index.sweep(now)
+	// its own page, said again when what it offers has changed or a day has passed
+	if n.shares().any() {
+		if ss, err := n.pageSay(); err == nil {
+			if cur := n.myPage(); cur == nil || pageDiffers(cur, ss) || now.Sub(cur.At) > 12*time.Hour {
+				if err := n.index.take(*ss, now); err == nil {
+					n.index.save()
 				}
-				if !validSHA(it.ID) || n.knownItem(it.ID) || n.hasItem(kind, it.ID) {
-					continue // it has been here (taken in, or dropped), or it is this deployment's own
-				}
-				if it.Size > netItemMax {
-					continue
-				}
-				if n.excluded(it.Module) {
-					continue
-				}
-				c, cancel := context.WithTimeout(ctx, netCallWait)
-				res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+it.ID, nil, 0)
-				if err != nil {
-					cancel()
-					continue
-				}
-				raw := make([]byte, 0, it.Size)
-				buf := make([]byte, 32<<10)
-				for int64(len(raw)) <= netItemMax {
-					k, rerr := res.Body.Read(buf)
-					raw = append(raw, buf[:k]...)
-					if rerr != nil {
-						break
-					}
-				}
-				res.Body.Close()
-				cancel()
-				if _, err := n.keepIncoming(kind, raw, m); err != nil {
-					continue
-				}
-				took++
 			}
 		}
 	}
+	after := now.Add(-sayLife)
+	for _, m := range n.askable() {
+		c, cancel := context.WithTimeout(ctx, netCallWait)
+		var out struct {
+			Says []signedSay `json:"says"`
+		}
+		err := n.callJSON(c, m, "GET", netProtocol+"/says?after="+after.UTC().Format(time.RFC3339), nil, &out)
+		if err == nil {
+			took := 0
+			for _, ss := range out.Says {
+				if n.index.take(ss, now) == nil {
+					took++
+				}
+			}
+			if took > 0 {
+				n.index.save()
+			}
+			// and what this one has heard, so that a member which cannot be
+			// called is not a dead end
+			n.callJSON(c, m, "POST", netProtocol+"/says", map[string]any{"says": n.index.since(after, saysPerCall)}, nil) //nolint:errcheck
+		}
+		cancel()
+	}
+}
+
+// myPage: this deployment's own page in the index
+func (n *network) myPage() *netSay {
+	n.index.mu.Lock()
+	defer n.index.mu.Unlock()
+	return n.index.read["page/"+n.id.Fingerprint]
+}
+
+// pageDiffers: the page about to be said is not the one already said
+func pageDiffers(cur *netSay, ss *signedSay) bool {
+	raw, err := base64.StdEncoding.DecodeString(ss.Say)
+	if err != nil {
+		return false
+	}
+	var next netSay
+	if json.Unmarshal(raw, &next) != nil {
+		return false
+	}
+	if len(cur.Page) != len(next.Page) {
+		return true
+	}
+	have := map[string]bool{}
+	for _, it := range cur.Page {
+		have[it.ID] = true
+	}
+	for _, it := range next.Page {
+		if !have[it.ID] {
+			return true
+		}
+	}
+	return false
+}
+
+// takeObject: one item from whichever member offers it, checked, and into
+// the player's library. This is what the browser's press does: nothing is
+// fetched before a player asks for it.
+func (n *network) takeObject(ctx context.Context, kind, id string) (string, error) {
+	if !n.live() {
+		return "", errors.New("this deployment is not in the network")
+	}
+	mine := n.shares()
+	if (kind == "stack" && !mine.Stacks) || (kind == "preset" && !mine.Presets) {
+		return "", fmt.Errorf("share your %ss and you can take others' (it is both ways or neither)", kind)
+	}
+	if !validSHA(id) {
+		return "", errors.New("that is not an item")
+	}
+	want := map[string]bool{}
+	for _, by := range n.whoHas(kind, id) {
+		want[by] = true
+	}
+	var last error = errors.New("nobody within reach offers it")
+	for _, m := range n.askable() {
+		if len(want) > 0 && !want[m.ID] {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, netCallWait)
+		res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil, 0)
+		if err != nil {
+			cancel()
+			last = err
+			continue
+		}
+		raw, rerr := io.ReadAll(io.LimitReader(res.Body, netItemMax+1))
+		res.Body.Close()
+		cancel()
+		if rerr != nil || len(raw) == 0 {
+			last = errors.New("it stopped halfway")
+			continue
+		}
+		it, err := n.keepIncoming(kind, raw, m)
+		if err != nil {
+			last = err
+			continue
+		}
+		name, err := n.adopt(kind, it.ID)
+		if err != nil {
+			return "", err
+		}
+		n.helloChanged()
+		n.wake()
+		return name, nil
+	}
+	return "", last
 }
 
 // hasItem: this deployment already offers that very item (the same bytes)
@@ -487,13 +553,17 @@ func (n *network) hasItem(kind, id string) bool {
 // ---- how it stands ----------------------------------------------------------
 
 func (n *network) status() map[string]any {
+	// everything that takes a lock of its own FIRST: this held n.mu and
+	// asked on(), which takes n.mu, and a deployment whose player was not
+	// signed in hung there (2026-11-30, found with a goroutine dump)
 	sg, g := n.heldGrant()
 	held, bytes := n.st.count()
+	on, seeder, shares, signedIn := n.on(), n.seeder(), n.shares(), n.signedIn()
 	n.mu.Lock()
 	out := map[string]any{
-		"ok": true, "on": n.on(), "member": g != nil, "nick": n.self.Nick,
+		"ok": true, "on": on, "member": g != nil, "nick": n.self.Nick,
 		"id": n.id.Fingerprint, "short": n.id.Fingerprint[:8],
-		"seeder": n.seeder(), "shares": n.shares(), "port": n.port,
+		"seeder": seeder, "shares": shares, "port": n.port,
 		"public": n.public, "mapped": n.mapped, "listens": n.port > 0,
 		"packages": held, "bytes": bytes, "stats": n.stats,
 		"directory": netDirAddress, "recent": append([]netTransfer{}, n.recent...),
@@ -524,6 +594,8 @@ func (n *network) status() map[string]any {
 	}
 	out["members"] = members
 	out["incoming"] = n.incomingItems()
+	out["index"] = n.indexStatus()
+	out["signed_in"] = signedIn
 	if doc := n.signedPackDoc(); doc != nil {
 		out["pack"] = doc.GeneratedAt
 	}

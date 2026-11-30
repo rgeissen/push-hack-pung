@@ -196,6 +196,30 @@
       </label>
     </header>
     <p class="rk-err" id="net-err" role="status" hidden></p>
+    <div id="net-browser" hidden>
+      <div class="nb-head">
+        <p class="kicker">What the network holds</p>
+        <h2>Instruments, stacks and sounds, as this deployment has heard of them</h2>
+      </div>
+      <div class="nb-bar">
+        <input type="search" id="nb-q" placeholder="Look for an instrument, a stack, a sound, a maker" spellcheck="false" aria-label="Look in the network">
+        <div class="nb-kinds" role="group" aria-label="What to show">
+          <button type="button" data-kind="all" aria-pressed="true">All</button>
+          <button type="button" data-kind="module" aria-pressed="false">Instruments</button>
+          <button type="button" data-kind="stack" aria-pressed="false">Stacks</button>
+          <button type="button" data-kind="preset" aria-pressed="false">Sounds</button>
+        </div>
+        <div class="nb-sorts" role="group" aria-label="In which order">
+          <button type="button" data-sort="rank" aria-pressed="true">Top</button>
+          <button type="button" data-sort="new" aria-pressed="false">New</button>
+          <button type="button" data-sort="offers" aria-pressed="false">Held by most</button>
+          <button type="button" data-sort="name" aria-pressed="false">Name</button>
+        </div>
+        <span class="grow"></span>
+        <p class="kicker" id="nb-count"></p>
+      </div>
+      <div class="nb-list" id="nb-list"></div>
+    </div>
     <div id="net-body"></div>
   </section>
 

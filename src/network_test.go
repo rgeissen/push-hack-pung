@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +38,7 @@ func netWorld(t *testing.T) {
 	peerWorld(t)
 	netOnce.Do(func() {
 		netAllowLoopback = true
+		os.Setenv("PUNG_NO_PORTMAP", "1") // (no router to ask in a test: it would wait for one)
 		pub, priv, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -55,12 +57,24 @@ var (
 	netPackKey ed25519.PrivateKey
 )
 
-// joinNetwork: this deployment is switched into the network, with a grant
-// pung.live signed for it (here: the test's key).
+// signedInAlone: its player signed in on pung.live and added this one
+// deployment to their account (the inner circle). That is what turns the
+// outer circle on by itself (network.go, signedIn).
+func signedInAlone(t *testing.T, d *dep) {
+	t.Helper()
+	sg := signGrant(t, peerWorldKey, "account-"+strings.ToLower(d.name)+"-x", grantSerial.Add(1), d)
+	if err := d.pl.ps.register([]peer{d.peer()}, sg); err != nil {
+		t.Fatalf("%s is signed in: %v", d.name, err)
+	}
+}
+
+// joinNetwork: its player is signed in (so the outer circle is on by
+// itself), with a membership pung.live signed for it (here: the test's key).
 func joinNetwork(t *testing.T, d *dep, nick string, shares netShares) {
 	t.Helper()
 	netSounds(d)
-	patch := map[string]any{"network": true, "share_stacks": shares.Stacks, "share_presets": shares.Presets}
+	signedInAlone(t, d)
+	patch := map[string]any{"share_stacks": shares.Stacks, "share_presets": shares.Presets}
 	raw, _ := json.Marshal(patch)
 	if _, err := d.h.settings.update(raw); err != nil {
 		t.Fatal(err)
@@ -603,7 +617,7 @@ func TestNothingIsAnsweredWhileTheNetworkIsOff(t *testing.T) {
 		t.Fatalf("while it is on: %v", err)
 	}
 	// A switches the network off
-	raw, _ := json.Marshal(map[string]any{"network": false})
+	raw, _ := json.Marshal(map[string]any{"network_off": true})
 	a.h.settings.update(raw) //nolint:errcheck
 	if _, err := b.h.netw.greet(ctx, m); err == nil {
 		t.Fatal("a deployment with the network off answered a member")
@@ -668,10 +682,13 @@ func givePreset(t *testing.T, d *dep, module, name string) {
 	d.h.netw.scanLibrary()
 }
 
-// netSounds: a sound library for this deployment (newDep makes none)
+// netSounds: a sound library and a place for stacks (newDep makes neither)
 func netSounds(d *dep) {
 	if d.h.sounds == nil {
 		d.h.sounds = newSoundLib(d.h, filepath.Join(d.h.dataDir, "presets"))
+	}
+	if d.h.stacks == nil {
+		d.h.stacks = newStackKeep(d.h)
 	}
 }
 
@@ -787,20 +804,18 @@ func TestTheNetworkCarriesModulesEndToEnd(t *testing.T) {
 	netWorld(t)
 	dir := newStandInDirectory(t)
 	srv := dir.serve()
-	was := netDirAddress
+	// set before any deployment is made, and left: the loops of this test's
+	// own deployments read it while they run, and putting it back under
+	// them is a race of the test's own making (2026-11-30)
 	netDirAddress = srv.URL
-	defer func() { netDirAddress = was }()
 
 	seed := newDep(t, "Seeder", true)
 	a := newDep(t, "A", true)
 	b := newDep(t, "B", false) // it cannot be called: it only calls
 	for _, d := range []*dep{seed, a, b} {
 		netSounds(d)
+		signedInAlone(t, d) // its player signed in: the outer circle follows
 		dir.known[d.h.netw.id.Fingerprint] = "account-" + d.name
-		raw, _ := json.Marshal(map[string]any{"network": true})
-		if _, err := d.h.settings.update(raw); err != nil {
-			t.Fatal(err)
-		}
 	}
 	raw, _ := json.Marshal(map[string]any{"net_seed": true})
 	seed.h.settings.update(raw) //nolint:errcheck
@@ -885,14 +900,14 @@ func TestTheNetworkCarriesModulesEndToEnd(t *testing.T) {
 	}
 }
 
-// A stack and a preset travel between two that share, and the third, which
-// shares neither, neither offers nor receives.
-func TestStacksAndPresetsTravelOnlyBetweenThoseWhoShare(t *testing.T) {
+// A stack and a preset cross between two that share, by a press; the
+// third, which shares neither, sees them in the browser and may take none.
+func TestStacksAndPresetsCrossOnlyBetweenThoseWhoShare(t *testing.T) {
 	netWorld(t)
 	a, b, c := newDep(t, "A", true), newDep(t, "B", true), newDep(t, "C", true)
 	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
 	joinNetwork(t, b, "Bo", netShares{Stacks: true, Presets: true})
-	joinNetwork(t, c, "Cas", netShares{}) // shares nothing: receives nothing
+	joinNetwork(t, c, "Cas", netShares{}) // shares nothing
 	givePreset(t, a, "free", "Fat Brass")
 	giveStack(t, a, "Evening", []string{"free"})
 	for _, pair := range [][2]*dep{{a, b}, {b, a}, {a, c}, {c, a}, {b, c}, {c, b}} {
@@ -900,78 +915,45 @@ func TestStacksAndPresetsTravelOnlyBetweenThoseWhoShare(t *testing.T) {
 	}
 	greetBoth(t, a, b)
 	greetBoth(t, a, c)
-	greetBoth(t, b, c)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	b.h.netw.libraryRound(ctx)
-	c.h.netw.libraryRound(ctx)
+	a.h.netw.sayRound(ctx)
+	b.h.netw.sayRound(ctx)
+	c.h.netw.sayRound(ctx)
 
-	names := map[string]bool{}
-	for _, it := range b.h.netw.incomingItems() {
-		names[it.Name] = true
+	find := func(d *dep, name string) netObject {
+		for _, o := range d.h.netw.objects() {
+			if o.Name == name {
+				return o
+			}
+		}
+		return netObject{}
 	}
-	if !names["Fat Brass"] || !names["Evening"] {
-		t.Fatalf("B, which shares, did not receive: %v", names)
-	}
-	if len(c.h.netw.incomingItems()) != 0 {
-		t.Fatalf("C, which shares nothing, received %v", c.h.netw.incomingItems())
-	}
-	// and what B received waits for its player, with its maker's nickname
-	for _, it := range b.h.netw.incomingItems() {
-		if it.By != "Alex" {
-			t.Fatalf("it does not say who made it: %+v", it)
+	for _, d := range []*dep{b, c} {
+		for _, name := range []string{"Fat Brass", "Evening"} {
+			if find(d, name).ID == "" {
+				t.Fatalf("%s cannot see %s in the network", d.name, name)
+			}
 		}
 	}
-}
-
-// An item that was here once does not come again: taken into the library,
-// or dropped, it stays away (the first tier keeps the same promise about a
-// file its player removed).
-func TestAnItemDoesNotComeTwice(t *testing.T) {
-	netWorld(t)
-	a, b := newDep(t, "A", true), newDep(t, "B", true)
-	joinNetwork(t, a, "Alex", netShares{Presets: true})
-	joinNetwork(t, b, "Bo", netShares{Presets: true})
-	givePreset(t, a, "free", "Fat Brass")
-	meet(t, a, b)
-	meet(t, b, a)
-	greetBoth(t, a, b)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	b.h.netw.libraryRound(ctx)
-	items := b.h.netw.incomingItems()
-	if len(items) != 1 {
-		t.Fatalf("B received %v", items)
+	// B shares, so B may take them
+	for _, name := range []string{"Fat Brass", "Evening"} {
+		o := find(b, name)
+		got, err := b.h.netw.takeObject(ctx, o.Kind, o.ID)
+		if err != nil {
+			t.Fatalf("B takes %s: %v", name, err)
+		}
+		if got != name {
+			t.Fatalf("it came in as %q", got)
+		}
 	}
-	id := items[0].ID
-	if _, err := b.h.netw.adopt("preset", id); err != nil {
-		t.Fatal(err)
+	// C shares nothing, so C may take none of it
+	o := find(c, "Fat Brass")
+	if _, err := c.h.netw.takeObject(ctx, o.Kind, o.ID); err == nil {
+		t.Fatal("a deployment that shares nothing took an item")
 	}
-	b.h.netw.libraryRound(ctx)
-	if got := b.h.netw.incomingItems(); len(got) != 0 {
-		t.Fatalf("what was taken in came again: %v", got)
-	}
-	// and one that is dropped stays away too
-	givePreset(t, a, "free", "Second")
-	a.h.netw.scanLibrary()
-	b.h.netw.libraryRound(ctx)
-	got := b.h.netw.incomingItems()
-	if len(got) != 1 {
-		t.Fatalf("the second one did not come: %v", got)
-	}
-	b.h.netw.dropIncoming("preset", got[0].ID)
-	b.h.netw.libraryRound(ctx)
-	if got := b.h.netw.incomingItems(); len(got) != 0 {
-		t.Fatalf("what was dropped came again: %v", got)
-	}
-	// until its player asks for everything again: then what A offers comes
-	// once more, the one that was dropped and the one that was taken in
-	b.h.netw.forgetItems()
-	b.h.netw.libraryRound(ctx)
-	if got := b.h.netw.incomingItems(); len(got) != 2 {
-		t.Fatalf("after asking for them again: %v", got)
+	if len(c.h.netw.incomingItems()) != 0 {
+		t.Fatalf("something arrived at C all the same: %v", c.h.netw.incomingItems())
 	}
 }
 
@@ -1012,5 +994,287 @@ func TestPungLiveSeesNoItem(t *testing.T) {
 		if got["ok"] != true || got["member"] != true {
 			t.Fatalf("origin %q: %s", c.origin, rec.Body.String())
 		}
+	}
+}
+
+// The hierarchy the owner asked for (2026-11-30): the inner circle comes
+// with signing in, and the outer circle is on from then on for modules -
+// no switch to find. A deployment in no account is in no network and tells
+// pung.live nothing at all.
+func TestTheOuterCircleFollowsTheInnerOne(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	n := a.h.netw
+	if n.on() {
+		t.Fatal("a deployment in no account is in the network")
+	}
+	if n.signedIn() {
+		t.Fatal("it thinks its player is signed in")
+	}
+	signedInAlone(t, a) // the inner circle: its player added it on pung.live
+	if !n.signedIn() {
+		t.Fatal("the inner circle's registration did not say its player is signed in")
+	}
+	if !n.on() {
+		t.Fatal("the outer circle did not follow the inner one")
+	}
+	// modules travel from that moment; stacks and presets wait for a yes
+	if sh := n.shares(); sh.Stacks || sh.Presets {
+		t.Fatalf("stacks and presets are shared unasked: %+v", sh)
+	}
+	// and a player can still stay out
+	raw, _ := json.Marshal(map[string]any{"network_off": true})
+	a.h.settings.update(raw) //nolint:errcheck
+	if n.on() {
+		t.Fatal("a deployment told to stay out is in the network")
+	}
+}
+
+// ---- the index: what the network holds, and what players say of it --------
+
+func TestASayingIsOnlyAMembersWord(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	joinNetwork(t, b, "Bo", netShares{Presets: true})
+	givePreset(t, a, "free", "Fat Brass")
+
+	ss, err := a.h.netw.pageSay()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.h.netw.index.take(*ss, time.Now()); err != nil {
+		t.Fatalf("a member's own page was refused: %v", err)
+	}
+
+	// the bytes changed after signing
+	bad := *ss
+	raw, _ := base64.StdEncoding.DecodeString(bad.Say)
+	var say netSay
+	json.Unmarshal(raw, &say) //nolint:errcheck
+	say.Page = append(say.Page, netLibraryItem{ID: strings.Repeat("c", 64), Kind: "preset", Name: "Not mine", Size: 10})
+	raw2, _ := json.Marshal(say)
+	bad.Say = base64.StdEncoding.EncodeToString(raw2)
+	if err := b.h.netw.index.take(bad, time.Now()); err == nil {
+		t.Fatal("a saying that was changed after it was signed was taken")
+	}
+
+	// signed by a key that is not the membership's
+	other := newDep(t, "C", false)
+	joinNetwork(t, other, "Cas", netShares{})
+	mine, _ := other.h.netw.pageSay()
+	_ = mine
+	mixed := *ss
+	mixed.Cert = certPEM(other.h.netw.id.cert.Certificate[0])
+	if err := b.h.netw.index.take(mixed, time.Now()); err == nil {
+		t.Fatal("a saying with somebody else's certificate was taken")
+	}
+
+	// no membership at all
+	noGrant := *ss
+	noGrant.Grant = signedGrant{}
+	if err := b.h.netw.index.take(noGrant, time.Now()); err == nil {
+		t.Fatal("a saying without pung.live's membership was taken")
+	}
+}
+
+func TestThePagesSayWhatTheNetworkHolds(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
+	joinNetwork(t, b, "Bo", netShares{Stacks: true, Presets: true})
+	givePreset(t, a, "free", "Fat Brass")
+	giveStack(t, a, "Evening", []string{"free"})
+	meet(t, a, b)
+	meet(t, b, a)
+	greetBoth(t, a, b)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a.h.netw.sayRound(ctx) // A says what it offers
+	b.h.netw.sayRound(ctx) // B hears it
+
+	byName := map[string]netObject{}
+	for _, o := range b.h.netw.objects() {
+		byName[o.Name] = o
+	}
+	for _, want := range []string{"Fat Brass", "Evening"} {
+		o, ok := byName[want]
+		if !ok {
+			t.Fatalf("%s is not in B's view of the network: %v", want, objectNames(byName))
+		}
+		if o.Offers != 1 || o.By != "Alex" {
+			t.Fatalf("%s is offered by %d (%s)", want, o.Offers, o.By)
+		}
+		if o.Here {
+			t.Fatalf("%s is marked as B's own", want)
+		}
+	}
+	// and the modules of the pack are in the browser too
+	sha, _ := aPackage("free-2")
+	givePack(t, b, time.Now().UTC().Format(time.RFC3339),
+		catalogEntry{ID: "free", Name: "Free", Version: "2.0.0", SHA256: sha, Asset: "free.tar.gz"})
+	found := false
+	for _, o := range b.h.netw.objects() {
+		if o.Kind == "module" && o.ID == "free" {
+			found = true
+			if !o.Here {
+				t.Fatal("a module installed here is not marked as here")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the pack's modules are not in the browser")
+	}
+}
+
+func objectNames(m map[string]netObject) []string {
+	out := []string{}
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func TestOneAccountOneVote(t *testing.T) {
+	netWorld(t)
+	a, b, c := newDep(t, "A", true), newDep(t, "B", true), newDep(t, "C", true)
+	for _, d := range []*dep{a, b, c} {
+		joinNetwork(t, d, d.name, netShares{Presets: true})
+	}
+	givePreset(t, a, "free", "Fat Brass")
+	id := a.h.netw.offer("preset").Items[0].ID
+
+	// B and C rate it; B changes its mind
+	if err := b.h.netw.rate("preset", id, 2, "Fat Brass"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.h.netw.rate("preset", id, 5, "Fat Brass"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(10 * time.Millisecond)
+	if err := b.h.netw.rate("preset", id, 4, "Fat Brass"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A hears both
+	for _, from := range []*dep{b, c} {
+		for _, ss := range from.h.netw.index.since(time.Time{}, 50) {
+			a.h.netw.index.take(ss, time.Now()) //nolint:errcheck
+		}
+	}
+	var o netObject
+	for _, x := range a.h.netw.objects() {
+		if x.ID == id {
+			o = x
+		}
+	}
+	if o.Ratings != 2 {
+		t.Fatalf("%d ratings, not two (one account votes once)", o.Ratings)
+	}
+	if o.Stars < 4.4 || o.Stars > 4.6 {
+		t.Fatalf("the stars came to %.2f, not 4.5 (B's second word, and C's)", o.Stars)
+	}
+}
+
+func TestTheRankingFollowsWhatPlayersSaid(t *testing.T) {
+	// one five-star rating does not beat many good ones, and a flag sinks it
+	one := netObject{Stars: 5, Ratings: 1}
+	many := netObject{Stars: 4.5, Ratings: 20}
+	if rank(one) >= rank(many) {
+		t.Fatalf("one rating (%.2f) beats twenty (%.2f)", rank(one), rank(many))
+	}
+	held := netObject{Stars: 4.5, Ratings: 20, Offers: 6}
+	if rank(held) <= rank(many) {
+		t.Fatal("what more members offer does not count")
+	}
+	flagged := netObject{Stars: 5, Ratings: 20, Flags: 2}
+	if rank(flagged) >= rank(many) {
+		t.Fatal("a flagged object did not sink")
+	}
+	// nothing rated at all sits at the middle, not at the bottom
+	none := netObject{}
+	if rank(none) < 3.0 || rank(none) > 4.0 {
+		t.Fatalf("an object nobody rated ranks %.2f", rank(none))
+	}
+}
+
+// Browsing is open to every member; taking an item is not. That is the
+// opt-in made visible: you see exactly what you are missing.
+func TestBrowseAlwaysTakeOnlyIfYouShare(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	joinNetwork(t, b, "Bo", netShares{}) // shares nothing
+	givePreset(t, a, "free", "Fat Brass")
+	meet(t, a, b)
+	meet(t, b, a)
+	greetBoth(t, a, b)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a.h.netw.sayRound(ctx)
+	b.h.netw.sayRound(ctx)
+
+	var it netObject
+	for _, o := range b.h.netw.objects() {
+		if o.Name == "Fat Brass" {
+			it = o
+		}
+	}
+	if it.ID == "" {
+		t.Fatal("a deployment that shares nothing cannot see what the network holds")
+	}
+	if _, err := b.h.netw.takeObject(ctx, "preset", it.ID); err == nil {
+		t.Fatal("it took one all the same")
+	} else if !strings.Contains(err.Error(), "both ways") {
+		t.Fatalf("it was refused with: %v", err)
+	}
+
+	// B says yes, and now it may
+	raw, _ := json.Marshal(map[string]any{"share_presets": true})
+	b.h.settings.update(raw) //nolint:errcheck
+	b.h.netw.scanLibrary()
+	b.h.netw.helloChanged()
+	greetBoth(t, a, b)
+	name, err := b.h.netw.takeObject(ctx, "preset", it.ID)
+	if err != nil {
+		t.Fatalf("with both sharing: %v", err)
+	}
+	if name != "Fat Brass" {
+		t.Fatalf("it came in as %q", name)
+	}
+	list, _ := b.h.sounds.store.List("free")
+	if len(list) != 1 || list[0].Name != "Fat Brass" {
+		t.Fatalf("B's library holds %+v", list)
+	}
+}
+
+// status() held the network's lock and then asked a question that takes it:
+// a deployment whose player was not signed in hung on reading its own page
+// (2026-11-30). Every answer the page asks for is read here with the
+// network in each of its three states.
+func TestTheStatusNeverHangs(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	done := make(chan map[string]any, 3)
+	ask := func() {
+		go func() { done <- a.h.netw.status() }()
+		select {
+		case st := <-done:
+			if st["ok"] != true {
+				t.Errorf("the status says %v", st["ok"])
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("reading the status did not come back")
+		}
+	}
+	ask()               // in no account at all
+	signedInAlone(t, a) // signed in, no membership yet
+	ask()
+	joinNetwork(t, a, "Alex", netShares{Presets: true}) // a member
+	ask()
+	if _, err := a.h.netw.objects(), error(nil); err != nil {
+		t.Fatal(err)
 	}
 }
