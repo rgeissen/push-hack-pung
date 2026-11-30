@@ -182,6 +182,31 @@ and encoders to click under it; that is no longer the plan.
   system still runs; whether Push Hack's hook there could show a view fed from the Mac is a question for a
   spike, not a promise.)
 
+## Pung.app: the door into the rack (built 2026-11-30)
+
+The rack is inside Pung and Pung runs in the background (a launch agent), so without this the way into it
+is typing an address into a browser. `macos/app/main.m` is the window onto it: **one Objective-C file,
+clang, no project and no dependency**, built by `macos/build-app.sh` into `build/macos/Pung.app` and
+shipped by `macos/package.sh`. The installer's "This Mac" puts it in Applications and takes it away with
+Pung (`installer/mac_darwin.go`).
+
+- It is a WKWebView on Pung's own page at `/#rack`, with the menus a Mac expects: open and save a rack
+  (which is a stack: `/api/rack/stack`), Export Audio (`/api/rack/takes`), Open Recent, a settings sheet
+  for the audio device, the buffer and the MIDI sources, and a rack file dropped on the window.
+- **A web view refuses `window.open` unless its host answers for it.** Every "open its panel" button did
+  nothing until `WKUIDelegate` answered them with a real window.
+- **A panel's window is six to one** (`contentAspectRatio`), because the page draws the panel to the
+  window's WIDTH and anything taller is black below the instrument. It is a child window of the rack's,
+  so it stays above the rack it is played in and travels with it.
+- **It has a title bar of its own.** It began with `NSWindowStyleMaskFullSizeContentView` and a
+  transparent bar: the close, minimise and zoom buttons then sat on Pung's own logo, and there was
+  nothing left to drag the window by (the owner, 2026-11-30). The bar follows the page's own light or
+  dark, asked of the page along with the rack.
+- **It drives itself**: `PUNG_APP_CHECK=1` walks the menus, the sheet, the panel windows and the page's
+  own `window.open`, and prints a line per check; `PUNG_APP_SHOT=<dir>` draws the settings sheet;
+  `PUNG_APP_PORT` points it at a Pung other than 7720, which is how it is tried without touching the
+  owner's own. It is **not signed with a developer identity**, so macOS asks the first time.
+
 ## The device's window
 
 The owner's requirements (2026-11-28): the window in a host shows **what the Push's display shows**, moving
@@ -190,6 +215,14 @@ screen** and **scales**; Shift and Select mean what they mean on the Push; and i
 His word for it: a new hardware interface (a computer in a host), not a second design. Ableton has been
 asked for early access to its custom device view, which could one day show a device inside Live's own
 device view in place of a window ("The switch", below).
+
+**It is not only a window any more** (2026-11-30). The same panel is shown in the Pung Rack's dock, a
+band at the foot of the chains (`docs/PUNG-RACK.md`), so `src/web/window.js` is a thing to MOUNT rather
+than a page: `PungWindow.mount({canvas, device, faces, ...})` puts the panel on any canvas with its
+stream, its pointer and its keys, and the window page is now the smaller of its two callers (it mounts
+itself when it finds its own `#panel`). What is the window's alone is marked `page` in the options: the
+host's channel, the page's title, Command and +/- for the size, and the scale it is remembered at. There
+is **one drawing of an instrument in Pung**, and anything that draws a second one is a bug.
 
 ### How it is built (2026-11-29)
 

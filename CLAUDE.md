@@ -357,6 +357,36 @@ the design, the files and the measurements; what is not in it:
   times as much processor per frame as at 256. Measured, not assumed; the table is in the document.
 - **Prove sound by recording it**, never by a meter: `POST /api/rack/record`, then the WAV under
   `<data>/recordings` (`scripts`-free: the scratch `rack/wav.py` names the notes it hears).
+- **The dock** (2026-11-30, the owner chose it from mockups): one band at the foot of the chains showing
+  **whatever you are on** - press a chain and it is the chain, press one of its segments and it is that
+  device, press anywhere else in a chain and you are back to the chain. **The list never unfolds**: the
+  chain's signal path is the band's head, so a chain is one line, always, and the pane that held a form
+  is gone. **The panel in the band is the window's**: `web/window.js` is a thing to MOUNT
+  (`PungWindow.mount`), used by the window page and by the dock, so there is one drawing of an instrument
+  in Pung; `panel.js` is fetched the first time a panel is shown. A chain in the band is drawn in the
+  panel's grammar (sections with a dot, a name and a value; then Transpose, Volume, Pan, the name). Keys:
+  up/down the chains (the master last), left/right the path, Enter into the panel, Esc out; while the
+  panel has the focus the arrows are the instrument's. Driven with a real pointer: the scratch
+  `docktest.py` (18 checks), `winstill.py` (the window page still starts itself).
+- **Pung.app is the door** (`macos/app/main.m`, `macos/build-app.sh`; `docs/PUNG-MACOS.md`): one
+  Objective-C file, no project, a WKWebView on `/#rack` with a Mac's menus. Three things it taught:
+  a web view **refuses `window.open`** unless its host answers it (`WKUIDelegate`); a panel's window is
+  **six to one** or it is black below the instrument, and it is a **child window** of the rack's; and a
+  window drawn to its own top edge puts macOS's buttons on Pung's logo and leaves **nothing to drag it
+  by** - it has a title bar. `PUNG_APP_CHECK=1` walks it (17 checks), `PUNG_APP_PORT` points it at a Pung
+  that is not the owner's.
+- **A rack device had no live pictures at all until 2026-11-30** (`rackwatch.go`): the envelopes, the
+  spectrum, an LFO's playhead, the note dots and the meter are drawn from the notes a module was given
+  and the samples it made (`livestate.go`), which in Live the device's own pump takes from `rtloop.c`;
+  a rack device **has no pump**, and nothing took them up. `rack_rt.c` records them for a device somebody
+  is LOOKING at (the live session is the judge: it runs while a window or a page watches), and
+  `rackwatch.go` takes them up every 2 ms. What looked like lag was the same fault: with nothing moving
+  the view draws at its resting rate, correctly. Measured: 2.5 frames a second -> 31.5 with a note held.
+- **CoreMIDI tells a process its list changed only on a thread running a CFRunLoop**, and Pung has none:
+  a keyboard plugged in after Pung started was not in the rack's list at all. The list is asked of
+  CoreMIDI afresh each time it is read (`rack_midi_rescan`, 2026-11-30, the owner's MiniLab 3).
+- **A first rack is one chain**, ready for an instrument (the owner: "there is no reason to start with 10
+  chains - why not just start with 1"). A rack the player empties stays empty.
 - **A rack is saved and opened as a stack** (`src/rackstack.go`, 2026-11-30, the owner asked): one
   format for both kinds of project (`pung_stack` 2), `host.kind` saying `live` or `rack`, Live's stack
   carrying `live` places and a rack's its chains, zones and mixer in `rack`. A stack never carries the
@@ -375,8 +405,11 @@ the design, the files and the measurements; what is not in it:
   WebKit (the scratch `rack/uitest.py`, `rack/kbtest.py`).
 - The Installer's "This Mac" asks **"Play without a DAW too"**; on yes it writes `<data>/rack-on`, which
   a Pung with no rack of its own reads once. After that the player's own switch is the last word.
-- **Not seen yet**: a real MIDI keyboard played into it, an audio interface of its own, and the rack and
-  Live holding one device at the same time.
+- **Seen since**: the owner played an Arturia MiniLab 3 into it (146 notes), and the rack and Live hold
+  the same output device at the same time, both heard (2026-11-30). **Not seen yet**: an audio interface
+  of its own, and the latency a USB keyboard and CoreMIDI add.
+- **Owed**: the manual has no section on the rack at all (`site/manual.src.html`), written and waiting
+  for the release it ships in; the README still says Pung runs "in Ableton Live" only.
 
 ## Ask first
 

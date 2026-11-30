@@ -205,13 +205,40 @@ on the home network, on a phone.
 
 ## What the player sees
 
-A **Rack** section in Pung's own page, beside Devices, Sounds, Modules and Setup. One row per chain:
-its name and module, what it listens to, its level and meter, and the four buttons it needs (open, sound,
-mute, solo). A head with the audio device, the tempo, the master meter and the panic. A foot for the
-master chain. "Add a chain" at the end.
+A **Rack** section in Pung's own page, beside Live, Instruments, Stacks, Presets and Setup. A head with
+the audio device, the MIDI sources, the tempo and the load. **One row per chain, and the row never
+opens**: its name and what it is playing, what it listens to, the keys it answers drawn as a keyboard,
+its level and meter, and the three buttons that are reached for while playing (K for Pung's keyboard, M,
+S). A foot for the master. "Add a chain" at the end.
 
-A chain's editor is the window that exists: the Push's panel for that module, with the pointer and the
-keys, and its sounds in it.
+**The dock** (built 2026-11-30, the owner chose it from mockups over a panel folded into the chain): one
+band at the foot of the list, sticking to the foot of the window as the rack is scrolled, showing
+**whatever you are on**. The rule is the owner's own words:
+
+> press a chain and the band is the chain; press one of its segments and the band is that device; press
+> anywhere else in a chain and you are back to the chain.
+
+No second meaning for a second press. The band's head carries the chain's signal path - its name, then
+MIDI effects -> instrument -> audio effects, with one `+` for whatever may still stand in it - so the
+list has nothing left to unfold, and the master is a chain like any other there.
+
+**A device in the band is the window's own panel**, not a second drawing of it: `web/window.js` is a
+thing to MOUNT (`PungWindow.mount`), on the window page's canvas or on the band's, so the frames, the
+pointer, the keys and the sounds are one implementation. `panel.js` is fetched the first time a panel is
+shown, not by everyone who opens Pung's page. The band is as wide as the page, so its height follows at
+six to one; it is rebuilt only when what it shows has changed, never by the page's own polling.
+
+**A chain in the band is drawn in the panel's grammar**, so a chain and an instrument read as one
+surface: a row of sections, each with its dot, its name and its value at the right - Plays from, Key
+zone (the keyboard drawn with the zone lit), Velocity (the ramp it is, the window lit), Output (the live
+meter) - then Transpose, Volume, Pan and the name beneath.
+
+**Its own window stays**, as the second way: "Open in its own window" in the band's corner. The band then
+says where the instrument went and brings it back in one press, so a device is in one place at a time.
+
+**The keys walk it**: up and down along the chains (the master is the last), left and right along the
+path, Enter into the panel, Escape back out. While the panel has the focus the arrows are the
+instrument's own.
 
 **The rules of Pung's pages hold** (`docs/UX-GUIDELINES.md`): nothing moves unless something sounds; the
 same in light and dark; it works on a phone on the home network; nothing is loaded from another host.
@@ -224,12 +251,12 @@ that means here, in the order it was decided in the mockup:
   what it makes. "Why do I hear nothing" is answered by looking, not by hunting.
 - **A split is seen, not read.** Every chain's key range is drawn as the keyboard it is, so two chains
   sharing a channel show their split at a glance; the note being played lights up in it.
-- **One row, one chain, and the row opens.** The list stays readable at three chains and at thirty; what
-  a chain is made of (MIDI effects → instrument → audio effects) is its own line in the opened row, in
-  Pung's own colours for the three kinds.
+- **One row, one chain, and the row never opens.** The list stays readable at three chains and at thirty
+  because every chain is one line, always; what a chain is made of (MIDI effects → instrument → audio
+  effects) is in the dock's head, in Pung's own colours for the three kinds.
 - **What is played with the hands looks like it**: volume and pan are faders, not fields.
-- **Nothing new to learn.** It is Pung's page, its bar, its type, its colours, light and dark; a chain's
-  editor is the window that already exists.
+- **Nothing new to learn.** It is Pung's page, its bar, its type, its colours, light and dark; and an
+  instrument is edited in the panel that already exists, whether it is in the band or in a window.
 
 ## What is saved: a rack is a stack (built 2026-11-30, the owner asked)
 
@@ -393,14 +420,17 @@ above are the proof of the rest, which needs a module making sound.
 - ~~**How many chains a Mac plays.**~~ Measured above; ten chains of forty voices is 15 % of a block at
   512 frames and no late block. No limit is imposed on a Mac (`src/deployment.go`), and the page shows
   the load so the player sees the cost.
-- **Whether the rack and Live can hold the same audio device**: not tried. Both held the built-in
-  speakers in turn, never at once, and Live was running throughout.
+- ~~**Whether the rack and Live can hold the same audio device.**~~ They can: measured 2026-11-30 on
+  this Mac, the rack and Live both on the built-in speakers at the same time, both heard.
 - **Latency end to end**: a key pressed to the sound heard. The block's own part is known (4.6 ms at 64
   frames, 6.1 at 128, 9.0 at 256, 14.8 at 512, as the device reports it); what a USB keyboard and
   CoreMIDI add was not measured - there was no keyboard to press here.
-- **A MIDI keyboard of real hardware.** CoreMIDI finds the sources on this Mac (Network Session, IAC
-  bus) and the rack lists and listens to them, but nothing was plugged in: notes came from Pung's own
-  keyboard and from the API. **The owner should play one into it once.**
+- ~~**A MIDI keyboard of real hardware.**~~ Played by the owner on 2026-11-30: an Arturia MiniLab 3,
+  146 notes counted on its source. It found the fault that a keyboard plugged in AFTER Pung started was
+  not in the list at all: CoreMIDI tells a process its list changed only on a thread running a
+  CFRunLoop, and Pung has none, so the list is asked of CoreMIDI afresh each time it is read
+  (`rack_midi_rescan`). **Still not measured: the latency a USB keyboard and CoreMIDI add**, which is
+  the other half of the line above.
 - **An audio interface of its own** (not the built-in speakers): untried, and it is where a block size
   really matters.
 
