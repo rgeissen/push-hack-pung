@@ -43,9 +43,13 @@ import (
 	"time"
 )
 
-// netIndexAddress: where the index answers. The account service's host by
-// default (it is pung.live's), another for a staging copy.
-var netIndexAddress = ""
+// netIndexAddress: where the index answers: index.pung.live, or a staging copy
+// (PUNG_INDEX_URL). Until 0.8.1 the default was the account service's host,
+// which has no index routes and answered 403, so no 0.8.0 deployment's
+// library ever reached the index (found 2026-12-01, the owner: "I shared a
+// couple of presets but I don't see them on pung.live"); the account service
+// forwards the index's calls since that night, so a 0.8.0 Pung works too.
+var netIndexAddress = "https://index.pung.live"
 
 func init() {
 	if v := os.Getenv("PUNG_INDEX_URL"); v != "" {
@@ -59,6 +63,9 @@ func indexAddress() string {
 	}
 	return netDirAddress
 }
+
+// (a staging test that names only PUNG_ACCOUNT_URL and no index wants the
+// index at the account's host, as before: netWorld in the tests sets both)
 
 var (
 	indexWait    = 8 * time.Second // one call to the index
