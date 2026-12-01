@@ -481,6 +481,18 @@ back as of the previous restart. Then ask the user to save the Set.
 
 ## Release
 
+**Production grade, the owner's standing demand (2026-12-01)**: "I cannot afford to continue to release
+updates for flaws that could have been tested before." 0.8.1 went out the same morning for a dialog
+regression, and the same afternoon the network's directory was found naming one platform only (a Mac
+player's presets never reached a Push player), which every end-to-end test had missed because every
+member ran on one platform. So, before any release, beside the checks below: **a design choice is held
+by a test across the real variety** (a Push and a Mac in one network, two players, the directory in
+between: `TestAPackageIsAskedOnlyOfItsOwnPlatform`, the site's `TestEveryPlatformIsNamedTheAskersOwnFirst`);
+**the user-facing flows are pressed with a real pointer** (the site's `tests/dialog-test.py`, the
+window's `scripts/window-check.py`, Setup on a stand-in); and **the release report names what was not
+tested**. A flaw the owner reports gets, with its fix and in the same commit, the test that would have
+caught it.
+
 0. **The chain host must be in `build/modules/chain/dsp.so`** (`make modules`; `build/patches` too). Pung does
    not start without it, `make release` does not build it, and `build/` is not kept: 0.4.3 to 0.5.0 shipped
    without it, so a fresh install did not start (found 2026-11-26; `release.sh` and `release-check.py` now
