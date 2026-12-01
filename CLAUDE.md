@@ -321,6 +321,22 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
 - **A plugin bundle is signed as it stands**: Live refuses one whose Info.plist differs from the one its
   binary's signature names. The install step signs again after writing; the class file stands beside the
   bundle, never in it.
+- **The Mac's plugin is a VST3 for any VST3 host, and Reaper is the second host it was seen in**
+  (2026-12-01, Reaper 7.86, the owner's question "isn't pung running in any DAW?"): Reaper's scan lists
+  `Pung.vst3` as a shell of every class ("Braids (Pung)", a VSTi each); Braids added with all 263
+  parameters by name (Reaper takes the whole list, where Live stops at 127), played in real time with no
+  late block, rendered offline with sound (peak 0.357), saved and reopened with its state (Timbre 0.83
+  back, "restored in 2ms"), its window opened; and a MIDI FX, an instrument and an audio FX in ONE Reaper
+  FX chain (Arpeggiator Track into Braids into Freeverb) render arpeggio and reverb tail, which Live needs
+  two tracks for. Nothing in the plugin names Live; what in Pung does (`liveStarted`, `liveIdentity`, the
+  governor's process names, the "Live" tab) sees no Live in another host and falls back. Driven without a
+  pointer: a Lua script as Reaper's command-line argument (`REAPER -newinst -nosplash script.lua`; the
+  scratch `reaper/`), rendered by action 42230; **a script given at start must wait two seconds before
+  building anything**, or Reaper's own start-up replaces its project and the plugin dies with it (the
+  first run's device "closed" 270 ms after creation was that, not the plugin). A background Reaper closes
+  its audio device when inactive (its default), so a device's blocks stand still then. Not a host yet:
+  Logic and GarageBand (Audio Units only; the VST3 SDK's AU wrapper is the way), Pro Tools (AAX). Not
+  tried: Bitwig (plugins sandboxed in a process of their own), Cubase, Studio One, FL Studio.
 - Live on the Mac is asked to quit with `osascript -e 'tell application "Ableton Live 13 Beta" to quit'`.
   With unsaved changes it asks about saving and stays: never answer that for the owner. With the owner's
   word that the Set may go (given 2026-11-28 for a test Set): end Live's process and move `BaseFiles`, `Undo`,
