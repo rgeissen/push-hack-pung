@@ -1029,8 +1029,9 @@
     $("peers-none").hidden = !!st.registered;
     $("peers-some").hidden = !st.registered;
     clearTimeout(peersTimer);
-    if (!st.registered) return;
     const sw = $("pref-peer-sync");
+    sw.disabled = !st.registered;
+    if (!st.registered) { sw.checked = false; return; }
     if (document.activeElement !== sw) sw.checked = !!st.on;
     sw.onchange = async () => {
       let r = { ok: false };

@@ -75,6 +75,9 @@
   // in Modules, Stacks and Presets under Global; what is shown here is who
   // this deployment is in it, beside the inner circle's own card.
   function show(yes) {
+    // (the circle stands whether or not this deployment is in an account: its
+    // switch is disabled and one line says what to do; hidden only where
+    // Pung has no network at all)
     const sec = $("net-section");
     if (sec) sec.hidden = !yes;
   }
@@ -82,8 +85,15 @@
   function render() {
     const n = S.n;
     if (!n) return;
+    const signedIn = !!n.signed_in;
     $("net-on").checked = !!n.on;
-    const state = !n.on ? "off" : n.member ? "a member" : "waiting for pung.live";
+    $("net-on").disabled = !signedIn;
+    const sh = n.shares || {};
+    if (document.activeElement !== $("net-presets")) $("net-presets").checked = !!sh.presets;
+    if (document.activeElement !== $("net-stacks")) $("net-stacks").checked = !!sh.stacks;
+    $("net-presets").disabled = $("net-stacks").disabled = !(n.on && signedIn);
+    $("net-subs").classList.toggle("dimmed", !(n.on && signedIn));
+    const state = !signedIn ? "the open instrument network" : !n.on ? "off" : n.member ? "a member" : "waiting for pung.live";
     $("net-state").textContent = state;
     $("net-state").className = "kicker " + (n.on && n.member ? "ok" : "");
     const badge = $("view-network-count");
@@ -96,7 +106,8 @@
     if (n.on && !n.member) {
       $("net-err").innerHTML = `This deployment is not a member yet. ${esc(n.directory_error || "Add it to your account on pung.live, signed in, and it joins by itself.")} <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>`;
     }
-    $("net-body").innerHTML = n.on ? body(n) : off(n);
+    $("net-body").innerHTML = !signedIn ? signIn(n) : n.on ? body(n) : off(n);
+    $("net-body").classList.toggle("dimmed", !(n.on && signedIn));
     wire();
     wireBarOnce();
     const nb = $("net-browser");
@@ -106,15 +117,33 @@
     }
   }
 
+  // off: the circle is off. What it would give stands dimmed under one line
+  // (the mockup of 2026-12-01: a player sees what turning it on gives them)
   function off(n) {
-    return `${asleepLine(n)}<div class="net-off">
-      <p class="lede">Switched on, this deployment joins the players who are in the network. <b>Instruments and their updates travel both ways</b> from that moment: what you install comes from whoever is nearest, and what you have, you pass on. Your stacks and presets travel only if you say so.</p>
-      <ul class="net-facts">
-        <li><b>Nothing of your firmware, your ROMs or your factory presets is ever in it.</b> Those stay between your own deployments.</li>
-        <li>An instrument is taken only when it carries the registry's signature, so a stranger can hand you one and nothing else.</li>
-        <li>You are a fingerprint and a name you choose. No address of yours is shown to anyone but the deployments you exchange with.</li>
-      </ul>
-      <p class="note">It needs an account: sign in on pung.live and add this deployment, then switch this on.</p>
+    return `${asleepLine(n)}<p class="note">Switched on, this deployment joins the players who are in the network: what you install comes from whoever has it, and what you have goes to whoever wants it. Nothing of your firmware, your ROMs or your factory presets is ever in it.</p>${status(n)}${seeding(n)}`;
+  }
+
+  // signIn: no account yet: both circles need one
+  function signIn(n) {
+    return `<p class="note">It needs an account: <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">sign in on pung.live ↗</a> and add this deployment, then switch this on.</p>`;
+  }
+
+  // status: who this deployment is in the network, in one line
+  function status(n) {
+    const port = n.listens ? `` : ` <span title="This deployment does not listen for members: it calls them, takes what it wants, and gives nothing back.">calls only</span>`;
+    return `<div class="status">
+      <span>${n.member ? "a member" : n.on ? "waiting for pung.live" : "not in it"}</span>
+      <span><b>${(n.members || []).length}</b> within reach</span>
+      <span>known as <code>${esc(n.short || "")}</code></span>
+      <span class="nick">name: <input type="text" id="net-nick" maxlength="40" spellcheck="false" placeholder="a name, or nothing" value="${esc(n.nick || "")}" aria-label="What you are called in the network"></span>${port}
+    </div>`;
+  }
+
+  // seeding: the last, quiet line of the circle (for a machine that is always on)
+  function seeding(n) {
+    return `<div class="quiet">
+      <label class="switch"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}><span class="track" aria-hidden="true"></span><span class="vis">Hold the whole pack</span></label>
+      <span>${n.seeder ? "<b>Gives every instrument of the pack.</b>" : "<b>Gives the instruments installed here.</b>"} Hold the whole pack${n.pack_count ? ` (${n.pack_count} instruments, ${bytes(n.pack_bytes || 0)})` : ""}, so anyone can get any instrument here: a seeder, the machine the network can always ask. For a computer that is always on and has the room; pung.live runs one.</span>
     </div>`;
   }
 
@@ -130,63 +159,18 @@
   }
 
   function body(n) {
-    const sh = n.shares || {};
-    const inc = n.incoming || [];
+    const rec = n.recent || [];
     return `
     ${asleepLine(n)}
-    <div class="net-grid">
-      <section class="card">
-        <p class="kicker">This deployment</p>
-        <h2>${n.nick ? esc(n.nick) : "No name yet"}</h2>
-        <div class="rk-f"><label for="net-nick">What you are called in the network</label>
-          <input type="text" id="net-nick" maxlength="40" spellcheck="false" placeholder="a name, or nothing at all" value="${esc(n.nick || "")}"></div>
-        <p class="note">${n.member ? `A member until ${esc(String(n.expires || "").slice(0, 10))}.` : "Not a member yet."}
-          Known as <code>${esc(n.short)}</code>.</p>
-        <p class="note">${reach(n)}</p>
-      </section>
-
-      <section class="card">
-        <p class="kicker">What travels</p>
-        <h2>Modules, both ways</h2>
-        <p class="note">Every instrument and every update, from whoever has it. ${n.packages} package${n.packages === 1 ? "" : "s"} here (${bytes(n.bytes)}), ${n.wanted} wanted.${n.pack ? ` The pack of ${esc(String(n.pack).slice(0, 10))}.` : ""}</p>
-        <label class="switch wide"><input type="checkbox" role="switch" id="net-stacks"${sh.stacks ? " checked" : ""}>
-          <span class="track" aria-hidden="true"></span><span class="lb">Share my stacks</span></label>
-        <label class="switch wide"><input type="checkbox" role="switch" id="net-presets"${sh.presets ? " checked" : ""}>
-          <span class="track" aria-hidden="true"></span><span class="lb">Share my presets</span></label>
-        <p class="note"><b>Off is off both ways:</b> what you do not share, you do not receive. Nothing of an instrument that needs a firmware of yours is ever shared, whatever these say, and what you took in from the network is not passed on: you share what you made here.</p>
-        ${n.offering ? `<p class="note">You offer ${n.offering.stack || 0} stack${n.offering.stack === 1 ? "" : "s"} and ${n.offering.preset || 0} preset${n.offering.preset === 1 ? "" : "s"}.</p>` : ""}
-      </section>
-
-      <section class="card">
-        <p class="kicker">Members</p>
-        <h2>${(n.members || []).length} within reach</h2>
-        ${(n.members || []).length ? `<ul class="net-members">${n.members.map((m) => `
-          <li><span class="nm">${esc(m.nick || m.short)}</span>
-            <span class="tags">${m.seeder ? '<span class="tag seed">seeds</span>' : ""}${m.shares && m.shares.stacks ? '<span class="tag">stacks</span>' : ""}${m.shares && m.shares.presets ? '<span class="tag">presets</span>' : ""}</span>
-            <span class="when">${m.seen ? esc(ago(m.seen)) : m.reachable ? "not greeted yet" : "cannot be called"}</span></li>`).join("")}</ul>`
-          : `<p class="note">None yet. The directory names members as they announce themselves; a seeder is always among them.</p>`}
-        <p class="note">${n.announced ? `pung.live's directory, last spoken to ${esc(ago(n.announced))}.` : "The directory has not answered yet."}${n.directory_error ? ` <span class="bad">${esc(n.directory_error)}</span>` : ""}</p>
-      </section>
-
-      ${(n.recent || []).length ? `<section class="card wide">
-        <p class="kicker">Lately</p>
-        <h2>What came and went</h2>
-        <ul class="net-recent">${n.recent.slice().reverse().slice(0, 12).map((t) => `
-          <li><span class="way ${t.way}">${t.way === "in" ? "↓" : "↑"}</span>
-            <span class="what">${esc(t.what)}</span><span class="kind">${esc(t.kind)}</span>
-            <span class="who">${t.who ? esc(t.who) : ""}</span><span class="size">${t.size ? esc(bytes(t.size)) : ""}</span>
-            <span class="when">${esc(ago(t.at))}</span></li>`).join("")}</ul>
-      </section>` : ""}
-
-      <section class="card">
-        <p class="kicker">Seeding</p>
-        <h2>${n.seeder ? "Gives every instrument of the pack" : "Gives the instruments installed here"}</h2>
-        <label class="switch wide"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}>
-          <span class="track" aria-hidden="true"></span><span class="lb">Hold the whole pack, so anyone can get any instrument here</span></label>
-        <p class="note"><b>Off:</b> other players can get from this deployment the instruments you installed, and nothing else. <b>On:</b> it downloads ${n.pack_count ? `all ${n.pack_count} instruments of the pack (${bytes(n.pack_bytes || 0)})` : "every instrument of the pack"}, keeps them, and any player can get any of them here. That is a seeder: the machine the network can always ask. pung.live runs one.</p>
-        <p class="note">Turn this on only for a computer that is always on and has the room.</p>
-      </section>
-    </div>`;
+    ${status(n)}
+    ${rec.length ? `<details class="lately"><summary>What came and went lately</summary>
+      <ul class="net-recent">${rec.slice().reverse().slice(0, 12).map((t) => `
+        <li><span class="way ${t.way}">${t.way === "in" ? "↓" : "↑"}</span>
+          <span class="what">${esc(t.what)}</span><span class="kind">${esc(t.kind)}</span>
+          <span class="who">${t.who ? esc(t.who) : ""}</span><span class="size">${t.size ? esc(bytes(t.size)) : ""}</span>
+          <span class="when">${esc(ago(t.at))}</span></li>`).join("")}</ul></details>` : ""}
+    <p class="note reach">${reach(n)}</p>
+    ${seeding(n)}`;
   }
 
   // ---- the finder: everything the network holds ---------------------------
@@ -791,8 +775,14 @@
     if (!e.target.checked && !(await ask("Leave the network? What you have stays; nothing more comes or goes.", "Leave", true))) {
       e.target.checked = true; return;
     }
-    const v = await post("/api/network/on", { on: e.target.checked });
+    let v = await post("/api/network/on", { on: e.target.checked });
     if (v.ok === false) { toast(v.error, true); e.target.checked = !e.target.checked; return; }
+    // on: presets and stacks come on with it (the owner, 2026-12-01: "auto selected - user can uncheck
+    // them"), unless the player had chosen one of them before and the choice stands
+    if (e.target.checked && !((v.shares || {}).presets || (v.shares || {}).stacks)) {
+      const w = await post("/api/network/shares", { stacks: true, presets: true });
+      if (w.ok !== false) v = w;
+    }
     S.n = v; render();
     if (e.target.checked) post("/api/network/now", {}); //nolint
   };

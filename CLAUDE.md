@@ -662,6 +662,18 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   page (`footer.foot`). One row always: below 860 px the sections scroll sideways between logo and switches.
   `--barh` (57 px) is the bar's height for what sticks under it (the compartments' tabs, the Modules banner).
   A change to pung.live's bar is made in both places.
+- **Setup's Sharing: the two circles** (the owner, 2026-12-01: "two main options: share amongst your
+  deployments (inner circle), share with the network (outer circle); if the outer circle is turned on the
+  two options (presets/stacks) are auto selected, user can uncheck them"; layout A of three mockups, a row
+  each): `section.circles` in `index.html`, first in Setup. The first circle is the peer tier's switch
+  (`pref-peer-sync`, `app.js` `loadPeers`: disabled until the deployment is in an account) with the
+  deployments list and the two actions under it; the second the network's (`net-on`, `network.js`:
+  disabled until signed in) with the two checkboxes `net-presets`/`net-stacks` in the markup (on with the
+  switch unless the player had chosen one; `render()` dims them, the status line and the seeding row
+  while it is off), the status line (member, within reach, known as, the name field), "What came and went
+  lately" folded, the router line, and the seeding switch as the last quiet line. What was six cards is
+  two rows; the rest of Setup stands under "Also in Setup". Seen on the owner's Air's own page in
+  WebKit; the off and signed-out states in the mockups (`scratch mock/`).
 - **The place switcher** (`src/web/places.js`; the owner's word, 2026-11-27: one consistent way between the
   coordinator, pung.live, and a child, a deployment's own page, and back, with many children): one control
   that names where you are (pung.live, or the deployment with its state) and opens the list of pung.live and

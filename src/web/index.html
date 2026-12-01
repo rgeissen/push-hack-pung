@@ -266,48 +266,51 @@
       <h1 id="setup-title">Setup</h1>
     </header>
     <p class="lede" id="setup-site" hidden>This <span class="on-push">Push</span><span class="on-mac">Mac</span> at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
-    <section class="net-in-setup" id="net-section" hidden aria-labelledby="net-h">
-      <header class="view-head">
-        <p class="kicker">The open instrument network</p>
-        <h2 id="net-h">Every player who shares</h2>
-        <span class="grow"></span>
-        <p class="kicker" id="net-state"></p>
-        <label class="switch" title="Instruments and their updates travel between the players who are in it">
-          <input type="checkbox" role="switch" id="net-on">
-          <span class="track" aria-hidden="true"></span>
-          <span class="lb">In the network</span>
-        </label>
-      </header>
-      <p class="note">What the network holds is in <a href="#modules" data-goto="modules">Instruments</a>,
-        <a href="#stacks" data-goto="stacks">Stacks</a> and <a href="#presets" data-goto="library">Presets</a>,
-        under Global. This is who you are in it.</p>
-      <p class="rk-err" id="net-err" role="status" hidden></p>
-      <div id="net-body"></div>
-    </section>
-    <div class="setup-grid">
-      <section class="card" id="peers-card" aria-labelledby="peers-title">
-        <p class="kicker">Your deployments</p>
-        <h2 id="peers-title">Firmware and presets, on every Pung you play</h2>
+    <!-- Sharing: the two circles, each one switch (the owner, 2026-12-01: "two main options - share
+         amongst your deployments (inner circle), share with the network (outer circle)"; layout A of the
+         mockups). The inner circle is the peer tier (app.js, loadPeers); the outer the open instrument
+         network (network.js), whose two checkboxes come on with its switch and can be unchecked. -->
+    <section class="circles" aria-label="Sharing">
+      <p class="kicker">Sharing</p>
+      <div class="circle" id="peers-card" aria-labelledby="peers-title">
+        <header>
+          <label class="switch"><input type="checkbox" role="switch" id="pref-peer-sync"><span class="track" aria-hidden="true"></span><span class="vis">Among your deployments</span></label>
+          <h2 id="peers-title">Among your deployments</h2>
+          <p class="kicker">the inner circle</p>
+        </header>
+        <p class="note under">Your instruments' firmware and the sounds beside it, and your own presets, stacks and racks: in step between the Pungs in your account, directly on your home network. Nothing of this leaves them.</p>
         <!-- an account asking for this deployment: answered here on a Mac,
              and on the Push itself on a Push (src/peerclaim.go) -->
         <div class="peers-claim" id="peers-claim" hidden role="status"></div>
         <div id="peers-none">
-          <p class="note">Sign in on pung.live and add your deployments there. From then on they keep each instrument's firmware and the presets beside it in step, directly between them on your home network: nothing of it passes pung.live, and it costs nothing. A Pung that plays alone needs no account.</p>
+          <p class="note">Sign in on pung.live and add your deployments there. From then on they keep each instrument's firmware and the presets beside it in step, directly between them on your home network. Nothing is ever replaced or removed.</p>
           <p><a class="btn" id="peers-register" href="https://pung.live/deployments.html" target="_blank" rel="noopener">Sign in on pung.live ↗</a></p>
         </div>
         <div id="peers-some" hidden>
-          <label class="switch wide">
-            <input type="checkbox" role="switch" id="pref-peer-sync">
-            <span class="track" aria-hidden="true"></span>
-            <span class="lb">Keep firmware and presets in step with them</span>
-          </label>
           <ul class="peers" id="peers-list"></ul>
           <p class="note" id="peers-doing" aria-live="polite"></p>
-          <p class="note">Directly between your deployments, encrypted, on your home network. Nothing is ever replaced or removed: a file comes only where none of its name is. Your own presets and samples are not part of this.</p>
           <p class="peers-acts"><button type="button" class="ghost" id="peers-again" title="Files you removed here stay away. This lets them come again from your other deployments.">Bring back what I removed here</button>
             <button type="button" class="ghost" id="peers-leave">Leave</button></p>
         </div>
-      </section>
+      </div>
+      <div class="circle" id="net-section" aria-labelledby="net-h">
+        <header>
+          <label class="switch" title="Instruments and their updates travel between the players who are in it"><input type="checkbox" role="switch" id="net-on"><span class="track" aria-hidden="true"></span><span class="vis">With every player who shares</span></label>
+          <h2 id="net-h">With every player who shares</h2>
+          <p class="kicker" id="net-state">the open instrument network</p>
+        </header>
+        <p class="note under">Instruments and their updates travel to and from the network from the moment this is on, from whoever has them. What you make travels too, if you say so:</p>
+        <div class="subs" id="net-subs">
+          <label><input type="checkbox" id="net-presets"> My presets</label>
+          <label><input type="checkbox" id="net-stacks"> My stacks</label>
+          <span class="note">Off is off both ways: what you do not share, you do not receive. Nothing of an instrument that needs files of yours is ever shared, and what you took in is not passed on.</span>
+        </div>
+        <p class="rk-err" id="net-err" role="status" hidden></p>
+        <div id="net-body"></div>
+      </div>
+    </section>
+    <p class="kicker also">Also in Setup</p>
+    <div class="setup-grid">
       <section class="card" aria-labelledby="prefs-title">
         <p class="kicker"><span class="on-push">Push display</span><span class="on-mac">Device window</span></p>
         <h2 id="prefs-title">Detail card on touch</h2>
