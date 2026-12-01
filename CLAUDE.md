@@ -992,7 +992,10 @@ this network by letting pung core participate as a client."*
   its "Standing on"; on pung.live the foot and the Vision's credit paragraph; the Source filter and a
   module's sheet; the format document's section on sources and its "What holds today" (every engine is
   loaded today through the plugin interface Schwung defined, `plugin_api_v1.h`, MIT: a fact, said once);
-  the module skill where it names the header a module is compiled against; every licence notice. All other
+  the module skill where it names the header a module is compiled against; every licence notice; and,
+  since 2026-12-01, each instrument's own page on pung.live (`instruments/<id>/`), whose "Made by" credits
+  the maker and the source with thanks (the owner: "whenever we expose modules for the search optimization
+  we gratitude the makers and the source channel"). All other
   public text says "source", "a module from another source", "the module format". **Never call that
   header Pung's**, and never name a future source before one works. **Swept before 0.7.0, on the owner's word** ("i want to have the adaptation prior to the release ... make
   sure we are absolutely clean here"): the README, the format document and its picture, the module skill,
