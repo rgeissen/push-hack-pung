@@ -932,7 +932,8 @@ body[data-public] .nb-rail .dot { display: none; }
 
 /* the network, inside Setup (the owner, 2026-11-30): who you are in it, and
    where what it holds is to be found */
-.net-in-setup { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 20px; }
+/* first in Setup (the owner, 2026-12-01: "remove the friction to find it"), above the cards, with a line under it */
+.net-in-setup { margin: 0 0 24px; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
 .net-in-setup .view-head { align-items: center; margin-bottom: 4px; }
 /* the eyebrow takes its own row (as every view head's does); what says how
    the network stands belongs beside the switch, not above it */

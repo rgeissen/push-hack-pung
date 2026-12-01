@@ -266,28 +266,25 @@
       <h1 id="setup-title">Setup</h1>
     </header>
     <p class="lede" id="setup-site" hidden>This <span class="on-push">Push</span><span class="on-mac">Mac</span> at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
+    <section class="net-in-setup" id="net-section" hidden aria-labelledby="net-h">
+      <header class="view-head">
+        <p class="kicker">The open instrument network</p>
+        <h2 id="net-h">Every player who shares</h2>
+        <span class="grow"></span>
+        <p class="kicker" id="net-state"></p>
+        <label class="switch" title="Instruments and their updates travel between the players who are in it">
+          <input type="checkbox" role="switch" id="net-on">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">In the network</span>
+        </label>
+      </header>
+      <p class="note">What the network holds is in <a href="#modules" data-goto="modules">Instruments</a>,
+        <a href="#stacks" data-goto="stacks">Stacks</a> and <a href="#presets" data-goto="library">Presets</a>,
+        under Global. This is who you are in it.</p>
+      <p class="rk-err" id="net-err" role="status" hidden></p>
+      <div id="net-body"></div>
+    </section>
     <div class="setup-grid">
-      <section class="card" aria-labelledby="prefs-title">
-        <p class="kicker"><span class="on-push">Push display</span><span class="on-mac">Device window</span></p>
-        <h2 id="prefs-title">Detail card on touch</h2>
-        <label class="switch wide">
-          <input type="checkbox" role="switch" id="pref-touch-card">
-          <span class="track" aria-hidden="true"></span>
-          <span class="lb">Show a large card while an encoder is touched</span>
-        </label>
-        <p class="note">On: a card over three columns shows the touched parameter. Off: the touched column shows its range, the neighbouring options and fine adjustment in place.<span class="on-push"> The Push's columns are wide enough for off.</span></p>
-        <p class="note" id="pref-msg" role="status"></p>
-      </section>
-      <section class="card" aria-labelledby="pack-title">
-        <p class="kicker">Instruments</p>
-        <h2 id="pack-title">Where instruments come from</h2>
-        <label class="switch wide">
-          <input type="checkbox" role="switch" id="pref-own-pack">
-          <span class="track" aria-hidden="true"></span>
-          <span class="lb">Only the instruments that came with this Pung</span>
-        </label>
-        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-mac">this Mac</span> is online, Pung asks pung.live for newer and new instruments; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-mac">this Mac's</span> own disk. On: Pung never asks, and offers the instruments of its own release.</p>
-      </section>
       <section class="card" id="peers-card" aria-labelledby="peers-title">
         <p class="kicker">Your deployments</p>
         <h2 id="peers-title">Firmware and presets, on every Pung you play</h2>
@@ -311,6 +308,27 @@
             <button type="button" class="ghost" id="peers-leave">Leave</button></p>
         </div>
       </section>
+      <section class="card" aria-labelledby="prefs-title">
+        <p class="kicker"><span class="on-push">Push display</span><span class="on-mac">Device window</span></p>
+        <h2 id="prefs-title">Detail card on touch</h2>
+        <label class="switch wide">
+          <input type="checkbox" role="switch" id="pref-touch-card">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">Show a large card while an encoder is touched</span>
+        </label>
+        <p class="note">On: a card over three columns shows the touched parameter. Off: the touched column shows its range, the neighbouring options and fine adjustment in place.<span class="on-push"> The Push's columns are wide enough for off.</span></p>
+        <p class="note" id="pref-msg" role="status"></p>
+      </section>
+      <section class="card" aria-labelledby="pack-title">
+        <p class="kicker">Instruments</p>
+        <h2 id="pack-title">Where instruments come from</h2>
+        <label class="switch wide">
+          <input type="checkbox" role="switch" id="pref-own-pack">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">Only the instruments that came with this Pung</span>
+        </label>
+        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-mac">this Mac</span> is online, Pung asks pung.live for newer and new instruments; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-mac">this Mac's</span> own disk. On: Pung never asks, and offers the instruments of its own release.</p>
+      </section>
       <section class="card" id="old-card" aria-labelledby="old-title" hidden>
         <p class="kicker">Live</p>
         <h2 id="old-title">Devices from before</h2>
@@ -330,26 +348,6 @@
         <p class="note on-push">On the Push: Shift + Help opens Home, then <b>Pung</b>.</p>
       </section>
     </div>
-
-    <section class="net-in-setup" id="net-section" hidden aria-labelledby="net-h">
-      <header class="view-head">
-        <p class="kicker">The open instrument network</p>
-        <h2 id="net-h">Every player who shares</h2>
-        <span class="grow"></span>
-        <p class="kicker" id="net-state"></p>
-        <label class="switch" title="Instruments and their updates travel between the players who are in it">
-          <input type="checkbox" role="switch" id="net-on">
-          <span class="track" aria-hidden="true"></span>
-          <span class="lb">In the network</span>
-        </label>
-      </header>
-      <p class="note">What the network holds is in <a href="#modules" data-goto="modules">Instruments</a>,
-        <a href="#stacks" data-goto="stacks">Stacks</a> and <a href="#presets" data-goto="library">Presets</a>,
-        under Global. This is who you are in it.</p>
-      <p class="rk-err" id="net-err" role="status" hidden></p>
-      <div id="net-body"></div>
-    </section>
-
   </section>
   <!-- Pung's own keyboard: shown on demand (the Keyboard button, or K), docked under the page, played
        with the pointer, a touch screen or the computer's keys. It is a MIDI source like any other. -->
