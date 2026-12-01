@@ -200,6 +200,17 @@ func (n *network) excluded(module string) bool {
 	n.exMu.Unlock()
 	ex := map[string]bool{}
 	if n.h != nil && n.h.mods != nil {
+		// the pack says of every module whether it needs files of its
+		// player's - installed here or not. The inner circle makes a presets
+		// folder for a module not installed here (an emulator's, on a Mac
+		// that has no emulator), and its presets were offered to strangers
+		// because only the installed modules were looked at (review,
+		// 2026-12-01)
+		for _, e := range n.h.mods.catalogEntries() {
+			if len(e.Assets) > 0 {
+				ex[e.ID] = shared(assetSpecsOf(e.Assets))
+			}
+		}
 		for id, in := range n.h.mods.installed() {
 			ex[id] = shared(assetSpecs(in.Dir))
 		}

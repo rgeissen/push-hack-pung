@@ -70,7 +70,7 @@ func TestADigestDoesNotGrowWithTheLibrary(t *testing.T) {
 		t.Fatalf("it names %d instruments, not twelve", len(say.Digest.Modules))
 	}
 	// nothing of the library is in what it gossips
-	for _, ss := range a.h.netw.index.since(time.Time{}, 200) {
+	for _, ss := range a.h.netw.index.since(time.Time{}, time.Time{}, 200) {
 		if strings.Contains(string(mustBytes(ss.Say)), "Sound mod00") {
 			t.Fatal("a sound's name is in what is gossiped")
 		}
@@ -228,7 +228,7 @@ func TestRatingsTravelWithTheItems(t *testing.T) {
 	if err := c.h.netw.rate("preset", id, 5, "Fat Brass"); err != nil {
 		t.Fatal(err)
 	}
-	for _, ss := range c.h.netw.index.since(time.Time{}, 50) {
+	for _, ss := range c.h.netw.index.since(time.Time{}, time.Time{}, 50) {
 		a.h.netw.index.take(ss, time.Now()) //nolint:errcheck
 	}
 	// B has never met C, and asks A

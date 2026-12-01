@@ -18,9 +18,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -168,6 +166,11 @@ func (n *network) packRound(ctx context.Context) {
 		mine = doc.GeneratedAt
 	}
 	for _, m := range n.askable() {
+		// a pack is a platform's own: a Mac's is refused by parsePack here
+		// every round, 200 KB and a log line each (review, 2026-12-01)
+		if m.Platform != "" && m.Platform != packPlatform {
+			continue
+		}
 		// a member whose pack is not known yet is asked all the same (the
 		// document is small): it may not have said hello here
 		if m.Pack != "" && mine != "" && !packNewer(m.Pack, mine) {
@@ -350,6 +353,13 @@ func (n *network) get(ctx context.Context, sha string, size int64) error {
 		if m.Platform != "" && m.Platform != packPlatform {
 			continue
 		}
+		// a member that did not answer lately is left to the greeting round:
+		// an install should not wait on dead addresses before pung.live is
+		// tried (review, 2026-12-01: every NAT'd member is named at a port
+		// nobody can reach)
+		if m.Failed > 0 {
+			continue
+		}
 		c, cancel := context.WithTimeout(ctx, netCallWait)
 		var have struct {
 			Have bool  `json:"have"`
@@ -461,21 +471,56 @@ func (n *network) sayRound(ctx context.Context) {
 			}
 		}
 	}
-	after := now.Add(-sayLife)
+	oldest := now.Add(-sayLife)
 	for _, m := range n.askable() {
+		// A cursor per member (review, 2026-12-01: without one every round
+		// carried "the newest 200 of 30 days" both ways - 300 KB a member a
+		// round - and a saying beyond the newest 200 never came at all).
+		// Forward: what is newer than the newest heard from it. Backward,
+		// until a page comes back short: what is older than the oldest heard,
+		// so the whole 30 days arrive page by page. Digests come first on
+		// every page (since()).
+		cur := n.sayCursorFor(m.ID)
+		after, before := oldest, time.Time{}
+		if !cur.newest.IsZero() {
+			after = cur.newest
+		}
+		if cur.newest.IsZero() || !cur.done {
+			// the first page, or a page further back
+			if !cur.oldest.IsZero() {
+				after, before = oldest, cur.oldest
+			}
+		}
 		c, cancel := context.WithTimeout(ctx, netCallWait)
 		var out struct {
 			Says  []signedSay  `json:"says"`
 			Certs []signedCert `json:"certs"`
 		}
-		err := n.callJSON(c, m, "GET", netProtocol+"/says?after="+after.UTC().Format(time.RFC3339), nil, &out)
+		q := netProtocol + "/says?after=" + after.UTC().Format(time.RFC3339Nano)
+		if !before.IsZero() {
+			q += "&before=" + before.UTC().Format(time.RFC3339Nano)
+		}
+		err := n.callJSON(c, m, "GET", q, nil, &out)
 		if err == nil {
 			took := 0
+			var lo, hi time.Time
 			for _, ss := range out.Says {
+				// (the span is of the ratings and flags: a digest comes first
+				// on every page whatever its time, and would make the span
+				// reach back to it)
+				if say, err := readSay(ss, now); err == nil && say.Kind != sayDigest {
+					if lo.IsZero() || say.At.Before(lo) {
+						lo = say.At
+					}
+					if say.At.After(hi) {
+						hi = say.At
+					}
+				}
 				if n.index.take(ss, now) == nil {
 					took++
 				}
 			}
+			n.sayCursorMove(m.ID, lo, hi, !before.IsZero() || cur.newest.IsZero(), len(out.Says) < saysPerCall)
 			if took > 0 {
 				n.index.save()
 			}
@@ -495,9 +540,15 @@ func (n *network) sayRound(ctx context.Context) {
 			// and what this one has heard, so that a member which cannot be
 			// called is not a dead end - with a budget of its own, not what
 			// the read above left of its
+			// (what was told last time is not told again: the cursor's "told")
 			c2, cancel2 := context.WithTimeout(ctx, netCallWait)
-			n.callJSON(c2, m, "POST", netProtocol+"/says", map[string]any{"says": n.index.since(after, saysPerCall),
-				"certs": n.certs.all(saysPerCall)}, nil) //nolint:errcheck
+			tell := n.index.since(cur.told, time.Time{}, saysPerCall)
+			if len(tell) > 0 || cur.told.IsZero() {
+				if n.callJSON(c2, m, "POST", netProtocol+"/says", map[string]any{"says": tell,
+					"certs": n.certs.all(saysPerCall)}, nil) == nil {
+					n.sayCursorTold(m.ID, now)
+				}
+			}
 			cancel2()
 			continue
 		}
@@ -526,12 +577,10 @@ func (n *network) takeObject(ctx context.Context, kind, id string) (string, erro
 	if !validSHA(id) {
 		return "", errors.New("that is not an item")
 	}
-	raw, err := n.fetchItem(ctx, kind, id)
-	if err != nil {
+	if _, err := n.fetchItem(ctx, kind, id); err != nil { // (verified: the bytes are the id's)
 		return "", err
 	}
-	sum := sha256.Sum256(raw)
-	name, err := n.adopt(kind, hex.EncodeToString(sum[:]))
+	name, err := n.adopt(kind, id)
 	if err != nil {
 		return "", err
 	}
@@ -637,4 +686,68 @@ func (n *network) describeShares() string {
 		return "presets"
 	}
 	return "modules only"
+}
+
+// ---- the gossip cursor, per member (review, 2026-12-01) ---------------------
+
+type sayCursor struct {
+	newest, oldest time.Time // the span of what has been heard from it
+	done           bool      // the pages further back are exhausted
+	told           time.Time // what this deployment told it, up to when
+}
+
+func (n *network) sayCursorFor(id string) sayCursor {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.sayCursors == nil {
+		n.sayCursors = map[string]*sayCursor{}
+	}
+	if c := n.sayCursors[id]; c != nil {
+		return *c
+	}
+	return sayCursor{}
+}
+
+// sayCursorMove: a page from that member, spanning lo..hi (zero: an empty
+// page). back: it was a page further back (or the first); short: it came
+// back short, so there is nothing further back.
+func (n *network) sayCursorMove(id string, lo, hi time.Time, back, short bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.sayCursors == nil {
+		n.sayCursors = map[string]*sayCursor{}
+	}
+	c := n.sayCursors[id]
+	if c == nil {
+		c = &sayCursor{}
+		n.sayCursors[id] = c
+	}
+	if !hi.IsZero() && hi.After(c.newest) {
+		c.newest = hi
+	}
+	if !lo.IsZero() && (c.oldest.IsZero() || lo.Before(c.oldest)) {
+		c.oldest = lo
+	}
+	if back && short {
+		c.done = true
+	}
+	if c.newest.IsZero() && short {
+		// nothing at all from it yet: the next round asks forward from the
+		// start of the window, and there is nothing further back
+		c.done = true
+	}
+}
+
+func (n *network) sayCursorTold(id string, at time.Time) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.sayCursors == nil {
+		n.sayCursors = map[string]*sayCursor{}
+	}
+	c := n.sayCursors[id]
+	if c == nil {
+		c = &sayCursor{}
+		n.sayCursors[id] = c
+	}
+	c.told = at
 }

@@ -817,6 +817,7 @@ func greetBoth(t *testing.T, a, b *dep) {
 type standInDirectory struct {
 	t       *testing.T
 	mu      sync.Mutex
+	seen    string            // what it says it saw the caller at (host:port), where a test sets it
 	known   map[string]string // fingerprint -> the account it belongs to
 	members map[string]netMember
 	asked   int
@@ -872,8 +873,9 @@ func (d *standInDirectory) serve() *httptest.Server {
 				others = append(others, m)
 			}
 		}
+		seen := d.seen
 		d.mu.Unlock()
-		writeJSON(w, 200, map[string]any{"ok": true, "joined": true, "grant": sg, "members": others, "wait": 60})
+		writeJSON(w, 200, map[string]any{"ok": true, "joined": true, "grant": sg, "members": others, "wait": 60, "seen": seen})
 	}))
 	d.t.Cleanup(srv.Close)
 	return srv
@@ -1256,7 +1258,7 @@ func TestOneAccountOneVote(t *testing.T) {
 
 	// A hears both
 	for _, from := range []*dep{b, c} {
-		for _, ss := range from.h.netw.index.since(time.Time{}, 50) {
+		for _, ss := range from.h.netw.index.since(time.Time{}, time.Time{}, 50) {
 			a.h.netw.index.take(ss, time.Now()) //nolint:errcheck
 		}
 	}

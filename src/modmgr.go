@@ -461,12 +461,21 @@ func assetSpecs(dir string) []assetSpec {
 	if json.Unmarshal(raw, &m) != nil || len(m.Assets) == 0 {
 		return nil
 	}
+	return assetSpecsOf(m.Assets)
+}
+
+// assetSpecsOf: the specs as module.json (or the pack's entry) writes them:
+// a list, or one
+func assetSpecsOf(assets json.RawMessage) []assetSpec {
+	if len(assets) == 0 {
+		return nil
+	}
 	var list []assetSpec
-	if json.Unmarshal(m.Assets, &list) == nil {
+	if json.Unmarshal(assets, &list) == nil {
 		return list
 	}
 	var one assetSpec
-	if json.Unmarshal(m.Assets, &one) == nil && one.Path != "" {
+	if json.Unmarshal(assets, &one) == nil && one.Path != "" {
 		return []assetSpec{one}
 	}
 	return nil

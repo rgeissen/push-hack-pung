@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -228,7 +229,43 @@ func netFail(w http.ResponseWriter, code int, format string, a ...any) {
 }
 
 // hello: who this deployment is, for a member it talks to
-func (n *network) hello() netHello {
+// hello: what this deployment says of itself to any member. The home's own
+// addresses are not in it: helloFor adds them for a member at the same home.
+func (n *network) hello() netHello { return n.helloFor(nil) }
+
+// helloFor: the hello for one member. Its home addresses go only to a member
+// whose own address is at this home (review, 2026-12-01: every stranger was
+// handed the home's private addresses, which the directory alone was meant
+// to hand out, and only to the same home).
+func (n *network) helloFor(callee *netMember) netHello {
+	h := n.helloBase()
+	if callee != nil && atHome(callee) {
+		for _, a := range localAddrsFor(n.port) {
+			if len(h.Addrs) >= 6 {
+				break
+			}
+			h.Addrs = append(h.Addrs, a)
+		}
+	}
+	return h
+}
+
+// atHome: one of its addresses is a private one this deployment can reach:
+// the same home
+func atHome(m *netMember) bool {
+	for _, a := range m.Addrs {
+		host, _, err := net.SplitHostPort(a)
+		if err != nil {
+			continue
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.IsPrivate() && reachableFromHere(a) {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *network) helloBase() netHello {
 	packAt := ""
 	if doc := n.signedPackDoc(); doc != nil {
 		packAt = doc.GeneratedAt
@@ -241,14 +278,9 @@ func (n *network) hello() netHello {
 	}
 	port := n.port
 	n.mu.Unlock()
-	// and where it answers on the network it is on: two members in one room
-	// find each other without the directory having to name them again
-	for _, a := range localAddrsFor(port) {
-		if len(addrs) >= 6 {
-			break
-		}
-		addrs = append(addrs, a)
-	}
+	// (where it answers on the network it is on - two members in one room -
+	// is added by helloFor, for a member at this home only)
+	_ = port
 	return netHello{Version: buildVersion, Nick: n.nick(), Seeder: n.seeder(), Shares: n.shares(),
 		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind, Platform: packPlatform}
 }
@@ -272,7 +304,12 @@ func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCall
 	}
 	n.learn([]netMember{m})
 	n.heard(c.id)
-	writeJSON(w, 200, map[string]any{"ok": true, "hello": n.hello()})
+	// its own grant goes with the answer: the caller's copy of it may be
+	// old (a member learned from the directory 25 days ago and not named
+	// again), and the caller's learn() dropped every greeting under a grant
+	// that had run out (review, 2026-12-01)
+	sg, _ := n.heldGrant()
+	writeJSON(w, 200, map[string]any{"ok": true, "hello": n.helloFor(n.memberByID(c.id)), "grant": sg})
 }
 
 // answerPack: the signed pack document this deployment holds. The signature
@@ -375,13 +412,18 @@ func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCalle
 // missing, which is the whole of the bargain. Taking an item still needs
 // the one asking to share theirs (answerItem).
 func (n *network) answerSays(w http.ResponseWriter, r *http.Request, c *netCaller) {
-	after := time.Time{}
+	after, before := time.Time{}, time.Time{}
 	if v := r.URL.Query().Get("after"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
+		if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
 			after = t
 		}
 	}
-	says := n.index.since(after, saysPerCall)
+	if v := r.URL.Query().Get("before"); v != "" {
+		if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
+			before = t
+		}
+	}
+	says := n.index.since(after, before, saysPerCall)
 	// the certifications travel with the sayings, so a member that cannot
 	// reach pung.live still learns what it has certified, and a deployment
 	// shows the same mark and the same default filter offline (netcert.go)
@@ -516,8 +558,15 @@ func (n *network) callItem(ctx context.Context, m *netMember, kind, id string) (
 	if rerr != nil || len(raw) == 0 {
 		return nil, errors.New("it stopped halfway")
 	}
+	if testItemTamper != nil {
+		raw = testItemTamper(raw)
+	}
 	return raw, nil
 }
+
+// testItemTamper: a test's hand on what a holder answered, as a hostile
+// holder would alter it (fetchItem must then take nothing). nil outside tests.
+var testItemTamper func([]byte) []byte
 
 func (n *network) callJSON(ctx context.Context, m *netMember, method, path string, in, out any) error {
 	var body []byte
@@ -543,12 +592,17 @@ func (n *network) callJSON(ctx context.Context, m *netMember, method, path strin
 // greet: hello to a member, and what it answers
 func (n *network) greet(ctx context.Context, m *netMember) (*netHello, error) {
 	var out struct {
-		Hello netHello `json:"hello"`
+		Hello netHello    `json:"hello"`
+		Grant signedGrant `json:"grant"`
 	}
-	if err := n.callJSON(ctx, m, "POST", netProtocol+"/hello", n.hello(), &out); err != nil {
+	if err := n.callJSON(ctx, m, "POST", netProtocol+"/hello", n.helloFor(m), &out); err != nil {
 		return nil, err
 	}
-	up := netMember{ID: m.ID, Grant: m.Grant, Nick: m.Nick, Account: m.Account,
+	grant := m.Grant
+	if out.Grant.Grant != "" {
+		grant = out.Grant // (its current one; learn() checks it as any)
+	}
+	up := netMember{ID: m.ID, Grant: grant, Nick: m.Nick, Account: m.Account,
 		Seeder: out.Hello.Seeder, Shares: out.Hello.Shares, Pack: out.Hello.Pack, Addrs: m.Addrs,
 		Platform: out.Hello.Platform}
 	n.learn([]netMember{up})

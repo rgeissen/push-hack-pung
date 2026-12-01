@@ -1,212 +1,397 @@
 package main
 
-// netreview_test.go: what the review before the network's release found and
-// fixed (2026-11-30), each held so it cannot come back.
-//
-//   - a request's body reaches a member's SECOND address whole when its first
-//     accepts the connection and then dies (netproto.go, netCall)
-//   - one package has one writer at a time, and a .part file nobody will
-//     finish does not outlive Pung (netstore.go)
-//   - a private address of another player's network is not kept
-//     (network.go, reachableFromHere)
-//   - one account has one bounded voice in the index (netindex.go)
+// netreview_test.go: what the review of 2026-12-01 found in the open
+// network, each held by the test that would have caught it (the owner:
+// "production grade", no release for a flaw a test could have found).
 
 import (
 	"context"
-	"crypto/tls"
-	"io"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestABodyReachesTheSecondAddressWhole(t *testing.T) {
+// A holder hands over bytes that are not the item asked for: nothing is
+// taken, and the holder is marked silent.
+func TestAnItemThatIsNotTheOneAskedForIsNotTaken(t *testing.T) {
 	netWorld(t)
-	a, b := newDep(t, "Alpha", true), newDep(t, "Beta", true)
-	joinNetwork(t, a, "alpha", netShares{})
-	joinNetwork(t, b, "beta", netShares{})
-
-	// an address that IS b, as far as the pin can tell (b's own certificate),
-	// that takes the whole request and then hangs up without a word
-	gotBody := make(chan int, 4)
-	dead := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		gotBody <- len(raw)
-		if hj, ok := w.(http.Hijacker); ok {
-			if c, _, err := hj.Hijack(); err == nil {
-				c.Close()
-			}
-		}
-	}))
-	dead.TLS = &tls.Config{Certificates: []tls.Certificate{b.h.netw.id.cert}, MinVersion: tls.VersionTLS13}
-	dead.StartTLS()
-	defer dead.Close()
-
-	sg, _ := b.h.netw.heldGrant()
-	m := netMember{ID: b.h.netw.id.Fingerprint, Nick: "beta", Grant: sg,
-		Addrs: []string{strings.TrimPrefix(dead.URL, "https://"), net.JoinHostPort("127.0.0.1", strconv.Itoa(b.h.netw.port))}}
-	if a.h.netw.learn([]netMember{m}) != 1 {
-		t.Fatal("alpha did not take beta as a member")
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	joinNetwork(t, b, "Bo", netShares{Presets: true})
+	givePreset(t, b, "free", "Bo's")
+	b.h.netw.scanLibrary()
+	meet(t, a, b)
+	meet(t, b, a)
+	greetBoth(t, a, b)
+	items := b.h.netw.offer("preset").Items
+	if len(items) == 0 {
+		t.Fatal("B offers nothing")
 	}
-	mm := a.h.netw.memberByID(b.h.netw.id.Fingerprint)
-	if mm == nil || len(mm.Addrs) != 2 {
-		t.Fatalf("beta as alpha knows it: %+v", mm)
-	}
-
-	// hello carries a body. Before the fix the dead address consumed it and
-	// the real one was sent nothing under a Content-Length that promised it.
+	id := items[0].ID
+	other := []byte(`{"name":"Not that one","module":"free","state":{"cutoff":0.1}}`)
+	testItemTamper = func([]byte) []byte { return other }
+	defer func() { testItemTamper = nil }()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	hello, err := a.h.netw.greet(ctx, mm)
-	if err != nil {
-		t.Fatalf("the hello did not get through to the second address: %v", err)
+	if _, err := a.h.netw.takeObject(ctx, "preset", id); err == nil {
+		t.Fatal("other bytes than the item asked for were taken")
 	}
-	if hello.Nick != "beta" {
-		t.Fatalf("whoever answered was not beta: %+v", hello)
+	sum := sha256.Sum256(other)
+	if a.h.netw.hasIncoming("preset", hex.EncodeToString(sum[:])) {
+		t.Fatal("the other bytes were kept as an incoming item")
 	}
-	select {
-	case n := <-gotBody:
-		if n == 0 {
-			t.Fatal("the first address was sent an empty body")
-		}
-	default:
-		t.Fatal("the first address was never tried")
-	}
-	// and beta learned what alpha said of itself from that very body
-	if got := b.h.netw.memberByID(a.h.netw.id.Fingerprint); got == nil || got.Nick != "alpha" {
-		t.Fatalf("beta did not hear alpha's hello whole: %+v", got)
-	}
-}
-
-func TestOnePackageOneWriterAndNoPartLeftBehind(t *testing.T) {
-	dir := t.TempDir()
-	h := &Host{dataDir: dir, settings: loadSettings(dir)}
-	// a fetch that Pung died in the middle of
-	os.MkdirAll(dir, 0o755) //nolint:errcheck
-	part := filepath.Join(dir, strings.Repeat("ab", 32)+".pkg.part")
-	if err := os.WriteFile(part, []byte("half"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s := newPackStore(h, dir)
-	if _, err := os.Stat(part); !os.IsNotExist(err) {
-		t.Fatal("a .part file from before this Pung is still on the disk")
-	}
-
-	sha := strings.Repeat("cd", 32)
-	if !s.begin(sha) {
-		t.Fatal("the first writer was refused")
-	}
-	if _, err := s.take(sha, strings.NewReader("x"), 0); err != errOnItsWay {
-		t.Fatalf("a second writer of the same package was let in: %v", err)
-	}
-	if err := s.keep(sha, "/nowhere"); err != errOnItsWay {
-		t.Fatalf("keep() was let in beside a writer: %v", err)
-	}
-	s.end(sha)
-	// free again: this one fails on the sum, as it should, and lets go
-	if _, err := s.take(sha, strings.NewReader("not that package"), 0); err == nil || err == errOnItsWay {
-		t.Fatalf("after end(): %v", err)
-	}
-	if s.begin(sha) {
-		s.end(sha)
-	} else {
-		t.Fatal("a writer that failed left the package marked as on its way")
-	}
-}
-
-func TestAPrivateAddressOfAnotherNetworkIsNotKept(t *testing.T) {
-	netWorld(t)
-	// an address no machine in a test is on (RFC 1918, the far end of 172.16/12)
-	foreign := "172.31.254.9:7722"
-	for _, r := range ownRanges() {
-		if r.Contains(net.ParseIP("172.31.254.9")) {
-			t.Skip("this machine happens to be on 172.31.254.0: the test cannot tell")
+	if list, _ := a.h.sounds.store.List("free"); list != nil {
+		for _, p := range list {
+			if strings.Contains(p.Name, "Not that one") {
+				t.Fatal("the other bytes landed in the library")
+			}
 		}
 	}
-	if reachableFromHere(foreign) {
-		t.Fatal("a private address of another network was taken as reachable")
-	}
-	if !reachableFromHere("198.51.100.7:7722") {
-		t.Fatal("a public address was refused")
-	}
-	if !reachableFromHere("127.0.0.1:7722") {
-		t.Fatal("loopback was refused where the tests allow it")
-	}
-	if !reachableFromHere("pung.example:7722") {
-		t.Fatal("a name was refused: it cannot be judged here and must be kept")
-	}
+}
 
-	a, b := newDep(t, "Alpha", true), newDep(t, "Beta", true)
-	joinNetwork(t, a, "alpha", netShares{})
-	joinNetwork(t, b, "beta", netShares{})
-	sg, _ := b.h.netw.heldGrant()
-	m := netMember{ID: b.h.netw.id.Fingerprint, Grant: sg,
-		Addrs: []string{foreign, "198.51.100.7:7722"}}
-	if a.h.netw.learn([]netMember{m}) != 1 {
-		t.Fatal("beta was not learned")
-	}
-	got := a.h.netw.memberByID(b.h.netw.id.Fingerprint)
-	if got == nil || len(got.Addrs) != 1 || got.Addrs[0] != "198.51.100.7:7722" {
-		t.Fatalf("what alpha keeps of beta's addresses: %+v", got)
+// The holder forgot the asker (it restarted: its members live in memory):
+// one greeting, and the item still comes.
+func TestAnItemIsStillGivenAfterTheHolderForgotTheAsker(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	joinNetwork(t, b, "Bo", netShares{Presets: true})
+	givePreset(t, b, "free", "Bo's")
+	b.h.netw.scanLibrary()
+	meet(t, a, b)
+	meet(t, b, a)
+	greetBoth(t, a, b)
+	id := b.h.netw.offer("preset").Items[0].ID
+	// B's restart
+	b.h.netw.mu.Lock()
+	b.h.netw.members = map[string]*netMember{}
+	b.h.netw.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := a.h.netw.takeObject(ctx, "preset", id); err != nil {
+		t.Fatalf("the item did not come after the holder forgot the asker: %v", err)
 	}
 }
 
-func TestOneAccountHasOneBoundedVoice(t *testing.T) {
+// A full roster makes room for a newcomer: the member longest unheard goes.
+func TestAFullRosterStillLearnsANewcomer(t *testing.T) {
 	netWorld(t)
-	loud, quiet := newDep(t, "Loud", true), newDep(t, "Quiet", true)
-	joinNetwork(t, loud, "loud", netShares{})
-	joinNetwork(t, quiet, "quiet", netShares{})
-	ix := quiet.h.netw.index
-	now := time.Now()
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	n := a.h.netw
+	n.mu.Lock()
+	for i := 0; i < maxNetMembers; i++ {
+		id := fmt.Sprintf("%064x", i+1)
+		n.members[id] = &netMember{ID: id, Seen: time.Now().Add(-time.Duration(i) * time.Minute)}
+	}
+	n.mu.Unlock()
+	fresh := strings.Repeat("ab", 32)
+	sg := signNetGrant(t, fresh, "Newcomer", time.Hour)
+	if took := n.learn([]netMember{{ID: fresh, Grant: sg, Addrs: []string{"203.0.113.7:7722"}}}); took != 1 {
+		t.Fatalf("a full roster did not take the newcomer (took %d)", took)
+	}
+	if n.memberByID(fresh) == nil {
+		t.Fatal("the newcomer is not in the roster")
+	}
+	if n.memberByID(fmt.Sprintf("%064x", maxNetMembers)) != nil {
+		t.Fatal("the member longest unheard is still there")
+	}
+}
 
-	// the quiet one's own word first
-	mine, err := quiet.h.netw.sign(netSay{Kind: sayRating, Rating: &netRating{Kind: "preset",
-		Object: strings.Repeat("00", 32), Stars: 5}})
-	if err != nil {
+// A preset of an emulator is not offered, whether or not the emulator is
+// installed here: the pack says which modules need files of their player's.
+func TestAnEmulatorsPresetIsNotOfferedWhereTheEmulatorIsNotInstalled(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	givePack(t, a, "2026-12-01T00:00:00Z", catalogEntry{ID: "emu", Name: "Emu", Version: "1.0", SHA256: strings.Repeat("c", 64),
+		Assets: json.RawMessage(`[{"path":"roms","required":true,"files":[{"name":"os.bin"}]}]`)})
+	givePreset(t, a, "emu", "Factory 001")
+	a.h.netw.exMu.Lock()
+	a.h.netw.ex = nil // (the cache from before the pack)
+	a.h.netw.exMu.Unlock()
+	a.h.netw.scanLibrary()
+	for _, it := range a.h.netw.offer("preset").Items {
+		if it.Module == "emu" {
+			t.Fatalf("an emulator's preset is offered to strangers: %+v", it)
+		}
+	}
+	raw := []byte(`{"name":"Factory 002","module":"emu","state":{"a":1}}`)
+	if _, err := a.h.netw.keepIncoming("preset", raw, nil); err == nil {
+		t.Fatal("an emulator's preset was taken in from the network")
+	}
+}
+
+// A rating outlives the grant it was signed under: the membership is judged
+// at the time of the saying.
+func TestARatingOutlivesTheGrantItWasSignedUnder(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	n := a.h.netw
+	short := signNetGrant(t, n.id.Fingerprint, "Alex", 90*time.Minute)
+	if _, err := n.takeGrant(short); err != nil {
 		t.Fatal(err)
 	}
-	if err := ix.take(*mine, now); err != nil {
+	obj := strings.Repeat("d", 64)
+	if err := n.rate("preset", obj, 4, "x"); err != nil {
 		t.Fatal(err)
 	}
-	// then one account shouting about more objects than it may hold here
-	for i := 0; i < perAccountSays+50; i++ {
-		obj := strings.Repeat("00", 28) + strconv.Itoa(100000000+i)
-		obj = obj[len(obj)-64:]
-		ss, err := loud.h.netw.sign(netSay{Kind: sayRating, Rating: &netRating{Kind: "preset", Object: obj, Stars: 4}})
-		if err != nil {
+	var ss signedSay
+	for _, s := range n.index.since(time.Time{}, time.Time{}, 10) {
+		say, err := readSay(s, time.Now())
+		if err == nil && say.Kind == sayRating {
+			ss = s
+		}
+	}
+	if ss.Say == "" {
+		t.Fatal("the rating is not in the index")
+	}
+	later := time.Now().Add(2 * time.Hour) // the grant has run out by then
+	if _, err := readSay(ss, later); err != nil {
+		t.Fatalf("a rating died with its grant: %v", err)
+	}
+	if _, err := readSay(ss, time.Now().Add(31*24*time.Hour)); err == nil {
+		t.Fatal("a rating older than its life was still read")
+	}
+}
+
+// A pack is asked only of a member of the same platform.
+func TestThePackIsAskedOnlyOfItsOwnPlatform(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", false)
+	joinNetwork(t, a, "Alex", netShares{})
+	joinNetwork(t, b, "Bo", netShares{})
+	givePack(t, a, "2026-12-02T00:00:00Z")
+	givePack(t, b, "2026-12-01T00:00:00Z")
+	meet(t, b, a)
+	nb := b.h.netw
+	nb.mu.Lock()
+	ma := nb.members[a.h.netw.id.Fingerprint]
+	ma.Platform, ma.Pack = "another-machine", "2026-12-02T00:00:00Z"
+	nb.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	nb.packRound(ctx)
+	if doc := nb.signedPackDoc(); doc == nil || doc.GeneratedAt != "2026-12-01T00:00:00Z" {
+		t.Fatal("a pack was taken from a member of another platform")
+	}
+	nb.mu.Lock()
+	ma.Platform = packPlatform
+	nb.mu.Unlock()
+	nb.packRound(ctx)
+	if doc := nb.signedPackDoc(); doc == nil || doc.GeneratedAt != "2026-12-02T00:00:00Z" {
+		t.Fatal("the newer pack did not come from a member of the same platform")
+	}
+}
+
+// A flood of sayings does not rewrite the index once per request.
+func TestAFloodOfSayingsDoesNotRewriteTheIndexPerRequest(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	ix := a.h.netw.index
+	writes := 0
+	var last time.Time
+	for i := 0; i < 20; i++ {
+		if err := a.h.netw.rate("preset", fmt.Sprintf("%064x", 1000+i), 3, "x"); err != nil {
 			t.Fatal(err)
 		}
-		if err := ix.take(*ss, now.Add(time.Duration(i)*time.Millisecond)); err != nil {
-			t.Fatalf("saying %d: %v", i, err)
+		ix.save()
+		if st, err := os.Stat(ix.path); err == nil && !st.ModTime().Equal(last) {
+			writes++
+			last = st.ModTime()
 		}
 	}
-	_, ratings, _ := ix.count()
-	if ratings > perAccountSays+1 {
-		t.Fatalf("one account holds %d ratings here; %d is the most, plus the quiet one's", ratings, perAccountSays)
+	if writes > 2 {
+		t.Fatalf("the index was written %d times for 20 sayings in a row", writes)
 	}
-	if ratings < perAccountSays {
-		t.Fatalf("the loud account was cut below its own bound: %d", ratings)
+	// and what was held back lands, by the timer
+	time.Sleep(netIndexSaveEvery + 500*time.Millisecond)
+	st, err := os.Stat(ix.path)
+	if err != nil || !st.ModTime().After(last) {
+		t.Fatal("the saying held back was not written at all")
 	}
-	// and the quiet one's word is still there: the loud one pushed out only its own
 	ix.mu.Lock()
-	_, kept := ix.read[readSayKeyFor(t, *mine)]
+	dirty := ix.dirty
 	ix.mu.Unlock()
-	if !kept {
-		t.Fatal("a loud account pushed another account's rating out of the index")
+	if dirty {
+		t.Fatal("the index is still dirty after the held write")
 	}
 }
 
-func readSayKeyFor(t *testing.T, ss signedSay) string {
-	t.Helper()
-	s, err := readSay(ss, time.Now())
-	if err != nil {
+// A hello carries the home's own addresses only to a member at this home.
+func TestAHelloCarriesNoHomeAddressToAStranger(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	n := a.h.netw
+	private := func(h netHello) []string {
+		var out []string
+		for _, ad := range h.Addrs {
+			host, _, _ := net.SplitHostPort(ad)
+			if ip := net.ParseIP(host); ip != nil && ip.IsPrivate() {
+				out = append(out, ad)
+			}
+		}
+		return out
+	}
+	if got := private(n.helloFor(&netMember{ID: "x", Addrs: []string{"203.0.113.5:7722"}})); len(got) > 0 {
+		t.Fatalf("a stranger was handed the home's addresses: %v", got)
+	}
+	if got := private(n.hello()); len(got) > 0 {
+		t.Fatalf("the plain hello carries the home's addresses: %v", got)
+	}
+	// a member at this home (at one of this machine's own addresses)
+	for _, a := range localAddrsFor(n.port) {
+		host, _, _ := net.SplitHostPort(a)
+		if ip := net.ParseIP(host); ip == nil || !ip.IsPrivate() {
+			continue
+		}
+		home := &netMember{ID: "y", Addrs: []string{a}}
+		if len(private(n.helloFor(home))) == 0 {
+			t.Fatalf("a member at this home (%s) was not told the home's addresses", a)
+		}
+		break
+	}
+}
+
+// A greeting refreshes what a member says of itself even when the grant
+// held for it has run out: the answer carries its current grant.
+func TestAGreetingRefreshesWhatAMemberSaysEvenUnderAnOldGrant(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	joinNetwork(t, b, "Bo", netShares{})
+	na, nb := a.h.netw, b.h.netw
+	old := signNetGrant(t, nb.id.Fingerprint, "Bo", 1500*time.Millisecond)
+	if took := na.learn([]netMember{{ID: nb.id.Fingerprint, Grant: old, Addrs: []string{fmt.Sprintf("127.0.0.1:%d", nb.port)}}}); took != 1 {
+		t.Fatal("A did not learn B")
+	}
+	time.Sleep(1600 * time.Millisecond) // A's copy of B's grant has run out
+	if err := b.h.setNetSetting(map[string]any{"share_presets": true, "share_stacks": true}); err != nil {
 		t.Fatal(err)
 	}
-	return s.key()
+	nb.helloChanged()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	m := na.memberByID(nb.id.Fingerprint)
+	if _, err := na.greet(ctx, m); err != nil {
+		t.Fatalf("the greeting failed: %v", err)
+	}
+	if got := na.memberByID(nb.id.Fingerprint); got == nil || !got.Shares.Presets {
+		t.Fatal("what B says of itself did not reach A under A's old grant for it")
+	}
+}
+
+// The public address is what the directory saw this time.
+func TestAPublicAddressSeenByTheDirectoryIsRefreshed(t *testing.T) {
+	netWorld(t)
+	d := newStandInDirectory(t)
+	srv := d.serve()
+	was := netDirAddress
+	netDirAddress = srv.URL
+	t.Cleanup(func() { netDirAddress = was })
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	n := a.h.netw
+	d.mu.Lock()
+	d.known[n.id.Fingerprint] = "account-a"
+	d.seen = "203.0.113.9:7722"
+	d.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := n.dir.announce(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	n.mu.Lock()
+	first := n.public
+	n.mu.Unlock()
+	if first != "203.0.113.9:7722" {
+		t.Fatalf("the public address is %q", first)
+	}
+	d.mu.Lock()
+	d.seen = "198.51.100.4:7722"
+	d.mu.Unlock()
+	if _, err := n.dir.announce(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	n.mu.Lock()
+	second := n.public
+	n.mu.Unlock()
+	if second != "198.51.100.4:7722" {
+		t.Fatalf("the home's new address was not taken: %q", second)
+	}
+}
+
+// A member's digest reaches another even when the member has said more
+// than a page of ratings since: digests come first, and the pages further
+// back are asked for too.
+func TestADigestOlderThanTwoHundredRatingsStillReachesAMember(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", false)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	joinNetwork(t, b, "Bo", netShares{Presets: true})
+	na, nb := a.h.netw, b.h.netw
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	na.sayRound(ctx) // (its digest, with nobody to tell)
+	if na.myDigestSaid() == nil {
+		t.Fatal("A has no digest of its own")
+	}
+	for i := 0; i < saysPerCall+20; i++ {
+		if err := na.rate("preset", fmt.Sprintf("%064x", 5000+i), 5, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meet(t, b, a)
+	nb.sayRound(ctx)
+	if nb.index.digests()[na.id.Fingerprint] == nil {
+		t.Fatal("A's digest did not reach B behind a page of ratings")
+	}
+	// and the pages further back come, round by round
+	for i := 0; i < 3; i++ {
+		nb.sayRound(ctx)
+	}
+	heard := 0
+	nb.index.mu.Lock() // (since() answers a page at most; the count is of everything held)
+	for _, say := range nb.index.read {
+		if say.Kind == sayRating && say.By == na.id.Fingerprint {
+			heard++
+		}
+	}
+	nb.index.mu.Unlock()
+	if heard < saysPerCall+20 {
+		t.Fatalf("B heard %d of A's %d ratings", heard, saysPerCall+20)
+	}
+}
+
+// A member that did not answer lately is not asked for a package: an install
+// does not wait on dead addresses before pung.live.
+func TestAnUnreachableMemberDoesNotHoldUpAnInstall(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	n := a.h.netw
+	for i := 0; i < 6; i++ {
+		id := fmt.Sprintf("%064x", 7000+i)
+		n.learn([]netMember{{ID: id, Grant: signNetGrant(t, id, "Dead", time.Hour), Addrs: []string{"127.0.0.1:1"}}})
+		n.mu.Lock()
+		n.members[id].Failed = 1
+		n.mu.Unlock()
+	}
+	start := time.Now()
+	err := n.Get(strings.Repeat("e", 64), 10)
+	if err == nil {
+		t.Fatal("a package came from nowhere")
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("Get waited %v on members that did not answer lately", time.Since(start))
+	}
 }

@@ -61,14 +61,15 @@ const (
 	// is per kind and lets the oldest go, so a single member minting sayings
 	// about a million objects would otherwise push every other player's out
 	// of the index (found in review, 2026-11-30).
-	perAccountSays   = 400
-	maxDigestModules = 256   // instruments one digest may name
-	maxObjects       = 20000 // things this deployment has been shown, kept to show again
-	sayLife          = 30 * 24 * time.Hour
-	digestLife       = 7 * 24 * time.Hour // a digest says what is true now, or nothing
-	saysPerCall      = 200
-	maxSayBytes      = 16 << 10
-	saysPerItem      = 6 // ratings and flags an answer carries with one item
+	perAccountSays    = 400
+	maxDigestModules  = 256   // instruments one digest may name
+	maxObjects        = 20000 // things this deployment has been shown, kept to show again
+	sayLife           = 30 * 24 * time.Hour
+	digestLife        = 7 * 24 * time.Hour // a digest says what is true now, or nothing
+	saysPerCall       = 200
+	netIndexSaveEvery = 2 * time.Second // the index is written at most this often (save)
+	maxSayBytes       = 16 << 10
+	saysPerItem       = 6 // ratings and flags an answer carries with one item
 )
 
 // netDigest: what a member can answer, in a few hundred bytes. It is what
@@ -223,7 +224,20 @@ func readSay(ss signedSay, now time.Time) (*netSay, error) {
 	if err != nil || len(raw) == 0 || len(raw) > maxSayBytes {
 		return nil, errors.New("that saying cannot be read")
 	}
-	g, err := readNetGrant(ss.Grant, now)
+	var say netSay
+	if json.Unmarshal(raw, &say) != nil {
+		return nil, errors.New("that saying cannot be read")
+	}
+	// the membership is judged at the time of the saying: was the member
+	// in good standing when it spoke. Judged at now, a rating died with the
+	// grant it was signed under (7 to 30 days) and the maker's own index
+	// dropped it at the next start (review, 2026-12-01). The 30 days of
+	// sayLife are the one clock on a saying, below.
+	at := say.At
+	if at.IsZero() || at.After(now) {
+		at = now
+	}
+	g, err := readNetGrant(ss.Grant, at)
 	if err != nil {
 		return nil, err
 	}
@@ -233,10 +247,6 @@ func readSay(ss signedSay, now time.Time) (*netSay, error) {
 	}
 	if who != g.Member {
 		return nil, errors.New("the saying is not the member's the membership names")
-	}
-	var say netSay
-	if json.Unmarshal(raw, &say) != nil {
-		return nil, errors.New("that saying cannot be read")
 	}
 	if say.V != 1 || say.By != who || say.Account != g.Account {
 		return nil, errors.New("the saying does not say who said it")
@@ -345,14 +355,16 @@ type netIndex struct {
 	path  string
 	opath string
 
-	mu     sync.Mutex
-	says   map[string]signedSay      // key -> as it travelled (so it can be passed on whole)
-	read   map[string]*netSay        // key -> as it was read
-	orders map[string][]string       // kind -> keys, oldest first (each kind bounded on its own)
-	byObj  map[string]map[string]any // object -> the keys of the sayings about it
-	byAcct map[string][]string       // kind/account -> its keys, oldest first (perAccountSays)
-	dirty  bool
-	seq    uint64 // grows with every change: the page reads again when it moves
+	mu        sync.Mutex
+	says      map[string]signedSay      // key -> as it travelled (so it can be passed on whole)
+	read      map[string]*netSay        // key -> as it was read
+	orders    map[string][]string       // kind -> keys, oldest first (each kind bounded on its own)
+	byObj     map[string]map[string]any // object -> the keys of the sayings about it
+	byAcct    map[string][]string       // kind/account -> its keys, oldest first (perAccountSays)
+	dirty     bool
+	savedAt   time.Time   // when the file was last written (save)
+	saveTimer *time.Timer // a write held back, to come (save)
+	seq       uint64      // grows with every change: the page reads again when it moves
 
 	// what this deployment has been shown, kept so that it can be shown
 	// again at once and offline. Bounded, oldest looked at first.
@@ -406,12 +418,29 @@ func (ix *netIndex) load() {
 	ix.mu.Unlock()
 }
 
+// save: the index to disk, at most once every two seconds. A member may
+// post sayings 120 times a minute, and each post rewrote the whole file (up
+// to 10 MB on a Push's flash) (review, 2026-12-01): a write that comes within
+// two seconds of the last is held and done once, by a timer.
 func (ix *netIndex) save() {
 	ix.mu.Lock()
 	if !ix.dirty && !ix.objDirty {
 		ix.mu.Unlock()
 		return
 	}
+	if since := time.Since(ix.savedAt); since < netIndexSaveEvery {
+		if ix.saveTimer == nil {
+			ix.saveTimer = time.AfterFunc(netIndexSaveEvery-since, func() {
+				ix.mu.Lock()
+				ix.saveTimer = nil
+				ix.mu.Unlock()
+				ix.save()
+			})
+		}
+		ix.mu.Unlock()
+		return
+	}
+	ix.savedAt = time.Now()
 	var says []signedSay
 	if ix.dirty {
 		says = make([]signedSay, 0, len(ix.says))
@@ -565,20 +594,31 @@ func (ix *netIndex) sweep(now time.Time) {
 }
 
 // since: the sayings this deployment can pass on, newest first
-func (ix *netIndex) since(after time.Time, max int) []signedSay {
+// since: the sayings said after `after` (and before `before`, where that is
+// set), digests first and then newest first, at most max. The bound is what
+// lets a member page backward through the 30 days (netloop.go, the cursor);
+// digests first because a member without a digest is not asked for its
+// library at all.
+func (ix *netIndex) since(after, before time.Time, max int) []signedSay {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	type row struct {
-		at time.Time
-		ss signedSay
+		at     time.Time
+		digest bool
+		ss     signedSay
 	}
 	var rows []row
 	for k, s := range ix.read {
-		if s.At.After(after) {
-			rows = append(rows, row{s.At, ix.says[k]})
+		if s.At.After(after) && (before.IsZero() || s.At.Before(before)) {
+			rows = append(rows, row{s.At, s.Kind == sayDigest, ix.says[k]})
 		}
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].at.After(rows[j].at) })
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].digest != rows[j].digest {
+			return rows[i].digest
+		}
+		return rows[i].at.After(rows[j].at)
+	})
 	if max <= 0 || max > saysPerCall {
 		max = saysPerCall
 	}
@@ -753,8 +793,10 @@ func (ix *netIndex) remember(items []netLibraryItem, from, nick, account string,
 		ix.objDirty = true
 		ix.seq++ // (the page reads again when this moves)
 	}
-	// the things looked at longest ago go first
-	for len(ix.objOrder) > maxObjects {
+	// the things looked at longest ago go first: one sort, the excess
+	// dropped at once (review, 2026-12-01: a sort of 20,000 per item over
+	// the cap, under the lock, stalled the page for seconds)
+	if len(ix.objOrder) > maxObjects {
 		sort.Slice(ix.objOrder, func(i, j int) bool {
 			a, b := ix.objs[ix.objOrder[i]], ix.objs[ix.objOrder[j]]
 			if a == nil || b == nil {
@@ -762,9 +804,11 @@ func (ix *netIndex) remember(items []netLibraryItem, from, nick, account string,
 			}
 			return a.Seen.Before(b.Seen)
 		})
-		drop := ix.objOrder[0]
-		ix.objOrder = ix.objOrder[1:]
-		delete(ix.objs, drop)
+		excess := len(ix.objOrder) - maxObjects
+		for _, drop := range ix.objOrder[:excess] {
+			delete(ix.objs, drop)
+		}
+		ix.objOrder = append([]string(nil), ix.objOrder[excess:]...)
 	}
 }
 

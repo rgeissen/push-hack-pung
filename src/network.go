@@ -312,23 +312,24 @@ type network struct {
 	ex      map[string]bool // module -> it needs files of its player's, so it is not the network's
 	exAt    time.Time
 
-	mu       sync.Mutex
-	self     netSelf
-	grant    *netGrant // read from self.Grant, while it holds
-	members  map[string]*netMember
-	port     int    // where this deployment listens for members (0: it only calls)
-	public   string // host:port the directory or the router says this deployment is at
-	mapped   string // what the router mapped, where it did (portmap.go)
-	lastDir  time.Time
-	lastWant string // what it last told the directory it is looking for
-	helloGen uint64 // grows whenever what this deployment says of itself changes
-	dirErr   string
-	recent   []netTransfer
-	wantErr  map[string]string // a package it is looking for -> why it has not come
-	stats    netStats
-	kick     chan struct{}
-	done     chan struct{} // closed when its loop has ended (a test waits for it)
-	mapDone  chan struct{} // the same for the port the router gave (portmap.go)
+	mu         sync.Mutex
+	self       netSelf
+	grant      *netGrant // read from self.Grant, while it holds
+	members    map[string]*netMember
+	sayCursors map[string]*sayCursor // the gossip cursor per member (netloop.go)
+	port       int                   // where this deployment listens for members (0: it only calls)
+	public     string                // host:port the directory or the router says this deployment is at
+	mapped     string                // what the router mapped, where it did (portmap.go)
+	lastDir    time.Time
+	lastWant   string // what it last told the directory it is looking for
+	helloGen   uint64 // grows whenever what this deployment says of itself changes
+	dirErr     string
+	recent     []netTransfer
+	wantErr    map[string]string // a package it is looking for -> why it has not come
+	stats      netStats
+	kick       chan struct{}
+	done       chan struct{} // closed when its loop has ended (a test waits for it)
+	mapDone    chan struct{} // the same for the port the router gave (portmap.go)
 }
 
 // netTransfer: a package, a stack or a preset that came or went
@@ -624,7 +625,10 @@ func (n *network) learn(list []netMember) int {
 		}
 		old := n.members[g.Member]
 		if old == nil {
-			if len(n.members) >= maxNetMembers {
+			// a full roster makes room: the member longest unheard that is
+			// no seeder goes (review, 2026-12-01: a long-running Push's
+			// roster filled with dead members and froze until restart)
+			if len(n.members) >= maxNetMembers && !n.evictOneLocked() {
 				continue
 			}
 			old = &netMember{ID: g.Member}
@@ -832,4 +836,24 @@ func (n *network) forgetMembers() {
 	n.mu.Lock()
 	n.members = map[string]*netMember{}
 	n.mu.Unlock()
+}
+
+// evictOneLocked: the member longest unheard, and not a seeder, leaves the
+// roster to make room; false when every member is a seeder (nothing goes).
+// n.mu held.
+func (n *network) evictOneLocked() bool {
+	var worst *netMember
+	for _, m := range n.members {
+		if m.Seeder {
+			continue
+		}
+		if worst == nil || m.Seen.Before(worst.Seen) || (m.Seen.Equal(worst.Seen) && m.Failed > worst.Failed) {
+			worst = m
+		}
+	}
+	if worst == nil {
+		return false
+	}
+	delete(n.members, worst.ID)
+	return true
 }

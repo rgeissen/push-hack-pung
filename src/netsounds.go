@@ -23,8 +23,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -177,8 +180,25 @@ func (n *network) fetchItem(ctx context.Context, kind, id string) ([]byte, error
 			continue
 		}
 		raw, err := n.callItem(ctx, m, kind, id)
+		// the holder refuses a caller it has not heard a hello from - which
+		// is every caller once the holder restarted (its members live in
+		// memory): one greeting, and the ask again (review, 2026-12-01)
+		if ne, ok := err.(*netError); ok && ne.Code == 403 {
+			if _, gerr := n.greet(ctx, m); gerr == nil {
+				raw, err = n.callItem(ctx, m, kind, id)
+			}
+		}
 		if err != nil {
 			last = err
+			continue
+		}
+		// what came is the item that was asked for, by its checksum, or it is
+		// nothing: a holder could hand over any bytes under a pressed item's
+		// id, and the player's library would take them under their own name
+		// (review, 2026-12-01)
+		if sum := sha256.Sum256(raw); hex.EncodeToString(sum[:]) != id {
+			last = fmt.Errorf("%s sent another item than the one asked for", who(m))
+			n.silent(m.ID)
 			continue
 		}
 		if _, err := n.keepIncoming(kind, raw, m); err != nil {

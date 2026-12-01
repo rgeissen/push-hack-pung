@@ -204,7 +204,11 @@ func (d *netDirectory) announce(ctx context.Context, want []string) (*netAnnounc
 	if out.Seen != "" {
 		if a, ok := netAddr(out.Seen); ok {
 			n.mu.Lock()
-			if n.public == "" {
+			// what the directory saw this time: the home's address changes
+			// (a nightly new one on many lines) and the old one stood until
+			// a restart (review, 2026-12-01). A router's mapping, where one
+			// holds, is the word instead (portmap.go)
+			if n.public == "" || n.mapped == "" || strings.HasPrefix(n.mapped, "no:") {
 				n.public = a
 			}
 			n.mu.Unlock()
