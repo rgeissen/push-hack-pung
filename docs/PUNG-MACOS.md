@@ -461,8 +461,8 @@ reached from a browser at its home address and from the Push's roster address; t
 network listener and taken from loopback; the listener closed when the router's reading changes
 (`netid_test.go` has the way to fake a café). Then the owner's mini, from the Air.
 
-**Size.** About a day for core and the site together, and a release: 0.8.2 if alone, or with the Audio
-Unit in 0.9.0.
+**Size.** About a day for core and the site together. **The owner's word (2026-12-01): it waits for the
+Audio Unit and ships with it in 0.9.0**, not in a release of its own.
 
 ### What the page says on a Mac
 
