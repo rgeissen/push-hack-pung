@@ -334,9 +334,17 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   scratch `reaper/`), rendered by action 42230; **a script given at start must wait two seconds before
   building anything**, or Reaper's own start-up replaces its project and the plugin dies with it (the
   first run's device "closed" 270 ms after creation was that, not the plugin). A background Reaper closes
-  its audio device when inactive (its default), so a device's blocks stand still then. Not a host yet:
-  Logic and GarageBand (Audio Units only; the VST3 SDK's AU wrapper is the way), Pro Tools (AAX). Not
-  tried: Bitwig (plugins sandboxed in a process of their own), Cubase, Studio One, FL Studio.
+  its audio device when inactive (its default), so a device's blocks stand still then. **Bitwig 6.1.7
+  (demo) the same hour, by the owner's hand**: its scan indexed all ten classes (`index/*-vst3-arm64.index`
+  names them, each "0.1.0": the class version the plugin reports, not Pung's); Braids loaded in Bitwig's
+  sandboxed plugin host process (`BitwigPluginHost … host all`: one process for every plugin, talking to
+  Pung over the socket), played three minutes with no late block (slowest block 28 µs), its window opened,
+  and the knobs dragged there arrived in Bitwig as undoable parameter changes ("Braids: Change Timbre" in
+  `~/Library/Logs/Bitwig/BitwigStudio.log`), so the controller's edits reach the host. The demo cannot
+  save; a state restore was seen in Reaper only. Bitwig has no way in without a pointer that I found (a
+  controller script needs a press in its settings): the owner drives, I watch `/api/devices` and Pung's
+  log (the scratch `bitwig/watch.sh`). Not a host yet: Logic and GarageBand (Audio Units only; the VST3
+  SDK's AU wrapper is the way), Pro Tools (AAX). Not tried: Cubase, Studio One, FL Studio.
 - Live on the Mac is asked to quit with `osascript -e 'tell application "Ableton Live 13 Beta" to quit'`.
   With unsaved changes it asks about saving and stays: never answer that for the owner. With the owner's
   word that the Set may go (given 2026-11-28 for a test Set): end Live's process and move `BaseFiles`, `Undo`,
