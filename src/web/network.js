@@ -180,10 +180,11 @@
 
       <section class="card">
         <p class="kicker">Seeding</p>
-        <h2>${n.seeder ? "This deployment seeds the pack" : "An ordinary member"}</h2>
+        <h2>${n.seeder ? "Seeding the pack" : "Not seeding"}</h2>
         <label class="switch wide"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}>
           <span class="track" aria-hidden="true"></span><span class="lb">Hold every instrument of the pack and serve it</span></label>
-        <p class="note">What pung.live runs so that the network always has somebody to ask. On a machine that is always on and has the room, you can run one too.</p>
+        <p class="note"><b>Off:</b> an ordinary member. This deployment holds the instruments you installed and their updates, and serves those. <b>On:</b> a seeder. It holds every package of the pack, serves any of them to any member, and fetches from pung.live what no member has.</p>
+        <p class="note">pung.live runs a seeder so that the network always has somebody to ask. On a machine that is always on and has the room, you can run one too.</p>
       </section>
     </div>`;
   }
@@ -731,7 +732,11 @@
   function reach(n) {
     if (!n.listens) return "This deployment does not listen for members: it calls them, takes what it wants, and gives nothing back.";
     if (n.public) return `Members reach it at <code>${esc(n.public)}</code>${n.mapped && n.mapped.indexOf("no:") !== 0 ? ` (${esc(n.mapped.split(" ")[0])})` : ""}.`;
-    if (n.mapped && n.mapped.indexOf("no:") === 0) return `Your router gave no port: ${esc(n.mapped.slice(4))}. This deployment still takes what it wants; to give back, allow UPnP on the router, or forward port ${n.port}.`;
+    if (n.mapped && n.mapped.indexOf("no:") === 0) {
+      // the router's answer after the colon only where it says more than "no"
+      const why = n.mapped.slice(4);
+      return `Your router gave no port${/did not offer a port/.test(why) ? "" : `: ${esc(why)}`}. This deployment still takes what it wants; to give back, allow UPnP on the router, or forward port ${n.port}.`;
+    }
     return `Listening on port ${n.port}. The address the world sees is learned from the directory.`;
   }
 
