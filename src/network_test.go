@@ -275,6 +275,65 @@ func TestAModuleTravelsBetweenStrangers(t *testing.T) {
 	}
 }
 
+// A package is asked only of a member of the same kind of machine: a Push's
+// package does not run on a Mac, and a Mac member holds none of a Push's.
+// The hello says the platform, so a member met directly is known by it too.
+// Everything else crosses between every kind (the directory names them all
+// since 2026-12-01; the owner: a network split by platform "would be a major
+// downturn").
+func TestAPackageIsAskedOnlyOfItsOwnPlatform(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", false)
+	joinNetwork(t, a, "Alex", netShares{})
+	joinNetwork(t, b, "Bo", netShares{})
+	meet(t, b, a)
+	sha, raw := aPackage("braids")
+	keepInStore(t, a, sha, raw)
+
+	nb := b.h.netw
+	nb.mu.Lock()
+	ma := nb.members[a.h.netw.id.Fingerprint]
+	nb.mu.Unlock()
+	if ma == nil {
+		t.Fatal("B does not know A")
+	}
+	// (meet() only names A to B, as the directory would; the platform comes
+	// with A's hello, which the greeting takes up)
+	if h, err := nb.greet(context.Background(), ma); err != nil || h.Platform != packPlatform {
+		t.Fatalf("A's hello does not say its platform: %+v (%v)", h, err)
+	}
+	nb.mu.Lock()
+	said := ma.Platform
+	nb.mu.Unlock()
+	if said != packPlatform {
+		t.Fatalf("B does not know A's platform from the hello: %q", said)
+	}
+	// A of another kind: never asked for a package, but still a member to
+	// talk to (pages, ratings, presets and stacks cross between every kind)
+	nb.mu.Lock()
+	ma.Platform = "another-machine"
+	nb.mu.Unlock()
+	if err := nb.Get(sha, int64(len(raw))); err == nil || nb.st.has(sha) {
+		t.Fatalf("a package was taken from a member of another platform (err %v)", err)
+	}
+	stillThere := false
+	for _, m := range nb.askable() {
+		if m.ID == a.h.netw.id.Fingerprint {
+			stillThere = true
+		}
+	}
+	if !stillThere {
+		t.Fatal("a member of another platform is no longer asked anything: the network would split again")
+	}
+	// of its own kind again: it comes
+	nb.mu.Lock()
+	ma.Platform = packPlatform
+	nb.mu.Unlock()
+	if err := nb.Get(sha, int64(len(raw))); err != nil || !nb.st.has(sha) {
+		t.Fatalf("the package did not come from a member of the same platform: %v", err)
+	}
+}
+
 // What a member hands over is checked against the checksum that was asked
 // for. Nothing else is ever written, whatever it sends.
 func TestOnlyThePackageThatWasAskedForIsKept(t *testing.T) {

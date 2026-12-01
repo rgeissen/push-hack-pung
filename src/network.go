@@ -155,6 +155,11 @@ type netMember struct {
 	Seeder  bool        `json:"seeder,omitempty"`
 	Shares  netShares   `json:"shares"`
 	Grant   signedGrant `json:"grant"`
+	// Platform: which pack its packages are of (packPlatform). A package is
+	// asked only of a member of the same kind; everything else - pages,
+	// ratings, presets, stacks - crosses between every kind. Empty: not said
+	// (a directory or a member from before 0.8.2), and asked as before.
+	Platform string `json:"platform,omitempty"`
 
 	// what this deployment has learned of it
 	Pack    string    `json:"pack,omitempty"` // the pack it holds, by generated_at
@@ -627,6 +632,9 @@ func (n *network) learn(list []netMember) int {
 		}
 		old.Nick, old.Account, old.Grant = g.Nick, g.Account, m.Grant
 		old.Seeder, old.Shares = m.Seeder, m.Shares
+		if m.Platform != "" {
+			old.Platform = m.Platform
+		}
 		if len(addrs) > 0 {
 			old.Addrs = addrs
 		}

@@ -342,6 +342,14 @@ func (n *network) get(ctx context.Context, sha string, size int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		// a package is a platform's own: a Push's does not run on a Mac, and a
+		// Mac member has none of a Push's. Everything else a member holds -
+		// pages, ratings, presets, stacks - is asked of every kind (2026-12-01;
+		// until then the directory named one kind only, which cut the network
+		// in two for the things that do not care about the machine).
+		if m.Platform != "" && m.Platform != packPlatform {
+			continue
+		}
 		c, cancel := context.WithTimeout(ctx, netCallWait)
 		var have struct {
 			Have bool  `json:"have"`

@@ -61,6 +61,9 @@ type netHello struct {
 	Addrs   []string  `json:"addrs,omitempty"` // where else it can be reached
 	Store   int       `json:"store,omitempty"` // how many packages it can hand on
 	Kind    string    `json:"kind,omitempty"`  // push | mac (what it runs on, nothing of its player)
+	// Platform: which pack its packages are of (packPlatform): a package is
+	// asked of a member of the same kind only
+	Platform string `json:"platform,omitempty"`
 }
 
 // netLibraryItem: one stack or preset a member offers. What it says of it is
@@ -247,7 +250,7 @@ func (n *network) hello() netHello {
 		addrs = append(addrs, a)
 	}
 	return netHello{Version: buildVersion, Nick: n.nick(), Seeder: n.seeder(), Shares: n.shares(),
-		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind}
+		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind, Platform: packPlatform}
 }
 
 func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCaller) {
@@ -259,7 +262,7 @@ func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCall
 	// a member that called here is worth knowing: it may be the one that has
 	// what this deployment wants next, and it is checked like any other
 	m := netMember{ID: c.id, Nick: c.grant.Nick, Account: c.grant.Account, Seeder: in.Seeder,
-		Shares: in.Shares, Pack: in.Pack, Grant: signedGrant{}}
+		Shares: in.Shares, Pack: in.Pack, Platform: in.Platform, Grant: signedGrant{}}
 	raw := r.Header.Get(netGrantHeader)
 	if parts := strings.SplitN(raw, ".", 2); len(parts) == 2 {
 		m.Grant = signedGrant{Grant: parts[0], Sig: parts[1]}
@@ -546,7 +549,8 @@ func (n *network) greet(ctx context.Context, m *netMember) (*netHello, error) {
 		return nil, err
 	}
 	up := netMember{ID: m.ID, Grant: m.Grant, Nick: m.Nick, Account: m.Account,
-		Seeder: out.Hello.Seeder, Shares: out.Hello.Shares, Pack: out.Hello.Pack, Addrs: m.Addrs}
+		Seeder: out.Hello.Seeder, Shares: out.Hello.Shares, Pack: out.Hello.Pack, Addrs: m.Addrs,
+		Platform: out.Hello.Platform}
 	n.learn([]netMember{up})
 	return &out.Hello, nil
 }
