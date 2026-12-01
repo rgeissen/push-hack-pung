@@ -378,6 +378,13 @@ type peerSet struct {
 	id       *peerIdentity
 	port     int  // this Pung's peer port; 0: it accepts no connections
 	homeOnly bool // a computer: called only where it is at home (peerapi.go, homeGate)
+	// allowed: whether that account was let in by somebody at the machine
+	// (peerclaim.go). A Yes pressed after the page gave up registered
+	// nothing: the grant and the roster had never been taken, and the
+	// other deployments' calls were refused as another account's. With
+	// this, their grant is taken for an account let in here (review,
+	// 2026-12-01).
+	allowed func(account string) bool
 
 	mu     sync.Mutex
 	home   map[string]time.Time // the networks this machine is at home on (netid.go), and when each was last found so
@@ -592,10 +599,11 @@ func (ps *peerSet) takeGrant(sg signedGrant, registered bool) (bool, error) {
 
 func (ps *peerSet) takeGrantLocked(sg signedGrant, g *grant, registered bool) (bool, error) {
 	same := ps.grant != nil && ps.grant.Account == g.Account
+	letIn := ps.grant == nil && ps.allowed != nil && ps.allowed(g.Account) && g.names(ps.id.Fingerprint)
 	switch {
 	case same && g.Serial <= ps.grant.Serial:
 		return false, nil // (the one here is as new, or newer)
-	case !same && !registered:
+	case !same && !registered && !letIn:
 		return false, errGrantOther
 	case !same && !g.names(ps.id.Fingerprint):
 		return false, errRosterNotMine

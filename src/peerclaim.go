@@ -48,7 +48,14 @@ type claim struct {
 	At      time.Time `json:"at"`
 }
 
+// claimRefusedFor: how long an account that was refused at the machine is
+// not asked for again. A page with Deployments open asks every few seconds;
+// without this a No lasted eight seconds and the question took the Push's
+// surface again and again (review, 2026-12-01).
+const claimRefusedFor = 30 * time.Minute
+
 type claimStore struct {
+	refused map[string]time.Time // accounts somebody at the machine said no to, and when
 	mu      sync.Mutex
 	path    string
 	allowed map[string]bool
@@ -118,8 +125,26 @@ func (c *claimStore) wants(account, nick string) {
 		return
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	if at, no := c.refused[account]; no && time.Since(at) < claimRefusedFor {
+		return // (said no to, lately: not asked again)
+	}
+	if c.pending != nil && c.pending.Account == account && time.Since(c.pending.At) <= claimWait {
+		if nick != "" {
+			c.pending.Nick = cleanNick(nick)
+		}
+		return // (the same question stands; asking again does not reset it)
+	}
 	c.pending = &claim{Account: account, Nick: cleanNick(nick), At: time.Now()}
-	c.mu.Unlock()
+}
+
+// refusedLately: that account was said no to at the machine within
+// claimRefusedFor
+func (c *claimStore) refusedLately(account string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, no := c.refused[account]
+	return no && time.Since(at) < claimRefusedFor
 }
 
 // waiting: the claim somebody at the machine has to answer, or nil
@@ -139,11 +164,20 @@ func (c *claimStore) waiting() *claim {
 
 // allow: somebody at the machine said yes. It answers the account that is
 // now let in.
-func (c *claimStore) allow() (string, bool) {
+func (c *claimStore) allow() (string, bool) { return c.allowAccount("") }
+
+// allowAccount: the yes was for THAT account, the one the screen showed.
+// Another account's claim that landed between the drawing and the press
+// is not what was answered (review, 2026-12-01). "" answers whatever
+// stands.
+func (c *claimStore) allowAccount(shown string) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.pending == nil || time.Since(c.pending.At) > claimWait {
 		c.pending = nil
+		return "", false
+	}
+	if shown != "" && c.pending.Account != shown {
 		return "", false
 	}
 	a := c.pending.Account
@@ -153,10 +187,17 @@ func (c *claimStore) allow() (string, bool) {
 	return a, true
 }
 
-// deny: somebody at the machine said no. The account may ask again; what
-// is refused is this asking, not that account for ever.
+// deny: somebody at the machine said no. That account is not asked for
+// again for claimRefusedFor; after that it may ask again. What is refused
+// is this asking, not that account for ever.
 func (c *claimStore) deny() {
 	c.mu.Lock()
+	if c.pending != nil {
+		if c.refused == nil {
+			c.refused = map[string]time.Time{}
+		}
+		c.refused[c.pending.Account] = time.Now()
+	}
 	c.pending = nil
 	c.mu.Unlock()
 }

@@ -227,3 +227,67 @@ func TestTheClaimBringsPungToTheFrontAndGivesThePushBack(t *testing.T) {
 		t.Fatal("the question was dropped because the view could not come to the front")
 	}
 }
+
+// A No at the machine holds: the account is not asked for again for a
+// while, however often the page asks, and the view is not brought to the
+// front for it again. (Before, a No lasted eight seconds: the page with
+// Deployments open asked again at its next step, the view took the whole
+// surface again, and Live on the Push was unusable while any such tab was
+// open - review, 2026-12-01.)
+func TestARefusedClaimIsNotAskedAgainAtOnce(t *testing.T) {
+	c := newClaims(t.TempDir())
+	c.wants("account-1", "Rainer")
+	if c.waiting() == nil {
+		t.Fatal("nothing waits")
+	}
+	c.deny()
+	c.wants("account-1", "Rainer") // the page's next step
+	if c.waiting() != nil {
+		t.Fatal("an account said no to was asked for again at once")
+	}
+	if !c.refusedLately("account-1") {
+		t.Fatal("the no is not remembered")
+	}
+	c.wants("account-2", "Guest") // another account may still ask
+	if w := c.waiting(); w == nil || w.Account != "account-2" {
+		t.Fatal("another account's question was held back by the first's no")
+	}
+	// and the no runs out
+	c.mu.Lock()
+	c.refused["account-1"] = time.Now().Add(-claimRefusedFor - time.Minute)
+	c.mu.Unlock()
+	c.deny()
+	c.wants("account-1", "Rainer")
+	if w := c.waiting(); w == nil || w.Account != "account-1" {
+		t.Fatal("after the while, the account could not ask again")
+	}
+}
+
+// A Yes answers the account the screen showed, not a claim that landed
+// between the drawing and the press.
+func TestAYesAnswersTheAccountShown(t *testing.T) {
+	c := newClaims(t.TempDir())
+	c.wants("account-1", "Rainer")
+	shown := c.waiting().Account
+	c.wants("account-2", "Guest") // lands between the drawing and the press
+	if _, ok := c.allowAccount(shown); ok {
+		t.Fatal("the yes let in an account the screen never showed")
+	}
+	if c.allows("account-2") || c.allows("account-1") {
+		t.Fatal("something was let in")
+	}
+	// drawn again, pressed again: the one shown is let in
+	shown = c.waiting().Account
+	if a, ok := c.allowAccount(shown); !ok || a != "account-2" {
+		t.Fatalf("the account shown was not let in: %v %q", ok, a)
+	}
+	// and asking again for the same account does not restart the clock
+	c2 := newClaims(t.TempDir())
+	c2.wants("account-3", "")
+	first := c2.waiting().At
+	time.Sleep(5 * time.Millisecond)
+	c2.wants("account-3", "Named now")
+	if w := c2.waiting(); !w.At.Equal(first) || w.Nick != "Named now" {
+		t.Fatalf("a repeated asking restarted the question or lost the name: %+v", w)
+	}
+}

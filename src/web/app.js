@@ -1007,7 +1007,8 @@
              your network, which is what this guards against.</p>`);
     const say = async (allow) => {
       let r = { ok: false };
-      try { r = await post("/api/peers/claim", { allow }); } catch (e) { /* said below */ }
+      // (the account this box shows: a yes is for it, not for a claim that landed since)
+      try { r = await post("/api/peers/claim", { allow, account: w.account || "" }); } catch (e) { /* said below */ }
       if (!r.ok) { toast(r.error || "That did not work.", true); return; }
       toast(allow ? `This ${MAC ? "Mac" : "Push"} is in that account now.` : "Not added.");
       loadPeers();

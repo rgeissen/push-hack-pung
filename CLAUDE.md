@@ -876,6 +876,56 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
 
 ## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
 
+**The review of 2026-12-01 (two independent reads of the code, 27 findings, every fix with its test:
+`src/netreview_test.go`, the new cases in `peerown_test.go`, `claimview_test.go`, `peers_test.go`, the
+site's `net_test.go` and `account_test.go`). What holds since, and would not have without it:**
+
+- **An item is the bytes of the id asked for, or nothing** (`fetchItem`): a holder could hand over any
+  preset under a pressed item's id and the library took it under its own name. A holder that forgot the
+  asker (its members live in memory: every restart) answers 403; the asker greets once and asks again.
+- **Every platform is named by the directory**, the asker's own first, four of twelve names kept for the
+  others (`site/account/net.go` `pick`); **a package and a pack are asked only of the same platform**
+  (`get`, `packRound`); pages, ratings, presets and stacks cross. The member and the hello carry
+  `platform`.
+- **The gossip has a cursor per member** (`sayCursor` in `netloop.go`; `since(after, before, max)`,
+  digests first): before, every round carried the newest 200 of 30 days both ways and a saying beyond
+  the 200 never came. **A saying's grant is judged at the saying's time** (`readSay`): a rating died
+  with the grant it was signed under. **The index is written at most every two seconds** (`save`).
+- **Rule 1 holds for a module not installed here** (`excluded` reads the pack's `assets`): an emulator's
+  presets copied to a Mac by the inner circle were offered to strangers. **The hello hands the home's
+  addresses only to a member at this home** (`helloFor`, `atHome`). **A greeting carries the current
+  grant** (`answerHello`). **The public address follows the directory** (`announce`). **A full roster
+  evicts the member longest unheard** (`evictOneLocked`). **A member that failed lately is not asked
+  for a package** (`get`): an install waited 90 s on NAT'd members nobody can reach.
+- **The player's own files carry a version** (`hashEntry.Ver`, `shareFile.Ver`, `laterEdit` in
+  `peersync.go`): 1 when first seen, one more at every change of content made here, the sender's when
+  taken; the higher version wins, the clock breaks a tie only, a Pung before 0.8.2 (no version) is
+  judged by the clock as before. **The receiver's time is now, this machine's clock.** Two clocks minutes
+  apart let an older copy replace a fresh edit for the whole skew, every time. And **a file edited here
+  between being wanted and landing is not written over** (`unchangedHere`, `takeOwn`).
+- **A No at the machine holds half an hour** (`claimRefusedFor`, `refusedLately`; the register call
+  answers `refused` and the page stops asking): before, a No lasted eight seconds and the view took the
+  Push's whole surface again at the page's next step, with Live unusable while any such tab was open.
+  **A Yes answers the account the screen showed** (`claimShown`, `allowAccount`; the Mac page sends
+  `account`). **The asker is named**: the page sends the account's `name` with the register call.
+  **A Yes after the page gave up still joins**: `takeGrantLocked` takes the grant of an account let in
+  at the machine (`ps.allowed`), and `answerExchange` merges the caller's roster with a newly taken
+  grant, since "in the account" needs this deployment's own entry.
+- **Standing is answered for the account asked** (`userOfDeploymentIn`): a deployment in two accounts
+  on the service (a guest's browser added it before anybody said yes; "Move it here" adds without
+  removing) was answered the first holder in store order and thrown out of its own account, half the
+  time. **The page reads the account list again before it tells a deployment it is out** (a tab open
+  since the morning dismissed what another browser added since), leaves a deployment in another
+  account alone whether it synchronizes there or not, lets "Not now" hold a day, and takes a second
+  Push at the same name for what it is.
+- **Said in the log, not changed**: one identity announcing from two places (a copied data folder);
+  a standing question refused for its time (the clock).
+- **Left as they are, said to the owner**: the directory scans every user per announce (`userOfDeployment`;
+  an index bucket when users are many); a renamed own file leaves its old name on the other deployments
+  (the rule "nothing is removed by a peer"); opening Deployments on a Mac anywhere makes that network a
+  home (a design choice, in the code).
+
+
 **Two circles** (the owner's words, 2026-11-30): the **inner circle** is a player's own deployments
 (`peers.go`, 0.7.0) and begins when they sign in on pung.live; the **outer circle** is this, between
 different players, and **turns itself on for a deployment that is in an account** - no switch, modules

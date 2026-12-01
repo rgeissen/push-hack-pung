@@ -778,3 +778,27 @@ func TestComputersAreCalledAtHomeOnly(t *testing.T) {
 		t.Errorf("home after a restart: %v", err)
 	}
 }
+
+// A Yes pressed on the Push after the page gave up: the other deployments,
+// which the page did register, call it with the grant that names it, and
+// it joins - the account was let in at the machine, which is the whole of
+// the rule. (Before, their grant was refused as another account's, and the
+// Push stayed out until a browser opened Deployments connected to it -
+// review, 2026-12-01.)
+func TestAYesAfterThePageGaveUpStillJoins(t *testing.T) {
+	peerWorld(t)
+	a, b := newDep(t, "Push", true), newDep(t, "Mac", true)
+	for _, d := range []*dep{a, b} {
+		if d.pl.ps.allowed == nil {
+			d.pl.ps.allowed = d.pl.claims.allows
+		}
+	}
+	// the page registered the Mac with a grant naming both; the Push's
+	// claim stood, and the page is gone. The press at the Push: yes.
+	register(t, []*dep{a, b}, b)
+	a.pl.claims.wants(b.pl.ps.grant.Account, "")
+	if _, ok := a.pl.claims.allow(); !ok {
+		t.Fatal("the yes was not taken")
+	}
+	eventually(t, "the Push joined by the Mac's calls alone", func() bool { return a.pl.ps.registered() && state(b, a) == "in step" })
+}

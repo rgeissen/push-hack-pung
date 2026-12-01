@@ -79,6 +79,11 @@ type shareFile struct {
 	// Only the player's own files are judged by it (wants): a later edit of
 	// theirs, made elsewhere, replaces the one here.
 	Mod int64 `json:"t,omitempty"`
+	// Ver: the own file's version (hashEntry.Ver; 0 from a Pung before
+	// 0.8.2). Where both sides say one, the higher version wins, and the
+	// clock only breaks a tie - two edits of the same version are edits
+	// nobody saw the other of.
+	Ver uint64 `json:"v,omitempty"`
 }
 
 func (f shareFile) folder() string { return f.Module + "/" + f.Path }
@@ -157,6 +162,12 @@ type hashEntry struct {
 	Size int64  `json:"s"`
 	Mod  int64  `json:"m"`
 	Sha  string `json:"h"`
+	// Ver: the player's own file's version, counted here: 1 when first
+	// seen, one more at every change of its content made HERE, and the
+	// sender's when it came from a peer. The wall clock decided which edit
+	// was later until 2026-12-01, and two clocks minutes apart let an older
+	// copy replace a fresh edit, every time, for the whole skew (review).
+	Ver uint64 `json:"v,omitempty"`
 }
 
 // peerState: how it stands with one peer
@@ -358,11 +369,29 @@ func (s *syncer) scan() {
 				if err != nil || n != fi.Size() {
 					continue
 				}
-				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha}
+				// its version: a new file is 1; a content changed here is one
+				// more than it was; a file only touched keeps its version
+				old, had := s.hashes[p]
+				ver := uint64(1)
+				if had {
+					ver = old.Ver
+					if ver == 0 {
+						ver = 1
+					}
+					if old.Sha != sha {
+						ver++
+					}
+				}
+				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver}
 				s.hashes[p] = he
 				hashed = true
 			}
-			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.Name(), Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9})
+			if he.Ver == 0 { // (an entry from before versions, unchanged since)
+				he.Ver = 1
+				s.hashes[p] = he
+				hashed = true
+			}
+			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.Name(), Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver})
 		}
 	}
 	for p := range s.hashes {
@@ -446,7 +475,7 @@ func (s *syncer) added(p string) {
 	go func() {
 		defer s.run.Done()
 		if sha, _, err := fileSha(p); err == nil {
-			s.holds(p, sha)
+			s.holds(p, sha, 0)
 		}
 		s.scan()
 	}()
@@ -454,14 +483,43 @@ func (s *syncer) added(p string) {
 
 // holds: a file this Pung put in place itself is known by its checksum at
 // once (it is whole: no waiting for it to settle)
-func (s *syncer) holds(p, sha string) {
+func (s *syncer) holds(p, sha string, ver uint64) {
 	fi, err := os.Stat(p)
 	if err != nil {
 		return
 	}
 	s.scanMu.Lock()
-	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha}
+	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver}
 	s.scanMu.Unlock()
+}
+
+// laterEdit: the remote copy of the player's own file is the later edit of
+// it. Where both say a version, the higher wins; the same version with
+// another content is two edits nobody saw the other of, and the clock
+// breaks that tie alone. Where either side says no version (a Pung before
+// 0.8.2), the clock decides as before. A doubt never replaces.
+func laterEdit(remote, local shareFile) bool {
+	if remote.Ver > 0 && local.Ver > 0 {
+		if remote.Ver != local.Ver {
+			return remote.Ver > local.Ver
+		}
+		return remote.Mod != 0 && remote.Mod > local.Mod
+	}
+	return remote.Mod != 0 && remote.Mod > local.Mod
+}
+
+// unchangedHere: the own file at p is as the manifest last saw it (its
+// size and time): nothing was written over it here meanwhile. A file the
+// manifest does not know is "unchanged" (there is nothing to protect).
+func (s *syncer) unchangedHere(p string) bool {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return true
+	}
+	s.scanMu.Lock()
+	he, ok := s.hashes[p]
+	s.scanMu.Unlock()
+	return !ok || (he.Size == fi.Size() && he.Mod == fi.ModTime().UnixNano())
 }
 
 // bumpLocked: something changed here: whoever waits is woken
@@ -543,7 +601,7 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 			// in the same second, or from a Pung that says no time, is
 			// left alone: a doubt never replaces)
 			l, own := byName[nk]
-			if !fo.Own || !own || f.Mod == 0 || f.Mod <= l.Mod {
+			if !fo.Own || !own || !laterEdit(f, l) {
 				continue
 			}
 		}
@@ -685,7 +743,7 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 		s.mu.Unlock()
 		return "", false, err
 	}
-	s.holds(filepath.Join(fo.Dir, stored), f.Sha)
+	s.holds(filepath.Join(fo.Dir, stored), f.Sha, 0)
 	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, stored, from, f.Size)
 	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: stored, Size: f.Size})
 	// a module that could not sound and now can: its devices load it again.
@@ -719,22 +777,27 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 		os.Remove(part)
 		return name, true, nil // (it came another way meanwhile)
 	}
+	// the file here may have been edited since this one was wanted (a
+	// batch of hundreds takes minutes): a second look before it is written
+	// over (review, 2026-12-01)
+	if !s.unchangedHere(dst) {
+		os.Remove(part)
+		return "", false, errors.New("edited here meanwhile")
+	}
 	os.Chmod(part, 0o644) //nolint:errcheck
 	if err := os.Rename(part, dst); err != nil {
 		os.Remove(part)
 		return "", false, err
 	}
-	if f.Mod > 0 {
-		t := time.Unix(f.Mod, 0)
-		os.Chtimes(dst, t, t) //nolint:errcheck
-	}
+	// its time here is now, this machine's clock: the sender's time is
+	// another clock's and decides nothing here any more (the version does)
 	if fo.Module == ownPresets {
 		// the sound store knows a module's folder by its mark (sounds_store.go)
 		if mark := filepath.Join(fo.Dir, ".pung"); !fileExists(mark) {
 			os.WriteFile(mark, []byte("{}"), 0o644) //nolint:errcheck
 		}
 	}
-	s.holds(dst, f.Sha)
+	s.holds(dst, f.Sha, f.Ver)
 	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, name, from, f.Size)
 	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: name, Size: f.Size})
 	s.scan()
@@ -830,8 +893,20 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 	// was off brings the grant that names it, and says who it is.
 	id := peerOf(r)
 	if in.Grant != nil {
-		if _, err := s.ps.takeGrant(*in.Grant, false); err != nil && !errors.Is(err, errGrantOther) && !errors.Is(err, errGrantSig) {
+		changed, err := s.ps.takeGrant(*in.Grant, false)
+		if err != nil && !errors.Is(err, errGrantOther) && !errors.Is(err, errGrantSig) {
 			log.Printf("peers: a grant was offered and not taken: %v", err)
+		}
+		if changed {
+			// the grant was just taken from a deployment it names (one let in
+			// at the machine after the page gave up, or a newer grant of the
+			// account): its list is one of this player's deployments', and it
+			// holds this deployment's OWN entry, without which it is in no
+			// account at all (peers.go, inLocked). Taken with it, before the
+			// member check below (review, 2026-12-01).
+			if theirs, err := readGrant(*in.Grant); err == nil && theirs.names(id) {
+				s.ps.merge(in.Roster)
+			}
 		}
 		for _, e := range in.Roster {
 			if e.ID == id {
@@ -947,13 +1022,15 @@ func (s *syncer) answerWait(w http.ResponseWriter, r *http.Request, id string) {
 func shareFileOf(q url.Values) shareFile {
 	size, _ := strconv.ParseInt(q.Get("s"), 10, 64)
 	mod, _ := strconv.ParseInt(q.Get("t"), 10, 64)
-	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod}
+	ver, _ := strconv.ParseUint(q.Get("v"), 10, 64)
+	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod, Ver: ver}
 }
 
 func (f shareFile) query() string {
 	q := url.Values{"m": {f.Module}, "p": {f.Path}, "n": {f.Name}, "h": {f.Sha}, "s": {strconv.FormatInt(f.Size, 10)}}
 	if f.Mod > 0 {
 		q.Set("t", strconv.FormatInt(f.Mod, 10))
+		q.Set("v", strconv.FormatUint(f.Ver, 10))
 	}
 	return q.Encode()
 }

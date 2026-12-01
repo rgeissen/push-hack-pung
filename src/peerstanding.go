@@ -175,6 +175,12 @@ func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error)
 	// a service that does not know this question (one older than this Pung)
 	// says nothing about anything
 	if res.StatusCode != 200 {
+		if res.StatusCode == 400 {
+			// the question is signed with this deployment's time: pung.live
+			// refuses one more than ten minutes off, and the deployment would
+			// never establish its standing (review, 2026-12-01)
+			log.Printf("peers: pung.live refused the standing question (%d): this deployment's clock may be off (%s)", res.StatusCode, strings.TrimSpace(string(raw)))
+		}
 		return false, fmt.Errorf("pung.live answered %d", res.StatusCode)
 	}
 	var said standingSaid

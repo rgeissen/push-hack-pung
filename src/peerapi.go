@@ -214,6 +214,7 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 			log.Printf("peers: the account this deployment already belongs to is let in (%s)", a[:min(8, len(a))])
 		}
 	}
+	ps.allowed = claims.allows // (a grant of an account let in at the machine is taken: peers.go, takeGrantLocked)
 	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: claims}
 	// the open instrument network answers on the same port, with an
 	// authorization of its own: a stranger with pung.live's network grant
@@ -323,6 +324,7 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		var in struct {
 			Deployments []peer      `json:"deployments"`
 			Grant       signedGrant `json:"grant"`
+			Name        string      `json:"name"` // what the account calls itself, so the press knows who asks
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in) != nil || len(in.Deployments) < 1 {
 			fail(w, 400, "pung.live's grant, and the deployments it names that are known: this one among them")
@@ -337,9 +339,17 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 			return
 		}
 		if !pl.claims.allows(g.Account) {
-			pl.claims.wants(g.Account, "")
-			pl.h.claimArrived() // on a Push: the question comes to the screen by itself (claimview.go)
 			st := pl.sync.status()
+			if pl.claims.refusedLately(g.Account) {
+				// said no to at the machine, lately: not asked again, and the
+				// page is told so, so it stops asking too
+				st["refused"] = true
+				st["error"] = "Somebody at this deployment said no. It can be asked again in half an hour."
+				writeJSON(w, 200, st)
+				return
+			}
+			pl.claims.wants(g.Account, in.Name)
+			pl.h.claimArrived() // on a Push: the question comes to the screen by itself (claimview.go)
 			st["pending"] = true
 			st["claim"] = pl.claims.status()
 			st["error"] = claimAsk(pl.h)
@@ -386,7 +396,8 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 	// this call is refused (peerclaim.go).
 	mux.HandleFunc("POST /api/peers/claim", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
 		var in struct {
-			Allow bool `json:"allow"`
+			Allow   bool   `json:"allow"`
+			Account string `json:"account"` // the account the page showed: the one a yes is for
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
 			fail(w, 400, "allow: true or false")
@@ -401,7 +412,7 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 			writeJSON(w, 200, map[string]any{"ok": true, "claim": pl.claims.status()})
 			return
 		}
-		if _, ok := pl.claims.allow(); !ok {
+		if _, ok := pl.claims.allowAccount(in.Account); !ok {
 			fail(w, 409, "nothing is waiting to be allowed")
 			return
 		}

@@ -71,10 +71,20 @@ func TestNoIsNoAndNothingIsRemembered(t *testing.T) {
 	if c.waiting() != nil || c.allows("acc-1") {
 		t.Fatal("no did not mean no")
 	}
-	// refusing this asking is not refusing that account for ever
+	// refusing this asking is not refusing that account for ever - but it
+	// holds for a while (claimRefusedFor): a page with Deployments open asks
+	// every few seconds, and a no that lasted eight seconds took the Push's
+	// surface again and again (review, 2026-12-01)
+	c.wants("acc-1", "")
+	if c.waiting() != nil {
+		t.Fatal("it asked again at once after a no")
+	}
+	c.mu.Lock()
+	c.refused["acc-1"] = time.Now().Add(-claimRefusedFor - time.Second)
+	c.mu.Unlock()
 	c.wants("acc-1", "")
 	if c.waiting() == nil {
-		t.Fatal("it may not ask again")
+		t.Fatal("it may not ask again after the while")
 	}
 	// a question nobody answers goes away
 	c.mu.Lock()

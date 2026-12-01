@@ -62,25 +62,25 @@ func TestAPlayersOwnPresetsAndStacksAreTheirOtherDeployments(t *testing.T) {
 		t.Fatalf("the Mac's sound store lists %v (%v)", l, err)
 	}
 
-	// edited later on the Mac: the Push takes the edit, and both say the same time of it
+	// edited later on the Mac: the Push takes the edit, and neither offers
+	// it back (the same version on both)
 	ownFile(t, b, fat, `{"name":"Fat Brass","state":{"cutoff":0.9}}`, 30*time.Second)
 	eventually(t, "the edit reached the Push", func() bool { return strings.Contains(readOwn(a, fat), `"cutoff":0.9`) })
-	fa, _ := os.Stat(filepath.Join(a.h.dataDir, fat))
-	fb, _ := os.Stat(filepath.Join(b.h.dataDir, fat))
-	if fa.ModTime().Unix() != fb.ModTime().Unix() {
-		t.Fatalf("after the edit the two say different times of it: %v / %v", fa.ModTime(), fb.ModTime())
-	}
-	// an OLDER edit on the Push never replaces the newer one on the Mac
+	// edited AGAIN on the Push, with a clock that says earlier (two minutes
+	// ago): it is the later edit all the same - the Push had the Mac's edit
+	// when it was made - and the Mac takes it. Until 2026-12-01 the wall
+	// clock decided, and a Push minutes behind a Mac lost every edit made
+	// on it (review: "an older copy replaced a fresh edit for the whole
+	// skew"); now the version counts, and the clock only breaks a tie.
 	ownFile(t, a, fat, `{"name":"Fat Brass","state":{"cutoff":0.1}}`, 2*time.Minute)
-	never(t, 400*time.Millisecond, "an older edit replaced a newer one", func() bool { return strings.Contains(readOwn(b, fat), `"cutoff":0.1`) })
-	// ... and the Push takes the Mac's newer one back
-	eventually(t, "the newer edit is on the Push again", func() bool { return strings.Contains(readOwn(a, fat), `"cutoff":0.9`) })
+	eventually(t, "the later edit reached the Mac though its clock said earlier", func() bool { return strings.Contains(readOwn(b, fat), `"cutoff":0.1`) })
+	never(t, 400*time.Millisecond, "the Mac's older copy came back to the Push", func() bool { return strings.Contains(readOwn(a, fat), `"cutoff":0.9`) })
 
 	// deleted on the Push: it stays away there, and stays on the Mac
 	os.Remove(filepath.Join(a.h.dataDir, fat))
 	a.pl.sync.kick()
 	never(t, 500*time.Millisecond, "a preset the player deleted came back", func() bool { return readOwn(a, fat) != "\x00none" })
-	if !strings.Contains(readOwn(b, fat), `"cutoff":0.9`) {
+	if !strings.Contains(readOwn(b, fat), `"cutoff":0.1`) { // (the latest edit, which the Mac took)
 		t.Fatal("the deletion on the Push took the Mac's copy")
 	}
 
@@ -164,5 +164,55 @@ func TestOnePlayersDeploymentsHoldAThingOnce(t *testing.T) {
 	ix.remember(item, "old-fp", "Old", "", now)
 	if o = object("preset", id); o.Offers != 3 {
 		t.Fatalf("a member without an account: %+v", o)
+	}
+}
+
+// A Push whose clock runs five minutes ahead sends a preset; the Mac edits
+// it a moment later by its own clock. The Mac's edit is the later one and
+// wins on both sides: nothing of the player's is lost to the skew.
+func TestAnEditOnTheSlowerClockIsNotLostToTheFasterOne(t *testing.T) {
+	peerWorld(t)
+	a, b := newDep(t, "Push", true), newDep(t, "Mac", true)
+	for _, d := range []*dep{a, b} {
+		d.h.sounds = newSoundLib(d.h, filepath.Join(d.h.dataDir, "presets"))
+	}
+	register(t, []*dep{a, b})
+	eventually(t, "in step", func() bool { return state(a, b) == "in step" && state(b, a) == "in step" })
+	fat := "presets/braids/Fat Brass.json"
+	// the Push's clock is ahead: its file says five minutes from now
+	ownFile(t, a, fat, `{"name":"Fat Brass","state":{"cutoff":0.5}}`, -5*time.Minute)
+	eventually(t, "the preset reached the Mac", func() bool { return strings.Contains(readOwn(b, fat), `"cutoff":0.5`) })
+	// the Mac edits it now, by its own clock (earlier than the Push's time)
+	ownFile(t, b, fat, `{"name":"Fat Brass","state":{"cutoff":0.8}}`, 0)
+	eventually(t, "the Mac's edit reached the Push", func() bool { return strings.Contains(readOwn(a, fat), `"cutoff":0.8`) })
+	never(t, 400*time.Millisecond, "the Push's older copy replaced the Mac's edit", func() bool { return strings.Contains(readOwn(b, fat), `"cutoff":0.5`) })
+}
+
+// A file edited here between being wanted and landing is not written over
+// by the older copy that was on its way.
+func TestAnEditMadeWhileAFileLandsIsKept(t *testing.T) {
+	peerWorld(t)
+	b := newDep(t, "Mac", true)
+	b.h.sounds = newSoundLib(b.h, filepath.Join(b.h.dataDir, "presets"))
+	fat := "presets/braids/Fat Brass.json"
+	p := ownFile(t, b, fat, `{"name":"Fat Brass","state":{"cutoff":0.5}}`, time.Minute)
+	b.pl.sync.manifest() // (the manifest knows the file as it is)
+	fo, ok := b.pl.sync.folderOf(shareFile{Module: ownPresets, Path: "braids"})
+	if !ok {
+		t.Fatal("no own presets folder")
+	}
+	// a part has arrived, as an older edit from the Push; meanwhile the player edits here
+	part := filepath.Join(fo.Dir, ".Fat Brass.json.part")
+	if err := os.WriteFile(part, []byte(`{"name":"Fat Brass","state":{"cutoff":0.1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(`{"name":"Fat Brass","state":{"cutoff":0.9}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.pl.sync.takeOwn(fo, shareFile{Module: ownPresets, Path: "braids", Name: "Fat Brass.json", Size: 44, Sha: "x", Mod: time.Now().Unix(), Ver: 3}, part, "Push", "p"); err == nil {
+		t.Fatal("an older copy was written over the edit made here meanwhile")
+	}
+	if !strings.Contains(readOwn(b, fat), `"cutoff":0.9`) {
+		t.Fatal("the edit made here is gone")
 	}
 }
