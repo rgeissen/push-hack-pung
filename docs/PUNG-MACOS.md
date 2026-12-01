@@ -416,6 +416,54 @@ a browser only when the page that sends it is Pung's own or pung.live making a c
 (`sitecors.go`); and a Mac's Pung answers only to the computer's own names, so a name pointed at 127.0.0.1
 is no way round it (`TestGuard`).
 
+### A Mac's page on the home network (a design, 2026-12-01; not built)
+
+**The need.** A Mac that runs as a service, such as a Mac mini that seeds the pack, is managed through
+Screen Sharing every time: its page is on that Mac alone, and pung.live's Deployments page on another
+Mac can only say "in step · its page is on that Mac". The owner, seeing exactly that for his mini: agreed
+that an option is worth it.
+
+**The design, in one sentence.** A switch on the Mac's own page, off by default and turned on only there:
+*Answer my page on the home network too.* With it on, the page is also reachable at the Mac's home address,
+but **only while the Mac is at home**, by the same gate the peer port already uses (`homeGate` in
+`peerapi.go`, the network known by its range and its router's hardware address in `netid.go`). In a café
+the page is on 127.0.0.1 as before. The two listeners are opened and closed with the gate, exactly as the
+peer port is.
+
+**What changes, and where.**
+
+- `place_darwin.go`: `listenAddr` stays loopback; a second listener binds the home interface's own address
+  (never `0.0.0.0`), opened by the gate while at home and the switch is on.
+- `guard.go`: the Mac's own names grow by that address and its `.local` name, so a page served from it is
+  Pung's own; a public name pointed at it is still no way in.
+- `sitecors.go`: pung.live may call the Mac at that address as it calls a Push; nothing new is opened to
+  the site.
+- **The claim stays a press at the machine**: today `pressedHere` is simply "on a Mac", because whoever has
+  the page open is at it. With the page on the network that is no longer true, so the claim's yes is taken
+  only from a request that arrived on the **loopback** listener. Screen Sharing is at the machine; a browser
+  on the Air is not. Every other call (switches, installs, sounds, playing) is taken from both listeners,
+  which is what a Push's page allows the home network already.
+- The site: `KINDS.mac` gets an address like a Push's, "Another Mac" becomes "A Mac on your home network"
+  with its address, and the fleet connects it. **No typing where it can be helped**: the other deployments
+  already know the Mac's home address from the roster (`peers.go`), so the Deployments page can be handed it
+  by the Push or the Air and connect the mini without an address typed. Chrome asks its local-network
+  question for it as for a Push; Safari and an iPad need the secure link, as for a Push.
+- The installer does not change. The manual's Mac section and the dialog's words do.
+
+**What is given up, said plainly.** With the switch on, anyone on the home network can open that Mac's
+page: install and remove instruments, change its switches, play its devices. That is what a Push's page
+gives the home network today, and the switch is off until somebody at that Mac turns it on. What is not
+given up: being let into an account (loopback only), the peer port's rule, and any reach from outside the
+home.
+
+**How it is proven.** A stand-in Mac under a launch agent of its own on this Mac with the switch on,
+reached from a browser at its home address and from the Push's roster address; the claim refused from the
+network listener and taken from loopback; the listener closed when the router's reading changes
+(`netid_test.go` has the way to fake a café). Then the owner's mini, from the Air.
+
+**Size.** About a day for core and the site together, and a release: 0.8.2 if alone, or with the Audio
+Unit in 0.9.0.
+
 ### What the page says on a Mac
 
 Pung tells its page what it runs on (`web.go` writes `data-kind` into the page; `.on-push` and `.on-mac` in
