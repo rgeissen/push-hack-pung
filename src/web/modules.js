@@ -145,7 +145,8 @@
     if ($("mod-count-face")) $("mod-count-face").textContent = all.filter((x) => customOf(x)).length || "";
     $("mod-search").placeholder = `Search ${all.length} instruments`;
     const grid = $("mod-grid");
-    if (!d) { grid.innerHTML = `<div class="empty">${PUBLIC && m.tried ? "The catalog could not be read." : "Reading the catalog…"}</div>`; return; }
+    // (on pung.live the grid's cards stand in the page before this runs - a crawler's grid, site/build.py - and stay until the catalog is read)
+    if (!d) { if (!(PUBLIC && grid.querySelector(".mod"))) grid.innerHTML = `<div class="empty">${PUBLIC && m.tried ? "The catalog could not be read." : "Reading the catalog…"}</div>`; return; }
     if (!list.length) {
       grid.innerHTML = `<div class="empty">${all.length ? "No instrument matches." : "The catalog is empty or could not be read."}</div>`;
     } else {
@@ -357,7 +358,7 @@
     const pic = sh && (sh.panel || sh.default);
     const face = pic ? `<figure class="face"><img src="${shotURL(x, pic)}" alt="${esc(x.name)} on the Push: ${sh.panel ? "its front panel" : "its first page"}" width="960" height="160" loading="lazy" decoding="async"></figure>` : "";
     return `<article class="mod ${t.cls}${native(x) ? " native" : ""}${pic ? " has-face" : ""}" data-id="${esc(x.id)}" tabindex="0" aria-label="${esc(x.name)}, ${esc(t.label)}${native(x) ? ", Pung native" : ""}${sh && sh.panel ? ", custom interface" : ""}">
-      ${face}<div class="top"><h3>${esc(x.name)}</h3><span class="chips">${surfaceChip(x)}${originChip(x)}</span></div>
+      ${face}<div class="top"><h3>${PUBLIC ? `<a class="mod-link" href="${encodeURIComponent(x.id)}/">${esc(x.name)}</a>` : esc(x.name)}</h3><span class="chips">${surfaceChip(x)}${originChip(x)}</span></div>
       <span class="badges"><span class="badge kind">${esc(t.label)}</span>${cat ? `<span class="badge cat">${esc(cat)}</span>` : ""}</span>
       <p class="desc" title="${esc(x.description || "")}">${esc(x.description || "")}</p>
       ${tags.length ? `<div class="pills">${tags.map((g) => `<span class="pill">${esc(g)}</span>`).join("")}</div>` : ""}
@@ -375,6 +376,9 @@
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-act]");
       if (b) { e.stopPropagation(); if (b.dataset.act === "earn") earn(x); else install(x.id); return; }
+      // on pung.live the name is a link to the instrument's own page (for a crawler, and for "open in a new
+      // tab"): a plain click on it opens the sheet here, as a click anywhere on the card does
+      if (e.target.closest("a.mod-link") && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) e.preventDefault();
       openSheet(x.id);
     });
     el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); openSheet(x.id); } });

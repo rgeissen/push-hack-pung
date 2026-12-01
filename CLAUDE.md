@@ -657,6 +657,11 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   renders as an iPad or iPhone does, but LuLu lets it reach only this Mac, so build the site into a scratch
   folder and serve it from 127.0.0.1. It does not widen its layout for content that sticks out as iOS
   does: look for elements beyond the screen's edges instead of trusting `scrollWidth`.
+- **pung.live's Instruments grid stands in its HTML, and each instrument has a page of its own there**
+  (2026-12-01, for search engines; `site/CLAUDE.md`, "What a search engine reads"): in modules.js's public
+  mode a card's name is a link to `<id>/` that a plain click turns into the sheet, and `render()` leaves
+  the page's own cards standing until the catalog is read. The instrument page mirrors `renderSheet()`
+  by hand in `site/build.py`: a changed word or fact in the sheet is changed there too.
 - pung.live may change `touch_card` and `own_pack_only` only (`siteSettings`): never `catalog_url`, which
   names an unsigned catalog.
 - **A module's own files went from one deployment to another through pung.live's page in 0.6.8, for one

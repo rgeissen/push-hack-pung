@@ -395,6 +395,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .mod.native { background: linear-gradient(135deg, color-mix(in srgb, var(--native) 9%, var(--panel)) 0, var(--panel) 46%); }
 .mod .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .mod h3 { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; line-height: 1.2; }
+.mod h3 a { color: inherit; text-decoration: none; } /* (pung.live: the name links to the instrument's own page) */
 .badges { display: flex; flex-wrap: wrap; gap: 4px; }
 .badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
 .badge.kind { color: var(--k); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 60%, transparent); }
