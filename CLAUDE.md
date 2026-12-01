@@ -1062,6 +1062,13 @@ this network by letting pung core participate as a client."*
   and **the public word stays "platform" until something can be shared with other players** (the Vision
   says so, section 05). Paired with the Open Instrument format: the format says how an instrument is built,
   the network how it gets around.
+- **On a Mac, Pung is a VST3; the hosts named are the ones seen** (the owner, 2026-12-01: "as we are
+  currently saying the pung vst is limited to Ableton - I think we are undermining the value of pung"):
+  every public text says "in Ableton Live, Reaper, Bitwig or any VST3 host" for the Mac, and "a device in
+  Live" for the Push, where there is no other host. **Never "any DAW"**: Logic and GarageBand take Audio
+  Units only (named as "next"), Pro Tools AAX. A host joins the list the day it is seen playing a device
+  ("Pung on macOS" above says how Reaper and Bitwig were). The search titles keep "Ableton Push 3" (what
+  people type) and say "VST3 hosts" beside it.
 - **The host's section is named after the host** (the owner, 2026-11-30): Pung's own page calls its first
   section **Live**, with a green dot while the Set holds Pung devices. Live is the only host there is today;
   the day Pung learns another host's name it comes in `/api/status` as `host` and the tab follows.

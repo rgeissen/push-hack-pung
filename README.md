@@ -6,8 +6,9 @@ under your hands.
 
 Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 modules, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
-**Mac beside Ableton Live** (Apple silicon): the same modules as plug-in devices, a device's window showing
-what the Push shows, played with the pointer. On a Mac it also plays **without a DAW at all** — the Pung
+**Mac as a VST3 plugin** (Apple silicon): the same modules as devices in Ableton Live, Reaper, Bitwig or any
+VST3 host, a device's window showing what the Push shows, played with the pointer. On a Mac it also plays
+**without a DAW at all** — the Pung
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every
 instrument's panel in a band under them.
 
@@ -20,8 +21,9 @@ problem that shows on a Push or a Mac is Pung's to hear of, whoever made the mod
 
 ## What Pung gives every module
 
-- **A host.** A module becomes a device in Live: in Push's browser, on a track, saved with the Set. Modules
-  run in Pung, not in Live: if one fails, Live goes on.
+- **A host.** A module becomes a device in the host: on the Push in Live, in Push's browser, on a track,
+  saved with the Set; on a Mac in Ableton Live, Reaper, Bitwig or any VST3 host. Modules run in Pung, not
+  in the host: if one fails, the host goes on.
 - **An interface in two levels.** *Pung Default* is built from a module's parameters alone: pages of eight,
   real names and units, and live pictures of the envelopes, filters and LFOs Pung recognizes. *Pung Custom*
   is a front panel in the instrument's own design language, where an instrument deserves one.
@@ -55,7 +57,7 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 [docs/SAMPLES.md](docs/SAMPLES.md) (sounds and files), [docs/NATIVE-MODULES.md](docs/NATIVE-MODULES.md)
 (Pung's own instruments), [docs/GOVERNOR.md](docs/GOVERNOR.md) (what devices cost),
 [docs/SET-CONTRACT.md](docs/SET-CONTRACT.md) (a Set that opens the same on every Pung),
-[docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung in Live on a Mac: the design, and how it is built and installed) and
+[docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung on a Mac, as a VST3 and in the Rack: the design, and how it is built and installed) and
 [docs/DESIGN-v2.md](docs/DESIGN-v2.md) (how Pung is built).
 
 ## Develop
