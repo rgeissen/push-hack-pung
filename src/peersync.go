@@ -898,13 +898,17 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 			log.Printf("peers: a grant was offered and not taken: %v", err)
 		}
 		if changed {
-			// the grant was just taken from a deployment it names (one let in
-			// at the machine after the page gave up, or a newer grant of the
-			// account): its list is one of this player's deployments', and it
-			// holds this deployment's OWN entry, without which it is in no
+			// the grant was just taken from a deployment it names, and the
+			// account was LET IN at this machine (a Yes after the page gave
+			// up): the caller's list is one of this player's deployments', and
+			// it holds this deployment's OWN entry, without which it is in no
 			// account at all (peers.go, inLocked). Taken with it, before the
-			// member check below (review, 2026-12-01).
-			if theirs, err := readGrant(*in.Grant); err == nil && theirs.names(id) {
+			// member check below (review, 2026-12-01). Only then: a deployment
+			// taken out of its account takes the account's newer grant too,
+			// and must stay out until the press (claim-e2e.py caught the
+			// merge done for every newer grant).
+			if theirs, err := readGrant(*in.Grant); err == nil && theirs.names(id) &&
+				s.ps.allowed != nil && s.ps.allowed(theirs.Account) {
 				s.ps.merge(in.Roster)
 			}
 		}
