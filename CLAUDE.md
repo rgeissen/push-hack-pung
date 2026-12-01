@@ -773,6 +773,31 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
 - **The tests** (`peers_test.go`) run whole deployments in one process, three at a time, with the race
   detector: `go test -race -run 'TestPeer|TestRoster|TestGrant|TestShared'`. They set the layer's waits
   once for the test program and leave them (a deployment winding down still reads them).
+- **The player's own presets, stacks and racks are their other deployments' too** (0.8.0, 2026-12-01, the
+  owner: "we must build and test this for this release", "the only prerequisite is that the user is
+  registered on pung.live"): `ownFolders` in `peersync.go` adds `presets/<module>` (the sound store's
+  folders, one per module, made on the spot for a module not installed here: a preset is there before its
+  module), `<data>/stacks` and `<data>/racks` to the shared folders, with `Own: true`. An own file lands in
+  the folder itself (`takeOwn`), **a later edit replaces an earlier one** (`shareFile.Mod`, the file's
+  time, carried in the manifest and on the wire as `t`; a Pung before 0.8.0 says no time and never
+  replaces; a doubt never replaces), the taken file gets the sender's time so neither side offers it back,
+  and "deleted stays away" (`known.json`) holds for deletions only, not for an own edit over the same name.
+  A module's firmware is never replaced, as before. A save through the page kicks the sync at once
+  (`peersKick` after the sound store's SaveAs/Save/Rename/Delete, the stack keep's put/remove, a rack's
+  saveAs). `peerown_test.go`. **One object on the network however many of a player's deployments hold
+  it**: the index counts an object's `Offers` by account (`netObject.Accounts`, `remember` takes the
+  member's account), so the inner circle's copies are one holder (the owner: "entering the outer circle
+  only once"). The clocks of two deployments decide which edit is later: minutes of skew between a Push
+  and a Mac would let an older edit win; not seen, not guarded. A file dated in the future (another
+  machine's clock, a touch) is offered as it is: before, it counted as "still being written" for good.
+  **Seen on the owner's machines, 2026-12-01**: nine of his presets went from the Push to the Mac by
+  themselves the moment both ran the build; a preset written on the Mac was on the Push in a round, an
+  edit on the Push on the Mac, a later edit on the Mac back on the Push (43 s, by hand: a save through
+  the page kicks the sync), a deletion on the Mac stayed away there and left the Push's copy, a stack
+  from the Push on the Mac. **A new Pung binary on a Mac is denied the local network by macOS** ("connect:
+  no route to host" to the Push's peer port while `nc` reaches it; LuLu was off): macOS asks the player
+  for Local Network access at the next sign of it, and until they allow it the Mac only answers calls.
+  The sync still runs, through the Push's rounds. The installer's Pung meets the same question once.
 - A file added through a deployment's page is its peers' at once (`peersAdded`); one copied into a folder
   by hand is offered when it has been still for two seconds (a copy over the network is not offered half).
 - **Seen on the real machines, 2026-11-30 (the claim test: the owner's Push taken out of his account and

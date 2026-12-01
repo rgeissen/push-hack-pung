@@ -292,7 +292,7 @@ func TestTheIndexIsBounded(t *testing.T) {
 	for i := 0; i < maxObjects+500; i++ {
 		id := fmt.Sprintf("%064x", i)
 		ix.remember([]netLibraryItem{{ID: id, Kind: "preset", Name: fmt.Sprintf("S%d", i),
-			Module: "free", Size: 10, Made: now}}, "someone", "Someone", now.Add(time.Duration(i)*time.Millisecond))
+			Module: "free", Size: 10, Made: now}}, "someone", "Someone", "", now.Add(time.Duration(i)*time.Millisecond))
 	}
 	ix.mu.Lock()
 	n := len(ix.objs)

@@ -519,6 +519,7 @@ func (r *rack) saveAs(name string) (string, error) {
 	if err := os.Rename(tmp, path); err != nil {
 		return "", err
 	}
+	r.h.peersKick() // (a rack of the player's is their other deployments' at once: ownFolders)
 	r.mu.Lock()
 	r.gen++ // the page reads the rack again: its name has changed
 	r.saveSoon()

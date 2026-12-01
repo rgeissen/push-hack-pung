@@ -339,7 +339,7 @@ func (r *netRegistry) ask(ctx context.Context, q netIndexQuery) (*netIndexAnswer
 		items = append(items, it)
 	}
 	if len(items) > 0 {
-		r.n.index.remember(items, "pung.live", "pung.live", now)
+		r.n.index.remember(items, "pung.live", "pung.live", "pung.live", now)
 		r.n.index.save()
 	}
 	return &out, nil

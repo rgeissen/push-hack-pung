@@ -328,6 +328,7 @@ func (k *stackKeep) find(id, name string) string {
 func (k *stackKeep) put(st *stackDoc) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	defer k.h.peersKick() // (a stack of the player's is their other deployments' at once: ownFolders)
 	if err := os.MkdirAll(k.dir, 0o755); err != nil {
 		return err
 	}
@@ -362,6 +363,7 @@ func (k *stackKeep) put(st *stackDoc) error {
 func (k *stackKeep) remove(id, name string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	defer k.h.peersKick()
 	f := k.find(id, name)
 	if f == "" {
 		return errors.New("no such stack here")

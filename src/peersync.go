@@ -75,6 +75,10 @@ type shareFile struct {
 	Name   string `json:"n"`
 	Size   int64  `json:"s"`
 	Sha    string `json:"h"` // SHA-256, hex
+	// Mod: when it was last written, in seconds (0 from a Pung before 0.8.0).
+	// Only the player's own files are judged by it (wants): a later edit of
+	// theirs, made elsewhere, replaces the one here.
+	Mod int64 `json:"t,omitempty"`
 }
 
 func (f shareFile) folder() string { return f.Module + "/" + f.Path }
@@ -84,6 +88,56 @@ func (f shareFile) key() string    { return f.Module + "/" + f.Path + "/" + f.Sh
 type shareFolder struct {
 	Module, Path, Dir string
 	Ext               []string
+	// Own: the player's own files (their presets, stacks and racks: ownFolders),
+	// not a module's assets. They land in the folder itself, and a later edit
+	// replaces an earlier one; a module's firmware is never replaced.
+	Own bool
+}
+
+// ownModules: the folders of the player's own files, as the sync names them
+// (a name a player never reads; the page shows them by these words)
+const (
+	ownPresets = "presets"
+	ownStacks  = "stacks"
+	ownRacks   = "racks"
+)
+
+// ownFolders: the player's own presets (one folder per module, as the sound
+// store keeps them), their stacks and their racks. Between a player's own
+// deployments, with no switch: they are in step as soon as the player is
+// signed in (the owner, 2026-12-01: "the only prerequisite is that the
+// user is registered on pung.live"). A folder of a module not installed
+// here is named all the same, so a preset arrives before its module does.
+func (s *syncer) ownFolders(out map[string]shareFolder) {
+	if s.h == nil {
+		return
+	}
+	if s.h.sounds != nil && s.h.sounds.store != nil && s.h.sounds.store.root != "" {
+		root := s.h.sounds.store.root
+		ids := map[string]bool{}
+		if s.h.mods != nil {
+			for id := range s.h.mods.installed() {
+				ids[id] = true
+			}
+		}
+		if ents, err := os.ReadDir(root); err == nil {
+			for _, e := range ents {
+				if e.IsDir() {
+					ids[e.Name()] = true
+				}
+			}
+		}
+		for id := range ids {
+			if notModule(id) {
+				continue
+			}
+			out[ownPresets+"/"+id] = shareFolder{Module: ownPresets, Path: id, Dir: filepath.Join(root, id), Ext: []string{".json"}, Own: true}
+		}
+	}
+	if s.h.dataDir != "" {
+		out[ownStacks+"/files"] = shareFolder{Module: ownStacks, Path: "files", Dir: filepath.Join(s.h.dataDir, "stacks"), Ext: []string{".json"}, Own: true}
+		out[ownRacks+"/files"] = shareFolder{Module: ownRacks, Path: "files", Dir: filepath.Join(s.h.dataDir, rackStackDir), Ext: []string{".json"}, Own: true}
+	}
 }
 
 // shared: a module's folders are its peers' when the module cannot sound
@@ -237,8 +291,23 @@ func fileSha(p string) (string, int64, error) {
 }
 
 // sharedFolders: the folders of the installed modules that are shared
+// folderOf: the folder a peer's file belongs in here: one of the shared
+// folders, or - for the player's own presets - the folder of a module this
+// deployment has no presets for yet, made on the spot, so a preset is here
+// before its module is. Caller holds s.mu.
+func (s *syncer) folderOf(f shareFile) (shareFolder, bool) {
+	if fo, ok := s.folders[f.folder()]; ok {
+		return fo, true
+	}
+	if f.Module == ownPresets && !notModule(f.Path) && s.h != nil && s.h.sounds != nil && s.h.sounds.store != nil && s.h.sounds.store.root != "" {
+		return shareFolder{Module: ownPresets, Path: f.Path, Dir: filepath.Join(s.h.sounds.store.root, f.Path), Ext: []string{".json"}, Own: true}, true
+	}
+	return shareFolder{}, false
+}
+
 func (s *syncer) sharedFolders() map[string]shareFolder {
 	out := map[string]shareFolder{}
+	s.ownFolders(out)
 	if s.h.mods == nil {
 		return out
 	}
@@ -279,10 +348,12 @@ func (s *syncer) scan() {
 			if !ok || he.Size != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
 				// a file that may still be being written (a copy over the
 				// network) is not offered half: it is looked at again shortly
-				if time.Since(fi.ModTime()) < peerFresh {
+				if since := time.Since(fi.ModTime()); since >= 0 && since < peerFresh {
 					fresh = true
 					continue
 				}
+				// (a time in the future - another machine's clock, a touch - is
+				// not "being written": the file is offered as it is)
 				sha, n, err := fileSha(p)
 				if err != nil || n != fi.Size() {
 					continue
@@ -291,7 +362,7 @@ func (s *syncer) scan() {
 				s.hashes[p] = he
 				hashed = true
 			}
-			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.Name(), Size: he.Size, Sha: he.Sha})
+			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.Name(), Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9})
 		}
 	}
 	for p := range s.hashes {
@@ -439,14 +510,15 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 	local := s.manifest()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	shas, names := map[string]bool{}, map[string]bool{}
+	shas, names, byName := map[string]bool{}, map[string]bool{}, map[string]shareFile{}
 	for _, f := range local {
 		shas[f.key()] = true
 		names[f.folder()+"/"+strings.ToLower(f.Name)] = true
+		byName[f.folder()+"/"+strings.ToLower(f.Name)] = f
 	}
 	var out []shareFile
 	for _, f := range remote {
-		fo, ok := s.folders[f.folder()]
+		fo, ok := s.folderOf(f)
 		if !ok || !validShareName(f.Name) || !validSha(f.Sha) || f.Size <= 0 || f.Size > maxPeerFile {
 			continue
 		}
@@ -462,11 +534,24 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 			}
 		}
 		nk := f.folder() + "/" + strings.ToLower(f.Name)
-		if shas[f.key()] || names[nk] {
-			continue // it is here, or another file has its name: nothing is replaced
+		if shas[f.key()] {
+			continue // it is here
 		}
-		if _, was := s.known[f.key()]; was {
-			continue // it has been here and its player took it away
+		if names[nk] {
+			// another file has its name: nothing is replaced - except the
+			// player's own file, edited later elsewhere (a second edited
+			// in the same second, or from a Pung that says no time, is
+			// left alone: a doubt never replaces)
+			l, own := byName[nk]
+			if !fo.Own || !own || f.Mod == 0 || f.Mod <= l.Mod {
+				continue
+			}
+		}
+		if _, was := s.known[f.key()]; was && (!fo.Own || !names[nk]) {
+			// it has been here and its player took it away. The player's own
+			// file that was EDITED over (its name still here) is another
+			// matter: the later edit, wherever made, is what they want.
+			continue
 		}
 		shas[f.key()], names[nk] = true, true
 		out = append(out, f)
@@ -531,7 +616,7 @@ func freeAt(dir string) int64 {
 // part stays, for the rest).
 func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID string) (stored string, done bool, err error) {
 	s.mu.Lock()
-	fo, ok := s.folders[f.folder()]
+	fo, ok := s.folderOf(f)
 	if s.busy[f.Sha] {
 		s.mu.Unlock()
 		return "", false, errPeerBusy
@@ -579,6 +664,9 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 		os.Remove(part)
 		return "", false, errors.New("the file did not arrive as it was sent (its checksum differs)")
 	}
+	if fo.Own {
+		return s.takeOwn(fo, f, part, from, fromID)
+	}
 	missing := s.h.mods.assetsMissing(f.Module)
 	r, err := os.Open(part)
 	if err != nil {
@@ -609,6 +697,53 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 	}
 	s.scan() // (before the sender is answered: what this Pung says it holds is true at once)
 	return stored, true, nil
+}
+
+// takeOwn: a file of the player's own (a preset, a stack, a rack) has
+// arrived whole in part. It lands under its name in the folder, replacing
+// what stood there (wants let it in only where that is right), with the
+// time it was written elsewhere, so that both sides say the same of it from
+// now on and neither offers it back.
+func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string) (string, bool, error) {
+	name := filepath.Base(filepath.Clean("/" + f.Name))
+	if name == "/" || name == "." || strings.HasPrefix(name, ".") {
+		os.Remove(part)
+		return "", false, errors.New("no file name")
+	}
+	if err := os.MkdirAll(fo.Dir, 0o755); err != nil {
+		os.Remove(part)
+		return "", false, err
+	}
+	dst := filepath.Join(fo.Dir, name)
+	if cur, _, err := fileSha(dst); err == nil && cur == f.Sha {
+		os.Remove(part)
+		return name, true, nil // (it came another way meanwhile)
+	}
+	os.Chmod(part, 0o644) //nolint:errcheck
+	if err := os.Rename(part, dst); err != nil {
+		os.Remove(part)
+		return "", false, err
+	}
+	if f.Mod > 0 {
+		t := time.Unix(f.Mod, 0)
+		os.Chtimes(dst, t, t) //nolint:errcheck
+	}
+	if fo.Module == ownPresets {
+		// the sound store knows a module's folder by its mark (sounds_store.go)
+		if mark := filepath.Join(fo.Dir, ".pung"); !fileExists(mark) {
+			os.WriteFile(mark, []byte("{}"), 0o644) //nolint:errcheck
+		}
+	}
+	s.holds(dst, f.Sha)
+	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, name, from, f.Size)
+	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: name, Size: f.Size})
+	s.scan()
+	return name, true, nil
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 func (s *syncer) note(t transfer) {
@@ -811,11 +946,15 @@ func (s *syncer) answerWait(w http.ResponseWriter, r *http.Request, id string) {
 
 func shareFileOf(q url.Values) shareFile {
 	size, _ := strconv.ParseInt(q.Get("s"), 10, 64)
-	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h")}
+	mod, _ := strconv.ParseInt(q.Get("t"), 10, 64)
+	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod}
 }
 
 func (f shareFile) query() string {
 	q := url.Values{"m": {f.Module}, "p": {f.Path}, "n": {f.Name}, "h": {f.Sha}, "s": {strconv.FormatInt(f.Size, 10)}}
+	if f.Mod > 0 {
+		q.Set("t", strconv.FormatInt(f.Mod, 10))
+	}
 	return q.Encode()
 }
 
@@ -829,9 +968,14 @@ func (s *syncer) held(f shareFile) (string, bool) {
 			break
 		}
 	}
+	fo, own := s.folders[f.folder()]
 	s.mu.Unlock()
 	if !found {
 		return "", false
+	}
+	if own && fo.Own {
+		p := filepath.Join(fo.Dir, filepath.Base(filepath.Clean("/"+f.Name)))
+		return p, fileExists(p)
 	}
 	p, err := s.h.mods.assetPath(f.Module, f.Path, f.Name)
 	return p, err == nil

@@ -521,6 +521,7 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 		meta.From = &f
 	}
 	got, err := lib.store.SaveAs(d.c.module, name, st, meta)
+	lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 	if err != nil {
 		return "", err
 	}
@@ -554,6 +555,7 @@ func (lib *soundLib) Save(d *device) error {
 	}
 	_, meta, _ := lib.store.Read(d.c.module, cur.Name)
 	if err := lib.store.Save(d.c.module, cur.Name, st, meta); err != nil {
+		lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 		return err
 	}
 	go lib.SyncRacks(d.c.module)
@@ -576,6 +578,7 @@ func (lib *soundLib) Edited(d *device) bool {
 // Rename gives a user sound another name; the index and the device follow.
 func (lib *soundLib) Rename(d *device, name, to string) (string, error) {
 	got, err := lib.store.Rename(d.c.module, name, to)
+	lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 	if err != nil {
 		return "", err
 	}
@@ -592,6 +595,7 @@ func (lib *soundLib) Rename(d *device, name, to string) (string, error) {
 // Delete removes a user sound; as on Move, it is no longer the device's.
 func (lib *soundLib) Delete(d *device, name string) error {
 	if err := lib.store.Delete(d.c.module, name); err != nil {
+		lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 		return err
 	}
 	lib.store.Update(d.c.module, func(ix *soundIndex) { ix.forgetUser(name) }) //nolint:errcheck

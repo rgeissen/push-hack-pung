@@ -304,7 +304,7 @@ func (n *network) findNetwork(ctx context.Context, q netQuery) (asked, answered,
 				}
 			}
 			if len(items) > 0 {
-				n.index.remember(items, m.ID, m.Nick, now)
+				n.index.remember(items, m.ID, m.Nick, m.Account, now)
 			}
 			mu.Lock()
 			answered++

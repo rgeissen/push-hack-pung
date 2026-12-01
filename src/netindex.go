@@ -645,18 +645,19 @@ func (ix *netIndex) digests() map[string]*netDigest {
 
 // netObject: one thing in the network, as this deployment has been shown it
 type netObject struct {
-	ID      string    `json:"id"`
-	Kind    string    `json:"kind"` // stack | preset | module
-	Name    string    `json:"name"`
-	Module  string    `json:"module,omitempty"`
-	Modules []string  `json:"modules,omitempty"`
-	Size    int64     `json:"size,omitempty"`
-	By      string    `json:"by,omitempty"`         // who offered it, by their name in the network
-	Maker   []string  `json:"maker_tags,omitempty"` // what its maker tagged it (sndtags.go)
-	Members []string  `json:"members,omitempty"`    // the members that answered that they hold it
-	Offers  int       `json:"offers"`               // how many
-	Made    time.Time `json:"made,omitempty"`       // when its maker made it
-	Seen    time.Time `json:"seen,omitempty"`       // when this deployment last heard of it
+	ID       string    `json:"id"`
+	Kind     string    `json:"kind"` // stack | preset | module
+	Name     string    `json:"name"`
+	Module   string    `json:"module,omitempty"`
+	Modules  []string  `json:"modules,omitempty"`
+	Size     int64     `json:"size,omitempty"`
+	By       string    `json:"by,omitempty"`         // who offered it, by their name in the network
+	Maker    []string  `json:"maker_tags,omitempty"` // what its maker tagged it (sndtags.go)
+	Members  []string  `json:"members,omitempty"`    // the members that answered that they hold it
+	Accounts []string  `json:"accounts,omitempty"`   // the accounts those members are in (a player's own deployments count once)
+	Offers   int       `json:"offers"`               // how many PLAYERS hold it: one account, one offer
+	Made     time.Time `json:"made,omitempty"`       // when its maker made it
+	Seen     time.Time `json:"seen,omitempty"`       // when this deployment last heard of it
 
 	// worked out when it is shown, never kept
 	Tags    []string   `json:"tags,omitempty"` // every tag it has here, its maker's and this Pung's
@@ -676,7 +677,13 @@ type netObject struct {
 
 // remember: what a member answered, into the cache of things seen. Returns
 // the objects as they now stand.
-func (ix *netIndex) remember(items []netLibraryItem, from, nick string, now time.Time) {
+// remember: what a member offers, under its fingerprint and the account it
+// is in. A player's own deployments keep their presets and stacks in step
+// (peersync.go, ownFolders), so the same object stands on all of them; it
+// is one object here, held by ONE player, however many of their machines
+// answer (the owner, 2026-12-01: "same objects on different deployments
+// are entering the outer circle only once").
+func (ix *netIndex) remember(items []netLibraryItem, from, nick, account string, now time.Time) {
 	if len(items) == 0 {
 		return
 	}
@@ -729,7 +736,18 @@ func (ix *netIndex) remember(items []netLibraryItem, from, nick string, now time
 			if len(o.Members) < 16 {
 				o.Members = append(o.Members, from)
 			}
-			o.Offers = len(o.Members)
+			acct := account
+			if acct == "" {
+				acct = from // (a member whose account is not known counts as itself)
+			}
+			seen := false
+			for _, a := range o.Accounts {
+				seen = seen || a == acct
+			}
+			if !seen && len(o.Accounts) < 16 {
+				o.Accounts = append(o.Accounts, acct)
+			}
+			o.Offers = len(o.Accounts)
 		}
 		o.Seen = now
 		ix.objDirty = true
