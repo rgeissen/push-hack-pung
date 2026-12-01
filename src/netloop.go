@@ -598,6 +598,18 @@ func (n *network) status() map[string]any {
 	}
 	want := n.wantList()
 	out["wanted"] = len(want)
+	// the whole pack, as a seeder would hold it: what the seeding card says in numbers
+	if n.h.mods != nil {
+		var cnt int
+		var sz int64
+		for _, e := range n.h.mods.catalogEntries() {
+			if e.SHA256 != "" {
+				cnt++
+				sz += e.Size
+			}
+		}
+		out["pack_count"], out["pack_bytes"] = cnt, sz
+	}
 	// what the network gave and what sleeps because the player left it
 	// (netdormant.go): the page says it in one line, and rejoining wakes it
 	if c := n.sleepingCount(); c["modules"]+c["presets"]+c["stacks"] > 0 {

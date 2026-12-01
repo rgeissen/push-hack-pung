@@ -180,11 +180,11 @@
 
       <section class="card">
         <p class="kicker">Seeding</p>
-        <h2>${n.seeder ? "Seeding the pack" : "Not seeding"}</h2>
+        <h2>${n.seeder ? "Gives every instrument of the pack" : "Gives the instruments installed here"}</h2>
         <label class="switch wide"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}>
-          <span class="track" aria-hidden="true"></span><span class="lb">Hold every instrument of the pack and serve it</span></label>
-        <p class="note"><b>Off:</b> an ordinary member. This deployment holds the instruments you installed and their updates, and serves those. <b>On:</b> a seeder. It holds every package of the pack, serves any of them to any member, and fetches from pung.live what no member has.</p>
-        <p class="note">pung.live runs a seeder so that the network always has somebody to ask. On a machine that is always on and has the room, you can run one too.</p>
+          <span class="track" aria-hidden="true"></span><span class="lb">Hold the whole pack, so anyone can get any instrument here</span></label>
+        <p class="note"><b>Off:</b> other players can get from this deployment the instruments you installed, and nothing else. <b>On:</b> it downloads ${n.pack_count ? `all ${n.pack_count} instruments of the pack (${bytes(n.pack_bytes || 0)})` : "every instrument of the pack"}, keeps them, and any player can get any of them here. That is a seeder: the machine the network can always ask. pung.live runs one.</p>
+        <p class="note">Turn this on only for a computer that is always on and has the room.</p>
       </section>
     </div>`;
   }
@@ -758,7 +758,7 @@
     if ($("net-stacks")) $("net-stacks").onchange = shares;
     if ($("net-presets")) $("net-presets").onchange = shares;
     if ($("net-seed")) $("net-seed").onchange = async (e) => {
-      if (e.target.checked && !(await ask("Hold every instrument of the pack on this deployment? It will use the disk it needs and serve them to the network.", "Seed"))) {
+      if (e.target.checked && !(await ask("Download every instrument of the pack onto this deployment and keep them, so that any player can get any of them here? It uses the disk it needs.", "Seed"))) {
         e.target.checked = false; return;
       }
       const v = await post("/api/network/seed", { seed: e.target.checked });
