@@ -552,6 +552,15 @@ and pushes: run it in a clone whose `origin` is a bare folder, `build` linked in
 `ableton`: Push Hack is installed as `ableton`), and Pung there with `PUNG_PACK_URL`: the same pack (kept its
 own), a newer one (taken), one changed after signing (refused).
 
+**0.8.0 was published on 2026-12-01 at about 01:45 from branch `network`**, and two things bit: `release.sh
+--publish` pushes `HEAD` and the tag, and the pre-push guard refuses any branch but `main` (everything up to
+the push had gone out: the packages, the sources, `release.json`; the fix was `git merge --ff-only` on main
+and `git push origin main v0.8.0` by hand). **Publish from `main`**, or expect that. And **`PUNG_LIVE_HOST`
+is the ssh alias `uderia.com`** (user rainer.geissendoerfer, port 11111 in `~/.ssh/config`), never
+`admin@…`: the files on the server belong to that user, and a publish as `admin` wrote what it could (the
+release, the pages at the root) and left the Push pack's `catalog.json`, the Modules page and the skills
+stale with "Permission denied"; run as the alias, the same three publishes replaced everything.
+
 **pung.live** is the owner's DiskStation (DS412+, DSM 6.2, Web Station): one virtual host on
 `/volume2/web/pung` (pages at the root, `brand/`, `modules/`, `releases/`, `sources/`, `release.json`),
 Let's Encrypt for pung.live and www.pung.live, DNS at Hostinger (A record to the home's address; it
