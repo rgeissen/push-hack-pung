@@ -156,6 +156,9 @@
     return { p, m, l, needPH, pungAct };
   }
 
+  // said where the player decides, not only on pung.live's legal page (the owner, 2026-12-02)
+  const RISK = `<p class="sub">You install Pung and Push Hack on your Push at your own risk. <a href="https://pung.live/legal.html#using" target="_blank" rel="noopener">What that means ↗</a></p>`;
+
   // after an Ableton update: Push Hack and Pung are on the Push, switched off (reactivate.go)
   function readyReactivate() {
     const p = S.push || {};
@@ -166,6 +169,7 @@
       ${S.updated ? `<div class="alert note"><p>The Push has a new identity on the network since its update. It is the same Push: the installer recognised it.</p></div>` : ""}
       <div class="have">${rows.join("")}</div>
       <div class="alert note"><p><b>Save your Set first.</b> Live restarts once while Push Hack comes back, and reopens your Set.</p></div>
+      ${RISK}
       <div class="row"><button class="btn primary" id="reactivate" type="button">Switch Pung back on</button>
         <button class="btn ghost" id="back" type="button">Another Push</button></div>`;
   }
@@ -192,6 +196,7 @@
       <div class="have">${rows.join("")}</div>
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
       ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
+      ${RISK}
       <div class="row"><button class="btn primary" id="install" type="button" ${l ? "" : "disabled"}>${label}</button>
         <button class="btn ghost" id="back" type="button">Another Push</button></div>`;
   }
