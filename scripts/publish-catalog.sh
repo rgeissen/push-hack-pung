@@ -65,10 +65,12 @@ d = json.load(open(sys.argv[1])); g = set(d.get("earned") or [])
 for e in d["modules"]:
     if e.get("origin") in g: print(os.path.basename(e["asset"]))' "$SRC/catalog.json" > "$EARNED"
 [ -s "$EARNED" ] && echo "not published openly (earned by sharing, through the network only): $(tr '\n' ' ' < "$EARNED")"
-rsync -rt --checksum --exclude-from="$EARNED" -e "$SSH" "$SRC/modules/" "$HOST:$DEST/modules/"
+# by checksum, never by time: a package that is already there unchanged is left alone, and no time is
+# set on it (files a publish as admin left behind refused that, and ended the publish: 2026-12-02)
+rsync -r --checksum --exclude-from="$EARNED" -e "$SSH" "$SRC/modules/" "$HOST:$DEST/modules/"
 # an earned package that an earlier publish put there is taken away: it is not for the open download
 while read -r g; do [ -n "$g" ] && $SSH "$HOST" "rm -f $DEST/modules/$g"; done < "$EARNED"
-[ $MAC = 1 ] || rsync -rt --checksum -e "$SSH" "$SRC/source/" "$HOST:$DEST/source/"
+[ $MAC = 1 ] || rsync -r --checksum -e "$SSH" "$SRC/source/" "$HOST:$DEST/source/"
 # the server's packages are the catalog's, byte for byte, or nothing is published
 python3 -c 'import json,sys
 d = json.load(open(sys.argv[1])); g = set(d.get("earned") or [])
