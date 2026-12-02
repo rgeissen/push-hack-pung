@@ -181,7 +181,7 @@ How an instrument travels. It is the plate, not a layer.
 The format says what an instrument is. What hosts one is a platform, and is not in the picture: a host that
 loads it (a music program), and the platform's own services. Pung's are the **governor** (it measures what
 every instrument costs and lets one rest while nothing sounds: `docs/GOVERNOR.md`), its own modulation over
-any control, the sound browser, the module pack and the limits of the hardware it runs on.
+any control, the sound browser, the instrument catalog and the limits of the hardware it runs on.
 
 An instrument owes a platform three statements, so that such services need no list of their own:
 
@@ -240,7 +240,7 @@ not change that interface and does not call it its own.
 |---|---|
 | Sound | Holds. Every engine is written in one module format today ("Makers and sources", Credit). |
 | Parameters | Keys hold. The numbers hold where a module is in the registry (`src/registry.json`): `docs/SET-CONTRACT.md`. A module the registry does not name yet keeps a local order. |
-| State | Holds for most modules; nothing checks the round trip for every module of the pack. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
+| State | Holds for most modules; nothing checks the round trip for every module of the instrument catalog. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the Push's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
 | Hardware interface | A Push: default for every module, designed for some. A computer in a host: Live on a Mac, from Pung 0.6.6 (`docs/PUNG-MACOS.md`, "The device's window"): the Push's screens in the device's window, with the pointer and the keys. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). |

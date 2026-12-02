@@ -1,6 +1,6 @@
 ---
 name: pung-module
-description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's module pack. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the pack.
+description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's instrument catalog. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the instrument catalog.
 ---
 
 # A module for Pung
@@ -102,7 +102,7 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   the `pung-interface` skill, in its document `overrides.md` under *Values*.
 - **No firmware, ROMs or factory sounds that are not yours to give**, in the module or its repository.
   An emulator names what the player must bring (`assets`) and reads it from there.
-- **A licence that allows shipping**: its text as a file in the repository (Pung's pack reads the
+- **A licence that allows shipping**: its text as a file in the repository (Pung's instrument catalog reads the
   file and withholds a module without one), and what the code derives from, said in the description.
 
 ## Building for the Push
@@ -117,7 +117,7 @@ scripts/dev-module.sh <the module's working copy> [id]
 
 It builds that one module and nothing else: reads its `module.json`, derives a compile recipe from the
 module's own build script, compiles in a container with no network, and checks the result as every
-module of Pung's pack is checked. It ends with `checked:` (every binary x86_64, glibc 2.35 or older,
+module of Pung's instrument catalog is checked. It ends with `checked:` (every binary x86_64, glibc 2.35 or older,
 loads as Pung's host loads it), `built:` (the installed folder, `build/dev/out/modules/<type>/<id>/`)
 and `package:`. `[id]` says which module when the working copy holds several.
 
@@ -129,7 +129,7 @@ and `package:`. `[id]` says which module when the working copy holds several.
 - The build has **no network**: what a module downloads while building is fetched beforehand into
   `build/deps`.
 - Refused by the check: fix the build, never the check.
-- A working copy that is not a git repository builds, and its package names no commit. The pack needs
+- A working copy that is not a git repository builds, and its package names no commit. The catalog needs
   one: commit before offering it.
 
 ## What it answers, and how it sounds, without a Push
@@ -165,7 +165,7 @@ Look before treating a module as new: `src/registry.json` (its parameters' place
 `src/ableton-tags.json`, `overrides/<id>/push_ui.js` (a screen Pung ships for it) and
 `scripts/local-sources.json` (built from a fork). If the id is there, this is an update: its keys must
 stay, a new parameter needs its place in the registry, and its version must differ from the one in the
-pack (a fork's build carries a fourth number).
+instrument catalog (a fork's build carries a fourth number).
 
 ## On a Push
 
@@ -179,7 +179,7 @@ pack (a fork's build carries a fourth number).
 - Play it as a device, walk its pages in Pung's view, save the Set and open it again: the sound must
   come back as it was.
 
-## Offering it in Pung's module pack
+## Offering it in Pung's instrument catalog
 
 Yours to bring: the source code public at a commit, the maker's name as it should be shown, a licence text that allows shipping, a version that
 changes whenever the package changes, the checks above passed, and what you could not verify.

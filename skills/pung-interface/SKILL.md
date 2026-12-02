@@ -41,7 +41,7 @@ Its parameters (`chain_params`: each key with its name, type, range, options) an
 (`ui_hierarchy`). They are what the module answers; take them from
 
 - the module's source code (it builds these two answers), or
-- `scripts/screens/probes.json` in Pung's repository, which holds both for every module of Pung's pack
+- `scripts/screens/probes.json` in Pung's repository, which holds both for every module of Pung's instrument catalog
   (`<id>` > `probe` > `meta`), or
 - a Push that has the module: `/data/push-hack/data/pung/module-screen.json`, the same shape.
 

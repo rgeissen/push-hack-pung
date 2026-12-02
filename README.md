@@ -31,8 +31,8 @@ problem that shows on a Push or a Mac is Pung's to hear of, whoever made the mod
   two LFOs, the mod wheel and pressure.
 - **A governor.** It measures what every device costs and lets an emulator rest while nothing sounds, so the
   Push's processor and battery go to what plays.
-- **A module pack.** Every release carries all its modules, and a Pung takes newer ones from pung.live,
-  signed. Installing one is a press on the Modules page.
+- **An instrument catalog.** Every release carries all its instruments, and a Pung takes newer ones from
+  [the catalog on pung.live](https://pung.live/instruments/), signed. Installing one is a press on the Modules page.
 - **Pung's own instruments**, written for what the Push's processor can do: Nodal Red 2X (Clavia Nord
   Lead 2X), OsTIrus (Access Virus TI), Vavra (Waldorf microQ), Xenia (Waldorf Microwave II/XT) and Vivace, a
   wavetable synth. The emulators need their synth's firmware, which you bring yourself.
@@ -96,7 +96,7 @@ make deploy HOST=<push-ip>    # copies it to the Push and restarts Pung, not Liv
 
 `make modules` builds the host that plays a device's modules (`SCHWUNG=<a checkout of its source>`).
 On the Push, Pung is a hack for Push Hack and needs its push-manager and push-display. `macos/` builds Pung
-and its module pack for Live on a Mac. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
+and its instrument catalog for a Mac. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
 and the mistakes not to repeat.
 
 ## How it is built

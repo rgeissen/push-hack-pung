@@ -142,8 +142,8 @@
   // seeding: the last, quiet line of the circle (for a machine that is always on)
   function seeding(n) {
     return `<div class="quiet">
-      <label class="switch"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}><span class="track" aria-hidden="true"></span><span class="vis">Hold the whole pack</span></label>
-      <span>${n.seeder ? "<b>Gives every instrument of the pack.</b>" : "<b>Gives the instruments installed here.</b>"} Hold the whole pack${n.pack_count ? ` (${n.pack_count} instruments, ${bytes(n.pack_bytes || 0)})` : ""}, so anyone can get any instrument here: a seeder, the machine the network can always ask. For a computer that is always on and has the room; pung.live runs one.</span>
+      <label class="switch"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}><span class="track" aria-hidden="true"></span><span class="vis">Hold the whole catalog</span></label>
+      <span>${n.seeder ? "<b>Gives every instrument of the catalog.</b>" : "<b>Gives the instruments installed here.</b>"} Hold the whole catalog${n.pack_count ? ` (${n.pack_count} instruments, ${bytes(n.pack_bytes || 0)})` : ""}, so anyone can get any instrument here: a seeder, the machine the network can always ask. For a computer that is always on and has the room; pung.live runs one.</span>
     </div>`;
   }
 
@@ -742,7 +742,7 @@
     if ($("net-stacks")) $("net-stacks").onchange = shares;
     if ($("net-presets")) $("net-presets").onchange = shares;
     if ($("net-seed")) $("net-seed").onchange = async (e) => {
-      if (e.target.checked && !(await ask("Download every instrument of the pack onto this deployment and keep them, so that any player can get any of them here? It uses the disk it needs.", "Seed"))) {
+      if (e.target.checked && !(await ask("Download every instrument of the catalog onto this deployment and keep them, so that any player can get any of them here? It uses the disk it needs.", "Seed"))) {
         e.target.checked = false; return;
       }
       const v = await post("/api/network/seed", { seed: e.target.checked });

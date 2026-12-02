@@ -1066,6 +1066,14 @@ this network by letting pung core participate as a client."*
   `/api/.../module`, `sound_generator`), exactly as a deployment is still `pung.devices` in a browser's
   storage: a name a player never reads is not a word this rule is about. **What a player reads says
   instrument** - every page, the Push's view, the device's window, the manual, the docs.
+- **Instrument catalog** (the owner, 2026-12-02: "we shouldn't call it module pack - we should call it
+  instrument catalog and link to it on the official pung website"): the signed list of every instrument
+  a Pung can install, carried in each release and served at https://pung.live/instruments/. **What a
+  player or a developer reads says "instrument catalog"** (on a page, linked to that address), never
+  "module pack" or "the pack"; a release note says "new instruments in the catalog". In code, scripts,
+  file names and these notes it stays the pack (`modpack.go`, `publish-catalog.sh`, `own_pack_only`,
+  "the Mac's pack"). The sweep after a public text changes: `grep -rniE "module pack|the pack\b|'s pack"`
+  over README, `docs/OPEN-INSTRUMENT.md`, `skills/`, `src/web/` and the site's pages.
 - **Module**: what an instrument is called in the code, the catalog and the API (above). In the format
   document and the skills, where the reader is a developer, it is still the word: one instrument, audio
   effect or MIDI effect, as a package.
