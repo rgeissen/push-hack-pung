@@ -26,6 +26,7 @@ import (
 
 // peerLayer: the three parts, as the Host holds them
 type peerLayer struct {
+	pair   pairState // the code on the screen, while in no account (pair.go)
 	h      *Host
 	ps     *peerSet
 	pn     *peerNet
@@ -227,6 +228,7 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 	// being taken out of an account is a fact this deployment establishes
 	// for itself, not a message it has to receive (peerstanding.go)
 	go h.peers.watchStanding(ctx)
+	go h.peers.watchPair(ctx) // (the code on the screen, said to pung.live: pair.go)
 	go h.netw.run(ctx)
 	go h.netw.keepReachable(ctx) // a port from the router, where it gives one (portmap.go)
 	return nil
@@ -317,6 +319,7 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		e, has := pl.ps.entry(me.ID)
 		writeJSON(w, 200, map[string]any{"ok": true, "id": me.ID, "name": me.Name, "kind": me.Kind, "addrs": me.Addrs, "port": me.Port, "version": buildVersion,
 			"account": account, "serial": serial, "registers": len(grantSigners()) > 0, "left": has && e.Gone, "in": pl.ps.active(),
+			"pair_code": pl.pairCode(), // (the code on the screen while in no account: pair.go; "" otherwise)
 			"claim": pl.claims.status()})
 	}))
 	// these deployments belong together (this one among them)

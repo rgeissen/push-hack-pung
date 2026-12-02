@@ -124,6 +124,21 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 			msg = "NO INSTRUMENT YET: PRESS SWAP TO CHOOSE ONE"
 		}
 		label(img, scrW/2, 84, msg, cDim, 0)
+		// the way to this Push from elsewhere, where there is room for it:
+		// its page's address, and the code pung.live's Deployments page
+		// takes while it is in no account (pair.go; the owner, 2026-12-02)
+		if p.Kind == "add" && u.h != nil && u.h.peers != nil {
+			if addr, code := u.h.peers.pairLines(); addr != "" || code != "" {
+				y := 108
+				if addr != "" {
+					label(img, scrW/2, y, fitLabel(addr, 900), cDim, 0)
+					y += 18
+				}
+				if code != "" {
+					label(img, scrW/2, y, fitLabel(code, 900), cFg, 0)
+				}
+			}
+		}
 	case cm == nil || b == nil:
 		label(img, scrW/2, 84, fitLabel(strings.ToUpper(p.Name)+" HAS NO PARAMETERS", 900), cDim, 0)
 	default:
