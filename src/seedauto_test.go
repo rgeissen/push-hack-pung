@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -139,4 +141,61 @@ func TestASeederHoldsWhatIsPublishedByItself(t *testing.T) {
 func aPackageOf(raw []byte) (string, []byte) {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), raw
+}
+
+// A seeder on a fresh release holds what the release carries, with no
+// pung.live at all: the packages lie beside its binary (catalog/, Pung's own
+// pack), and that copy is the published package, byte for byte. Until
+// 2026-12-02 seedFrom skipped every file:// source, so the DiskStation's
+// seeder on 0.8.3 wanted TinySID's package for good; every other package in
+// its store had been put there by hand, which is why it never showed.
+func TestASeederHoldsItsOwnReleasesPackages(t *testing.T) {
+	netWorld(t)
+	// pung.live: not there
+	oldURL := packURL
+	t.Cleanup(func() { packURL = oldURL })
+	packURL = "http://127.0.0.1:1/catalog/catalog.json"
+
+	// the release's own pack on disk, one package in it
+	own := t.TempDir()
+	_, raw := aPackage("shipped-instrument")
+	sha, _ := aPackageOf(raw)
+	os.MkdirAll(filepath.Join(own, "modules"), 0o755)
+	os.WriteFile(filepath.Join(own, "modules", "shipped.tar.gz"), raw, 0o644) //nolint:errcheck
+	doc, _ := json.Marshal(catalogDoc{CatalogVersion: 1, Platform: packPlatform, GeneratedAt: "2026-12-02T15:00:00Z",
+		Modules: []catalogEntry{{ID: "shipped", Version: "1.0.0", SHA256: sha, Asset: "modules/shipped.tar.gz", Size: int64(len(raw))}}})
+	os.WriteFile(filepath.Join(own, "catalog.json"), doc, 0o644) //nolint:errcheck
+	oldBundled := bundledCatalog
+	t.Cleanup(func() { bundledCatalog = oldBundled })
+	bundledCatalog = func() string { return "file://" + filepath.Join(own, "catalog.json") }
+
+	dir := newStandInDirectory(t)
+	netDirAddress = dir.serve().URL
+	seed := newDep(t, "Seeder", true)
+	netSounds(seed)
+	signedInAlone(t, seed)
+	dir.known[seed.h.netw.id.Fingerprint] = "account-seeder"
+	settings, _ := json.Marshal(map[string]any{"net_seed": true})
+	if _, err := seed.h.settings.update(settings); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	t.Cleanup(func() {
+		if t.Failed() {
+			seed.h.netw.mu.Lock()
+			t.Logf("want errors: %v", seed.h.netw.wantErr)
+			seed.h.netw.mu.Unlock()
+		}
+	})
+	eventually(t, "the seeder holds the package its own release carries", func() bool {
+		seed.h.netw.round(ctx)
+		return seed.h.netw.st.has(sha)
+	})
+	seed.h.mods.mu.Lock()
+	src := seed.h.mods.catSource
+	seed.h.mods.mu.Unlock()
+	if src != "pung" {
+		t.Fatalf("the seeder went by %q, not by its own pack", src)
+	}
 }

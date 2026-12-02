@@ -411,11 +411,16 @@ func (n *network) seedFrom(ctx context.Context, sha string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, netFetchWait)
 	defer cancel()
+	// Pung's own copy of the pack (catalog/ beside the binary, a file://
+	// source) counts: a seeder on a fresh release holds what that release
+	// carries without asking pung.live for it at all. Until 2026-12-02 a
+	// file:// source was skipped here as "handled elsewhere", and nothing
+	// else handled it: the DiskStation's seeder on 0.8.3 wanted TinySID's
+	// package for good while the same bytes lay beside its binary. The store
+	// itself is never among the sources (what it has is never wanted), and
+	// take checks the checksum, so a wrong file is refused, not kept.
 	var last error = errors.New("nowhere to fetch it from")
 	for _, src := range mm.assetSources(*ent) {
-		if strings.HasPrefix(src, "file://") {
-			continue // (the store itself, or Pung's own copy: handled elsewhere)
-		}
 		body, err := openURL(ctx, src)
 		if err != nil {
 			last = err

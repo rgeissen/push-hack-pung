@@ -1096,6 +1096,14 @@ this network by letting pung core participate as a client."*
 - **The router here offers no port** (neither NAT-PMP nor UPnP, checked outside Pung too), so a member
   on this network takes and does not give. `portmap.go` asks both ways and says plainly what the router
   answered; `PUNG_NO_PORTMAP=1` stops it asking at all.
+- **A seeder holds what its own release carries** (found 2026-12-02, the evening of 0.8.3; fixed after it, for the
+  next release): `seedFrom` skipped every `file://` source as "handled elsewhere", and nothing else handled it, so
+  the DiskStation's seeder on 0.8.3 `wanted` TinySID's package for good while the same bytes lay in `catalog/`
+  beside its binary (on a fresh release the own pack and the served one are the same, so a seeder goes by its
+  own, whose base is `file://`). Every other package in its store had been put there by hand, which is why it
+  never showed. `TestASeederHoldsItsOwnReleasesPackages` (pung.live unreachable, the package on disk only).
+  Until the seeder runs a Pung with the fix, a package new in a release is copied into its store by hand
+  (`data/packages/<sha>.pkg`, checked by `sha256sum -c`); the store sees it at once, no restart.
 - **Earned by sharing, a switch that is off** (2026-11-30; `docs/OPEN-NETWORK.md`, its last section): the
   signed pack may name sources (`"earned"` in `scripts/catalog-policy.json`, into `catalog.json`) whose
   modules go only to players who share both stacks and presets - no tarball, no open download, through
