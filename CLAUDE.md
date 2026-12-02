@@ -674,6 +674,24 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   lately" folded, the router line, and the seeding switch as the last quiet line. What was six cards is
   two rows; the rest of Setup stands under "Also in Setup". Seen on the owner's Air's own page in
   WebKit; the off and signed-out states in the mockups (`scratch mock/`).
+- **How a player finds their Push's address** (2026-12-02; a player on Discord could not connect:
+  push.local did not resolve on his computer, and the Push's own Settings show its name and networks but
+  no address - the owner: "I cannot expect a user to understand what a router is"). Three ways, all
+  built: **the installer** reads the Push's IPv4 address on the Push (`ip -4 addr`, `pushInfo.IP4`) and
+  its last screen hands it to Deployments with one button (`#add=<ip>:<port>`, Pung Installer 0.4.0);
+  **Pung's page** lists the addresses under Setup, "This Pung" (`/api/system` `addresses`); and **a code on
+  the Push's screen** (`src/pair.go`): a Push in no account shows, under the "press Add" line of the empty
+  screen, its page's address and a six-letter code (no 0/O/1/I), says the code to pung.live every three
+  minutes signed under `pairContext` with its private IPv4 addresses and page port, renews it every
+  ten; the site's `account/pair.go` keeps codes in memory for ten minutes and `GET /v1/pair/{code}`
+  answers the home addresses only to the same public address the code came from; the dialog's
+  "Or the code on its screen" field (`pushlink.js`) turns it into the address and connects. The code finds
+  the address and nothing more: being let in stays the press at the machine. A Mac shows no code
+  (its page answers that Mac alone). Held by `pair_test.go`, the site's
+  `TestACodeOnThePushFindsItsAddressForThePlayersBrowser`, the dialog's pointer test, and the stage
+  (`p2p/pair-e2e.py`). The Connect dialog also tells Chrome's unanswered local-network permission apart
+  from a Push that is off (`WHY.prompt`), and names the Push's own name (`Push-a84-dcf.local`) beside
+  push.local.
 - **The place switcher** (`src/web/places.js`; the owner's word, 2026-11-27: one consistent way between the
   coordinator, pung.live, and a child, a deployment's own page, and back, with many children): one control
   that names where you are (pung.live, or the deployment with its state) and opens the list of pung.live and
