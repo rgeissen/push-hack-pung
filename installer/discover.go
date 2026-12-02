@@ -28,6 +28,7 @@ import (
 
 type foundPush struct {
 	Addr string `json:"addr"`
+	Kind string `json:"kind"` // push | move (an Ableton Move: Move Manager's page answers on port 80; move.go)
 }
 
 var (
@@ -103,8 +104,8 @@ func isPushPage(ctx context.Context, ip string) bool {
 	return r.StatusCode == 200 && strings.Contains(string(b), "Push SSH")
 }
 
-// discoverPushes: the Pushes on this computer's networks; denied: macOS
-// answered "no route to host" for (nearly) every address
+// discoverPushes: the Pushes on this computer's networks (and, where this installer carries Pung for
+// a Move, the Moves); denied: macOS answered "no route to host" for (nearly) every address
 func discoverPushes(ctx context.Context) (found []foundPush, denied bool) {
 	own := ownAddrs()
 	var ips []string
@@ -144,9 +145,16 @@ func discoverPushes(ctx context.Context) (found []foundPush, denied bool) {
 				return
 			}
 			c.Close()
-			if isPushPage(ctx, ip) {
+			kind := ""
+			switch {
+			case isPushPage(ctx, ip):
+				kind = "push"
+			case movePayload != nil && isMoveManager(ip):
+				kind = "move"
+			}
+			if kind != "" {
 				mu.Lock()
-				found = append(found, foundPush{Addr: ip})
+				found = append(found, foundPush{Addr: ip, Kind: kind})
 				mu.Unlock()
 			}
 		}(ip)

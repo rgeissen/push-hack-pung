@@ -13,6 +13,9 @@ DATA=/data/UserData/pung
 SCHWUNG=/data/UserData/schwung
 
 mkdir -p "$DATA"
+# a Pung left from before (an install's restart of the Move's software, a hand): it goes first, or
+# the new one waits on the port it holds (a stop by TERM: its states are filed)
+pkill -TERM -x pung 2>/dev/null
 if [ -x "$DIR/pung" ]; then
     # its own session, an ordinary priority (never realtime: Schwung's REALTIME_SAFETY.md);
     # Pung's own supervisor keeps it up

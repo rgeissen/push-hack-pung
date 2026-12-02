@@ -49,16 +49,19 @@ type state struct {
 	Online   bool     `json:"online"` // pung.live answered
 	Latest   *release `json:"latest"`
 
-	// Target: where Pung goes: "push", or "mac" (this computer, where it is one: mac.go). "": not chosen yet.
-	Target     string   `json:"target"`
-	OnComputer bool     `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
-	Computer   string   `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
-	Mac        *macInfo `json:"mac"`
-	Removed    bool     `json:"removed"` // Pung was just taken off this Mac
-	Rack       bool     `json:"rack"`    // the player asked to play without a DAW
+	// Target: where Pung goes: "push", "mac" (this computer, where it is one: mac.go), or "move" (an
+	// Ableton Move beside Schwung: move.go). "": not chosen yet.
+	Target      string    `json:"target"`
+	OnComputer  bool      `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
+	Computer    string    `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
+	Mac         *macInfo  `json:"mac"`
+	Move        *moveInfo `json:"move"`
+	MovePayload string    `json:"move_payload"` // the Pung for a Move this installer carries ("": none, and no Move is offered)
+	Removed     bool      `json:"removed"`      // Pung was just taken off this Mac
+	Rack        bool      `json:"rack"`         // the player asked to play without a DAW
 
 	Addr           string      `json:"addr"`
-	Phase          string      `json:"phase"` // choose | find | finding | key | waiting | inspecting | ready | installing | done | failed
+	Phase          string      `json:"phase"` // choose | find | finding | key | waiting | code | adding | inspecting | ready | installing | done | failed
 	Error          string      `json:"error"`
 	ErrorWhy       string      `json:"error_why"` // unreachable | host-changed | ...
 	PubKey         string      `json:"pubkey"`
@@ -76,9 +79,10 @@ type state struct {
 	LiveReady      bool        `json:"live_ready"`       // after a reactivation: Live answered through the PushHack Remote Script
 	LiveRestarting bool        `json:"live_restarting"`
 
-	signer ssh.Signer
-	done   atomic.Int64
-	total  atomic.Int64
+	signer  ssh.Signer
+	moveMgr *moveManager // Move Manager at the Move being let into (move.go)
+	done    atomic.Int64
+	total   atomic.Int64
 }
 
 var st = &state{Version: version, Phase: "find", Addr: "push.local"}
@@ -367,14 +371,26 @@ func api(w http.ResponseWriter, r *http.Request) {
 		Target     string `json:"target"`
 		Everything bool   `json:"everything"`
 		Rack       bool   `json:"rack"` // play without a DAW: the rack on at Pung's first start
+		Code       string `json:"code"` // the six-digit code on a Move's screen (move.go)
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	busy := func() bool { p := st.phase(); return p == "installing" || p == "finding" || p == "inspecting" }
+	busy := func() bool {
+		p := st.phase()
+		return p == "installing" || p == "finding" || p == "inspecting" || p == "adding"
+	}
 	switch r.URL.Path {
 	case "/api/state":
 	case "/api/find":
 		if !busy() {
-			go find(normAddr(body.Addr))
+			if st.target() == "move" {
+				go findMove(normAddrMove(body.Addr))
+			} else {
+				go find(normAddr(body.Addr))
+			}
+		}
+	case "/api/code": // the code on the Move's screen, typed (move.go)
+		if st.phase() == "code" && st.target() == "move" {
+			go moveCode(body.Code)
 		}
 	case "/api/discover": // the Pushes on this network, found without a name typed (discover.go)
 		if !busy() && !st.scanning() {
@@ -388,7 +404,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "/api/forget":
 		forgetHost(st.addr())
 		if !busy() {
-			go find(st.addr())
+			if st.target() == "move" {
+				go findMove(st.addr())
+			} else {
+				go find(st.addr())
+			}
 		}
 	case "/api/wait-key":
 		if st.phase() == "key" {
@@ -404,26 +424,33 @@ func api(w http.ResponseWriter, r *http.Request) {
 				})
 			case body.Target == "push":
 				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "push", "find", "", "", nil })
-			case onComputer:
+			case body.Target == "move" && movePayload != nil:
+				st.set(func() {
+					st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Addr = "move", "find", "", "", nil, "move.local"
+				})
+			case onComputer || movePayload != nil:
 				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "", "choose", "", "", nil })
 			}
 		}
 	case "/api/back":
 		if !busy() {
-			st.set(func() { st.Phase, st.Error = "find", "" })
+			st.set(func() { st.Phase, st.Error, st.ErrorWhy = "find", "", "" })
 		}
 	case "/api/install":
 		if st.phase() == "ready" || st.phase() == "failed" || st.phase() == "done" {
-			if st.target() == "mac" {
+			switch st.target() {
+			case "mac":
 				rack := body.Rack
 				st.set(func() { st.Rack = rack })
 				go installOnMac()
-			} else {
+			case "move":
+				go installMove()
+			default:
 				go install()
 			}
 		}
 	case "/api/reactivate": // after an Ableton update: what is on /data, switched back on (reactivate.go)
-		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() != "mac" {
+		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "push" {
 			go reactivate()
 		}
 	case "/api/remove-mac":
@@ -447,6 +474,19 @@ func api(w http.ResponseWriter, r *http.Request) {
 				}
 				st.Mac, st.Error, st.ErrorWhy = &in, "", ""
 			})
+		} else if !busy() && st.signer != nil && st.target() == "move" {
+			go func() {
+				if c, err := dial(st.addr(), "ableton", st.signer); err == nil {
+					st.set(func() {
+						if st.Phase == "failed" {
+							st.Steps, st.Did = nil, nil
+						}
+						st.Error, st.ErrorWhy = "", ""
+					})
+					inspectMoveNow(c)
+					c.Close()
+				}
+			}()
 		} else if !busy() && st.signer != nil {
 			go func() {
 				if c, err := dial(st.addr(), "root", st.signer); err == nil {
@@ -504,20 +544,28 @@ func main() {
 	addr := flag.String("addr", "push.local", "the Push's address")
 	noBrowser := flag.Bool("no-browser", false, "print the page's address instead of opening it")
 	listen := flag.String("listen", "127.0.0.1:0", "where the page is served (this computer only)")
-	target := flag.String("target", "", "push, or mac (this computer): skips the first question")
+	target := flag.String("target", "", "push, mac (this computer) or move: skips the first question")
 	flag.Parse()
 	st.Addr = normAddr(*addr)
-	// on a Mac the first question is where Pung goes; elsewhere it goes onto a Push
+	// on a computer the first question is where Pung goes (and wherever a Move is offered); elsewhere it
+	// goes onto a Push
 	st.OnComputer, st.Computer = onComputer, computerName
+	st.MovePayload = movePayloadVersion()
 	st.Target = "push"
-	if onComputer {
+	if onComputer || movePayload != nil {
 		st.Target, st.Phase = "", "choose"
 		switch *target {
 		case "mac":
-			in := inspectMac()
-			st.Target, st.Mac, st.Phase = "mac", &in, "ready"
+			if onMac {
+				in := inspectMac()
+				st.Target, st.Mac, st.Phase = "mac", &in, "ready"
+			}
 		case "push":
 			st.Target, st.Phase = "push", "find"
+		case "move":
+			if movePayload != nil {
+				st.Target, st.Phase, st.Addr = "move", "find", normAddrMove(*addr)
+			}
 		}
 	}
 

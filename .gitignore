@@ -13,3 +13,4 @@ __pycache__/
 /.claude/worktrees/
 src/push-hack-pung
 /installer/rsrc_*.syso
+/installer/movepayload/

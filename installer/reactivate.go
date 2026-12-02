@@ -283,15 +283,28 @@ func rememberPushID(root *client, addr string) {
 	id, _ := root.run("cat " + pushIDPath + " 2>/dev/null")
 	id = strings.TrimSpace(id)
 	if len(id) != 64 {
-		b := make([]byte, 32)
-		if _, err := rand.Read(b); err != nil {
+		id = newWord()
+		if id == "" {
 			return
 		}
-		id = hex.EncodeToString(b)
 		if _, err := root.run(fmt.Sprintf("umask 077; mkdir -p /data/push-hack && printf %%s %s > %s && chmod 600 %s", id, pushIDPath, pushIDPath)); err != nil {
 			return
 		}
 	}
+	keepWord(addr, id)
+}
+
+// newWord: a word without meaning, 64 hex characters ("": no randomness)
+func newWord() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b)
+}
+
+// keepWord: the word for this address, beside the others this computer keeps
+func keepWord(addr, id string) {
 	p := pushIDsPath()
 	b, _ := os.ReadFile(p)
 	var keep []string
