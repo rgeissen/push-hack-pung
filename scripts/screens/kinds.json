@@ -479,13 +479,25 @@
 "Kind": "sound_generator",
 "Name": "TinyK"
 },
+"tinypro5": {
+"Kind": "sound_generator",
+"Name": "TinyPro5"
+},
 "tinyscratch": {
 "Kind": "sound_generator",
 "Name": "TinyScratch"
 },
+"tinysid": {
+"Kind": "sound_generator",
+"Name": "TinySID"
+},
 "tinyvoice": {
 "Kind": "audio_fx",
 "Name": "TinyVoice"
+},
+"trance-gate": {
+"Kind": "audio_fx",
+"Name": "NI Trance Gate"
 },
 "usefulity": {
 "Kind": "audio_fx",
@@ -538,5 +550,9 @@
 "xenia": {
 "Kind": "sound_generator",
 "Name": "Xenia"
+},
+"zikzik": {
+"Kind": "sound_generator",
+"Name": "Zikzik"
 }
 }

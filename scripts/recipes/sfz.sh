@@ -22,8 +22,14 @@ A="-march=x86-64-v2 -mtune=generic"
 # probe too). So the thread keeps the log function itself, which is the
 # host's and outlives every instance, and the library is never unloaded
 # (-z nodelete): the thread runs on after the last instance has gone.
+#
+# Upstream took the fix in 0.6.7 (schwung-sfz#5): the thread logs through its
+# own copy of the function and is stopped and joined by the last instance.
+# The change below is made only to a source that still needs it; -z nodelete
+# stays as a second guard.
 mkdir -p "$T/dsp"; cp "$R"/src/dsp/*.c "$R"/src/dsp/*.h "$T/dsp/"
 S="$T/dsp/xsynth_plugin.c"
+if ! grep -q 'static void (\*g_host_log)' "$S"; then
 sed -i 's|^static const host_api_v1_t \*g_host = NULL;$|&\nstatic void (*g_host_log)(const char *msg) = NULL;|' "$S"
 sed -i 's|if (g_host \&\& g_host->log) g_host->log(|if (g_host_log) g_host_log(|' "$S"
 sed -i 's|if (!g_host \|\| !g_host->log) return;|if (!g_host_log) return;|' "$S"
@@ -31,6 +37,7 @@ sed -i 's|^\( *\)g_host->log(buf);$|\1g_host_log(buf);|' "$S"
 sed -i 's|^\( *\)g_host = host;$|\1g_host = host; g_host_log = host ? host->log : NULL;|' "$S"
 [ "$(grep -c 'g_host_log' "$S")" = 6 ] && [ "$(grep -c 'g_host->log(' "$S")" = 1 ] ||
     { echo "sfz: the change to its log thread no longer fits the source (xsynth_plugin.c)"; grep -n 'g_host' "$S"; exit 1; }
+fi
 for s in xsynth_plugin dspreset_to_xsynth_sfz; do
     gcc -O3 -fPIC $A -DNDEBUG -I"$T/dsp" -I"$R/src/dsp" -I/schwung/src -I/schwung/src/host -c "$T/dsp/$s.c" -o "$T/$s.o"
 done

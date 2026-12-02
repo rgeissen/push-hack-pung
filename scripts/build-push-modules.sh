@@ -42,6 +42,9 @@ EOF
             continue # built from a local working copy (sync-local-sources.sh)
         fi
         if [ -d "$d/.git" ]; then
+            # the catalog's repository, always: a module that moved to another owner kept
+            # being fetched from the old one (beatbank, built as 0.1.5 for 0.1.6, 2026-12-02)
+            git -C "$d" remote set-url origin "https://github.com/$repo.git"
             git -C "$d" fetch -q --depth 1 origin "$branch" && git -C "$d" reset -q --hard FETCH_HEAD \
                 && git -C "$d" submodule update -q --init --recursive --depth 1 || echo "update failed: $repo"
         else
