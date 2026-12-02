@@ -126,9 +126,14 @@
     if (!n) window.dispatchEvent(new CustomEvent("pung:device", { detail: { n: -1, mode: "devices" } }));
   }
 
+  let sysAddrs = null; // the deployment's addresses on its networks (/api/system), read once
   function renderSystem(st) {
     const el = $("sys-facts");
     if (!el) return;
+    if (sysAddrs === null) {
+      sysAddrs = [];
+      api("/api/system").then((s) => { sysAddrs = (s && s.addresses) || []; if (sysAddrs.length) renderSystem(st); }).catch(() => {});
+    }
     const e = st.engine || {};
     const rows = [
       ["Version", st.version || "?"],
@@ -136,6 +141,8 @@
       ["Audio", e.rate ? `${e.rate} Hz, ${e.period} frames a block` : "?"],
       ["Web page", location.host],
     ];
+    // the address a player types elsewhere (pung.live's Connect, another computer): read here, not off a router
+    if (sysAddrs && sysAddrs.length) rows.push(["Address", sysAddrs.map((a) => `${a}:${location.port || 80}`).join(" · ")]);
     el.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   }
 

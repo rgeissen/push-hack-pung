@@ -266,6 +266,12 @@
     if (did.includes("push-hack")) items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Turn on the PushHack control surface.</b> On the Push, in Live's settings: MIDI → Control Surface, choose <b>PushHack</b>. Pung reads Live's tracks and devices through it.</p></div></div>`);
     items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Restart Live once,</b> so Pung's devices appear in Push's browser. Save your Set first; Live reopens it.</p>
       <div class="row"><button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + " Live is restarting…" : "Restart Live now"}</button></div></div></div>`);
+    // the Push's address, read on the Push: the one thing a player cannot find without knowing what a
+    // router is (a player on Discord, 2026-12-02, with push.local that did not resolve). Handed to
+    // pung.live's Deployments page the way Pung's own page hands it over (#add=, pushlink.js: arrived).
+    const at = p.ip4 || p.addr, here = at + (port !== 7720 ? ":" + port : "");
+    items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Connect it on pung.live.</b> Your Push answers at <b>${esc(at)}</b>, port ${port}: keep that address, it is what the Deployments page asks for. This button hands it over, nothing to type.</p>
+      <div class="row"><a class="btn primary" href="https://pung.live/deployments.html#add=${encodeURIComponent(here)}" target="_blank" rel="noopener">Connect it on pung.live ↗</a></div></div></div>`);
     items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Add modules.</b> Pung's page on your Push, or pung.live, installs them in one press.</p>
       <div class="row"><a class="btn" href="http://${esc(p.addr)}:${port}/#modules" target="_blank" rel="noopener">Pung on your Push ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung ${esc(p.pung)} is on your Push</h1>${steps()}

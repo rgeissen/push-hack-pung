@@ -281,6 +281,7 @@ func userDataDir(c *client) string {
 
 type pushInfo struct {
 	Addr         string `json:"addr"`
+	IP4          string `json:"ip4"` // its IPv4 address on the home network, read on the Push: what a browser can type (push.local answers over IPv6 only, and not on every computer)
 	UserData     string `json:"user_data"`
 	PushHack     string `json:"push_hack"` // its version; "" not installed
 	PushHackOK   bool   `json:"push_hack_ok"`
@@ -294,6 +295,11 @@ type pushInfo struct {
 // inspect: what the Push has, read only
 func inspect(root *client, addr string) pushInfo {
 	in := pushInfo{Addr: addr, UserData: userDataDir(root)}
+	if out, err := root.run(`ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | grep -v '^169\.254\.' | head -1`); err == nil {
+		if ip := strings.TrimSpace(out); strings.Count(ip, ".") == 3 {
+			in.IP4 = ip
+		}
+	}
 	ph := in.UserData + "/push-hack"
 	core := []string{"push-manager", "push-catalog", "push-display"}
 	in.PushHackOK = true
