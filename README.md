@@ -2,9 +2,9 @@
 
 *Community-made instruments, at home wherever you play.*
 
-**Open · Instrument · Network.** Pung distributes open instruments, audio effects and MIDI generators, runs
-them inside your music program as native devices, and gives each one a designed interface on the hardware
-under your hands.
+**Open · Instrument · Network.** Pung distributes open instruments, audio effects and MIDI generators, keeps
+them in step across your machines, and gives each one a designed interface wherever it plays: on the hardware
+under your hands, in your DAW, or standalone.
 
 Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 instruments, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
