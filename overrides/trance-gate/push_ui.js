@@ -4,7 +4,7 @@
 // Everything on it comes from the module's own answers (engines/trance-gate/crates/tg-core/src/params.rs):
 //   pattern, ties  hex masks, step 1 in the lowest bit of the LAST character (set_pattern_hex)
 //   phase          the playhead, in steps (0 .. length), re-read every frame ("live")
-//   cursor         the step the Step encoder points at (an index)
+//   cursor         the step the Step encoder points at (its label, "1" for the first)
 // Its look is its web interface's (web/kit/src/tokens.gen.css): the night ground, the UV ink and purple.
 // Its amber is left out: it is too close to the slot's orange, which means "touched".
 var GROUND = "#060410", PANEL = "#1d1533", LINE = "#3a2a66", DOT = "#2a1e4a", INK = "#efe3ff", MUTED = "#b9a3e6", UV = "#a259ff";
@@ -27,7 +27,10 @@ function drawPattern(g, v) {
   var n = known ? parseInt(v.length.display, 10) : 16;
   if (!(n > 0)) n = 16;
   var on = known ? bits(v.pattern.value) : [], tie = known && v.ties && v.ties.known ? bits(v.ties.value) : [];
-  var cur = v.cursor && v.cursor.known ? Math.round(+v.cursor.value) : -1;
+  // the edited step as the module names it (its Step list reads "1" for the first step; the raw answer is
+  // that label on a Push, so the display is what is read: seen on the Push, 2026-12-02)
+  var cur = v.cursor && v.cursor.known ? parseInt(v.cursor.display, 10) - 1 : -1;
+  if (isNaN(cur)) cur = -1;
   var ph = v.phase && v.phase.known ? Math.floor(+v.phase.value) : -1;
 
   // up to 32 steps at once: the 32 that hold the edited step
