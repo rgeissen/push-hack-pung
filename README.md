@@ -1,12 +1,14 @@
 # Pung
 
+*Community-made instruments, at home wherever you play.*
+
 **Open · Instrument · Network.** Pung distributes open instruments, audio effects and MIDI generators, runs
 them inside your music program as native devices, and gives each one a designed interface on the hardware
 under your hands.
 
-Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 modules, each a device in Live
+Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 instruments, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
-**Mac as a VST3 plugin** (Apple silicon): the same modules as devices in Ableton Live, Reaper, Bitwig or any
+**Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
 VST3 host, a device's window showing what the Push shows, played with the pointer. On a Mac it also plays
 **without a DAW at all** — the Pung
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every

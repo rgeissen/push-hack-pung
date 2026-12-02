@@ -11,8 +11,8 @@ JE-8086 has patch and performance banks read from your files, Surge has categori
 knob, CloudSeed has none. Each is reached differently, and most cannot even say a sound's name without
 loading it.
 
-Pung gives every module **one way to find, try, keep and recall sounds**, the same on every device, on the
-Push and on the web page. It is built on the module format's own user presets, file for file, so a sound saved on
+Pung gives every module **one way to find, try, keep and recall sounds**, the same wherever it is played, on
+the Push and on the web page. It is built on the module format's own user presets, file for file, so a sound saved on
 Move opens on the Push and the other way round, and adds what a world-class instrument library needs:
 names before you load, favourites, recents, tags, audition with an undo, compare, and a library you can
 search, back up and share.

@@ -1248,8 +1248,9 @@ this network by letting pung core participate as a client."*
   today (`site/pushlink.js` `KINDS`); what Pung runs on is "hardware" or its kind. **Device** is Live's word
   and only that: what a module becomes on a track ("a device in Live", "Pung device"). The site's code and
   the browser's keys still say device (`PungPush.devices`, `pung.devices`); the pages, the manual and the docs
-  never do for a deployment. Left as they were, for the owner to decide: the front page's headline ("at home
-  on every device") and the Vision's "every device musicians play".
+  never do for a deployment. The front page's and the Vision's headline, which said "at home on every device", is
+  **"Community-made instruments, at home wherever you play."** since 2026-12-02 (the owner's choice), in the
+  README's first line, the two pages' search descriptions and the server's welcome on Discord as well.
 
 ## The module pack
 
