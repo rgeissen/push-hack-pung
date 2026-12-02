@@ -14,7 +14,7 @@ package main
 //
 // Nothing here knows when an update comes: the only early sign is asking
 // Ableton's update server, which Push Hack decided against and Pung does not
-// do (the owner's decision is pending). The player presses it.
+// do (the owner's decision, 2026-12-02). The player presses it.
 
 import (
 	"encoding/json"

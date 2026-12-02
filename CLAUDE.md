@@ -496,7 +496,8 @@ switch Pung back on; getting ready first is optional and recommended, never requ
 - **Not done, on purpose**: anything that changes Ableton's update path (`/etc/swupdate`, `/opt/push3/reboot.sh`:
   the owner's no), and asking Ableton's update server whether an update waits (Push Hack's author decided
   against it, `plans/2026-08-16-update-guard.md` in Push Hack: an early warning needs it, the Push's logs are
-  silent until 163 ms before an update writes). Whether an update WITHOUT getting ready freezes today is not
+  silent until 163 ms before an update writes). **Decided 2026-12-02** (the owner took my recommendation): no such
+  question and no notice; the optional card and the installer's "Switch Pung back on" are the whole of it. Whether an update WITHOUT getting ready freezes today is not
   known: test it at the next beta, with the owner at the Push.
 - **Every restart of Live that Pung, its installer or I make saves the Set first** (the owner, 2026-12-02:
   "just always automatically save the work before you do the restart"). The way is Push's own Save, CC 82
@@ -618,7 +619,8 @@ caught it.
    machines, so `parity-with-push.py` passes it. Its probe takes about two minutes on a Mac. Pung
    sends MIDI clock TICKS to MIDI effect devices only (`devices.go`, `rtloop.c` `midi_clock`); Move sends
    them to every slot, so an instrument's own tempo-locked modes (TinySID's Host Lock, a drum machine's
-   sequencer) still get none: the owner's decision. sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
+   sequencer) still get none: the owner's decision (2026-12-02, on my recommendation: unchanged for
+   0.8.3, a round of its own later, since it changes what 19 clock-aware instruments do). sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
    only a source that still needs it. Machinemodule (an Elektron Machinedrum emulation on gearmulator, the
    player's firmware) is left for a round of its own under the emulator rules; beat_repeat names no licence.
 4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
