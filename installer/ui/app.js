@@ -5,7 +5,7 @@
   const KEY = location.hash.slice(1);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  let S = null, sig = "", lastPhase = "";
+  let S = null, sig = "", lastPhase = "", searchAsked = false;
 
   async function call(path, body) {
     const r = await fetch("/api/" + path, { method: "POST", headers: { "X-Pung-Key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -14,7 +14,7 @@
   }
   async function tick() {
     try { S = await call("state"); render(); showRide(); } catch (e) { gone(); }
-    setTimeout(tick, S && /ing$/.test(S.phase) ? 400 : 1000);
+    setTimeout(tick, S && (/ing$/.test(S.phase) || S.scanning) ? 400 : 1000);
   }
   function gone() {
     $("panel").innerHTML = `<p class="kicker">Installer</p><h1>The installer has stopped</h1><p class="lead">Start Pung Installer again to go on.</p>`;
@@ -110,13 +110,25 @@
       case "find":
       case "finding": {
         const busy = S.phase === "finding";
+        // the Pushes on this network, found by the installer itself (discover.go): no name, no address,
+        // no router to look into (a player on Discord could not reach push.local, 2026-12-02)
+        const found = S.found || [];
+        let search;
+        if (S.scanning) search = `<div class="wait">${spin}<span>Looking for Pushes on your network…</span></div>`;
+        else if (found.length) search = `<div class="have found">${found.map((f, i) => `<button class="pick-push" type="button" data-addr="${esc(f.addr)}" ${busy ? "disabled" : ""}><span class="dot ok">●</span><span><b>Ableton Push 3</b> <span class="sub">${found.length > 1 ? "one of " + found.length + " on your network" : "on your network"}</span></span><span class="v">${esc(f.addr)}</span></button>`).join("")}</div>
+          <p class="sub">${found.length > 1 ? "Press the one to install on." : "Press it to go on."} <button class="link" id="rescan" type="button">Look again</button></p>`;
+        else if (S.searched) search = `<div class="alert" role="status"><p>${S.local_net_denied
+            ? "<b>macOS has not let the Pung Installer onto your network yet.</b> Open System Settings, Privacy &amp; Security, <b>Local Network</b>, switch on <b>Pung Installer</b>, then look again."
+            : "<b>No Push found on this network.</b> Is it switched on, in Standalone mode, and on the same network (Wi-Fi or cable) as this computer?"}</p>
+            <div class="row"><button class="btn" id="rescan" type="button">Look again</button></div></div>`;
+        else search = "";
         return `<p class="kicker">Step 1</p><h1>Find your Push</h1>
-          <p class="lead">Turn your Push 3 on in Standalone mode, on the same network as this computer. Most home networks know it as <b>push.local</b>.</p>
-          <form id="find" class="field"><label for="addr">Your Push</label>
+          <p class="lead">Turn your Push 3 on in Standalone mode, on the same network as this computer. The installer looks for it.</p>
+          ${search}
+          <form id="find" class="field"><label for="addr">Or type its name or address</label>
             <div class="row"><input id="addr" type="text" value="${a}" autocomplete="off" spellcheck="false" ${busy ? "disabled" : ""}>
             <button class="btn primary" type="submit" ${busy ? "disabled" : ""}>${busy ? spin + " Looking…" : "Find it"}</button></div></form>
           ${err}
-          <p class="sub">If push.local is not found, use the Push's IP address: your router's list of devices shows it.</p>
           ${other ? `<div class="row">${other}</div>` : ""}`;
       }
       case "key":
@@ -319,6 +331,10 @@
       act("install", r ? { rack: r.checked } : {});
     });
     on("recheck", () => act("recheck"));
+    on("rescan", () => act("discover"));
+    document.querySelectorAll(".pick-push").forEach((b) => { b.onclick = () => act("find", { addr: b.dataset.addr }); });
+    // the find step looks for Pushes by itself, once (discover.go)
+    if (S.phase === "find" && S.target === "push" && !S.searched && !S.scanning && !searchAsked) { searchAsked = true; call("discover").catch(() => {}); }
     on("reactivate", () => act("reactivate"));
     on("copy", async () => {
       try { await navigator.clipboard.writeText(S.pubkey); } catch (e) {
@@ -342,5 +358,16 @@
   }
 
   if (!KEY) { gone(); return; }
+  // the footer's report: what the installer did, saved as a file to send when asking for help (report.go)
+  const rep = $("report");
+  if (rep) rep.onclick = async () => {
+    try {
+      const r = await fetch("/api/report", { method: "POST", headers: { "X-Pung-Key": KEY } });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([await r.text()], { type: "text/plain" }));
+      a.download = "pung-installer-report.txt";
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { gone(); }
+  };
   tick();
 })();

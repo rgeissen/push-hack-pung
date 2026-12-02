@@ -722,6 +722,17 @@ hero, the foot, publishing) are in its repository: `site/CLAUDE.md`.
   lately" folded, the router line, and the seeding switch as the last quiet line. What was six cards is
   two rows; the rest of Setup stands under "Also in Setup". Seen on the owner's Air's own page in
   WebKit; the off and signed-out states in the mockups (`scratch mock/`).
+- **The Pung Installer finds the Push by itself** (0.5.0, `installer/discover.go`; the owner asked what to learn
+  from Schwung's installer, 2026-12-02): it looks in the computer's own network (its /24) for addresses that
+  answer SSH and serve the Push's own key page (`/ssh`, "Push SSH setup"), lists them (one row per Push), and
+  a press goes on; typing a name or address stays below it. push.local is not needed (on the owner's Mac it
+  answers over IPv6 alone). On a Mac, macOS refusing the local network ("no route to host" for every address)
+  is told apart and the way to System Settings, Local Network is named; **not seen for real** (a binary run
+  from a terminal was let through). A report to send when asking for help (`report.go`, the footer's "Save a
+  report": steps and answers, no key, no path of the computer) and Discord in the footer. Held by
+  `TestTheSearchFindsPushesAndNothingElse` and `installer/test/find/run.sh` (two stand-in Pushes and another
+  device in Docker, the page pressed in WebKit: `PUNG_TEST_PY=<venv python>`); seen finding the owner's Push
+  alone on the real network in two seconds.
 - **How a player finds their Push's address** (2026-12-02; a player on Discord could not connect:
   push.local did not resolve on his computer, and the Push's own Settings show its name and networks but
   no address - the owner: "I cannot expect a user to understand what a router is"). Three ways, all

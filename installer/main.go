@@ -56,20 +56,24 @@ type state struct {
 	Removed bool     `json:"removed"` // Pung was just taken off this Mac
 	Rack    bool     `json:"rack"`    // the player asked to play without a DAW
 
-	Addr           string    `json:"addr"`
-	Phase          string    `json:"phase"` // choose | find | finding | key | waiting | inspecting | ready | installing | done | failed
-	Error          string    `json:"error"`
-	ErrorWhy       string    `json:"error_why"` // unreachable | host-changed | ...
-	PubKey         string    `json:"pubkey"`
-	KeyName        string    `json:"key_name"`
-	Push           *pushInfo `json:"push"`
-	Steps          []step    `json:"steps"`
-	DLDone         int64     `json:"dl_done"`
-	DLTotal        int64     `json:"dl_total"`
-	Did            []string  `json:"did"`        // what the last install did: push-hack, pung, reactivated
-	Updated        bool      `json:"updated"`    // the Push has new SSH host keys and is the same Push (an Ableton update)
-	LiveReady      bool      `json:"live_ready"` // after a reactivation: Live answered through the PushHack Remote Script
-	LiveRestarting bool      `json:"live_restarting"`
+	Addr           string      `json:"addr"`
+	Phase          string      `json:"phase"` // choose | find | finding | key | waiting | inspecting | ready | installing | done | failed
+	Error          string      `json:"error"`
+	ErrorWhy       string      `json:"error_why"` // unreachable | host-changed | ...
+	PubKey         string      `json:"pubkey"`
+	KeyName        string      `json:"key_name"`
+	Push           *pushInfo   `json:"push"`
+	Steps          []step      `json:"steps"`
+	DLDone         int64       `json:"dl_done"`
+	DLTotal        int64       `json:"dl_total"`
+	Did            []string    `json:"did"`              // what the last install did: push-hack, pung, reactivated
+	Updated        bool        `json:"updated"`          // the Push has new SSH host keys and is the same Push (an Ableton update)
+	Scanning       bool        `json:"scanning"`         // looking for Pushes on this computer's network (discover.go)
+	Searched       bool        `json:"searched"`         // a search ran
+	Found          []foundPush `json:"found"`            // what it found
+	LocalNetDenied bool        `json:"local_net_denied"` // on a Mac: macOS keeps this program off the local network
+	LiveReady      bool        `json:"live_ready"`       // after a reactivation: Live answered through the PushHack Remote Script
+	LiveRestarting bool        `json:"live_restarting"`
 
 	signer ssh.Signer
 	done   atomic.Int64
@@ -81,6 +85,7 @@ var st = &state{Version: version, Phase: "find", Addr: "push.local"}
 func (s *state) set(f func()) { s.mu.Lock(); f(); s.mu.Unlock() }
 
 func (s *state) say(text string) {
+	note("step: %s", text)
 	s.set(func() {
 		for i := range s.Steps {
 			if s.Steps[i].State == "doing" {
@@ -92,6 +97,7 @@ func (s *state) say(text string) {
 }
 
 func (s *state) fail(why, msg string) {
+	note("failed (%s): %s", why, msg)
 	s.set(func() {
 		for i := range s.Steps {
 			if s.Steps[i].State == "doing" {
@@ -127,9 +133,14 @@ func find(addr string) {
 	})
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(addr, "22"), 6*time.Second)
 	if err != nil {
+		note("find %s: %v", addr, err)
 		st.set(func() {
 			st.Phase, st.ErrorWhy = "find", "unreachable"
-			st.Error = fmt.Sprintf("No Push answers at %s. Is it on, on the same network as this computer?", addr)
+			st.Error = fmt.Sprintf("No Push answers at %s. Is it on, in Standalone mode, on the same network as this computer?", addr)
+			if localNetworkRefused(err) {
+				st.ErrorWhy = "local-network"
+				st.Error = "macOS has not let the Pung Installer onto your network yet. Open System Settings, Privacy & Security, Local Network, switch on Pung Installer, then try again."
+			}
 		})
 		return
 	}
@@ -214,6 +225,7 @@ func waitKey() {
 }
 
 func (s *state) phase() string  { s.mu.Lock(); defer s.mu.Unlock(); return s.Phase }
+func (s *state) scanning() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.Scanning }
 func (s *state) target() string { s.mu.Lock(); defer s.mu.Unlock(); return s.Target }
 func (s *state) addr() string   { s.mu.Lock(); defer s.mu.Unlock(); return s.Addr }
 
@@ -363,6 +375,15 @@ func api(w http.ResponseWriter, r *http.Request) {
 		if !busy() {
 			go find(normAddr(body.Addr))
 		}
+	case "/api/discover": // the Pushes on this network, found without a name typed (discover.go)
+		if !busy() && !st.scanning() {
+			go discover()
+		}
+	case "/api/report": // what the installer did, as a file to send when asking for help (report.go)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="pung-installer-report.txt"`)
+		w.Write([]byte(report())) //nolint:errcheck
+		return
 	case "/api/forget":
 		forgetHost(st.addr())
 		if !busy() {
