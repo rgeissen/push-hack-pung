@@ -95,6 +95,9 @@ func main() {
 		cfgPath = filepath.Join(base, "hack.json")
 	}
 	cfg, err := hackcfg.Load(cfgPath, 7720)
+	if cfg.Port == 0 {
+		cfg.Port = 7720 // (no hack.json at all, as on a Move: Pung's own port, not a random one and its peers' beside it)
+	}
 	if err != nil {
 		log.Printf("hack.json: %v (port %d)", err, cfg.Port)
 	}
@@ -119,11 +122,13 @@ func main() {
 	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
 
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
-		if pushLinks { // (not on Windows: place_windows.go)
+		if pushLinks && !onMove { // (not on Windows: place_windows.go; a Move: /data/UserData/schwung is Schwung's own, and its library is the Move's: place_move.go)
 			ensureMovePungLink(base)
 			ensureMoveUserLibrary()
 		}
-		go tidyUserLibrary()
+		if !onMove {
+			go tidyUserLibrary()
+		}
 		// what an earlier Pung's modules forked must not hold on (procs.go)
 		leadProcessGroup()
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -148,7 +153,7 @@ func main() {
 	forkingModulesDir = *modules // engine.go: a forking module's processes are loaded realtime
 	// sounds: Schwung's presets folder (Pung's own, through the link above);
 	// presets.json from Pung's overrides, the data folder's winning
-	h.sounds = newSoundLib(h, presetsDir(base), filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
+	h.sounds = newSoundLib(h, presetsDir(soundsBase(base)), filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
 	h.files = newFileLib(*data)
 	if *probeModule != "" {
 		probeModuleMain(h, *probeModule, *probeOut)
@@ -267,6 +272,13 @@ func main() {
 			log.Printf("http on :%d too (pung.live)", sitePort)
 			go func() { _ = (&http.Server{Handler: srv.Handler, ReadHeaderTimeout: 5 * time.Second}).Serve(sl) }()
 		}
+	}
+
+	if onMove {
+		// a Move: the sync alone. Nothing of Live, the plugin, the Push's surface or the rack is made
+		// (place_move.go, engine_nocgo.go); the press that lets an account in comes as a file (claimanswer.go)
+		h.syncAlone(stop)
+		return
 	}
 
 	alsaseq.WaitForBootSettle()

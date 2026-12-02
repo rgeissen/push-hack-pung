@@ -1,0 +1,28 @@
+{
+    "id": "pung",
+    "name": "Pung",
+    "abbrev": "PUNG",
+    "version": "0.1.0",
+    "description": "Pung keeps your instruments' firmware and your presets in step between this Move, your Push and your Mac. This screen says how that stands and takes your Yes when an account asks for this Move.",
+    "author": "Pung (pung.live)",
+    "license": "MIT",
+    "ui": "ui.js",
+    "api_version": 2,
+    "component_type": "tool",
+    "tool_config": {
+        "interactive": true,
+        "skip_file_browser": true
+    },
+    "boot_target": {
+        "id": "schwung-pung",
+        "name": "Schwung + Pung sync",
+        "exec": "boot-entry.sh"
+    },
+    "capabilities": {
+        "audio_in": false,
+        "audio_out": false,
+        "midi_in": false,
+        "midi_out": false,
+        "component_type": "tool"
+    }
+}

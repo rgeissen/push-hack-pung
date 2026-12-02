@@ -21,29 +21,7 @@ import (
 // PUNG_GO_LOOP=1 in the environment serves the blocks from Go again
 // (Process), as before 2026-11-21.
 
-// pumpEvery: how often Go takes what the blocks left it. Live's parameter
-// changes reach the module this much later than its notes.
-const pumpEvery = 2 * time.Millisecond
-
-// pumpIdleEvery: how often it looks while nothing happens (pumpIdle): no
-// parameter from Live, no note, no sound, the transport stopped, for
-// pumpIdleAfter. A device in a Set that is not playing woke its pump 500
-// times a second for nothing, about a hundredth of a core each (measured
-// 2026-11-25). The first thing after such a pause is taken up to this much
-// later, once; then the pump is at pumpEvery again.
-const (
-	pumpIdleEvery = 10 * time.Millisecond
-	pumpIdleAfter = time.Second
-)
-
-// pumpWait: how long the pump waits now: quietFor is how long nothing has
-// happened.
-func pumpWait(quietFor time.Duration) time.Duration {
-	if quietFor >= pumpIdleAfter {
-		return pumpIdleEvery
-	}
-	return pumpEvery
-}
+// (pumpEvery, pumpIdleEvery, pumpIdleAfter and pumpWait: engine_common.go)
 
 // previewAhead: frames of a file preview queued for the realtime thread.
 // A stop is heard within a block; the rest of the queue is dropped.

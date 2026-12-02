@@ -13,15 +13,7 @@ import "C"
 
 import "unsafe"
 
-const (
-	rackMaxChains = C.RACK_MAX_CHAINS
-	rackMaxDev    = C.RACK_MAX_DEV
-	rackMaxFrames = C.RACK_MAX_FRAMES
-	rackdMIDI     = C.RACKD_MIDI
-	rackdInst     = C.RACKD_INST
-	rackdFX       = C.RACKD_FX
-	rackWatch     = C.RACK_WATCH
-)
+// (the header's numbers are stated in engine_common.go and held to it by TestGoConstantsMirrorC)
 
 func rtEditBegin() { C.rack_rt_edit_begin() }
 

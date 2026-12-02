@@ -11,6 +11,9 @@ package main
 // it) instead of waiting, and every other slot keeps playing. Skipping on
 // ANY held lock was the first design; with the screen reading values it
 // turned every read into a dropped period.
+//
+// What of the engine is Go alone is in engine_common.go; a build without cgo
+// (a deployment that plays nothing) has engine_nocgo.go in this file's place.
 
 /*
 #cgo CFLAGS: -O2 -std=gnu11 -I${SRCDIR}
@@ -22,50 +25,12 @@ package main
 import "C"
 
 import (
-	"bytes"
 	"errors"
 	"log"
-	"math"
-	"os"
 	"runtime"
-	"slices"
-	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"unsafe"
 )
-
-const (
-	maxSlots    = C.SB_MAX_SLOTS
-	moduleRate  = 44100 // Schwung modules render at MOVE_SAMPLE_RATE
-	defaultPer  = 256
-	rtPriority  = 60
-	getBufFirst = 4 << 10 // a value; metadata grows into the next size
-	getBufMax   = 4 << 20
-	// getBufMeta: the first buffer for a module's metadata, the size Schwung's
-	// own host passes (chain_host.c, ui_hierarchy: 262144). Modules are
-	// written against it, and not all of them bound their writes: Osirus
-	// 0.6.6 appends ui_hierarchy with off += snprintf(...), which writes past
-	// a smaller buffer and corrupted the heap (Pung crashed probing it,
-	// 2026-11-15). A larger buffer is the reference host's contract, not a fix
-	// for that bug.
-	getBufMeta = 256 << 10
-)
-
-// metaKey: a key whose value is a module's metadata (large, and written
-// against the reference host's buffer).
-func metaKey(key string) bool {
-	k := key
-	if i := strings.LastIndexByte(k, ':'); i >= 0 {
-		k = k[i+1:]
-	}
-	switch k {
-	case "ui_hierarchy", "chain_params", "value_lists", "state", "patch_list", "preset_list", "presets", "preset_names":
-		return true
-	}
-	return false
-}
 
 func engineInit(chainDir string) error {
 	cs := C.CString(chainDir)
@@ -74,20 +39,6 @@ func engineInit(chainDir string) error {
 		return errors.New(C.GoString(C.sb_error()))
 	}
 	return nil
-}
-
-// chainLoadMu: one module load at a time, across every chain. Schwung's
-// chain host was written for Move, where one worker loads modules one after
-// another; Pung creates devices concurrently (one goroutine per plugin in
-// Live), and two loads at once in different chains crossed over: a chain
-// came out holding another device's module (2026-11-15). Rendering and
-// ordinary parameter changes never take this lock.
-var chainLoadMu sync.Mutex
-
-// loadsModule: a key whose set loads, unloads or rearranges modules.
-func loadsModule(key string) bool {
-	return strings.HasSuffix(key, ":module") || key == "load_file" ||
-		strings.HasPrefix(key, "fx:") || strings.HasPrefix(key, "midi_fx:")
 }
 
 func cSlotCreate(i int) error {
@@ -119,48 +70,6 @@ func cLockDir(dir string) {
 func cWarm(i, blocks int) { C.sb_warm(C.int(i), C.int(blocks)) }
 
 func cSetRealtime(prio int) int { return int(C.sb_set_realtime(C.int(prio))) }
-
-// loadRTPriority: the realtime priority a module that computes its sound
-// in processes of its own is loaded at. Such a module (JE-8086) forks them
-// from the thread that loads it, and they take that thread's scheduling: on
-// Move that is realtime, and the module keeps them at FIFO 20. Loaded from
-// an ordinary thread, as here, they ran as ordinary background processes,
-// were held up by everything else on the Push, and the sound dropped out:
-// 3 underruns in 5 s with nothing playing (measured on a Push, 2026-11-16).
-// 20 is under everything that makes sound in time: Live's audio threads
-// (70), Pung's render thread (60), the audio loopback (50).
-const loadRTPriority = 20
-
-// forkingModulesDir: where the modules are (set once, at start).
-var forkingModulesDir string
-
-// loadsForkingModule: this set loads a module that forks its own processes.
-func loadsForkingModule(key, val string) bool {
-	if forkingModulesDir == "" {
-		return false
-	}
-	var ids []string
-	for _, m := range scanModules(forkingModulesDir) {
-		if m.Forks {
-			ids = append(ids, m.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return false
-	}
-	if strings.HasSuffix(key, ":module") {
-		return slices.Contains(ids, val)
-	}
-	if key == "load_file" { // a patch: any module it names
-		raw, _ := os.ReadFile(val)
-		for _, id := range ids {
-			if bytes.Contains(raw, []byte(`"`+id+`"`)) {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 func cSet(i int, key, val string) {
 	if loadsModule(key) {
@@ -283,6 +192,17 @@ func cTakeMidiOut(i int, buf []byte) int {
 func setTempo(bpm float64)              { C.sb_set_tempo(C.float(bpm)) }
 func setClock(status int, beat float64) { C.sb_set_clock(C.int(status), C.double(beat)) }
 
+// cCallSince: the call slot is in, how long it has run (watchdog.go)
+func cCallSince(slot int) slotCall {
+	var op C.int
+	var key [48]C.char
+	ns := C.sb_call_since(C.int(slot), &op, &key[0], C.int(len(key)))
+	if ns <= 0 {
+		return slotCall{}
+	}
+	return slotCall{op: int(op), key: C.GoString((*C.char)(unsafe.Pointer(&key[0]))), ran: time.Duration(ns)}
+}
+
 // runEngine is the render loop. It returns when stop closes.
 func runEngine(h *Host, stop <-chan struct{}) {
 	runtime.LockOSThread()
@@ -360,35 +280,4 @@ func runEngine(h *Host, stop <-chan struct{}) {
 			time.Sleep(time.Duration(float64(period) / float64(rate) * float64(time.Second)))
 		}
 	}
-}
-
-// renderStats is what the CPU line on the status page shows. The engine
-// writes it, the web API reads it: atomics only.
-type renderStats struct {
-	periods  atomic.Int64
-	worstUS  atomic.Int64
-	sumUS    atomic.Int64
-	overruns atomic.Int64
-	budgetUS atomic.Int64
-}
-
-func (r *renderStats) observe(d time.Duration, period, rate int) {
-	us := d.Microseconds()
-	budget := int64(float64(period) / float64(rate) * 1e6)
-	r.budgetUS.Store(budget)
-	r.periods.Add(1)
-	r.sumUS.Add(us)
-	if us > r.worstUS.Load() {
-		r.worstUS.Store(us)
-	}
-	if us > budget {
-		r.overruns.Add(1)
-	}
-}
-
-func peakDB(p float32) float64 {
-	if p <= 1e-6 { // -120 dB: a decaying meter runs into denormals (-881 dB) otherwise
-		return -120
-	}
-	return 20 * math.Log10(float64(p))
 }

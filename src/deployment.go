@@ -13,7 +13,7 @@ import "runtime"
 //
 // The same word names the kind on pung.live (site/pushlink.js, KINDS).
 type deploymentKind struct {
-	Kind string // "push" | "mac" | "pc"
+	Kind string // "push" | "mac" | "pc" | "move"
 	Name string // as a sentence says it: "the most a Push carries"
 	// MaxEmulators: emulators that run together; 0: no count of its own.
 	MaxEmulators int
@@ -28,6 +28,9 @@ var (
 	kindMac  = deploymentKind{Kind: "mac", Name: "Mac"}
 	// A Windows PC: no count measured there either (docs/PUNG-WINDOWS.md).
 	kindPC = deploymentKind{Kind: "pc", Name: "PC"}
+	// kindMove: an Ableton Move beside Schwung, which synchronizes and plays nothing (place_move.go):
+	// no engine, so nothing to limit. Chosen by the build (deployment_move.go), not by the system.
+	kindMove = deploymentKind{Kind: "move", Name: "Move"}
 )
 
 // here: the kind this Pung runs on. (A variable: the tests look at a Mac's limits from a Push's build.)

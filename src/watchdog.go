@@ -18,11 +18,10 @@ package main
 // A module that hangs twice within hangMemory is left out until then (its
 // devices are refused), so one that always hangs on load does not restart
 // Pung over and over.
-
-/*
-#include "bridge.h"
-*/
-import "C"
+//
+// The one call into the bridge, cCallSince, is in engine.go (and answers
+// "in no call" in a build without the engine, engine_nocgo.go); the call
+// numbers it reports are in engine_common.go.
 
 import (
 	"encoding/json"
@@ -34,18 +33,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unsafe"
-)
-
-// the calls bridge.c marks (SB_CALL_*)
-const (
-	callCreate  = int(C.SB_CALL_CREATE)
-	callDestroy = int(C.SB_CALL_DESTROY)
-	callSet     = int(C.SB_CALL_SET)
-	callGet     = int(C.SB_CALL_GET)
-	callMidi    = int(C.SB_CALL_MIDI)
-	callRender  = int(C.SB_CALL_RENDER)
-	callWarm    = int(C.SB_CALL_WARM)
 )
 
 const (
@@ -80,16 +67,6 @@ type slotCall struct {
 	op  int
 	key string
 	ran time.Duration
-}
-
-func cCallSince(slot int) slotCall {
-	var op C.int
-	var key [48]C.char
-	ns := C.sb_call_since(C.int(slot), &op, &key[0], C.int(len(key)))
-	if ns <= 0 {
-		return slotCall{}
-	}
-	return slotCall{op: int(op), key: C.GoString((*C.char)(unsafe.Pointer(&key[0]))), ran: time.Duration(ns)}
 }
 
 // hung: a slot whose call ran past its limit.

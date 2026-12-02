@@ -269,6 +269,9 @@ func claimAsk(h *Host) string {
 	if pressedHere() {
 		return "this deployment has not been let into that account yet: allow it on this " + here.Name + "'s own Pung page"
 	}
+	if onMove {
+		return "this deployment has not been let into that account yet: allow it on the Move itself, in Schwung's Tools under Pung"
+	}
 	return "this deployment has not been let into that account yet: allow it on the Push itself, in Pung's view"
 }
 

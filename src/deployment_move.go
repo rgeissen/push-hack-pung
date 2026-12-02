@@ -1,0 +1,10 @@
+//go:build move
+
+package main
+
+// onMove: this Pung runs on an Ableton Move beside Schwung (place_move.go):
+// it synchronizes and plays nothing, and main returns to the sync alone
+// before anything of Live, the plugin or the Push's surface is made.
+const onMove = true
+
+func init() { here = kindMove }
