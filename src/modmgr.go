@@ -202,7 +202,11 @@ type modJob struct {
 type modMgr struct {
 	h *Host
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// packMu: one reading of the pack at a time (catalogPack). Two that overlap - the network's
+	// round and a pack a member handed over - would otherwise end in whichever finished last,
+	// the older reading included, and that one stood for catalogTTL (2026-12-02).
+	packMu     sync.Mutex
 	cat        *catalogDoc
 	catURL     string
 	catFetched time.Time // when the copy in cat was fetched

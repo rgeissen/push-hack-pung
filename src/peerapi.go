@@ -320,7 +320,7 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true, "id": me.ID, "name": me.Name, "kind": me.Kind, "addrs": me.Addrs, "port": me.Port, "version": buildVersion,
 			"account": account, "serial": serial, "registers": len(grantSigners()) > 0, "left": has && e.Gone, "in": pl.ps.active(),
 			"pair_code": pl.pairCode(), // (the code on the screen while in no account: pair.go; "" otherwise)
-			"claim": pl.claims.status()})
+			"claim":     pl.claims.status()})
 	}))
 	// these deployments belong together (this one among them)
 	mux.HandleFunc("POST /api/peers/register", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {

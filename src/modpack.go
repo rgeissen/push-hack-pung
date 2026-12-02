@@ -17,6 +17,7 @@ package main
 // version its own pack has, or none.
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -142,14 +143,27 @@ func pungTooOld(e catalogEntry) bool {
 }
 
 // servedPack: pung.live's pack, checked; raw and its signature are kept for
-// a start without the internet
+// a start without the internet.
+//
+// The signature is asked for first: it changes with the pack and only with it
+// (Ed25519 signs the same bytes the same way), so one that is the signature of
+// the pack kept here says pung.live serves that pack still, and the pack itself
+// (300 KB and more) is not fetched again. That is what lets every deployment in
+// the network look every ten minutes by itself (network.round), so a seeder
+// holds a new instrument within minutes of its publish (2026-12-02: it held it
+// only once somebody opened its page).
 func (mm *modMgr) servedPack() (*catalogDoc, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	raw, err := readURL(ctx, packURL, 8<<20)
-	var sig []byte
+	sig, err := readURL(ctx, packURL+".sig", 1<<10)
+	var raw []byte
+	kept := false
 	if err == nil {
-		sig, err = readURL(ctx, packURL+".sig", 1<<10)
+		if craw, csig := mm.keptPack(); craw != nil && bytes.Equal(bytes.TrimSpace(csig), bytes.TrimSpace(sig)) {
+			raw, kept = craw, true
+		} else {
+			raw, err = readURL(ctx, packURL, 8<<20)
+		}
 	}
 	if err == nil {
 		err = verifyPack(raw, sig)
@@ -173,13 +187,27 @@ func (mm *modMgr) servedPack() (*catalogDoc, error) {
 	if doc.BaseURL == "" {
 		doc.BaseURL = strings.TrimSuffix(packURL, "/catalog.json")
 	}
-	writeFileAtomic(mm.path("pack.json"), raw)
-	writeFileAtomic(mm.path("pack.json.sig"), sig)
+	if !kept { // (the same bytes are not written again every ten minutes)
+		writeFileAtomic(mm.path("pack.json"), raw)
+		writeFileAtomic(mm.path("pack.json.sig"), sig)
+	}
 	return doc, nil
+}
+
+// keptPack: the pack last read and its signature, when they still check
+func (mm *modMgr) keptPack() ([]byte, []byte) {
+	raw, e1 := os.ReadFile(mm.path("pack.json"))
+	sig, e2 := os.ReadFile(mm.path("pack.json.sig"))
+	if e1 != nil || e2 != nil || verifyPack(raw, sig) != nil {
+		return nil, nil
+	}
+	return raw, sig
 }
 
 // catalogPack: the newer of Pung's own pack and pung.live's
 func (mm *modMgr) catalogPack(force bool) {
+	mm.packMu.Lock()
+	defer mm.packMu.Unlock()
 	mm.mu.Lock()
 	fresh := mm.cat != nil && !mm.catOffline && mm.catSource != "" && time.Since(mm.catFetched) < catalogTTL
 	mm.mu.Unlock()

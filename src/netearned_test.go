@@ -44,6 +44,8 @@ func shares(t *testing.T, d *dep, stacks, presets bool) {
 func earnedOn(t *testing.T, d *dep) {
 	t.Helper()
 	mm := d.h.mods
+	mm.packMu.Lock()
+	defer mm.packMu.Unlock()
 	mm.mu.Lock()
 	if mm.cat == nil {
 		mm.mu.Unlock()

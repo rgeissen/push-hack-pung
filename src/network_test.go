@@ -125,11 +125,16 @@ func givePack(t *testing.T, d *dep, at string, ents ...catalogEntry) {
 	}
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw))
 	mm := d.h.mods
+	mm.packMu.Lock() // (not under a reading the round has begun: it would end after this)
+	defer mm.packMu.Unlock()
 	os.MkdirAll(filepath.Dir(mm.path("pack.json")), 0o755)
 	writeFileAtomic(mm.path("pack.json"), raw)
 	writeFileAtomic(mm.path("pack.json.sig"), []byte(sig))
+	// as a pack read from pung.live a moment ago: fresh for catalogTTL, so the
+	// network's round (which reads the pack again once it is old) leaves what a
+	// test changes in it alone
 	mm.mu.Lock()
-	mm.cat, mm.catURL, mm.catFetched = &doc, "test", time.Now()
+	mm.cat, mm.catURL, mm.catFetched, mm.catSource = &doc, "test", time.Now(), "pung.live"
 	mm.mu.Unlock()
 }
 

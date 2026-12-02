@@ -63,6 +63,14 @@ func (n *network) round(ctx context.Context) {
 	if !n.on() {
 		return
 	}
+	// the pack read again once it is older than catalogTTL, whether or not
+	// anybody has the page open: a seeder holds every package of the pack it
+	// knows, and until 2026-12-02 it knew the one of the last visit to its
+	// page, so a new instrument reached no seeder by itself. Asking costs
+	// the signature's few bytes while the pack has not changed (servedPack).
+	if n.h.mods != nil {
+		n.h.mods.catalog(false)
+	}
 	want := n.wantList()
 	key := strings.Join(want, ",")
 	n.mu.Lock()
