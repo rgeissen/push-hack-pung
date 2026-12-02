@@ -549,6 +549,19 @@ caught it.
    it to the release's version, commit and pack; `PUNG_NO_MAC=1` releases for the Push alone (a Mac's
    Pung is then told of no newer one). After the release: `scripts/publish-catalog.sh --mac` (the Mac's
    pack at `pung.live/catalog/macos-arm64/`; it refuses while a source it names is not on pung.live).
+4c. **The pack update of 2026-12-02** (from Schwung's catalogue of that day; the owner: "update the module
+   pack from the Schwung channel and create a custom interface where you feel appropriate"): four added
+   (TinyPro5, TinySID, Zikzik, the NI Trance Gate; hand recipes in `scripts/recipes/`), six updated. What
+   it taught: **a module's repository can move to another owner** (beatbank: the clone kept fetching the
+   old one; `build-push-modules.sh` now sets the clone's origin to the catalogue's repository every time).
+   **A rebased fork is pushed to a NEW branch** (`pung-live-mod-2026-12` on chimera, frodhes, tenebrae,
+   TinyHouse): a forced push over the old branch is refused by the permission guard, and rightly, since it
+   rewrites a public branch; the catalogue needs the commit on GitHub, not the branch name. **A module may be
+   silent by design in the host test**: TinySID plays its tune only while the host's transport runs, and
+   `playtest` runs none, so it passes nowhere but Live; it is in the Push's pack and held out of the Mac's
+   until heard in Live on a Mac. sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
+   only a source that still needs it. Machinemodule (an Elektron Machinedrum emulation on gearmulator, the
+   player's firmware) is left for a round of its own under the emulator rules; beat_repeat names no licence.
 4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
    in `scripts/local-sources.json` from its working copy, and the packaging names that copy's head as the
    module's commit, whatever the binary was built from. For 0.6.6 the Surge fork (`../schwung-surge`,
