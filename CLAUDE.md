@@ -601,7 +601,10 @@ caught it.
    `TestAModuleInAChainHearsItsHostsTransport` (the built-in arpeggiator in clock sync, in a real chain); on
    the owner's Push TinySID played only while Live played (meter 0.79), and the other 18 clock-aware
    instruments sounded the same with Live stopped and playing and started nothing by themselves. TinySID is
-   in the pack from then on, `min_pung` 0.8.3, and still out of the Mac's until heard in Live on a Mac. Pung
+   in the pack from then on, `min_pung` 0.8.3. **Heard in Live on the owner's Mac the same day** (13.0b29, the
+   patched chain host put into the installed 0.8.2 by hand): the tune only while Live played, no late block,
+   slowest block 0.28 ms. It enters the Mac's pack through the usual steps: silent in the host test on both
+   machines, so `parity-with-push.py` passes it. Its probe takes about two minutes on a Mac. Pung
    sends MIDI clock TICKS to MIDI effect devices only (`devices.go`, `rtloop.c` `midi_clock`); Move sends
    them to every slot, so an instrument's own tempo-locked modes (TinySID's Host Lock, a drum machine's
    sequencer) still get none: the owner's decision. sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
