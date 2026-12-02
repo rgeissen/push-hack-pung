@@ -407,6 +407,8 @@ func installMove() {
 		return
 	}
 	rememberMoveID(c, addr)
+	before, _ := c.run("pidof MoveOriginal 2>/dev/null")
+	before = strings.TrimSpace(before)
 	st.say("Restarting the Move's software (a few seconds of silence)")
 	// Schwung's own way after an install: it ends Move's processes and starts /opt/move/Move, whose
 	// selector runs our boot entry (Pung's sync, then Schwung). Detached: the session may end first.
@@ -423,8 +425,13 @@ func installMove() {
 		if err != nil {
 			continue
 		}
-		pung := a.ok(fmt.Sprintf(`wget -q -T 2 -O- http://127.0.0.1:%d/api/system | grep -q '"kind":"move"'`, movePort))
-		schwung := a.ok("wget -q -T 2 -O /dev/null http://127.0.0.1:7700/ && pidof MoveOriginal >/dev/null")
+		// the NEW Move's program (another pid than before the restart) with Schwung's manager answering,
+		// and a Pung that started since (its uptime says so): a check that passed on the old processes
+		// would pass before anything had happened (seen on the first run, 2026-12-02)
+		now, _ := a.run("pidof MoveOriginal 2>/dev/null")
+		now = strings.TrimSpace(now)
+		schwung := now != "" && now != before && a.ok("wget -q -T 2 -O /dev/null http://127.0.0.1:7700/")
+		pung := a.ok(fmt.Sprintf(`wget -q -T 2 -O- http://127.0.0.1:%d/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("kind")=="move" and d.get("pung",{}).get("uptime_s",999) < 120 else 1)'`, movePort))
 		if pung && schwung {
 			again = a
 			break
