@@ -537,7 +537,7 @@ caught it.
    `build/deps/schwung-vst` is already that source, fetched by `macos/build-modules.sh`:
    `make modules SCHWUNG=$PWD/build/deps/schwung-vst` is the short way). **From 0.6.5 the chain host is
    that source with Pung's patches** (`scripts/patches/chain-host-*.patch`, applied to a copy by the build,
-   which refuses a source they do not fit; two of them since 2026-11-30: the host interface that outlives
+   which refuses a source they do not fit; three since 2026-12-02 (a module told its host's transport, below): the host interface that outlives
    its instance, and an effect found by its own `"type"`). Built without them it has the code of 0.4.2's chain host byte for
    byte (md5 of the file 8574dd39…; a rebuild differs in debug information only: compare `.text` with
    `objcopy -O binary --only-section=.text`). `TestHostInterfaceOutlivesItsDevice` fails against a chain
@@ -593,8 +593,18 @@ caught it.
    TinyHouse): a forced push over the old branch is refused by the permission guard, and rightly, since it
    rewrites a public branch; the catalogue needs the commit on GitHub, not the branch name. **A module may be
    silent by design in the host test**: TinySID plays its tune only while the host's transport runs, and
-   `playtest` runs none, so it passes nowhere but Live; it is in the Push's pack and held out of the Mac's
-   until heard in Live on a Mac. sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
+   `playtest` runs none, so it passes nowhere but Live. **And the chain host told no module Live's
+   transport**: it answered `get_clock_status` from MIDI clock alone and, with no Move settings file on a
+   Push or a Mac, said STOPPED always, so TinySID never played. Pung's patch
+   (`chain-host-tells-a-module-its-hosts-transport.patch`, the owner's yes, 2026-12-02) asks the host around
+   the chain when no MIDI clock arrives: Live's playing and stopped. Held by
+   `TestAModuleInAChainHearsItsHostsTransport` (the built-in arpeggiator in clock sync, in a real chain); on
+   the owner's Push TinySID played only while Live played (meter 0.79), and the other 18 clock-aware
+   instruments sounded the same with Live stopped and playing and started nothing by themselves. TinySID is
+   in the pack from then on, `min_pung` 0.8.3, and still out of the Mac's until heard in Live on a Mac. Pung
+   sends MIDI clock TICKS to MIDI effect devices only (`devices.go`, `rtloop.c` `midi_clock`); Move sends
+   them to every slot, so an instrument's own tempo-locked modes (TinySID's Host Lock, a drum machine's
+   sequencer) still get none: the owner's decision. sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
    only a source that still needs it. Machinemodule (an Elektron Machinedrum emulation on gearmulator, the
    player's firmware) is left for a round of its own under the emulator rules; beat_repeat names no licence.
 4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
