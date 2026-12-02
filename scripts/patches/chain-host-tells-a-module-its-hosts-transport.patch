@@ -1,0 +1,66 @@
+Pung: a module in a chain is told its host's transport when no MIDI clock arrives.
+
+A module asks the chain host get_clock_status() (running, stopped, unavailable). The chain host
+answered from MIDI clock messages alone (chain_midi.c), which suits Move, whose sequencer sends
+them. Live sends a plugin no MIDI clock, so inside Pung every module was told UNAVAILABLE whatever
+Live did: the transport Pung hands the chain host (its bridge's get_clock_status, from Live's
+playing and stopped, sb_set_clock) never reached a module. TinySID plays its tune only while the
+transport runs, and stayed silent in Live (found on the owner's Push, 2026-12-02; withheld from
+the pack for it).
+
+Now, with no MIDI clock arriving, the host around the chain is asked, and a RUNNING or STOPPED from
+it is the answer. A clock that is arriving still wins, as on Move; a host that does not know says
+UNAVAILABLE and the old rules decide. So a clock-aware module follows Live's play and stop, as it
+follows Move's (the owner's word, 2026-12-02: "go ahead with the clock fix").
+
+Held by TestAModuleInAChainHearsItsHostsTransport.
+
+Against Schwung's worktree-vst, after Pung's two earlier patches.
+
+diff -ruN a/src/modules/chain/dsp/chain_host.c b/src/modules/chain/dsp/chain_host.c
+--- a/src/modules/chain/dsp/chain_host.c	2026-12-02 14:11:25
++++ b/src/modules/chain/dsp/chain_host.c	2026-12-02 14:11:37
+@@ -26,6 +26,7 @@
+ 
+ /* Host API provided by main host */
+ static const host_api_v1_t *g_host = NULL;
++const host_api_v1_t *chain_outer_host(void) { return g_host; }
+ 
+ 
+ /* Logging helper */
+diff -ruN a/src/modules/chain/dsp/chain_internal.h b/src/modules/chain/dsp/chain_internal.h
+--- a/src/modules/chain/dsp/chain_internal.h	2026-12-02 14:11:25
++++ b/src/modules/chain/dsp/chain_internal.h	2026-12-02 14:11:37
+@@ -1203,6 +1203,9 @@
+ 
+ /* chain_midi.c */
+ CHAIN_INTERNAL int chain_get_clock_status(void);
++/* Pung: the host around the chain (the one move_plugin_init_v2 was given), for what the chain does not
++ * know itself - its transport, when no MIDI clock arrives (chain_get_clock_status) */
++CHAIN_INTERNAL const host_api_v1_t *chain_outer_host(void);
+ CHAIN_INTERNAL int v2_load_midi_fx(chain_instance_t *inst, const char *fx_name);
+ CHAIN_INTERNAL int v2_load_midi_fx_slot(chain_instance_t *inst, int slot, const char *fx_name);
+ CHAIN_INTERNAL void v2_on_midi(void *instance, const uint8_t *msg, int len, int source);
+diff -ruN a/src/modules/chain/dsp/chain_midi.c b/src/modules/chain/dsp/chain_midi.c
+--- a/src/modules/chain/dsp/chain_midi.c	2026-12-02 14:11:25
++++ b/src/modules/chain/dsp/chain_midi.c	2026-12-02 14:11:37
+@@ -168,6 +168,19 @@
+         return MOVE_CLOCK_STATUS_RUNNING;
+     }
+ 
++    /* Pung: no MIDI clock arriving, and a host around the chain that knows its own transport (Live,
++     * through Pung's bridge: playing, or stopped) is asked. Live sends a plugin no MIDI clock, so
++     * without this every module in a Pung chain was told UNAVAILABLE whatever Live did, and one that
++     * plays only while the transport runs (TinySID) never played. A clock that IS arriving still
++     * wins, as on Move; a host that does not know says UNAVAILABLE and the rules below decide. */
++    if (!have_clock) {
++        const host_api_v1_t *h = chain_outer_host();
++        if (h && h->get_clock_status && h->get_clock_status != chain_get_clock_status) {
++            int s = h->get_clock_status();
++            if (s == MOVE_CLOCK_STATUS_RUNNING || s == MOVE_CLOCK_STATUS_STOPPED) return s;
++        }
++    }
++
+     /* Ticks aren't arriving. If we've ever seen the transport (a prior tick) or
+      * Clock Out is explicitly enabled, this is a real STOP. Stop is reported
+      * instantly when Move emits 0xFC on cable 0, otherwise within

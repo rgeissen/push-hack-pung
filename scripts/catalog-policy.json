@@ -14,12 +14,12 @@
   "elusive-muse": "prompts on Move's screen, drawn by its jog wheel: nothing for a device in Live",
   "scratch": "played with Move's jog wheel or Serato control vinyl: neither reaches a device in Live on the Push",
   "strut": "its licence is PolyForm Strict 1.0.0 (no distribution, no changes): Pung may not ship it",
-  "quilt": "its licence is PolyForm Strict 1.0.0 (no distribution, no changes): Pung may not ship it",
-  "tinysid": "it plays only once the host clock runs, and inside Pung the chain host answers a module's clock question from MIDI clock alone, which Live sends no plugin: installed, it would stay silent (found 2026-12-02; take this line out with the Pung release whose chain host passes Live's transport)"
+  "quilt": "its licence is PolyForm Strict 1.0.0 (no distribution, no changes): Pung may not ship it"
  },
  "_earned": "the sources (the catalog's \"origin\": \"pung\", \"schwung\") whose modules a player earns by sharing both their stacks and their presets (src/network.go, \"earned by sharing\"): their packages go into no tarball and no open download (scripts/release.sh, publish-catalog.sh) and reach a deployment through the network alone, from a seeder (scripts/seed-store.py). The list travels in the signed pack, so a publish turns it on or off for every Pung with no release. The owner, 2026-11-30: empty at this time, everything open; [\"pung\"] turns it on.",
  "earned": [],
  "min_pung": {
-  "_doc": "module id -> the oldest Pung that runs the catalog's version of it (the pack pung.live serves reaches older Pungs too: modpack.go). A module that uses something a Pung release added names that release here, or in its module.json (\"min_pung\")."
+  "_doc": "module id -> the oldest Pung that runs the catalog's version of it (the pack pung.live serves reaches older Pungs too: modpack.go). A module that uses something a Pung release added names that release here, or in its module.json (\"min_pung\").",
+  "tinysid": "0.8.3"
  }
 }
