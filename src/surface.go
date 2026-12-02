@@ -209,7 +209,7 @@ func newSurface(h *Host) *surface {
 	exe, _ := os.Executable()
 	u := &surface{h: h, pm: pm, view: "chain", touched: -1, peekEnc: -1, focus: -1, focusWake: make(chan struct{}, 1),
 		meta: map[string]*compMeta{}, vals: map[string]string{}, leds: map[uint16]uint8{},
-		ov: newOverrides(filepath.Join(h.dataDir, "overrides"), filepath.Join(filepath.Dir(exe), "overrides"))}
+		ov: newOverrides(filepath.Join(h.dataDir, "overrides"), uiRoot(h), filepath.Join(filepath.Dir(exe), "overrides"))}
 	h.ui = u
 	return u
 }

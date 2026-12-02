@@ -114,11 +114,14 @@ type catalogEntry struct {
 		Archive     string `json:"archive"`
 		ArchiveSize int64  `json:"archive_size"`
 	} `json:"source"`
-	Assets      json.RawMessage `json:"assets,omitempty"`
-	Subcategory string          `json:"subcategory,omitempty"`
-	Tags        []string        `json:"tags,omitempty"`
-	Released    string          `json:"released,omitempty"`
-	Updated     string          `json:"updated,omitempty"`
+	Assets json.RawMessage `json:"assets,omitempty"`
+	// UI: its screen file and its pictures on the Instruments page, by
+	// checksum (scripts/catalog-ui.py, catalogui.go)
+	UI          *catalogUI `json:"ui,omitempty"`
+	Subcategory string     `json:"subcategory,omitempty"`
+	Tags        []string   `json:"tags,omitempty"`
+	Released    string     `json:"released,omitempty"`
+	Updated     string     `json:"updated,omitempty"`
 	// Rev: Pung's packaging revision of this version (scripts/
 	// module-revisions.json; absent: 1). The module's own version says what
 	// its author released; this says Pung packed that release again (Surge
@@ -207,6 +210,8 @@ type modMgr struct {
 	// round and a pack a member handed over - would otherwise end in whichever finished last,
 	// the older reading included, and that one stood for catalogTTL (2026-12-02).
 	packMu     sync.Mutex
+	ui         uiState    // the interfaces the catalog brings (catalogui.go)
+	drawn      drawnState // the pictures drawn here (screendraw.go)
 	cat        *catalogDoc
 	catURL     string
 	catFetched time.Time // when the copy in cat was fetched

@@ -238,13 +238,32 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 	// the pictures of each module's own interface for the Modules page
 	// (make screens: front panel, band screens, segments; index.json names
 	// them), shipped beside Pung; none: the page shows the cards as before
-	if exe, err := os.Executable(); err == nil {
-		shots := http.StripPrefix("/screens/", http.FileServer(http.Dir(filepath.Join(filepath.Dir(exe), "screens"))))
-		mux.Handle("GET /screens/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-cache") // a 304 by their date, new ones after an update
-			shots.ServeHTTP(w, r)
-		}))
-	}
+	// (and over them the catalog's, for an instrument a catalog brought after
+	// the release, and pictures drawn here for one no catalog pictures:
+	// catalogui.go, screendraw.go)
+	mux.Handle("GET /screens/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache") // a 304 by their date, new ones after an update
+		rest := strings.TrimPrefix(r.URL.Path, "/screens/")
+		if rest == "index.json" {
+			if h.mods == nil {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(h.mods.uiPicturesIndex()) //nolint:errcheck
+			return
+		}
+		id, name, ok := strings.Cut(rest, "/")
+		p := ""
+		if ok && h.mods != nil {
+			p = h.mods.uiPicturePath(id, name)
+		}
+		if p == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, p)
+	}))
 
 	// Pung's devices in Live, and which one Live has selected
 	mux.HandleFunc("GET /api/pung-devices", func(w http.ResponseWriter, r *http.Request) {

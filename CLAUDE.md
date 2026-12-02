@@ -1199,6 +1199,19 @@ pung.live serves the current one (`scripts/publish-catalog.sh` -> `pung.live/cat
 on takes the newer of the two (`src/modpack.go`); a package whose checksum its own pack has is read from the
 disk; offline it goes on with its own. `own_pack_only` in the settings never asks.
 
+- **The catalog carries each instrument's interface** (2026-12-02, after the pack update of that day played
+  its three new instruments on Pung's default pages, with no picture, everywhere but the owner's Push, where
+  the files had been put by hand: a screen file and the pictures came only with a Pung release).
+  `scripts/catalog-ui.py` (run by `publish-catalog.sh` before signing) names in each entry its
+  `overrides/<id>/push_ui.js` and its `build/screens/<id>/` pictures by checksum (`"ui"`), and puts the files at
+  `catalog/ui/<sha256>`; it refuses pictures older than a screen file (**`make screens` before a catalog
+  publish**). A Pung from 0.8.3 (`src/catalogui.go`) keeps in `<data>/catalog-ui/<id>/` what differs from its
+  release, checked by checksum; the screen file is found after the player's own overlay and before the
+  shipped one; a release as new as that catalog clears the folder at its start. A Pung-native instrument's
+  screen file is in its package already. **And a module no catalog pictures** (a hand install, one a catalog
+  dropped) is drawn on the deployment itself from its probe record (`src/screendraw.go`, a view of its own
+  over a host with no devices: `TestDrawnPicturesTouchNothing`), once per version, 45 s after a start; on the
+  owner's Push that was 16 of 157.
 - **The pack key.** A served pack is taken only when signed with Pung's pack key: the public half is in
   `modpack.go`, the private one is the owner's (`~/.config/pung/pack-signing.key`, `scripts/packsign`), in no
   repository and no backup of this one. **Never make a new key**: every Pung in the world would refuse the

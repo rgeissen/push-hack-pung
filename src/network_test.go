@@ -49,6 +49,9 @@ func netWorld(t *testing.T) {
 		netGreetIn, netAnnounceIn = 0, 10*time.Millisecond
 		netGetWait, netCallWait = 10*time.Second, 5*time.Second
 		netDirAddress = "http://127.0.0.1:1" // (no directory in these tests unless one is set up)
+		// and the index at the directory's address, a stand-in's or nobody's: until 2026-12-02 every
+		// test of the network announced its library to the real index.pung.live
+		netIndexAddress = ""
 	})
 }
 

@@ -348,7 +348,11 @@ func main() {
 	lv := newLive(h)
 	h.live = lv
 	go lv.run(stop)
+	uiClearForRelease(h) // (before any screen file is read: catalogui.go)
 	surf := newSurface(h)
+	// the pictures of an instrument no catalog pictures, drawn here once the start is through
+	// (screendraw.go), so the Instruments page has them when it is first opened
+	time.AfterFunc(drawnWait+time.Second, func() { h.mods.uiPicturesIndex() })
 	h.surf.Store(surf)
 	surf.live = lv
 	lv.state().onChange = func() { surf.frameStats.byLive.Add(1); surf.dirty.Store(true) }

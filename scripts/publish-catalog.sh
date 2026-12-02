@@ -36,6 +36,10 @@ if [ "${1:-}" = "--mac" ]; then
 fi
 
 [ -f "$SRC/catalog.json" ] || { echo "no $SRC/catalog.json: run scripts/build-catalog.py first" >&2; exit 1; }
+# each instrument's screen file and pictures, named in its entry by checksum and put in $SRC/ui/, so the
+# catalog brings an instrument's interface with it (scripts/catalog-ui.py, src/catalogui.go). Before the
+# signature: the signature covers what it names.
+python3 scripts/catalog-ui.py "$SRC" || { echo "the interfaces could not be named: NOT published" >&2; exit 1; }
 # the pack is signed: a Pung takes it only with Pung's pack key (src/modpack.go).
 # The private half is the owner's (scripts/packsign keygen), in no repository.
 KEY="${PUNG_PACK_KEY:-$HOME/.config/pung/pack-signing.key}"
@@ -49,7 +53,7 @@ if find "$SRC/modules" -name '*.tar.gz' -print0 | xargs -0 -n1 tar tzf | grep -E
   echo "a package holds a ROM folder: not published" >&2; exit 1
 fi
 
-$SSH "$HOST" "mkdir -p $DEST/modules"
+$SSH "$HOST" "mkdir -p $DEST/modules $DEST/ui"
 [ $MAC = 1 ] || $SSH "$HOST" "mkdir -p $DEST/source"
 # by content: a file of the same name with other bytes is replaced (the
 # catalog's checksum must be the file's); the archives are reproducible, so
@@ -77,6 +81,12 @@ d = json.load(open(sys.argv[1])); g = set(d.get("earned") or [])
 for e in d["modules"]:
     if e.get("origin") not in g: print(e["sha256"] + "  " + e["asset"])' "$SRC/catalog.json" \
   | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's packages do not match the catalog: catalog.json NOT published" >&2; exit 1; }
+# the interfaces: each file named by its checksum, so one that is there is the one named
+rsync -r --checksum -e "$SSH" "$SRC/ui/" "$HOST:$DEST/ui/"
+python3 -c 'import json,sys
+for e in json.load(open(sys.argv[1]))["modules"]:
+    for s in sorted(set(((e.get("ui") or {}).get("files") or {}).values())): print(s + "  ui/" + s)' "$SRC/catalog.json" \
+  | sort -u | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's interfaces do not match the catalog: catalog.json NOT published" >&2; exit 1; }
 rm -f "$EARNED"
 # the signature just before the pack it signs: a Pung that reads between the
 # two finds them not matching and keeps what it has
@@ -92,8 +102,9 @@ if [ "${1:-}" = "--prune" ]; then
 c=json.load(open(sys.argv[1]))
 for e in c["modules"]:
     print(e["asset"])
+    for s in set(((e.get("ui") or {}).get("files") or {}).values()): print("ui/" + s)
     if not e["source"]["archive"].startswith("http"): print(e["source"]["archive"])' "$SRC/catalog.json")
-  printf '%s\n' "$keep" | $SSH "$HOST" "cd $DEST && sort > .keep && (ls modules/* source/* 2>/dev/null | sort | comm -23 - .keep | while read -r f; do rm -f -- \"\$f\" && echo \"pruned \$f\"; done); rm -f .keep"
+  printf '%s\n' "$keep" | $SSH "$HOST" "cd $DEST && sort > .keep && (ls modules/* source/* ui/* 2>/dev/null | sort | comm -23 - .keep | while read -r f; do rm -f -- \"\$f\" && echo \"pruned \$f\"; done); rm -f .keep"
 fi
 # pung.live's Modules page shows the same pack. The page is the site's (its
 # own repository, checked out at site/): without it the pack is published and

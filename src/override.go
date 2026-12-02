@@ -254,6 +254,17 @@ func newOverrides(dirs ...string) *overrides {
 	return &overrides{dirs: dirs, sets: map[string]*overrideSet{}}
 }
 
+// forget: a module's screen file is read again the next time it is asked
+// for (a catalog brought another one: catalogui.go)
+func (o *overrides) forget(id string) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	delete(o.sets, id)
+	o.mu.Unlock()
+}
+
 func (o *overrides) find(m ModuleInfo) string {
 	cands := []string{filepath.Join(m.Dir, "push_ui.js")}
 	for _, d := range o.dirs {
