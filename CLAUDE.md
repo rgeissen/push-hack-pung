@@ -466,6 +466,41 @@ the design, the files and the measurements; what is not in it:
   The governor's and the system page's readings have a Mac's version (`src/sysread_darwin.go`, asked for
   through `onMac`); a new reading from `/proc` or `/sys` needs its counterpart there.
 
+## Pung and an Ableton update (tried on the owner's Push, 2026-12-02: Live 13.0b25 -> 13.0b29)
+
+An update writes the Push's OTHER root partition (primary/secondary) and starts from it: everything in `/etc`
+is new, so Push Hack's and Pung's start-up scripts, their rc links, Push Display's `LD_PRELOAD` line in
+`/etc/init.d/push3` and the SSH host keys are gone. Everything on `/data` survives: the hacks, Pung, its data,
+`Pung.vst3`, the Remote Script, root's SSH key (`/data/settings/ssh/authorized_keys`) and Live's settings (the
+new Live took the PushHack control surface over by itself). **The owner's word**: players update and then
+switch Pung back on; getting ready first is optional and recommended, never required.
+
+- **After**: the Pung Installer (0.5.0, `installer/reactivate.go`) finds the hacks on `/data` whose start-up
+  script is missing and offers **Switch Pung back on**: their scripts written again (the catalog's; Push
+  Display's own, kept in the installer: `pushdisplay.initd`, Push Hack v0.2.0-alpha, MIT), Push Hack first,
+  Push Display last (it puts the hook into the new push3 and restarts the Push's software), Live's recovery
+  question answered Yes (CC 27, as `restart-live.sh`), Live waited for. Nothing is downloaded. **The changed
+  host key** is recognised: a word the installer keeps on the Push (`/data/push-hack/.pung-installer-id`, root
+  only) and beside the address on the computer; the same word is the same Push, and every key of the computer
+  is tried (the host key is checked before any key: the first key failing said nothing, found by the page
+  test). A Push installed before 0.5.0 has no word yet: the "another identity" message says an update is the
+  usual reason. Held by `installer/test/reactivate/run.sh` (a stand-in Push in Docker: one hack off, an
+  "update", another machine at the same address) and a WebKit pointer test of the two screens (scratch).
+  pung.live's Deployments page tells a Push whose Pung is off from one that is off (Ableton's own page,
+  `/ssh` on port 80, answers: `pungOff` in `site/pushlink.js`) and points to the installer.
+- **Before (optional)**: Setup on Pung's page, *Before an Ableton update* (`src/osupdate.go`,
+  `/api/push/os-update`): Push Display's own `stop` takes the hook out and restarts the Push's software, Live's
+  question is answered; the same card puts it back. Push Hack's documentation records an update that froze at
+  6 % with the hook in (hard power-off). **Not yet pressed on the real Push** (the permission guard: two Live
+  restarts need the owner's word); held by `TestBeforeAnAbletonUpdate` with stand-ins.
+- **Not done, on purpose**: anything that changes Ableton's update path (`/etc/swupdate`, `/opt/push3/reboot.sh`:
+  the owner's no), and asking Ableton's update server whether an update waits (Push Hack's author decided
+  against it, `plans/2026-08-16-update-guard.md` in Push Hack: an early warning needs it, the Push's logs are
+  silent until 163 ms before an update writes). Whether an update WITHOUT getting ready freezes today is not
+  known: test it at the next beta, with the owner at the Push.
+- **What bit by hand**: every restart of `push3` leaves Live's "recover your work?" question; after the update
+  Live opened Ableton's demo Set; the SSH host key changed (`ssh-keygen -R push.local` here).
+
 ## When the Push froze: getting an unsaved Set back
 
 After a hard freeze Live may open its empty default Set instead of asking to recover ("Detected a prior

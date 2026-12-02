@@ -66,7 +66,9 @@ type state struct {
 	Steps          []step    `json:"steps"`
 	DLDone         int64     `json:"dl_done"`
 	DLTotal        int64     `json:"dl_total"`
-	Did            []string  `json:"did"` // what the last install did: push-hack, pung
+	Did            []string  `json:"did"`        // what the last install did: push-hack, pung, reactivated
+	Updated        bool      `json:"updated"`    // the Push has new SSH host keys and is the same Push (an Ableton update)
+	LiveReady      bool      `json:"live_ready"` // after a reactivation: Live answered through the PushHack Remote Script
 	LiveRestarting bool      `json:"live_restarting"`
 
 	signer ssh.Signer
@@ -121,7 +123,7 @@ func normAddr(a string) string {
 // find: the Push answers on SSH; then a key of this computer it lets in, or the key step
 func find(addr string) {
 	st.set(func() {
-		st.Addr, st.Phase, st.Error, st.ErrorWhy, st.Push, st.Steps = addr, "finding", "", "", nil, nil
+		st.Addr, st.Phase, st.Error, st.ErrorWhy, st.Push, st.Steps, st.Updated = addr, "finding", "", "", nil, nil, false
 	})
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(addr, "22"), 6*time.Second)
 	if err != nil {
@@ -139,9 +141,26 @@ func find(addr string) {
 		}
 		c, err := dial(addr, "root", sg)
 		if errors.Is(err, errHostChanged) {
+			// an Ableton update gives the Push new SSH keys: the same Push is recognised by the
+			// word this installer kept on it (reactivate.go), and the page says why
+			// (with every key of this computer: the host key is checked before any key is tried, so the
+			// first one failing says nothing of the others; the stand-in Push's page test, 2026-12-02)
+			for _, k2 := range candidateKeys() {
+				sg2, err := loadSigner(k2)
+				if err != nil {
+					continue
+				}
+				if c, ok := sameAfterUpdate(addr, sg2); ok {
+					name := k2[strings.LastIndexAny(k2, `/\`)+1:]
+					st.set(func() { st.signer, st.KeyName, st.Updated = sg2, name, true })
+					inspectNow(c)
+					c.Close()
+					return
+				}
+			}
 			st.set(func() {
 				st.Phase, st.ErrorWhy = "find", "host-changed"
-				st.Error = "This Push answers with another identity than when this computer last talked to it (a Push that was reset does). If you trust it, forget the old one and find it again."
+				st.Error = "This Push answers with another identity than when this computer last talked to it. That is expected after an Ableton update, and after a Push was reset. If you just updated your Push, it is the same Push: forget the old identity and find it again."
 			})
 			return
 		}
@@ -255,6 +274,7 @@ func install() {
 		st.set(func() { st.Phase = "failed" })
 		return
 	}
+	rememberPushID(root, addr) // (so that after an Ableton update this Push is known again: reactivate.go)
 	in = inspect(root, addr)
 	st.say("Pung " + rel.Version + " runs on your Push")
 	st.set(func() {
@@ -379,6 +399,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 			} else {
 				go install()
 			}
+		}
+	case "/api/reactivate": // after an Ableton update: what is on /data, switched back on (reactivate.go)
+		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() != "mac" {
+			go reactivate()
 		}
 	case "/api/remove-mac":
 		if !busy() && st.target() == "mac" {

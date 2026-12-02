@@ -184,6 +184,7 @@ func main() {
 	h.sounds.libraryRoutes(mux)
 	registerRide(mux, *data, buildVersion)
 	h.contractRoutes(mux)
+	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
 	h.rackRoutes(mux)

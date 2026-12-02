@@ -1106,6 +1106,43 @@
     try { showOld((await api("/api/status")).set_contract); } catch (e) { /* no card */ }
   }
 
+  // Before an Ableton update (osupdate.go): optional, the safer way. The card is a Push's only, and says
+  // how the Push stands; while Live restarts it looks again every two seconds.
+  let osuTimer = 0;
+  async function loadOSUpdate() {
+    const card = $("osu-card");
+    if (!card) return;
+    let s;
+    try { s = await api("/api/push/os-update"); } catch (e) { card.hidden = true; return; }
+    card.hidden = !s.push;
+    if (card.hidden) return;
+    const btn = $("osu-btn"), text = $("osu-text"), note = $("osu-note");
+    clearTimeout(osuTimer);
+    if (s.busy) {
+      text.textContent = s.busy === "ready" ? "Getting the Push ready: Push Hack's display hook goes out and Live restarts once, with your Set." : "Switching the display hook back on: Live restarts once, with your Set.";
+      btn.hidden = true;
+      note.textContent = "Live is restarting\u2026";
+      osuTimer = setTimeout(loadOSUpdate, 2000);
+      return;
+    }
+    btn.hidden = false;
+    if (s.ready) {
+      text.innerHTML = "<b>The Push is ready for Ableton's update.</b> Start it in the Push's own settings. Pung keeps running; its view on the Push's screen is off until it is switched back on: after the update, open the Pung Installer on your computer and press <i>Switch Pung back on</i>.";
+      btn.textContent = "Not updating after all: switch the display back on";
+    } else {
+      text.textContent = "An update of the Push's own software switches Pung off; afterwards the Pung Installer switches it back on in one press. Updating straight away works. Getting the Push ready first is the safer way: Push Hack's display hook goes out of the Push's software, so it cannot get in the update's way.";
+      btn.textContent = "Get the Push ready for an update";
+    }
+    note.textContent = s.error ? "That did not work: " + s.error : "";
+    btn.onclick = async () => {
+      if (!window.confirm((s.ready ? "Switch Push Hack's display hook back on?" : "Get the Push ready for an Ableton update?") + " Live restarts once and reopens your Set: save it first.")) return;
+      btn.disabled = true;
+      try { await post("/api/push/os-update", { ready: !s.ready }); } catch (e) { toast((e && e.message) || "That did not work.", true); }
+      btn.disabled = false;
+      loadOSUpdate();
+    };
+  }
+
   async function boot() {
     $("follow-live").onchange = (e) => { state.follow = e.target.checked; if (state.follow) refreshStatus(); };
     $("snd-open").onclick = openDrawer;
@@ -1123,6 +1160,7 @@
     }));
     loadPrefs();
     loadOld();
+    loadOSUpdate();
     siteLinks();
     await refreshStatus();
     setInterval(refreshStatus, 1000);

@@ -1,5 +1,11 @@
 The Pung Installer
 
+pushdisplay.initd is Push Display's service script from Push Hack, unchanged, at
+the release the installer installs (v0.2.0-alpha): https://github.com/federico-pepe/ableton-push-hack,
+MIT License, Copyright (c) 2026 Federico Pepe (the licence text below). It is
+kept here so that switching Push Hack back on after an Ableton update needs
+nothing from the network (reactivate.go).
+
 Parts of push.go and pushhack.go (the SSH client, the scp copy, the Push's
 user-data folder, the core hacks' files and service script, and the PushHack
 Remote Script install) are adapted from the Push Hack Installer:

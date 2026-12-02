@@ -156,7 +156,22 @@
     return { p, m, l, needPH, pungAct };
   }
 
+  // after an Ableton update: Push Hack and Pung are on the Push, switched off (reactivate.go)
+  function readyReactivate() {
+    const p = S.push || {};
+    const names = { "push-manager": "Push Manager", "push-catalog": "Push Hack Catalog", "push-display": "Push Display", pung: "Pung" };
+    const rows = (p.dormant || []).map((id) => `<div><span class="dot add">↺</span><span><b>${esc(names[id] || id)}</b> <span class="sub">on your Push, switched off</span></span><span class="v">back on</span></div>`);
+    return `<p class="kicker">Step 3</p><h1>Ableton's update switched Pung off</h1>
+      <p class="lead">Found at <b>${esc(p.addr)}</b>${p.firmware ? ` <span class="sub">· system ${esc(p.firmware)}</span>` : ""}. An update of the Push's own software leaves everything of Pung's on the Push &mdash; your instruments, sounds, ROMs and settings &mdash; and switches it off. One press switches it back on; nothing is downloaded.</p>
+      ${S.updated ? `<div class="alert note"><p>The Push has a new identity on the network since its update. It is the same Push: the installer recognised it.</p></div>` : ""}
+      <div class="have">${rows.join("")}</div>
+      <div class="alert note"><p><b>Save your Set first.</b> Live restarts once while Push Hack comes back, and reopens your Set.</p></div>
+      <div class="row"><button class="btn primary" id="reactivate" type="button">Switch Pung back on</button>
+        <button class="btn ghost" id="back" type="button">Another Push</button></div>`;
+  }
+
   function ready() {
+    if ((S.push || {}).reactivate) return readyReactivate();
     const { p, m, l, needPH, pungAct } = plan();
     const rows = [];
     rows.push(p.push_hack_ok
@@ -262,6 +277,15 @@
   function done() {
     const p = S.push || {}, did = S.did || [];
     const port = p.pung_port || 7720;
+    if (did.includes("reactivated")) {
+      const live = S.live_ready
+        ? `<div class="alert ok"><p>Push Hack and Pung run again, and Live is back with your Set. You can close the installer.</p></div>`
+        : `<div class="alert"><p>Push Hack and Pung run again, but Live did not answer Pung yet. On the Push, in Live's settings: MIDI → Control Surface, choose <b>PushHack</b>.</p></div>`;
+      return `<p class="kicker">Done</p><h1>Pung is back on</h1>${steps()}${live}
+        <div class="next"><div class="item"><span class="n">1</span><div><p><b>The next time Ableton offers an update,</b> Pung's own page can get the Push ready for it first: Setup, <i>Before an Ableton update</i>. It is not needed; it is the safer way.</p>
+          <div class="row"><a class="btn" href="http://${esc(p.addr)}:${port}/#setup" target="_blank" rel="noopener">Pung on your Push ↗</a></div></div></div></div>
+        <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
+    }
     const items = [];
     if (did.includes("push-hack")) items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Turn on the PushHack control surface.</b> On the Push, in Live's settings: MIDI → Control Surface, choose <b>PushHack</b>. Pung reads Live's tracks and devices through it.</p></div></div>`);
     items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Restart Live once,</b> so Pung's devices appear in Push's browser. Save your Set first; Live reopens it.</p>
@@ -290,6 +314,7 @@
       act("install", r ? { rack: r.checked } : {});
     });
     on("recheck", () => act("recheck"));
+    on("reactivate", () => act("reactivate"));
     on("copy", async () => {
       try { await navigator.clipboard.writeText(S.pubkey); } catch (e) {
         const r = document.createRange(); r.selectNodeContents($("pub")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand("copy");
