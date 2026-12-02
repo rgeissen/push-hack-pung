@@ -491,13 +491,24 @@ switch Pung back on; getting ready first is optional and recommended, never requ
 - **Before (optional)**: Setup on Pung's page, *Before an Ableton update* (`src/osupdate.go`,
   `/api/push/os-update`): Push Display's own `stop` takes the hook out and restarts the Push's software, Live's
   question is answered; the same card puts it back. Push Hack's documentation records an update that froze at
-  6 % with the hook in (hard power-off). **Not yet pressed on the real Push** (the permission guard: two Live
-  restarts need the owner's word); held by `TestBeforeAnAbletonUpdate` with stand-ins.
+  6 % with the hook in (hard power-off). **Pressed on the real Push with a pointer, 2026-12-02** (both ways, with the save); held by
+  `TestBeforeAnAbletonUpdate` with stand-ins.
 - **Not done, on purpose**: anything that changes Ableton's update path (`/etc/swupdate`, `/opt/push3/reboot.sh`:
   the owner's no), and asking Ableton's update server whether an update waits (Push Hack's author decided
   against it, `plans/2026-08-16-update-guard.md` in Push Hack: an early warning needs it, the Push's logs are
   silent until 163 ms before an update writes). Whether an update WITHOUT getting ready freezes today is not
   known: test it at the next beta, with the owner at the Push.
+- **Every restart of Live that Pung, its installer or I make saves the Set first** (the owner, 2026-12-02:
+  "just always automatically save the work before you do the restart"). The way is Push's own Save, CC 82
+  to Push3's input after the surface is Live's (`saveSetScript`, `src/osupdate.go`; the same in
+  `installer/reactivate.go`, held by `TestTheSetIsSavedTheSameEverywhere`): an untitled Set gets a name of
+  Push's own in `/data/Music/Ableton/Sets`, a named one is written over, an unchanged one is not written.
+  It runs before the card's two presses, before an Apply's `restart-live.sh` (core's: it saves nothing)
+  and before the installer starts Push Display. **Without it, a second restart while Live was still
+  recovering asks "While recovering your work, Live crashed again …"** (seen that day, 40 s after the
+  first), which nothing answered; with it both restarts asked the ordinary question and a renamed track
+  was in Live and in the saved file after both. Pung and the installer now answer either question Yes, at
+  most twice. By hand: the same CC 82 before any `kill`, `restart-live.sh` or service restart that ends Live.
 - **What bit by hand**: every restart of `push3` leaves Live's "recover your work?" question; after the update
   Live opened Ableton's demo Set; the SSH host key changed (`ssh-keygen -R push.local` here).
 

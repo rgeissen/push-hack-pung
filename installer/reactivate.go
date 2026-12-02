@@ -13,7 +13,8 @@ package main
 // start-up script is missing gets one again, as it was installed (the
 // catalog's service script; Push Display's own, kept in this installer), Push
 // Hack first and Push Display last: its start puts the hook into the new
-// push3 and restarts the Push's software, Live with it. Live then asks to
+// push3 and restarts the Push's software, Live with it; the Set is saved just
+// before (saveSetScript). Live then asks to
 // recover the Set, and the answer is Yes, as Pung's restart-live.sh gives it.
 
 import (
@@ -106,6 +107,10 @@ func reactivate() {
 	}
 	for _, id := range ids {
 		if id == "push-display" {
+			// the Set first, always: Push Display's start restarts Live
+			st.say("Saving your Set")
+			out, _ := root.run(saveSetScript)
+			note("reactivate: %s", strings.TrimSpace(out))
 			st.say("Push Display, and Live restarts once with it")
 		} else {
 			st.say("Switching " + hackLabel(id) + " back on")
@@ -160,6 +165,50 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
+// saveSetScript: the Set saved before Live restarts, as a hand would: Push's
+// own Save (CC 82 to Push3's input), after the surface is Live's (Pung's view
+// holds the buttons back while it has it). An untitled Set gets a name of
+// Push's own in /data/Music/Ableton/Sets, a named one is written over, an
+// unchanged one is not written at all (seen on the owner's Push, 2026-12-02).
+// Prints "saved <file>", or why nothing was. The SAME script is in Pung
+// (src/osupdate.go; TestTheSetIsSavedTheSameEverywhere).
+const saveSetScript = `python3 - <<'PY'
+# save-the-set (begin)
+import os, struct, subprocess, time, urllib.request
+try:
+    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:7701/api/surface/leave", data=b'{"app":"pung","to":"live"}', headers={"Content-Type": "application/json"}, method="POST"), timeout=3).read()
+    time.sleep(1)
+except Exception:
+    pass
+try:
+    out = subprocess.run(["aconnect", "-l"], capture_output=True, text=True).stdout
+except OSError:
+    out = ""
+port, c = "", ""
+for line in out.splitlines():
+    if line.startswith("client ") and "RtMidi Input Client" in line: c = line.split()[1].rstrip(":")
+    elif "Ableton Internal Input" in line and c: port = c + ":0"; break
+if not port:
+    print("save: Live has no input port (not running?)"); raise SystemExit
+t0 = time.time() - 1
+t = bytes([0x00,0xB0,82,127, 0x10,0xB0,82,0, 0x00,0xFF,0x2F,0x00])
+p = "/tmp/pung-save.mid"
+open(p, "wb").write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 96) + b"MTrk" + struct.pack(">I", len(t)) + t)
+subprocess.run(["aplaymidi", "-p", port, p])
+def written():
+    for root, dirs, files in os.walk("/data/Music/Ableton/Sets"):
+        for f in files:
+            if f.endswith(".als") and os.path.getmtime(os.path.join(root, f)) > t0: return os.path.join(root, f)
+for _ in range(16):
+    time.sleep(0.5)
+    w = written()
+    if w:
+        print("saved " + w); time.sleep(1); break
+else:
+    print("save: nothing written (no change since the Set was last saved)")
+# save-the-set (end)
+PY`
+
 // answerRecoveryScript: after Push Display restarted the Push's software, Live
 // asks whether to recover the Set; Yes (CC 27 to Push3's own input, as
 // restart-live.sh answers it), then wait for Live through the PushHack Remote
@@ -174,13 +223,17 @@ def up():
     except OSError:
         return False
 def asked():
+    # Live's questions since the restart: "Live unexpectedly quit ..." and,
+    # when the restart came while Live was still recovering, "While recovering
+    # your work, Live crashed again ..." (seen 2026-12-02); Yes to each
     logs = sorted(glob.glob("/data/.config/Ableton/Live */Log.txt"), key=os.path.getmtime)
-    if not logs: return False
+    if not logs: return 0
+    n = 0
     with open(logs[-1], "rb") as f:
         f.seek(max(0, os.path.getsize(logs[-1]) - 65536))
         for line in f.read().decode("utf-8", "replace").splitlines():
-            if "Live unexpectedly quit" in line and line[:19] >= start: return True
-    return False
+            if "Message Box:" in line and "recover your work?" in line and line[:19] >= start: n += 1
+    return n
 def yes():
     out = subprocess.run(["aconnect", "-l"], capture_output=True, text=True).stdout
     port, c = "", ""
@@ -192,13 +245,14 @@ def yes():
     p = "/tmp/pung-yes.mid"
     open(p, "wb").write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 96) + b"MTrk" + struct.pack(">I", len(t)) + t)
     return subprocess.run(["aplaymidi", "-p", port, p]).returncode == 0
-time.sleep(5)  # (Push Display's start has just restarted the Push's software)
-said = False
+time.sleep(5)  # (the Push's software has just restarted)
+said = 0
 for _ in range(150):
     if up(): print("live ready"); break
-    if not said and asked():
+    if said < min(asked(), 2):  # (a third question is a Set that crashes Live: a person decides)
         time.sleep(1)  # the box is drawn just after it is logged
-        said = yes(); print("answered yes" if said else "no input port")
+        if yes(): said += 1; print("answered yes")
+        else: print("no input port")
     time.sleep(1)
 PY`
 

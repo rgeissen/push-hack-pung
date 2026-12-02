@@ -6,7 +6,8 @@ package main
 // 6 %, needing a hard power-off. So a player may get the Push ready first:
 // Push Display's own service script takes the hook out and restarts the Push's
 // software without it (its stop; the contract lives there, it is not done
-// again here), and Live's question whether to recover the Set is answered
+// again here). The Set is saved first, always (saveSetScript), and Live's
+// question whether to recover the Set is answered
 // Yes. Updating without this works as well (tried on the owner's Push,
 // 2026-12-02: 13.0b25 -> 13.0b29, prepared); afterwards the Pung Installer
 // switches Push Hack and Pung back on (installer/reactivate.go).
@@ -31,6 +32,14 @@ var (
 	displayService = "/etc/init.d/push-hack-push-display"
 	// answerLive: after the Push's software restarted, Live's recovery
 	// question answered Yes and Live waited for; true when Live answers
+	// saveSet: the Set saved before the restart (saveSetScript); what it said
+	saveSet = func() string {
+		out, err := exec.Command("sh", "-c", saveSetScript).CombinedOutput()
+		if err != nil {
+			return "save: " + err.Error()
+		}
+		return strings.TrimSpace(string(out))
+	}
 	answerLive = func() bool {
 		out, err := exec.Command("sh", "-c", answerRecoveryScript).Output()
 		return err == nil && strings.Contains(string(out), "live ready")
@@ -73,6 +82,8 @@ func (o *osUpdate) change(ready bool) {
 	o.busy, o.err = what, ""
 	o.mu.Unlock()
 	go func() {
+		// the Set first, always: Live restarts with the hook's change
+		log.Printf("os update: %s", saveSet())
 		out, err := exec.Command(displayService, arg).CombinedOutput()
 		live := false
 		why := ""
@@ -82,7 +93,9 @@ func (o *osUpdate) change(ready bool) {
 		case ready == hooked():
 			why = "the Push's start-up script did not change"
 		default:
-			live = answerLive()
+			if live = answerLive(); !live {
+				why = "Live did not come back by itself: look at the Push's screen"
+			}
 		}
 		o.mu.Lock()
 		o.busy, o.err, o.live = "", why, live
@@ -114,6 +127,52 @@ func (h *Host) osUpdateRoutes(mux *http.ServeMux) {
 	})
 }
 
+// saveSetScript: the Set saved before Live restarts, as a hand would: Push's
+// own Save (CC 82 to Push3's input), after the surface is Live's (Pung's view
+// holds the buttons back while it has it). An untitled Set gets a name of
+// Push's own in /data/Music/Ableton/Sets, a named one is written over, an
+// unchanged one is not written at all (seen on the owner's Push, 2026-12-02).
+// Prints "saved <file>", or why nothing was. Run before every restart of
+// Live Pung makes (this card; an Apply, before core's restart-live.sh, which
+// saves nothing); the SAME script is in the Pung Installer
+// (installer/reactivate.go; TestTheSetIsSavedTheSameEverywhere).
+const saveSetScript = `python3 - <<'PY'
+# save-the-set (begin)
+import os, struct, subprocess, time, urllib.request
+try:
+    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:7701/api/surface/leave", data=b'{"app":"pung","to":"live"}', headers={"Content-Type": "application/json"}, method="POST"), timeout=3).read()
+    time.sleep(1)
+except Exception:
+    pass
+try:
+    out = subprocess.run(["aconnect", "-l"], capture_output=True, text=True).stdout
+except OSError:
+    out = ""
+port, c = "", ""
+for line in out.splitlines():
+    if line.startswith("client ") and "RtMidi Input Client" in line: c = line.split()[1].rstrip(":")
+    elif "Ableton Internal Input" in line and c: port = c + ":0"; break
+if not port:
+    print("save: Live has no input port (not running?)"); raise SystemExit
+t0 = time.time() - 1
+t = bytes([0x00,0xB0,82,127, 0x10,0xB0,82,0, 0x00,0xFF,0x2F,0x00])
+p = "/tmp/pung-save.mid"
+open(p, "wb").write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 96) + b"MTrk" + struct.pack(">I", len(t)) + t)
+subprocess.run(["aplaymidi", "-p", port, p])
+def written():
+    for root, dirs, files in os.walk("/data/Music/Ableton/Sets"):
+        for f in files:
+            if f.endswith(".als") and os.path.getmtime(os.path.join(root, f)) > t0: return os.path.join(root, f)
+for _ in range(16):
+    time.sleep(0.5)
+    w = written()
+    if w:
+        print("saved " + w); time.sleep(1); break
+else:
+    print("save: nothing written (no change since the Set was last saved)")
+# save-the-set (end)
+PY`
+
 // answerRecoveryScript: Live asks whether to recover the Set after the Push's
 // software restarted; Yes (CC 27 to Push3's own input, as restart-live.sh
 // answers it), then Live is waited for through the PushHack Remote Script.
@@ -128,13 +187,17 @@ def up():
     except OSError:
         return False
 def asked():
+    # Live's questions since the restart: "Live unexpectedly quit ..." and,
+    # when the restart came while Live was still recovering, "While recovering
+    # your work, Live crashed again ..." (seen 2026-12-02); Yes to each
     logs = sorted(glob.glob("/data/.config/Ableton/Live */Log.txt"), key=os.path.getmtime)
-    if not logs: return False
+    if not logs: return 0
+    n = 0
     with open(logs[-1], "rb") as f:
         f.seek(max(0, os.path.getsize(logs[-1]) - 65536))
         for line in f.read().decode("utf-8", "replace").splitlines():
-            if "Live unexpectedly quit" in line and line[:19] >= start: return True
-    return False
+            if "Message Box:" in line and "recover your work?" in line and line[:19] >= start: n += 1
+    return n
 def yes():
     out = subprocess.run(["aconnect", "-l"], capture_output=True, text=True).stdout
     port, c = "", ""
@@ -147,11 +210,12 @@ def yes():
     open(p, "wb").write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 96) + b"MTrk" + struct.pack(">I", len(t)) + t)
     return subprocess.run(["aplaymidi", "-p", port, p]).returncode == 0
 time.sleep(5)  # (the Push's software has just restarted)
-said = False
+said = 0
 for _ in range(150):
     if up(): print("live ready"); break
-    if not said and asked():
+    if said < min(asked(), 2):  # (a third question is a Set that crashes Live: a person decides)
         time.sleep(1)  # the box is drawn just after it is logged
-        said = yes(); print("answered yes" if said else "no input port")
+        if yes(): said += 1; print("answered yes")
+        else: print("no input port")
     time.sleep(1)
 PY`

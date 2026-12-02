@@ -182,6 +182,9 @@ func (mm *modMgr) afterStart(base string) {
 				log.Printf("modules: apply: the state of %d device(s) kept for the Set Live recovers", n)
 			}
 		}
+		// the Set saved first, always (osupdate.go, saveSetScript): core's
+		// restart-live.sh ends Live and answers its recovery question, and saves nothing
+		log.Printf("modules: apply: %s", saveSet())
 		script := filepath.Join(base, "restart-live.sh")
 		out, err := exec.Command("/bin/sh", script).CombinedOutput()
 		tail := strings.TrimSpace(string(out))

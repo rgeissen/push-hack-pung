@@ -1119,7 +1119,7 @@
     const btn = $("osu-btn"), text = $("osu-text"), note = $("osu-note");
     clearTimeout(osuTimer);
     if (s.busy) {
-      text.textContent = s.busy === "ready" ? "Getting the Push ready: Push Hack's display hook goes out and Live restarts once, with your Set." : "Switching the display hook back on: Live restarts once, with your Set.";
+      text.textContent = s.busy === "ready" ? "Getting the Push ready: your Set is saved, Push Hack's display hook goes out, and Live restarts once and opens it again." : "Switching the display hook back on: your Set is saved, and Live restarts once and opens it again.";
       btn.hidden = true;
       note.textContent = "Live is restarting\u2026";
       osuTimer = setTimeout(loadOSUpdate, 2000);
@@ -1135,7 +1135,7 @@
     }
     note.textContent = s.error ? "That did not work: " + s.error : "";
     btn.onclick = async () => {
-      if (!window.confirm((s.ready ? "Switch Push Hack's display hook back on?" : "Get the Push ready for an Ableton update?") + " Live restarts once and reopens your Set: save it first.")) return;
+      if (!window.confirm((s.ready ? "Switch Push Hack's display hook back on?" : "Get the Push ready for an Ableton update?") + " Your Set is saved first; Live restarts once and opens it again.")) return;
       btn.disabled = true;
       try { await post("/api/push/os-update", { ready: !s.ready }); } catch (e) { toast((e && e.message) || "That did not work.", true); }
       btn.disabled = false;
