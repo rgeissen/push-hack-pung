@@ -20,7 +20,7 @@ release, and native instruments built from gearmulator (`native/`).
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
-| Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (branch `push-face`, not released) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
+| Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (Pung 0.9.0; needs Max for Live) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
 | The Pung Rack: playing without a DAW on a Mac - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
@@ -1090,8 +1090,8 @@ this network by letting pung core participate as a client."*
   members hold a thing, and flags counting hard against it. **Stars and flags, no written reviews**:
   text from strangers needs somebody to answer for it. **Browse always, take only if you share** - the
   opt-in motivation made visible. Nothing is fetched before a player presses for it.
-- **What a player took is here** (found 2026-12-03 with two players on the stage and demo presets; fixed on
-  branch `fix/taken-is-here`, not released): a taken preset is written anew by the sound store (its own
+- **What a player took is here** (found 2026-12-03 with two players on the stage and demo presets; fixed in
+  Pung 0.9.0): a taken preset is written anew by the sound store (its own
   note, `from: network`) and is never in the offer index, so nothing called it "here": the browser offered
   it again after a reload and each press made "Name 2". `<data>/network/taken.json` says which object each
   adopted file was (`markTaken`, `takenHere`, `netlib.go`); the browser marks those while the file is

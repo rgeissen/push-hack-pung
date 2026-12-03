@@ -1,6 +1,6 @@
 # Pung in Live on a computer: one device, in the chain and on the Push
 
-*Built 2026-12-03 on branch `push-face`. Not released. Code: `src/livewrap.go`, `src/livewrap/pungwrap.js`,
+*Pung 0.9.0 (built 2026-12-03). Code: `src/livewrap.go`, `src/livewrap/pungwrap.js`,
 `src/face.go`.*
 
 ## What the owner asked for
