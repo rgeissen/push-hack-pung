@@ -51,6 +51,10 @@ import (
 // forwards the index's calls since that night, so a 0.8.0 Pung works too.
 var netIndexAddress = "https://index.pung.live"
 
+// netIndexName: how what the index answered is told apart from what a member
+// answered, among an object's holders. Never a maker's name (netindex.go, remember).
+const netIndexName = "pung.live"
+
 func init() {
 	if v := os.Getenv("PUNG_INDEX_URL"); v != "" {
 		netIndexAddress = strings.TrimSuffix(v, "/")
@@ -346,7 +350,7 @@ func (r *netRegistry) ask(ctx context.Context, q netIndexQuery) (*netIndexAnswer
 		items = append(items, it)
 	}
 	if len(items) > 0 {
-		r.n.index.remember(items, "pung.live", "pung.live", "pung.live", now)
+		r.n.index.remember(items, netIndexName, "", netIndexName, now)
 		r.n.index.save()
 	}
 	return &out, nil

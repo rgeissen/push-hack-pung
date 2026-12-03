@@ -117,3 +117,44 @@ func TestWhatWasTakenIsHere(t *testing.T) {
 		}
 	}
 }
+
+// pung.live's index made nothing: an object it names without a maker has no
+// maker here, an earlier Pung's "pung.live" is taken back, and a member's
+// own answer names it. (Every preset of a player with no "known as" name was
+// shown as made by pung.live on a 0.8.3: seen 2026-12-03 on the owner's Push
+// and on the seeder, with demo presets.)
+func TestTheIndexIsNoMaker(t *testing.T) {
+	ix := &netIndex{objs: map[string]*netObject{}}
+	now := time.Now()
+	id := strings.Repeat("ab", 32)
+	it := netLibraryItem{ID: id, Kind: "preset", Name: "Demo Pad", Module: "free"}
+	ix.remember([]netLibraryItem{it}, netIndexName, "", netIndexName, now)
+	o := ix.objs["preset/"+id]
+	if o == nil {
+		t.Fatal("the index's answer was not remembered")
+	}
+	if o.By != "" {
+		t.Fatalf("an object the index named without a maker is shown as made by %q", o.By)
+	}
+	if o.Offers != 1 {
+		t.Fatalf("it is held by %d, want the one the index stands for", o.Offers)
+	}
+	// what a Pung before this wrote down
+	o.By = netIndexName
+	ix.remember([]netLibraryItem{it}, netIndexName, "", netIndexName, now)
+	if o.By != "" {
+		t.Fatalf("an earlier Pung's %q stayed", o.By)
+	}
+	// a member answers: its name, or the start of its fingerprint
+	member := strings.Repeat("4e", 32)
+	ix.remember([]netLibraryItem{it}, member, "", "", now)
+	if o.By != member[:8] {
+		t.Fatalf("made by %q, want the member's short id", o.By)
+	}
+	// and a maker the index does name is the maker
+	id2 := strings.Repeat("cd", 32)
+	ix.remember([]netLibraryItem{{ID: id2, Kind: "preset", Name: "Named", Module: "free", By: "Alex"}}, netIndexName, "", netIndexName, now)
+	if got := ix.objs["preset/"+id2].By; got != "Alex" {
+		t.Fatalf("made by %q, want Alex", got)
+	}
+}
