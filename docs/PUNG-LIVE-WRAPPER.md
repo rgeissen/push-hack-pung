@@ -53,10 +53,19 @@ At each start on a Mac, where a Max for Live is found
 off (Setup, *Pung's screens in Live and on a Push*; `no_live_wrappers` in the settings;
 `GET`/`POST /api/live/wrappers`): `<User Library>/Pung/<Instrument>.amxd` for every class, and
 `pungwrap.js` beside them (Max finds a device's script in the device's folder). The User Library is the one
-Live's `Library.cfg` names. Files are written only where they changed. A device Pung wrote for an instrument
-that is no longer offered is removed, as long as it still is the file Pung wrote
-(`<data>/live-wrappers.json` holds the checksums); nothing else in the folder is touched. Switching off
+Live's `Library.cfg` names. Files are written only where they changed, and only by **the installed Pung**
+(the one with a computer's own data folder): the folder is the player's, one for every Pung on the machine,
+and each device carries the port it calls, so a test's Pung on another port would point them all at itself.
+`<data>/live-wrappers.json` holds the checksum of every file Pung wrote. A file that is neither that nor
+what Pung means to write now is the player's (edited in Max and saved, or theirs before Pung wrote any) and
+is left as it is, with a line in the log. A device Pung wrote for an instrument that is no longer offered
+is removed while it still is the file Pung wrote; nothing else in the folder is touched. Switching off
 removes nothing: a Set that uses a device keeps playing it.
+
+The calls the devices make (`/api/devices/{n}/face`, `.../face/next`, `.../face/midi`, `/api/face/marks`,
+`/api/face/log`) and the switch's (`/api/live/wrappers`) exist on a computer only: on a Push the page
+answers the whole home network. A device finds its own Pung device through `/api/face/marks`, which reads
+nothing else: `/api/devices` starts the drop counters anew at every look.
 
 Whether the Live on this Mac has a Max for Live *licence* cannot be told from outside. A Live without one
 lists the devices and cannot load them; the switch is for that player.
@@ -89,6 +98,10 @@ patcher as JSON.
 - **Each device finds its own Pung device by a mark**: it sets the class's last pad parameter (one that
   plays nothing) to a random value; Pung keeps what a host last set there (`mark` in `/api/devices`). Three
   Braids in one Set each found their own.
+- **A device takes nothing of the Push before it knows its Pung device**, and looks for it again every 20 s
+  or so while it does not (a Set opened while Pung was not there yet; an emulator slow to come up). When its
+  device moves (Pung started anew and numbered its devices anew) it lets go of the old number before
+  anything is sent: that number may be another device's now.
 - **A script reloaded by Max never gives back the Push's controls it had grabbed.** They stay held by
   nobody: the Push looks hung, and its own "turn off?" question cannot be answered. The script releases
   every control at its start (`releaseAll`). Never test with a script that skips that.
