@@ -15,6 +15,8 @@ package main
 //	     the device's own Push view runs (the one its window shows: winview.go)
 //	     and every frame it draws is written to "file" while a face has asked
 //	     within faceHold. Asked again every second or two by a face that shows.
+//	<file>.seq beside the picture: the frame's number, written after it; a face reads it many times a
+//	     second and loads the picture when it changes (the way the prototype's face uses)
 //	GET  /api/devices/{n}/face/next?seq=N -> {"file", "seq"}
 //	     when a frame newer than N has been written (waits up to faceWait)
 //	POST /api/devices/{n}/face/midi       {"msg": [status, data1, data2]} or a list of them
@@ -82,9 +84,15 @@ func (w *winView) faceFrame(img *image.NRGBA) {
 	}
 	f.mu.Lock()
 	f.seq++
+	seq := f.seq
 	close(f.wake)
 	f.wake = make(chan struct{})
 	f.mu.Unlock()
+	// the frame's number beside it: a face looks at these few bytes many times a second and loads the
+	// picture when they change. (Waiting on .../face/next stalled in Max while the encoders' requests
+	// went out: two seconds with no frame while turning, measured 2026-12-03.)
+	os.WriteFile(path+".seq.tmp", []byte(strconv.FormatUint(seq, 10)), 0o644) //nolint:errcheck
+	os.Rename(path+".seq.tmp", path+".seq")                                    //nolint:errcheck
 }
 
 // faceAsk: a face shows (on) or is gone (off)

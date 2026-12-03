@@ -51,6 +51,9 @@ func TestAFaceGetsWholeFramesWhileItAsks(t *testing.T) {
 	if r, _, _, a := pic.At(0, 0).RGBA(); r>>8 != 200 || a>>8 != 255 {
 		t.Fatalf("the frame's first pixel is not the frame's")
 	}
+	if b, err := os.ReadFile(file + ".seq"); err != nil || string(b) != "1" {
+		t.Fatalf("the frame's number beside it: %q %v", b, err)
+	}
 	// a seq already behind answers at once
 	if _, s := w.faceNext(0); s != 1 {
 		t.Fatalf("an old seq waited: %d", s)
