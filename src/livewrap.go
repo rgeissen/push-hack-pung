@@ -37,9 +37,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
@@ -53,6 +55,7 @@ const (
 	wrapStrip   = 22 // the strip left of it: the switch between the chain and a window
 	wrapFolder  = "Pung"
 	wrapScriptN = "pungwrap.js"
+	wrapWrote   = "live-wrappers.json" // in Pung's data: the devices Pung wrote, by checksum (sweepWrappers)
 )
 
 type wbox map[string]any
@@ -182,8 +185,8 @@ func wrapperDevice(c *livedevice.Class, pungPort int) ([]byte, int) {
 		at := i + 1
 		vid, pid := fmt.Sprintf("p%d", at), fmt.Sprintf("q%d", at)
 		x, y := 20+(order%12)*90, 420+(order/12)*70
-		val := map[string]any{"parameter_longname": long, "parameter_shortname": wrapShort(long, 10), "parameter_order": order}
-		into := vid // the box whose outlet is the 0..1 value
+		val := map[string]any{"parameter_longname": long, "parameter_shortname": long, "parameter_order": order} // (Live lists a parameter by its short name: the whole name is both)
+		into := vid                                                                                              // the box whose outlet is the 0..1 value
 		switch {
 		case p.Type == "enum" && len(p.Options) > 1:
 			n := len(p.Options)
@@ -246,14 +249,6 @@ func maxQuote(s string) string {
 	return s
 }
 
-func wrapShort(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		r = r[:n]
-	}
-	return string(r)
-}
-
 // wrapFile: the file a class's device is written as
 func wrapFile(name string) string {
 	return strings.NewReplacer("/", "-", ":", "-", `\`, "-").Replace(name) + ".amxd"
@@ -267,10 +262,25 @@ var maxForLive = func() bool {
 	return len(m) > 0
 }
 
-// writeLiveWrappers: the devices for Live, where this is a computer with a
-// Live that carries Max and the player has not said no. dir: where they were
-// written ("": none).
+// liveWrapState: what the devices' writer was last given, so the switch on
+// Pung's page can write them at once (wrapRoutes)
+type liveWrapState struct {
+	mu      sync.Mutex
+	classes []*livedevice.Class
+	port    int
+	dir     string // where they stand; "" none written
+	count   int
+}
+
+// writeLiveWrappers: the devices for Live on this computer, where there is
+// a Max for Live to play them and the player has not switched them off; the
+// folder they are in ("" none). A device Pung wrote for an instrument that
+// is no longer offered is removed; nothing else in the folder is touched.
 func (h *Host) writeLiveWrappers(classes []*livedevice.Class, pungPort int) string {
+	h.liveWrap.mu.Lock()
+	defer h.liveWrap.mu.Unlock()
+	h.liveWrap.classes, h.liveWrap.port = classes, pungPort
+	h.liveWrap.dir, h.liveWrap.count = "", 0
 	if !onMac || h.settings.get().NoLiveWrappers || !maxForLive() {
 		return ""
 	}
@@ -279,34 +289,40 @@ func (h *Host) writeLiveWrappers(classes []*livedevice.Class, pungPort int) stri
 		return ""
 	}
 	dir := filepath.Join(lib, wrapFolder)
-	n, err := writeWrappers(dir, classes, pungPort)
+	n, files, err := writeWrappers(dir, classes, pungPort)
 	if err != nil {
 		log.Printf("live: the Max for Live devices: %v", err)
 		return ""
 	}
-	if n > 0 {
-		log.Printf("live: %d Max for Live device(s) written to %s (one for each instrument: its screen in Live's chain and on a Push in Control mode)", n, dir)
+	gone := sweepWrappers(dir, filepath.Join(h.dataDir, wrapWrote), files)
+	if n > 0 || gone > 0 {
+		log.Printf("live: %d Max for Live device(s) written to %s, %d of instruments no longer here removed (one for each instrument: its screen in Live's chain and on a Push in Control mode)", n, dir, gone)
 	}
+	h.liveWrap.dir, h.liveWrap.count = dir, len(files)-1
 	return dir
 }
 
 // writeWrappers: every class's device and the script into dir; how many
-// files were written (one that is already there as it should be is left)
-func writeWrappers(dir string, classes []*livedevice.Class, pungPort int) (int, error) {
+// files were written (one that is already there as it should be is left),
+// and every file that belongs there with its checksum
+func writeWrappers(dir string, classes []*livedevice.Class, pungPort int) (int, map[string]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	n := 0
+	files := map[string]string{}
 	put := func(name string, data []byte) error {
 		p := filepath.Join(dir, name)
-		if old, err := os.ReadFile(p); err == nil && sha256.Sum256(old) == sha256.Sum256(data) {
+		sum := sha256.Sum256(data)
+		files[name] = hex.EncodeToString(sum[:])
+		if old, err := os.ReadFile(p); err == nil && sha256.Sum256(old) == sum {
 			return nil
 		}
 		n++
 		return writeWhole(p, data, 0o644)
 	}
 	if err := put(wrapScriptN, wrapScript); err != nil {
-		return n, err
+		return n, files, err
 	}
 	seen := map[string]bool{}
 	for _, c := range classes {
@@ -317,8 +333,80 @@ func writeWrappers(dir string, classes []*livedevice.Class, pungPort int) (int, 
 		seen[f] = true
 		data, _ := wrapperDevice(c, pungPort)
 		if err := put(f, data); err != nil {
-			return n, err
+			return n, files, err
 		}
 	}
-	return n, nil
+	return n, files, nil
+}
+
+// sweepWrappers: the devices Pung wrote before (wrote: its own note of them,
+// in Pung's data) that belong there no longer are removed, each only while
+// it still is the file Pung wrote; then the note is written anew. How many
+// went. A file the player put into the folder, or changed, is never Pung's.
+func sweepWrappers(dir, wrote string, files map[string]string) int {
+	var before struct {
+		Dir   string            `json:"dir"`
+		Files map[string]string `json:"files"`
+	}
+	if raw, err := os.ReadFile(wrote); err == nil {
+		_ = json.Unmarshal(raw, &before)
+	}
+	gone := 0
+	if before.Dir == dir {
+		for name, sum := range before.Files {
+			if _, still := files[name]; still || name != filepath.Base(name) || !strings.HasSuffix(name, ".amxd") {
+				continue
+			}
+			p := filepath.Join(dir, name)
+			if old, err := os.ReadFile(p); err == nil {
+				if got := sha256.Sum256(old); hex.EncodeToString(got[:]) == sum && os.Remove(p) == nil {
+					gone++
+				}
+			}
+		}
+	}
+	before.Dir, before.Files = dir, files
+	raw, _ := json.MarshalIndent(before, "", "  ")
+	if err := writeWhole(wrote, raw, 0o644); err != nil {
+		log.Printf("live: the note of the Max for Live devices: %v", err)
+	}
+	return gone
+}
+
+// wrapRoutes: the switch on Pung's page (Setup, on a computer).
+//
+//	GET  /api/live/wrappers            how it stands: {mac, max, on, dir, count}
+//	POST /api/live/wrappers {"on":b}   switched; on writes the devices at once.
+//
+// Off stops Pung writing and renewing them and removes nothing: a Set that
+// uses one keeps playing it.
+func (h *Host) wrapRoutes(mux *http.ServeMux) {
+	stand := func() map[string]any {
+		h.liveWrap.mu.Lock()
+		defer h.liveWrap.mu.Unlock()
+		return map[string]any{"ok": true, "mac": onMac, "max": onMac && maxForLive(), "on": !h.settings.get().NoLiveWrappers,
+			"dir": h.liveWrap.dir, "count": h.liveWrap.count}
+	}
+	mux.HandleFunc("GET /api/live/wrappers", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, stand())
+	})
+	mux.HandleFunc("POST /api/live/wrappers", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On *bool `json:"on"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) != nil || in.On == nil {
+			fail(w, 400, `body must be {"on": true or false}`)
+			return
+		}
+		patch, _ := json.Marshal(map[string]bool{"no_live_wrappers": !*in.On})
+		if _, err := h.settings.update(patch); err != nil {
+			fail(w, 500, "%v", err)
+			return
+		}
+		h.liveWrap.mu.Lock()
+		classes, port := h.liveWrap.classes, h.liveWrap.port
+		h.liveWrap.mu.Unlock()
+		h.writeLiveWrappers(classes, port)
+		writeJSON(w, 200, stand())
+	})
 }

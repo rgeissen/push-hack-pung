@@ -66,6 +66,7 @@ type Host struct {
 	dataDir    string
 	secure     *secureLink   // https, where this deployment has a certificate (secure.go)
 	contract   contractState // the Set contract on this installation (contractold.go)
+	liveWrap   liveWrapState // every instrument as a Max for Live device, on a computer (livewrap.go)
 	busSocket  string
 
 	mu     sync.Mutex
