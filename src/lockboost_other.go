@@ -7,3 +7,5 @@ func lockBoost() (restore func()) { return func() {} }
 
 // unniceThreads: nothing to do here.
 func unniceThreads() {}
+
+func backgroundThreads() {}

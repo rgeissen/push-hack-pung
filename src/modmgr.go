@@ -465,15 +465,45 @@ type assetSpec struct {
 }
 
 func assetSpecs(dir string) []assetSpec {
-	raw, _ := os.ReadFile(filepath.Join(dir, "module.json"))
+	p := filepath.Join(dir, "module.json")
+	fi, err := os.Stat(p)
+	if err != nil {
+		return nil
+	}
+	// remembered until module.json changes (the sync asks for every module's, every minute: modules.go)
+	key := assetKey{p, fi.ModTime().UnixNano(), fi.Size()}
+	assetMemoMu.Lock()
+	if specs, ok := assetMemo[key]; ok {
+		assetMemoMu.Unlock()
+		return specs
+	}
+	assetMemoMu.Unlock()
+	raw, _ := os.ReadFile(p)
 	var m struct {
 		Assets json.RawMessage `json:"assets"`
 	}
-	if json.Unmarshal(raw, &m) != nil || len(m.Assets) == 0 {
-		return nil
+	var specs []assetSpec
+	if json.Unmarshal(raw, &m) == nil && len(m.Assets) > 0 {
+		specs = assetSpecsOf(m.Assets)
 	}
-	return assetSpecsOf(m.Assets)
+	assetMemoMu.Lock()
+	if len(assetMemo) > 4096 {
+		assetMemo = map[assetKey][]assetSpec{}
+	}
+	assetMemo[key] = specs
+	assetMemoMu.Unlock()
+	return specs
 }
+
+type assetKey struct {
+	path      string
+	mod, size int64
+}
+
+var (
+	assetMemoMu sync.Mutex
+	assetMemo   = map[assetKey][]assetSpec{}
+)
 
 // assetSpecsOf: the specs as module.json (or the pack's entry) writes them:
 // a list, or one

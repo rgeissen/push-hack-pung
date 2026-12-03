@@ -24,6 +24,14 @@ import (
 const realtimeProcs = 32
 
 func setProcs() {
+	if onMove {
+		// a Pung that plays nothing needs no processors held for devices: two are plenty for the sync, and
+		// fewer threads stand beside Move's own (25 at rest before, measured 2026-12-03)
+		if os.Getenv("GOMAXPROCS") == "" {
+			runtime.GOMAXPROCS(moveProcs)
+		}
+		return
+	}
 	if os.Getenv("GOMAXPROCS") == "" && runtime.GOMAXPROCS(0) < realtimeProcs {
 		runtime.GOMAXPROCS(realtimeProcs)
 	}
@@ -47,6 +55,20 @@ const (
 )
 
 func setGC() {
+	if onMove {
+		// the Push's settings let memory grow ninefold to spare its drawing the collector's pauses; a Pung
+		// that draws nothing allocates little, so Go's own default and a soft ceiling keep it small (52 MB
+		// at rest before, measured 2026-12-03)
+		if os.Getenv("GOGC") == "" {
+			debug.SetGCPercent(100)
+		}
+		if os.Getenv("GOMEMLIMIT") == "" {
+			debug.SetMemoryLimit(moveMemLimit)
+		}
+		gcPercent = debug.SetGCPercent(-1)
+		debug.SetGCPercent(gcPercent)
+		return
+	}
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(realtimeGCPercent)
 	}
@@ -56,3 +78,9 @@ func setGC() {
 	gcPercent = debug.SetGCPercent(-1)
 	debug.SetGCPercent(gcPercent)
 }
+
+// a Pung that plays nothing (a Move): its processors and its soft memory ceiling
+const (
+	moveProcs    = 2
+	moveMemLimit = 32 << 20
+)

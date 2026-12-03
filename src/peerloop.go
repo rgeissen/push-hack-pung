@@ -67,6 +67,12 @@ func (s *syncer) start(ctx context.Context) {
 			s.mu.Unlock()
 		}
 	}()
+	// a change another program makes in a shared folder wakes it at once (peerwatch_linux.go)
+	s.run.Add(1)
+	go func() {
+		defer s.run.Done()
+		s.watchFolders(ctx)
+	}()
 	if s.ps.active() {
 		s.run.Add(1)
 		go func() {

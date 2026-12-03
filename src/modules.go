@@ -96,6 +96,12 @@ func scanModulesNow(root string) []ModuleInfo {
 			if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || strings.HasPrefix(e.Name(), ".") {
 				continue
 			}
+			if info, ok, hit := moduleCached(dir); hit {
+				if ok {
+					out = append(out, info)
+				}
+				continue
+			}
 			raw, err := os.ReadFile(filepath.Join(dir, "module.json"))
 			if err != nil {
 				continue
@@ -113,9 +119,11 @@ func scanModulesNow(root string) []ModuleInfo {
 				} `json:"capabilities"`
 			}
 			if json.Unmarshal(raw, &m) != nil || m.ID == "" {
+				moduleRemember(dir, ModuleInfo{}, false)
 				continue
 			}
 			if m.ComponentType == "system" {
+				moduleRemember(dir, ModuleInfo{}, false)
 				continue // internal (the midi-sink): never offered to the user
 			}
 			info := ModuleInfo{ID: m.ID, Name: m.Name, Abbrev: m.Abbrev, Type: typ, Version: m.Version,
@@ -136,6 +144,7 @@ func scanModulesNow(root string) []ModuleInfo {
 			} else {
 				info.Loadable = exists(filepath.Join(dir, "dsp.so"))
 			}
+			moduleRemember(dir, info, true)
 			out = append(out, info)
 		}
 	}
@@ -158,3 +167,66 @@ func findModule(root, id string) (ModuleInfo, bool) {
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// ---- a module's description, remembered ----------------------------------------
+//
+// scanModules is asked often (the sync looks at its folders every minute, and
+// at every change) and read every module.json each time: on a Move with
+// Schwung's 202 modules that was 928 KB read a minute for nothing (measured
+// 2026-12-03, nearly all of what Pung read there). A description is now read
+// again only when its module.json or its folder changed (a file added beside
+// it, dsp.so or web_ui.html, changes the folder). What is checked each time
+// is two stats, not a read and a parse.
+
+type moduleStamp struct {
+	json, dir int64 // module.json's and the folder's modification times
+	size      int64
+	info      ModuleInfo
+	ok        bool // a module to list (false: not one, remembered as not one)
+}
+
+var (
+	moduleMemoMu sync.Mutex
+	moduleMemo   = map[string]moduleStamp{}
+)
+
+func moduleStampNow(dir string) (moduleStamp, bool) {
+	fj, err := os.Stat(filepath.Join(dir, "module.json"))
+	if err != nil {
+		return moduleStamp{}, false
+	}
+	fd, err := os.Stat(dir)
+	if err != nil {
+		return moduleStamp{}, false
+	}
+	return moduleStamp{json: fj.ModTime().UnixNano(), dir: fd.ModTime().UnixNano(), size: fj.Size()}, true
+}
+
+// moduleCached: the remembered description of dir (hit: it is still true)
+func moduleCached(dir string) (info ModuleInfo, ok, hit bool) {
+	now, there := moduleStampNow(dir)
+	if !there {
+		return ModuleInfo{}, false, false
+	}
+	moduleMemoMu.Lock()
+	defer moduleMemoMu.Unlock()
+	m, had := moduleMemo[dir]
+	if !had || m.json != now.json || m.dir != now.dir || m.size != now.size {
+		return ModuleInfo{}, false, false
+	}
+	return m.info, m.ok, true
+}
+
+func moduleRemember(dir string, info ModuleInfo, ok bool) {
+	now, there := moduleStampNow(dir)
+	if !there {
+		return
+	}
+	now.info, now.ok = info, ok
+	moduleMemoMu.Lock()
+	if len(moduleMemo) > 4096 {
+		moduleMemo = map[string]moduleStamp{}
+	}
+	moduleMemo[dir] = now
+	moduleMemoMu.Unlock()
+}

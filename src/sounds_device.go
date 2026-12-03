@@ -702,6 +702,11 @@ func (lib *soundLib) Import(module string, data []byte) (added []string, skipped
 		}
 		added = append(added, got)
 	}
+	defer func() {
+		if len(added) > 0 {
+			lib.h.peersKick() // (imported sounds are the player's own: their other deployments' at once, as a save is; it waited a minute, 2026-12-03)
+		}
+	}()
 	if zr, zerr := zip.NewReader(bytes.NewReader(data), int64(len(data))); zerr == nil {
 		for _, f := range zr.File {
 			base := filepath.Base(f.Name)

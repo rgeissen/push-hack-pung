@@ -56,6 +56,10 @@ const ordinaryNice = 0
 // ordinaryNice. Called first thing in main: the threads made after it
 // inherit their maker's nice.
 func unniceThreads() {
+	if onMove {
+		backgroundThreads()
+		return
+	}
 	ents, err := os.ReadDir("/proc/self/task")
 	if err != nil {
 		return
@@ -71,3 +75,29 @@ func unniceThreads() {
 		}
 	}
 }
+
+// backgroundThreads: a Pung that plays nothing (a Move beside Schwung:
+// place_move.go) gives way to everything that does. Each of its threads at
+// nice 10, and its disk work at the lowest best-effort level: Move's own
+// audio runs at realtime priority and is never touched either way, but
+// Schwung's interface and its manager are ordinary processes, and under load
+// they come first. A thread made later takes its maker's nice; this is called
+// again once the sync has started its threads (syncAlone).
+func backgroundThreads() {
+	ents, err := os.ReadDir("/proc/self/task")
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		tid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		syscall.Setpriority(syscall.PRIO_PROCESS, tid, backgroundNice) //nolint:errcheck
+		// ioprio_set(IOPRIO_WHO_PROCESS, tid, best-effort class 2, level 7)
+		syscall.Syscall(syscall.SYS_IOPRIO_SET, 1, uintptr(tid), uintptr(2<<13|7)) //nolint:errcheck
+	}
+}
+
+// backgroundNice: what a Pung that plays nothing runs at
+const backgroundNice = 10
