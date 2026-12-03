@@ -223,7 +223,9 @@ func (s *syncer) ownFolders(out map[string]shareFolder) {
 			out[ownPresets+"/"+id] = shareFolder{Module: ownPresets, Path: id, Dir: filepath.Join(root, id), Ext: []string{".json"}, Own: true}
 		}
 	}
-	if s.h.dataDir != "" {
+	// a stack names a host's devices and a rack plays Pung's chains: a deployment that plays nothing (a
+	// Move beside Schwung: place_move.go) holds neither
+	if s.h.dataDir != "" && !onMove {
 		out[ownStacks+"/files"] = shareFolder{Module: ownStacks, Path: "files", Dir: filepath.Join(s.h.dataDir, "stacks"), Ext: []string{".json"}, Own: true}
 		out[ownRacks+"/files"] = shareFolder{Module: ownRacks, Path: "files", Dir: filepath.Join(s.h.dataDir, rackStackDir), Ext: []string{".json"}, Own: true}
 	}
