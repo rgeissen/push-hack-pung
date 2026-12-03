@@ -1,0 +1,160 @@
+# Pung in Live on a computer: one device, in the chain and on the Push
+
+*Built 2026-12-03 on branch `push-face`. Not released. Code: `src/livewrap.go`, `src/livewrap/pungwrap.js`,
+`src/face.go`.*
+
+## What the owner asked for
+
+> "I want the full experience - and a consistent experience - I would like to autodetect pung if a push is
+> connected in control live mode - and if so, if a pung device is drawn into ableton i want to see the pung
+> ux on the screen of the push and in the device chain in ableton - the user can either use the controls in
+> the device chain of ableton or the push controls to control the instruments."
+
+And: the player decides, for each device, whether its screen stands in Live's device chain or in a floating
+window; two devices for one instrument is "too much friction"; other VST3 hosts keep the plug-in with its
+floating window.
+
+## Why a Max for Live device
+
+Pung on a Mac is a VST3. A VST3 in Live has a floating window and nothing else: its interface cannot stand
+in the device chain, and Live's Push script gives a plug-in no say over the Push's display
+(`request_view_state_change` is empty for plug-ins; only `MaxDeviceComponent` implements it). A Max for Live
+device can do both:
+
+- its interface is drawn inline in Live's chain (a `jweb` showing the device's own window page,
+  `window.html?n=<n>`, the same page the VST3's window shows);
+- `live.push` takes a picture for the Push's display (`jit_matrix <name>`, 960 x 160, four planes ARGB), and
+  the view state API of Live 13.0b29 turns the Push's own encoder row off.
+
+**Credit**: that `live.push` takes a picture at all is not in Ableton's documentation. It was found and
+documented by **push3-max-lab** (github.com/Cardamien/push3-max-lab; code MIT, documents CC BY). Name it
+wherever this route is described in public.
+
+So Pung writes, for every class it offers, **one Max for Live device** that hosts that class of Pung's own
+plug-in inside it (`vst~`). The instrument, its sound, its state and its Pung device are exactly what the
+VST3 gives; the wrapper adds the two faces. Nothing replaces the VST3: other hosts, and a Live without Max
+for Live, use it as before.
+
+## What Pung writes
+
+At each start on a Mac, where a Max for Live is found
+(`/Applications/Ableton Live*.app/Contents/App-Resources/Max/Max.app`) and the player has not switched it
+off (Setup, *Pung's screens in Live and on a Push*; `no_live_wrappers` in the settings;
+`GET`/`POST /api/live/wrappers`): `<User Library>/Pung/<Instrument>.amxd` for every class, and
+`pungwrap.js` beside them (Max finds a device's script in the device's folder). The User Library is the one
+Live's `Library.cfg` names. Files are written only where they changed. A device Pung wrote for an instrument
+that is no longer offered is removed, as long as it still is the file Pung wrote
+(`<data>/live-wrappers.json` holds the checksums); nothing else in the folder is touched. Switching off
+removes nothing: a Set that uses a device keeps playing it.
+
+Whether the Live on this Mac has a Max for Live *licence* cannot be told from outside. A Live without one
+lists the devices and cannot load them; the switch is for that player.
+
+### Inside a device (`wrapperDevice`)
+
+| Part | What it does |
+|---|---|
+| `vst~ 2 2`, `autosave`, a hidden blob parameter | Hosts the class. Live saves the plug-in and its state with the Set through the blob. |
+| `js pungwrap.js <name> <mark> <kind> <port> <sub id>` | Everything that is behaviour (below). |
+| One `live.numbox` per named parameter | Live's real parameters, in the class's order, under its names, with a list parameter's option names. Each drives the plug-in's parameter at its place in the class. |
+| `midiin` → `midiparse` → `midievent` | Live's notes, controllers, pressure and bend to the instrument. An effect has `plugin~` instead; a MIDI effect sends the plug-in's MIDI on through `midiout`. |
+| `jweb` | The instrument's screen in the chain. |
+| `live.text` "Window" | The switch between the chain and a window. Hidden from automation. |
+| `live.push` | The picture on the Push. |
+
+File format: `ampf`, a type (`iiii` instrument, `aaaa` audio effect, `mmmm` MIDI effect), `meta`, `ptch`, the
+patcher as JSON.
+
+**Things that cost a day each**
+
+- **The class is asked for by number, never by name.** Max lists the Pung bundle as one plug-in; asked by a
+  class's name it loaded the bundle's first class (every device became an Arpeggiator). The number is the
+  host's own hash of the class id (`wrapSubID`: `v*31 + byte`, bytes as signed, 32 bits), sent as
+  `plug C74_VST3:/Pung <number>` and read back (`currentplug`).
+- **A restored plug-in is never plugged again.** With a Set (or a track's copy) the host comes back holding
+  the plug-in and its state; plugging it again throws the state away. The script reads `currentplug` first.
+- **Live does not follow a parameter renamed while a device runs**: names are written into the file. And
+  Live lists a parameter by its *short* name, so both names are the whole name.
+- **Each device finds its own Pung device by a mark**: it sets the class's last pad parameter (one that
+  plays nothing) to a random value; Pung keeps what a host last set there (`mark` in `/api/devices`). Three
+  Braids in one Set each found their own.
+- **A script reloaded by Max never gives back the Push's controls it had grabbed.** They stay held by
+  nobody: the Push looks hung, and its own "turn off?" question cannot be answered. The script releases
+  every control at its start (`releaseAll`). Never test with a script that skips that.
+- **A long HTTP wait stalls in Max while other requests go out.** Frames are found by reading a counter
+  file 60 times a second (below), and the Push's controls are sent in batches.
+
+## The Push in Control mode
+
+The script watches `live_app control_surfaces` for a Push 3 and its `view_device`. While this device is the
+one viewed:
+
+- it asks Pung for the device's frames (`POST /api/devices/{n}/face {"on":true,"rows":N}`); Pung writes each
+  frame of the device's own view (`winview.go`: the same view the window shows) as a PNG with a counter
+  beside it (`<data>/face/<n>.png`, `.seq`), and the script loads a new one into `live.push` within a frame;
+- it turns the Push's own dials, values and labels off (`request_view_state_change`, sent as a JSON
+  *string*: a Max dictionary is ignored without a word; sent again each time the device becomes the viewed
+  one);
+- it grabs the eight encoders and their touches, the jog wheel, Page left/right, Shift, Select and Delete,
+  and sends what they do to the device's view (`POST .../face/midi`), so Pung's own view answers them: the
+  same turns, pages, ASSIGN and sounds as on a Push by itself.
+
+**Two states, the Push's own.** Live draws its row of track names *in front of* a device's picture. The
+button above the selected device toggles the Push's edit mode for it (`view_state.ButtonsVisible`): there
+the track row is gone, and Pung has the whole screen and both button rows (`GRAB_EDIT`); the upper left
+button goes back. Outside edit mode Pung's frame is squeezed into the 140 rows above the track names
+(`squeezeRows`) and the button rows stay Live's. The owner: one press to enter is "perfectly fine for now".
+No way was found for a device to enter edit mode by itself.
+
+Turning an encoder on the Push moves Pung's control, and the device's Live parameter follows silently: it
+is **not recorded as automation**. A parameter moved in Live (the mouse, automation, a mapping) is.
+
+## What was seen, and by whom (2026-12-03, the owner's Air, Live 13.0b29, Max 9.2.1, a Push 3 in Control mode)
+
+By me, through Live's own API from a driver device, and through Pung:
+
+- Generated devices load their class on the first try (Braids, Arpeggiator Track, Freeverb).
+- Parameters both ways, a list parameter with its option names.
+- Sound through the device (Live's meter 0.69); a chain Arpeggiator Track → Braids → Freeverb (2 notes in,
+  28 out, meter 0.80).
+- The state back through Live's copy of a track.
+- Three Braids at once, each bound to its own Pung device.
+- The switch: a window named Braids on screen when on, gone when off, the screen back in the chain.
+- The frame squeezed to 140 rows, as a file.
+
+By the owner, at the Push, with the prototype of the same script: the picture ("It looks perfect"), turning
+("it feels perfect"), edit mode and back ("perfect now after the restart everything works").
+
+**Not seen**:
+
+- The final generated devices *on the Push* by the owner (edit mode's button rows, the two frame heights,
+  window mode beside the Push).
+- **A Set saved to a file and opened again.** Only Live's copy of a track was tried; it goes the same way,
+  but it is not the same thing. Saving needs a hand at Live's dialog.
+- A Live without a Max for Live licence.
+- Windows. Nothing here is Mac-only by design, but there is no Pung for Windows.
+
+## What it does not do
+
+- **A Set made with these devices does not open on a Push by itself.** The Push has no such device in its
+  library; the Set's Pung instruments would be missing there. A Set that must cross between a Mac and a
+  Push (`docs/PUNG-MACOS.md`) is made with the instruments from Live's Plug-Ins. Setup says so.
+- **A Push in Standalone** is not part of this: there Pung has the screen already. One device for both
+  would need the wrapper on the Push (its Max has `vst~` and `live.push`, no `jweb`) and a Set contract for
+  it; not built.
+- The devices' parameters are their own: automation written against a wrapper is not automation of the
+  VST3 device, and the Set contract's numbers (`docs/SET-CONTRACT.md`) are not the wrapper's order
+  (it lists named parameters only, in the class's order).
+
+## Trying it without hands
+
+`open -a "Ableton Live 13 Beta" <device>.amxd` loads a device onto the selected track. A driver device (any
+Max device whose script is in Max's library, reloaded when its file changes) runs Live's API: make and
+delete a track, set a parameter, make a clip and play it, read `output_meter_left`. Live's windows by name
+and size, without screen recording: `CGWindowListCopyWindowInfo`. A device's script logs through Pung while
+`<data>/face-debug` exists (`POST /api/face/log`). The Push's screen cannot be read in Control mode: the
+owner's eyes, or a photo.
+
+Tests: `livewrap_test.go` (what a device declares, written only where changed, a device goes with its
+instrument and nothing else does, the host's number for a class), `face_test.go` (whole frames while
+asked, the squeeze).

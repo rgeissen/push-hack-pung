@@ -20,6 +20,7 @@ release, and native instruments built from gearmulator (`native/`).
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
+| Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (branch `push-face`, not released) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
 | The Pung Rack: playing without a DAW on a Mac - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
