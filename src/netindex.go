@@ -755,12 +755,21 @@ func (ix *netIndex) remember(items []netLibraryItem, from, nick, account string,
 		if it.Made.After(o.Made) {
 			o.Made = it.Made
 		}
+		// who made it: the name the item carries, else the member that
+		// offers it (its nick, or the start of its fingerprint). pung.live's
+		// index is not a member and made nothing: an object it names without
+		// a maker has none here ("maker unknown" on the page), where until
+		// 2026-12-03 every preset of a player with no name of their own was
+		// shown as made by pung.live.
 		who := nick
-		if who == "" && len(from) >= 8 {
+		if who == "" && len(from) >= 8 && from != netIndexName {
 			who = from[:8]
 		}
 		if it.By != "" {
 			who = it.By
+		}
+		if o.By == netIndexName && who != netIndexName {
+			o.By = "" // (what an earlier Pung wrote down for the index's answer)
 		}
 		if o.By == "" {
 			o.By = who

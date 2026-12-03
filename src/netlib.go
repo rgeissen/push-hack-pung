@@ -570,6 +570,81 @@ func (n *network) markAdopted(path string) {
 
 func (n *network) came(path string) bool { return n.adopted()[path] }
 
+// ---- what a taken object became here ----------------------------------------
+//
+// A taken preset goes into the library through the sound store, which
+// writes it anew (its own note of where it came from): the file is no
+// longer the object's bytes, and what came from the network is never in the
+// offer index. So nothing said "this object is here" once it was taken: the
+// browser offered it again, and a second press made "Name 2" (found
+// 2026-12-03 with two players on a stage). taken.json says which object
+// each adopted file was. An object is here while its file is; a player who
+// removes the file may take it again.
+
+func (n *network) takenFile() string { return filepath.Join(n.h.dataDir, "network", "taken.json") }
+
+func (n *network) takenMap() map[string]string {
+	n.adMu.Lock()
+	defer n.adMu.Unlock()
+	if n.taken != nil {
+		return n.taken
+	}
+	n.taken = map[string]string{}
+	if raw, err := os.ReadFile(n.takenFile()); err == nil {
+		_ = json.Unmarshal(raw, &n.taken)
+		if n.taken == nil {
+			n.taken = map[string]string{}
+		}
+	}
+	return n.taken
+}
+
+// markTaken: the object kind/id is the file at path from now on
+func (n *network) markTaken(kind, id, path string) {
+	if path == "" {
+		return
+	}
+	n.takenMap()
+	n.adMu.Lock()
+	n.taken[kind+"/"+id] = path
+	raw, _ := json.MarshalIndent(n.taken, "", " ")
+	n.adMu.Unlock()
+	writeWhole(n.takenFile(), raw, 0o644) //nolint:errcheck
+}
+
+// takenHere: the file an object taken earlier became, while it is still there
+func (n *network) takenHere(kind, id string) (string, bool) {
+	n.takenMap()
+	n.adMu.Lock()
+	p := n.taken[kind+"/"+id]
+	n.adMu.Unlock()
+	if p == "" {
+		return "", false
+	}
+	if _, err := os.Stat(p); err != nil {
+		return "", false
+	}
+	return p, true
+}
+
+// takenIDs: every object taken here whose file is still there, as kind/id
+func (n *network) takenIDs() map[string]bool {
+	n.takenMap()
+	n.adMu.Lock()
+	all := make(map[string]string, len(n.taken))
+	for k, p := range n.taken {
+		all[k] = p
+	}
+	n.adMu.Unlock()
+	out := map[string]bool{}
+	for k, p := range all {
+		if _, err := os.Stat(p); err == nil {
+			out[k] = true
+		}
+	}
+	return out
+}
+
 // keepIncoming: an item from a member, checked and kept where it waits for
 // its player. It is never written into the library by itself.
 func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLibraryItem, error) {
@@ -734,6 +809,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 		}
 		if _, p, err := n.h.sounds.store.find(s.Module, name); err == nil {
 			n.markAdopted(p)
+			n.markTaken(kind, id, p)
 		}
 		os.Remove(path)                                              //nolint:errcheck
 		os.Remove(filepath.Join(n.incomingDir(), kind, id+".about")) //nolint:errcheck
@@ -753,7 +829,9 @@ func (n *network) adopt(kind, id string) (string, error) {
 			if err := n.h.stacks.put(&st); err != nil {
 				return "", err
 			}
-			n.markAdopted(n.h.stacks.find(st.ID, st.Name))
+			at := n.h.stacks.find(st.ID, st.Name)
+			n.markAdopted(at)
+			n.markTaken(kind, id, at)
 		} else {
 			// a whole project's stack: kept as a file of its own, where the
 			// page and the rack look for them
@@ -770,6 +848,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 				return "", err
 			}
 			n.markAdopted(filepath.Join(dir, file+".json"))
+			n.markTaken(kind, id, filepath.Join(dir, file+".json"))
 			st.Name = file
 		}
 		os.Remove(path)                                              //nolint:errcheck
