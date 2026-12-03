@@ -64,13 +64,61 @@ function answer(yes) {
     if (ident && ident.claim) ident.claim.waiting = null;   // (the question is answered here; Pung confirms within a second)
 }
 
-/* ---- drawing ---- */
+/* ---- drawing ----
+ * Every line is measured (text_width) and fitted to the 128-pixel screen: the Move's font is wider
+ * than a guess of 6 pixels a letter, and the first drawing ran off the right edge (seen on the owner's
+ * Move, 2026-12-03). The font is ASCII: a name with letters beyond it is written in ASCII. */
 
-function centered(y, text) { print(Math.max(0, Math.floor((W - text_width(text)) / 2)), y, text, 1); }
+const X = 2, LINE = 10;
+
+function ascii(s) {
+    const map = { "ß": "ss", "ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue",
+                  "é": "e", "è": "e", "ê": "e", "á": "a", "à": "a", "â": "a", "ó": "o", "ò": "o", "ô": "o",
+                  "í": "i", "ì": "i", "î": "i", "ú": "u", "ù": "u", "û": "u", "ç": "c", "ñ": "n", "ø": "o", "å": "a" };
+    let out = "";
+    for (const c of String(s || "")) out += map[c] !== undefined ? map[c] : (c.charCodeAt(0) < 128 ? c : "?");
+    return out;
+}
+
+function fits(text) { return text_width(text) <= W - 2 * X; }
+
+// fit: one line, cut with ".." where it does not fit
+function fit(text) {
+    text = ascii(text);
+    if (fits(text)) return text;
+    while (text.length > 1 && !fits(text + "..")) text = text.slice(0, -1);
+    return text + "..";
+}
+
+// wrap: lines that fit, broken between words
+function wrap(text) {
+    const lines = [];
+    let line = "";
+    for (const word of ascii(text).split(" ")) {
+        const next = line ? line + " " + word : word;
+        if (fits(next) || !line) { line = next; } else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    return lines.map(fit);
+}
+
+function centered(y, text) { text = fit(text); print(Math.max(0, Math.floor((W - text_width(text)) / 2)), y, text, 1); }
 
 function header(title) {
-    print(2, 2, title, 1);
-    draw_line(0, 11, W - 1, 11, 1);
+    print(X, 1, fit(title), 1);
+    draw_line(0, 10, W - 1, 10, 1);
+}
+
+// the foot: one word or two at each end, never overlapping
+function foot(left, right) {
+    draw_line(0, 53, W - 1, 53, 1);
+    print(X, 55, left, 1);
+    if (right) print(W - X - text_width(right), 55, right, 1);
+}
+
+function paragraph(y, text, maxLines) {
+    for (const l of wrap(text).slice(0, maxLines)) { print(X, y, l, 1); y += LINE; }
+    return y;
 }
 
 function who(w) {
@@ -81,61 +129,49 @@ function who(w) {
 }
 
 function drawQuestion(w) {
-    header("Pung: let this Move in?");
-    print(2, 15, "Account: " + who(w), 1);
-    print(2, 26, "Your Pung instruments'", 1);
-    print(2, 35, "firmware and the presets", 1);
-    print(2, 44, "beside it go between them.", 1);
-    draw_line(0, 53, W - 1, 53, 1);
-    print(2, 56, "Green pads: Yes", 1);
-    print(76, 56, "Red: No", 1);
+    header("Let this Move in?");
+    print(X, 13, fit(who(w)), 1);
+    paragraph(24, "It shares firmware and presets with your Pungs.", 3);
+    foot("< Yes", "No >");     // (the left four pad columns, the right four)
 }
 
 function drawStanding() {
     header("Pung");
     if (!pungUp) {
-        print(2, 16, "Pung is not running here.", 1);
-        print(2, 27, "It starts with the Move;", 1);
-        print(2, 36, "if not: restart the Move.", 1);
+        paragraph(13, "Pung is not running here. Restart the Move.", 4);
     } else if (!ident.in) {
-        print(2, 15, "Not in an account yet.", 1);
-        print(2, 26, "On pung.live, Deployments,", 1);
-        print(2, 35, "add this Move:", 1);
+        let y = paragraph(13, "Not in an account. On pung.live, Deployments, add:", 3);
         const ip = (typeof host_get_device_ip === "function" && host_get_device_ip()) || "";
-        print(2, 44, ip ? ip + ":7720" : "(no network address)", 1);
-        if (ident.pair_code) print(2, 56, "or its code: " + ident.pair_code, 1);
+        print(X, y, fit(ip ? ip : "(no network address)"), 1);
     } else {
         const list = (peers && peers.peers) || [];
-        print(2, 15, "In your account.", 1);
+        print(X, 13, fit("In your account"), 1);
         if (list.length === 0) {
-            print(2, 27, "No other deployment yet.", 1);
+            paragraph(24, "No other deployment yet.", 2);
         } else {
-            let y = 26;
+            let y = 24;
             for (const p of list.slice(0, 3)) {
-                const name = (p.name || p.kind || "?").slice(0, 10);
-                print(2, y, name, 1);
-                print(70, y, (p.state || "").slice(0, 9), 1);
-                y += 9;
+                const state = ascii(p.state || "");
+                const room = W - 2 * X - text_width(state) - 4;
+                let name = ascii(p.name || p.kind || "?");
+                while (name.length > 1 && text_width(name) > room) name = name.slice(0, -1);
+                print(X, y, name, 1);
+                print(W - X - text_width(state), y, state, 1);
+                y += LINE;
             }
-            if (list.length > 3) print(2, y, "+" + (list.length - 3) + " more", 1);
         }
     }
-    draw_line(0, 53, W - 1, 53, 1);
-    print(2, 56, "Back: leave", 1);
+    foot("Back: leave", "");
 }
 
 function drawSent() {
     header("Pung");
-    if (!sent.ok) {
-        centered(24, "The answer was not");
-        centered(34, "written. Try again.");
-    } else if (sent.yes) {
-        centered(24, "Yes. This Move is in");
-        centered(34, "the account now.");
-    } else {
-        centered(24, "No. Nothing of this");
-        centered(34, "Move went anywhere.");
-    }
+    let text;
+    if (!sent.ok) text = "The answer was not written. Try again.";
+    else if (sent.yes) text = "Yes. This Move is in the account now.";
+    else text = "No. Nothing of this Move went anywhere.";
+    let y = 20;
+    for (const l of wrap(text).slice(0, 3)) { centered(y, l); y += LINE; }
 }
 
 /* ---- pads: green left, red right while a question stands ---- */
