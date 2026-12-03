@@ -642,7 +642,10 @@ caught it.
    inputs, the tree still clean), and `scripts/release.sh --publish`.
 6. `release.sh --publish` puts the sources on pung.live first (`sources/`, never replacing one), then
    `releases/v<version>/pung.tar.gz` (checked by its checksum and through https), then `release.json`
-   there and on `main` (Push Hack's store reads it from GitHub), and the tag. Verify: download
+   there and on `main` (Push Hack's store reads it from GitHub), the tag, and GitHub's release of the tag
+   (notes only, marked Latest; the note is the site's `docs/release-notes/pung-<version>-discord*.md` where
+   the site is checked out, or `PUNG_RELEASE_NOTES`). GitHub's Releases page stood at 0.5.0 as "Latest"
+   until 2026-12-03, when 0.6.0 to 0.9.0 were given theirs from their Discord posts. Verify: download
    `pung.tar.gz` from pung.live, check `hack.json`, the catalog's versions and commits, and that every
    `source.archive` answers. Releases up to 0.5.0 and their sources stay on GitHub's releases.
 7. The pages: `site/publish.sh`, from the site's repository (it needs this one around it: the release's
