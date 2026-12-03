@@ -768,6 +768,10 @@ func (u *surface) sbUp() {
 		sb.level = lvSource
 	case lvBank:
 		sb.level = lvSource
+	case lvSource:
+		// at the top, back out of the browser, as nudging left does in Push's own: the sound from before
+		// it opened comes back, as Cancel brings it (before 0.9.0 a nudge here did nothing at all)
+		u.closeSounds(false)
 	}
 }
 
@@ -1220,7 +1224,7 @@ const (
 )
 
 func (u *surface) drawSounds(img *image.NRGBA) {
-	if u.win != nil { // a device's window: the same browser, drawn for a pointer (sounds_win.go)
+	if u.win != nil && !u.pushShown() { // a device's window: the same browser, drawn for a pointer (sounds_win.go)
 		u.drawSoundsWin(img)
 		return
 	}

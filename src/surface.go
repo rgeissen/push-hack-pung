@@ -145,6 +145,12 @@ type surface struct {
 	// first (a window in a host hands it to the host: true, and nothing more
 	// is done here).
 	win *device
+	// pushShows: a Push in Control mode shows this window's view (face.go): its
+	// browser is then drawn for the Push's hands, not for a pointer. pastEnd: the
+	// jog turned past the device's first or last page (-1, +1): what the Push's
+	// device in the host is told, to move Live's selection on (face.go, pungwrap.js)
+	pushShows func() bool
+	pastEnd   int
 	// a window's sounds (sounds_win.go): the pointer is in the window (its tag
 	// is on the frame), where the tag's three parts were last drawn, and the
 	// steps to the sound before or after that wait for the one loading
@@ -1371,6 +1377,12 @@ func (u *surface) jog(delta int) {
 		return
 	}
 	if u.open {
+		if _, cm, _ := u.currentBank(); cm != nil {
+			if next := u.bank + sign(delta); next < 0 || next >= len(cm.Banks) {
+				u.jogPast(sign(delta))
+				return
+			}
+		}
 		u.stepBank(sign(delta))
 		return
 	}
@@ -1379,6 +1391,31 @@ func (u *surface) jog(delta int) {
 		u.focus = max(0, selectedDeviceIndex(devs, sel))
 	}
 	u.focus = max(0, min(len(devs), u.focus+sign(delta))) // the last stop is "+"
+	u.devOff = rowShow(u.devOff, len(devs)+1, u.focus)
+}
+
+// jogPast: the jog turned on past an open device's first or last page. On,
+// through the chain, as Push's own jog moves through devices and their banks
+// in Live 13 ("use the jog wheel to move smoothly through the devices,
+// parameter banks and nested Rack chains"): the device closes and the focus
+// is on the neighbouring device (after the last, "+"), where the next turn
+// goes on and a press opens it. A device's window has no chain: it says so
+// (pastEnd), and the device in the host moves Live's selection (pungwrap.js).
+// Caller holds u.mu.
+func (u *surface) jogPast(d int) {
+	if u.win != nil {
+		u.pastEnd = d
+		return
+	}
+	devs, sel := u.live.state().deviceRow()
+	at := selectedDeviceIndex(devs, sel)
+	to := at + d
+	if at < 0 || to < 0 || to > len(devs) {
+		return // the first page of the first device: nothing before it
+	}
+	u.open, u.inner = false, false
+	u.leaveSegments()
+	u.focus = to // (len(devs): "+")
 	u.devOff = rowShow(u.devOff, len(devs)+1, u.focus)
 }
 
@@ -2435,3 +2472,6 @@ func (u *surface) overlayDrawUS(module string) int64 {
 
 // redraw: the next frame draws, whatever changed.
 func (u *surface) redraw() { u.frameStats.byRedraw.Add(1); u.dirty.Store(true) }
+
+// pushShown: a Push in Control mode shows this view (a device's window only)
+func (u *surface) pushShown() bool { return u.pushShows != nil && u.pushShows() }

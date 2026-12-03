@@ -242,6 +242,9 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 			many.Msgs = append(many.Msgs, many.Msg)
 		}
 		wv := h.winViewFor(d)
+		wv.u.mu.Lock()
+		wv.u.pastEnd = 0
+		wv.u.mu.Unlock()
 		for _, m := range many.Msgs {
 			if len(m) < 2 || len(m) > 3 {
 				continue
@@ -252,7 +255,13 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 			}
 			wv.u.handle(b)
 		}
-		writeJSON(w, 200, map[string]any{"ok": true})
+		wv.u.mu.Lock()
+		past := wv.u.pastEnd
+		wv.u.pastEnd = 0
+		wv.u.mu.Unlock()
+		// past: the jog turned on past the device's first or last page; the device in the host moves Live's
+		// selection to the neighbouring device, as Push's own jog moves through a chain (pungwrap.js)
+		writeJSON(w, 200, map[string]any{"ok": true, "past": past})
 	})
 }
 

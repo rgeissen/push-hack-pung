@@ -443,7 +443,29 @@ function flush() {
 	sentAt = Date.now();
 	var msgs = queue;
 	queue = [];
-	http("POST", "/api/devices/" + pungN + "/face/midi", { msgs: msgs }, function () { flush(); });
+	http("POST", "/api/devices/" + pungN + "/face/midi", { msgs: msgs }, function (st, o) {
+		if (o && o.past) neighbour(Number(o.past));
+		flush();
+	});
+}
+
+// neighbour: the jog turned past this device's first or last page: Live's selection moves to the device
+// before or after it in its chain, and the Push follows, as Push's own jog moves through a chain's devices
+// and their banks in Live 13. At either end of the chain nothing moves.
+var movedAt = 0;
+function neighbour(d) {
+	if (!me || gone || Date.now() - movedAt < 400) return; // (one move for one spin's worth of turns)
+	var path = String(me.path).replace(/"/g, "");
+	var m = path.match(/^(.*) devices (\d+)$/);
+	if (!m) return;
+	var parent = new LiveAPI(m[1]);
+	var at = Number(m[2]) + d;
+	if (at < 0 || at >= parent.getcount("devices")) return;
+	var next = new LiveAPI(m[1] + " devices " + at);
+	if (!next.id || next.id == 0) return;
+	movedAt = Date.now();
+	log("the jog went on past the " + (d > 0 ? "last" : "first") + " page: Live selects the device " + (d > 0 ? "after" : "before") + " this one");
+	new LiveAPI("live_set view").call("select_device", "id", next.id);
 }
 
 // ---- frames: Pung writes the device's frame to a file while asked, its number beside it; the number is

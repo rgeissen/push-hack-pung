@@ -142,6 +142,7 @@ func (h *Host) winViewFor(d *device) *winView {
 		u.ov = newOverrides()
 	}
 	u.win, u.rec, u.sink, u.onWrite = d, true, w.publish, w.hostWrite
+	u.pushShows = w.face.active
 	u.kick = make(chan struct{}, 1)
 	// the one device, as the view knows a selection in Live: itself, on a track of its own
 	u.live = newLive(h)
