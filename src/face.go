@@ -92,7 +92,7 @@ func (w *winView) faceFrame(img *image.NRGBA) {
 	// picture when they change. (Waiting on .../face/next stalled in Max while the encoders' requests
 	// went out: two seconds with no frame while turning, measured 2026-12-03.)
 	os.WriteFile(path+".seq.tmp", []byte(strconv.FormatUint(seq, 10)), 0o644) //nolint:errcheck
-	os.Rename(path+".seq.tmp", path+".seq")                                    //nolint:errcheck
+	os.Rename(path+".seq.tmp", path+".seq")                                   //nolint:errcheck
 }
 
 // faceAsk: a face shows (on) or is gone (off)
