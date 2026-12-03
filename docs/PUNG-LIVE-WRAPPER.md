@@ -123,6 +123,13 @@ one viewed:
   and sends what they do to the device's view (`POST .../face/midi`), so Pung's own view answers them: the
   same turns, pages, ASSIGN and sounds as on a Push by itself.
 
+**The jog wheel as Ableton's** (the owner, 2026-12-03: "according to the ableton standards"): while a
+Push shows the device, Pung draws its own Push sound browser (the buttons named, the column the jog is in
+marked), not the window's, which is drawn for a mouse (`pushShows`, `drawSounds`). Turning past the
+device's last or first page answers `past` from `.../face/midi`, and the device selects the neighbouring
+device in Live (`neighbour` in the script), as Push's own jog moves through a chain in Live 13; the Push then
+follows Live's selection. A nudge left on the device's top level stays on it: a window has no chain above it.
+
 **Two states, the Push's own.** Live draws its row of track names *in front of* a device's picture. The
 button above the selected device toggles the Push's edit mode for it (`view_state.ButtonsVisible`): there
 the track row is gone, and Pung has the whole screen and both button rows (`GRAB_EDIT`); the upper left
