@@ -37,6 +37,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -192,6 +193,21 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 		seq, _ := strconv.ParseUint(r.URL.Query().Get("seq"), 10, 64)
 		path, now := h.winViewFor(d).faceNext(seq)
 		writeJSON(w, 200, map[string]any{"ok": true, "file": path, "seq": now})
+	})
+	// a face's own account of what it does, into Pung's log where the file face-debug lies in Pung's data
+	// folder (a Max for Live device has no log of its own that anybody can read)
+	mux.HandleFunc("POST /api/face/log", func(w http.ResponseWriter, r *http.Request) {
+		if !exists(filepath.Join(h.dataDir, "face-debug")) {
+			writeJSON(w, 200, map[string]any{"ok": true, "on": false})
+			return
+		}
+		var in struct{ Who, Line string }
+		json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&in) //nolint:errcheck
+		if len(in.Line) > 600 {
+			in.Line = in.Line[:600]
+		}
+		log.Printf("face: [%s] %s", in.Who, in.Line)
+		writeJSON(w, 200, map[string]any{"ok": true, "on": true})
 	})
 	mux.HandleFunc("POST /api/devices/{n}/face/midi", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)

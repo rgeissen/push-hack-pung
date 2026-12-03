@@ -33,23 +33,19 @@ var push = null, viewObs = null, stateObs = null, surfObs = null, surfSeen = "",
 var mat = null, blank = null, seq = 0, looping = false, askTask = null, frameTask = null, frameFile = "";
 var grabbed = [], grabbedEdit = [], windowed = false, pungUp = true;
 
-// ---- a log, only where a file pungwrap.log lies beside the device (for whoever looks into a fault)
-var logPath = null;
+// ---- a log, for whoever looks into a fault: lines go to Pung, which writes them into its own log where
+// a file face-debug lies in its data folder, and says so; until it has said no, they are sent
+var logOn = true;
 function log(s) {
-	if (logPath === null) {
-		logPath = "";
-		try {
-			var dir = String(this.patcher.filepath || "").replace(/[^\/]*$/, "");
-			var probe = new File(dir + "pungwrap.log", "read");
-			if (probe.isopen) { probe.close(); logPath = dir + "pungwrap.log"; }
-		} catch (e) {}
-	}
-	if (!logPath) return;
-	var f = new File(logPath, "readwrite");
-	if (!f.isopen) return;
-	f.position = f.eof;
-	f.writeline(new Date().toISOString() + " [" + CLASS + "] " + s);
-	f.close();
+	if (!logOn) return;
+	var x = new XMLHttpRequest();
+	x.open("POST", PUNG + "/api/face/log");
+	x.setRequestHeader("Content-Type", "application/json");
+	x.onreadystatechange = function () {
+		if (x.readyState != 4 || x.status != 200) return;
+		try { if (JSON.parse(x.responseText).on === false) logOn = false; } catch (e) {}
+	};
+	x.send(JSON.stringify({ who: CLASS + (me ? " " + me.id : ""), line: String(s) }));
 }
 
 function http(method, path, body, done) {
@@ -83,9 +79,8 @@ function init() {
 	layout();
 	loadInstrument();
 	findPush();
-	var k = new Task(keep);
-	k.interval = 3000;
-	k.repeat();
+	var k = new Task(function () { keep(); k.schedule(3000); });
+	k.schedule(8000);
 }
 
 // ---- the instrument -------------------------------------------------------------------------
@@ -97,13 +92,18 @@ function plugged() {
 	return !!cur && cur != 0 && String(cur) != "" && String(cur) != "0";
 }
 function loadInstrument() {
-	if (plugged()) { log("the plug-in is there (restored by Live)"); identify(); return; }
+	if (plugged()) { log("the plug-in is there (restored by Live)"); identify(false); return; }
+	plug();
+}
+// plug: the class asked of the plug-in host. The host sometimes takes the bundle's first class instead of
+// the one named (seen on a first load): the mark below does not come back then, and it is asked again.
+function plug() {
 	plugs++;
 	log("asking the plug-in host for " + CLASS + " (try " + plugs + ")");
 	outlet(2, "plug", "C74_VST3:/Pung", CLASS);
 	var polls = 0;
 	var t = new Task(function () {
-		if (plugged()) { identify(); return; }
+		if (plugged()) { identify(true); return; }
 		if (polls++ < 60) t.schedule(250);
 		else log("the plug-in host did not load Pung: is Pung installed, and scanned by Max?");
 	});
@@ -115,54 +115,55 @@ function same(d) {
 	return String(d.name || "").toLowerCase() == want || String(d.module || "").toLowerCase() == want.replace(/[^a-z0-9]/g, "");
 }
 
-// identify: which of Pung's devices is the one inside this device
-function identify() {
+// identify: which of Pung's devices is the one inside this device. fresh: this script just asked the host
+// for the plug-in (a class that is not the one asked for is asked for again).
+function identify(fresh) {
 	if (binding) return;
 	binding = true;
 	if (MARK > 0) {
 		myMark = 1 + Math.floor(Math.random() * 999998);
 		outlet(2, MARK, myMark / 1000000);
 	}
-	var polls = 0;
+	var polls = 0, limit = fresh ? 10 : 24;
 	var t = new Task(function () {
 		http("GET", "/api/devices", null, function (st, o) {
 			var ds = (o && o.devices) || [], i;
 			pungUp = st == 200;
 			if (MARK > 0) {
 				for (i = 0; i < ds.length; i++) {
-					if (ds[i].mark !== undefined && Math.abs(Number(ds[i].mark) - myMark) <= 1) { found(ds[i]); return; }
+					if (ds[i].mark !== undefined && Math.abs(Number(ds[i].mark) - myMark) <= 1) { found(ds[i], fresh); return; }
 				}
-				if (polls == 8) outlet(2, MARK, myMark / 1000000); // (said once more: the plug-in may not have been ready)
+				if (polls == 5) outlet(2, MARK, myMark / 1000000); // (said once more: the plug-in may not have been ready)
+				if (polls++ < limit) { t.schedule(250); return; }
+				binding = false;
+				if (fresh && plugs < 5) { log("no device of Pung's took the mark: the host has another class, or none"); plug(); return; }
+				log("could not tell which of Pung's " + ds.length + " device(s) is this one");
+				return;
 			}
-			if (polls++ < 24) { t.schedule(250); return; }
-			// no mark came back (a Pung from before the mark, or a class with no free place): the one of its
-			// kind, where there is one
+			// a class with no free place for a mark: the one of its kind, where there is exactly one
 			var mine = ds.filter(same);
-			if (mine.length == 1) { log("bound by its kind alone"); found(mine[0]); return; }
+			if (mine.length == 1) { found(mine[0], fresh); return; }
+			if (polls++ < limit) { t.schedule(250); return; }
 			binding = false;
 			log("could not tell which of Pung's " + ds.length + " device(s) is this one (" + mine.length + " of its kind)");
 		});
 	});
-	t.schedule(200);
+	t.schedule(250);
 }
 
-function found(d) {
+function found(d, fresh) {
 	binding = false;
-	if (!same(d) && plugs < 4) {
-		// the plug-in host took another class of the bundle than the one asked for: asked again
-		log("the plug-in host loaded " + (d.name || d.module) + ", not " + CLASS);
-		plugs++;
-		outlet(2, "plug", "C74_VST3:/Pung", CLASS);
-		var t = new Task(function () { identify(); });
-		t.schedule(1500);
-		return;
+	if (!same(d)) {
+		log("the plug-in host has " + (d.name || d.module) + ", not " + CLASS);
+		if (plugs < 5) { plug(); return; }
 	}
 	var changed = d.n != pungN;
 	pungN = d.n;
 	log("the instrument inside is Pung device " + pungN);
 	if (changed || !webShown) showWeb();
-	if (changed && looping) { stopFrames(); }
+	if (changed && looping) stopFrames();
 	if (shown) startFrames();
+	if (windowed && host) host.message("open");
 }
 
 // keep: every few seconds, is Pung there and is our device still ours (Pung started anew, the plug-in
@@ -178,7 +179,7 @@ function keep() {
 			if (ds[i].n != pungN) continue;
 			ok = MARK > 0 ? (ds[i].mark !== undefined && Math.abs(Number(ds[i].mark) - myMark) <= 1) : same(ds[i]);
 		}
-		if (!ok && plugged()) { log("the device inside is no longer where it was: looking for it again"); identify(); }
+		if (!ok && plugged() && pungN >= 0) { log("the device inside is no longer where it was: looking for it again"); identify(false); }
 		else if (ok && !webShown) showWeb();
 	});
 }
@@ -257,10 +258,13 @@ var GRAB_EDIT = {};
 // watched, and at every change the Push is looked for afresh, with nothing kept from the one before.
 function watchSurfaces() {
 	if (surfObs) return;
+	var made = Date.now();
 	surfObs = new LiveAPI(function (args) {
-		var now = JSON.stringify(args);
+		var ids = [];
+		for (var i = 0; i < args.length; i++) if (typeof args[i] == "number") ids.push(args[i]);
+		var now = ids.join(",");
 		if (now == surfSeen) return;
-		var first = surfSeen == "";
+		var first = surfSeen == "" || Date.now() - made < 2000;
 		surfSeen = now;
 		if (first) return;
 		log("Live's control surfaces changed: looking for the Push again");

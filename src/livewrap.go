@@ -128,20 +128,15 @@ func wrapperDevice(c *livedevice.Class, pungPort int) ([]byte, int) {
 			wb("id", "m_poly", "maxclass", "newobj", "text", "prepend midievent 160", "numinlets", 1, "numoutlets", 1, "outlettype", []string{""}, "patching_rect", []int{800, 130, 130, 22}),
 			wb("id", "m_cc", "maxclass", "newobj", "text", "prepend midievent 176", "numinlets", 1, "numoutlets", 1, "outlettype", []string{""}, "patching_rect", []int{800, 160, 130, 22}),
 			wb("id", "m_at", "maxclass", "newobj", "text", "prepend midievent 208", "numinlets", 1, "numoutlets", 1, "outlettype", []string{""}, "patching_rect", []int{800, 190, 130, 22}),
-			// the bend comes as one number of 14 bits: its low and high seven
-			wb("id", "m_pb", "maxclass", "newobj", "text", "expr $i1 & 127; $i1 >> 7", "numinlets", 1, "numoutlets", 2, "outlettype", []string{"", ""}, "patching_rect", []int{800, 220, 150, 22}),
-			wb("id", "m_pbp", "maxclass", "newobj", "text", "pack 0 0", "numinlets", 2, "numoutlets", 1, "outlettype", []string{""}, "patching_rect", []int{800, 250, 60, 22}),
-			wb("id", "m_pbm", "maxclass", "newobj", "text", "prepend midievent 224", "numinlets", 1, "numoutlets", 1, "outlettype", []string{""}, "patching_rect", []int{800, 280, 130, 22}),
+			// the bend comes as its high seven bits
+			wb("id", "m_pbm", "maxclass", "newobj", "text", "prepend midievent 224 0", "numinlets", 1, "numoutlets", 1, "outlettype", []string{""}, "patching_rect", []int{800, 220, 140, 22}),
 		)
 		line("midiin", 0, "parse", 0)
 		line("parse", 0, "m_note", 0)
 		line("parse", 1, "m_poly", 0)
 		line("parse", 2, "m_cc", 0)
 		line("parse", 4, "m_at", 0)
-		line("parse", 5, "m_pb", 0)
-		line("m_pb", 1, "m_pbp", 1)
-		line("m_pb", 0, "m_pbp", 0)
-		line("m_pbp", 0, "m_pbm", 0)
+		line("parse", 5, "m_pbm", 0)
 		for _, b := range []string{"m_note", "m_poly", "m_cc", "m_at", "m_pbm"} {
 			line(b, 0, "host", 0)
 		}
