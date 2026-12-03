@@ -926,14 +926,26 @@
   // this browser reaches pung.live: without the internet this page is whole
   // by itself and names nothing it cannot open.
   function siteLinks() {
-    const here = location.port && location.port !== "7720" ? location.hostname + ":" + location.port : location.hostname;
-    const add = "#add=" + encodeURIComponent(here);
-    const set = (id, url) => { const el = $(id); if (el) el.href = url + add; };
-    set("site-device", "https://pung.live/deployments.html");
-    set("site-modules", "https://pung.live/modules/");
-    set("site-stacks", "https://pung.live/stacks.html");
-    set("setup-site-link", "https://pung.live/deployments.html");
-    set("peers-register", "https://pung.live/deployments.html");
+    const port = location.port && location.port !== "7720" ? ":" + location.port : "";
+    const links = (host) => {
+      const add = "#add=" + encodeURIComponent(host + port);
+      const set = (id, url) => { const el = $(id); if (el) el.href = url + add; };
+      set("site-device", "https://pung.live/deployments.html");
+      set("site-modules", "https://pung.live/modules/");
+      set("site-stacks", "https://pung.live/stacks.html");
+      set("setup-site-link", "https://pung.live/deployments.html");
+      set("peers-register", "https://pung.live/deployments.html");
+    };
+    links(location.hostname);
+    // opened by its .local name: pung.live is handed this deployment's address on the home network instead.
+    // Chrome refuses a secure page's call to a .local name that also has a global IPv6 address, as push.local
+    // has, and the same Push answers at its address (Chrome 159, 2026-12-03; system.go, addresses)
+    if (/\.local$/i.test(location.hostname)) {
+      api("/api/system").then((s) => {
+        const ip = ((s && s.addresses) || []).find((a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(String(a)));
+        if (ip) links(ip);
+      }).catch(() => {});
+    }
     const show = (on) => ["rail-site", "setup-site"].forEach((id) => { const el = $(id); if (el) el.hidden = !on; });
     const ask = () => fetch("https://pung.live/install.json", { mode: "no-cors", cache: "no-store" }).then(() => show(true), () => show(false));
     ask();
