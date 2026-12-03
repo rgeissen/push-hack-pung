@@ -33,6 +33,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -77,6 +78,23 @@ func wrapMark(c *livedevice.Class) int {
 	return 0
 }
 
+// wrapSubID: the number Max's plug-in host knows a class of the Pung bundle by: the class's 16 bytes
+// hashed (times 31, each byte as a signed char: JUCE's hash of a VST3 class id), as the host prints it
+// (seen for all eleven classes of a Pung, 2026-12-03). The wrapper asks for its class by this number,
+// and reads it back from the host to know what was loaded: asked by name, the host took the bundle's
+// first class for some names and not for others.
+func wrapSubID(uid string) int32 {
+	raw, err := hex.DecodeString(uid)
+	if err != nil {
+		return 0
+	}
+	var v uint32
+	for _, b := range raw {
+		v = v*31 + uint32(int32(int8(b)))
+	}
+	return int32(v)
+}
+
 // wrapperDevice: the .amxd of one class; the Live parameters it declares
 func wrapperDevice(c *livedevice.Class, pungPort int) ([]byte, int) {
 	var boxes []wbox
@@ -85,7 +103,7 @@ func wrapperDevice(c *livedevice.Class, pungPort int) ([]byte, int) {
 		lines = append(lines, map[string]any{"patchline": map[string]any{"source": []any{src, so}, "destination": []any{dst, di}}})
 	}
 	kind := c.Kind
-	jsText := fmt.Sprintf("js %s %s %d %s %d", wrapScriptN, maxQuote(c.Name), wrapMark(c), kind, pungPort)
+	jsText := fmt.Sprintf("js %s %s %d %s %d %d", wrapScriptN, maxQuote(c.Name), wrapMark(c), kind, pungPort, wrapSubID(c.UID))
 	boxes = append(boxes,
 		wb("id", "dev", "maxclass", "newobj", "text", "live.thisdevice", "numinlets", 1, "numoutlets", 3, "outlettype", []string{"bang", "int", "int"}, "patching_rect", []int{20, 20, 85, 22}),
 		wb("id", "js", "maxclass", "newobj", "text", jsText, "numinlets", 1, "numoutlets", 3, "outlettype", []string{"", "", ""},

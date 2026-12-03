@@ -16,7 +16,7 @@
 //   - sets Live's parameters of this device to what the instrument changed itself.
 //
 // Arguments: the class's name, the place (from 1) of a parameter that plays nothing (0: none), the kind,
-// Pung's port. Outlets: 0 -> [live.push], 1 -> [jweb], 2 -> [vst~]. Inlet: [vst~]'s parameter reports
+// Pung's port, the class's number in the plug-in host. Outlets: 0 -> [live.push], 1 -> [jweb], 2 -> [vst~]. Inlet: [vst~]'s parameter reports
 // (index value), "window 0|1" from the switch, a bang from [live.thisdevice].
 autowatch = 1;
 inlets = 1;
@@ -26,6 +26,7 @@ var CLASS = jsarguments.length > 1 ? String(jsarguments[1]) : "";
 var MARK = jsarguments.length > 2 ? Number(jsarguments[2]) || 0 : 0;
 var KIND = jsarguments.length > 3 ? String(jsarguments[3]) : "instrument";
 var PUNG = "http://127.0.0.1:" + (jsarguments.length > 4 ? Number(jsarguments[4]) || 7720 : 7720);
+var SUBID = jsarguments.length > 5 ? Number(jsarguments[5]) || 0 : 0; // the class's number in the plug-in host (0: asked by name)
 var STRIP = 22, WEB_W = 1008, WEB_H = 168, ROWS_UNDER_TRACKS = 140;
 
 var me = null, host = null, pungN = -1, myMark = -1, started = 0, tries = 0, plugs = 0, binding = false;
@@ -86,26 +87,31 @@ function init() {
 // ---- the instrument -------------------------------------------------------------------------
 // A device that Live restored (a Set opened, a copy, an undo) has its plug-in and its state already:
 // asking for the plug-in again would throw the restored state away.
-function plugged() {
-	if (!host) return false;
+// what the plug-in host holds: 0 nothing, else the class's number in the bundle (-1: one, its number unknown)
+function hostHas() {
+	if (!host) return 0;
 	var cur = host.getattr("currentplug");
-	return !!cur && cur != 0 && String(cur) != "" && String(cur) != "0";
+	if (!cur || cur == 0 || String(cur) == "" || String(cur) == "0") return 0;
+	return cur.length > 1 && Number(cur[1]) ? Number(cur[1]) : -1;
 }
+function plugged() { return hostHas() != 0; }
+function rightClass() { var has = hostHas(); return has != 0 && (SUBID == 0 || has == -1 || has == SUBID); }
 function loadInstrument() {
-	if (plugged()) { log("the plug-in is there (restored by Live)"); identify(false); return; }
+	if (rightClass()) { log("the plug-in is there (restored by Live)"); identify(false); return; }
 	plug();
 }
-// plug: the class asked of the plug-in host. The host sometimes takes the bundle's first class instead of
-// the one named (seen on a first load): the mark below does not come back then, and it is asked again.
+// plug: the class asked of the plug-in host, by its number in the bundle (by name where the number is not
+// known), and what the host then holds read back: asked again while it is another class.
 function plug() {
 	plugs++;
 	log("asking the plug-in host for " + CLASS + " (try " + plugs + ")");
-	outlet(2, "plug", "C74_VST3:/Pung", CLASS);
+	outlet(2, "plug", "C74_VST3:/Pung", SUBID != 0 ? SUBID : CLASS);
 	var polls = 0;
 	var t = new Task(function () {
-		if (plugged()) { identify(true); return; }
+		if (rightClass()) { identify(true); return; }
+		if (plugged() && plugs < 5) { log("the plug-in host took class " + hostHas() + ", not " + SUBID); plug(); return; }
 		if (polls++ < 60) t.schedule(250);
-		else log("the plug-in host did not load Pung: is Pung installed, and scanned by Max?");
+		else log("the plug-in host did not load " + CLASS + ": is Pung installed, and scanned by Max?");
 	});
 	t.schedule(400);
 }
@@ -124,7 +130,7 @@ function identify(fresh) {
 		myMark = 1 + Math.floor(Math.random() * 999998);
 		outlet(2, MARK, myMark / 1000000);
 	}
-	var polls = 0, limit = fresh ? 10 : 24;
+	var polls = 0, limit = fresh ? 10 : 60;
 	var t = new Task(function () {
 		http("GET", "/api/devices", null, function (st, o) {
 			var ds = (o && o.devices) || [], i;
@@ -136,8 +142,11 @@ function identify(fresh) {
 				if (polls == 5) outlet(2, MARK, myMark / 1000000); // (said once more: the plug-in may not have been ready)
 				if (polls++ < limit) { t.schedule(250); return; }
 				binding = false;
-				if (fresh && plugs < 5) { log("no device of Pung's took the mark: the host has another class, or none"); plug(); return; }
-				log("could not tell which of Pung's " + ds.length + " device(s) is this one");
+				// Pung answers and no device of its took the mark: the host holds another class of the bundle
+				// than this device's (or none of Pung's). Asked for again - never while Pung is silent: the
+				// plug-in then waits for Pung with its restored state, which asking again would throw away.
+				if (pungUp && !rightClass() && plugs < 5) { log("no device of Pung's took the mark, and the host has another class"); plug(); return; }
+				log("could not tell which of Pung's " + ds.length + " device(s) is this one" + (pungUp ? "" : " (Pung does not answer)"));
 				return;
 			}
 			// a class with no free place for a mark: the one of its kind, where there is exactly one

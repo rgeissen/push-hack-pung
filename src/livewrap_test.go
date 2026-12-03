@@ -64,7 +64,7 @@ func TestALiveWrapperDeclaresTheClass(t *testing.T) {
 			jsText = box["text"].(string)
 		}
 	}
-	if jsText != `js pungwrap.js "Test Synth" 6 instrument 7720` {
+	if jsText != `js pungwrap.js "Test Synth" 6 instrument 7720 0` { // (the test class's id is no id: 0)
 		t.Errorf("the script's arguments: %q", jsText)
 	}
 	for _, l := range p["lines"].([]any) {
@@ -132,5 +132,19 @@ func TestLiveWrappersAreWrittenOnlyWhereTheyChanged(t *testing.T) {
 	cs[0].Params[1].Name = "Tone"
 	if n, _ := writeWrappers(dir, cs, 7720); n != 1 {
 		t.Fatalf("a renamed parameter rewrote %d files, want the one device", n)
+	}
+}
+
+// The number Max's plug-in host knows a class by, as it printed them for a Pung's classes.
+func TestTheHostsNumberForAClass(t *testing.T) {
+	for uid, want := range map[string]int32{
+		"20DD8DC285806557267F6102BDCB4F6D": -1651657595, // Braids
+		"E16495CC06635E4B2935D99ADA9E7DBA": 584551090,   // Arpeggiator Track
+		"70ADAF78E037F4ECDB8EBA1E16B891A9": -633721786,  // Freeverb
+		"F76CF1B3A84005FC9CC2EA5D5B6BE518": -2054649278, // Xenia
+	} {
+		if got := wrapSubID(uid); got != want {
+			t.Errorf("%s: %d, the host says %d", uid, got, want)
+		}
 	}
 }
