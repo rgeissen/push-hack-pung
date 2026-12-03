@@ -24,13 +24,15 @@ var grabbed = [];       // [{name, id, obs}]
 var pushTries = 0;
 
 // the Push's controls this device takes while the Push shows it, as the Push's own MIDI (core push3)
-var GRAB = {};
+var GRAB = {};      // Pung's whenever the Push shows this device
+var GRAB_EDIT = {}; // Pung's only while the Push is in this device's edit mode (the tracks' row gone)
 (function () {
 	for (var i = 0; i < 8; i++) {
 		GRAB["Track_Control_" + i] = [0xB0, 71 + i];          // encoders (relative)
 		GRAB["Track_Control_Touch_" + i] = [0x90, i];         // their touch
-		GRAB["Track_State_Button" + i] = [0xB0, 102 + i];     // the row above the display (the Push script's "state" row)
-		GRAB["Track_Select_Button" + i] = [0xB0, 20 + i];     // the row below it ("select")
+		// the row above the display (the Push script's "state" row). The first stays the Push's: "back"
+		if (i > 0) GRAB_EDIT["Track_State_Button" + i] = [0xB0, 102 + i];
+		GRAB_EDIT["Track_Select_Button" + i] = [0xB0, 20 + i]; // the row below it ("select")
 	}
 	GRAB["Page_Left_Button"] = [0xB0, 62];
 	GRAB["Page_Right_Button"] = [0xB0, 63];
@@ -73,6 +75,7 @@ function init() {
 	me = new LiveAPI("this_device");
 	if (me.type != "MaxDevice" || !/devices \d+"?$/.test(String(me.path))) { if (tries++ < 40) { var a = new Task(init); a.schedule(500); } return; }
 	log("---- starts: device id " + me.id + " at " + me.path);
+	banks();
 	loadInstrument();
 	findPush();
 }
@@ -130,7 +133,32 @@ function list() {
 function anything() {}
 
 // ---- the Push
+// the Push comes and goes (a restart, a cable, Standalone and back): Live's list of control surfaces is
+// watched, and at every change the Push is looked for afresh, with nothing kept from the one before
+var surfObs = null, surfSeen = "";
+function watchSurfaces() {
+	if (surfObs) return;
+	surfObs = new LiveAPI(function (args) {
+		var now = JSON.stringify(args);
+		if (now == surfSeen) return;
+		var first = surfSeen == "";
+		surfSeen = now;
+		if (first) return;
+		log("Live's control surfaces changed: looking for the Push again");
+		stopFrames();
+		if (viewObs) viewObs.property = "";
+		if (stateObs) stateObs.property = "";
+		for (var i = 0; i < grabbed.length; i++) grabbed[i].obs.property = "";
+		for (var j = 0; j < grabbedEdit.length; j++) grabbedEdit[j].obs.property = "";
+		grabbed = []; grabbedEdit = [];
+		push = null; viewObs = null; stateObs = null; shown = false; cleaned = false; pushTries = 0; lastState = "";
+		var t = new Task(findPush); t.schedule(1500);
+	}, "live_app");
+	surfObs.property = "control_surfaces";
+}
+
 function findPush() {
+	watchSurfaces();
 	var app = new LiveAPI("live_app");
 	var cs = app.get("control_surfaces");
 	for (var i = 0; i < cs.length; i++) {
@@ -139,6 +167,7 @@ function findPush() {
 			if (String(c.type).indexOf("Push") == 0) { push = c; break; }
 		}
 	}
+	if (push && !cleaned) { cleaned = true; releaseAll(); }
 	if (!push) {
 		// (Live's list of control surfaces may not be complete yet: looked at again for a while)
 		if (pushTries++ < 15) { var again = new Task(findPush); again.schedule(2000); }
@@ -148,6 +177,27 @@ function findPush() {
 	log("Push found: " + push.type);
 	viewObs = new LiveAPI(onView, "id " + push.id);
 	viewObs.property = "view_device";
+	stateObs = new LiveAPI(onState, "id " + push.id);
+	stateObs.property = "view_state";
+	// (the Push may show this device already, and be in its edit mode: the observers say so only at a change)
+	var v = push.get("view_device");
+	if (v && v[v.length - 1] == me.id && !shown) onView(v);
+	var st = new Task(function () { if (push && shown) onState(push.get("view_state")); });
+	st.schedule(600);
+}
+
+// the Push's view of this device: is it in its edit mode (the device's own buttons and banks shown,
+// the tracks' row gone), which bank
+var stateObs = null, lastState = "";
+function onState(args) {
+	if (!shown) return;
+	// (Live hands the state over as an object here, as text when asked with get: both are taken)
+	var v = args[args.length - 1], o = null;
+	try { o = typeof v == "string" ? JSON.parse(v) : JSON.parse(JSON.stringify(v)); } catch (e) { return; }
+	if (!o || typeof o != "object" || o.BankIndex === undefined) return;
+	var now = "edit mode " + (o.ButtonsVisible ? "ON" : "off") + ", bank " + o.BankIndex + ", device visible " + (o.DeviceVisible ? 1 : 0);
+	if (now != lastState) { lastState = now; log("the Push's view: " + now); }
+	grabEdit(!!o.ButtonsVisible);
 }
 
 function onView(args) {
@@ -170,22 +220,40 @@ function onView(args) {
 	}
 }
 
-function grab() {
-	if (grabbed.length) return;
-	for (var name in GRAB) {
+var grabbedEdit = [];
+function take(set, into) {
+	for (var name in set) {
 		var r = push.call("get_control", name);
 		var id = r && r.length ? r[r.length - 1] : 0;
 		if (!id || id == 0) continue;
 		push.call("grab_control", "id", id);
-		var obs = new LiveAPI(controlSaid(name), "id " + id);
+		var obs = new LiveAPI(controlSaid(name, set), "id " + id);
 		obs.property = "value";
-		grabbed.push({ name: name, id: id, obs: obs });
+		into.push({ name: name, id: id, obs: obs });
 	}
+}
+function give(list) {
+	for (var i = 0; i < list.length; i++) {
+		list[i].obs.property = "";
+		try { push.call("release_control", "id", list[i].id); } catch (e) {}
+	}
+	list.length = 0;
+}
+var NOGRAB = false; // (true: nothing of the Push is taken; a test switch)
+function grab() {
+	if (NOGRAB) { log("test: taking none of the Push's controls"); return; }
+	if (grabbed.length) return;
+	take(GRAB, grabbed);
 	log("took " + grabbed.length + " of the Push's controls");
 }
+function grabEdit(on) {
+	if (NOGRAB) return;
+	if (on && !grabbedEdit.length) { take(GRAB_EDIT, grabbedEdit); log("edit mode: took the " + grabbedEdit.length + " buttons around the display"); }
+	if (!on && grabbedEdit.length) { give(grabbedEdit); log("edit mode over: the buttons around the display are the Push's"); }
+}
 
-function controlSaid(name) {
-	var m = GRAB[name], first = true;
+function controlSaid(name, set) {
+	var m = set[name], first = true;
 	return function (args) {
 		if (first) { first = false; return; } // (the observer says the value it found when made)
 		var v = Number(args[args.length - 1]);
@@ -224,12 +292,9 @@ statTask.interval = 2000; statTask.repeat();
 var lastFrame = 0;
 
 function release() {
-	for (var i = 0; i < grabbed.length; i++) {
-		grabbed[i].obs.property = "";
-		try { push.call("release_control", "id", grabbed[i].id); } catch (e) {}
-	}
 	if (grabbed.length) log("gave the Push's controls back");
-	grabbed = [];
+	give(grabbed);
+	give(grabbedEdit);
 }
 
 // ---- frames: Pung writes the device's frame to a file while asked; each new one goes to the Push
@@ -274,3 +339,47 @@ function stopFrames() {
 }
 
 function notifydeleted() { release(); stopFrames(); }
+
+// ---- banks (live.banks): the Push's edit mode shows a device's banks where the tracks were, behind the
+// picture. One bank of the first eight parameters is defined where the device has none.
+var banksObj = null;
+function banks() {
+	banksObj = this.patcher.getnamed("pungbanks");
+	if (!banksObj) {
+		banksObj = this.patcher.newdefault(900, 20, "live.banks");
+		banksObj.varname = "pungbanks";
+		this.patcher.connect(banksObj, 0, this.box, 0);
+	}
+	banksObj.message("getcount");
+}
+function count(n) {
+	log("live.banks: " + n + " bank(s) defined");
+	if (n > 0 || !banksObj) return;
+	var base = String(me.path).replace(/"/g, ""), names = [];
+	for (var i = 1; i <= 8; i++) {
+		var nm = String(new LiveAPI(base + " parameters " + i).get("name"));
+		names.push(nm && nm != "0" ? nm : "-");
+	}
+	var msg = ["new", 0, "Pung"].concat(names);
+	banksObj.message.apply(banksObj, msg);
+	log("live.banks: made bank 0 with " + JSON.stringify(names));
+}
+
+// ---- a clean slate: a script that is loaded again (an edit, a reload) never ran its release, and what
+// its earlier copy held of the Push stayed held by nobody: the jog wheel and the buttons around the
+// display went dead on the owner's Push (2026-12-03, the Push's own "turn off?" could not be answered).
+// Every control this device may ever take is released when the script starts, before anything is taken.
+var cleaned = false;
+function releaseAll() {
+	var names = [], n = 0;
+	for (var a in GRAB) names.push(a);
+	for (var b in GRAB_EDIT) names.push(b);
+	for (var i = 0; i < 8; i++) { names.push("Track_State_Button" + i); names.push("Track_Select_Button" + i); }
+	for (var k = 0; k < names.length; k++) {
+		var r = push.call("get_control", names[k]);
+		var id = r && r.length ? r[r.length - 1] : 0;
+		if (!id || id == 0) continue;
+		try { push.call("release_control", "id", id); n++; } catch (e) {}
+	}
+	log("clean slate: released " + n + " of the Push's controls that an earlier copy of this script may have held");
+}
