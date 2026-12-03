@@ -13,7 +13,8 @@
 #                                  the ones not there yet), the package at
 #                                  releases/v<version>/, release.json beside
 #                                  them and committed to main (Push Hack's
-#                                  store reads it there), the tag v<version>
+#                                  store reads it there), the tag v<version>,
+#                                  and GitHub's release of it (notes only)
 #
 # Releases up to 0.5.0 are on GitHub (their sources on its "sources"
 # release): they stay there, the packages that link them are installed.
@@ -185,3 +186,27 @@ git commit -q -m "release: Pung $VERSION" release.json
 git tag -a "v$VERSION" -m "Pung $VERSION"
 git push -q origin HEAD "v$VERSION"
 echo "published: v$VERSION at $SITE_URL/releases/v$VERSION/pung.tar.gz"
+
+# and GitHub's release of the tag, notes only, marked Latest (from 0.6.0 on the packages are pung.live's;
+# GitHub's Releases page stood at 0.5.0 as "Latest" until 0.9.0, 2026-12-03, and every release from 0.6.0
+# was given its own then). The notes: PUNG_RELEASE_NOTES names a file (the site's release note for Discord,
+# site/docs/release-notes/pung-<version>-discord*.md, read beside this repository where it is); without one,
+# a line that points to pung.live. A release a run before this one made is left as it is.
+if ${GH:-gh} release view "v$VERSION" --repo "${PUNG_REPO:-rgeissen/push-hack-pung}" >/dev/null 2>&1; then
+  echo "GitHub: the release v$VERSION is there already"
+else
+  NOTES=$(mktemp)
+  if [ -n "${PUNG_RELEASE_NOTES:-}" ] && [ -f "$PUNG_RELEASE_NOTES" ]; then
+    cat "$PUNG_RELEASE_NOTES" > "$NOTES"
+  else
+    for f in site/docs/release-notes/pung-$VERSION-discord*.md; do [ -f "$f" ] && { cat "$f"; echo; }; done > "$NOTES"
+    [ -s "$NOTES" ] || echo "Pung $VERSION." > "$NOTES"
+  fi
+  printf '\n---\nPung is distributed from [pung.live](https://pung.live): get it with the Pung Installer, https://pung.live/install.html. This release on GitHub carries the notes and the tag; the packages and their sources are on pung.live.\n' >> "$NOTES"
+  if ${GH:-gh} release create "v$VERSION" --repo "${PUNG_REPO:-rgeissen/push-hack-pung}" --verify-tag --title "Pung $VERSION" --notes-file "$NOTES" --latest >/dev/null; then
+    echo "GitHub: release v$VERSION made, marked Latest"
+  else
+    echo "GitHub: the release v$VERSION could not be made (the tag and pung.live are done): gh release create v$VERSION --notes-file <note> --latest" >&2
+  fi
+  rm -f "$NOTES"
+fi
