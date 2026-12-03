@@ -100,6 +100,9 @@ type winView struct {
 	// host: the parameters a gesture of the host's is open for (key -> its number there)
 	hostOpen map[string]int
 	hostIdle *time.Timer
+
+	// face: a Max for Live device beside this one in Live, showing its frames on a Push (face.go)
+	face winFace
 }
 
 // the pointer's way for one detent of an encoder: a control's whole range
@@ -173,7 +176,11 @@ func (w *winView) watch() {
 		n, idle := len(w.subs), w.idle
 		w.mu.Unlock()
 		gone := w.h.prov == nil || w.h.prov.device(w.d.s.Index) != w.d
-		if gone || (n == 0 && time.Since(idle) > 20*time.Second) {
+		faced := w.face.active()
+		if !faced && n == 0 && w.u.focused.Load() && !idle.IsZero() && time.Since(idle) > faceHold {
+			w.u.focused.Store(false) // (the face went and no window looks: nothing is drawn)
+		}
+		if gone || (n == 0 && !faced && time.Since(idle) > 20*time.Second) {
 			w.h.winMu.Lock()
 			if w.h.wins[w.d] == w {
 				delete(w.h.wins, w.d)
@@ -227,7 +234,8 @@ func (w *winView) leave(s *winSub) {
 
 // publish: a frame to every window. One that is behind is not sent this
 // frame (and nothing is counted as handed to it): the next one is current.
-func (w *winView) publish(_ *image.NRGBA, ops *opGroup) error {
+func (w *winView) publish(img *image.NRGBA, ops *opGroup) error {
+	w.faceFrame(img) // (a face in the host shows it on a Push: face.go)
 	if ops == nil {
 		return nil
 	}

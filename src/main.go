@@ -187,6 +187,8 @@ func main() {
 	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
+	h.faceRoutes(mux) // (a device's frames and the Push's controls for a face in the host: face.go)
+	h.wrapRoutes(mux) // (the switch for the Max for Live devices: livewrap.go)
 	h.rackRoutes(mux)
 	h.windowFacesRoute(mux)
 	srv := &http.Server{Addr: listenAddr(cfg.Port), Handler: withGuard(withSiteCORS(mux)), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
@@ -301,6 +303,8 @@ func main() {
 		log.Printf("devices: %v", err)
 	}
 	h.contractReady(bcfg.Classes, so) // (contractold.go writes the file again when old devices go or come back)
+	// every instrument as one Max for Live device, for Live on a computer (livewrap.go)
+	h.writeLiveWrappers(shown, cfg.Port)
 	if *presets != "" {
 		// WritePresets removes every rack in Pung's folders that is not a
 		// class's: one Live saved there is given back (sounds_racks.go)

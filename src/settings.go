@@ -19,6 +19,10 @@ type settings struct {
 	// touched one shows the range, the neighbouring options and the fine
 	// mode in place (view.go, drawCell). Off unless asked for.
 	TouchCard bool `json:"touch_card"`
+	// NoLiveWrappers: on a computer, Pung does not write its instruments as Max for Live devices into
+	// Live's User Library (livewrap.go). Written unless the player says no (a Live without Max for Live
+	// lists them and cannot load them).
+	NoLiveWrappers bool `json:"no_live_wrappers,omitempty"`
 	// CatalogURL: where the Modules page reads the module catalog; empty:
 	// the one that came with Pung (modmgr.go)
 	CatalogURL string `json:"catalog_url,omitempty"`
