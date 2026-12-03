@@ -35,6 +35,17 @@ plug-in inside it (`vst~`). The instrument, its sound, its state and its Pung de
 VST3 gives; the wrapper adds the two faces. Nothing replaces the VST3: other hosts, and a Live without Max
 for Live, use it as before.
 
+## What it needs
+
+**Max for Live** (part of Live Suite; an add-on to Live Standard), and a Live that has the view state API
+(13.0b29 or later) for the Push half. Both of the new faces need it: the screen in Live's device chain and
+Pung's screen on a Push in Control mode.
+
+**Without Max for Live nothing is lost that was there before**: the instrument is in Live's Plug-Ins as a
+VST3 with its floating window, and a Push in Control mode shows it as Live shows any plug-in (Live's own
+dials for the parameters Live lists). Every public text that describes Pung's screens on a tethered Push
+says so in the same breath.
+
 ## What Pung writes
 
 At each start on a Mac, where a Max for Live is found
