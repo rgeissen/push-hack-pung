@@ -578,69 +578,104 @@ func (n *network) came(path string) bool { return n.adopted()[path] }
 // offer index. So nothing said "this object is here" once it was taken: the
 // browser offered it again, and a second press made "Name 2" (found
 // 2026-12-03 with two players on a stage). taken.json says which object
-// each adopted file was. An object is here while its file is; a player who
-// removes the file may take it again.
+// each adopted file was: its path, the name it was taken in as, and the
+// file's size and time then. An object is here while that very file is
+// (gone or changed - removed, edited, another preset saved under the
+// name - it is not, and the entry goes); then it may be taken again.
+
+type takenFile struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Mod  int64  `json:"mod"` // the file's time, in nanoseconds
+}
 
 func (n *network) takenFile() string { return filepath.Join(n.h.dataDir, "network", "taken.json") }
 
-func (n *network) takenMap() map[string]string {
+func (n *network) takenMap() map[string]takenFile {
 	n.adMu.Lock()
 	defer n.adMu.Unlock()
 	if n.taken != nil {
 		return n.taken
 	}
-	n.taken = map[string]string{}
+	n.taken = map[string]takenFile{}
 	if raw, err := os.ReadFile(n.takenFile()); err == nil {
 		_ = json.Unmarshal(raw, &n.taken)
 		if n.taken == nil {
-			n.taken = map[string]string{}
+			n.taken = map[string]takenFile{}
 		}
 	}
 	return n.taken
 }
 
-// markTaken: the object kind/id is the file at path from now on
-func (n *network) markTaken(kind, id, path string) {
+func (n *network) saveTakenLocked() {
+	raw, _ := json.MarshalIndent(n.taken, "", " ")
+	writeWhole(n.takenFile(), raw, 0o644) //nolint:errcheck
+}
+
+// markTaken: the object kind/id is the file at path from now on, taken in as name
+func (n *network) markTaken(kind, id, path, name string) {
 	if path == "" {
+		return
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
 		return
 	}
 	n.takenMap()
 	n.adMu.Lock()
-	n.taken[kind+"/"+id] = path
-	raw, _ := json.MarshalIndent(n.taken, "", " ")
+	n.taken[kind+"/"+id] = takenFile{Path: path, Name: name, Size: fi.Size(), Mod: fi.ModTime().UnixNano()}
+	n.saveTakenLocked()
 	n.adMu.Unlock()
-	writeWhole(n.takenFile(), raw, 0o644) //nolint:errcheck
 }
 
-// takenHere: the file an object taken earlier became, while it is still there
+// still: the file is still the one the object became
+func (t takenFile) still() bool {
+	fi, err := os.Stat(t.Path)
+	return err == nil && fi.Size() == t.Size && fi.ModTime().UnixNano() == t.Mod
+}
+
+// takenHere: the name an object taken earlier came in as, while its file is
+// still what it was then
 func (n *network) takenHere(kind, id string) (string, bool) {
 	n.takenMap()
 	n.adMu.Lock()
-	p := n.taken[kind+"/"+id]
+	t, ok := n.taken[kind+"/"+id]
 	n.adMu.Unlock()
-	if p == "" {
+	if !ok || !t.still() {
 		return "", false
 	}
-	if _, err := os.Stat(p); err != nil {
-		return "", false
-	}
-	return p, true
+	return t.Name, true
 }
 
-// takenIDs: every object taken here whose file is still there, as kind/id
+// takenIDs: every object taken here whose file is still what it was, as
+// kind/id. An entry whose file is gone or changed is dropped.
 func (n *network) takenIDs() map[string]bool {
 	n.takenMap()
 	n.adMu.Lock()
-	all := make(map[string]string, len(n.taken))
-	for k, p := range n.taken {
-		all[k] = p
+	all := make(map[string]takenFile, len(n.taken))
+	for k, t := range n.taken {
+		all[k] = t
 	}
 	n.adMu.Unlock()
 	out := map[string]bool{}
-	for k, p := range all {
-		if _, err := os.Stat(p); err == nil {
+	var stale []string
+	for k, t := range all { // (no lock held while the disk is asked)
+		if t.still() {
 			out[k] = true
+		} else {
+			stale = append(stale, k)
 		}
+	}
+	if len(stale) > 0 {
+		n.adMu.Lock()
+		for _, k := range stale {
+			if t, ok := n.taken[k]; ok && t == all[k] {
+				delete(n.taken, k)
+			}
+		}
+		n.saveTakenLocked()
+		n.adMu.Unlock()
 	}
 	return out
 }
@@ -809,7 +844,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 		}
 		if _, p, err := n.h.sounds.store.find(s.Module, name); err == nil {
 			n.markAdopted(p)
-			n.markTaken(kind, id, p)
+			n.markTaken(kind, id, p, name)
 		}
 		os.Remove(path)                                              //nolint:errcheck
 		os.Remove(filepath.Join(n.incomingDir(), kind, id+".about")) //nolint:errcheck
@@ -831,7 +866,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 			}
 			at := n.h.stacks.find(st.ID, st.Name)
 			n.markAdopted(at)
-			n.markTaken(kind, id, at)
+			n.markTaken(kind, id, at, st.Name)
 		} else {
 			// a whole project's stack: kept as a file of its own, where the
 			// page and the rack look for them
@@ -848,7 +883,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 				return "", err
 			}
 			n.markAdopted(filepath.Join(dir, file+".json"))
-			n.markTaken(kind, id, filepath.Join(dir, file+".json"))
+			n.markTaken(kind, id, filepath.Join(dir, file+".json"), file)
 			st.Name = file
 		}
 		os.Remove(path)                                              //nolint:errcheck

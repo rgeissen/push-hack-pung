@@ -32,7 +32,7 @@ var STRIP = 22, WEB_W = 1008, WEB_H = 168, ROWS_UNDER_TRACKS = 140;
 var me = null, host = null, pungN = -1, myMark = -1, started = 0, tries = 0, plugs = 0, binding = false;
 var push = null, viewObs = null, stateObs = null, surfObs = null, surfSeen = "", shown = false, editMode = false, cleaned = false, pushTries = 0;
 var mat = null, blank = null, seq = 0, looping = false, askTask = null, frameTask = null, frameFile = "";
-var grabbed = [], grabbedEdit = [], windowed = false, pungUp = true;
+var grabbed = [], grabbedEdit = [], windowed = false, pungUp = true, engaged = false, gone = false, gaveUpAt = 0, keepTask = null;
 
 // ---- a log, for whoever looks into a fault: lines go to Pung, which writes them into its own log where
 // a file face-debug lies in its data folder, and says so; until it has said no, they are sent
@@ -80,8 +80,8 @@ function init() {
 	layout();
 	loadInstrument();
 	findPush();
-	var k = new Task(function () { keep(); k.schedule(3000); });
-	k.schedule(8000);
+	keepTask = new Task(function () { if (gone) return; keep(); keepTask.schedule(3000); });
+	keepTask.schedule(8000);
 }
 
 // ---- the instrument -------------------------------------------------------------------------
@@ -132,7 +132,8 @@ function identify(fresh) {
 	}
 	var polls = 0, limit = fresh ? 10 : 60;
 	var t = new Task(function () {
-		http("GET", "/api/devices", null, function (st, o) {
+		if (gone) { binding = false; return; }
+		http("GET", "/api/face/marks", null, function (st, o) {
 			var ds = (o && o.devices) || [], i;
 			pungUp = st == 200;
 			if (MARK > 0) {
@@ -146,6 +147,7 @@ function identify(fresh) {
 				// than this device's (or none of Pung's). Asked for again - never while Pung is silent: the
 				// plug-in then waits for Pung with its restored state, which asking again would throw away.
 				if (pungUp && !rightClass() && plugs < 5) { log("no device of Pung's took the mark, and the host has another class"); plug(); return; }
+				gaveUpAt = Date.now();
 				log("could not tell which of Pung's " + ds.length + " device(s) is this one" + (pungUp ? "" : " (Pung does not answer)"));
 				return;
 			}
@@ -154,6 +156,7 @@ function identify(fresh) {
 			if (mine.length == 1) { found(mine[0], fresh); return; }
 			if (polls++ < limit) { t.schedule(250); return; }
 			binding = false;
+			gaveUpAt = Date.now();
 			log("could not tell which of Pung's " + ds.length + " device(s) is this one (" + mine.length + " of its kind)");
 		});
 	});
@@ -167,19 +170,20 @@ function found(d, fresh) {
 		if (plugs < 5) { plug(); return; }
 	}
 	var changed = d.n != pungN;
+	if (changed && looping) stopFrames(); // (told to the device it was: the new one is asked next)
+	if (changed) queue = [];
 	pungN = d.n;
 	log("the instrument inside is Pung device " + pungN);
 	if (changed || !webShown) showWeb();
-	if (changed && looping) stopFrames();
-	if (shown) startFrames();
+	if (shown) { engage(); startFrames(); }
 	if (windowed && host) host.message("open");
 }
 
 // keep: every few seconds, is Pung there and is our device still ours (Pung started anew, the plug-in
 // made its device again: its number and its mark are gone)
 function keep() {
-	if (binding || !host) return;
-	http("GET", "/api/devices", null, function (st, o) {
+	if (binding || !host || gone) return;
+	http("GET", "/api/face/marks", null, function (st, o) {
 		var up = st == 200 && !!o;
 		if (up != pungUp) { pungUp = up; log(up ? "Pung answers again" : "Pung does not answer"); if (up) webShown = false; }
 		if (!up) return;
@@ -188,8 +192,19 @@ function keep() {
 			if (ds[i].n != pungN) continue;
 			ok = MARK > 0 ? (ds[i].mark !== undefined && Math.abs(Number(ds[i].mark) - myMark) <= 1) : same(ds[i]);
 		}
-		if (!ok && plugged() && pungN >= 0) { log("the device inside is no longer where it was: looking for it again"); identify(false); }
-		else if (ok && !webShown) showWeb();
+		if (!ok && plugged() && pungN >= 0) {
+			// (Pung started anew and numbered its devices anew: the old number may be another device's now,
+			// whose frames and controls are not this one's to take)
+			log("the device inside is no longer where it was: looking for it again");
+			stopFrames();
+			pungN = -1;
+			queue = [];
+			identify(false);
+		} else if (pungN < 0 && plugged() && Date.now() - gaveUpAt > 20000) {
+			// never found, or lost: Pung was not there yet when the Set opened, or the device took long to
+			// come up. Looked for again now and then, never given up for good
+			identify(false);
+		} else if (ok && !webShown) showWeb();
 	});
 }
 
@@ -291,7 +306,7 @@ function forget() {
 	for (i = 0; i < grabbed.length; i++) grabbed[i].obs.property = "";
 	for (i = 0; i < grabbedEdit.length; i++) grabbedEdit[i].obs.property = "";
 	grabbed = []; grabbedEdit = [];
-	push = null; viewObs = null; stateObs = null; shown = false; editMode = false; cleaned = false; pushTries = 0;
+	push = null; viewObs = null; stateObs = null; shown = false; editMode = false; cleaned = false; pushTries = 0; engaged = false;
 }
 
 function findPush() {
@@ -326,17 +341,11 @@ function onView(args) {
 	shown = now;
 	log("the Push " + (shown ? "shows this device" : "shows another"));
 	if (shown) {
-		var t = new Task(function () {
-			if (!push || !shown) return;
-			var hide = { EncodersVisualStyle: [], EncodersValueStyle: [], EncodersShowLabel: [] };
-			for (var i = 0; i < 8; i++) { hide.EncodersVisualStyle.push("None"); hide.EncodersValueStyle.push("None"); hide.EncodersShowLabel.push(0); }
-			push.call("request_view_state_change", JSON.stringify(hide)); // (as text: a dictionary is not taken)
-			take(GRAB, grabbed);
-			onState(push.get("view_state"));
-		});
+		var t = new Task(function () { if (push && shown) engage(); });
 		t.schedule(200);
 		startFrames();
 	} else {
+		engaged = false;
 		give(grabbed);
 		give(grabbedEdit);
 		editMode = false;
@@ -344,10 +353,23 @@ function onView(args) {
 	}
 }
 
+// engage: the Push's own encoder row hidden and its controls taken, once this device knows its Pung device:
+// until then the Push stays Live's (a device that never found its own had taken the controls and done
+// nothing with them: the review of 2026-12-03)
+function engage() {
+	if (engaged || !push || !shown || pungN < 0 || gone) return;
+	engaged = true;
+	var hide = { EncodersVisualStyle: [], EncodersValueStyle: [], EncodersShowLabel: [] };
+	for (var i = 0; i < 8; i++) { hide.EncodersVisualStyle.push("None"); hide.EncodersValueStyle.push("None"); hide.EncodersShowLabel.push(0); }
+	push.call("request_view_state_change", JSON.stringify(hide)); // (as text: a dictionary is not taken)
+	take(GRAB, grabbed);
+	onState(push.get("view_state"));
+}
+
 // the Push's view of this device: is it in its edit mode (the device's banks where the tracks were, behind
 // the picture), in which Pung has the whole screen and the buttons around it
 function onState(args) {
-	if (!shown || !push) return;
+	if (!shown || !push || !engaged) return;
 	// (Live hands the state over as an object in the observer, as text when asked: both are taken)
 	var v = args[args.length - 1], o = null;
 	try { o = typeof v == "string" ? JSON.parse(v) : JSON.parse(JSON.stringify(v)); } catch (e) { return; }
@@ -406,14 +428,19 @@ function controlSaid(name, set) {
 }
 
 // the Push's messages to Pung: one request at a time, what came meanwhile in the next one
-var queue = [], inFlight = false;
+// (at most 256 waiting: a Pung that hangs gets the newest turns when it answers, not an endless list; a
+// request that has not come back in three seconds is given up on)
+var queue = [], inFlight = false, sentAt = 0;
 function send(msg) {
 	queue.push(msg);
+	if (queue.length > 256) queue.splice(0, queue.length - 256);
+	if (inFlight && Date.now() - sentAt > 3000) inFlight = false;
 	if (!inFlight) flush();
 }
 function flush() {
-	if (!queue.length || pungN < 0) { inFlight = false; queue = []; return; }
+	if (!queue.length || pungN < 0 || gone) { inFlight = false; queue = []; return; }
 	inFlight = true;
+	sentAt = Date.now();
 	var msgs = queue;
 	queue = [];
 	http("POST", "/api/devices/" + pungN + "/face/midi", { msgs: msgs }, function () { flush(); });
@@ -461,8 +488,15 @@ function stopFrames() {
 	outlet(0, "jit_matrix", blank.name); // (a transparent frame: without it the last picture stays)
 }
 
+// the device is gone (deleted, its track deleted, the Set closed): everything it held of the Push given
+// back, nothing of it left running
 function notifydeleted() {
+	gone = true;
 	give(grabbed);
 	give(grabbedEdit);
 	stopFrames();
+	if (keepTask) keepTask.cancel();
+	if (surfObs) surfObs.property = "";
+	forget();
+	queue = [];
 }

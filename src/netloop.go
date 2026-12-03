@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -592,8 +591,8 @@ func (n *network) takeObject(ctx context.Context, kind, id string) (string, erro
 		return "", errors.New("that is not an item")
 	}
 	// taken before, and still here: the same press again makes no copy
-	if p, ok := n.takenHere(kind, id); ok {
-		return strings.TrimSuffix(filepath.Base(p), ".json"), nil
+	if name, ok := n.takenHere(kind, id); ok {
+		return name, nil
 	}
 	if _, err := n.fetchItem(ctx, kind, id); err != nil { // (verified: the bytes are the id's)
 		return "", err

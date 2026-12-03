@@ -117,24 +117,76 @@ func TestALiveWrapperDeclaresTheClass(t *testing.T) {
 	}
 }
 
+// wrapAt: the writer as Pung's start runs it, with its note in tmp
+func wrapAt(t *testing.T, dir, note string, cs []*livedevice.Class) (written int, kept []string, gone int) {
+	t.Helper()
+	n, kept, files, err := writeWrappers(dir, wroteBefore(dir, note), cs, 7720)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n, kept, sweepWrappers(dir, note, files)
+}
+
 // The devices are written with their script beside them, only where they changed.
 func TestLiveWrappersAreWrittenOnlyWhereTheyChanged(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "Pung")
+	tmp := t.TempDir()
+	dir, note := filepath.Join(tmp, "Pung"), filepath.Join(tmp, "live-wrappers.json")
 	cs := []*livedevice.Class{wrapTestClass()}
-	if n, _, err := writeWrappers(dir, cs, 7720); err != nil || n != 2 {
-		t.Fatalf("first: %d files, %v; want the device and the script", n, err)
+	if n, _, _ := wrapAt(t, dir, note, cs); n != 2 {
+		t.Fatalf("first: %d files; want the device and the script", n)
 	}
 	for _, f := range []string{"Test Synth.amxd", wrapScriptN} {
 		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() == 0 {
 			t.Fatalf("%s: %v", f, err)
 		}
 	}
-	if n, _, _ := writeWrappers(dir, cs, 7720); n != 0 {
+	if n, _, _ := wrapAt(t, dir, note, cs); n != 0 {
 		t.Fatalf("nothing changed, and %d files were written again", n)
 	}
 	cs[0].Params[1].Name = "Tone"
-	if n, _, _ := writeWrappers(dir, cs, 7720); n != 1 {
+	if n, _, _ := wrapAt(t, dir, note, cs); n != 1 {
 		t.Fatalf("a renamed parameter rewrote %d files, want the one device", n)
+	}
+}
+
+// A device the player changed (opened in Max, edited, saved in place) is not
+// written over by the next Pung, nor is one that was there before Pung wrote
+// any; one that is still what Pung wrote is renewed. (Until the review of
+// 2026-12-03 an update replaced the player's edit without a word.)
+func TestADeviceThePlayerChangedIsLeftAsItIs(t *testing.T) {
+	tmp := t.TempDir()
+	dir, note := filepath.Join(tmp, "Pung"), filepath.Join(tmp, "live-wrappers.json")
+	a, b := wrapTestClass(), wrapTestClass()
+	b.Name = "Second Synth"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// a file of that name that was the player's before Pung wrote anything
+	if err := os.WriteFile(filepath.Join(dir, "Second Synth.amxd"), []byte("the player's own"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept, _ := wrapAt(t, dir, note, []*livedevice.Class{a, b}); len(kept) != 1 || kept[0] != "Second Synth.amxd" {
+		t.Fatalf("left as they were: %v, want the player's Second Synth", kept)
+	}
+	// the player edits Pung's Test Synth
+	edited := []byte("edited in Max")
+	if err := os.WriteFile(filepath.Join(dir, "Test Synth.amxd"), edited, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// an update changes both devices
+	a.Params[1].Name, b.Params[1].Name = "Tone", "Tone"
+	n, kept, gone := wrapAt(t, dir, note, []*livedevice.Class{a, b})
+	if n != 0 || gone != 0 || len(kept) != 2 {
+		t.Fatalf("written %d, removed %d, left %v: want nothing written, both left", n, gone, kept)
+	}
+	for f, want := range map[string]string{"Test Synth.amxd": "edited in Max", "Second Synth.amxd": "the player's own"} {
+		if got, _ := os.ReadFile(filepath.Join(dir, f)); string(got) != want {
+			t.Errorf("%s was written over", f)
+		}
+	}
+	// and the instrument goes: the player's edit stays
+	if _, _, gone := wrapAt(t, dir, note, nil); gone != 0 {
+		t.Fatalf("%d of the player's devices removed with their instruments", gone)
 	}
 }
 
@@ -145,11 +197,7 @@ func TestADeviceGoesWithItsInstrumentAndNothingElseDoes(t *testing.T) {
 	dir, wrote := filepath.Join(tmp, "Pung"), filepath.Join(tmp, "live-wrappers.json")
 	a, b, c := wrapTestClass(), wrapTestClass(), wrapTestClass()
 	b.Name, c.Name = "Second Synth", "Third Synth"
-	_, files, err := writeWrappers(dir, []*livedevice.Class{a, b, c}, 7720)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gone := sweepWrappers(dir, wrote, files); gone != 0 {
+	if _, _, gone := wrapAt(t, dir, wrote, []*livedevice.Class{a, b, c}); gone != 0 {
 		t.Fatalf("the first writing removed %d files", gone)
 	}
 	// the player's own: a preset saved beside the devices, and a device changed by hand
@@ -161,11 +209,7 @@ func TestADeviceGoesWithItsInstrumentAndNothingElseDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the second and the third instrument are removed from this Pung
-	_, files, err = writeWrappers(dir, []*livedevice.Class{a}, 7720)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gone := sweepWrappers(dir, wrote, files); gone != 1 {
+	if _, _, gone := wrapAt(t, dir, wrote, []*livedevice.Class{a}); gone != 1 {
 		t.Fatalf("%d devices removed, want the one Pung wrote and nobody changed", gone)
 	}
 	for f, want := range map[string]bool{"Test Synth.amxd": true, "Second Synth.amxd": false, "Third Synth.amxd": true, "My Sound.adv": true, wrapScriptN: true} {
@@ -176,8 +220,7 @@ func TestADeviceGoesWithItsInstrumentAndNothingElseDoes(t *testing.T) {
 	}
 	// a note that names another folder (the User Library was moved) removes nothing there
 	other := filepath.Join(tmp, "Elsewhere")
-	_, files2, _ := writeWrappers(other, []*livedevice.Class{b}, 7720)
-	if gone := sweepWrappers(other, wrote, files2); gone != 0 {
+	if _, _, gone := wrapAt(t, other, wrote, []*livedevice.Class{b}); gone != 0 {
 		t.Fatalf("a new folder lost %d files to the old folder's note", gone)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "Test Synth.amxd")); err != nil {

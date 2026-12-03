@@ -45,6 +45,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -203,11 +204,25 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 		}
 		var in struct{ Who, Line string }
 		json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&in) //nolint:errcheck
-		if len(in.Line) > 600 {
-			in.Line = in.Line[:600]
-		}
-		log.Printf("face: [%s] %s", in.Who, in.Line)
+		// quoted: a line is one line of Pung's log, whatever it holds
+		log.Printf("face: [%s] %s", strconv.Quote(cutRunes(in.Who, 60)), strconv.Quote(cutRunes(in.Line, 600)))
 		writeJSON(w, 200, map[string]any{"ok": true, "on": true})
+	})
+	// which device took which mark: what a Max for Live device asks to find its own (pungwrap.js). Read
+	// only: /api/devices hands its drop counters over and starts them again at every look, and a Set of
+	// these devices asking every few seconds made them mean nothing (the review of 2026-12-03)
+	mux.HandleFunc("GET /api/face/marks", func(w http.ResponseWriter, r *http.Request) {
+		out := []map[string]any{}
+		if h.prov != nil {
+			for _, d := range h.prov.list() {
+				m := map[string]any{"n": d.s.Index, "name": d.c.Name, "module": d.c.module}
+				if mk := d.mark.Load(); mk > 0 {
+					m["mark"] = mk - 1
+				}
+				out = append(out, m)
+			}
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "devices": out})
 	})
 	mux.HandleFunc("POST /api/devices/{n}/face/midi", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)
@@ -277,4 +292,12 @@ func squeezeRows(src *image.NRGBA, rows int) *image.NRGBA {
 		}
 	}
 	return dst
+}
+
+// cutRunes: s, at most n runes long (never half a character)
+func cutRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }

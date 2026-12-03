@@ -91,12 +91,26 @@ func TestWhatWasTakenIsHere(t *testing.T) {
 	if !find("Fat Brass").Here {
 		t.Error("after a restart the taken preset is not called here")
 	}
-	// removed by its player: not here, and it may be taken again
+	// another preset saved over it under the same name: that is not the object
 	o := find("Fat Brass")
-	p, ok := b.h.netw.takenHere("preset", o.ID)
-	if !ok {
+	p := b.h.netw.takenMap()["preset/"+o.ID].Path
+	if p == "" {
 		t.Fatal("the taken preset's file is not known")
 	}
+	if err := os.WriteFile(p, []byte(`{"name":"Fat Brass","module":"free","state":"mine, longer than it was"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if find("Fat Brass").Here {
+		t.Error("a preset of the player's own under the taken one's name is called the taken one")
+	}
+	if _, ok := b.h.netw.takenMap()["preset/"+o.ID]; ok {
+		t.Error("the entry of a file that changed stayed")
+	}
+	if name, err := b.h.netw.takeObject(ctx, "preset", o.ID); err != nil || name == "Fat Brass" {
+		t.Fatalf("taking it again over the player's own: %q, %v (want a name of its own)", name, err)
+	}
+	// removed by its player: not here, and it may be taken again
+	p = b.h.netw.takenMap()["preset/"+o.ID].Path
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}

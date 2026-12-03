@@ -265,23 +265,30 @@ var maxForLive = func() bool {
 // liveWrapState: what the devices' writer was last given, so the switch on
 // Pung's page can write them at once (wrapRoutes)
 type liveWrapState struct {
-	mu      sync.Mutex
-	classes []*livedevice.Class
-	port    int
-	dir     string // where they stand; "" none written
-	count   int
+	mu        sync.Mutex
+	classes   []*livedevice.Class
+	port      int
+	installed bool   // this is the Pung the player installed (its own data folder), not a copy beside it
+	dir       string // where they stand; "" none written
+	count     int
 }
 
 // writeLiveWrappers: the devices for Live on this computer, where there is
 // a Max for Live to play them and the player has not switched them off; the
-// folder they are in ("" none). A device Pung wrote for an instrument that
-// is no longer offered is removed; nothing else in the folder is touched.
-func (h *Host) writeLiveWrappers(classes []*livedevice.Class, pungPort int) string {
+// folder they are in ("" none). Only the installed Pung writes them
+// (installed: it runs with the data folder a computer's Pung has): the
+// User Library is the player's, one for every Pung on the machine, and the
+// devices carry the port they call. A test's Pung on another port rewrote
+// them all once, and every device in the player's Sets then called a Pung
+// that was gone (the review of 2026-12-03). A device Pung wrote for an
+// instrument that is no longer offered is removed, and a device the player
+// changed is left as it is (writeWrappers, sweepWrappers).
+func (h *Host) writeLiveWrappers(classes []*livedevice.Class, pungPort int, installed bool) string {
 	h.liveWrap.mu.Lock()
 	defer h.liveWrap.mu.Unlock()
-	h.liveWrap.classes, h.liveWrap.port = classes, pungPort
+	h.liveWrap.classes, h.liveWrap.port, h.liveWrap.installed = classes, pungPort, installed
 	h.liveWrap.dir, h.liveWrap.count = "", 0
-	if !onMac || h.settings.get().NoLiveWrappers || !maxForLive() {
+	if !onMac || !installed || len(classes) == 0 || h.settings.get().NoLiveWrappers || !maxForLive() {
 		return ""
 	}
 	lib := liveUserLibrary()
@@ -289,40 +296,75 @@ func (h *Host) writeLiveWrappers(classes []*livedevice.Class, pungPort int) stri
 		return ""
 	}
 	dir := filepath.Join(lib, wrapFolder)
-	n, files, err := writeWrappers(dir, classes, pungPort)
+	note := filepath.Join(h.dataDir, wrapWrote)
+	n, kept, files, err := writeWrappers(dir, wroteBefore(dir, note), classes, pungPort)
 	if err != nil {
 		log.Printf("live: the Max for Live devices: %v", err)
 		return ""
 	}
-	gone := sweepWrappers(dir, filepath.Join(h.dataDir, wrapWrote), files)
-	if n > 0 || gone > 0 {
+	gone := sweepWrappers(dir, note, files)
+	if n > 0 || gone > 0 || len(kept) > 0 {
 		log.Printf("live: %d Max for Live device(s) written to %s, %d of instruments no longer here removed (one for each instrument: its screen in Live's chain and on a Push in Control mode)", n, dir, gone)
+	}
+	if len(kept) > 0 {
+		log.Printf("live: left as they are, changed since Pung wrote them: %s", strings.Join(kept, ", "))
 	}
 	h.liveWrap.dir, h.liveWrap.count = dir, len(files)-1
 	return dir
 }
 
-// writeWrappers: every class's device and the script into dir; how many
-// files were written (one that is already there as it should be is left),
-// and every file that belongs there with its checksum
-func writeWrappers(dir string, classes []*livedevice.Class, pungPort int) (int, map[string]string, error) {
+// wroteNote: Pung's own record of the devices it wrote (in its data folder)
+type wroteNote struct {
+	Dir   string            `json:"dir"`
+	Files map[string]string `json:"files"`
+}
+
+// wroteBefore: what Pung wrote into dir before, by name and checksum; none
+// where its record names another folder (the User Library was moved)
+func wroteBefore(dir, note string) map[string]string {
+	var before wroteNote
+	if raw, err := os.ReadFile(note); err == nil {
+		_ = json.Unmarshal(raw, &before)
+	}
+	if before.Dir != dir || before.Files == nil {
+		return map[string]string{}
+	}
+	return before.Files
+}
+
+// writeWrappers: every class's device and the script into dir. A file is
+// written where it is missing, or where it is still what Pung wrote before
+// (prior: by name, its checksum then); one that is already what it should
+// be is left, and so is one that is neither: the player changed it (edited
+// in Max and saved), and an update does not throw that away. How many files
+// were written, the names left for that reason, and every file that belongs
+// there with the checksum Pung means it to have.
+func writeWrappers(dir string, prior map[string]string, classes []*livedevice.Class, pungPort int) (int, []string, map[string]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	n := 0
+	var kept []string
 	files := map[string]string{}
 	put := func(name string, data []byte) error {
 		p := filepath.Join(dir, name)
 		sum := sha256.Sum256(data)
 		files[name] = hex.EncodeToString(sum[:])
-		if old, err := os.ReadFile(p); err == nil && sha256.Sum256(old) == sum {
-			return nil
+		if old, err := os.ReadFile(p); err == nil {
+			got := sha256.Sum256(old)
+			if got == sum {
+				return nil
+			}
+			if hex.EncodeToString(got[:]) != prior[name] {
+				kept = append(kept, name)
+				return nil
+			}
 		}
 		n++
 		return writeWhole(p, data, 0o644)
 	}
 	if err := put(wrapScriptN, wrapScript); err != nil {
-		return n, files, err
+		return n, kept, files, err
 	}
 	seen := map[string]bool{}
 	for _, c := range classes {
@@ -333,10 +375,10 @@ func writeWrappers(dir string, classes []*livedevice.Class, pungPort int) (int, 
 		seen[f] = true
 		data, _ := wrapperDevice(c, pungPort)
 		if err := put(f, data); err != nil {
-			return n, files, err
+			return n, kept, files, err
 		}
 	}
-	return n, files, nil
+	return n, kept, files, nil
 }
 
 // sweepWrappers: the devices Pung wrote before (wrote: its own note of them,
@@ -344,29 +386,20 @@ func writeWrappers(dir string, classes []*livedevice.Class, pungPort int) (int, 
 // it still is the file Pung wrote; then the note is written anew. How many
 // went. A file the player put into the folder, or changed, is never Pung's.
 func sweepWrappers(dir, wrote string, files map[string]string) int {
-	var before struct {
-		Dir   string            `json:"dir"`
-		Files map[string]string `json:"files"`
-	}
-	if raw, err := os.ReadFile(wrote); err == nil {
-		_ = json.Unmarshal(raw, &before)
-	}
+	before := wroteBefore(dir, wrote)
 	gone := 0
-	if before.Dir == dir {
-		for name, sum := range before.Files {
-			if _, still := files[name]; still || name != filepath.Base(name) || !strings.HasSuffix(name, ".amxd") {
-				continue
-			}
-			p := filepath.Join(dir, name)
-			if old, err := os.ReadFile(p); err == nil {
-				if got := sha256.Sum256(old); hex.EncodeToString(got[:]) == sum && os.Remove(p) == nil {
-					gone++
-				}
+	for name, sum := range before {
+		if _, still := files[name]; still || name != filepath.Base(name) || !strings.HasSuffix(name, ".amxd") {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		if old, err := os.ReadFile(p); err == nil {
+			if got := sha256.Sum256(old); hex.EncodeToString(got[:]) == sum && os.Remove(p) == nil {
+				gone++
 			}
 		}
 	}
-	before.Dir, before.Files = dir, files
-	raw, _ := json.MarshalIndent(before, "", "  ")
+	raw, _ := json.MarshalIndent(wroteNote{Dir: dir, Files: files}, "", "  ")
 	if err := writeWhole(wrote, raw, 0o644); err != nil {
 		log.Printf("live: the note of the Max for Live devices: %v", err)
 	}
@@ -385,7 +418,7 @@ func (h *Host) wrapRoutes(mux *http.ServeMux) {
 		h.liveWrap.mu.Lock()
 		defer h.liveWrap.mu.Unlock()
 		return map[string]any{"ok": true, "mac": onMac, "max": onMac && maxForLive(), "on": !h.settings.get().NoLiveWrappers,
-			"dir": h.liveWrap.dir, "count": h.liveWrap.count}
+			"installed": h.liveWrap.installed, "dir": h.liveWrap.dir, "count": h.liveWrap.count}
 	}
 	mux.HandleFunc("GET /api/live/wrappers", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, stand())
@@ -404,9 +437,13 @@ func (h *Host) wrapRoutes(mux *http.ServeMux) {
 			return
 		}
 		h.liveWrap.mu.Lock()
-		classes, port := h.liveWrap.classes, h.liveWrap.port
+		classes, port, installed := h.liveWrap.classes, h.liveWrap.port, h.liveWrap.installed
 		h.liveWrap.mu.Unlock()
-		h.writeLiveWrappers(classes, port)
+		if classes != nil {
+			// (before Pung's start has named its instruments the switch is only saved: the start writes
+			// them. Written with none, every device would have been swept away: the review of 2026-12-03)
+			h.writeLiveWrappers(classes, port, installed)
+		}
 		writeJSON(w, 200, stand())
 	})
 }

@@ -307,8 +307,8 @@ type network struct {
 	sumOnce sync.Once
 	sum     *sumCache // what a file of the library is, by its size and time
 	adMu    sync.Mutex
-	taken   map[string]string // kind/id -> the file a taken object became (netlib.go, takenMap)
-	ad      map[string]bool   // what came from the network and is here now (netlib.go)
+	taken   map[string]takenFile // kind/id -> the file a taken object became (netlib.go, takenMap)
+	ad      map[string]bool      // what came from the network and is here now (netlib.go)
 	exMu    sync.Mutex
 	ex      map[string]bool // module -> it needs files of its player's, so it is not the network's
 	exAt    time.Time
