@@ -14,7 +14,8 @@
  * pads' notes and LEDs, host_http_download, host_read_file, host_write_file.
  */
 
-import { Black, BrightGreen, BrightRed } from '/data/UserData/schwung/shared/constants.mjs';
+// (Schwung's colour table has no BrightGreen: the import read undefined and the pads came up yellow, 2026-12-03)
+import { Black, PureGreen as BrightGreen, BrightRed } from '/data/UserData/schwung/shared/constants.mjs';
 
 const W = 128, H = 64;
 const PUNG = "http://127.0.0.1:7720";
