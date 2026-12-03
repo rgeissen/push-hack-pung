@@ -1052,6 +1052,10 @@ func (u *surface) cc(n, v byte) {
 			u.showRows()
 			break
 		}
+		if u.win != nil {
+			break // a device's window is the device: there is no chain above it to go back to (it went to one
+			// with a lone "+" in it, which a Push in Control mode then showed: 2026-12-03)
+		}
 		u.open = false // back, as Push's jog
 		u.leaveSegments()
 	case n == push3.CCJogPress || n == push3.CCDPadCenter:

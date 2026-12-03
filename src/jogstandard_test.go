@@ -123,3 +123,27 @@ func TestAWindowSaysTheJogWentPastItsEnds(t *testing.T) {
 		t.Fatal("a turn within the pages says nothing of the ends")
 	}
 }
+
+// A device's window is the device: a nudge left on its top level stays there (there is no chain above
+// it, and it showed one with a lone "+"); in Pung's view on a Push it goes back to the chain.
+func TestANudgeLeftOnAWindowsDeviceStaysOnIt(t *testing.T) {
+	u := pungView(t)
+	u.mu.Lock()
+	u.openDevice()
+	u.win = &device{}
+	u.mu.Unlock()
+	u.handle([]byte{0xB0, 93, 127})
+	u.mu.Lock()
+	open := u.open
+	u.win = nil
+	u.mu.Unlock()
+	if !open {
+		t.Fatal("a nudge left closed a window's one device into a chain it does not have")
+	}
+	u.handle([]byte{0xB0, 93, 127})
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.open {
+		t.Fatal("on a Push, a nudge left no longer goes back to the chain")
+	}
+}
