@@ -476,6 +476,15 @@ func (n *network) browse(w browseWant) browseResult {
 			have[k] = true
 		}
 	}
+	// and what was taken from the network earlier: the file it became is
+	// here, though it is neither the object's bytes nor in the offer
+	if taken := n.takenIDs(); len(taken) > 0 {
+		for i := range all {
+			if taken[all[i].Kind+"/"+all[i].ID] {
+				all[i].Here = true
+			}
+		}
+	}
 	// what came from the network and waits for a press is here in all but name
 	for _, it := range n.incomingItems() {
 		k := it.Kind + "/" + it.ID

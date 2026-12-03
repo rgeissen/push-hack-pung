@@ -1089,6 +1089,16 @@ this network by letting pung core participate as a client."*
   members hold a thing, and flags counting hard against it. **Stars and flags, no written reviews**:
   text from strangers needs somebody to answer for it. **Browse always, take only if you share** - the
   opt-in motivation made visible. Nothing is fetched before a player presses for it.
+- **What a player took is here** (found 2026-12-03 with two players on the stage and demo presets; fixed on
+  branch `fix/taken-is-here`, not released): a taken preset is written anew by the sound store (its own
+  note, `from: network`) and is never in the offer index, so nothing called it "here": the browser offered
+  it again after a reload and each press made "Name 2". `<data>/network/taken.json` says which object each
+  adopted file was (`markTaken`, `takenHere`, `netlib.go`); the browser marks those while the file is
+  there, and the same press again makes no copy. `TestWhatWasTakenIsHere`. What was taken before the fix
+  is not known to it. **The stage for two players** is the scratch `net/` (`pungs.sh <n> start`,
+  `playerb.py` makes the second Pung a second account, `taketest.py`, `heretest.py`, `herepage.py`);
+  the staging directory answers a deployment that is in two accounts as the first account's
+  (`userOfDeployment`), so a second player needs an identity of its own.
 - **A deadlock worth remembering**: `status()` held `n.mu` and called `on()`, which takes `n.mu`, so a
   deployment whose player was not signed in hung on its own page. Read everything that locks BEFORE
   taking the lock (`TestTheStatusNeverHangs`; found with `kill -QUIT` and a goroutine dump, which is
