@@ -232,7 +232,13 @@ func (d *device) pump(l *rtState) {
 			d.s.own.Lock()
 			for i := 0; i < n; i++ {
 				k := int(idx[i])
-				if k < 0 || k >= len(d.c.Params) || d.c.Params[k].Type == livedevice.PadType {
+				if k < 0 || k >= len(d.c.Params) {
+					continue
+				}
+				if d.c.Params[k].Type == livedevice.PadType {
+					// a place that plays nothing, set by the host: the device's mark (livewrap.go: the
+					// wrapper in Live finds which of Pung's devices is the one inside it)
+					d.mark.Store(uint64(math.Round(math.Max(0, math.Min(1, float64(norm[i])))*1e6)) + 1)
 					continue
 				}
 				d.applyParam(k, math.Max(0, math.Min(1, float64(norm[i]))))

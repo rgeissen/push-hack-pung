@@ -627,6 +627,10 @@ type device struct {
 	c *sclass
 	s *Slot
 
+	// mark: a number its host set on a place that plays nothing, plus one (0: none): how a wrapper in
+	// Live tells which of Pung's devices is inside it (rtloop.go, livewrap.go)
+	mark atomic.Uint64
+
 	snd devSounds // which sound it is, and the browser's audition (sounds_device.go)
 	// win: the device's window, while one is open (winview.go): told when the host sets a value, so that
 	// the window shows it at once
@@ -1532,6 +1536,9 @@ func (d *device) Stats() map[string]any {
 		"proc_max_us": d.procMax.Swap(0) / 1000, "gap_max_us": d.procGapMax.Swap(0) / 1000,
 		"acquire_max_us": d.acqMax.Swap(0) / 1000, "render_max_us": d.renderMax.Swap(0) / 1000,
 		"chain_max_us": cChainMaxNs(d.s.Index) / 1000, "own_thread": false}
+	if mk := d.mark.Load(); mk > 0 {
+		m["mark"] = mk - 1 // (millionths of the 0..1 its host set)
+	}
 	if st, ok := d.loopStats(); ok {
 		// the realtime thread counts what core's loop would have (blocks,
 		// notes, peaks) and what Process did

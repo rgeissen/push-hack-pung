@@ -11,7 +11,11 @@ package main
 // loads a picture file into a matrix in about 2 ms. So the face asks here, and
 // Pung writes the device's frames as picture files while it does:
 //
-//	POST /api/devices/{n}/face            {"on": true|false} -> {"file", "seq"}
+//	POST /api/devices/{n}/face            {"on": true|false, "rows": 140} -> {"file", "seq"}
+//	     rows: the rows of the Push's screen the picture may use. In Control mode the Push draws Live's
+//	     tracks over the last twenty rows of a device's picture unless the device is in its edit mode
+//	     (seen on a Push 3, 2026-12-03): the whole frame is then drawn into the rows above them, so
+//	     that nothing of it stands under the tracks' names.
 //	     the device's own Push view runs (the one its window shows: winview.go)
 //	     and every frame it draws is written to "file" while a face has asked
 //	     within faceHold. Asked again every second or two by a face that shows.
@@ -33,6 +37,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -49,6 +54,7 @@ const (
 // winFace: the face of one device's view
 type winFace struct {
 	mu    sync.Mutex
+	rows  int // the rows of the Push's screen the frame may use (0: all of them)
 	asked time.Time
 	seq   uint64
 	file  string
@@ -67,14 +73,17 @@ func (w *winView) faceFrame(img *image.NRGBA) {
 	if img == nil || !f.active() {
 		return
 	}
+	f.mu.Lock()
+	path, rows := f.file, f.rows
+	f.mu.Unlock()
+	if rows > 0 && rows < img.Bounds().Dy() {
+		img = squeezeRows(img, rows)
+	}
 	var b bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestSpeed}
 	if enc.Encode(&b, img) != nil {
 		return
 	}
-	f.mu.Lock()
-	path := f.file
-	f.mu.Unlock()
 	if path == "" || os.MkdirAll(filepath.Dir(path), 0o755) != nil {
 		return
 	}
@@ -96,15 +105,18 @@ func (w *winView) faceFrame(img *image.NRGBA) {
 }
 
 // faceAsk: a face shows (on) or is gone (off)
-func (w *winView) faceAsk(on bool, file string) (string, uint64) {
+func (w *winView) faceAsk(on bool, file string, rows int) (string, uint64) {
 	f := &w.face
 	f.mu.Lock()
 	if f.wake == nil {
 		f.wake = make(chan struct{})
 	}
+	changed := false
 	if on {
 		f.asked = time.Now()
 		f.file = file
+		changed = f.rows != rows
+		f.rows = rows
 	} else {
 		f.asked = time.Time{}
 	}
@@ -113,6 +125,9 @@ func (w *winView) faceAsk(on bool, file string) (string, uint64) {
 	w.mu.Lock()
 	looked := len(w.subs) > 0
 	w.mu.Unlock()
+	if on && changed {
+		w.u.dirty.Store(true) // (the same picture again, in its new shape)
+	}
 	if on {
 		w.u.focused.Store(true) // (something looks: the view draws)
 		w.u.dirty.Store(true)
@@ -158,11 +173,15 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 			return
 		}
 		in := struct {
-			On *bool `json:"on"`
+			On   *bool `json:"on"`
+			Rows int   `json:"rows"`
 		}{}
 		json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in) //nolint:errcheck // (no body: on)
 		on := in.On == nil || *in.On
-		path, seq := h.winViewFor(d).faceAsk(on, fileFor(d))
+		if in.Rows < 0 || in.Rows >= scrH {
+			in.Rows = 0
+		}
+		path, seq := h.winViewFor(d).faceAsk(on, fileFor(d), in.Rows)
 		writeJSON(w, 200, map[string]any{"ok": true, "file": path, "seq": seq, "on": on})
 	})
 	mux.HandleFunc("GET /api/devices/{n}/face/next", func(w http.ResponseWriter, r *http.Request) {
@@ -204,4 +223,42 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
+}
+
+// squeezeRows: the frame drawn into its first rows, the rest left black: every row of it still there,
+// each a little lower than it was (rows weighted by how much of them falls into a row of the result)
+func squeezeRows(src *image.NRGBA, rows int) *image.NRGBA {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := 3; i < len(dst.Pix); i += 4 {
+		dst.Pix[i] = 255
+	}
+	scale := float64(h) / float64(rows)
+	for y := 0; y < rows; y++ {
+		from, to := float64(y)*scale, float64(y+1)*scale
+		y0, y1 := int(from), int(to)
+		if y1 >= h {
+			y1 = h - 1
+		}
+		for x := 0; x < w; x++ {
+			var r, g, bl, sum float64
+			for sy := y0; sy <= y1; sy++ {
+				wt := math.Min(to, float64(sy+1)) - math.Max(from, float64(sy))
+				if wt <= 0 {
+					continue
+				}
+				o := src.PixOffset(b.Min.X+x, b.Min.Y+sy)
+				r += float64(src.Pix[o]) * wt
+				g += float64(src.Pix[o+1]) * wt
+				bl += float64(src.Pix[o+2]) * wt
+				sum += wt
+			}
+			if sum > 0 {
+				o := dst.PixOffset(x, y)
+				dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2] = uint8(r/sum+0.5), uint8(g/sum+0.5), uint8(bl/sum+0.5)
+			}
+		}
+	}
+	return dst
 }

@@ -67,3 +67,35 @@ func TestAFaceGetsWholeFramesWhileItAsks(t *testing.T) {
 		t.Fatalf("a frame was written for a face that had gone: seq %d", s)
 	}
 }
+
+// The frame squeezed into the rows above Live's tracks keeps everything of it: a line in the last row of
+// the frame is in the last row used, the rows below are black, and a flat colour stays that colour.
+func TestAFrameIsSqueezedAboveTheTracksRow(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
+	for y := 0; y < scrH; y++ {
+		for x := 0; x < scrW; x++ {
+			o := img.PixOffset(x, y)
+			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = 40, 80, 120, 255
+			if y == scrH-1 {
+				img.Pix[o], img.Pix[o+1], img.Pix[o+2] = 255, 255, 255
+			}
+		}
+	}
+	out := squeezeRows(img, 140)
+	if out.Bounds().Dx() != scrW || out.Bounds().Dy() != scrH {
+		t.Fatalf("the squeezed frame is %v", out.Bounds())
+	}
+	at := func(x, y int) [3]uint8 {
+		o := out.PixOffset(x, y)
+		return [3]uint8{out.Pix[o], out.Pix[o+1], out.Pix[o+2]}
+	}
+	if c := at(100, 50); c != [3]uint8{40, 80, 120} {
+		t.Errorf("a flat colour came out as %v", c)
+	}
+	if c := at(100, 139); c[0] < 200 {
+		t.Errorf("the frame's last row is not in the last row used: %v", c)
+	}
+	if c := at(100, 150); c != [3]uint8{0, 0, 0} {
+		t.Errorf("below the rows used: %v, want black", c)
+	}
+}
