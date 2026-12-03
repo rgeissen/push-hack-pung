@@ -146,6 +146,13 @@ Eight columns of 120 pixels, one per encoder. **A picture covering columns 3 to 
 6**: place things over the knob that changes them. A custom screen may break the columns, but the name and
 value row below it never does.
 
+**The same frame is shown in more places than the Push's own screen** (Pung 0.9.0): a device's window on a
+Mac, Live's device chain through the Max for Live device, and a Push 3 in Control mode beside a Mac
+(`docs/PUNG-LIVE-WRAPPER.md`). There, outside the Push's edit mode for the device, Live draws its row of track
+names over the foot of the screen, and Pung squeezes the whole frame into the 140 rows above it. A screen
+writes nothing for that, but its smallest text and thinnest lines must still read at seven-eighths of
+their height: one more reason for the type sizes below.
+
 ### Colour
 
 The panel has 16-bit colour and no alpha. Gradients show steps; a translucent fill does not exist. To
@@ -225,7 +232,10 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
 - **Rows scroll as Push's do**: an arrow on the last button while more follow, on the first once
   scrolled, one step a press (`rowSlots`).
 - **The jog wheel**: at chain level a focus along the devices (framed), its press opens the focused one;
-  in an open device it steps the pages; a nudge left goes back.
+  in an open device it steps the pages, and past the last page goes on to the next device in the chain
+  (before the first page, the one before), as Push's own jog moves through devices and their banks in
+  Live 13; a nudge left goes back. In a device's window, which is the one device, the jog stops at its ends
+  and a nudge left on its top level stays; in Live, Pung's Max for Live device moves Live's selection on.
 - **One level further in, for a device with something inside**: a module may name what a page is about as
   a key that can be walked (`wheel` in `push.compartment`: Stacks names the chord the knobs edit). In the
   open device a nudge right goes in: the wheel walks that key, its press sets `wheel_press` (Stacks: hear the
@@ -389,8 +399,9 @@ Every module's sounds are browsed the same way (`docs/PRESETS.md`): in the open 
 button 8) or a jog press opens the sound browser. Its rules, which any screen that changes a device's sound
 follows:
 
-- **The jog is Push's.** Turn moves, press selects, a nudge left goes back, a nudge right opens the
-  highlighted item's options, as in Push's own browser; a hand that knows Push knows Pung.
+- **The jog is Push's.** Turn moves, press selects, a nudge left goes back (at the top, out of the browser
+  with the sound from before), a nudge right opens the highlighted item's options, as in Push's own browser;
+  a hand that knows Push knows Pung.
 - **Hearing is not choosing.** A sound plays where the cursor rests; it becomes the device's only on Load or
   a jog press. Every other way out puts back the sound from before, exactly.
 - **Looking is not hearing.** Switching a source, a tab or a page of the list changes nothing you hear;
