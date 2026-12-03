@@ -187,6 +187,7 @@ func main() {
 	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
+	h.faceRoutes(mux) // (a device's frames and the Push's controls for a face in the host: face.go)
 	h.rackRoutes(mux)
 	h.windowFacesRoute(mux)
 	srv := &http.Server{Addr: listenAddr(cfg.Port), Handler: withGuard(withSiteCORS(mux)), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
