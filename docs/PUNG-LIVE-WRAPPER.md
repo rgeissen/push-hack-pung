@@ -121,6 +121,10 @@ By me, through Live's own API from a driver device, and through Pung:
 - Three Braids at once, each bound to its own Pung device.
 - The switch: a window named Braids on screen when on, gone when off, the screen back in the chain.
 - The frame squeezed to 140 rows, as a file.
+- The Setup card pressed with a real pointer in WebKit on this Mac's own page: off (the setting, the
+  note, still off after a reload), on (the devices written at once), light, dark and a phone's width.
+- The final devices as Pung writes them: Braids loaded from `<User Library>/Pung/Braids.amxd`, bound to
+  its Pung device, Live's parameters under their whole names.
 
 By the owner, at the Push, with the prototype of the same script: the picture ("It looks perfect"), turning
 ("it feels perfect"), edit mode and back ("perfect now after the restart everything works").
