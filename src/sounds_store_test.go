@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The values Schwung's own hashState gives (current_preset.mjs, run in node).
@@ -331,5 +333,69 @@ func TestABankFollowsItsPresets(t *testing.T) {
 		if len(b.Presets) != 0 {
 			t.Fatalf("the bank still names %v", b.Presets)
 		}
+	}
+}
+
+// Listing a module's sounds reads a file only where it moved: Save As lists
+// the folder for a free name, and reading every file for it made saving
+// quadratic (1800 saves took 512 s on Windows, 2026-12-04). A file another
+// program rewrote (a Move writes the same folder) is read again.
+func TestListingReadsOnlyWhatMoved(t *testing.T) {
+	st := &soundStore{root: t.TempDir()}
+	for i := 0; i < 100; i++ {
+		if _, err := st.SaveAs("obxd", fmt.Sprintf("Pad %03d", i), `{"c":1}`, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a run of saves: the store knows what it wrote, however fresh
+	burst := soundNameReads.Load()
+	if _, err := st.SaveAs("obxd", "Pad 100", `{"c":1}`, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := soundNameReads.Load() - burst; n > 1 {
+		t.Fatalf("a Save As just after 100 others opened %d files", n)
+	}
+	os.Remove(filepath.Join(st.root, "obxd", "Pad 100.json"))
+	dir := filepath.Join(st.root, "obxd")
+	past := time.Now().Add(-time.Minute)
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		os.Chtimes(filepath.Join(dir, e.Name()), past, past)
+	}
+	st.List("obxd") // (read once, now that they have settled)
+
+	before := soundNameReads.Load()
+	list, err := st.List("obxd")
+	if err != nil || len(list) != 100 || list[7].Name != "Pad 007" {
+		t.Fatalf("the list: %d sounds, %v", len(list), err)
+	}
+	if n := soundNameReads.Load() - before; n != 0 {
+		t.Fatalf("listing an unmoved folder opened %d files", n)
+	}
+	before = soundNameReads.Load()
+	if got, err := st.SaveAs("obxd", "Pad 007", `{"c":2}`, nil); err != nil || got != "Pad 007 2" {
+		t.Fatalf("Save As gave %q (%v)", got, err)
+	}
+	if n := soundNameReads.Load() - before; n > 1 {
+		t.Fatalf("one Save As opened %d files", n)
+	}
+
+	// a Move renames a sound in its file: same file, new name, new time
+	p := filepath.Join(dir, "Pad 003.json")
+	os.WriteFile(p, []byte(`{"name":"Moved On","module":"obxd","version":1,"state":{"c":1}}`), 0o644)
+	later := past.Add(30 * time.Second)
+	os.Chtimes(p, later, later)
+	// and another keeps its size, with only the time moved
+	q := filepath.Join(dir, "Pad 004.json")
+	raw, _ := os.ReadFile(q)
+	os.WriteFile(q, bytes.Replace(raw, []byte("Pad 004"), []byte("Pad X04"), 1), 0o644)
+	os.Chtimes(q, later, later)
+	names := map[string]bool{}
+	list, _ = st.List("obxd")
+	for _, s := range list {
+		names[s.Name] = true
+	}
+	if !names["Moved On"] || names["Pad 003"] || !names["Pad X04"] || names["Pad 004"] {
+		t.Fatalf("a file rewritten elsewhere kept its old name in the list: %v", names)
 	}
 }

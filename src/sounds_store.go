@@ -33,6 +33,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf16"
 )
@@ -55,6 +56,76 @@ type pungMeta struct {
 type soundStore struct {
 	root string // .../presets
 	mu   sync.Mutex
+
+	// the name in each file, as last read: List reads a file again only
+	// where its size or time moved. Save As lists the folder to find a free
+	// name, and reading every file for it made the n-th save of a module
+	// read n files: on Windows, where each open costs most of a millisecond
+	// (the virus scanner looks at it), 1800 saves took 512 s and one save
+	// in a library of 2000 took a second and a half (found 2026-12-04).
+	namesMu sync.Mutex
+	names   map[string]soundName
+}
+
+type soundName struct {
+	size int64
+	mod  time.Time
+	name string
+}
+
+// soundNameReads counts the files List opened (the test of the above)
+var soundNameReads atomic.Int64
+
+// wrote: the store wrote this file under this name; its bytes are known, so
+// the list need not open it again however fresh it is (a run of saves would
+// otherwise read every file it had just written, each time).
+func (st *soundStore) wrote(path, name string) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return
+	}
+	st.namesMu.Lock()
+	if st.names == nil || len(st.names) > 100000 {
+		st.names = map[string]soundName{}
+	}
+	st.names[path] = soundName{size: fi.Size(), mod: fi.ModTime(), name: name}
+	st.namesMu.Unlock()
+}
+
+// nameOf: the name a sound's file gives itself, from what List knows where
+// the file has not moved. A file written just now is read again each time:
+// rewritten within the clock's tick it may keep its size and time
+// (dirSettled, as the network's library).
+func (st *soundStore) nameOf(path string, e os.DirEntry) (string, bool) {
+	var size int64
+	var mod time.Time
+	if fi, err := e.Info(); err == nil {
+		size, mod = fi.Size(), fi.ModTime()
+		st.namesMu.Lock()
+		got, ok := st.names[path]
+		st.namesMu.Unlock()
+		if ok && got.size == size && got.mod.Equal(mod) {
+			return got.name, got.name != ""
+		}
+	}
+	soundNameReads.Add(1)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	name := ""
+	if m := nameInFile.FindSubmatch(raw); m != nil {
+		name = string(m[1])
+	}
+	if !mod.IsZero() && time.Since(mod) > dirSettled {
+		st.namesMu.Lock()
+		if st.names == nil || len(st.names) > 100000 {
+			st.names = map[string]soundName{}
+		}
+		st.names[path] = soundName{size: size, mod: mod, name: name}
+		st.namesMu.Unlock()
+	}
+	return name, name != ""
 }
 
 var errNoSound = errors.New("no such preset")
@@ -93,10 +164,8 @@ func (st *soundStore) List(module string) ([]userSound, error) {
 			continue
 		}
 		name := strings.TrimSuffix(n, ".json")
-		if raw, err := os.ReadFile(filepath.Join(dir, n)); err == nil {
-			if m := nameInFile.FindSubmatch(raw); m != nil {
-				name = string(m[1])
-			}
+		if got, ok := st.nameOf(filepath.Join(dir, n), e); ok {
+			name = got
 		}
 		out = append(out, userSound{Name: name, File: n})
 	}
@@ -173,7 +242,11 @@ func (st *soundStore) SaveAs(module, name, state string, meta *pungMeta) (string
 		return "", err
 	}
 	path := uniquePath(dir, fileStem(name))
-	return name, writeSound(path, name, module, state, meta)
+	if err := writeSound(path, name, module, state, meta); err != nil {
+		return "", err
+	}
+	st.wrote(path, name)
+	return name, nil
 }
 
 // Save overwrites the sound called name (it must exist).
@@ -184,7 +257,11 @@ func (st *soundStore) Save(module, name, state string, meta *pungMeta) error {
 	if err != nil {
 		return err
 	}
-	return writeSound(path, name, module, state, meta)
+	if err := writeSound(path, name, module, state, meta); err != nil {
+		return err
+	}
+	st.wrote(path, name)
+	return nil
 }
 
 func (st *soundStore) Delete(module, name string) error {
@@ -231,6 +308,7 @@ func (st *soundStore) Rename(module, name, to string) (string, error) {
 	if err := writeSound(path, to, module, state, meta); err != nil {
 		return "", err
 	}
+	st.wrote(path, to)
 	if path != old {
 		os.Remove(old)
 	}
