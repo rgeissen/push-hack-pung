@@ -1195,8 +1195,8 @@ this network by letting pung core participate as a client."*
   company. Everywhere else it was doing the custody job - "Pung hosts instruments", "it hosts them
   inside your DAW" - it is now "runs" or "distributes", whichever is true of that sentence.
   **The sweep, after any change to a public text**: `grep -rniE "open instrument platform|Pung hosts|
-  hosts (instruments|modules|objects)"` over README, `docs/`, `skills/`, `hack.json`, `src/web/` and the
-  site's sources must find nothing.
+  hosts (instruments|modules|objects)"` over README, `docs/`, `skills/`, `hack.json`, `push-catalog.json`,
+  `src/web/` and the site's sources must find nothing.
 - **Instrument** (the owner's word, 2026-11-30: "I tend to call them instruments ... as we ourselves also
   call it an open instrument platform and soon an open instrument network"): **the thing that is built,
   signed, installed and shared, whatever it does.** It is what the open instrument network is named
