@@ -52,17 +52,21 @@ V=$WROOT/$W/core/livedevice/vst3
 mkdir -p $O/src
 # (copied out, not linked: a link needs an administrator or Developer Mode here)
 cp "$W/core/livedevice/vst3/CMakeLists.win.txt" $O/src/CMakeLists.txt
-cmake -S $O/src -B $O/out -G Ninja -DCMAKE_BUILD_TYPE=Release \
+# the device's window: WebView2's interface ids, from its header (windows/webview2-uuids.py)
+WV2=build/tools/webview2/build/native/include
+mkdir -p $O/gen
+python windows/webview2-uuids.py $WV2/WebView2.h $O/gen/webview2_uuids.h > /dev/null
+cmake -S $O/src -B $O/out -G Ninja -DCMAKE_BUILD_TYPE=Release -DWEBVIEW2_INCLUDE="$WROOT/$WV2" -DLD_GEN="$WROOT/$O/gen" \
   -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ \
   -DVST3SDK="$WROOT/build/deps/vst3sdk" -DLD_SRC="$V" > $O/configure.log 2>&1 || { tail -20 $O/configure.log; exit 1; }
-ninja -C $O/out livedevice validator playtest > $O/build.log 2>&1 || { grep -E "error" -A3 $O/build.log | head -40; exit 1; }
+ninja -C $O/out livedevice validator playtest viewtest > $O/build.log 2>&1 || { grep -E "error" -A3 $O/build.log | head -40; exit 1; }
 cp $O/out/VST3/Release/livedevice.vst3/Contents/x86_64-win/livedevice.vst3 $W/livedevice.dll
-cp $O/out/bin/validator.exe $O/out/bin/playtest.exe $W/
+cp $O/out/bin/validator.exe $O/out/bin/playtest.exe $O/out/bin/viewtest.exe $W/
 # The plugin must need nothing a Windows machine lacks: the C++ runtime is
 # linked in, and only system DLLs are imported.
 DLLS=$(llvm-objdump -p $W/livedevice.dll | sed -n 's/^ *DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ')
 for d in $DLLS; do
-  case $d in kernel32.dll|user32.dll|ws2_32.dll|ole32.dll|shell32.dll|advapi32.dll|api-ms-win-crt-*.dll) ;;
+  case $d in kernel32.dll|user32.dll|gdi32.dll|ws2_32.dll|ole32.dll|shell32.dll|advapi32.dll|shlwapi.dll|api-ms-win-crt-*.dll) ;;
   *) echo "the plugin imports $d, which is not a system DLL" >&2; exit 1 ;; esac
 done
 echo "   $W/livedevice.dll (imports: $DLLS)"

@@ -1,6 +1,6 @@
 diff -ruN a/core/alsaseq/client.go b/core/alsaseq/client.go
 --- a/core/alsaseq/client.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/alsaseq/client.go	2026-12-04 13:07:51.000000000 +0100
++++ b/core/alsaseq/client.go	2026-12-04 13:51:57.000000000 +0100
 @@ -9,7 +9,6 @@
  import (
  	"encoding/binary"
@@ -89,7 +89,7 @@ diff -ruN a/core/alsaseq/client.go b/core/alsaseq/client.go
  	return nil
 diff -ruN a/core/alsaseq/event.go b/core/alsaseq/event.go
 --- a/core/alsaseq/event.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/alsaseq/event.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/alsaseq/event.go	2026-12-04 13:51:57.000000000 +0100
 @@ -18,7 +18,6 @@
  
  import (
@@ -117,7 +117,7 @@ diff -ruN a/core/alsaseq/event.go b/core/alsaseq/event.go
  }
 diff -ruN a/core/alsaseq/reader.go b/core/alsaseq/reader.go
 --- a/core/alsaseq/reader.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/alsaseq/reader.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/alsaseq/reader.go	2026-12-04 13:51:57.000000000 +0100
 @@ -60,7 +60,7 @@
  func (c *Client) ReadLoop(h Handler) error {
  	buf := make([]byte, 8192)
@@ -129,7 +129,7 @@ diff -ruN a/core/alsaseq/reader.go b/core/alsaseq/reader.go
  		}
 diff -ruN a/core/alsaseq/sys_unix.go b/core/alsaseq/sys_unix.go
 --- a/core/alsaseq/sys_unix.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/alsaseq/sys_unix.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/alsaseq/sys_unix.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,22 @@
 +//go:build unix
 +
@@ -155,7 +155,7 @@ diff -ruN a/core/alsaseq/sys_unix.go b/core/alsaseq/sys_unix.go
 +func closeFD(fd int) error                  { return syscall.Close(fd) }
 diff -ruN a/core/alsaseq/sys_windows.go b/core/alsaseq/sys_windows.go
 --- a/core/alsaseq/sys_windows.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/alsaseq/sys_windows.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/alsaseq/sys_windows.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,21 @@
 +//go:build windows
 +
@@ -180,7 +180,7 @@ diff -ruN a/core/alsaseq/sys_windows.go b/core/alsaseq/sys_windows.go
 +func closeFD(int) error                                { return nil }
 diff -ruN a/core/audiobus/audiobus_test.go b/core/audiobus/audiobus_test.go
 --- a/core/audiobus/audiobus_test.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/audiobus/audiobus_test.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/audiobus/audiobus_test.go	2026-12-04 13:51:57.000000000 +0100
 @@ -1,3 +1,7 @@
 +//go:build unix
 +
@@ -191,7 +191,7 @@ diff -ruN a/core/audiobus/audiobus_test.go b/core/audiobus/audiobus_test.go
  import (
 diff -ruN a/core/audiobus/map_unix.go b/core/audiobus/map_unix.go
 --- a/core/audiobus/map_unix.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/audiobus/map_unix.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/audiobus/map_unix.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,14 @@
 +//go:build unix
 +
@@ -209,7 +209,7 @@ diff -ruN a/core/audiobus/map_unix.go b/core/audiobus/map_unix.go
 +func unmapFile(mem []byte) error { return syscall.Munmap(mem) }
 diff -ruN a/core/audiobus/map_windows.go b/core/audiobus/map_windows.go
 --- a/core/audiobus/map_windows.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/audiobus/map_windows.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/audiobus/map_windows.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,14 @@
 +//go:build windows
 +
@@ -227,7 +227,7 @@ diff -ruN a/core/audiobus/map_windows.go b/core/audiobus/map_windows.go
 +func unmapFile([]byte) error                { return nil }
 diff -ruN a/core/audiobus/ring.go b/core/audiobus/ring.go
 --- a/core/audiobus/ring.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/audiobus/ring.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/audiobus/ring.go	2026-12-04 13:51:57.000000000 +0100
 @@ -4,7 +4,6 @@
  	"fmt"
  	"os"
@@ -255,8 +255,8 @@ diff -ruN a/core/audiobus/ring.go b/core/audiobus/ring.go
  }
  
 diff -ruN a/core/livedevice/bundle.go b/core/livedevice/bundle.go
---- a/core/livedevice/bundle.go	2026-12-04 13:12:37.798250800 +0100
-+++ b/core/livedevice/bundle.go	2026-12-04 13:07:52.000000000 +0100
+--- a/core/livedevice/bundle.go	2026-12-04 13:53:46.268360700 +0100
++++ b/core/livedevice/bundle.go	2026-12-04 13:51:57.000000000 +0100
 @@ -80,6 +80,11 @@
  	}
  	root := filepath.Join(BundleDir(dir, name), "Contents")
@@ -271,7 +271,7 @@ diff -ruN a/core/livedevice/bundle.go b/core/livedevice/bundle.go
  		// a Mac's bundle: the binary in Contents/MacOS, named by an Info.plist
 diff -ruN a/core/livedevice/class.go b/core/livedevice/class.go
 --- a/core/livedevice/class.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/livedevice/class.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/class.go	2026-12-04 13:51:57.000000000 +0100
 @@ -177,5 +177,5 @@
  	if err := os.WriteFile(tmp, data, mode); err != nil {
  		return err
@@ -281,7 +281,7 @@ diff -ruN a/core/livedevice/class.go b/core/livedevice/class.go
  }
 diff -ruN a/core/livedevice/class_test.go b/core/livedevice/class_test.go
 --- a/core/livedevice/class_test.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/livedevice/class_test.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/class_test.go	2026-12-04 13:51:57.000000000 +0100
 @@ -4,6 +4,7 @@
  	"encoding/json"
  	"os"
@@ -309,7 +309,7 @@ diff -ruN a/core/livedevice/class_test.go b/core/livedevice/class_test.go
  	if cfg.Classes != ClassesPath(vst3, "My Hack") {
 diff -ruN a/core/livedevice/owner_unix.go b/core/livedevice/owner_unix.go
 --- a/core/livedevice/owner_unix.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/owner_unix.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/owner_unix.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,17 @@
 +//go:build !windows
 +
@@ -330,7 +330,7 @@ diff -ruN a/core/livedevice/owner_unix.go b/core/livedevice/owner_unix.go
 +}
 diff -ruN a/core/livedevice/owner_windows.go b/core/livedevice/owner_windows.go
 --- a/core/livedevice/owner_windows.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/owner_windows.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/owner_windows.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,9 @@
 +//go:build windows
 +
@@ -343,7 +343,7 @@ diff -ruN a/core/livedevice/owner_windows.go b/core/livedevice/owner_windows.go
 +func fileOwner(fi os.FileInfo) (uid, gid int) { return -1, -1 }
 diff -ruN a/core/livedevice/presets.go b/core/livedevice/presets.go
 --- a/core/livedevice/presets.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/livedevice/presets.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/presets.go	2026-12-04 13:51:57.000000000 +0100
 @@ -15,7 +15,6 @@
  	"regexp"
  	"sort"
@@ -365,7 +365,7 @@ diff -ruN a/core/livedevice/presets.go b/core/livedevice/presets.go
  	changed := 0
 diff -ruN a/core/livedevice/presets_test.go b/core/livedevice/presets_test.go
 --- a/core/livedevice/presets_test.go	2026-11-21 23:45:24.000000000 +0100
-+++ b/core/livedevice/presets_test.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/presets_test.go	2026-12-04 13:51:57.000000000 +0100
 @@ -180,7 +180,7 @@
  	trk := testClass(MIDI)
  	trk.Folder = "Vend MIDI"
@@ -377,7 +377,7 @@ diff -ruN a/core/livedevice/presets_test.go b/core/livedevice/presets_test.go
  	}
 diff -ruN a/core/livedevice/replace_other.go b/core/livedevice/replace_other.go
 --- a/core/livedevice/replace_other.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/replace_other.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/replace_other.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,10 @@
 +//go:build !windows
 +
@@ -391,7 +391,7 @@ diff -ruN a/core/livedevice/replace_other.go b/core/livedevice/replace_other.go
 +func replaceFile(tmp, path string) error { return os.Rename(tmp, path) }
 diff -ruN a/core/livedevice/replace_windows.go b/core/livedevice/replace_windows.go
 --- a/core/livedevice/replace_windows.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/replace_windows.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/replace_windows.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,55 @@
 +//go:build windows
 +
@@ -755,7 +755,7 @@ diff -ruN a/core/livedevice/server_linux_test.go b/core/livedevice/server_linux_
 -}
 diff -ruN a/core/livedevice/server_test.go b/core/livedevice/server_test.go
 --- a/core/livedevice/server_test.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/server_test.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/server_test.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,287 @@
 +//go:build linux || windows
 +
@@ -1045,8 +1045,8 @@ diff -ruN a/core/livedevice/server_test.go b/core/livedevice/server_test.go
 +	}
 +}
 diff -ruN a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
---- a/core/livedevice/sys_other.go	2026-12-04 13:12:37.876676500 +0100
-+++ b/core/livedevice/sys_other.go	2026-12-04 13:07:52.000000000 +0100
+--- a/core/livedevice/sys_other.go	2026-12-04 13:53:46.355097600 +0100
++++ b/core/livedevice/sys_other.go	2026-12-04 13:51:57.000000000 +0100
 @@ -1,4 +1,4 @@
 -//go:build !linux && !darwin
 +//go:build !linux && !darwin && !windows
@@ -1055,7 +1055,7 @@ diff -ruN a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
  
 diff -ruN a/core/livedevice/sys_windows.go b/core/livedevice/sys_windows.go
 --- a/core/livedevice/sys_windows.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/sys_windows.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/sys_windows.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,142 @@
 +//go:build windows
 +
@@ -1201,7 +1201,7 @@ diff -ruN a/core/livedevice/sys_windows.go b/core/livedevice/sys_windows.go
 +func setRealtime(priority int) { C.ld_realtime() }
 diff -ruN a/core/livedevice/testshm_linux_test.go b/core/livedevice/testshm_linux_test.go
 --- a/core/livedevice/testshm_linux_test.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/testshm_linux_test.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/testshm_linux_test.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,40 @@
 +//go:build linux
 +
@@ -1245,7 +1245,7 @@ diff -ruN a/core/livedevice/testshm_linux_test.go b/core/livedevice/testshm_linu
 +func shmGone(path string) bool { _, err := os.Stat(path); return err != nil }
 diff -ruN a/core/livedevice/testshm_windows_test.go b/core/livedevice/testshm_windows_test.go
 --- a/core/livedevice/testshm_windows_test.go	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/testshm_windows_test.go	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/testshm_windows_test.go	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,104 @@
 +//go:build windows
 +
@@ -1353,8 +1353,8 @@ diff -ruN a/core/livedevice/testshm_windows_test.go b/core/livedevice/testshm_wi
 +}
 diff -ruN a/core/livedevice/vst3/CMakeLists.win.txt b/core/livedevice/vst3/CMakeLists.win.txt
 --- a/core/livedevice/vst3/CMakeLists.win.txt	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/vst3/CMakeLists.win.txt	2026-12-04 13:12:37.000000000 +0100
-@@ -0,0 +1,37 @@
++++ b/core/livedevice/vst3/CMakeLists.win.txt	2026-12-04 13:53:45.000000000 +0100
+@@ -0,0 +1,51 @@
 +# livedevice for Windows: the same proxy, as a VST3 bundle a host on Windows
 +# loads (Pung, docs/PUNG-WINDOWS.md). Built with llvm-mingw (clang, UCRT) and
 +# Ninja; no Visual Studio. The DLL links Windows' own libraries only, and
@@ -1379,9 +1379,13 @@ diff -ruN a/core/livedevice/vst3/CMakeLists.win.txt b/core/livedevice/vst3/CMake
 +# Steinberg's validator: its Windows entry point is wmain (UTF-16 arguments), which MinGW links with -municode
 +target_link_options(validator PRIVATE -municode)
 +
-+# the plugin: Winsock for the control socket; no window yet (the device's window on Windows comes later)
-+smtg_add_vst3plugin(livedevice ${LD_SRC}/source/proxy.cpp ${LD_SRC}/source/params.cpp)
-+target_link_libraries(livedevice PRIVATE sdk ws2_32)
++# the plugin: Winsock for the control socket; the device's window in WebView2 (editor_win.cpp: its header from
++# Microsoft's SDK, WEBVIEW2_INCLUDE, and the interface ids written from it, LD_GEN; none of its DLLs)
++set(WEBVIEW2_INCLUDE "" CACHE PATH "WebView2.h's folder")
++set(LD_GEN "" CACHE PATH "webview2_uuids.h's folder")
++smtg_add_vst3plugin(livedevice ${LD_SRC}/source/proxy.cpp ${LD_SRC}/source/params.cpp ${LD_SRC}/source/editor_win.cpp)
++target_include_directories(livedevice PRIVATE ${WEBVIEW2_INCLUDE} ${LD_GEN})
++target_link_libraries(livedevice PRIVATE sdk ws2_32 ole32 shell32 shlwapi advapi32 user32 gdi32)
 +
 +# playtest: hosts a bundle like Live and checks real sound through its hack
 +add_executable(playtest ${LD_SRC}/test/playtest.cpp
@@ -1392,9 +1396,731 @@ diff -ruN a/core/livedevice/vst3/CMakeLists.win.txt b/core/livedevice/vst3/CMake
 +    ${VST3SDK}/public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp
 +    ${VST3SDK}/public.sdk/source/common/memorystream.cpp)
 +target_link_libraries(playtest PRIVATE sdk_hosting ole32 shell32 avrt winmm)
++
++# viewtest_win: opens a device's window as a host does (viewtest.mm's twin), through the window's test door
++add_executable(viewtest ${LD_SRC}/test/viewtest_win.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/module.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/module_win32.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/plugprovider.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/connectionproxy.cpp
++    ${VST3SDK}/public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp
++    ${VST3SDK}/public.sdk/source/common/memorystream.cpp)
++target_link_libraries(viewtest PRIVATE sdk_hosting ole32 shell32 user32 winmm)
+diff -ruN a/core/livedevice/vst3/source/editor_win.cpp b/core/livedevice/vst3/source/editor_win.cpp
+--- a/core/livedevice/vst3/source/editor_win.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/vst3/source/editor_win.cpp	2026-12-04 13:51:57.000000000 +0100
+@@ -0,0 +1,708 @@
++// editor_win.cpp: a device's window on Windows: the hack's own page for that
++// device, in a web view (WebView2), as editor_mac.mm shows it in WKWebView on
++// a Mac. The page is the hack's (Pung serves its interface on this machine);
++// the plugin only gives it a place in the host's window.
++//
++// WebView2's runtime comes with Windows 10 and 11 (Microsoft Edge WebView2,
++// kept up to date by Windows). Microsoft's loader for it is a DLL of its own
++// (WebView2Loader.dll); this file does the loader's one job itself instead -
++// find the installed runtime and ask it for an environment - so the plugin
++// still imports Windows' own DLLs only and carries nothing beside it.
++//
++// The page talks to the plugin as it does on a Mac:
++//   window.webkit.messageHandlers.device.postMessage({op: ...})
++// (WebKit's channel): the window puts that channel into every page it loads,
++// passed on to WebView2's own (chrome.webview), so the page is one page for
++// both. What it says is the Mac's, word for word (editor_mac.mm): begin, set
++// and end for a control held, and size for the panel it shows.
++#include "public.sdk/source/common/pluginview.h"
++#include "pluginterfaces/gui/iplugviewcontentscalesupport.h"
++
++#include <windows.h>
++#include <objbase.h>
++#include <shlwapi.h>
++#include "WebView2.h"
++#include "webview2_uuids.h" // (written by windows/webview2-uuids.py from WebView2.h)
++
++#include <atomic>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <functional>
++#include <string>
++#include <vector>
++
++using namespace Steinberg;
++
++using LDGesture = std::function<void(int op, unsigned param, double value)>; // op: 0 begin, 1 set, 2 end
++
++namespace {
++
++const double kMinScale = 0.75, kMaxScale = 2.0;
++
++std::wstring widen(const std::string& s) {
++    if (s.empty()) return std::wstring();
++    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
++    std::wstring w(n, L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
++    return w;
++}
++
++std::string narrow(const wchar_t* w) {
++    if (!w || !*w) return std::string();
++    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
++    std::string s(n > 0 ? n - 1 : 0, '\0');
++    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, &s[0], n, nullptr, nullptr);
++    return s;
++}
++
++// ---- what the page says --------------------------------------------------------
++
++// pageMessage: the fields of a page's message, a flat JSON object of strings
++// and numbers ({"op":"set","i":12,"v":0.5}): all a page ever says. Anything
++// else is not read.
++struct PageMessage {
++    std::string op;
++    bool hasI = false, hasV = false, hasW = false, hasH = false, hasS = false;
++    double i = 0, v = 0, w = 0, h = 0, s = 0;
++};
++
++bool parsePageMessage(const std::string& j, PageMessage& m) {
++    size_t p = 0, n = j.size();
++    auto ws = [&] { while (p < n && (j[p] == ' ' || j[p] == '\t' || j[p] == '\n' || j[p] == '\r')) p++; };
++    auto str = [&](std::string& out) -> bool {
++        if (p >= n || j[p] != '"') return false;
++        for (p++; p < n && j[p] != '"'; p++) {
++            if (j[p] == '\\') return false; // (no field a page sends needs an escape)
++            out += j[p];
++        }
++        if (p >= n) return false;
++        p++;
++        return true;
++    };
++    ws();
++    if (p >= n || j[p++] != '{') return false;
++    for (;;) {
++        ws();
++        if (p < n && j[p] == '}') return true;
++        std::string key;
++        if (!str(key)) return false;
++        ws();
++        if (p >= n || j[p++] != ':') return false;
++        ws();
++        if (p < n && j[p] == '"') {
++            std::string val;
++            if (!str(val)) return false;
++            if (key == "op") m.op = val;
++        } else {
++            char* end = nullptr;
++            double d = std::strtod(j.c_str() + p, &end);
++            if (!end || end == j.c_str() + p || !std::isfinite(d)) return false;
++            p = end - j.c_str();
++            if (key == "i") m.i = d, m.hasI = true;
++            else if (key == "v") m.v = d, m.hasV = true;
++            else if (key == "w") m.w = d, m.hasW = true;
++            else if (key == "h") m.h = d, m.hasH = true;
++            else if (key == "s") m.s = d, m.hasS = true;
++        }
++        ws();
++        if (p < n && j[p] == ',') { p++; continue; }
++        if (p < n && j[p] == '}') return true;
++        return false;
++    }
++}
++
++// The channel a page speaks on a Mac, put into every page here before its own
++// scripts run (and nothing else).
++const wchar_t* kChannel =
++    L"(function(){if(!window.chrome||!window.chrome.webview)return;"
++    L"var d={postMessage:function(m){try{window.chrome.webview.postMessage(m)}catch(e){}}};"
++    L"window.webkit=window.webkit||{};window.webkit.messageHandlers=window.webkit.messageHandlers||{};"
++    L"window.webkit.messageHandlers.device=d;})();";
++
++// ---- the runtime ---------------------------------------------------------------
++
++// The runtime as Windows has it installed: for every user, or for this one
++// (EdgeUpdate's client of the WebView2 runtime names its folder and version).
++std::wstring runtimeClient() {
++    const wchar_t* client = L"{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
++    struct Where { HKEY root; std::wstring key; } where[] = {
++        {HKEY_LOCAL_MACHINE, std::wstring(L"SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\") + client},
++        {HKEY_LOCAL_MACHINE, std::wstring(L"SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\") + client},
++        {HKEY_CURRENT_USER, std::wstring(L"Software\\Microsoft\\EdgeUpdate\\Clients\\") + client},
++    };
++    for (auto& w : where) {
++        wchar_t loc[MAX_PATH], ver[64];
++        DWORD nl = sizeof(loc), nv = sizeof(ver);
++        if (RegGetValueW(w.root, w.key.c_str(), L"location", RRF_RT_REG_SZ, nullptr, loc, &nl) != ERROR_SUCCESS) continue;
++        if (RegGetValueW(w.root, w.key.c_str(), L"pv", RRF_RT_REG_SZ, nullptr, ver, &nv) != ERROR_SUCCESS) continue;
++        if (!*ver || wcscmp(ver, L"0.0.0.0") == 0) continue;
++        std::wstring dll = std::wstring(loc) + L"\\" + ver + L"\\EBWebView\\x64\\EmbeddedBrowserWebView.dll";
++        if (GetFileAttributesW(dll.c_str()) != INVALID_FILE_ATTRIBUTES) return dll;
++    }
++    return std::wstring();
++}
++
++// A COM object for one of WebView2's handlers: Invoke goes to a function.
++template <class I, class... A>
++class Handler : public I {
++public:
++    explicit Handler(std::function<HRESULT(A...)> f) : f_(std::move(f)) {}
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
++        if (!out) return E_POINTER;
++        if (IsEqualIID(riid, __uuidof(IUnknown)) || IsEqualIID(riid, __uuidof(I))) {
++            *out = static_cast<I*>(this);
++            AddRef();
++            return S_OK;
++        }
++        *out = nullptr;
++        return E_NOINTERFACE;
++    }
++    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
++    ULONG STDMETHODCALLTYPE Release() override {
++        ULONG r = --refs_;
++        if (r == 0) delete this;
++        return r;
++    }
++    HRESULT STDMETHODCALLTYPE Invoke(A... a) override { return f_ ? f_(a...) : S_OK; }
++
++private:
++    virtual ~Handler() = default;
++    std::function<HRESULT(A...)> f_;
++    std::atomic<ULONG> refs_{1};
++};
++
++using EnvDone = Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, HRESULT, ICoreWebView2Environment*>;
++using CtlDone = Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, HRESULT, ICoreWebView2Controller*>;
++using Said = Handler<ICoreWebView2WebMessageReceivedEventHandler, ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs*>;
++using Navigated = Handler<ICoreWebView2NavigationCompletedEventHandler, ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*>;
++using Failed = Handler<ICoreWebView2ProcessFailedEventHandler, ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*>;
++using NewWindow = Handler<ICoreWebView2NewWindowRequestedEventHandler, ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs*>;
++using Answered = Handler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>;
++using Captured = Handler<ICoreWebView2CapturePreviewCompletedHandler, HRESULT>;
++
++// ---- the test door (test/viewtest_win.cpp) ----------------------------------------
++//
++// A host's test cannot reach into this window's web view, as the Mac's reaches
++// into its WKWebView. So, only while $LIVEDEVICE_TEST_OUT names a file: once
++// the device's page has loaded, and $LIVEDEVICE_TEST_AFTER milliseconds later
++// (3000), the script in $LIVEDEVICE_TEST_SCRIPT runs in it and its answer is
++// written to that file, then a picture of the page to $LIVEDEVICE_TEST_SHOT,
++// then "done". Everything else a test sees from outside, as a host does.
++std::string testEnv(const char* name) {
++    const char* v = getenv(name);
++    return v ? std::string(v) : std::string();
++}
++void testSay(const std::string& line) {
++    std::string out = testEnv("LIVEDEVICE_TEST_OUT");
++    if (out.empty()) return;
++    FILE* f = _wfopen(widen(out).c_str(), L"ab");
++    if (!f) return;
++    std::fwrite(line.data(), 1, line.size(), f);
++    std::fputc('\n', f);
++    std::fclose(f);
++}
++
++// The environment: one for the host's process, made once and kept (every
++// window of every device shares it, and its browser processes). Made on the
++// host's window thread, where its answers come.
++struct Environment {
++    ICoreWebView2Environment* env = nullptr;
++    bool asked = false, failed = false;
++    HRESULT why = S_OK;
++    std::vector<std::function<void()>> waiting;
++};
++Environment& environment() {
++    static Environment e;
++    return e;
++}
++
++using CreateInternal = HRESULT(STDMETHODCALLTYPE*)(bool checkRunningInstance, int runtimeType, PCWSTR userDataFolder,
++                                                  IUnknown* options, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler* done);
++
++// withEnvironment: f runs once the environment is there (or it failed)
++void withEnvironment(const std::string& vendor, std::function<void()> f) {
++    Environment& e = environment();
++    if (e.env || e.failed) {
++        f();
++        return;
++    }
++    e.waiting.push_back(std::move(f));
++    if (e.asked) return;
++    e.asked = true;
++    auto finish = [](HRESULT why) {
++        Environment& e = environment();
++        if (!e.env) e.failed = true, e.why = why;
++        auto w = std::move(e.waiting);
++        e.waiting.clear();
++        for (auto& g : w) g();
++    };
++    std::wstring dll = runtimeClient();
++    HMODULE m = dll.empty() ? nullptr : LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
++    CreateInternal create = m ? (CreateInternal)(void*)GetProcAddress(m, "CreateWebViewEnvironmentWithOptionsInternal") : nullptr;
++    if (!create) {
++        finish(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND));
++        return;
++    }
++    // the browser's own data (its cache, its settings): the player's, beside
++    // the hack's (never the host's program folder, which may not be written)
++    wchar_t base[MAX_PATH];
++    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
++    std::wstring data = (n > 0 && n < MAX_PATH ? std::wstring(base) : std::wstring(L".")) + L"\\" +
++                        (vendor.empty() ? std::wstring(L"livedevice") : widen(vendor)) + L"\\WebView2";
++    auto* done = new EnvDone([finish](HRESULT r, ICoreWebView2Environment* env) -> HRESULT {
++        if (SUCCEEDED(r) && env) {
++            env->AddRef();
++            environment().env = env;
++        }
++        finish(r);
++        return S_OK;
++    });
++    HRESULT r = create(true, 0 /* the installed runtime */, data.c_str(), nullptr, done);
++    done->Release();
++    if (FAILED(r)) finish(r);
++}
++
++// ---- where a window's size is kept ----------------------------------------------
++
++// by the device's class: it opens as it was left, before its page has said a
++// word (a key of the plugin's own under the player's settings, not the host's)
++std::wstring sizesKey() {
++    wchar_t own[200];
++    DWORD n = GetEnvironmentVariableW(L"LIVEDEVICE_WINDOWS", own, 200); // (a test's own place)
++    return std::wstring(L"Software\\livedevice\\") + (n > 0 && n < 200 ? own : L"windows");
++}
++bool sizeWas(const std::string& key, int& w, int& h) {
++    wchar_t v[64];
++    DWORD n = sizeof(v);
++    if (key.empty() || RegGetValueW(HKEY_CURRENT_USER, sizesKey().c_str(), widen(key).c_str(), RRF_RT_REG_SZ, nullptr, v, &n) != ERROR_SUCCESS) return false;
++    return swscanf(v, L"%d %d", &w, &h) == 2;
++}
++void sizeIs(const std::string& key, int w, int h) {
++    if (key.empty()) return;
++    wchar_t v[64];
++    swprintf(v, 64, L"%d %d", w, h);
++    RegSetKeyValueW(HKEY_CURRENT_USER, sizesKey().c_str(), widen(key).c_str(), REG_SZ, v, (DWORD)((wcslen(v) + 1) * sizeof(wchar_t)));
++}
++void sizeForget(const std::string& key) {
++    if (!key.empty()) RegDeleteKeyValueW(HKEY_CURRENT_USER, sizesKey().c_str(), widen(key).c_str());
++}
++
++// ---- the window -----------------------------------------------------------------
++
++const wchar_t* kClass = L"livedevice.window";
++const UINT_PTR kLookTimer = 1;
++const UINT_PTR kTestTimer = 2;
++
++class WebEditor : public CPluginView, public IPlugViewContentScaleSupport {
++public:
++    WebEditor(std::function<std::string()> url, LDGesture gesture, std::string key, std::string vendor)
++        : url_(std::move(url)), gesture_(std::move(gesture)), key_(std::move(key)), vendor_(std::move(vendor)) {
++        // A device's window is its screen: 960 x 160 at 150 per cent until the
++        // player has left it otherwise (editor_mac.mm). Here in the host's
++        // pixels: scale_ is the screen's (a host tells it, or the window
++        // reads it when it is placed), and what is kept is in points.
++        baseW_ = 960;
++        baseH_ = 160;
++        pointW_ = 1440;
++        pointH_ = 240;
++        int w, h;
++        if (sizeWas(key_, w, h) && w >= 200 && w <= 16000 && h >= 60 && h <= 16000) pointW_ = w, pointH_ = h;
++        setRect(ViewRect(0, 0, px(pointW_), px(pointH_)));
++    }
++    ~WebEditor() override { close(); }
++
++    // ---- IPlugView ----
++    tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
++        return type && strcmp(type, kPlatformTypeHWND) == 0 ? kResultTrue : kResultFalse;
++    }
++    tresult PLUGIN_API attached(void* parent, FIDString type) override {
++        if (isPlatformTypeSupported(type) != kResultTrue || !parent) return kResultFalse;
++        HWND p = (HWND)parent;
++        if (!scaleTold_) { // (the screen the host's window is on, until the host says)
++            // (Windows 10 1607 and later: looked up, so an older Windows only opens it at 100 %)
++            using DpiFor = UINT(WINAPI*)(HWND);
++            static DpiFor dpiFor = (DpiFor)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");
++            UINT dpi = dpiFor ? dpiFor(p) : 96;
++            if (dpi >= 96) scale_ = dpi / 96.0;
++        }
++        registerClass();
++        hwnd_ = CreateWindowExW(0, kClass, L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, rect.getWidth(), rect.getHeight(), p,
++                                nullptr, module(), this);
++        if (!hwnd_) return kResultFalse;
++        SetTimer(hwnd_, kLookTimer, 500, nullptr);
++        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); // (the host's window thread is one already: this changes nothing then)
++        alive_ = std::make_shared<bool>(true);
++        std::shared_ptr<bool> alive = alive_;
++        withEnvironment(vendor_, [this, alive] {
++            if (*alive) start();
++        });
++        return CPluginView::attached(parent, type);
++    }
++    tresult PLUGIN_API removed() override {
++        close();
++        return CPluginView::removed();
++    }
++    tresult PLUGIN_API canResize() override { return kResultTrue; }
++    tresult PLUGIN_API onSize(ViewRect* r) override {
++        if (!r) return kInvalidArgument;
++        setRect(*r);
++        if (hwnd_) SetWindowPos(hwnd_, nullptr, 0, 0, r->getWidth(), r->getHeight(), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
++        fit();
++        pointW_ = (int)llround(r->getWidth() / scale_);
++        pointH_ = (int)llround(r->getHeight() / scale_);
++        remember();
++        return kResultTrue;
++    }
++    tresult PLUGIN_API checkSizeConstraint(ViewRect* r) override {
++        if (!r) return kInvalidArgument;
++        if (baseW_ > 0) { // a panel: its proportions, by the width asked for
++            double w = r->getWidth() / scale_;
++            w = w < baseW_ * kMinScale ? baseW_ * kMinScale : w > baseW_ * kMaxScale ? baseW_ * kMaxScale : w;
++            r->right = r->left + px(w);
++            r->bottom = r->top + px(w * baseH_ / baseW_);
++            return kResultTrue;
++        }
++        if (r->getWidth() < px(640)) r->right = r->left + px(640);
++        if (r->getHeight() < px(400)) r->bottom = r->top + px(400);
++        return kResultTrue;
++    }
++
++    // ---- IPlugViewContentScaleSupport: the host says the screen's scale ----
++    tresult PLUGIN_API setContentScaleFactor(ScaleFactor factor) override {
++        if (!(factor >= 0.5 && factor <= 4)) return kResultFalse;
++        scaleTold_ = true;
++        if (std::fabs(factor - scale_) < 1e-3) return kResultTrue;
++        scale_ = factor;
++        ViewRect r(0, 0, px(pointW_), px(pointH_));
++        if (plugFrame) plugFrame->resizeView(this, &r);
++        return kResultTrue;
++    }
++
++    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
++        QUERY_INTERFACE(iid, obj, IPlugViewContentScaleSupport::iid, IPlugViewContentScaleSupport)
++        return CPluginView::queryInterface(iid, obj);
++    }
++    uint32 PLUGIN_API addRef() override { return CPluginView::addRef(); }
++    uint32 PLUGIN_API release() override { return CPluginView::release(); }
++
++private:
++    int px(double points) const { return (int)llround(points * scale_); }
++
++    static HINSTANCE module() {
++        HMODULE m = nullptr;
++        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(void*)&module, &m);
++        return m;
++    }
++    static void registerClass() {
++        static bool done = false;
++        if (done) return;
++        WNDCLASSEXW c{};
++        c.cbSize = sizeof(c);
++        c.lpfnWndProc = proc;
++        c.hInstance = module();
++        c.hCursor = LoadCursor(nullptr, IDC_ARROW);
++        c.hbrBackground = CreateSolidBrush(RGB(14, 14, 15)); // (no white while a page loads: the window's ground is the screen's)
++        c.lpszClassName = kClass;
++        done = RegisterClassExW(&c) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
++    }
++    static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
++        if (msg == WM_NCCREATE) SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lp)->lpCreateParams);
++        auto* self = (WebEditor*)GetWindowLongPtrW(h, GWLP_USERDATA);
++        if (self) {
++            switch (msg) {
++            case WM_TIMER:
++                if (wp == kLookTimer) self->look();
++                if (wp == kTestTimer) {
++                    KillTimer(h, kTestTimer);
++                    self->runTest();
++                }
++                return 0;
++            case WM_SIZE:
++                self->fit();
++                return 0;
++            case WM_PAINT:
++                if (!self->view_) {
++                    PAINTSTRUCT ps;
++                    HDC dc = BeginPaint(h, &ps);
++                    self->paintWaiting(dc);
++                    EndPaint(h, &ps);
++                    return 0;
++                }
++                break;
++            case WM_NCDESTROY:
++                SetWindowLongPtrW(h, GWLP_USERDATA, 0);
++                break;
++            }
++        }
++        return DefWindowProcW(h, msg, wp, lp);
++    }
++    // without a web view (no runtime on this machine): the window says so
++    void paintWaiting(HDC dc) {
++        RECT r;
++        GetClientRect(hwnd_, &r);
++        SetBkMode(dc, TRANSPARENT);
++        SetTextColor(dc, RGB(139, 139, 144));
++        const wchar_t* t = environment().failed ? L"This window needs Microsoft Edge WebView2, which comes with Windows 10 and 11.\n"
++                                                  L"Install it from microsoft.com (Evergreen Runtime), then open this window again."
++                                                : L"";
++        DrawTextW(dc, t, -1, &r, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
++    }
++
++    // the web view, once the environment is there
++    void start() {
++        Environment& e = environment();
++        if (!hwnd_) return;
++        if (!e.env) {
++            InvalidateRect(hwnd_, nullptr, TRUE);
++            return;
++        }
++        std::shared_ptr<bool> alive = alive_;
++        auto* done = new CtlDone([this, alive](HRESULT r, ICoreWebView2Controller* c) -> HRESULT {
++            if (!*alive || FAILED(r) || !c) return S_OK;
++            c->AddRef();
++            controller_ = c;
++            if (FAILED(c->get_CoreWebView2(&view_)) || !view_) return S_OK;
++            ICoreWebView2Controller2* c2 = nullptr;
++            if (SUCCEEDED(c->QueryInterface(__uuidof(ICoreWebView2Controller2), (void**)&c2)) && c2) {
++                c2->put_DefaultBackgroundColor(COREWEBVIEW2_COLOR{255, 14, 14, 15});
++                c2->Release();
++            }
++            ICoreWebView2Settings* s = nullptr;
++            if (SUCCEEDED(view_->get_Settings(&s)) && s) {
++                s->put_AreDefaultContextMenusEnabled(FALSE); // (an instrument's panel, not a browser)
++                s->put_IsStatusBarEnabled(FALSE);
++                s->put_IsZoomControlEnabled(FALSE);
++                s->Release();
++            }
++            view_->AddScriptToExecuteOnDocumentCreated(kChannel, nullptr);
++            auto* said = new Said([this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
++                LPWSTR j = nullptr;
++                if (a && SUCCEEDED(a->get_WebMessageAsJson(&j)) && j) {
++                    heard(narrow(j));
++                    CoTaskMemFree(j);
++                }
++                return S_OK;
++            });
++            view_->add_WebMessageReceived(said, &saidToken_);
++            said->Release();
++            auto* nav = new Navigated([this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* a) -> HRESULT {
++                BOOL ok = TRUE;
++                if (a) a->get_IsSuccess(&ok);
++                int status = 0;
++                ICoreWebView2NavigationCompletedEventArgs2* a2 = nullptr;
++                if (a && SUCCEEDED(a->QueryInterface(__uuidof(ICoreWebView2NavigationCompletedEventArgs2), (void**)&a2)) && a2) {
++                    a2->get_HttpStatusCode(&status);
++                    a2->Release();
++                }
++                // (the service answers, but not with the page: the device is not there any more)
++                if (!ok || status >= 400) failed_ = true;
++                else if (shown_ != "-" && !testArmed_ && !testEnv("LIVEDEVICE_TEST_OUT").empty()) {
++                    testArmed_ = true;
++                    int after = std::atoi(testEnv("LIVEDEVICE_TEST_AFTER").c_str());
++                    SetTimer(hwnd_, kTestTimer, after > 0 ? after : 3000, nullptr);
++                }
++                return S_OK;
++            });
++            view_->add_NavigationCompleted(nav, &navToken_);
++            nav->Release();
++            auto* gone = new Failed([this](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*) -> HRESULT {
++                failed_ = true;
++                return S_OK;
++            });
++            view_->add_ProcessFailed(gone, &goneToken_);
++            gone->Release();
++            // a link that opens a window opens it in the player's browser, not in a window of the host's
++            auto* nw = new NewWindow([](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* a) -> HRESULT {
++                LPWSTR u = nullptr;
++                if (a && SUCCEEDED(a->get_Uri(&u)) && u) {
++                    if (wcsncmp(u, L"https://", 8) == 0 || wcsncmp(u, L"http://", 7) == 0) ShellExecuteW(nullptr, L"open", u, nullptr, nullptr, SW_SHOWNORMAL);
++                    CoTaskMemFree(u);
++                }
++                if (a) a->put_Handled(TRUE);
++                return S_OK;
++            });
++            view_->add_NewWindowRequested(nw, &newToken_);
++            nw->Release();
++            fit();
++            c->put_IsVisible(TRUE);
++            shown_.clear();
++            failed_ = false;
++            look();
++            return S_OK;
++        });
++        e.env->CreateCoreWebView2Controller(hwnd_, done);
++        done->Release();
++    }
++
++    void runTest() {
++        if (!view_) return;
++        std::string script;
++        if (FILE* f = _wfopen(widen(testEnv("LIVEDEVICE_TEST_SCRIPT")).c_str(), L"rb")) {
++            char b[4096];
++            size_t n;
++            while ((n = std::fread(b, 1, sizeof b, f)) > 0) script.append(b, n);
++            std::fclose(f);
++        }
++        testSay("showing: " + shown_);
++        auto shot = [this] {
++            std::string to = testEnv("LIVEDEVICE_TEST_SHOT");
++            IStream* s = nullptr;
++            if (to.empty() || !view_ ||
++                FAILED(SHCreateStreamOnFileEx(widen(to).c_str(), STGM_CREATE | STGM_WRITE, FILE_ATTRIBUTE_NORMAL, TRUE, nullptr, &s))) {
++                testSay("done");
++                return;
++            }
++            auto* done = new Captured([s](HRESULT r) -> HRESULT {
++                s->Release();
++                testSay(SUCCEEDED(r) ? "picture: taken" : "picture: failed");
++                testSay("done");
++                return S_OK;
++            });
++            if (FAILED(view_->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, s, done))) {
++                s->Release();
++                testSay("done");
++            }
++            done->Release();
++        };
++        if (script.empty()) {
++            shot();
++            return;
++        }
++        auto* answered = new Answered([shot](HRESULT r, LPCWSTR json) -> HRESULT {
++            testSay("script: " + (SUCCEEDED(r) ? narrow(json) : std::string("(failed)")));
++            shot();
++            return S_OK;
++        });
++        view_->ExecuteScript(widen(script).c_str(), answered);
++        answered->Release();
++    }
++
++    void fit() {
++        if (!controller_ || !hwnd_) return;
++        RECT r;
++        GetClientRect(hwnd_, &r);
++        controller_->put_Bounds(r);
++    }
++
++    // what the page said (editor_mac.mm says the same of the same words)
++    void heard(const std::string& json) {
++        PageMessage m;
++        if (!parsePageMessage(json, m)) return;
++        if (m.op == "size") {
++            if (m.hasW && m.hasH) pageSize(m.w, m.h, m.hasS ? m.s : 1);
++            return;
++        }
++        if (!gesture_ || !m.hasI || m.i < 0 || m.i != std::floor(m.i)) return;
++        int what = m.op == "begin" ? 0 : m.op == "set" ? 1 : m.op == "end" ? 2 : -1;
++        if (what < 0 || (what == 1 && !m.hasV)) return;
++        gesture_(what, (unsigned)m.i, m.v);
++    }
++
++    // the page said its panel's size: the window becomes it, at that scale
++    void pageSize(double w, double h, double scale) {
++        if (w <= 0) { // no panel (any more): the free window of before, and nothing remembered
++            bool was = baseW_ > 0;
++            baseW_ = baseH_ = 0;
++            sizeForget(key_);
++            if ((was || pointH_ < 400) && plugFrame) {
++                ViewRect r(0, 0, px(1040), px(700));
++                plugFrame->resizeView(this, &r);
++            }
++            return;
++        }
++        if (!(w >= 100 && w <= 8000 && h >= 40 && h <= 8000) || scale != scale) return;
++        scale = scale < kMinScale ? kMinScale : scale > kMaxScale ? kMaxScale : scale;
++        baseW_ = w;
++        baseH_ = h;
++        ViewRect r(0, 0, px(w * scale), px(h * scale));
++        if (r.getWidth() == rect.getWidth() && r.getHeight() == rect.getHeight()) {
++            remember();
++            return;
++        }
++        // the host makes the room and tells us (onSize); one that does not is left as it is
++        if (plugFrame && plugFrame->resizeView(this, &r) == kResultTrue) {
++            pointW_ = (int)llround(w * scale);
++            pointH_ = (int)llround(h * scale);
++            remember();
++        }
++    }
++
++    // look: the page's address as it is now (the device as the service numbers
++    // it): the page is loaded when it is another than the one shown, or when
++    // the one shown did not load; with no device, the window says it waits.
++    void look() {
++        if (!view_ || !url_) return;
++        std::string want = url_();
++        if (want.empty()) want = "-";
++        if (want == shown_ && !failed_) return;
++        if (failed_ && want == shown_ && ++again_ < 2) return; // (a second apart, not half)
++        again_ = 0;
++        failed_ = false;
++        shown_ = want;
++        if (want == "-") {
++            std::string who = vendor_.empty() ? std::string("The device's service") : vendor_;
++            std::string page =
++                "<!doctype html><meta charset=utf-8><style>html,body{height:100%;margin:0;background:#0e0e0f;color:#8b8b90;"
++                "font:13px 'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}"
++                "b{color:#d8d8dc;font-weight:600;display:block;margin-bottom:6px;font-size:14px}</style>"
++                "<div><b>" + who + " is not running</b>It starts by itself. This window shows the device again as soon as it is back.</div>";
++            view_->NavigateToString(widen(page).c_str());
++            return;
++        }
++        view_->Navigate(widen(want).c_str());
++    }
++
++    void remember() {
++        if (baseW_ > 0) sizeIs(key_, pointW_, pointH_);
++    }
++
++    void close() {
++        if (alive_) *alive_ = false;
++        if (view_) {
++            view_->remove_WebMessageReceived(saidToken_);
++            view_->remove_NavigationCompleted(navToken_);
++            view_->remove_ProcessFailed(goneToken_);
++            view_->remove_NewWindowRequested(newToken_);
++            view_->Release();
++            view_ = nullptr;
++        }
++        if (controller_) {
++            controller_->Close();
++            controller_->Release();
++            controller_ = nullptr;
++        }
++        if (hwnd_) {
++            KillTimer(hwnd_, kLookTimer);
++            KillTimer(hwnd_, kTestTimer);
++            DestroyWindow(hwnd_);
++            hwnd_ = nullptr;
++        }
++    }
++
++    std::function<std::string()> url_; // the page's address now ("": no device)
++    std::string shown_;                // the address the web view was last given ("-": the waiting page)
++    bool failed_ = false;              // that page did not load
++    bool testArmed_ = false;           // the test door's script is on its way (once a window)
++    int again_ = 0;
++    LDGesture gesture_;
++    std::string key_; // the device's class: whose size is remembered
++    std::string vendor_;
++    double baseW_ = 0, baseH_ = 0; // the panel at 100 %, once the page has said it (0: a free window)
++    int pointW_ = 0, pointH_ = 0;  // the window's size in points (its pixels over the screen's scale)
++    double scale_ = 1;             // the screen's scale: pixels a point
++    bool scaleTold_ = false;       // the host said it (setContentScaleFactor)
++    std::shared_ptr<bool> alive_;  // this window is still shown (what the environment answers late finds it gone)
++    HWND hwnd_ = nullptr;
++    ICoreWebView2Controller* controller_ = nullptr;
++    ICoreWebView2* view_ = nullptr;
++    EventRegistrationToken saidToken_{}, navToken_{}, goneToken_{}, newToken_{};
++};
++
++} // namespace
++
++Steinberg::IPlugView* ldMakeView(std::function<std::string()> url, LDGesture gesture, const std::string& key, const std::string& vendor) {
++    return new WebEditor(std::move(url), std::move(gesture), key, vendor);
++}
++
 diff -ruN a/core/livedevice/vst3/source/ldwake_win.h b/core/livedevice/vst3/source/ldwake_win.h
 --- a/core/livedevice/vst3/source/ldwake_win.h	1970-01-01 01:00:00.000000000 +0100
-+++ b/core/livedevice/vst3/source/ldwake_win.h	2026-12-04 13:07:52.000000000 +0100
++++ b/core/livedevice/vst3/source/ldwake_win.h	2026-12-04 13:51:57.000000000 +0100
 @@ -0,0 +1,137 @@
 +/*
 + * ldwake_win.h: a device's shared memory and its two wake words, on Windows.
@@ -1534,8 +2260,8 @@ diff -ruN a/core/livedevice/vst3/source/ldwake_win.h b/core/livedevice/vst3/sour
 +#endif /* _WIN32 */
 +#endif
 diff -ruN a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
---- a/core/livedevice/vst3/source/params.cpp	2026-12-04 13:12:37.922021200 +0100
-+++ b/core/livedevice/vst3/source/params.cpp	2026-12-04 13:07:52.000000000 +0100
+--- a/core/livedevice/vst3/source/params.cpp	2026-12-04 13:53:46.408353500 +0100
++++ b/core/livedevice/vst3/source/params.cpp	2026-12-04 13:51:57.000000000 +0100
 @@ -8,7 +8,15 @@
  
  #include "classes.h"
@@ -1630,8 +2356,8 @@ diff -ruN a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source
          std::stringstream ss;
          ss << f.rdbuf();
 diff -ruN a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
---- a/core/livedevice/vst3/source/proxy.cpp	2026-12-04 13:12:37.946937800 +0100
-+++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-04 13:07:52.000000000 +0100
+--- a/core/livedevice/vst3/source/proxy.cpp	2026-12-04 13:53:46.441379400 +0100
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-04 13:51:57.000000000 +0100
 @@ -29,8 +29,17 @@
  #include <chrono>
  #include <cmath>
@@ -1651,7 +2377,7 @@ diff -ruN a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/
  #include <poll.h>
  #include <sys/mman.h>
  #include <sys/socket.h>
-@@ -41,8 +50,8 @@
+@@ -41,18 +50,18 @@
  #include <linux/futex.h>
  #include <sys/syscall.h>
  #endif
@@ -1661,6 +2387,18 @@ diff -ruN a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/
  
  using namespace Steinberg;
  using namespace Steinberg::Vst;
+ 
+ #define LD_PLUGIN_VERSION "0.1.0"
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(_WIN32)
+ #include <functional>
+ #include <memory>
+-// editor_mac.mm. gesture: what the page says while a control is held (0 begin, 1 set, 2 end)
++// editor_mac.mm, editor_win.cpp. gesture: what the page says while a control is held (0 begin, 1 set, 2 end)
+ // key: whose window it is (the class), for the size it was left at
+ Steinberg::IPlugView* ldMakeView(std::function<std::string()> url, std::function<void(int op, unsigned param, double value)> gesture, const std::string& key, const std::string& vendor);
+ #endif
 @@ -97,7 +106,28 @@
  static inline float* f32(uint8_t* m, int off) { return reinterpret_cast<float*>(m + off); }
  static inline double* f64(uint8_t* m, int off) { return reinterpret_cast<double*>(m + off); }
@@ -1845,9 +2583,31 @@ diff -ruN a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/
      std::atomic<bool> resend_{false};
      std::atomic<int> id_{0};
      std::atomic<int> made_{0}; // devices made so far: one more each time the service was gone and is back
+@@ -653,9 +733,9 @@
+         return kResultFalse;
+     }
+ 
+-#ifdef __APPLE__
+-    // The device's window (macOS): the hack's own page for this device, in a
+-    // web view (editor_mac.mm). Without a page in the bundle's settings the
++#if defined(__APPLE__) || defined(_WIN32)
++    // The device's window (macOS, Windows): the hack's own page for this device, in a
++    // web view (editor_mac.mm, editor_win.cpp). Without a page in the bundle's settings the
+     // device has no window, as on a Push.
+     IPlugView* PLUGIN_API createView(FIDString name) override {
+         if (!name || !FIDStringsEqual(name, ViewType::kEditor) || config().page.empty()) return nullptr;
+@@ -725,7 +805,7 @@
+     const ClassInfo* ci_;
+     int deviceId_ = 0;   // the device this controller's processor made, as it answered (the window's)
+     int deviceMade_ = 0; // and how many times it has made one (again after the service started again)
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(_WIN32)
+     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+ #endif
+ };
 diff -ruN a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
---- a/core/livedevice/vst3/test/playtest.cpp	2026-12-04 13:12:37.964774700 +0100
-+++ b/core/livedevice/vst3/test/playtest.cpp	2026-12-04 13:12:37.000000000 +0100
+--- a/core/livedevice/vst3/test/playtest.cpp	2026-12-04 13:53:46.463214900 +0100
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-12-04 13:51:57.000000000 +0100
 @@ -25,6 +25,11 @@
  #include <string>
  #include <thread>
@@ -1875,3 +2635,335 @@ diff -ruN a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/p
  
      double peak = 0, worst = 0, sum = 0;
      int counted = 0, sounding = 0;
+diff -ruN a/core/livedevice/vst3/test/viewtest_win.cpp b/core/livedevice/vst3/test/viewtest_win.cpp
+--- a/core/livedevice/vst3/test/viewtest_win.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/vst3/test/viewtest_win.cpp	2026-12-04 13:53:45.000000000 +0100
+@@ -0,0 +1,328 @@
++// viewtest_win: the twin of viewtest.mm on Windows. Opens a device's window as
++// a host does (a top-level window, the view attached as kPlatformTypeHWND),
++// and says what the host heard: the edits the page asked for (beginEdit,
++// performEdit, endEdit) and the room it asked for (resizeView).
++//
++//   viewtest_win <Bundle.vst3> "<class name>" <out.png> [seconds] [script.js]
++//
++// The page is reached through the window's test door (editor_win.cpp: the
++// LIVEDEVICE_TEST_* variables, set here): once it has loaded, one script runs
++// in it (what the page shows, the page's part of a held control, its word
++// about its size, then script.js as the body of a function), and a picture of
++// it is written to out.png. $VIEWTEST_PLAY runs blocks through the device
++// meanwhile, a note held and let go, the page's edits handed to it with the
++// next block; $LIVEDEVICE_WINDOWS (a file of the test's own for the sizes)
++// asks the size questions as viewtest.mm does.
++#include "public.sdk/source/vst/hosting/eventlist.h"
++#include "public.sdk/source/vst/hosting/hostclasses.h"
++#include "public.sdk/source/vst/hosting/module.h"
++#include "public.sdk/source/vst/hosting/parameterchanges.h"
++#include "public.sdk/source/vst/hosting/plugprovider.h"
++#include "public.sdk/source/vst/hosting/processdata.h"
++#include "pluginterfaces/gui/iplugview.h"
++#include "pluginterfaces/vst/ivstaudioprocessor.h"
++#include "pluginterfaces/vst/ivstcomponent.h"
++#include "pluginterfaces/vst/ivsteditcontroller.h"
++
++#include <windows.h>
++#include <timeapi.h>
++#include <atomic>
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++#include <mutex>
++#include <sstream>
++#include <string>
++#include <thread>
++#include <utility>
++#include <vector>
++
++using namespace Steinberg;
++using namespace Steinberg::Vst;
++
++// a host's ear: what the plugin says about a parameter being edited
++class Heard : public IComponentHandler {
++public:
++    std::string said;
++    std::mutex mu;
++    std::vector<std::pair<ParamID, ParamValue>> edits; // for the device, with the next block ($VIEWTEST_PLAY)
++    tresult PLUGIN_API beginEdit(ParamID id) override { said += "begin " + std::to_string(id) + " | "; return kResultOk; }
++    tresult PLUGIN_API performEdit(ParamID id, ParamValue v) override {
++        char b[64];
++        std::snprintf(b, sizeof b, "value %u %.2f | ", (unsigned)id, v);
++        said += b;
++        std::lock_guard<std::mutex> l(mu);
++        edits.emplace_back(id, v);
++        return kResultOk;
++    }
++    tresult PLUGIN_API endEdit(ParamID id) override { said += "end " + std::to_string(id) + " | "; return kResultOk; }
++    tresult PLUGIN_API restartComponent(int32) override { return kResultOk; }
++    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
++        if (FUnknownPrivate::iidEqual(iid, IComponentHandler::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) {
++            *obj = this;
++            return kResultOk;
++        }
++        *obj = nullptr;
++        return kNoInterface;
++    }
++    uint32 PLUGIN_API addRef() override { return 1; }
++    uint32 PLUGIN_API release() override { return 1; }
++};
++
++// a host's window frame: it makes the room a view asks for, and says so
++class Frame : public IPlugFrame {
++public:
++    HWND win = nullptr;
++    std::string said;
++    tresult PLUGIN_API resizeView(IPlugView* view, ViewRect* r) override {
++        if (!view || !r) return kInvalidArgument;
++        said += "resize to " + std::to_string(r->getWidth()) + " x " + std::to_string(r->getHeight()) + " | ";
++        RECT want{0, 0, r->getWidth(), r->getHeight()};
++        AdjustWindowRect(&want, WS_OVERLAPPEDWINDOW, FALSE);
++        SetWindowPos(win, nullptr, 0, 0, want.right - want.left, want.bottom - want.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
++        return view->onSize(r);
++    }
++    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
++        if (FUnknownPrivate::iidEqual(iid, IPlugFrame::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid)) {
++            *obj = this;
++            return kResultOk;
++        }
++        *obj = nullptr;
++        return kNoInterface;
++    }
++    uint32 PLUGIN_API addRef() override { return 1; }
++    uint32 PLUGIN_API release() override { return 1; }
++};
++
++static std::string asked(IPlugView* view, int w, int h) {
++    ViewRect r(0, 0, w, h);
++    view->checkSizeConstraint(&r);
++    return std::to_string(w) + " x " + std::to_string(h) + " -> " + std::to_string(r.getWidth()) + " x " + std::to_string(r.getHeight());
++}
++
++// the window's messages for a while: the web view lives on this thread
++static void pump(double seconds) {
++    auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds((long)(seconds * 1000));
++    while (std::chrono::steady_clock::now() < until) {
++        MSG m;
++        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
++            TranslateMessage(&m);
++            DispatchMessageW(&m);
++        }
++        MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
++    }
++}
++
++static std::string slurp(const std::string& path) {
++    std::ifstream f(path, std::ios::binary);
++    std::stringstream s;
++    s << f.rdbuf();
++    return s.str();
++}
++
++// play: the device as a host runs it, until stop
++static void play(IComponent* component, Heard* heard, std::atomic<bool>* stop, std::atomic<int>* blocks) {
++    FUnknownPtr<IAudioProcessor> proc(component);
++    const int frames = 128;
++    const double rate = 44100;
++    const bool effect = component->getBusCount(kAudio, kInput) > 0;
++    const bool midiOnly = component->getBusCount(kAudio, kOutput) == 0;
++    HostProcessData data;
++    data.prepare(*component, frames, kSample32);
++    EventList events, outEvents;
++    ParameterChanges changes;
++    data.inputEvents = &events;
++    data.outputEvents = &outEvents;
++    data.inputParameterChanges = &changes;
++    ProcessContext ctx{};
++    ctx.state = ProcessContext::kTempoValid | ProcessContext::kPlaying | ProcessContext::kProjectTimeMusicValid;
++    ctx.tempo = 120;
++    ctx.sampleRate = rate;
++    data.processContext = &ctx;
++    data.numSamples = frames;
++    for (int c = 0; !midiOnly && c < data.outputs[0].numChannels; c++) std::memset(data.outputs[0].channelBuffers32[c], 0, sizeof(float) * frames);
++    for (int b = 0; !stop->load(); b++) {
++        auto t0 = std::chrono::steady_clock::now();
++        events.clear();
++        outEvents.clear();
++        changes.clearQueue();
++        {
++            std::lock_guard<std::mutex> l(heard->mu);
++            for (auto& e : heard->edits) {
++                int32 qi = 0, pi = 0;
++                if (IParamValueQueue* q = changes.addParameterData(e.first, qi)) q->addPoint(0, e.second, pi);
++            }
++            heard->edits.clear();
++        }
++        if (!effect && b % 520 == 0) { // a note held for a second, let go for half of one
++            Event e{};
++            e.type = Event::kNoteOnEvent;
++            e.noteOn.pitch = 57;
++            e.noteOn.velocity = 0.8f;
++            events.addEvent(e);
++        }
++        if (!effect && b % 520 == 345) {
++            Event e{};
++            e.type = Event::kNoteOffEvent;
++            e.noteOff.pitch = 57;
++            events.addEvent(e);
++        }
++        if (effect) {
++            for (int i = 0; i < frames; i++) {
++                float v = 0.3f * (float)std::sin(2 * 3.14159265358979 * 220 * (b * frames + i) / rate) * ((b % 520) < 345 ? 1.f : 0.f);
++                data.inputs[0].channelBuffers32[0][i] = v;
++                data.inputs[0].channelBuffers32[1][i] = v;
++            }
++        }
++        ctx.projectTimeMusic = b * frames / rate * 2;
++        proc->process(data);
++        blocks->fetch_add(1);
++        std::this_thread::sleep_until(t0 + std::chrono::microseconds((long)(1e6 * frames / rate)));
++    }
++}
++
++static LRESULT CALLBACK hostProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
++    if (msg == WM_CLOSE) return 0; // the test closes it
++    return DefWindowProcW(h, msg, wp, lp);
++}
++
++int main(int argc, char** argv) {
++    if (argc < 4) {
++        std::fprintf(stderr, "usage: %s <Bundle.vst3> <class name> <out.png> [seconds] [script.js]\n", argv[0]);
++        return 2;
++    }
++    setvbuf(stdout, nullptr, _IONBF, 0);
++    const double seconds = argc > 4 ? std::atof(argv[4]) : 4;
++    const std::string userScript = argc > 5 ? slurp(argv[5]) : "";
++    const bool sizes = getenv("LIVEDEVICE_WINDOWS") != nullptr;
++    const bool quiet = getenv("VIEWTEST_QUIET") != nullptr;
++    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
++    timeBeginPeriod(1); // blocks at their pace: Windows sleeps in 15.6 ms steps otherwise
++
++    // the page's one script, through the window's test door
++    char tmp[MAX_PATH];
++    GetTempPathA(MAX_PATH, tmp);
++    std::string base = std::string(tmp) + "viewtest-" + std::to_string(GetCurrentProcessId());
++    std::string outFile = base + ".out", scriptFile = base + ".js";
++    std::string js = "(function(){var r={};"
++                     "r.title=document.title;r.embed=document.documentElement.classList.contains('embed');"
++                     "r.unit=(document.querySelector('#panel-title')||{}).textContent||'';"
++                     "r.bar=!!(document.querySelector('.bar')&&document.querySelector('.bar').offsetParent);"
++                     "r.text=document.body.innerText.slice(0,160);"
++                     "var h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.device;"
++                     "r.channel=!!h;";
++    if (!quiet)
++        js += "if(h){h.postMessage({op:'begin',i:1});h.postMessage({op:'set',i:1,v:0.25});h.postMessage({op:'set',i:1,v:0.5});"
++              "h.postMessage({op:'end',i:1});h.postMessage({op:'begin',i:0});h.postMessage({op:'set',i:0,v:12});h.postMessage({op:'end',i:0});"
++              "h.postMessage({op:'set',i:99999,v:0.5});h.postMessage('nonsense');r.gesture='sent';}";
++    if (sizes) js += "if(h)h.postMessage({op:'size',w:960,h:160,s:1.5});";
++    if (!userScript.empty()) js += "try{r.script=(function(){" + userScript + "\n})();}catch(e){r.script='error: '+e;}";
++    js += "return JSON.stringify(r);})()";
++    { std::ofstream(scriptFile, std::ios::binary) << js; }
++    DeleteFileA(outFile.c_str());
++    DeleteFileA(argv[3]);
++    _putenv_s("LIVEDEVICE_TEST_OUT", outFile.c_str());
++    _putenv_s("LIVEDEVICE_TEST_SCRIPT", scriptFile.c_str());
++    _putenv_s("LIVEDEVICE_TEST_SHOT", argv[3]);
++    _putenv_s("LIVEDEVICE_TEST_AFTER", std::to_string((int)(seconds * 1000)).c_str());
++
++    std::string err;
++    auto module = VST3::Hosting::Module::create(argv[1], err);
++    if (!module) { std::fprintf(stderr, "load: %s\n", err.c_str()); return 1; }
++    PluginContextFactory::instance().setPluginContext(new HostApplication());
++    VST3::Hosting::ClassInfo found;
++    bool ok = false;
++    for (auto& ci : module->getFactory().classInfos())
++        if (ci.category() == kVstAudioEffectClass && ci.name() == argv[2]) { found = ci; ok = true; }
++    if (!ok) { std::fprintf(stderr, "no class %s\n", argv[2]); return 1; }
++    int rc = 6;
++    {
++        IPtr<PlugProvider> provider = owned(new PlugProvider(module->getFactory(), found, true));
++        if (!provider->initialize()) { std::fprintf(stderr, "initialize failed\n"); return 1; }
++        IPtr<IComponent> component = owned(provider->getComponent());
++        IPtr<IEditController> controller = owned(provider->getController());
++        const bool playing = getenv("VIEWTEST_PLAY") != nullptr;
++        if (playing) {
++            FUnknownPtr<IAudioProcessor> proc(component);
++            ProcessSetup setup{kRealtime, kSample32, 128, 44100};
++            proc->setupProcessing(setup);
++            if (component->getBusCount(kAudio, kOutput) > 0) component->activateBus(kAudio, kOutput, 0, true);
++            if (component->getBusCount(kAudio, kInput) > 0) component->activateBus(kAudio, kInput, 0, true);
++            if (component->getBusCount(kEvent, kOutput) > 0) component->activateBus(kEvent, kOutput, 0, true);
++            component->activateBus(kEvent, kInput, 0, true);
++        }
++        component->setActive(true);
++        pump(2.0); // the plugin reaches its service on a thread of its own: the device is made a moment later
++        static Heard heard;
++        controller->setComponentHandler(&heard);
++        static std::atomic<bool> stop{false};
++        static std::atomic<int> blocks{0};
++        std::thread player;
++        if (playing) {
++            FUnknownPtr<IAudioProcessor>(component)->setProcessing(true);
++            player = std::thread(play, component.get(), &heard, &stop, &blocks);
++        }
++        IPtr<IPlugView> view = owned(controller->createView(ViewType::kEditor));
++        if (!view) { std::printf("%s: no window\n", argv[2]); return 3; }
++        if (view->isPlatformTypeSupported(kPlatformTypeHWND) != kResultTrue) { std::printf("%s: no HWND window\n", argv[2]); return 3; }
++        ViewRect r;
++        view->getSize(&r);
++        WNDCLASSW wc{};
++        wc.lpfnWndProc = hostProc;
++        wc.hInstance = GetModuleHandleW(nullptr);
++        wc.lpszClassName = L"viewtest.host";
++        RegisterClassW(&wc);
++        RECT want{0, 0, r.getWidth(), r.getHeight()};
++        AdjustWindowRect(&want, WS_OVERLAPPEDWINDOW, FALSE);
++        HWND win = CreateWindowExW(WS_EX_NOACTIVATE, L"viewtest.host", L"viewtest", WS_OVERLAPPEDWINDOW, 80, 80,
++                                   want.right - want.left, want.bottom - want.top, nullptr, nullptr, wc.hInstance, nullptr);
++        ShowWindow(win, SW_SHOWNOACTIVATE);
++        static Frame frame;
++        frame.win = win;
++        view->setFrame(&frame);
++        if (view->attached(win, kPlatformTypeHWND) != kResultTrue) { std::printf("attach failed\n"); return 4; }
++        std::printf("%s: window %d x %d\n", argv[2], r.getWidth(), r.getHeight());
++        if (sizes) std::printf("a free window, asked for 300 x 200: %s\n", asked(view, 300, 200).c_str());
++        // the page loads, the door's script runs, a picture is taken
++        std::string said;
++        for (int i = 0; i < (int)(seconds * 10) + 300; i++) {
++            pump(0.1);
++            said = slurp(outFile);
++            if (said.find("done\n") != std::string::npos) break;
++        }
++        pump(0.6); // the page's messages after its script
++        if (said.empty()) std::printf("the page never loaded (nothing from the window's test door)\n");
++        std::istringstream lines(said);
++        for (std::string l; std::getline(lines, l);) {
++            if (l == "done") continue;
++            if (l.rfind("picture: taken", 0) == 0) rc = 0;
++            std::printf("%s\n", l.c_str());
++        }
++        std::printf("the host heard: %s\n", heard.said.empty() ? "(nothing)" : heard.said.c_str());
++        std::printf("in the plugin: parameter 0 at %.4f, parameter 1 at %.2f\n", controller->getParamNormalized(0), controller->getParamNormalized(1));
++        if (sizes) {
++            ViewRect now;
++            view->getSize(&now);
++            RECT c;
++            GetClientRect(win, &c);
++            std::printf("the page said a panel of 960 x 160 at 150 %%: the host heard: %s; the view is %d x %d, the window %ld x %ld\n",
++                        frame.said.empty() ? "(nothing)" : frame.said.c_str(), now.getWidth(), now.getHeight(), c.right, c.bottom);
++            std::printf("then asked for: %s; %s; %s\n", asked(view, 1000, 900).c_str(), asked(view, 300, 50).c_str(), asked(view, 5000, 100).c_str());
++        }
++        view->removed();
++        DestroyWindow(win);
++        if (playing) {
++            stop.store(true);
++            player.join();
++            FUnknownPtr<IAudioProcessor>(component)->setProcessing(false);
++            std::printf("played %d blocks\n", blocks.load());
++        }
++        component->setActive(false);
++    }
++    DeleteFileA(outFile.c_str());
++    DeleteFileA(scriptFile.c_str());
++    return rc;
++}

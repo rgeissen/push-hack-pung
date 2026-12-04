@@ -22,7 +22,10 @@ llvm-mingw-20261202-ucrt-x86_64.zip|https://github.com/mstorsjo/llvm-mingw/relea
 cmake-3.31.9-windows-x86_64.zip|https://github.com/Kitware/CMake/releases/download/v3.31.9/cmake-3.31.9-windows-x86_64.zip|dc16867d0c0ffb35026976aff119335d5b47def44e76ae82ffafdc1f98b3d59d|cmake
 ninja-win.zip|https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip|07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65|ninja
 cpython-3.13.18-win-install_only.tar.gz|https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz|f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10|python
+microsoft.web.webview2.1.0.4370.26.nupkg|https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg|1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4|webview2
 '
+# (webview2: Microsoft's WebView2 SDK, BSD-3: its header for the device's window, editor_win.cpp; the package's
+# SHA-512 is the one NuGet states, 6y+vmgBD...W5FZ5w==; the plugin uses none of its DLLs)
 SDK_TAG=v3.8.1_build_84   # the VST3 SDK (MIT): the one core's Linux and Mac plugins are built with
 
 echo "$TOOLS" | while IFS='|' read -r name url sum dir; do

@@ -35,8 +35,8 @@ holds edits the patch does not):
   layer tests pass with the race detector on Windows and on Linux (`windows/build.sh test`).
 - **The host test** (`playtest.exe`, a Pro Audio thread with the timer at 1 ms, as a host's audio thread is
   on Windows): Braids through `Pung.vst3` and a running Pung, 3000 blocks of 128 at 44.1 kHz, **every
-  block sounding, hand-off 155 µs on average, 428 µs at worst, of 2902 µs**; Pung's own block at most
-  85 µs; no late block. (Paced by a thread at normal priority and Windows' default 15.6 ms timer, the test
+  block sounding, hand-off 155 Âµs on average, 428 Âµs at worst, of 2902 Âµs**; Pung's own block at most
+  85 Âµs; no late block. (Paced by a thread at normal priority and Windows' default 15.6 ms timer, the test
   measured its own lateness: a worst of 20 ms with Pung's side unchanged.)
 
 **Pung's process** (`pung.exe`, `windows/build.sh`; data in `%LOCALAPPDATA%\Pung`, the plugin in
@@ -94,17 +94,39 @@ Braids is taken from the branch of Pung's fork that ships (`pung-live-mod`, by `
 
 **In Live 12 (12.4.16 Suite, 2026-12-04, the owner at the PC)**: Braids, made by Live through `Pung.vst3` from
 a Pung started with its own places, **played**: notes from Live's computer keyboard in, sound out, 91,600
-blocks at 44.1 kHz with no late block, the slowest of Pung's blocks 436 µs. Live's log: "plugin processor
+blocks at 44.1 kHz with no late block, the slowest of Pung's blocks 436 Âµs. Live's log: "plugin processor
 successfully loaded: Pung 'Braids'". **Live 12 does not scan the per-user VST3 folder**
 (`%LOCALAPPDATA%\Programs\Common\VST3`, VST3's own place for one user) with "Use VST3 Plug-In System
 Folders" on: it was found only once that folder was named as Live's custom folder. So a PC's installer
 either installs into `C:\Program Files\Common Files\VST3` (an administrator, once) or names the custom
 folder for the player; and since Pung writes its classes beside the bundle while it runs, a bundle under
 Program Files needs that one folder writable by the player (to decide with the installer). The device's
-window does not open: not built yet (WebView2). Live 13 (13.0b29) crashed on its own on this PC, with or
+window did not open then: it was not built yet (below). Live 13 (13.0b29) crashed on its own on this PC, with or
 without Pung, and is not tried yet.
 
-**Not tested yet**: Live 13, any other host, the device's window (WebView2, not built), a Pung restarted by its
+**The device's window** (`editor_win.cpp` in the Windows port; 2026-12-04): WebView2, as the Mac's is
+WKWebView, the same page (Pung's `window.html` for that device) and the same channel to the plugin
+(`window.webkit.messageHandlers.device` is put into every page and hands on to `chrome.webview.postMessage`),
+so `web/window.js` knows nothing of Windows. **No DLL of Microsoft's is shipped**: the runtime is the
+WebView2 that Windows 11 carries (Edge's, kept up to date by Windows), found in the registry (EdgeUpdate's
+client `{F3017226-â€¦}`, its `location` and `pv`) and asked for its environment through its own
+`EmbeddedBrowserWebView.dll`, where `WebView2Loader.dll` would do the same; the SDK's header alone is
+compiled in (`windows/tools.sh` pins the NuGet package; BSD-3, `licenses/webview2-sdk-BSD-3.txt`). MinGW
+cannot read an interface's id from that header, so `windows/webview2-uuids.py` writes them from it (297),
+never typed by hand. The browser's data is `%LOCALAPPDATA%\Pung\WebView2`, one environment per host
+process; sizes are kept in `HKCU\Software\livedevice`; a page's link opens in the player's browser; a page
+that does not answer shows "Pung is not running" and is tried again, as on the Mac. **Held by
+`viewtest.exe`** (`test/viewtest_win.cpp`, built by `windows/build.sh`, the twin of the Mac's `viewtest`):
+it hosts a class, attaches the view to a window of its own as a host does, and reaches the page through
+the window's test door (`LIVEDEVICE_TEST_*`, read only by a test). Against a scratch Pung on this PC:
+Braids' window opens at 1440 x 240 on Pung's page and draws its panel (the envelope moving with the
+played note); the page's part of a held control reaches the host as `begin 1 | value 1 0.25 | value 1
+0.50 | end 1` and the device's parameter follows; a parameter the device does not have and a message that
+is no message are dropped; the size questions answer as on the Mac (six to one, 720 x 120 to 1920 x 320);
+1542 blocks played meanwhile at their pace. Steinberg's validator: 0 failed with the window in.
+**Not seen yet: the window in Live** (the owner opens it; I cannot click in Live).
+
+**Not tested yet**: Live 13, any other host, the device's window inside Live, a Pung restarted by its
 watchdog (`syscall.Exec` does not exist on Windows: to build), Pung started with the player (to build),
 the Rack (WASAPI and MIDI, not built), the installer's "This PC", Max for Live, the pack beyond Braids.
 
