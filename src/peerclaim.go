@@ -257,7 +257,7 @@ const firstIsFree = false
 // caller both show
 func claimAsk(h *Host) string {
 	if pressedHere() {
-		return "this deployment has not been let into that account yet: allow it on this Mac's own Pung page"
+		return "this deployment has not been let into that account yet: allow it on this " + here.Name + "'s own Pung page"
 	}
 	return "this deployment has not been let into that account yet: allow it on the Push itself, in Pung's view"
 }
