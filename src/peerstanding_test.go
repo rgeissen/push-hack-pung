@@ -301,3 +301,36 @@ func TestTheStandingWatchAsksByItself(t *testing.T) {
 		t.Fatal("the watch did not stop when it was told to")
 	}
 }
+
+// THE NAME IS THE ACCOUNT'S (the owner, 2026-12-04: "the names should be
+// stored in the pung account itself"). The answer to the standing question
+// carries what the player called this deployment on pung.live; it takes it,
+// says it on its own page (/api/system "called"), and its peers take it from
+// the roster with the next exchange - a rename made on another computer
+// reaches a deployment no browser has open.
+func TestADeploymentTakesItsNameFromTheAccount(t *testing.T) {
+	netWorld(t)
+	live := newPungLiveStanding(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	register(t, []*dep{a, b})
+	eventually(t, "the two are in step", func() bool { return state(a, b) == "in step" && state(b, a) == "in step" })
+	live.says(func(string) (int, any) {
+		_, account, _ := a.pl.ps.held()
+		return 200, map[string]any{"ok": true, "in": true, "account": account, "name": "Studio PC"}
+	})
+	a.pl.standingRound(ctxNow())
+	if got := a.pl.ps.called(); got != "Studio PC" {
+		t.Fatalf("it calls itself %q after the account named it", got)
+	}
+	if got := a.h.systemInfo()["called"]; got != "Studio PC" {
+		t.Errorf("its page says %v", got)
+	}
+	eventually(t, "its peer knows it by the account's name", func() bool {
+		p, ok := b.pl.ps.peer(a.pl.ps.id.Fingerprint)
+		return ok && p.Name == "Studio PC"
+	})
+	// the same name again changes nothing (no new version for its peers to carry)
+	if a.pl.ps.nameSelf("Studio PC") {
+		t.Errorf("the same name made a new version")
+	}
+}

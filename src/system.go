@@ -207,11 +207,22 @@ func dirSize(dir string) int64 {
 	return n
 }
 
+// called: what its player named this deployment in their account ("": none)
+func (h *Host) called() string {
+	if h.peers == nil || h.peers.ps == nil {
+		return ""
+	}
+	return h.peers.ps.called()
+}
+
 func (h *Host) systemInfo() map[string]any {
 	name, _ := os.Hostname()
 	osName, osVer := osRelease()
 	out := map[string]any{
 		"ok": true, "kind": here.Kind, "limits": here.limits(), "name": name, "addresses": addresses(),
+		// (what its player calls it, where it is in an account: "name" stays the machine's own, which a
+		// page needs to find it on the network, Push-a84-dcf.local)
+		"called": h.called(),
 		"pung":   map[string]any{"version": buildVersion, "uptime_s": int(time.Since(pungStarted).Seconds())},
 		"system": map[string]any{"name": osName, "version": osVer},
 		"cpu":    h.cpuNow(),

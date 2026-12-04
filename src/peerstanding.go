@@ -191,6 +191,11 @@ func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error)
 		// in an account, but not this one: out of the one it holds
 		return false, nil
 	}
+	if said.In && said.Name != "" {
+		// the name its player gave it is the account's (the owner, 2026-12-04: "the names should be
+		// stored in the pung account itself"): taken here, and passed on to its peers with the roster
+		pl.ps.nameSelf(said.Name)
+	}
 	return said.In, nil
 }
 

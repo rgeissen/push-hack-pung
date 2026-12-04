@@ -465,6 +465,40 @@ func (ps *peerSet) self() peer {
 	return p
 }
 
+// nameSelf: the name the account gives this deployment (peerstanding.go). It
+// goes into this deployment's own entry, with a new version, so every peer
+// takes it with the next exchange, as a rename made on pung.live's page does.
+func (ps *peerSet) nameSelf(name string) bool {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	cur, ok := ps.list[ps.id.Fingerprint]
+	if !ok || cur.Gone {
+		return false
+	}
+	q := cur
+	q.Name = name
+	q, err := cleanPeer(q)
+	if err != nil || q.Name == cur.Name {
+		return false
+	}
+	q.Ver = cur.Ver + 1
+	ps.list[q.ID] = q
+	ps.savedLocked()
+	log.Printf("peers: this deployment is called %q in its account now (it was %q)", q.Name, cur.Name)
+	return true
+}
+
+// called: what its player named this deployment (the account's name, by the
+// roster); "" while it is in no account
+func (ps *peerSet) called() string {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if q, ok := ps.list[ps.id.Fingerprint]; ok && !q.Gone && ps.inLocked() {
+		return q.Name
+	}
+	return ""
+}
+
 // selfAddrs: where this Pung answers on the home network
 var selfAddrs = func() []string {
 	var out []string
