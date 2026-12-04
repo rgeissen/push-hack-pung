@@ -50,10 +50,17 @@ func (h *Host) peersAdded(p string) {
 	}
 }
 
+// netListen: net.Listen (a variable: a test sees where the peer layer listens)
+var netListen = net.Listen
+
 // peerListen: the port this Pung's peers reach it at: two above its page's,
 // or, where that is taken, the one it found free before (kept, so that the
-// peers find it there again)
-func peerListen(dataDir string, pagePort int) (net.Listener, int) {
+// peers find it there again). host: where it is tried ("": every network; a
+// computer only looks for its number on 127.0.0.1, since a firewall asks the
+// player about a program that listens on a network, even for a moment: on
+// Windows at every first start, 2026-12-04; it opens the port where it is at
+// home: homeGate)
+func peerListen(dataDir string, pagePort int, host string) (net.Listener, int) {
 	kept := filepath.Join(dataDir, "peer", "port")
 	try := []int{pagePort + peerPortOffset}
 	if raw, err := os.ReadFile(kept); err == nil {
@@ -63,7 +70,7 @@ func peerListen(dataDir string, pagePort int) (net.Listener, int) {
 	}
 	try = append(try, 0)
 	for _, p := range try {
-		ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(p)))
+		ln, err := netListen("tcp", net.JoinHostPort(host, strconv.Itoa(p)))
 		if err != nil {
 			continue
 		}
@@ -83,7 +90,11 @@ func peerListen(dataDir string, pagePort int) (net.Listener, int) {
 // carried about, and elsewhere its port is not open at all. Without a grant
 // neither does anything but hold its number.
 func (h *Host) startPeers(ctx context.Context, pagePort int, homeOnly bool, inChildren func(net.Listener)) {
-	ln, port := peerListen(h.dataDir, pagePort)
+	host := ""
+	if homeOnly {
+		host = "127.0.0.1" // (only its number: closed below)
+	}
+	ln, port := peerListen(h.dataDir, pagePort, host)
 	if ln == nil {
 		log.Printf("peers: no port for this deployment's peers: it calls them and is not called")
 	}
@@ -127,7 +138,7 @@ func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net
 		want := ctx.Err() == nil && home && with
 		switch {
 		case want && srv == nil:
-			ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
+			ln, err := netListen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
 			if err != nil {
 				return // (taken for the moment: looked at again)
 			}

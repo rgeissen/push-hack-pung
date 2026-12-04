@@ -211,9 +211,22 @@
       <div class="have">${rows.join("")}</div>
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
       ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
+      ${share("push")}
       ${RISK}
       <div class="row"><button class="btn primary" id="install" type="button" ${l ? "" : "disabled"}>${label}</button>
         <button class="btn ghost" id="back" type="button">Another Push</button></div>`;
+  }
+
+  // share: what this machine may ask, why it is worth a Yes, and what stays the player's: the same
+  // promise on every installer (the owner, 2026-12-04: "why and value, and privacy confirmation")
+  function share(kind) {
+    const ask = kind === "pc"
+      ? `<p><b>Why Windows asks.</b> Two things need its approval, once: the plugin goes where Live and every other VST3 host look for one, and Pung gets its own rule in Windows' firewall, so your other Pungs (your Push, a Mac) reach this PC at home and your instruments' firmware, sounds and presets stay in step by themselves &mdash; nothing to copy by hand. Pung opens that door only on a network you registered as home, and only to your own Pungs.</p>`
+      : kind === "mac"
+        ? `<p><b>Why macOS may ask.</b> Once you sign in, macOS may ask whether Pung may find devices on your local network. Allow it: that is how your other Pungs (your Push, a PC) and this Mac keep your instruments' firmware, sounds and presets in step by themselves &mdash; nothing to copy by hand. Pung opens its door only on a network you registered as home, and only to your own Pungs.</p>`
+        : `<p><b>Why the Push asks.</b> When you sign in on pung.live and add this Push, the Push asks on its own screen before it joins your account; press Yes there. From then on your other Pungs (a Mac, a PC) and the Push keep your instruments' firmware, sounds and presets in step by themselves &mdash; nothing to copy by hand. Only somebody at the Push can say yes.</p>`;
+    return `<div class="alert note share">${ask}
+      <p><b>Your privacy.</b> Nothing of yours leaves your home network unless you choose to share it. Until you sign in on pung.live, your Pungs exchange nothing at all; after it, your firmware and sounds go only to your own Pungs, never to anybody else, and your presets and stacks reach other players only if you switch sharing on in Setup.</p></div>`;
   }
 
   // ---- this Mac --------------------------------------------------------------------------------
@@ -249,7 +262,7 @@
     const none = l && !lm ? `<div class="alert" role="alert"><p>Pung ${esc(l.version)} has no package for a ${here()}. Try again when a newer Pung is out.</p></div>` : "";
     return `<p class="kicker">Step 1</p><h1>This ${here()}</h1>
       <p class="lead">${pc()
-        ? "Pung goes into your own folders. Its plugin goes where Live and every other host look for one, which takes Windows' approval once, the first time: Windows asks when you press Install."
+        ? "Pung goes into your own folders. Windows asks for your approval once, when you press Install (below: why)."
         : "Pung goes into your own Library folder; nothing asks for a password."} This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
       ${gone}${none}${err}
@@ -259,6 +272,7 @@
         This decides whether it <b>takes this Mac's audio device when it starts</b>, so that you can play any MIDI keyboard
         without a DAW. While it holds the device, Live may not have it; say no and the Rack is simply off, with its switch on
         Pung's own page.</span></label>`}
+      ${share(pc() ? "pc" : "mac")}
       ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
       <div class="row"><button class="btn primary" id="install" type="button" ${lm ? "" : "disabled"}>${label}</button>
         ${m.pung ? `<button class="btn ghost" id="remove-mac" type="button">Remove Pung from this ${here()}</button>` : ""}${back}</div>`;

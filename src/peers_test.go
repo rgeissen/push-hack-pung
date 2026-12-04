@@ -52,6 +52,14 @@ func peerWorld(t *testing.T) {
 		}
 		peerGateEvery = 40 * time.Millisecond
 		selfAddrs = func() []string { return []string{"127.0.0.1"} }
+		// a test listens on this machine alone: a port on every network makes a
+		// firewall ask the player about the test program (Windows did, 2026-12-04)
+		netListen = func(network, addr string) (net.Listener, error) {
+			if host, port, err := net.SplitHostPort(addr); err == nil && (host == "" || host == "0.0.0.0" || host == "::") {
+				addr = net.JoinHostPort("127.0.0.1", port)
+			}
+			return net.Listen(network, addr)
+		}
 		peerHold, peerRescan, peerFresh, peerRetry, peerCalm = 2*time.Second, 150*time.Millisecond, 20*time.Millisecond, 60*time.Millisecond, 30*time.Millisecond
 		// the standing watch never fires by itself in a test: each test asks
 		// for a round, or runs the loop with waits of its own
@@ -801,4 +809,54 @@ func TestAYesAfterThePageGaveUpStillJoins(t *testing.T) {
 		t.Fatal("the yes was not taken")
 	}
 	eventually(t, "the Push joined by the Mac's calls alone", func() bool { return a.pl.ps.registered() && state(b, a) == "in step" })
+}
+
+// A computer's Pung opens no port on a network until it is registered and at
+// home: a firewall asks the player about a program that listens on one even
+// for a moment, and Windows did so at every first start (2026-12-04), when
+// the peer layer took its number by listening on every network and closing
+// again. A Push listens on its network from the start.
+func TestAComputerListensOnNoNetworkUntilItIsAtHome(t *testing.T) {
+	peerWorld(t)
+	var mu sync.Mutex
+	var where []string
+	old := netListen
+	netListen = func(network, addr string) (net.Listener, error) {
+		mu.Lock()
+		where = append(where, addr)
+		mu.Unlock()
+		return old(network, addr)
+	}
+	defer func() { netListen = old }()
+	start := func(homeOnly bool) {
+		data := t.TempDir()
+		h := &Host{modulesDir: t.TempDir(), dataDir: data, settings: loadSettings(data)}
+		h.mods = &modMgr{h: h, jobs: map[string]*modJob{}}
+		ctx, cancel := context.WithCancel(context.Background())
+		h.startPeers(ctx, 0, homeOnly, nil)
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+		if h.peers != nil {
+			h.peers.sync.run.Wait()
+		}
+	}
+	start(true)
+	mu.Lock()
+	seen := append([]string(nil), where...)
+	where = nil
+	mu.Unlock()
+	if len(seen) == 0 {
+		t.Fatal("the computer looked for no number at all")
+	}
+	for _, a := range seen {
+		if !strings.HasPrefix(a, "127.0.0.1:") {
+			t.Errorf("a computer registered with nobody listened on %q", a)
+		}
+	}
+	start(false)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(where) == 0 || strings.HasPrefix(where[0], "127.0.0.1:") {
+		t.Errorf("a Push listened on %v, not on its network", where)
+	}
 }

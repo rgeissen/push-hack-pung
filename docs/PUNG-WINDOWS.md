@@ -180,8 +180,39 @@ checks): the first question names a PC, "This PC" with Windows, Live, WebView2 a
 remove, install, "starts when you sign in to Windows". **Not seen: Windows' approval asked for the real
 folder under Program Files, and the installed Pung in Live** (the owner, at the PC).
 
-**Not tested yet**: Live 13, any other host, Pung started at a real sign-in, the installer's approval for
-Program Files, the Rack (WASAPI and MIDI, not built), Max for Live, the pack beyond Braids.
+**A PC among the player's other deployments** (2026-12-04; the owner: "pung on windows can synchronize
+with devices on the local network and the broader network of course (if opt in)", "rock solid and as
+frictionless as possible"). Three faults stood between a PC and its peers, each with the test that holds it:
+- **A PC was at home nowhere.** Windows' route names its interface by number (`netid_windows.go`), and the
+  range was looked up by name (`ifaceRange`), so a PC never had a home, its peer port never opened and it
+  could only call. `interfaceNamed` takes a number as an index:
+  `TestARouteNamingItsInterfaceByNumberFindsTheRange`, and on a real network `PUNG_REAL_NET=1 go test -run
+  TestNetIDOnThisMachine` (it failed on this PC before the fix: router and hardware found, no home).
+- **Windows' firewall asked at Pung's first start**, when the peer layer took its number by listening on
+  every network and closing again: a computer now looks for its number on 127.0.0.1 until it is at home
+  (`TestAComputerListensOnNoNetworkUntilItIsAtHome`). The peer tests listen on 127.0.0.1 alone (`peerWorld`),
+  so a test run asks nothing either.
+- **Windows' own dialog decides badly.** An Allow there covers only the kind of network ticked (a home network
+  Windows took for Public is common), a Cancel writes a rule that BLOCKS Pung for good, and either way
+  synchronization dies without a word. So the installer states Pung's rule itself
+  (`installer/firewall_windows.go`), in the one approval it asks anyway: every rule naming `pung.exe` away,
+  one written, "Pung", inbound, allowed, every kind of network; Pung decides where it listens (only at a home
+  its player registered, only to its grant's deployments). Every install reads the rules (the registry,
+  readable without approval) and mends what is not so; removing Pung takes its rule away.
+  `TestOnlyPungsOwnRuleLetsItsPeersIn` (a dialog's Allow, a Cancel's block, ours switched off or narrowed),
+  `TestTheFirewallScriptMendsWhatADialogLeft`.
+**Every installer says why, what it brings, and what stays private** (the owner: "if the user must accept
+something we clearly state the value why", "nothing is leaving the home network until explicitly granted",
+"in all installers"): `share()` in `installer/ui/app.js`, on the PC's, the Mac's and the Push's screen before
+Install. The promise is the code's: a deployment in no account exchanges nothing; signed in, firmware and
+sounds go to the player's own deployments only; presets and stacks reach other players only after the player
+switches the network's sharing on in Setup (`share_presets`, `share_stacks`, off until then). Pressed in
+Chrome on the PC's screen; the Mac's and the Push's screens not seen.
+
+**Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), the
+installer's firewall rule written with a real approval, macOS's or a third-party firewall, Live 13, any
+other host, Pung started at a real sign-in, the Rack (WASAPI and MIDI, not built), Max for Live, the pack
+beyond Braids.
 
 ## What a Windows port has to answer, layer by layer
 

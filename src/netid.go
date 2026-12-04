@@ -12,6 +12,7 @@ package main
 import (
 	"log"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -102,9 +103,12 @@ func readNetIDs() []string {
 }
 
 // ifaceRange: the private IPv4 range of that interface which holds the
-// router (a variable: netid_test.go has no interface of its own)
+// router (a variable: netid_test.go has no interface of its own). Windows'
+// route names the interface by its number (netid_windows.go), a Mac by name:
+// until 2026-12-04 the number was looked up as a name, found nothing, and a PC
+// was at home nowhere, its peer port shut for good.
 var ifaceRange = func(iface string, ip net.IP) *net.IPNet {
-	i, err := net.InterfaceByName(iface)
+	i, err := interfaceNamed(iface)
 	if err != nil {
 		return nil
 	}
@@ -115,6 +119,18 @@ var ifaceRange = func(iface string, ip net.IP) *net.IPNet {
 		}
 	}
 	return nil
+}
+
+// interfaceNamed: an interface by its name, or by its number where the
+// route gives one
+func interfaceNamed(iface string) (*net.Interface, error) {
+	i, err := net.InterfaceByName(iface)
+	if err != nil {
+		if n, e := strconv.Atoi(iface); e == nil && n > 0 {
+			return net.InterfaceByIndex(n)
+		}
+	}
+	return i, err
 }
 
 // nudge: one datagram towards the router, so that the machine resolves its

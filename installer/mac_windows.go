@@ -215,32 +215,54 @@ func writable(dir string) bool {
 	return true
 }
 
-// pcMakeBundle: Pung.vst3 under Program Files, made with Windows' approval and
-// given to this player (modify, for what is in it too), so Pung writes into
-// it from then on as the player. Asked only where it is not so already.
-func pcMakeBundle(say func(string)) error {
-	b := pcBundle()
-	os.MkdirAll(b, 0o755) //nolint:errcheck // (where the player may: then nobody is asked)
-	if st, err := os.Stat(b); err == nil && st.IsDir() && writable(b) {
+// pcApprove: what needs the administrator's approval, asked for once and only
+// where it is not so already: Pung.vst3 under Program Files, made and given to
+// this player (modify, for what is in it too), so Pung writes into it from
+// then on as the player; and Pung's rule in the firewall (firewall_windows.go),
+// so the player's other deployments reach this PC at home. The player is told
+// what each brings before Windows asks (the page says it too).
+func pcApprove(say func(string)) error {
+	b, exe := pcBundle(), pcExe()
+	os.MkdirAll(b, 0o755) //nolint:errcheck // (where the player may: then nobody is asked for it)
+	folder := !(isDir(b) && writable(b))
+	firewall := pcFirewall() && fwNeeded(exe)
+	if !folder && !firewall {
 		return nil
 	}
-	u, err := user.Current()
-	if err != nil || !strings.HasPrefix(u.Uid, "S-") {
-		return fmt.Errorf("who is installing is not known to Windows: %v", err)
+	var parts, why []string
+	if folder {
+		u, err := user.Current()
+		if err != nil || !strings.HasPrefix(u.Uid, "S-") {
+			return fmt.Errorf("who is installing is not known to Windows: %v", err)
+		}
+		parts = append(parts, fmt.Sprintf(`mkdir "%s" 2>nul & icacls "%s" /grant *%s:(OI)(CI)M /T /Q`, b, b, u.Uid))
+		why = append(why, "the plugin where Live and every VST3 host find it")
 	}
-	say("Asking Windows for its approval, for the plugin's folder")
-	script := fmt.Sprintf(`/d /c mkdir "%s" 2>nul & icacls "%s" /grant *%s:(OI)(CI)M /T /Q`, b, b, u.Uid)
-	code, err := elevated("cmd.exe", script)
+	if firewall {
+		parts = append(parts, fwScript(exe))
+		why = append(why, "your other Pungs (a Push, a Mac) reaching this PC at home, to keep firmware, sounds and presets in step")
+	}
+	say("Asking Windows for its approval, once: " + strings.Join(why, ", and "))
+	code, err := elevated("cmd.exe", "/d /c "+strings.Join(parts, " & "))
 	if err != nil {
 		return err
 	}
-	if !writable(b) {
+	if folder && !writable(b) {
 		return fmt.Errorf("the plugin's folder (%s) could not be made for you (Windows answered %d)", b, code)
+	}
+	if firewall && fwNeeded(exe) {
+		return fmt.Errorf("Pung's rule could not be written into Windows' firewall (Windows answered %d): another firewall, or your organisation's settings, may decide it", code)
 	}
 	return nil
 }
 
-var errDeclined = errors.New("Windows' approval was not given, so the plugin could not be put where Live finds it: press Install again and answer Yes")
+// pcFirewall: the installer states Pung's firewall rule (not for a staged
+// install in a test, unless it asks: PUNG_INSTALL_FIREWALL=1)
+func pcFirewall() bool {
+	return os.Getenv("PUNG_INSTALL_LOCAL") == "" || os.Getenv("PUNG_INSTALL_FIREWALL") == "1"
+}
+
+var errDeclined = errors.New("Windows' approval was not given, so nothing was changed: press Install again and answer Yes (it puts the plugin where Live finds it, and lets your other Pungs reach this PC at home)")
 
 // elevated: a program run with the administrator's approval (Windows asks the
 // player), waited for; its exit code
@@ -281,7 +303,7 @@ func elevated(file, params string) (uint32, error) {
 	}
 	defer syscall.CloseHandle(in.Process)                                                      //nolint:errcheck
 	if ev, _ := syscall.WaitForSingleObject(in.Process, 120000); ev != syscall.WAIT_OBJECT_0 { // (two minutes)
-		return 0, errors.New("the plugin's folder was not made within two minutes")
+		return 0, errors.New("Windows' approval was not answered within two minutes")
 	}
 	var code uint32
 	syscall.GetExitCodeProcess(in.Process, &code) //nolint:errcheck
@@ -311,7 +333,7 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 		return fmt.Errorf("the new Pung does not start on this PC (it answered %q)", v)
 	}
 	// the approval before anything that runs is stopped: a No leaves the PC as it was
-	if err := pcMakeBundle(say); err != nil {
+	if err := pcApprove(say); err != nil {
 		os.RemoveAll(fresh)
 		return err
 	}
@@ -384,6 +406,11 @@ func renameSoon(from, to string) error {
 // program and the plugin gone. Sounds, samples and settings stay unless
 // everything is asked for.
 func removeMac(everything bool) error {
+	// Pung's rule in the firewall goes with it (asked for only where a rule
+	// names the program; a No leaves the rule, which opens nothing without Pung)
+	if _, naming, _ := fwState(fwRules(), pcExe()); naming > 0 && pcFirewall() {
+		elevated("cmd.exe", "/d /c "+fwRemoveScript(pcExe())) //nolint:errcheck
+	}
 	if isFile(pcExe()) {
 		if out, err := run(pcExe(), "-agent", "remove"); err != nil {
 			return fmt.Errorf("Pung does not stop: %s", out)

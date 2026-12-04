@@ -8,6 +8,7 @@ package main
 
 import (
 	"net"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -75,5 +76,29 @@ func TestARouterForgottenByTheTableIsStillTheSameNetwork(t *testing.T) {
 	gw = "192.168.0.254"
 	if got := fresh(); len(got) != 0 {
 		t.Fatalf("a router never read was taken for one that was: %v", got)
+	}
+}
+
+// An interface the route names by its number (Windows) has the same range as
+// by its name: a PC was at home nowhere while the number was taken for a name.
+func TestARouteNamingItsInterfaceByNumberFindsTheRange(t *testing.T) {
+	ifs, _ := net.Interfaces()
+	seen := 0
+	for _, i := range ifs {
+		as, _ := i.Addrs()
+		for _, a := range as {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
+				continue
+			}
+			byName, byNumber := ifaceRange(i.Name, n.IP), ifaceRange(strconv.Itoa(i.Index), n.IP)
+			if byName == nil || byNumber == nil || byName.String() != byNumber.String() {
+				t.Errorf("interface %d: by name %v, by number %v", i.Index, byName, byNumber)
+			}
+			seen++
+		}
+	}
+	if seen == 0 {
+		t.Skip("no private IPv4 interface here")
 	}
 }
