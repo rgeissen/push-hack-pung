@@ -41,6 +41,10 @@ func liveStarted() (time.Time, bool) {
 		_, at, ok := macLive()
 		return at, ok
 	}
+	if onWindows {
+		_, at, ok := winLive()
+		return at, ok
+	}
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
 		return time.Time{}, false
@@ -217,7 +221,7 @@ func classesForLive(classes []*sclass, classesPath, keep string, liveRestartComi
 // Pung held them: neither a hand nor restart-live.sh's press could answer,
 // and Live waited (2026-11-15).
 func (u *surface) watchLive(done <-chan struct{}) {
-	if onMac {
+	if onComputer {
 		return // (no Push surface to give back; and looking for Live there reads every process: not once a second)
 	}
 	last, _ := liveStarted()

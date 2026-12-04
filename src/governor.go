@@ -42,6 +42,9 @@ func procCPU(pid int) (time.Duration, bool) {
 	if onMac {
 		return macProcCPU(pid)
 	}
+	if onWindows {
+		return winProcCPU(pid)
+	}
 	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return 0, false
@@ -74,6 +77,9 @@ func parseProcCPU(stat string) (time.Duration, bool) {
 func systemCPU() (busy, background, total time.Duration, ok bool) {
 	if onMac {
 		return macSystemCPU()
+	}
+	if onWindows {
+		return winSystemCPU()
 	}
 	b, err := os.ReadFile("/proc/stat")
 	if err != nil {
@@ -129,6 +135,9 @@ const rtThreadName = "pung-rt"
 func threadCPUs() map[int]govThread {
 	if onMac {
 		return macThreadCPUs()
+	}
+	if onWindows {
+		return winThreadCPUs()
 	}
 	out := map[int]govThread{}
 	ents, _ := os.ReadDir("/proc/self/task")
@@ -188,7 +197,7 @@ func (h *Host) govSampleNow() govSample {
 			} else {
 				s.children += c
 			}
-		case p.exe == "/opt/push3/Live" || strings.HasSuffix(p.exe, ".app/Contents/MacOS/Live"): // (a Push's Live, a Mac's)
+		case p.exe == "/opt/push3/Live" || strings.HasSuffix(p.exe, ".app/Contents/MacOS/Live") || isLiveProgram(p.comm): // (a Push's Live, a Mac's, a PC's)
 			s.live, s.liveFound = procCPU(p.pid)
 		case p.exe == "/opt/push3/Push3" || strings.HasSuffix(p.exe, "/Push3.app/Contents/MacOS/Push3"):
 			s.push3, _ = procCPU(p.pid)

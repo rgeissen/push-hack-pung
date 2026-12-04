@@ -1,0 +1,86 @@
+/* pung-windows-compat.h: what modules written for Linux ask of the system at compile time and Windows
+ * (MinGW, UCRT) answers otherwise, so the Push's recipes compile here unchanged (docs/PUNG-WINDOWS.md).
+ * Put in front of every C and C++ file of a module (-include); the twin of macos/compat. What a module asks
+ * at run time (paths, dlopen, thread priority) is pungcompat.c, linked into every module, with the file
+ * calls wrapped at the link (wrap.flags) so libc++'s own file calls are reached as well. */
+#ifndef PUNG_WINDOWS_COMPAT_H
+#define PUNG_WINDOWS_COMPAT_H
+#if defined(_WIN32) && !defined(__ASSEMBLER__)
+/* localtime_r, gmtime_r and the other _r calls, as POSIX names them (mingw has them under this switch) */
+#ifndef _POSIX_THREAD_SAFE_FUNCTIONS
+#define _POSIX_THREAD_SAFE_FUNCTIONS 200112L
+#endif
+/* (the system's own declarations first: the macros below must not rewrite them) */
+#include <io.h>
+#include <direct.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <sched.h>
+#include <unistd.h>
+#include <pthread.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* mkdir with a mode, as POSIX has it; on Windows a folder takes its parent's rights */
+static inline int pung_mkdir_mode(const char *p, int mode) { (void)mode; return mkdir(p); }
+#define mkdir(p, m) pung_mkdir_mode((p), (m))
+
+/* owners: Windows has none a module can give (chain_patch.c gives a preset to "ableton" on a Move) */
+typedef int pung_uid_t;
+static inline int chown(const char *p, pung_uid_t u, pung_uid_t g) { (void)p; (void)u; (void)g; return 0; }
+static inline int fchown(int fd, pung_uid_t u, pung_uid_t g) { (void)fd; (void)u; (void)g; return 0; }
+static inline int lchown(const char *p, pung_uid_t u, pung_uid_t g) { (void)p; (void)u; (void)g; return 0; }
+static inline pung_uid_t getuid(void) { return 0; }
+static inline pung_uid_t geteuid(void) { return 0; }
+static inline pung_uid_t getgid(void) { return 0; }
+
+/* Processor pinning: a module on a Push or a Move pins its own threads. On Windows that is the system's
+ * to decide (the host's audio thread is not the module's), so these succeed and do nothing. */
+#ifndef CPU_SETSIZE
+#define CPU_SETSIZE 256
+typedef struct { unsigned long long bits[4]; } cpu_set_t;
+#define CPU_ZERO(s) ((s)->bits[0] = (s)->bits[1] = (s)->bits[2] = (s)->bits[3] = 0)
+#define CPU_SET(n, s) ((s)->bits[((n) / 64) & 3] |= 1ULL << ((n) % 64))
+#define CPU_CLR(n, s) ((s)->bits[((n) / 64) & 3] &= ~(1ULL << ((n) % 64)))
+#define CPU_ISSET(n, s) (((s)->bits[((n) / 64) & 3] >> ((n) % 64)) & 1)
+#endif
+static inline int sched_setaffinity(int pid, size_t n, const cpu_set_t *s) { (void)pid; (void)n; (void)s; return 0; }
+static inline int sched_getaffinity(int pid, size_t n, cpu_set_t *s) { (void)pid; (void)n; CPU_ZERO(s); CPU_SET(0, s); return 0; }
+static inline int pthread_setaffinity_np(pthread_t t, size_t n, const cpu_set_t *s) { (void)t; (void)n; (void)s; return 0; }
+static inline int pthread_attr_setaffinity_np(pthread_attr_t *a, size_t n, const cpu_set_t *s) { (void)a; (void)n; (void)s; return 0; }
+
+/* A thread that asks for a realtime policy for itself is one whose lateness is heard (an emulator's engine
+ * rendering ahead of the device that reads it): it gets the multimedia scheduler's "Pro Audio" task, as
+ * Pung's own block thread (pungcompat.c). */
+int pung_sched_setscheduler(int pid, int policy, const struct sched_param *p);
+#define sched_setscheduler pung_sched_setscheduler
+
+/* localtime_r and gmtime_r given a timeval's seconds: Windows' struct timeval holds them in a 32-bit long
+ * where time_t is 64 bits, and `localtime_r(&tv.tv_sec, &tm)` is how Linux code stamps its logs. Both
+ * widths are taken, the long one widened. */
+#include <time.h>
+static inline struct tm *pung_localtime_r_l(const long *t, struct tm *r) { time_t w = *t; return localtime_s(r, &w) ? 0 : r; }
+static inline struct tm *pung_gmtime_r_l(const long *t, struct tm *r) { time_t w = *t; return gmtime_s(r, &w) ? 0 : r; }
+static inline struct tm *pung_localtime_r_t(const time_t *t, struct tm *r) { return localtime_s(r, t) ? 0 : r; }
+static inline struct tm *pung_gmtime_r_t(const time_t *t, struct tm *r) { return gmtime_s(r, t) ? 0 : r; }
+#ifndef __cplusplus
+#define localtime_r(t, r) _Generic((t), long *: pung_localtime_r_l, const long *: pung_localtime_r_l, default: pung_localtime_r_t)((t), (r))
+#define gmtime_r(t, r) _Generic((t), long *: pung_gmtime_r_l, const long *: pung_gmtime_r_l, default: pung_gmtime_r_t)((t), (r))
+#endif
+
+/* realpath: Windows' is _fullpath (through the same mapping of Move's paths: pungcompat.c) */
+char *pung_realpath(const char *path, char *resolved);
+#define realpath pung_realpath
+
+#ifdef __cplusplus
+}
+/* (C++: the long-seconds forms beside mingw's own, as overloads) */
+static inline struct tm *localtime_r(const long *t, struct tm *r) { return pung_localtime_r_l(t, r); }
+static inline struct tm *gmtime_r(const long *t, struct tm *r) { return pung_gmtime_r_l(t, r); }
+#endif
+#endif
+#endif

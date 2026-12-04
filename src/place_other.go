@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
 package main
 
@@ -26,3 +26,6 @@ const packAddress = "https://pung.live/catalog/catalog.json"
 
 // loopbackOnly: Pung answers the home network on a Push (guard.go)
 const loopbackOnly = false
+
+// pushLinks: the links to the Move paths modules name are made here (userdata.go)
+const pushLinks = true

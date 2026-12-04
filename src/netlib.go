@@ -77,8 +77,19 @@ type libDir struct {
 	Module string    // the instrument (a sound); "" for the stack folders
 	Dir    string    // where it is
 	Mod    time.Time // the folder's own time when it was last read
+	Read   time.Time // when it was read (this machine's clock)
 	Items  []netItem
 }
+
+// dirSettled: how long a folder's time must have stood before a reading of it
+// may stand for it while its time does not move. Linux stamps a folder from a
+// clock that moves in ticks of a few milliseconds, so two files added within
+// one tick leave the folder's time where the first left it: a reading taken
+// between them stood for the folder for good and the second file was never
+// offered (a stack saved right after another, every time on a fast PC; found
+// 2026-12-04 by TestAnEmulatorIsNotOnTheNetworkAtAll in the builder on Windows).
+// Git's index has the same rule for the same reason ("racy git").
+const dirSettled = 2 * time.Second
 
 type netLibIndex struct {
 	At    time.Time
@@ -152,12 +163,18 @@ func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) 
 	} else {
 		f = libFact{Bad: true}
 	}
-	c.mu.Lock()
-	if len(c.m) >= maxSumCache {
-		c.m = map[string]libFact{} // (what was known longest is not worth more than the room)
+	// Kept only where the file's time had settled when it was read: a file
+	// written again within the clock's tick keeps its size and time, and a
+	// reading kept from between the two writes would name the old bytes for
+	// good (dirSettled). A fresh file is read again next time instead.
+	if time.Since(mod) > dirSettled {
+		c.mu.Lock()
+		if len(c.m) >= maxSumCache {
+			c.m = map[string]libFact{} // (what was known longest is not worth more than the room)
+		}
+		c.m[k], c.dirt = f, true
+		c.mu.Unlock()
 	}
-	c.m[k], c.dirt = f, true
-	c.mu.Unlock()
 	if rerr != nil {
 		return libFact{}, rerr
 	}
@@ -304,10 +321,10 @@ func (n *network) scanDir(kind, module, dir string, old map[string]*libDir) *lib
 		return nil
 	}
 	key := kind + ":" + dir
-	if was := old[key]; was != nil && was.Mod.Equal(fi.ModTime()) {
+	if was := old[key]; was != nil && was.Mod.Equal(fi.ModTime()) && was.Read.Sub(was.Mod) > dirSettled {
 		return was // (a file inside it changing moves the folder's time too)
 	}
-	ld := &libDir{Kind: kind, Module: module, Dir: dir, Mod: fi.ModTime()}
+	ld := &libDir{Kind: kind, Module: module, Dir: dir, Mod: fi.ModTime(), Read: time.Now()}
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return nil

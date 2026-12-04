@@ -64,6 +64,12 @@ esac
 		t.Fatal("still busy")
 		return nil
 	}
+	if onComputer { // (the Push's own start-up scripts: a computer has none, and says it is no Push)
+		if s := state(); s["push"] != false {
+			t.Fatalf("a computer says it is a Push that can get ready for an update: %v", s)
+		}
+		return
+	}
 	if s := state(); s["push"] != true || s["ready"] != false {
 		t.Fatalf("before: %v", s)
 	}

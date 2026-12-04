@@ -189,7 +189,7 @@ var liveAnswers = func() (runs, answers bool) {
 	if _, runs = liveStarted(); !runs {
 		return false, false
 	}
-	if onMac {
+	if onComputer {
 		// A Mac has no Remote Script to ask, and no question of Live's that only a Push's buttons
 		// answer. Asked all the same, a Mac's Pung refused to remove the old devices while Live ran,
 		// in a Push's words (0.6.7, the owner's Mac, 2026-11-29).
@@ -211,7 +211,7 @@ var errOldRefused = errors.New("refused")
 
 // liveStartsAgain: when a host reads Pung's classes anew, in the words of where Pung runs
 func liveStartsAgain() string {
-	if onMac {
+	if onComputer {
 		return "Live has started again"
 	}
 	return "the Push has started again"

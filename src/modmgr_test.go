@@ -147,7 +147,7 @@ func TestBundledCatalog(t *testing.T) {
 	sum := sha256.Sum256(pkg)
 	os.MkdirAll(filepath.Join(dir, "modules"), 0o755)                   //nolint:errcheck
 	os.WriteFile(filepath.Join(dir, "modules", "x.tar.gz"), pkg, 0o644) //nolint:errcheck
-	doc := map[string]any{"catalog_version": 1, "base_url": "", "modules": []map[string]any{
+	doc := map[string]any{"catalog_version": 1, "platform": packPlatform, "base_url": "", "modules": []map[string]any{
 		{"id": "x", "asset": "modules/x.tar.gz", "size": len(pkg), "sha256": hex.EncodeToString(sum[:])}}}
 	raw, _ := json.Marshal(doc)
 	os.WriteFile(filepath.Join(dir, "catalog.json"), raw, 0o644) //nolint:errcheck

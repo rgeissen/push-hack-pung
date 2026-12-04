@@ -1,7 +1,11 @@
 /* bridge.c: see bridge.h. */
 #include "bridge.h"
 
+#ifdef _WIN32
+#include "winport.h"
+#else
 #include <dlfcn.h>
+#endif
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
@@ -12,9 +16,9 @@
 #include <unistd.h>
 #include <time.h>
 #include <fcntl.h>
-#ifdef __APPLE__
+#if defined(__APPLE__)
 #include <sys/param.h>
-#else
+#elif !defined(_WIN32)
 #include <sys/syscall.h>
 #endif
 
@@ -115,7 +119,12 @@ static atomic_int g_nclose;
  * a threaded process, where malloc may be locked.
  */
 static char g_lock_dir[512];
-#ifdef __APPLE__
+#if defined(_WIN32)
+/* Windows has no fork: a module starts a process with CreateProcess, which
+ * inherits only handles made inheritable (Go makes none), so nothing of Pung's
+ * outlives it. Nothing to close. */
+static void sb_close_inherited_locks(void) {}
+#elif defined(__APPLE__)
 /* macOS has no /proc: every open file is asked for its path (fcntl, a plain system call). */
 static void sb_close_inherited_locks(void) {
     size_t plen = strlen(g_lock_dir);
@@ -183,7 +192,12 @@ void sb_close_in_children(int fd) {
 
 int sb_init(const char *chain_dir) {
     static int forkhook;
+#ifdef _WIN32
+    (void)sb_atfork_child;
+    forkhook = 1;
+#else
     if (!forkhook) { pthread_atfork(NULL, NULL, sb_atfork_child); forkhook = 1; }
+#endif
     char path[1200];
     snprintf(g_chain_dir, sizeof g_chain_dir, "%s", chain_dir);
     snprintf(path, sizeof path, "%s/dsp.so", chain_dir);
@@ -231,15 +245,43 @@ static pthread_once_t g_lock_once = PTHREAD_ONCE_INIT;
 static void lock_init(void) {
     pthread_mutexattr_t a;
     pthread_mutexattr_init(&a);
+#ifndef _WIN32
     pthread_mutexattr_setprotocol(&a, PTHREAD_PRIO_INHERIT);
+#endif
     for (int i = 0; i < SB_MAX_SLOTS; i++) pthread_mutex_init(&g_lock[i], &a);
     pthread_mutexattr_destroy(&a);
 }
+#ifdef _WIN32
+/* Windows' locks do not lift their holder to a waiter's priority. In its place
+ * a ceiling: whoever holds a chain's lock runs at the highest priority short of
+ * the realtime threads' own while it does, so an ordinary thread in the middle
+ * of a get_param is not left behind by a module's threads while a device's
+ * realtime thread waits for it (what PTHREAD_PRIO_INHERIT does on Linux). The
+ * holder's own priority is kept and given back at the unlock. */
+static int g_held_prio[SB_MAX_SLOTS];
+static void ceiling_up(int slot) {
+    HANDLE t = GetCurrentThread();
+    int p = GetThreadPriority(t);
+    g_held_prio[slot] = p;
+    if (p != THREAD_PRIORITY_ERROR_RETURN && p < THREAD_PRIORITY_HIGHEST) SetThreadPriority(t, THREAD_PRIORITY_HIGHEST);
+}
+static void ceiling_down(int slot) {
+    int p = g_held_prio[slot];
+    if (p != THREAD_PRIORITY_ERROR_RETURN && p < THREAD_PRIORITY_HIGHEST) SetThreadPriority(GetCurrentThread(), p);
+}
+#else
+static void ceiling_up(int slot) { (void)slot; }
+static void ceiling_down(int slot) { (void)slot; }
+#endif
 static void slot_lock(int slot) {
     pthread_once(&g_lock_once, lock_init);
     pthread_mutex_lock(&g_lock[slot]);
+    ceiling_up(slot);
 }
-static void slot_unlock(int slot) { pthread_mutex_unlock(&g_lock[slot]); }
+static void slot_unlock(int slot) {
+    ceiling_down(slot);
+    pthread_mutex_unlock(&g_lock[slot]);
+}
 
 int sb_slot_lock_until(int slot, const struct timespec *abs_realtime) {
     if (!valid(slot) || atomic_load_explicit(&g_busy[slot], memory_order_relaxed)) return -1;
@@ -257,7 +299,9 @@ int sb_slot_lock_until(int slot, const struct timespec *abs_realtime) {
         nanosleep(&nap, NULL);
     }
 #else
-    return pthread_mutex_timedlock(&g_lock[slot], abs_realtime) == 0 ? 0 : -1;
+    if (pthread_mutex_timedlock(&g_lock[slot], abs_realtime) != 0) return -1;
+    ceiling_up(slot);
+    return 0;
 #endif
 }
 void sb_slot_unlock(int slot) { if (valid(slot)) slot_unlock(slot); }
@@ -514,6 +558,15 @@ int sb_take_midi_out(int slot, uint8_t *buf, int max) {
     return n;
 }
 
+#ifdef _WIN32
+/* Windows: a thread's priority (the realtime class is the process's, and not
+ * Pung's to take); a load runs at the highest, and back. */
+int sb_set_timeshare(void) { return SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL) ? 0 : -1; }
+int sb_set_realtime(int priority) {
+    (void)priority;
+    return SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) ? 0 : -1;
+}
+#else
 /* back to ordinary scheduling, after a load at sb_set_realtime */
 int sb_set_timeshare(void) {
     struct sched_param sp = {.sched_priority = 0};
@@ -524,3 +577,4 @@ int sb_set_realtime(int priority) {
     struct sched_param sp = {.sched_priority = priority};
     return pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
 }
+#endif

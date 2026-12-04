@@ -2,22 +2,22 @@ package main
 
 import "testing"
 
-// A release names the Push's package and, where it has one, the Mac's: each
-// kind of machine is told of the newest Pung there is for it.
+// A release names the Push's package and, where it has them, the Mac's and
+// the PC's: each kind of machine is told of the newest Pung there is for it,
+// and of none where the release has no package for it.
 func TestNewestIsPerMachine(t *testing.T) {
-	both := []byte(`{"version":"0.7.0","download_url":"x","macos":{"version":"0.7.0","download_url":"y"}}`)
+	all := []byte(`{"version":"0.7.0","download_url":"x","macos":{"version":"0.7.0","download_url":"y"},"windows":{"version":"0.6.9","download_url":"z"}}`)
 	pushOnly := []byte(`{"version":"0.7.1","download_url":"x"}`)
 	for _, c := range []struct {
-		raw  []byte
-		mac  bool
-		want string
+		raw        []byte
+		kind, want string
 	}{
-		{both, false, "0.7.0"}, {both, true, "0.7.0"},
-		{pushOnly, false, "0.7.1"}, {pushOnly, true, ""},
-		{[]byte(`not json`), true, ""},
+		{all, "push", "0.7.0"}, {all, "mac", "0.7.0"}, {all, "pc", "0.6.9"},
+		{pushOnly, "push", "0.7.1"}, {pushOnly, "mac", ""}, {pushOnly, "pc", ""},
+		{[]byte(`not json`), "mac", ""},
 	} {
-		if got := newestIn(c.raw, c.mac); got != c.want {
-			t.Errorf("newestIn(%s, mac %v) = %q, want %q", c.raw, c.mac, got, c.want)
+		if got := newestIn(c.raw, c.kind); got != c.want {
+			t.Errorf("newestIn(%s, %s) = %q, want %q", c.raw, c.kind, got, c.want)
 		}
 	}
 }

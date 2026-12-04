@@ -35,16 +35,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
-
-func ownerOf(st os.FileInfo) (uid, gid int, ok bool) {
-	if s, ok := st.Sys().(*syscall.Stat_t); ok {
-		return int(s.Uid), int(s.Gid), true
-	}
-	return 0, 0, false
-}
 
 // Where things are on a Push. Variables, so a test has its own.
 var (
@@ -84,7 +76,8 @@ type fileHook struct {
 }
 
 func fileSpecFrom(o map[string]any) *fileSpec {
-	fs := &fileSpec{Root: str(o["root"]), Start: str(o["start_path"])}
+	// (the module's words: the folders on this machine are browsed, movepaths.go)
+	fs := &fileSpec{Root: diskPath(str(o["root"])), Start: diskPath(str(o["start_path"]))}
 	switch f := o["filter"].(type) {
 	case string:
 		fs.Filter = []string{f}
@@ -232,11 +225,6 @@ func isDir(p string) bool {
 }
 
 // pathWithin: p is dir or below it.
-func pathWithin(p, dir string) bool {
-	p, dir = filepath.Clean(p), filepath.Clean(dir)
-	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
-}
-
 // placesFor: the places a file parameter is browsed in, in the upper row's
 // order. module: the device's module name, for its own folder's label.
 func placesFor(fs *fileSpec, module string) []filePlace {
@@ -568,6 +556,7 @@ func (st *fileStore) save() {
 }
 
 func (st *fileStore) isFav(kind, path string) bool {
+	path = moveWords(path) // (kept in Move's words: they are the same on every Pung)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	for _, p := range st.Favourites[kind] {
@@ -580,6 +569,7 @@ func (st *fileStore) isFav(kind, path string) bool {
 
 // toggleFav stars or unstars a file; it says which it is now.
 func (st *fileStore) toggleFav(kind, path string) bool {
+	path = moveWords(path)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	for i, p := range st.Favourites[kind] {
@@ -595,6 +585,7 @@ func (st *fileStore) toggleFav(kind, path string) bool {
 }
 
 func (st *fileStore) chose(kind, path string) {
+	path = moveWords(path)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	list := []string{path}
@@ -620,6 +611,7 @@ func (lib *fileLib) virtual(id string, fs *fileSpec) []fileEntry {
 	st.mu.Unlock()
 	var out []fileEntry
 	for _, p := range src {
+		p = diskPath(p)
 		if !usable(fs, p) {
 			continue
 		}
@@ -704,7 +696,7 @@ func (st *fileStore) convertedFrom(wav string) string {
 // keep folders of their own there (Tablor copies its wavetables into
 // User Library/Wavetables on first use).
 func tidyUserLibrary() {
-	if onMac {
+	if onComputer {
 		return // Pung is the player there, and so is everything it writes
 	}
 	st, err := os.Stat(abletonDir)
@@ -780,14 +772,4 @@ func ensureMoveUserLibrary() {
 		return
 	}
 	log.Printf("userdata: %s -> %s (the user's samples, where modules written for a Move look)", moveUserLibrary, target)
-}
-
-// portablePath: a path under Live's User Library in Move's words, so a sound
-// that names it opens on a Move too.
-func portablePath(p string) string {
-	real := liveUserLibrary()
-	if pathWithin(p, real) {
-		return filepath.Join(moveUserLibrary, strings.TrimPrefix(filepath.Clean(p), real))
-	}
-	return p
 }

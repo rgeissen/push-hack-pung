@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"syscall"
 
@@ -109,12 +110,27 @@ func (d *device) SetState(st string) error {
 
 func (d *device) Close() { log.Printf("pungstub: %q closed", d.class.Name) }
 
-func main() {
+// defaultPlaces: the user's own plugin folder and Pung's, on this system
+// (nothing that needs an administrator)
+func defaultPlaces() (vst3, data string) {
 	home, _ := os.UserHomeDir()
-	bin := flag.String("bin", "", "the plugin binary (livedevice, built for macOS)")
+	if runtime.GOOS == "windows" {
+		local := os.Getenv("LOCALAPPDATA")
+		if local == "" {
+			local = filepath.Join(home, "AppData", "Local")
+		}
+		// VST3's own place for one user's plugins on Windows
+		return filepath.Join(local, "Programs", "Common", "VST3"), filepath.Join(local, "Pung")
+	}
+	return filepath.Join(home, "Library", "Audio", "Plug-Ins", "VST3"), filepath.Join(home, "Library", "Application Support", "Pung")
+}
+
+func main() {
+	defVST3, defData := defaultPlaces()
+	bin := flag.String("bin", "", "the plugin binary (livedevice, built for this system)")
 	classFile := flag.String("classes", "", "the classes: a class file as a Pung writes it (classes.json), or its bare list (classes-known.json)")
-	vst3 := flag.String("vst3", filepath.Join(home, "Library", "Audio", "Plug-Ins", "VST3"), "where the plugin goes")
-	data := flag.String("data", filepath.Join(home, "Library", "Application Support", "Pung"), "Pung's folder")
+	vst3 := flag.String("vst3", defVST3, "where the plugin goes")
+	data := flag.String("data", defData, "Pung's folder")
 	name := flag.String("name", "Pung", "the bundle's name")
 	httpAddr := flag.String("http", "", "serve GET /api/devices here (host:port)")
 	presets := flag.String("presets", "", "write the racks a Pung writes for Live's browser into this folder (as on a Push)")

@@ -317,7 +317,7 @@ func push3Age() (time.Duration, bool) {
 // cut off, then shows the ride where this start is the Push's own or a new
 // Pung's first.
 func startRide(dataDir, version string, stop <-chan struct{}) {
-	if onMac {
+	if onComputer {
 		return
 	}
 	pm := pmclient.New(pmBase)

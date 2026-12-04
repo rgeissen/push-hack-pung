@@ -54,12 +54,12 @@ func safeFilePath(p string) (string, error) {
 	}
 	p = filepath.Clean(p)
 	real := p
-	if r, err := filepath.EvalSymlinks(p); err == nil {
+	if r, err := realPath(p); err == nil {
 		real = r
-	} else if r, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+	} else if r, err := realPath(filepath.Dir(p)); err == nil {
 		real = filepath.Join(r, filepath.Base(p)) // a file not there yet (an upload)
 	}
-	pung, _ := filepath.EvalSymlinks(moveSchwungDir)
+	pung, _ := realPath(moveSchwungDir)
 	for _, c := range []string{p, real} {
 		if pathWithin(c, moveSchwungDir) || (pung != "" && pathWithin(c, pung)) {
 			return "", errors.New("not a folder for files")
@@ -67,7 +67,7 @@ func safeFilePath(p string) (string, error) {
 	}
 	for _, root := range fileRoots() {
 		rr := root
-		if r, err := filepath.EvalSymlinks(root); err == nil {
+		if r, err := realPath(root); err == nil {
 			rr = r
 		}
 		if pathWithin(p, root) || pathWithin(real, rr) {
@@ -188,9 +188,9 @@ func (h *Host) fileView(d *device, key string, m *paramMeta) fileView {
 	}
 	// at the device's file, else where the module starts, else the first
 	// place that holds anything
-	if v != "" {
-		if i, _ := placeOf(places, v); i >= 0 && isDir(filepath.Dir(v)) {
-			fv.At.Place, fv.At.Dir = places[i].ID, filepath.Dir(v)
+	if at := diskPath(v); v != "" {
+		if i, _ := placeOf(places, at); i >= 0 && isDir(filepath.Dir(at)) {
+			fv.At.Place, fv.At.Dir = places[i].ID, filepath.Dir(at)
 		}
 	}
 	if fv.At.Place == "" {

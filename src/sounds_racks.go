@@ -30,7 +30,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
@@ -257,8 +256,8 @@ func writeRackAtomic(path string, data []byte) error {
 // chownLike gives path the owner of ref (Live runs as ableton, Pung as root).
 func chownLike(path, ref string) {
 	if fi, err := os.Stat(ref); err == nil {
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			os.Chown(path, int(st.Uid), int(st.Gid))
+		if uid, gid, ok := ownerOf(fi); ok {
+			os.Chown(path, uid, gid)
 		}
 	}
 }
@@ -333,8 +332,8 @@ func keepForeignRacks(presets string, classes []*livedevice.Class) func() {
 				continue
 			}
 			k := kept{path: p, data: data, mode: fi.Mode().Perm(), uid: -1, gid: -1}
-			if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-				k.uid, k.gid = int(st.Uid), int(st.Gid)
+			if uid, gid, ok := ownerOf(fi); ok {
+				k.uid, k.gid = uid, gid
 			}
 			keep = append(keep, k)
 		}

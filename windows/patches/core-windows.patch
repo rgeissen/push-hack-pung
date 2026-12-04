@@ -1,0 +1,1877 @@
+diff -ruN a/core/alsaseq/client.go b/core/alsaseq/client.go
+--- a/core/alsaseq/client.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/alsaseq/client.go	2026-12-04 13:07:51.000000000 +0100
+@@ -9,7 +9,6 @@
+ import (
+ 	"encoding/binary"
+ 	"fmt"
+-	"syscall"
+ 	"unsafe"
+ )
+ 
+@@ -29,15 +28,14 @@
+ // Open opens /dev/snd/seq and resolves our client ID. The client has no
+ // port yet — call CreatePort next.
+ func Open() (*Client, error) {
+-	fd, err := syscall.Open(Dev, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
++	fd, err := openSeq()
+ 	if err != nil {
+ 		return nil, fmt.Errorf("open %s: %w", Dev, err)
+ 	}
+ 
+ 	var clientID int32
+-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd),
+-		IoctlClientID, uintptr(unsafe.Pointer(&clientID))); errno != 0 {
+-		syscall.Close(fd)
++	if errno := ioctl(fd, IoctlClientID, unsafe.Pointer(&clientID)); errno != 0 {
++		closeFD(fd)
+ 		return nil, fmt.Errorf("CLIENT_ID ioctl: %w", errno)
+ 	}
+ 
+@@ -54,8 +52,7 @@
+ 	binary.LittleEndian.PutUint32(portInfo[PortOffCapability:], caps)
+ 	binary.LittleEndian.PutUint32(portInfo[PortOffType:], typ)
+ 
+-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(c.fd),
+-		IoctlCreatePort, uintptr(unsafe.Pointer(&portInfo[0]))); errno != 0 {
++	if errno := ioctl(c.fd, IoctlCreatePort, unsafe.Pointer(&portInfo[0])); errno != 0 {
+ 		return 0, fmt.Errorf("CREATE_PORT ioctl: %w", errno)
+ 	}
+ 	c.port = portInfo[PortOffAddrPort]
+@@ -70,8 +67,7 @@
+ 	sub[SubOffDestClient] = c.id
+ 	sub[SubOffDestPort] = c.port
+ 
+-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(c.fd),
+-		IoctlSubscribePort, uintptr(unsafe.Pointer(&sub[0]))); errno != 0 {
++	if errno := ioctl(c.fd, IoctlSubscribePort, unsafe.Pointer(&sub[0])); errno != 0 {
+ 		return fmt.Errorf("SUBSCRIBE_PORT ioctl: %w", errno)
+ 	}
+ 	return nil
+@@ -84,8 +80,7 @@
+ func (c *Client) SetName(name string) error {
+ 	info := make([]byte, ClientInfoSize)
+ 	binary.LittleEndian.PutUint32(info[0:], uint32(c.id))
+-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(c.fd),
+-		IoctlGetClientInfo, uintptr(unsafe.Pointer(&info[0]))); errno != 0 {
++	if errno := ioctl(c.fd, IoctlGetClientInfo, unsafe.Pointer(&info[0])); errno != 0 {
+ 		return fmt.Errorf("GET_CLIENT_INFO ioctl: %w", errno)
+ 	}
+ 	field := info[ClientInfoOffName : ClientInfoOffName+ClientInfoNameLen]
+@@ -93,8 +88,7 @@
+ 		field[i] = 0
+ 	}
+ 	copy(field[:ClientInfoNameLen-1], name)
+-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(c.fd),
+-		IoctlSetClientInfo, uintptr(unsafe.Pointer(&info[0]))); errno != 0 {
++	if errno := ioctl(c.fd, IoctlSetClientInfo, unsafe.Pointer(&info[0])); errno != 0 {
+ 		return fmt.Errorf("SET_CLIENT_INFO ioctl: %w", errno)
+ 	}
+ 	return nil
+@@ -107,7 +101,7 @@
+ func (c *Client) FD() int { return c.fd }
+ 
+ // Close closes the underlying fd.
+-func (c *Client) Close() error { return syscall.Close(c.fd) }
++func (c *Client) Close() error { return closeFD(c.fd) }
+ 
+ // Unsubscribe drops a subscription Subscribe made: src stops reaching our
+ // port. Same struct as subscribe, the UNSUBSCRIBE ioctl. ENOENT when there
+@@ -119,8 +113,7 @@
+ 	sub[SubOffDestClient] = c.id
+ 	sub[SubOffDestPort] = c.port
+ 
+-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(c.fd),
+-		IoctlUnsubscribePort, uintptr(unsafe.Pointer(&sub[0]))); errno != 0 {
++	if errno := ioctl(c.fd, IoctlUnsubscribePort, unsafe.Pointer(&sub[0])); errno != 0 {
+ 		return fmt.Errorf("UNSUBSCRIBE_PORT ioctl: %w", errno)
+ 	}
+ 	return nil
+diff -ruN a/core/alsaseq/event.go b/core/alsaseq/event.go
+--- a/core/alsaseq/event.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/alsaseq/event.go	2026-12-04 13:07:52.000000000 +0100
+@@ -18,7 +18,6 @@
+ 
+ import (
+ 	"encoding/binary"
+-	"syscall"
+ )
+ 
+ // WriteEvent writes a single fixed-length 28-byte snd_seq_event to dst, with
+@@ -36,7 +35,7 @@
+ 	ev[15] = dst.Port
+ 	copy(ev[16:], data)
+ 
+-	_, err := syscall.Write(c.fd, ev)
++	_, err := writeFD(c.fd, ev)
+ 	return err
+ }
+ 
+@@ -80,6 +79,6 @@
+ 	binary.LittleEndian.PutUint32(ev[EventOffData:], uint32(len(payload))) // ext.len
+ 	copy(ev[EventSize:], payload)
+ 
+-	_, err := syscall.Write(c.fd, ev)
++	_, err := writeFD(c.fd, ev)
+ 	return err
+ }
+diff -ruN a/core/alsaseq/reader.go b/core/alsaseq/reader.go
+--- a/core/alsaseq/reader.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/alsaseq/reader.go	2026-12-04 13:07:52.000000000 +0100
+@@ -60,7 +60,7 @@
+ func (c *Client) ReadLoop(h Handler) error {
+ 	buf := make([]byte, 8192)
+ 	for {
+-		n, err := syscall.Read(c.fd, buf)
++		n, err := readFD(c.fd, buf)
+ 		if err == syscall.ENOSPC || err == syscall.EINTR {
+ 			continue
+ 		}
+diff -ruN a/core/alsaseq/sys_unix.go b/core/alsaseq/sys_unix.go
+--- a/core/alsaseq/sys_unix.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/alsaseq/sys_unix.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,22 @@
++//go:build unix
++
++package alsaseq
++
++import (
++	"syscall"
++	"unsafe"
++)
++
++// The sequencer device's system calls (Linux's; on another Unix the device
++// is not there and Open says so).
++
++func openSeq() (int, error) { return syscall.Open(Dev, syscall.O_RDWR|syscall.O_CLOEXEC, 0) }
++
++func ioctl(fd int, req uintptr, arg unsafe.Pointer) syscall.Errno {
++	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), req, uintptr(arg))
++	return errno
++}
++
++func readFD(fd int, b []byte) (int, error)  { return syscall.Read(fd, b) }
++func writeFD(fd int, b []byte) (int, error) { return syscall.Write(fd, b) }
++func closeFD(fd int) error                  { return syscall.Close(fd) }
+diff -ruN a/core/alsaseq/sys_windows.go b/core/alsaseq/sys_windows.go
+--- a/core/alsaseq/sys_windows.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/alsaseq/sys_windows.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,21 @@
++//go:build windows
++
++package alsaseq
++
++import (
++	"fmt"
++	"syscall"
++	"unsafe"
++)
++
++// Windows has no ALSA sequencer: Open says so, as it does on a machine
++// without the device, and nothing else is reached (no Client is made).
++
++func openSeq() (int, error) {
++	return -1, fmt.Errorf("open %s: %w", Dev, syscall.EWINDOWS)
++}
++
++func ioctl(int, uintptr, unsafe.Pointer) syscall.Errno { return syscall.EWINDOWS }
++func readFD(int, []byte) (int, error)                  { return 0, syscall.EWINDOWS }
++func writeFD(int, []byte) (int, error)                 { return 0, syscall.EWINDOWS }
++func closeFD(int) error                                { return nil }
+diff -ruN a/core/audiobus/audiobus_test.go b/core/audiobus/audiobus_test.go
+--- a/core/audiobus/audiobus_test.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/audiobus/audiobus_test.go	2026-12-04 13:07:52.000000000 +0100
+@@ -1,3 +1,7 @@
++//go:build unix
++
++// (the bus is the Push's: a ring in shared memory under /tmp; Windows has none, map_windows.go)
++
+ package audiobus
+ 
+ import (
+diff -ruN a/core/audiobus/map_unix.go b/core/audiobus/map_unix.go
+--- a/core/audiobus/map_unix.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/audiobus/map_unix.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,14 @@
++//go:build unix
++
++package audiobus
++
++import (
++	"os"
++	"syscall"
++)
++
++func mapFile(f *os.File, size int) ([]byte, error) {
++	return syscall.Mmap(int(f.Fd()), 0, size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
++}
++
++func unmapFile(mem []byte) error { return syscall.Munmap(mem) }
+diff -ruN a/core/audiobus/map_windows.go b/core/audiobus/map_windows.go
+--- a/core/audiobus/map_windows.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/audiobus/map_windows.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,14 @@
++//go:build windows
++
++package audiobus
++
++import (
++	"os"
++	"syscall"
++)
++
++// Windows has no audio bus (push-manager's, on the Push): a ring is never
++// mapped, so a client finds no bus, as on a machine without one.
++
++func mapFile(*os.File, int) ([]byte, error) { return nil, syscall.EWINDOWS }
++func unmapFile([]byte) error                { return nil }
+diff -ruN a/core/audiobus/ring.go b/core/audiobus/ring.go
+--- a/core/audiobus/ring.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/audiobus/ring.go	2026-12-04 13:07:52.000000000 +0100
+@@ -4,7 +4,6 @@
+ 	"fmt"
+ 	"os"
+ 	"sync/atomic"
+-	"syscall"
+ 	"unsafe"
+ )
+ 
+@@ -93,7 +92,7 @@
+ 	if size < ringHdr+8 {
+ 		return nil, fmt.Errorf("ring file too small")
+ 	}
+-	mem, err := syscall.Mmap(int(f.Fd()), 0, size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
++	mem, err := mapFile(f, size)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -107,7 +106,7 @@
+ }
+ 
+ func (g *ring) close() {
+-	_ = syscall.Munmap(g.mem)
++	_ = unmapFile(g.mem)
+ 	_ = g.f.Close()
+ }
+ 
+diff -ruN a/core/livedevice/bundle.go b/core/livedevice/bundle.go
+--- a/core/livedevice/bundle.go	2026-12-04 13:12:37.798250800 +0100
++++ b/core/livedevice/bundle.go	2026-12-04 13:07:52.000000000 +0100
+@@ -80,6 +80,11 @@
+ 	}
+ 	root := filepath.Join(BundleDir(dir, name), "Contents")
+ 	soPath := filepath.Join(root, "x86_64-linux", name+".so")
++	if runtime.GOOS == "windows" {
++		// a Windows bundle: the DLL in Contents\x86_64-win, named as the bundle
++		// (VST3's own layout; a host finds it there by itself)
++		soPath = filepath.Join(root, "x86_64-win", name+".vst3")
++	}
+ 	changed := false
+ 	if runtime.GOOS == "darwin" {
+ 		// a Mac's bundle: the binary in Contents/MacOS, named by an Info.plist
+diff -ruN a/core/livedevice/class.go b/core/livedevice/class.go
+--- a/core/livedevice/class.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/livedevice/class.go	2026-12-04 13:07:52.000000000 +0100
+@@ -177,5 +177,5 @@
+ 	if err := os.WriteFile(tmp, data, mode); err != nil {
+ 		return err
+ 	}
+-	return os.Rename(tmp, path)
++	return replaceFile(tmp, path)
+ }
+diff -ruN a/core/livedevice/class_test.go b/core/livedevice/class_test.go
+--- a/core/livedevice/class_test.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/livedevice/class_test.go	2026-12-04 13:07:52.000000000 +0100
+@@ -4,6 +4,7 @@
+ 	"encoding/json"
+ 	"os"
+ 	"path/filepath"
++	"runtime"
+ 	"testing"
+ 	"time"
+ )
+@@ -107,7 +108,15 @@
+ 	os.WriteFile(so, []byte("ELF"), 0o755)
+ 	vst3 := filepath.Join(dir, "vst3")
+ 	path, cfg, changed, err := InstallBundle(vst3, "My Hack", so, BundleConfig{Vendor: "Me", Socket: "/s"})
+-	if err != nil || !changed || path != filepath.Join(vst3, "My Hack.vst3", "Contents", "x86_64-linux", "My Hack.so") {
++	// where each system keeps a bundle's binary
++	want := filepath.Join(vst3, "My Hack.vst3", "Contents", "x86_64-linux", "My Hack.so")
++	switch runtime.GOOS {
++	case "darwin":
++		want = filepath.Join(vst3, "My Hack.vst3", "Contents", "MacOS", "My Hack")
++	case "windows":
++		want = filepath.Join(vst3, "My Hack.vst3", "Contents", "x86_64-win", "My Hack.vst3")
++	}
++	if err != nil || !changed || path != want {
+ 		t.Fatal(path, changed, err)
+ 	}
+ 	if cfg.Classes != ClassesPath(vst3, "My Hack") {
+diff -ruN a/core/livedevice/owner_unix.go b/core/livedevice/owner_unix.go
+--- a/core/livedevice/owner_unix.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/owner_unix.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,17 @@
++//go:build !windows
++
++package livedevice
++
++import (
++	"os"
++	"syscall"
++)
++
++// fileOwner: who owns a file (Live runs as ableton on a Push, a hack as root:
++// what a hack writes for Live gets the owner of the folder it goes into).
++func fileOwner(fi os.FileInfo) (uid, gid int) {
++	if s, ok := fi.Sys().(*syscall.Stat_t); ok {
++		return int(s.Uid), int(s.Gid)
++	}
++	return -1, -1
++}
+diff -ruN a/core/livedevice/owner_windows.go b/core/livedevice/owner_windows.go
+--- a/core/livedevice/owner_windows.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/owner_windows.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,9 @@
++//go:build windows
++
++package livedevice
++
++import "os"
++
++// fileOwner: none to copy on Windows, where the host and the hack run as the
++// same user and a file is the user's whoever wrote it.
++func fileOwner(fi os.FileInfo) (uid, gid int) { return -1, -1 }
+diff -ruN a/core/livedevice/presets.go b/core/livedevice/presets.go
+--- a/core/livedevice/presets.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/livedevice/presets.go	2026-12-04 13:07:52.000000000 +0100
+@@ -15,7 +15,6 @@
+ 	"regexp"
+ 	"sort"
+ 	"strings"
+-	"syscall"
+ )
+ 
+ // UserPresets is the Presets folder of Live's User Library on Push. Push's
+@@ -49,9 +48,7 @@
+ 	}
+ 	uid, gid := -1, -1
+ 	if st, err := os.Stat(presets); err == nil {
+-		if s, ok := st.Sys().(*syscall.Stat_t); ok {
+-			uid, gid = int(s.Uid), int(s.Gid)
+-		}
++		uid, gid = fileOwner(st)
+ 	}
+ 	want := map[string]map[string]bool{} // folder -> files we write
+ 	changed := 0
+diff -ruN a/core/livedevice/presets_test.go b/core/livedevice/presets_test.go
+--- a/core/livedevice/presets_test.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/livedevice/presets_test.go	2026-12-04 13:07:52.000000000 +0100
+@@ -180,7 +180,7 @@
+ 	trk := testClass(MIDI)
+ 	trk.Folder = "Vend MIDI"
+ 	got := PresetFolders("/p", "Vend", []*Class{inst, fx, midi, trk, inst})
+-	want := []string{"/p/Audio Effects/Vend", "/p/Instruments/Vend", "/p/Instruments/Vend MIDI"}
++	want := []string{filepath.FromSlash("/p/Audio Effects/Vend"), filepath.FromSlash("/p/Instruments/Vend"), filepath.FromSlash("/p/Instruments/Vend MIDI")}
+ 	if strings.Join(got, "|") != strings.Join(want, "|") {
+ 		t.Fatal(got)
+ 	}
+diff -ruN a/core/livedevice/replace_other.go b/core/livedevice/replace_other.go
+--- a/core/livedevice/replace_other.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/replace_other.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,10 @@
++//go:build !windows
++
++package livedevice
++
++import "os"
++
++// replaceFile puts tmp in path's place in one step: a reader sees the old file
++// or the new one, never half of either, and a host that has the old binary
++// loaded keeps it (its pages stay mapped).
++func replaceFile(tmp, path string) error { return os.Rename(tmp, path) }
+diff -ruN a/core/livedevice/replace_windows.go b/core/livedevice/replace_windows.go
+--- a/core/livedevice/replace_windows.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/replace_windows.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,55 @@
++//go:build windows
++
++package livedevice
++
++import (
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"time"
++)
++
++// replaceFile puts tmp in path's place. Windows refuses to replace a file that
++// is loaded (a host has the plugin's DLL in use) or open without delete
++// sharing, but it lets such a file be renamed: so the old one is moved aside
++// under a name of its own and the new one takes its place, and the host keeps
++// running the old one until it lets go. What was moved aside is removed by a
++// later replace, once nothing holds it.
++func replaceFile(tmp, path string) error {
++	sweepAside(path)
++	err := os.Rename(tmp, path)
++	if err == nil {
++		return nil
++	}
++	if _, serr := os.Stat(path); serr != nil {
++		os.Remove(tmp)
++		return err // nothing in the way: the rename failed for another reason
++	}
++	aside := fmt.Sprintf("%s.old-%d", path, time.Now().UnixNano())
++	if aerr := os.Rename(path, aside); aerr != nil {
++		os.Remove(tmp)
++		return fmt.Errorf("livedevice: %s is held and cannot be moved aside: %v (%v)", path, aerr, err)
++	}
++	if err := os.Rename(tmp, path); err != nil {
++		os.Rename(aside, path) //nolint:errcheck // (put back what was there)
++		os.Remove(tmp)
++		return err
++	}
++	return nil
++}
++
++// sweepAside removes what replaceFile moved aside from path and nothing holds
++// any longer (a held one refuses, and is tried again next time).
++func sweepAside(path string) {
++	dir, base := filepath.Split(path)
++	entries, err := os.ReadDir(filepath.Clean(dir))
++	if err != nil {
++		return
++	}
++	for _, e := range entries {
++		if strings.HasPrefix(e.Name(), base+".old-") {
++			os.Remove(filepath.Join(dir, e.Name()))
++		}
++	}
++}
+diff -ruN a/core/livedevice/server_linux_test.go b/core/livedevice/server_linux_test.go
+--- a/core/livedevice/server_linux_test.go	2026-11-21 23:45:24.000000000 +0100
++++ b/core/livedevice/server_linux_test.go	1970-01-01 01:00:00.000000000 +0100
+@@ -1,301 +0,0 @@
+-//go:build linux
+-
+-package livedevice
+-
+-import (
+-	"bufio"
+-	"encoding/json"
+-	"math"
+-	"net"
+-	"os"
+-	"path/filepath"
+-	"strings"
+-	"sync/atomic"
+-	"syscall"
+-	"testing"
+-	"time"
+-	"unsafe"
+-)
+-
+-// testDevice: an effect that multiplies its input by the gain parameter and
+-// sends every note back one octave up.
+-type testDevice struct {
+-	gain   float64
+-	state  string
+-	closed *atomic.Bool
+-}
+-
+-func (d *testDevice) Process(b *Block) {
+-	b.Params(func(i int, norm float64) { d.gain = norm; b.Report(1, norm/2) }) // Spare follows Gain, reported
+-	b.Events(func(off int, msg []byte) {
+-		if len(msg) == 3 && msg[0]&0xF0 == 0x90 {
+-			b.Emit(off, []byte{msg[0], msg[1] + 12, msg[2]})
+-		}
+-	})
+-	for ch := range 2 {
+-		for i := range b.Frames {
+-			b.Out[ch][i] = b.In[ch][i] * float32(d.gain)
+-		}
+-	}
+-}
+-func (d *testDevice) State() (string, error)  { return d.state, nil }
+-func (d *testDevice) SetState(s string) error { d.state = s; return nil }
+-func (d *testDevice) Close()                  { d.closed.Store(true) }
+-
+-type testProvider struct{ closed atomic.Bool }
+-
+-func (p *testProvider) New(c *Class) (Device, error) {
+-	return &testDevice{gain: 1, closed: &p.closed}, nil
+-}
+-
+-// fakePlugin does what vst3/source/proxy.cpp does for one block.
+-type fakePlugin struct {
+-	t   *testing.T
+-	enc *json.Encoder
+-	dec *bufio.Reader
+-	b   *Block
+-}
+-
+-func (p *fakePlugin) call(req map[string]any) map[string]any {
+-	p.enc.Encode(req)
+-	line, err := p.dec.ReadBytes('\n')
+-	if err != nil {
+-		p.t.Fatal(err)
+-	}
+-	var r map[string]any
+-	json.Unmarshal(line, &r)
+-	return r
+-}
+-
+-func (p *fakePlugin) block(frames int, in float32, params map[int]float32, notes [][]byte) {
+-	b := p.b
+-	*b.u32(offFrames) = uint32(frames)
+-	for i := 0; i < frames; i++ {
+-		b.f32s(offInL, frames)[i] = in
+-		b.f32s(offInR, frames)[i] = in
+-	}
+-	n := 0
+-	for idx, v := range params {
+-		off := offParams + n*8
+-		*b.u32(off) = uint32(idx)
+-		*b.u32(off + 4) = math.Float32bits(v)
+-		n++
+-	}
+-	*b.u32(offNPar) = uint32(n)
+-	for i, m := range notes {
+-		off := offEvents + i*8
+-		*b.u32(off) = 0
+-		b.mem[off+4] = byte(len(m))
+-		copy(b.mem[off+5:], m)
+-	}
+-	*b.u32(offNEv) = uint32(len(notes))
+-	req := atomic.AddUint32(b.u32(offReq), 1)
+-	futexWake(b.u32(offReq))
+-	deadline := time.Now().Add(2 * time.Second)
+-	for atomic.LoadUint32(b.u32(offDone)) != req {
+-		if time.Now().After(deadline) {
+-			p.t.Fatal("no answer to a block")
+-		}
+-		futexWait(b.u32(offDone), atomic.LoadUint32(b.u32(offDone)), 10*time.Millisecond)
+-	}
+-}
+-
+-func TestServerBlock(t *testing.T) {
+-	if _, err := os.Stat("/dev/shm"); err != nil {
+-		t.Skip("no /dev/shm")
+-	}
+-	sock := filepath.Join(t.TempDir(), "dev.sock")
+-	cls := &Class{UID: ClassUID("t", Effect, "gain"), Name: "Gain", Kind: Effect,
+-		Params: []Param{{Name: "Gain", Type: "float", Max: 1, Default: 1}, {Name: "Spare", Type: "float", Max: 1}},
+-		Banks:  [][]int{{0}, {1}}} // bank 1 padded to a page: 7 placeholders
+-	PadBanks(cls)
+-	prov := &testProvider{}
+-	s := NewServer(Config{Name: "ldtest", Socket: sock, Logf: t.Logf}, prov, []*Class{cls})
+-	if err := s.Listen(); err != nil {
+-		t.Fatal(err)
+-	}
+-	defer s.Close()
+-	c, err := net.Dial("unix", sock)
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+-	p := &fakePlugin{t: t, enc: json.NewEncoder(c), dec: bufio.NewReader(c)}
+-	r := p.call(map[string]any{"op": "create", "uid": cls.UID})
+-	if r["ok"] != true {
+-		t.Fatal(r)
+-	}
+-	f, err := os.OpenFile(r["shm"].(string), os.O_RDWR, 0)
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+-	mem, err := syscall.Mmap(int(f.Fd()), 0, ipcSize, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+-	f.Close()
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+-	p.b = &Block{mem: mem}
+-	if *p.b.u32(offMagic) != ipcMagic || *p.b.u32(offVersion) != ipcVersion {
+-		t.Fatal("bad header")
+-	}
+-
+-	p.block(128, 0.5, map[int]float32{0: 0.5}, [][]byte{{0x90, 60, 100}})
+-	if got := p.b.f32s(offOutL, 128)[5]; got != 0.25 {
+-		t.Fatalf("out %v, want 0.25", got)
+-	}
+-	if *p.b.u32(offONEv) != 1 || mem[offOEvents+5] != 0x90 || mem[offOEvents+6] != 72 {
+-		t.Fatalf("MIDI out %d %v", *p.b.u32(offONEv), mem[offOEvents:offOEvents+8])
+-	}
+-	if *p.b.u32(offONPar) != 1 || *p.b.u32(offOParams) != 1 || math.Float32frombits(*p.b.u32(offOParams + 4)) != 0.25 {
+-		t.Fatalf("reported %d: index %d norm %v", *p.b.u32(offONPar), *p.b.u32(offOParams), math.Float32frombits(*p.b.u32(offOParams + 4)))
+-	}
+-	// a placeholder's change never reaches the device
+-	pad := len(cls.Params) - 1
+-	if cls.Params[pad].Type == PadType {
+-		p.block(128, 1, map[int]float32{pad: 0}, nil)
+-		if got := p.b.f32s(offOutL, 128)[0]; got != 0.5 {
+-			t.Fatalf("a placeholder changed the gain: out %v", got)
+-		}
+-	}
+-
+-	id := r["id"]
+-	if r := p.call(map[string]any{"op": "set_state", "id": id, "state": "hello"}); r["ok"] != true {
+-		t.Fatal(r)
+-	}
+-	if r := p.call(map[string]any{"op": "get_state", "id": id}); r["state"] != "hello" {
+-		t.Fatal(r)
+-	}
+-	st := s.Stats()
+-	if len(st) != 1 || st[0]["notes_in"].(uint64) != 1 || st[0]["notes_out"].(uint64) != 1 {
+-		t.Fatalf("stats %v", st)
+-	}
+-	// the plugin's connection closes: its device goes
+-	c.Close()
+-	syscall.Munmap(mem)
+-	deadline := time.Now().Add(2 * time.Second)
+-	for !prov.closed.Load() {
+-		if time.Now().After(deadline) {
+-			t.Fatal("device not closed with its connection")
+-		}
+-		time.Sleep(10 * time.Millisecond)
+-	}
+-	if _, err := os.Stat(r["shm"].(string)); err == nil {
+-		t.Fatal("shared memory file left behind")
+-	}
+-}
+-
+-// loopDevice serves its own blocks (Looper), here on a goroutine: the output
+-// is the input times three. decline: it says it cannot, and Process serves.
+-type loopDevice struct {
+-	decline   bool
+-	mem       []byte
+-	quit      atomic.Bool
+-	done      chan struct{}
+-	processed atomic.Int32
+-	order     *[]string
+-}
+-
+-func (d *loopDevice) Loop(mem unsafe.Pointer, size int, version uint32, priority int) bool {
+-	if d.decline || version != Version || size != ipcSize || priority != 70 {
+-		return false
+-	}
+-	d.mem = unsafe.Slice((*byte)(mem), size)
+-	d.done = make(chan struct{})
+-	b := &Block{mem: d.mem}
+-	req, done := b.u32(offReq), b.u32(offDone)
+-	last := atomic.LoadUint32(req) // before Loop returns: the first request may come at once
+-	go func() {
+-		defer close(d.done)
+-		for !d.quit.Load() {
+-			r := atomic.LoadUint32(req)
+-			if r == last {
+-				futexWait(req, r, 20*time.Millisecond)
+-				continue
+-			}
+-			last = r
+-			b.load()
+-			for ch := range 2 {
+-				for i := range b.Frames {
+-					b.Out[ch][i] = b.In[ch][i] * 3
+-				}
+-			}
+-			b.finish()
+-			atomic.StoreUint32(done, r)
+-			futexWake(done)
+-		}
+-	}()
+-	return true
+-}
+-func (d *loopDevice) StopLoop() {
+-	d.quit.Store(true)
+-	futexWake((&Block{mem: d.mem}).u32(offReq))
+-	<-d.done
+-	*d.order = append(*d.order, "stop")
+-}
+-func (d *loopDevice) Process(b *Block) {
+-	d.processed.Add(1)
+-	for ch := range 2 {
+-		for i := range b.Frames {
+-			b.Out[ch][i] = b.In[ch][i] * 2
+-		}
+-	}
+-}
+-func (d *loopDevice) State() (string, error) { return "", nil }
+-func (d *loopDevice) SetState(string) error  { return nil }
+-func (d *loopDevice) Close()                 { *d.order = append(*d.order, "close") }
+-
+-type loopProvider struct{ dev *loopDevice }
+-
+-func (p *loopProvider) New(c *Class) (Device, error) { return p.dev, nil }
+-
+-func TestServerLooper(t *testing.T) {
+-	if _, err := os.Stat("/dev/shm"); err != nil {
+-		t.Skip("no /dev/shm")
+-	}
+-	for _, decline := range []bool{false, true} {
+-		var order []string
+-		dev := &loopDevice{decline: decline, order: &order}
+-		sock := filepath.Join(t.TempDir(), "dev.sock")
+-		cls := &Class{UID: ClassUID("t", Effect, "loop"), Name: "Loop", Kind: Effect,
+-			Params: []Param{{Name: "Gain", Type: "float", Max: 1}}, Banks: [][]int{{0}}}
+-		PadBanks(cls)
+-		s := NewServer(Config{Name: "ldloop", Socket: sock, Logf: t.Logf}, &loopProvider{dev}, []*Class{cls})
+-		if err := s.Listen(); err != nil {
+-			t.Fatal(err)
+-		}
+-		c, err := net.Dial("unix", sock)
+-		if err != nil {
+-			t.Fatal(err)
+-		}
+-		p := &fakePlugin{t: t, enc: json.NewEncoder(c), dec: bufio.NewReader(c)}
+-		r := p.call(map[string]any{"op": "create", "uid": cls.UID})
+-		f, err := os.OpenFile(r["shm"].(string), os.O_RDWR, 0)
+-		if err != nil {
+-			t.Fatal(err)
+-		}
+-		mem, _ := syscall.Mmap(int(f.Fd()), 0, ipcSize, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+-		f.Close()
+-		p.b = &Block{mem: mem}
+-		p.block(128, 0.25, nil, nil)
+-		want := float32(0.75) // its own thread
+-		if decline {
+-			want = 0.5 // Process
+-		}
+-		if got := p.b.f32s(offOutL, 128)[7]; got != want {
+-			t.Fatalf("decline=%v: out %v, want %v", decline, got, want)
+-		}
+-		if !decline && dev.processed.Load() != 0 {
+-			t.Fatal("Process ran beside the device's own loop")
+-		}
+-		p.call(map[string]any{"op": "destroy", "id": r["id"]})
+-		syscall.Munmap(mem)
+-		c.Close()
+-		s.Close()
+-		wantOrder := "stop close"
+-		if decline {
+-			wantOrder = "close"
+-		}
+-		if got := strings.Join(order, " "); got != wantOrder {
+-			t.Fatalf("decline=%v: %q, want %q", decline, got, wantOrder)
+-		}
+-	}
+-}
+diff -ruN a/core/livedevice/server_test.go b/core/livedevice/server_test.go
+--- a/core/livedevice/server_test.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/server_test.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,287 @@
++//go:build linux || windows
++
++package livedevice
++
++import (
++	"bufio"
++	"encoding/json"
++	"math"
++	"net"
++	"path/filepath"
++	"strings"
++	"sync/atomic"
++	"testing"
++	"time"
++	"unsafe"
++)
++
++// testDevice: an effect that multiplies its input by the gain parameter and
++// sends every note back one octave up.
++type testDevice struct {
++	gain   float64
++	state  string
++	closed *atomic.Bool
++}
++
++func (d *testDevice) Process(b *Block) {
++	b.Params(func(i int, norm float64) { d.gain = norm; b.Report(1, norm/2) }) // Spare follows Gain, reported
++	b.Events(func(off int, msg []byte) {
++		if len(msg) == 3 && msg[0]&0xF0 == 0x90 {
++			b.Emit(off, []byte{msg[0], msg[1] + 12, msg[2]})
++		}
++	})
++	for ch := range 2 {
++		for i := range b.Frames {
++			b.Out[ch][i] = b.In[ch][i] * float32(d.gain)
++		}
++	}
++}
++func (d *testDevice) State() (string, error)  { return d.state, nil }
++func (d *testDevice) SetState(s string) error { d.state = s; return nil }
++func (d *testDevice) Close()                  { d.closed.Store(true) }
++
++type testProvider struct{ closed atomic.Bool }
++
++func (p *testProvider) New(c *Class) (Device, error) {
++	return &testDevice{gain: 1, closed: &p.closed}, nil
++}
++
++// fakePlugin does what vst3/source/proxy.cpp does for one block.
++type fakePlugin struct {
++	t   *testing.T
++	enc *json.Encoder
++	dec *bufio.Reader
++	b   *Block
++	shm *plugShm // the block as the plugin maps it (testshm_*_test.go)
++}
++
++func (p *fakePlugin) call(req map[string]any) map[string]any {
++	p.enc.Encode(req)
++	line, err := p.dec.ReadBytes('\n')
++	if err != nil {
++		p.t.Fatal(err)
++	}
++	var r map[string]any
++	json.Unmarshal(line, &r)
++	return r
++}
++
++func (p *fakePlugin) block(frames int, in float32, params map[int]float32, notes [][]byte) {
++	b := p.b
++	*b.u32(offFrames) = uint32(frames)
++	for i := 0; i < frames; i++ {
++		b.f32s(offInL, frames)[i] = in
++		b.f32s(offInR, frames)[i] = in
++	}
++	n := 0
++	for idx, v := range params {
++		off := offParams + n*8
++		*b.u32(off) = uint32(idx)
++		*b.u32(off + 4) = math.Float32bits(v)
++		n++
++	}
++	*b.u32(offNPar) = uint32(n)
++	for i, m := range notes {
++		off := offEvents + i*8
++		*b.u32(off) = 0
++		b.mem[off+4] = byte(len(m))
++		copy(b.mem[off+5:], m)
++	}
++	*b.u32(offNEv) = uint32(len(notes))
++	req := atomic.AddUint32(b.u32(offReq), 1)
++	p.shm.wakeReq()
++	deadline := time.Now().Add(2 * time.Second)
++	for atomic.LoadUint32(b.u32(offDone)) != req {
++		if time.Now().After(deadline) {
++			p.t.Fatal("no answer to a block")
++		}
++		p.shm.waitDone(atomic.LoadUint32(b.u32(offDone)), 10*time.Millisecond)
++	}
++}
++
++func TestServerBlock(t *testing.T) {
++	sock := filepath.Join(t.TempDir(), "dev.sock")
++	cls := &Class{UID: ClassUID("t", Effect, "gain"), Name: "Gain", Kind: Effect,
++		Params: []Param{{Name: "Gain", Type: "float", Max: 1, Default: 1}, {Name: "Spare", Type: "float", Max: 1}},
++		Banks:  [][]int{{0}, {1}}} // bank 1 padded to a page: 7 placeholders
++	PadBanks(cls)
++	prov := &testProvider{}
++	s := NewServer(Config{Name: "ldtest", Socket: sock, Logf: t.Logf}, prov, []*Class{cls})
++	if err := s.Listen(); err != nil {
++		t.Fatal(err)
++	}
++	defer s.Close()
++	c, err := net.Dial("unix", sock)
++	if err != nil {
++		t.Fatal(err)
++	}
++	p := &fakePlugin{t: t, enc: json.NewEncoder(c), dec: bufio.NewReader(c)}
++	r := p.call(map[string]any{"op": "create", "uid": cls.UID})
++	if r["ok"] != true {
++		t.Fatal(r)
++	}
++	p.shm = openShm(t, r["shm"].(string))
++	mem := p.shm.mem
++	p.b = &Block{mem: mem}
++	if *p.b.u32(offMagic) != ipcMagic || *p.b.u32(offVersion) != ipcVersion {
++		t.Fatal("bad header")
++	}
++
++	p.block(128, 0.5, map[int]float32{0: 0.5}, [][]byte{{0x90, 60, 100}})
++	if got := p.b.f32s(offOutL, 128)[5]; got != 0.25 {
++		t.Fatalf("out %v, want 0.25", got)
++	}
++	if *p.b.u32(offONEv) != 1 || mem[offOEvents+5] != 0x90 || mem[offOEvents+6] != 72 {
++		t.Fatalf("MIDI out %d %v", *p.b.u32(offONEv), mem[offOEvents:offOEvents+8])
++	}
++	if *p.b.u32(offONPar) != 1 || *p.b.u32(offOParams) != 1 || math.Float32frombits(*p.b.u32(offOParams + 4)) != 0.25 {
++		t.Fatalf("reported %d: index %d norm %v", *p.b.u32(offONPar), *p.b.u32(offOParams), math.Float32frombits(*p.b.u32(offOParams + 4)))
++	}
++	// a placeholder's change never reaches the device
++	pad := len(cls.Params) - 1
++	if cls.Params[pad].Type == PadType {
++		p.block(128, 1, map[int]float32{pad: 0}, nil)
++		if got := p.b.f32s(offOutL, 128)[0]; got != 0.5 {
++			t.Fatalf("a placeholder changed the gain: out %v", got)
++		}
++	}
++
++	id := r["id"]
++	if r := p.call(map[string]any{"op": "set_state", "id": id, "state": "hello"}); r["ok"] != true {
++		t.Fatal(r)
++	}
++	if r := p.call(map[string]any{"op": "get_state", "id": id}); r["state"] != "hello" {
++		t.Fatal(r)
++	}
++	st := s.Stats()
++	if len(st) != 1 || st[0]["notes_in"].(uint64) != 1 || st[0]["notes_out"].(uint64) != 1 {
++		t.Fatalf("stats %v", st)
++	}
++	// the plugin's connection closes: its device goes
++	c.Close()
++	p.shm.close()
++	deadline := time.Now().Add(2 * time.Second)
++	for !prov.closed.Load() {
++		if time.Now().After(deadline) {
++			t.Fatal("device not closed with its connection")
++		}
++		time.Sleep(10 * time.Millisecond)
++	}
++	// (the server frees the block just after the device's Close: waited for,
++	// or this raced the server and failed now and then)
++	for !shmGone(r["shm"].(string)) {
++		if time.Now().After(deadline) {
++			t.Fatal("shared memory left behind")
++		}
++		time.Sleep(10 * time.Millisecond)
++	}
++}
++
++// loopDevice serves its own blocks (Looper), here on a goroutine: the output
++// is the input times three. decline: it says it cannot, and Process serves.
++type loopDevice struct {
++	decline   bool
++	mem       []byte
++	quit      atomic.Bool
++	done      chan struct{}
++	processed atomic.Int32
++	order     *[]string
++}
++
++func (d *loopDevice) Loop(mem unsafe.Pointer, size int, version uint32, priority int) bool {
++	if d.decline || version != Version || size != ipcSize || priority != 70 {
++		return false
++	}
++	d.mem = unsafe.Slice((*byte)(mem), size)
++	d.done = make(chan struct{})
++	b := &Block{mem: d.mem}
++	req, done := b.u32(offReq), b.u32(offDone)
++	last := atomic.LoadUint32(req) // before Loop returns: the first request may come at once
++	go func() {
++		defer close(d.done)
++		for !d.quit.Load() {
++			r := atomic.LoadUint32(req)
++			if r == last {
++				futexWait(req, r, 20*time.Millisecond)
++				continue
++			}
++			last = r
++			b.load()
++			for ch := range 2 {
++				for i := range b.Frames {
++					b.Out[ch][i] = b.In[ch][i] * 3
++				}
++			}
++			b.finish()
++			atomic.StoreUint32(done, r)
++			futexWake(done)
++		}
++	}()
++	return true
++}
++func (d *loopDevice) StopLoop() {
++	d.quit.Store(true)
++	futexWake((&Block{mem: d.mem}).u32(offReq))
++	<-d.done
++	*d.order = append(*d.order, "stop")
++}
++func (d *loopDevice) Process(b *Block) {
++	d.processed.Add(1)
++	for ch := range 2 {
++		for i := range b.Frames {
++			b.Out[ch][i] = b.In[ch][i] * 2
++		}
++	}
++}
++func (d *loopDevice) State() (string, error) { return "", nil }
++func (d *loopDevice) SetState(string) error  { return nil }
++func (d *loopDevice) Close()                 { *d.order = append(*d.order, "close") }
++
++type loopProvider struct{ dev *loopDevice }
++
++func (p *loopProvider) New(c *Class) (Device, error) { return p.dev, nil }
++
++func TestServerLooper(t *testing.T) {
++	for _, decline := range []bool{false, true} {
++		var order []string
++		dev := &loopDevice{decline: decline, order: &order}
++		sock := filepath.Join(t.TempDir(), "dev.sock")
++		cls := &Class{UID: ClassUID("t", Effect, "loop"), Name: "Loop", Kind: Effect,
++			Params: []Param{{Name: "Gain", Type: "float", Max: 1}}, Banks: [][]int{{0}}}
++		PadBanks(cls)
++		s := NewServer(Config{Name: "ldloop", Socket: sock, Logf: t.Logf}, &loopProvider{dev}, []*Class{cls})
++		if err := s.Listen(); err != nil {
++			t.Fatal(err)
++		}
++		c, err := net.Dial("unix", sock)
++		if err != nil {
++			t.Fatal(err)
++		}
++		p := &fakePlugin{t: t, enc: json.NewEncoder(c), dec: bufio.NewReader(c)}
++		r := p.call(map[string]any{"op": "create", "uid": cls.UID})
++		p.shm = openShm(t, r["shm"].(string))
++		p.b = &Block{mem: p.shm.mem}
++		p.block(128, 0.25, nil, nil)
++		want := float32(0.75) // its own thread
++		if decline {
++			want = 0.5 // Process
++		}
++		if got := p.b.f32s(offOutL, 128)[7]; got != want {
++			t.Fatalf("decline=%v: out %v, want %v", decline, got, want)
++		}
++		if !decline && dev.processed.Load() != 0 {
++			t.Fatal("Process ran beside the device's own loop")
++		}
++		p.call(map[string]any{"op": "destroy", "id": r["id"]})
++		p.shm.close()
++		c.Close()
++		s.Close()
++		wantOrder := "stop close"
++		if decline {
++			wantOrder = "close"
++		}
++		if got := strings.Join(order, " "); got != wantOrder {
++			t.Fatalf("decline=%v: %q, want %q", decline, got, wantOrder)
++		}
++	}
++}
+diff -ruN a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
+--- a/core/livedevice/sys_other.go	2026-12-04 13:12:37.876676500 +0100
++++ b/core/livedevice/sys_other.go	2026-12-04 13:07:52.000000000 +0100
+@@ -1,4 +1,4 @@
+-//go:build !linux && !darwin
++//go:build !linux && !darwin && !windows
+ 
+ package livedevice
+ 
+diff -ruN a/core/livedevice/sys_windows.go b/core/livedevice/sys_windows.go
+--- a/core/livedevice/sys_windows.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/sys_windows.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,142 @@
++//go:build windows
++
++package livedevice
++
++/*
++#cgo CFLAGS: -I${SRCDIR}/vst3/source
++#cgo LDFLAGS: -lavrt
++#include "ldwake_win.h"
++#include <avrt.h>
++#include <stdlib.h>
++
++// A device's shared memory on Windows: a named file mapping backed by the
++// page file (memory only, no file on disk). The plugin opens it by the same
++// name; the mapping lives while either side holds it.
++static void* ld_shm_create(const char* name, size_t size, HANDLE* out) {
++	HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, (DWORD)size, name);
++	if (!h) return NULL;
++	if (GetLastError() == ERROR_ALREADY_EXISTS) { CloseHandle(h); return NULL; } // another's, or an old one still held
++	void* p = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, size);
++	if (!p) { CloseHandle(h); return NULL; }
++	*out = h;
++	return p;
++}
++static void ld_shm_free(void* p, HANDLE h) { UnmapViewOfFile(p); CloseHandle(h); }
++
++// A realtime thread on Windows: the multimedia class scheduler's "Pro Audio"
++// task (the class a host's own audio threads join), at its highest priority,
++// and the thread's own priority time-critical. Not an administrator's right.
++static int ld_realtime(void) {
++	DWORD task = 0;
++	HANDLE av = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
++	if (av) AvSetMmThreadPriority(av, AVRT_PRIORITY_CRITICAL);
++	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
++	return av != NULL;
++}
++*/
++import "C"
++
++import (
++	"errors"
++	"fmt"
++	"os"
++	"sync"
++	"time"
++	"unsafe"
++)
++
++// shmPath: a device's shared memory, a name in the user's session. The
++// process id keeps two services of the same name apart (a test's beside the
++// player's).
++func shmPath(name string, id int) string {
++	return fmt.Sprintf(`Local\%s-dev-%d-%d`, name, os.Getpid(), id)
++}
++
++// shmSeg is what a mapping holds beside its memory: the mapping's handle and
++// the block's two wake events.
++type shmSeg struct {
++	h C.HANDLE
++	w C.ldw_t
++}
++
++var (
++	segMu sync.Mutex
++	segs  = map[uintptr]*shmSeg{} // by the block's address
++	words = map[uintptr]*shmSeg{} // by a wake word's address (req, done)
++	segNo uint32                  // numbers the events of this process's blocks
++)
++
++func shmCreate(path string, size int) ([]byte, error) {
++	cs := C.CString(path)
++	defer C.free(unsafe.Pointer(cs))
++	seg := &shmSeg{}
++	p := C.ld_shm_create(cs, C.size_t(size), &seg.h)
++	if p == nil {
++		return nil, errors.New("livedevice: no shared memory " + path)
++	}
++	segMu.Lock()
++	segNo++
++	no := segNo
++	segMu.Unlock()
++	if C.ldw_create(&seg.w, (*C.uint8_t)(p), C.uint32_t(no)) != 0 {
++		C.ld_shm_free(p, seg.h)
++		return nil, errors.New("livedevice: no wake events for " + path)
++	}
++	base := uintptr(p)
++	segMu.Lock()
++	segs[base] = seg
++	words[base+offReq] = seg
++	words[base+offDone] = seg
++	segMu.Unlock()
++	return unsafe.Slice((*byte)(p), size), nil
++}
++
++func shmFree(mem []byte, path string) {
++	base := uintptr(unsafe.Pointer(&mem[0]))
++	segMu.Lock()
++	seg := segs[base]
++	delete(segs, base)
++	delete(words, base+offReq)
++	delete(words, base+offDone)
++	segMu.Unlock()
++	if seg == nil {
++		return
++	}
++	C.ldw_close(&seg.w)
++	C.ld_shm_free(unsafe.Pointer(&mem[0]), seg.h)
++}
++
++// event: the wake event of a block's word (req or done), and the block's
++// wait state; nil for an address that is not one.
++func event(addr *uint32) (*shmSeg, C.HANDLE) {
++	a := uintptr(unsafe.Pointer(addr))
++	segMu.Lock()
++	defer segMu.Unlock()
++	seg := words[a]
++	if seg == nil {
++		return nil, nil
++	}
++	if segs[a-offReq] == seg {
++		return seg, seg.w.req
++	}
++	return seg, seg.w.done
++}
++
++func futexWait(addr *uint32, val uint32, d time.Duration) {
++	seg, ev := event(addr)
++	if seg == nil {
++		time.Sleep(d)
++		return
++	}
++	C.ldw_wait(&seg.w, ev, (*C.uint32_t)(unsafe.Pointer(addr)), C.uint32_t(val), C.int64_t(d.Nanoseconds()))
++}
++
++func futexWake(addr *uint32) {
++	if _, ev := event(addr); ev != nil {
++		C.ldw_wake(ev)
++	}
++}
++
++// setRealtime: the calling thread becomes a realtime one (the priority is
++// Linux's and means nothing here).
++func setRealtime(priority int) { C.ld_realtime() }
+diff -ruN a/core/livedevice/testshm_linux_test.go b/core/livedevice/testshm_linux_test.go
+--- a/core/livedevice/testshm_linux_test.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/testshm_linux_test.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,40 @@
++//go:build linux
++
++package livedevice
++
++import (
++	"os"
++	"syscall"
++	"testing"
++	"time"
++)
++
++// plugShm: a device's block as the plugin maps it, in a mapping of its own
++// (the plugin is another process). A shared futex is keyed by the page, not
++// the address, so the plugin's words wake the service's.
++type plugShm struct {
++	mem []byte
++}
++
++func openShm(t *testing.T, path string) *plugShm {
++	t.Helper()
++	f, err := os.OpenFile(path, os.O_RDWR, 0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	mem, err := syscall.Mmap(int(f.Fd()), 0, ipcSize, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
++	f.Close()
++	if err != nil {
++		t.Fatal(err)
++	}
++	return &plugShm{mem: mem}
++}
++
++func (p *plugShm) wakeReq() { futexWake((&Block{mem: p.mem}).u32(offReq)) }
++func (p *plugShm) waitDone(val uint32, d time.Duration) {
++	futexWait((&Block{mem: p.mem}).u32(offDone), val, d)
++}
++func (p *plugShm) close() { syscall.Munmap(p.mem) }
++
++// shmGone: the service removed the block's file
++func shmGone(path string) bool { _, err := os.Stat(path); return err != nil }
+diff -ruN a/core/livedevice/testshm_windows_test.go b/core/livedevice/testshm_windows_test.go
+--- a/core/livedevice/testshm_windows_test.go	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/testshm_windows_test.go	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,104 @@
++//go:build windows
++
++package livedevice
++
++import (
++	"fmt"
++	"sync/atomic"
++	"syscall"
++	"testing"
++	"time"
++	"unsafe"
++)
++
++// plugShm: a device's block as the plugin maps it (vst3/source/proxy.cpp, map):
++// the file mapping opened by the name the service answered, and the two wake
++// events opened by the names the service wrote into the block's header
++// (ldwake_win.h). Nothing here goes through the service's own handles, so
++// this is the contract between the two sides as the plugin meets it. (Test
++// files may not use cgo: kernel32 directly.)
++type plugShm struct {
++	mem           []byte
++	mapping, view uintptr
++	req, done     syscall.Handle
++}
++
++var (
++	k32               = syscall.NewLazyDLL("kernel32.dll")
++	pOpenFileMappingW = k32.NewProc("OpenFileMappingW")
++	pMapViewOfFile    = k32.NewProc("MapViewOfFile")
++	pUnmapViewOfFile  = k32.NewProc("UnmapViewOfFile")
++	pOpenEventW       = k32.NewProc("OpenEventW")
++	pSetEvent         = k32.NewProc("SetEvent")
++)
++
++const (
++	fileMapAllAccess = 0x000F001F
++	eventModifyState = 0x0002
++	synchronize      = 0x00100000
++)
++
++func openShm(t *testing.T, path string) *plugShm {
++	t.Helper()
++	name, _ := syscall.UTF16PtrFromString(path)
++	h, _, err := pOpenFileMappingW.Call(fileMapAllAccess, 0, uintptr(unsafe.Pointer(name)))
++	if h == 0 {
++		t.Fatalf("the plugin cannot open the mapping %s: %v", path, err)
++	}
++	v, _, err := pMapViewOfFile.Call(h, fileMapAllAccess, 0, 0, uintptr(ipcSize))
++	if v == 0 {
++		syscall.CloseHandle(syscall.Handle(h))
++		t.Fatalf("the plugin cannot map %s: %v", path, err)
++	}
++	// (memory outside Go's heap: the view stays mapped until close)
++	view := unsafe.Slice((*byte)(*(*unsafe.Pointer)(unsafe.Pointer(&v))), ipcSize)
++	p := &plugShm{mem: view, mapping: h, view: v}
++	b := &Block{mem: p.mem}
++	pid, id := atomic.LoadUint32(b.u32(56)), atomic.LoadUint32(b.u32(60)) // LD_OFF_WAKE_PID, LD_OFF_WAKE_ID
++	if pid == 0 {
++		t.Fatal("the service wrote no wake names into the block")
++	}
++	open := func(which string) syscall.Handle {
++		n, _ := syscall.UTF16PtrFromString(fmt.Sprintf(`Local\livedevice-%d-%d-%s`, pid, id, which))
++		e, _, err := pOpenEventW.Call(eventModifyState|synchronize, 0, uintptr(unsafe.Pointer(n)))
++		if e == 0 {
++			t.Fatalf("the plugin cannot open the %s event: %v", which, err)
++		}
++		return syscall.Handle(e)
++	}
++	p.req, p.done = open("req"), open("done")
++	return p
++}
++
++func (p *plugShm) wakeReq() { pSetEvent.Call(uintptr(p.req)) }
++
++// waitDone: as the plugin waits for the service's answer (a coarse timeout is
++// enough for a test; the plugin's own wait has a high-resolution deadline)
++func (p *plugShm) waitDone(val uint32, d time.Duration) {
++	if atomic.LoadUint32((&Block{mem: p.mem}).u32(offDone)) != val {
++		return
++	}
++	ms := uint32(d / time.Millisecond)
++	if ms == 0 {
++		ms = 1
++	}
++	syscall.WaitForSingleObject(p.done, ms)
++}
++
++func (p *plugShm) close() {
++	pUnmapViewOfFile.Call(p.view)
++	syscall.CloseHandle(syscall.Handle(p.mapping))
++	syscall.CloseHandle(p.req)
++	syscall.CloseHandle(p.done)
++}
++
++// shmGone: no mapping of that name is left once both sides let go
++func shmGone(path string) bool {
++	name, _ := syscall.UTF16PtrFromString(path)
++	h, _, _ := pOpenFileMappingW.Call(fileMapAllAccess, 0, uintptr(unsafe.Pointer(name)))
++	if h != 0 {
++		syscall.CloseHandle(syscall.Handle(h))
++		return false
++	}
++	return true
++}
+diff -ruN a/core/livedevice/vst3/CMakeLists.win.txt b/core/livedevice/vst3/CMakeLists.win.txt
+--- a/core/livedevice/vst3/CMakeLists.win.txt	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/vst3/CMakeLists.win.txt	2026-12-04 13:12:37.000000000 +0100
+@@ -0,0 +1,37 @@
++# livedevice for Windows: the same proxy, as a VST3 bundle a host on Windows
++# loads (Pung, docs/PUNG-WINDOWS.md). Built with llvm-mingw (clang, UCRT) and
++# Ninja; no Visual Studio. The DLL links Windows' own libraries only, and
++# libc++ statically, so the bundle carries nothing beside it.
++cmake_minimum_required(VERSION 3.25)
++project(LiveDevice VERSION 0.1.0 LANGUAGES C CXX)
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
++set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
++set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
++set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
++set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
++set(SMTG_CREATE_MODULE_INFO OFF CACHE BOOL "" FORCE)
++set(SMTG_USE_STATIC_CRT OFF CACHE BOOL "" FORCE)
++set(VST3SDK "" CACHE PATH "the VST3 SDK")
++set(LD_SRC "" CACHE PATH "core/livedevice/vst3: this file is copied out of it (as the Mac's is), and names its sources from there")
++# nothing of the toolchain's own runtime beside the DLL: libc++ and libunwind in it
++add_link_options(-static -static-libgcc -static-libstdc++)
++add_subdirectory(${VST3SDK} ${PROJECT_BINARY_DIR}/vst3sdk)
++smtg_enable_vst3_sdk()
++# Steinberg's validator: its Windows entry point is wmain (UTF-16 arguments), which MinGW links with -municode
++target_link_options(validator PRIVATE -municode)
++
++# the plugin: Winsock for the control socket; no window yet (the device's window on Windows comes later)
++smtg_add_vst3plugin(livedevice ${LD_SRC}/source/proxy.cpp ${LD_SRC}/source/params.cpp)
++target_link_libraries(livedevice PRIVATE sdk ws2_32)
++
++# playtest: hosts a bundle like Live and checks real sound through its hack
++add_executable(playtest ${LD_SRC}/test/playtest.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/module.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/module_win32.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/plugprovider.cpp
++    ${VST3SDK}/public.sdk/source/vst/hosting/connectionproxy.cpp
++    ${VST3SDK}/public.sdk/source/vst/moduleinfo/moduleinfoparser.cpp
++    ${VST3SDK}/public.sdk/source/common/memorystream.cpp)
++target_link_libraries(playtest PRIVATE sdk_hosting ole32 shell32 avrt winmm)
+diff -ruN a/core/livedevice/vst3/source/ldwake_win.h b/core/livedevice/vst3/source/ldwake_win.h
+--- a/core/livedevice/vst3/source/ldwake_win.h	1970-01-01 01:00:00.000000000 +0100
++++ b/core/livedevice/vst3/source/ldwake_win.h	2026-12-04 13:07:52.000000000 +0100
+@@ -0,0 +1,137 @@
++/*
++ * ldwake_win.h: a device's shared memory and its two wake words, on Windows.
++ *
++ * Linux waits on the block's req and done words with a shared futex, macOS with
++ * os_sync_wait_on_address. Windows has no wait on a word between processes
++ * (WaitOnAddress works inside one process only), so each word gets a named
++ * kernel event: auto-reset, so a wake sent between a reader's look at the word
++ * and its wait is kept until the wait takes it. A spurious wake costs one more
++ * look at the word, as a futex's does.
++ *
++ * The names come from the block itself: the service writes its process id and
++ * the device's number into two words of the header that Linux and macOS leave
++ * unused (LD_OFF_WAKE_PID, LD_OFF_WAKE_ID; livedevice_ipc.h is unchanged).
++ * Whoever has the block can open the events: the plugin in the host's process,
++ * the service's Go side, and a device that serves its own blocks (Pung's
++ * rtloop.c, which has only the block's address).
++ *
++ * The wait has a deadline under a millisecond (half a block of 128 frames at
++ * 44.1 kHz is 1.45 ms), finer than a plain wait's timeout, which is counted in
++ * the system timer's ticks (up to 15.6 ms): so a deadline is a high-resolution
++ * waitable timer, waited on together with the event.
++ *
++ * C and C++; used by core/livedevice (sys_windows.go, the plugin) and copied
++ * into a hack that serves its own blocks (Pung: src/ldwake_win.h, held equal by
++ * a test).
++ */
++#ifndef LDWAKE_WIN_H
++#define LDWAKE_WIN_H
++#ifdef _WIN32
++
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#include <stdint.h>
++#include <stdio.h>
++
++#define LD_OFF_WAKE_PID 56 /* u32, Windows: the service's process id */
++#define LD_OFF_WAKE_ID 60  /* u32, Windows: the device's number in that process */
++
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif
++
++typedef struct {
++    HANDLE req, done; /* the two words' events */
++    HANDLE timer;     /* the deadline of a wait (the waiting side's own) */
++} ldw_t;
++
++static inline void ldw_name(char *buf, size_t n, uint32_t pid, uint32_t id, const char *which) {
++    /* Local\: the user's own session, where both the host and the service run */
++    snprintf(buf, n, "Local\\livedevice-%u-%u-%s", (unsigned)pid, (unsigned)id, which);
++}
++
++static inline HANDLE ldw_timer(void) {
++    HANDLE t = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
++    /* Windows before 10 1803 has no high-resolution timer: an ordinary one */
++    if (!t) t = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
++    return t;
++}
++
++/* the service: the block's events, its names written into the block. 0: made. */
++static inline int ldw_create(ldw_t *w, uint8_t *mem, uint32_t id) {
++    char n[96];
++    uint32_t pid = (uint32_t)GetCurrentProcessId();
++    w->req = w->done = w->timer = NULL;
++    ldw_name(n, sizeof n, pid, id, "req");
++    w->req = CreateEventA(NULL, FALSE, FALSE, n);
++    ldw_name(n, sizeof n, pid, id, "done");
++    w->done = CreateEventA(NULL, FALSE, FALSE, n);
++    w->timer = ldw_timer();
++    if (!w->req || !w->done || !w->timer) {
++        if (w->req) CloseHandle(w->req);
++        if (w->done) CloseHandle(w->done);
++        if (w->timer) CloseHandle(w->timer);
++        w->req = w->done = w->timer = NULL;
++        return -1;
++    }
++    *(volatile uint32_t *)(mem + LD_OFF_WAKE_PID) = pid;
++    *(volatile uint32_t *)(mem + LD_OFF_WAKE_ID) = id;
++    return 0;
++}
++
++/* anyone else who has the block: its events, by the names in it. 0: opened. */
++static inline int ldw_open(ldw_t *w, const uint8_t *mem) {
++    char n[96];
++    uint32_t pid = *(const volatile uint32_t *)(mem + LD_OFF_WAKE_PID);
++    uint32_t id = *(const volatile uint32_t *)(mem + LD_OFF_WAKE_ID);
++    w->req = w->done = w->timer = NULL;
++    if (!pid) return -1;
++    ldw_name(n, sizeof n, pid, id, "req");
++    w->req = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE, FALSE, n);
++    ldw_name(n, sizeof n, pid, id, "done");
++    w->done = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE, FALSE, n);
++    w->timer = ldw_timer();
++    if (!w->req || !w->done || !w->timer) {
++        if (w->req) CloseHandle(w->req);
++        if (w->done) CloseHandle(w->done);
++        if (w->timer) CloseHandle(w->timer);
++        w->req = w->done = w->timer = NULL;
++        return -1;
++    }
++    return 0;
++}
++
++static inline void ldw_close(ldw_t *w) {
++    if (w->req) CloseHandle(w->req);
++    if (w->done) CloseHandle(w->done);
++    if (w->timer) CloseHandle(w->timer);
++    w->req = w->done = w->timer = NULL;
++}
++
++static inline void ldw_wake(HANDLE ev) {
++    if (ev) SetEvent(ev);
++}
++
++/* Sleep while *word == val, at most ns nanoseconds; returns early on a wake,
++ * spuriously or not, as a futex does. ns <= 0: no wait. */
++static inline void ldw_wait(ldw_t *w, HANDLE ev, volatile uint32_t *word, uint32_t val, int64_t ns) {
++    if (ns <= 0 || !ev) return;
++    if (*word != val) return;
++    if (w->timer) {
++        LARGE_INTEGER due;
++        due.QuadPart = -(ns / 100 > 0 ? ns / 100 : 1); /* relative, in 100 ns units */
++        if (SetWaitableTimer(w->timer, &due, 0, NULL, NULL, FALSE)) {
++            HANDLE hs[2] = {ev, w->timer};
++            WaitForMultipleObjects(2, hs, FALSE, INFINITE);
++            CancelWaitableTimer(w->timer);
++            return;
++        }
++    }
++    DWORD ms = (DWORD)((ns + 999999) / 1000000);
++    WaitForSingleObject(ev, ms ? ms : 1);
++}
++
++#endif /* _WIN32 */
++#endif
+diff -ruN a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
+--- a/core/livedevice/vst3/source/params.cpp	2026-12-04 13:12:37.922021200 +0100
++++ b/core/livedevice/vst3/source/params.cpp	2026-12-04 13:07:52.000000000 +0100
+@@ -8,7 +8,15 @@
+ 
+ #include "classes.h"
+ 
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#include <filesystem>
++#else
+ #include <dlfcn.h>
++#endif
+ #include <fstream>
+ #include <mutex>
+ #include <sstream>
+@@ -177,6 +185,48 @@
+ 
+ } // namespace
+ 
++#ifdef _WIN32
++// A path in UTF-8 as Windows' own (UTF-16): a narrow path would be read in the
++// system's code page, and a user folder named with an umlaut would not open.
++static std::wstring wide(const std::string& s) {
++    if (s.empty()) return L"";
++    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
++    std::wstring w(n, L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
++    return w;
++}
++static std::string utf8(const std::wstring& w) {
++    if (w.empty()) return "";
++    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
++    std::string s(n, '\0');
++    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), n, nullptr, nullptr);
++    return s;
++}
++static std::ifstream openFile(const std::string& path) { return std::ifstream(std::filesystem::path(wide(path))); }
++static const char* const kSep = "\\";
++
++// The bundle's own folder: this binary is <Name>.vst3\Contents\x86_64-win\<Name>.vst3.
++static std::string bundleResources() {
++    HMODULE self = nullptr;
++    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                            (LPCWSTR)(void*)&bundleResources, &self))
++        return "";
++    std::wstring w(32768, L'\0'); // room for a long path (\\?\ and all)
++    DWORD n = GetModuleFileNameW(self, w.data(), (DWORD)w.size());
++    if (n == 0 || n >= w.size()) return "";
++    w.resize(n);
++    std::string p = utf8(w);
++    for (int up = 0; up < 2; up++) {
++        auto i = p.find_last_of("\\/");
++        if (i == std::string::npos) return "";
++        p.resize(i);
++    }
++    return p + "\\Resources";
++}
++#else
++static std::ifstream openFile(const std::string& path) { return std::ifstream(path); }
++static const char* const kSep = "/";
++
+ // The bundle's own folder: this binary is <Name>.vst3/Contents/x86_64-linux/<Name>.so.
+ static std::string bundleResources() {
+     Dl_info di{};
+@@ -189,6 +239,7 @@
+     }
+     return p + "/Resources";
+ }
++#endif
+ 
+ const Config& config() {
+     static Config c;
+@@ -196,8 +247,8 @@
+     std::call_once(once, [] {
+         std::string path;
+         if (const char* e = std::getenv("LIVEDEVICE_CONFIG"); e && *e) path = e;
+-        else path = bundleResources() + "/livedevice.json";
+-        std::ifstream f(path);
++        else path = bundleResources() + kSep + "livedevice.json";
++        std::ifstream f = openFile(path);
+         if (f) {
+             std::stringstream ss;
+             ss << f.rdbuf();
+@@ -233,7 +284,7 @@
+     static std::vector<ClassInfo> out;
+     static std::once_flag once;
+     std::call_once(once, [] {
+-        std::ifstream f(classesPath());
++        std::ifstream f = openFile(classesPath());
+         if (!f) return;
+         std::stringstream ss;
+         ss << f.rdbuf();
+diff -ruN a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
+--- a/core/livedevice/vst3/source/proxy.cpp	2026-12-04 13:12:37.946937800 +0100
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-04 13:07:52.000000000 +0100
+@@ -29,8 +29,17 @@
+ #include <chrono>
+ #include <cmath>
+ #include <cstring>
+-#include <fcntl.h>
+ #include <mutex>
++#include <thread>
++#ifdef _WIN32
++// Windows: the control socket is a Unix socket too (Windows 10 1803 and
++// later), through Winsock; the memory a named file mapping; the wake words
++// named events (ldwake_win.h, shared with the service)
++#include <winsock2.h>
++#include <afunix.h>
++#include "ldwake_win.h"
++#else
++#include <fcntl.h>
+ #include <poll.h>
+ #include <sys/mman.h>
+ #include <sys/socket.h>
+@@ -41,8 +50,8 @@
+ #include <linux/futex.h>
+ #include <sys/syscall.h>
+ #endif
+-#include <thread>
+ #include <unistd.h>
++#endif
+ 
+ using namespace Steinberg;
+ using namespace Steinberg::Vst;
+@@ -97,7 +106,28 @@
+ static inline float* f32(uint8_t* m, int off) { return reinterpret_cast<float*>(m + off); }
+ static inline double* f64(uint8_t* m, int off) { return reinterpret_cast<double*>(m + off); }
+ 
+-#ifdef __APPLE__
++#ifdef _WIN32
++// (the wake words: the Processor's own events, ldw_wake and ldw_wait)
++#define LD_SEND_FLAGS 0
++typedef SOCKET sock_t;
++static const sock_t kNoSock = INVALID_SOCKET;
++static void closeSock(sock_t s) { ::closesocket(s); }
++static int pollIn(sock_t s, int ms) {
++    WSAPOLLFD p{};
++    p.fd = s;
++    p.events = POLLRDNORM;
++    return ::WSAPoll(&p, 1, ms);
++}
++// Winsock is started once in the process, and left started: the host may have
++// started it too, and its count is per process.
++static bool winsockUp() {
++    static bool up = [] {
++        WSADATA w;
++        return ::WSAStartup(MAKEWORD(2, 2), &w) == 0;
++    }();
++    return up;
++}
++#elif defined(__APPLE__)
+ // macOS (14.4 and later): the same wait on a word, shared with the hack's process
+ static void futexWake(uint32_t* a) { os_sync_wake_by_address_all(a, 4, OS_SYNC_WAKE_BY_ADDRESS_SHARED); }
+ static void futexWait(uint32_t* a, uint32_t v, long ns) {
+@@ -113,6 +143,15 @@
+ }
+ #define LD_SEND_FLAGS MSG_NOSIGNAL
+ #endif
++#ifndef _WIN32
++typedef int sock_t;
++static const sock_t kNoSock = -1;
++static void closeSock(sock_t s) { ::close(s); }
++static int pollIn(sock_t s, int ms) {
++    pollfd p{s, POLLIN, 0};
++    return ::poll(&p, 1, ms);
++}
++#endif
+ 
+ // ---- the control socket -------------------------------------------------------
+ 
+@@ -120,16 +159,16 @@
+ public:
+     ~Link() { close(); }
+     void close() {
+-        if (fd_ >= 0) ::close(fd_);
+-        fd_ = -1;
++        if (fd_ != kNoSock) closeSock(fd_);
++        fd_ = kNoSock;
+         buf_.clear();
+     }
+     // One request, one answer line, within timeoutMs. false: no service.
+     bool call(const std::string& line, Reply& r, int timeoutMs) {
+         std::lock_guard<std::mutex> g(mu_);
+-        if (fd_ < 0 && !connect()) return false;
++        if (fd_ == kNoSock && !connect()) return false;
+         std::string out = line + "\n";
+-        if (::send(fd_, out.data(), out.size(), LD_SEND_FLAGS) != (ssize_t)out.size()) { close(); return false; }
++        if (::send(fd_, out.data(), (int)out.size(), LD_SEND_FLAGS) != (int)out.size()) { close(); return false; }
+         auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+         for (;;) {
+             size_t nl = buf_.find('\n');
+@@ -140,19 +179,22 @@
+             }
+             int left = (int)std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
+             if (left <= 0) { close(); return false; }
+-            pollfd p{fd_, POLLIN, 0};
+-            if (poll(&p, 1, left) <= 0) { close(); return false; }
++            if (pollIn(fd_, left) <= 0) { close(); return false; }
+             char tmp[65536];
+-            ssize_t n = ::recv(fd_, tmp, sizeof tmp, 0);
++            int n = (int)::recv(fd_, tmp, (int)sizeof tmp, 0);
+             if (n <= 0) { close(); return false; }
+             buf_.append(tmp, (size_t)n);
+         }
+     }
+-    bool connected() const { return fd_ >= 0; }
++    bool connected() const { return fd_ != kNoSock; }
+ 
+ private:
+     bool connect() {
+-#ifdef __APPLE__
++#ifdef _WIN32
++        if (!winsockUp()) return false;
++        fd_ = ::WSASocketW(AF_UNIX, SOCK_STREAM, 0, nullptr, 0, WSA_FLAG_NO_HANDLE_INHERIT);
++        if (fd_ == kNoSock) return false;
++#elif defined(__APPLE__)
+         fd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
+         if (fd_ < 0) return false;
+         ::fcntl(fd_, F_SETFD, FD_CLOEXEC);
+@@ -165,11 +207,11 @@
+         sockaddr_un a{};
+         a.sun_family = AF_UNIX;
+         std::strncpy(a.sun_path, config().socket.c_str(), sizeof a.sun_path - 1);
+-        if (::connect(fd_, (sockaddr*)&a, sizeof a) != 0) { ::close(fd_); fd_ = -1; return false; }
++        if (::connect(fd_, (sockaddr*)&a, sizeof a) != 0) { closeSock(fd_); fd_ = kNoSock; return false; }
+         return true;
+     }
+     std::mutex mu_;
+-    int fd_ = -1;
++    sock_t fd_ = kNoSock;
+     std::string buf_;
+ };
+ 
+@@ -273,7 +315,11 @@
+         }
+         *u32(m, LD_OFF_FRAMES) = (uint32_t)frames;
+         uint32_t req = __atomic_add_fetch(u32(m, LD_OFF_REQ), 1, __ATOMIC_SEQ_CST);
++#ifdef _WIN32
++        ldw_wake(wake_.req);
++#else
+         futexWake(u32(m, LD_OFF_REQ));
++#endif
+         // at most half a block: Live's deadline is the block, ours is half of it
+         auto deadline = std::chrono::steady_clock::now() +
+                         std::chrono::nanoseconds((long)(0.5e9 * frames / rate_.load()));
+@@ -286,7 +332,11 @@
+                 if (outL) silence(d, frames);
+                 return kResultOk;
+             }
++#ifdef _WIN32
++            ldw_wait(&wake_, wake_.done, u32(m, LD_OFF_DONE), done, left);
++#else
+             futexWait(u32(m, LD_OFF_DONE), done, left);
++#endif
+         }
+         paramsOut(m, d.outputParameterChanges);
+         if (midiOnly) {
+@@ -532,6 +582,31 @@
+             }
+         }
+     }
++#ifdef _WIN32
++    bool map(const std::string& path) {
++        HANDLE h = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, path.c_str()); // the service's, by its name
++        if (!h) return false;
++        void* p = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, LD_IPC_SIZE);
++        if (!p) { CloseHandle(h); return false; }
++        if (*u32((uint8_t*)p, LD_OFF_MAGIC) != LD_IPC_MAGIC || *u32((uint8_t*)p, LD_OFF_VERSION) != LD_IPC_VERSION ||
++            ldw_open(&wake_, (const uint8_t*)p) != 0) { // its wake words, by the names in its header
++            UnmapViewOfFile(p);
++            CloseHandle(h);
++            return false;
++        }
++        mapping_ = h;
++        mapped_ = (uint8_t*)p;
++        return true;
++    }
++    void unmap() {
++        shm_.store(nullptr);
++        if (mapped_) UnmapViewOfFile(mapped_);
++        if (mapping_) CloseHandle(mapping_);
++        ldw_close(&wake_);
++        mapped_ = nullptr;
++        mapping_ = nullptr;
++    }
++#else
+     bool map(const std::string& path) {
+ #ifdef __APPLE__
+         int fd = ::shm_open(path.c_str(), O_RDWR, 0); // a POSIX shared memory object, by its name
+@@ -554,6 +629,7 @@
+         if (mapped_) munmap(mapped_, LD_IPC_SIZE);
+         mapped_ = nullptr;
+     }
++#endif
+     void sleepMs(int ms) {
+         for (int i = 0; i < ms / 50 && !stop_; i++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+     }
+@@ -565,6 +641,10 @@
+     std::atomic<bool> stop_{false};
+     std::atomic<uint8_t*> shm_{nullptr};
+     uint8_t* mapped_ = nullptr;
++#ifdef _WIN32
++    HANDLE mapping_ = nullptr;
++    ldw_t wake_{};
++#endif
+     std::atomic<bool> resend_{false};
+     std::atomic<int> id_{0};
+     std::atomic<int> made_{0}; // devices made so far: one more each time the service was gone and is back
+diff -ruN a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
+--- a/core/livedevice/vst3/test/playtest.cpp	2026-12-04 13:12:37.964774700 +0100
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-12-04 13:12:37.000000000 +0100
+@@ -25,6 +25,11 @@
+ #include <string>
+ #include <thread>
+ #include <vector>
++#ifdef _WIN32
++#include <windows.h>
++#include <avrt.h>
++#include <timeapi.h>
++#endif
+ 
+ using namespace Steinberg;
+ using namespace Steinberg::Vst;
+@@ -93,6 +98,14 @@
+ 
+     // wait for the plugin to reach the service (its background thread)
+     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
++#ifdef _WIN32
++    // the blocks come from a thread as a host's audio thread is on Windows: a Pro Audio thread
++    // (MMCSS), paced with the system timer at 1 ms (by default 15.6 ms: a sleep for a block's
++    // 2.9 ms then lasts up to 16, and the time a block took counts the test's own lateness)
++    timeBeginPeriod(1);
++    DWORD mmTask = 0;
++    if (HANDLE mm = AvSetMmThreadCharacteristicsW(L"Pro Audio", &mmTask)) AvSetMmThreadPriority(mm, AVRT_PRIORITY_HIGH);
++#endif
+ 
+     double peak = 0, worst = 0, sum = 0;
+     int counted = 0, sounding = 0;

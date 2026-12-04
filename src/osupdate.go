@@ -65,7 +65,7 @@ func (o *osUpdate) status() map[string]any {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	_, err := os.Stat(displayService)
-	return map[string]any{"push": !onMac && err == nil, "ready": !hooked(), "busy": o.busy, "error": o.err, "live": o.live}
+	return map[string]any{"push": !onComputer && err == nil, "ready": !hooked(), "busy": o.busy, "error": o.err, "live": o.live}
 }
 
 // change: the hook out (ready) or back in, then Live's question answered

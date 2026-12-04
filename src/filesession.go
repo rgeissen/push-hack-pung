@@ -110,8 +110,9 @@ type fileBrowse struct {
 	m   *paramMeta
 
 	mu       sync.Mutex
-	before   string      // the file when the browser opened
-	applied  string      // the file the parameter holds now
+	before   string      // the file when the browser opened (here: diskPath of what the module said)
+	said     string      // what the module said it was, in its words, put back as it was
+	applied  string      // the file the parameter holds now (here)
 	restores [][2]string // hook writes to put back: key, value from before
 	gen      int         // a newer audition, a cancel: an older one in flight stops
 	Preview  bool        // the preview plays (the user's switch)
@@ -136,14 +137,24 @@ func (lib *fileLib) openFileBrowse(d *device, key string, m *paramMeta) (*fileBr
 		return nil, errors.New("not a file parameter")
 	}
 	fb := &fileBrowse{lib: lib, d: d, key: key, m: m, Preview: lib.previewOn()}
-	fb.before = strings.TrimSpace(fb.get(key))
+	fb.said = strings.TrimSpace(fb.get(key))
+	fb.before = diskPath(fb.said)
 	fb.applied = fb.before
 	fb.hooks("on_open", fb.before)
 	return fb, nil
 }
 
+// words: a file here as the module is told it (what it said, for the file from before)
+func (fb *fileBrowse) words(path string) string {
+	if path == fb.before {
+		return fb.said
+	}
+	return moveWords(path)
+}
+
 // hooks runs the module's parameter writes for a moment of the browser.
 func (fb *fileBrowse) hooks(when, path string) {
+	path = fb.words(path)
 	for _, h := range fb.m.File.Hooks[when] {
 		val := strings.NewReplacer("$selected_path", path, "$selected_filename", filepath.Base(path),
 			"$path", path, "$filename", filepath.Base(path)).Replace(h.Value)
@@ -194,7 +205,7 @@ func (fb *fileBrowse) audition(path string) {
 	if fb.done || gen != fb.gen || fb.applied == path {
 		return
 	}
-	fb.d.s.Set(fb.full(fb.key), path)
+	fb.d.s.Set(fb.full(fb.key), fb.words(path))
 	fb.applied = path
 	fb.hooks("on_preview", path)
 }
@@ -214,7 +225,7 @@ func (fb *fileBrowse) commit(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	final = portablePath(final)
+	said := moveWords(final) // (what the device keeps: a Set that holds it opens on every Pung)
 	fb.mu.Lock()
 	defer fb.mu.Unlock()
 	if fb.done {
@@ -225,12 +236,12 @@ func (fb *fileBrowse) commit(path string) (string, error) {
 	fb.d.stopPreview()
 	// through SetOutside: Live hears of what else it moved (a sampler sets
 	// its end marker to the new file's length)
-	fb.d.SetOutside(fb.full(fb.key), final)
+	fb.d.SetOutside(fb.full(fb.key), said)
 	fb.applied = final
 	fb.hooks("on_commit", final)
 	fb.putBack()
 	fb.lib.store.chose(fb.m.File.kind(), final)
-	return final, nil
+	return said, nil
 }
 
 // cancel: every way out but Load. The file from before is back.
@@ -244,7 +255,7 @@ func (fb *fileBrowse) cancel() {
 	fb.done = true
 	fb.d.stopPreview()
 	if fb.applied != fb.before {
-		fb.d.SetOutside(fb.full(fb.key), fb.before)
+		fb.d.SetOutside(fb.full(fb.key), fb.said)
 		fb.applied = fb.before
 	}
 	fb.hooks("on_cancel", fb.before)
@@ -264,7 +275,7 @@ func (fb *fileBrowse) compare(before bool, cursor string) {
 		want = fb.before
 	}
 	if want != fb.applied {
-		fb.d.s.Set(fb.full(fb.key), want)
+		fb.d.s.Set(fb.full(fb.key), fb.words(want))
 		fb.applied = want
 	}
 }

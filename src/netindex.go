@@ -67,6 +67,7 @@ const (
 	sayLife           = 30 * 24 * time.Hour
 	digestLife        = 7 * 24 * time.Hour // a digest says what is true now, or nothing
 	saysPerCall       = 200
+	saysTieMax        = 200             // sayings of one time a page carries beyond saysPerCall (since)
 	netIndexSaveEvery = 2 * time.Second // the index is written at most this often (save)
 	maxSayBytes       = 16 << 10
 	saysPerItem       = 6 // ratings and flags an answer carries with one item
@@ -188,12 +189,33 @@ func (s netSay) life() time.Duration {
 
 // ---- saying it ------------------------------------------------------------
 
+// sayTime: the time of a saying made here, always later than the last one
+// made here. Pages of sayings are asked for by time (since), and a clock
+// that gives one time to many sayings (Windows' wall clock moves in steps of
+// up to 15.6 ms: 220 ratings in a loop shared a few) makes groups a page can
+// be cut through.
+var (
+	sayTimeMu   sync.Mutex
+	sayTimeLast time.Time
+)
+
+func sayTime() time.Time {
+	sayTimeMu.Lock()
+	defer sayTimeMu.Unlock()
+	t := time.Now().UTC().Round(0)
+	if !t.After(sayTimeLast) {
+		t = sayTimeLast.Add(time.Microsecond)
+	}
+	sayTimeLast = t
+	return t
+}
+
 func (n *network) sign(say netSay) (*signedSay, error) {
 	sg, g := n.heldGrant()
 	if g == nil {
 		return nil, errors.New("this deployment is not a member")
 	}
-	say.V, say.By, say.Account, say.Nick, say.At = 1, n.id.Fingerprint, g.Account, n.nick(), time.Now().UTC()
+	say.V, say.By, say.Account, say.Nick, say.At = 1, n.id.Fingerprint, g.Account, n.nick(), sayTime()
 	raw, err := json.Marshal(say)
 	if err != nil {
 		return nil, err
@@ -622,11 +644,17 @@ func (ix *netIndex) since(after, before time.Time, max int) []signedSay {
 	if max <= 0 || max > saysPerCall {
 		max = saysPerCall
 	}
-	out := make([]signedSay, 0, max)
-	for _, r := range rows {
-		if len(out) >= max {
-			break
-		}
+	// A page is never cut through sayings of one time: the next page asks
+	// for what is older than the oldest on this one (netloop.go), and those
+	// past the cut would never come. The group goes on whole, up to a
+	// bound (a member's own sayings each have a time of their own: sayTime;
+	// a group this large is somebody's making).
+	n := min(max, len(rows))
+	for n < len(rows) && n < max+saysTieMax && !rows[n].digest && !rows[n-1].digest && rows[n].at.Equal(rows[n-1].at) {
+		n++
+	}
+	out := make([]signedSay, 0, n)
+	for _, r := range rows[:n] {
 		out = append(out, r.ss)
 	}
 	return out

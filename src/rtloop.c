@@ -7,7 +7,10 @@
 #include "ratebridge.h"
 
 #include <limits.h>
-#ifdef __APPLE__
+#ifdef _WIN32
+#include "ldwake_win.h"
+#include <avrt.h>
+#elif defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
@@ -21,7 +24,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(_WIN32)
 #include <sys/syscall.h>
 #endif
 #include <time.h>
@@ -89,6 +92,9 @@ struct rtloop {
     uint32_t last; /* the block counter as rt_start read it */
     pthread_t th;
     int running;
+#ifdef _WIN32
+    ldw_t wake; /* the block's two events, opened by the names in its header (ldwake_win.h) */
+#endif
     _Atomic int quit;
     _Atomic int out_ch, midifx;
 
@@ -166,7 +172,28 @@ static inline float bitsf(uint32_t u) {
 }
 
 /* shared futexes: the plugin is another process */
-#ifdef __APPLE__
+#ifdef _WIN32
+/* Windows: no wait on a word between processes; each word has a named event
+ * (ldwake_win.h, core's, copied: TestWakeHeaderIsCores), waited on with a
+ * high-resolution deadline. */
+#define WAIT_REQ(rt, a, v, ns) ldw_wait(&(rt)->wake, (rt)->wake.req, (a), (v), (ns))
+#define WAKE_REQ(rt, a) ldw_wake((rt)->wake.req)
+#define WAKE_DONE(rt, a) ldw_wake((rt)->wake.done)
+/* A realtime thread on Windows: the multimedia class scheduler's "Pro Audio"
+ * task at its critical priority (what an audio driver's own thread gets), and
+ * the highest priority a thread may have without the realtime class. */
+static void rt_realtime(void) {
+    /* the thread's name, as Windows keeps it (winpthreads' pthread_setname_np tells a debugger only): the
+     * governor finds Pung's block threads by it (sysread_windows.go). Windows 10 1607 and later. */
+    HRESULT(WINAPI * describe)(HANDLE, PCWSTR) =
+        (HRESULT(WINAPI *)(HANDLE, PCWSTR))(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription");
+    if (describe) describe(GetCurrentThread(), L"pung-rt");
+    DWORD task = 0;
+    HANDLE h = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
+    if (h) AvSetMmThreadPriority(h, AVRT_PRIORITY_CRITICAL);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+}
+#elif defined(__APPLE__)
 /* macOS (14.4 and later): the same wait on a word, shared between processes */
 static void futex_wait(uint32_t *a, uint32_t v, long ns) {
     os_sync_wait_on_address_with_timeout(a, v, 4, OS_SYNC_WAIT_ON_ADDRESS_SHARED, OS_CLOCK_MACH_ABSOLUTE_TIME, (uint64_t)ns);
@@ -190,6 +217,11 @@ static void futex_wait(uint32_t *a, uint32_t v, long ns) {
     syscall(SYS_futex, a, FUTEX_WAIT, v, &ts, NULL, 0);
 }
 static void futex_wake(uint32_t *a) { syscall(SYS_futex, a, FUTEX_WAKE, INT_MAX, NULL, NULL, 0); }
+#endif
+#ifndef _WIN32
+#define WAIT_REQ(rt, a, v, ns) futex_wait((a), (v), (ns))
+#define WAKE_REQ(rt, a) futex_wake(a)
+#define WAKE_DONE(rt, a) futex_wake(a)
 #endif
 
 static uint32_t pack(const uint8_t *m, int len) {
@@ -576,7 +608,10 @@ finish:
 
 static void *rt_main(void *arg) {
     rtloop *rt = arg;
-#ifdef __APPLE__
+#if defined(_WIN32)
+    pthread_setname_np(pthread_self(), "pung-rt");
+    rt_realtime();
+#elif defined(__APPLE__)
     pthread_setname_np("pung-rt");
     rt_realtime();
 #else
@@ -588,14 +623,14 @@ static void *rt_main(void *arg) {
     while (!atomic_load_explicit(&rt->quit, memory_order_relaxed)) {
         uint32_t r = __atomic_load_n(req, __ATOMIC_ACQUIRE);
         if (r == last) {
-            futex_wait(req, r, 200000000L);
+            WAIT_REQ(rt, req, r, 200000000L);
             __atomic_add_fetch(alive, 1, __ATOMIC_RELAXED); /* the plugin's sign that we are here */
             continue;
         }
         last = r;
         block(rt);
         __atomic_store_n(done, r, __ATOMIC_RELEASE);
-        futex_wake(done);
+        WAKE_DONE(rt, done);
     }
     return NULL;
 }
@@ -616,7 +651,11 @@ int rt_start(rtloop *rt, void *mem, int size, unsigned version, int priority) {
     if (!rt || !mem || version != LD_IPC_VERSION || size < (int)LD_IPC_SIZE) return -1;
     rt->mem = mem;
     rt->last = __atomic_load_n(u32(rt->mem, LD_OFF_REQ), __ATOMIC_ACQUIRE);
-#ifdef __APPLE__
+#ifdef _WIN32
+    if (ldw_open(&rt->wake, rt->mem) != 0) return -1; /* no events: the service serves the blocks itself */
+    (void)priority; /* the thread makes itself a realtime one (rt_realtime) */
+    int err = pthread_create(&rt->th, NULL, rt_main, rt);
+#elif defined(__APPLE__)
     (void)priority; /* the thread makes itself a realtime one (rt_realtime) */
     int err = pthread_create(&rt->th, NULL, rt_main, rt);
 #else
@@ -631,7 +670,12 @@ int rt_start(rtloop *rt, void *mem, int size, unsigned version, int priority) {
 #endif
     if (err != 0) /* no realtime allowed here (a test): an ordinary thread still serves */
         err = pthread_create(&rt->th, NULL, rt_main, rt);
-    if (err != 0) return -1;
+    if (err != 0) {
+#ifdef _WIN32
+        ldw_close(&rt->wake);
+#endif
+        return -1;
+    }
     rt->running = 1;
     return 0;
 }
@@ -639,9 +683,12 @@ int rt_start(rtloop *rt, void *mem, int size, unsigned version, int priority) {
 void rt_stop(rtloop *rt) {
     if (!rt || !rt->running) return;
     atomic_store(&rt->quit, 1);
-    futex_wake(u32(rt->mem, LD_OFF_REQ));
+    WAKE_REQ(rt, u32(rt->mem, LD_OFF_REQ));
     pthread_join(rt->th, NULL);
     rt->running = 0;
+#ifdef _WIN32
+    ldw_close(&rt->wake);
+#endif
 }
 
 void rt_free(rtloop *rt) {
@@ -768,7 +815,12 @@ int rt_preview_stopping(rtloop *rt) { return atomic_load_explicit(&rt->prev_stop
  * to a block for it. */
 void rt_usage(rtloop *rt, rt_usage_t *o) {
     o->cpu_ns = 0;
-#ifdef __APPLE__
+#if defined(_WIN32)
+    FILETIME c0, e0, k, u;
+    if (rt->running && GetThreadTimes(pthread_gethandle(rt->th), &c0, &e0, &k, &u))
+        o->cpu_ns = ((int64_t)(((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime) +
+                     (int64_t)(((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime)) * 100;
+#elif defined(__APPLE__)
     thread_basic_info_data_t bi;
     mach_msg_type_number_t n = THREAD_BASIC_INFO_COUNT;
     if (rt->running && thread_info(pthread_mach_thread_np(rt->th), THREAD_BASIC_INFO, (thread_info_t)&bi, &n) == KERN_SUCCESS)

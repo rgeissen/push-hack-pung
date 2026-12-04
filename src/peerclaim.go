@@ -226,7 +226,7 @@ func (c *claimStore) forget(account string) {
 // own page came from that Mac: the press is proof. On a Push the page is on
 // the home network, so no request to it proves anything of the kind, and
 // the press has to be made on the Push itself (claimview.go).
-func pressedHere() bool { return onMac }
+func pressedHere() bool { return onComputer }
 
 // claimStatus: what the deployment's own page needs to show
 func (c *claimStore) status() map[string]any {

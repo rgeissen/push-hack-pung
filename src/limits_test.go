@@ -9,6 +9,9 @@ import (
 // counts once (its other devices wait and cost nothing); other modules are
 // never refused.
 func TestEmulatorLimit(t *testing.T) {
+	was := here // (the Push's count, whatever system the test runs on)
+	defer func() { here = was }()
+	here = kindPush
 	cases := []struct {
 		running []string
 		add     string
@@ -55,11 +58,21 @@ func TestLimitsAreTheDeploymentsOwn(t *testing.T) {
 	if why := govRoom("nodalred", 380, nil, running, 4); why != "" {
 		t.Errorf("a Mac: room asked for by costs measured on a Push: %q", why)
 	}
-	if kindOf("darwin").Kind != "mac" || kindOf("linux").Kind != "push" {
+	here = kindPC
+	if why := emulatorRefused("nodalred", running); why != "" {
+		t.Errorf("a PC: an emulator refused by a count that is the Push's: %q", why)
+	}
+	if why := govRoom("nodalred", 380, nil, running, 4); why != "" {
+		t.Errorf("a PC: room asked for by costs measured on a Push: %q", why)
+	}
+	if kindOf("darwin").Kind != "mac" || kindOf("linux").Kind != "push" || kindOf("windows").Kind != "pc" {
 		t.Error("the kind does not follow the system Pung runs on")
 	}
 	if n, ok := kindMac.limits()["emulators"]; ok {
 		t.Errorf("a Mac says it carries %v emulators at once: it has no count", n)
+	}
+	if n, ok := kindPC.limits()["emulators"]; ok {
+		t.Errorf("a PC says it carries %v emulators at once: it has no count", n)
 	}
 	if kindPush.limits()["emulators"] != 2 {
 		t.Error("a Push no longer says it carries two emulators at once")

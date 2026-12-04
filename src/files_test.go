@@ -8,13 +8,18 @@ import (
 	"testing"
 )
 
-// pushDisk: a Push's folders, in a test's own directory.
+// pushDisk: a Push's folders, in a test's own directory (on Windows, as
+// pushFolders lays them out: Move's User Library is Live's folder itself,
+// and Move's words are turned into it, movepaths.go).
 func pushDisk(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	oldA, oldM := abletonDir, moveUserLibrary
-	abletonDir, moveUserLibrary = filepath.Join(dir, "Music", "Ableton"), filepath.Join(dir, "UserData", "UserLibrary")
-	t.Cleanup(func() { abletonDir, moveUserLibrary = oldA, oldM })
+	oldA, oldM, oldL := abletonDir, moveUserLibrary, userLibraryAt
+	abletonDir, moveUserLibrary, userLibraryAt = filepath.Join(dir, "Music", "Ableton"), filepath.Join(dir, "UserData", "UserLibrary"), ""
+	t.Cleanup(func() { abletonDir, moveUserLibrary, userLibraryAt = oldA, oldM, oldL })
+	if !pushLinks {
+		moveUserLibrary = liveUserLibrary()
+	}
 	for _, f := range []string{
 		"User Library/Samples/Drums/Kicks/Kick 2.wav", "User Library/Samples/Drums/Kicks/Kick 10.wav",
 		"User Library/Samples/Drums/Kicks/kick 1.wav", "User Library/Samples/Drums/Snares/Snare.aif",
@@ -29,7 +34,9 @@ func pushDisk(t *testing.T) string {
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, []byte("x"), 0o644)
 	}
-	ensureMoveUserLibrary()
+	if pushLinks {
+		ensureMoveUserLibrary()
+	}
 	return dir
 }
 
@@ -166,8 +173,9 @@ func TestNaturalOrderAndNames(t *testing.T) {
 	if displayName("Kick 808.wav") != "Kick 808" || displayName("Basic.wt2048") != "Basic" || displayName("Kit.json") != "Kit.json" {
 		t.Fatal("display names")
 	}
-	if portablePath(filepath.Join(abletonDir, "User Library", "Samples", "a.wav")) != filepath.Join(moveUserLibrary, "Samples", "a.wav") {
-		t.Fatal("a User Library path is not given in Move's words")
+	pushDisk(t)
+	if got := moveWords(filepath.Join(abletonDir, "User Library", "Samples", "a.wav")); got != filepath.ToSlash(filepath.Join(moveWordsUserLibrary(), "Samples", "a.wav")) {
+		t.Fatalf("a User Library path is not given in Move's words: %q", got)
 	}
 }
 
@@ -210,7 +218,7 @@ func TestWebFilePathsStayInTheLibraries(t *testing.T) {
 	os.MkdirAll(filepath.Join(moveSchwungDir, "modules"), 0o755)
 	os.WriteFile(filepath.Join(moveSchwungDir, "rom.bin"), []byte("x"), 0o644)
 	// a link out of the library does not make its target a library
-	os.Symlink(moveSchwungDir, filepath.Join(abletonDir, "User Library", "Samples", "sneaky"))
+	linkFolder(t, moveSchwungDir, filepath.Join(abletonDir, "User Library", "Samples", "sneaky"))
 	good := []string{filepath.Join(userSamplesDir(), "Loop.wav"), filepath.Join(abletonDir, "Live 13 Core Library", "Samples", "Loops", "Beat.wav"),
 		filepath.Join(userSamplesDir(), "New Folder", "not there yet.wav")}
 	for _, p := range good {

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -393,5 +394,129 @@ func TestAnUnreachableMemberDoesNotHoldUpAnInstall(t *testing.T) {
 	}
 	if time.Since(start) > 2*time.Second {
 		t.Fatalf("Get waited %v on members that did not answer lately", time.Since(start))
+	}
+}
+
+// A folder's time moves in the clock's ticks: a stack saved within the tick
+// of the previous reading left the folder's time where it was, and that
+// reading stood for the folder for good. Made certain here by putting the
+// folder's time back by hand.
+func TestAStackSavedWithinTheFoldersTickIsOffered(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{Stacks: true})
+	giveStack(t, a, "first", []string{"free"}) // (read once here)
+	dir := filepath.Join(a.h.dataDir, "stacks")
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"pung_stack": 1, "name": "second",
+		"modules": []map[string]any{{"role": "synth", "id": "free"}}})
+	if err := os.WriteFile(filepath.Join(dir, "second.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Chtimes(dir, fi.ModTime(), fi.ModTime()) //nolint:errcheck // the same tick
+	a.h.netw.scanLibrary()
+	names := map[string]bool{}
+	for _, it := range a.h.netw.offer("stack").Items {
+		names[it.Name] = true
+	}
+	if !names["first"] || !names["second"] {
+		t.Fatalf("offered %v: a stack saved within the folder's tick is missing", names)
+	}
+}
+
+// The same for a file written twice within one tick at the same size: the
+// checksum read between the two writes named the old bytes for good, and every
+// peer that asked for the item was refused its bytes.
+func TestAPresetWrittenTwiceWithinATickIsReadAgain(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	givePreset(t, a, "free", "Pad")
+	files, _ := filepath.Glob(filepath.Join(a.h.soundsRoot(), "free", "*.json"))
+	if len(files) != 1 {
+		t.Fatalf("the preset's file: %v", files)
+	}
+	path := files[0]
+	fi, _ := os.Stat(path)
+	dirFi, _ := os.Stat(filepath.Dir(path))
+	old, _ := os.ReadFile(path)
+	changed := strings.Replace(string(old), "0.5", "0.7", 1) // the same size
+	if changed == string(old) || len(changed) != len(old) {
+		t.Fatalf("the test's preset is not what it expects: %s", old)
+	}
+	os.WriteFile(path, []byte(changed), 0o644)                       //nolint:errcheck
+	os.Chtimes(path, fi.ModTime(), fi.ModTime())                     //nolint:errcheck
+	os.Chtimes(filepath.Dir(path), dirFi.ModTime(), dirFi.ModTime()) //nolint:errcheck
+	a.h.netw.scanLibrary()
+	sum := sha256.Sum256([]byte(changed))
+	want := hex.EncodeToString(sum[:])
+	for _, it := range a.h.netw.offer("preset").Items {
+		if it.Name == "Pad" && it.ID != want {
+			t.Fatalf("the preset is offered as %s, its bytes are %s", it.ID, want)
+		}
+	}
+}
+
+// Pages of sayings are never cut through sayings of one time, however the
+// clock went: the next page asks for what is older than the oldest on this
+// one, and a saying of that same time past the cut never came (found on
+// Windows, whose wall clock gave 220 ratings made in a loop a few times
+// between them: B heard 217 to 219 of them). And a deployment's own sayings
+// each have a time of their own.
+func TestAPageOfSayingsIsNotCutThroughOneTime(t *testing.T) {
+	ix := &netIndex{says: map[string]signedSay{}, read: map[string]*netSay{}}
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	add := func(k string, at time.Time) {
+		ix.read[k] = &netSay{Kind: sayRating, At: at}
+		ix.says[k] = signedSay{Say: k}
+	}
+	// 190 newer ones, then 30 of one time across the cut at 200, then 40 older
+	for i := 0; i < 190; i++ {
+		add(fmt.Sprintf("new%03d", i), base.Add(time.Duration(1000-i)*time.Second))
+	}
+	for i := 0; i < 30; i++ {
+		add(fmt.Sprintf("tie%03d", i), base)
+	}
+	for i := 0; i < 40; i++ {
+		add(fmt.Sprintf("old%03d", i), base.Add(-time.Duration(i+1)*time.Second))
+	}
+	heard := map[string]bool{}
+	before := time.Time{}
+	for page := 0; page < 10; page++ {
+		got := ix.since(time.Time{}, before, 0)
+		if len(got) == 0 {
+			break
+		}
+		lo := time.Time{}
+		for _, ss := range got {
+			heard[ss.Say] = true
+			if at := ix.read[ss.Say].At; lo.IsZero() || at.Before(lo) {
+				lo = at
+			}
+		}
+		before = lo // (as the cursor asks for the page further back: netloop.go)
+	}
+	if len(heard) != len(ix.read) {
+		t.Fatalf("paged back, %d of %d sayings came", len(heard), len(ix.read))
+	}
+	// one time for more than a page carries beyond its size: bounded
+	ix = &netIndex{says: map[string]signedSay{}, read: map[string]*netSay{}}
+	for i := 0; i < saysPerCall+saysTieMax+100; i++ {
+		add(fmt.Sprintf("tie%03d", i), base)
+	}
+	if n := len(ix.since(time.Time{}, time.Time{}, 0)); n != saysPerCall+saysTieMax {
+		t.Fatalf("a page of one time carries %d", n)
+	}
+	// a deployment's own sayings: each later than the last, whatever the clock says
+	last := sayTime()
+	for i := 0; i < 1000; i++ {
+		at := sayTime()
+		if !at.After(last) {
+			t.Fatalf("a saying made here at %v, after one at %v", at, last)
+		}
+		last = at
 	}
 }

@@ -68,7 +68,7 @@ func TestTheCatalogBringsAnInstrumentsInterface(t *testing.T) {
 	}
 	files["/catalog/ui/"+strings.Repeat("d", 64)] = []byte("not the file named")
 	const at = "2026-12-02T12:00:00Z"
-	doc, _ := json.Marshal(map[string]any{"catalog_version": 1, "generated_at": at, "modules": ents})
+	doc, _ := json.Marshal(map[string]any{"catalog_version": 1, "platform": packPlatform, "generated_at": at, "modules": ents})
 	files["/catalog/catalog.json"] = doc
 	files["/catalog/catalog.json.sig"] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, doc)))
 	var asked atomic.Int32

@@ -25,7 +25,6 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -151,7 +150,7 @@ func runScoutChild(modulesDir string, job scoutJob) (*scoutResult, error) {
 		return nil, err
 	}
 	cmd := exec.Command(exe, "-scout-job", in, "-scout-out", out, "-modules", modulesDir, "-data", dir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = groupAttr()
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	if err := cmd.Start(); err != nil {
@@ -163,11 +162,11 @@ func runScoutChild(modulesDir string, job scoutJob) (*scoutResult, error) {
 	select {
 	case werr = <-done:
 	case <-time.After(scoutTimeout):
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) //nolint:errcheck
+		killTree(cmd.Process)
 		<-done
 		return nil, fmt.Errorf("it did not finish in %v", scoutTimeout)
 	}
-	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) //nolint:errcheck // whatever it left running
+	killTree(cmd.Process) // whatever it left running
 	var res scoutResult
 	if raw, err := os.ReadFile(out); err == nil && json.Unmarshal(raw, &res) == nil {
 		if res.Why != "" {

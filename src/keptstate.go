@@ -348,8 +348,12 @@ var runningLive = liveIdentity
 // liveIdentity names the running Live: its pid and when it started. "" when
 // Live is not running.
 func liveIdentity() string {
-	if onMac {
-		if pid, at, ok := macLive(); ok {
+	if onComputer {
+		pid, at, ok := macLive()
+		if onWindows {
+			pid, at, ok = winLive()
+		}
+		if ok {
 			return strconv.Itoa(pid) + "@" + strconv.FormatInt(at.UnixMicro(), 10)
 		}
 		return ""

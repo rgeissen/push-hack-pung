@@ -28,7 +28,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -233,7 +232,7 @@ func runProbeChild(exe, modulesDir string, m ModuleInfo) screenVerdict {
 	f.Close()
 	defer os.Remove(out)
 	cmd := exec.Command(exe, "-probe-module", m.ID, "-probe-out", out, "-modules", modulesDir, "-data", os.TempDir())
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = groupAttr()
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	if err := cmd.Start(); err != nil {
@@ -245,11 +244,11 @@ func runProbeChild(exe, modulesDir string, m ModuleInfo) screenVerdict {
 	select {
 	case werr = <-done:
 	case <-time.After(screenTimeout):
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) //nolint:errcheck
+		killTree(cmd.Process)
 		<-done
 		return screenVerdict{OK: false, Timeout: true, Why: fmt.Sprintf("its probe did not finish in %v", screenTimeout)}
 	}
-	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) //nolint:errcheck // whatever it left running
+	killTree(cmd.Process) // whatever it left running
 	if werr != nil {
 		return screenVerdict{OK: false, Why: fmt.Sprintf("its probe failed (%v): %s", werr, lastLine(buf.Bytes()))}
 	}

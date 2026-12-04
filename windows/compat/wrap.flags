@@ -1,0 +1,5 @@
+-Wl,--wrap=fopen -Wl,--wrap=fopen64 -Wl,--wrap=freopen -Wl,--wrap=_open -Wl,--wrap=open -Wl,--wrap=open64
+-Wl,--wrap=_stat64i32 -Wl,--wrap=stat64i32 -Wl,--wrap=_stat64 -Wl,--wrap=stat64 -Wl,--wrap=_stat32i64 -Wl,--wrap=stat32i64 -Wl,--wrap=_stat32 -Wl,--wrap=stat32
+-Wl,--wrap=access -Wl,--wrap=_access -Wl,--wrap=mkdir -Wl,--wrap=_mkdir -Wl,--wrap=rmdir -Wl,--wrap=_rmdir
+-Wl,--wrap=unlink -Wl,--wrap=_unlink -Wl,--wrap=remove -Wl,--wrap=rename
+-Wl,--wrap=opendir -Wl,--wrap=readdir -Wl,--wrap=rewinddir -Wl,--wrap=closedir -Wl,--wrap=telldir -Wl,--wrap=seekdir

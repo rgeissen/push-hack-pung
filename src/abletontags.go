@@ -23,7 +23,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"syscall"
 
 	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
@@ -318,8 +317,8 @@ func writeAbletonTags(presets, vendor string, classes []*livedevice.Class, tagsO
 	}
 	uid, gid := -1, -1
 	if st, err := os.Stat(presets); err == nil {
-		if s, ok := st.Sys().(*syscall.Stat_t); ok {
-			uid, gid = int(s.Uid), int(s.Gid)
+		if u, g, ok := ownerOf(st); ok {
+			uid, gid = u, g
 		}
 	}
 	changed := 0

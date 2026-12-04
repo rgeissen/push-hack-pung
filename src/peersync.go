@@ -48,7 +48,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -657,10 +656,9 @@ func (e *offsetError) Error() string { return "the part held here has another le
 var errPeerBusy = errors.New("that file is arriving from another deployment right now")
 
 func freeAt(dir string) int64 {
-	var fs syscall.Statfs_t
 	for d := dir; ; d = filepath.Dir(d) {
-		if syscall.Statfs(d, &fs) == nil {
-			return int64(fs.Bavail) * int64(fs.Bsize)
+		if _, free, ok := diskSpace(d); ok {
+			return free
 		}
 		if d == filepath.Dir(d) {
 			return -1

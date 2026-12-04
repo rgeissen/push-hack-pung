@@ -33,7 +33,7 @@ func packDoc(at string, mods ...packMod) []byte {
 		}
 		ms = append(ms, e)
 	}
-	raw, _ := json.Marshal(map[string]any{"catalog_version": 1, "generated_at": at, "modules": ms})
+	raw, _ := json.Marshal(map[string]any{"catalog_version": 1, "platform": packPlatform, "generated_at": at, "modules": ms}) // (a pack for this machine)
 	return raw
 }
 
@@ -189,6 +189,11 @@ func TestPackOfAnotherPlatformIsRefused(t *testing.T) {
 		{"", "macos-arm64", false},
 		{"push3-x86_64", "macos-arm64", false},
 		{"macos-arm64", "macos-arm64", true},
+		{"", "windows-x86_64", false},
+		{"push3-x86_64", "windows-x86_64", false},
+		{"macos-arm64", "windows-x86_64", false},
+		{"windows-x86_64", "push3-x86_64", false},
+		{"windows-x86_64", "windows-x86_64", true},
 	} {
 		if got := platformFits(c.has, c.want); got != c.ok {
 			t.Errorf("a pack for %q on %q: %v, want %v", c.has, c.want, got, c.ok)

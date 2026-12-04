@@ -20,12 +20,10 @@ void pung_paths_set_home(const char *home, const char *keep);
 import "C"
 
 import (
-	"encoding/xml"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
 	"unsafe"
 )
 
@@ -97,46 +95,11 @@ func pushFolders(data string) {
 
 // liveLibrary: where Live keeps its libraries on this Mac (~/Music/Ableton:
 // the packs), and the player's User Library, which Live's settings may name
-// anywhere (Library.cfg of the Live last used; "": none found, the usual place)
+// anywhere (livelibrary.go)
 func liveLibrary() (home, user string) {
-	home = filepath.Join(homeDir(), "Music", "Ableton")
-	cfgs, _ := filepath.Glob(filepath.Join(homeDir(), "Library", "Preferences", "Ableton", "Live *", "Library.cfg"))
-	sort.Slice(cfgs, func(i, j int) bool {
-		a, _ := os.Stat(cfgs[i])
-		b, _ := os.Stat(cfgs[j])
-		return a != nil && b != nil && a.ModTime().After(b.ModTime())
-	})
-	for _, p := range cfgs {
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		if dir := userLibraryIn(raw); dir != "" && isDir(dir) {
-			return home, dir
-		}
-	}
-	return home, ""
+	return filepath.Join(homeDir(), "Music", "Ableton"),
+		userLibraryNamed(filepath.Join(homeDir(), "Library", "Preferences", "Ableton", "Live *", "Library.cfg"))
 }
 
-// userLibraryIn: the User Library a Library.cfg names ("": it names none)
-func userLibraryIn(raw []byte) string {
-	var doc struct {
-		Projects []struct {
-			Name struct {
-				Value string `xml:"Value,attr"`
-			} `xml:"ProjectName"`
-			Path struct {
-				Value string `xml:"Value,attr"`
-			} `xml:"ProjectPath"`
-		} `xml:"ContentLibrary>UserLibrary>LibraryProject"`
-	}
-	if xml.Unmarshal(raw, &doc) != nil {
-		return ""
-	}
-	for _, p := range doc.Projects {
-		if p.Path.Value != "" && p.Name.Value != "" {
-			return filepath.Join(p.Path.Value, p.Name.Value)
-		}
-	}
-	return ""
-}
+// pushLinks: made through the paths library (pushFolders above), as on a Push (userdata.go)
+const pushLinks = true

@@ -1,0 +1,28 @@
+--- a/src/host/schwung_port.h	2026-12-04 12:24:11.294134600 +0100
++++ b/src/host/schwung_port.h	2026-12-04 12:24:11.366080900 +0100
+@@ -60,6 +60,25 @@
+     if (*s) { dispatch_release(*s); *s = NULL; }
+ }
+ 
++#elif defined(_WIN32)
++
++/* Windows (Pung's build: windows/compat): a kernel semaphore. Its post is one
++ * call into the kernel and takes no lock in the process, which keeps the
++ * property above; winpthreads' sem_post takes a mutex and would not. The
++ * calls are Pung's layer's (pungcompat.c), so this header pulls in no
++ * windows.h. */
++
++typedef void *schwung_sem_t;
++int pung_sem_init(void **s);
++void pung_sem_post(void **s);
++int pung_sem_wait(void **s);
++void pung_sem_destroy(void **s);
++
++static inline int schwung_sem_init(schwung_sem_t *s)    { return pung_sem_init(s); }
++static inline void schwung_sem_post(schwung_sem_t *s)   { pung_sem_post(s); }
++static inline int schwung_sem_wait(schwung_sem_t *s)    { return pung_sem_wait(s); }
++static inline void schwung_sem_destroy(schwung_sem_t *s) { pung_sem_destroy(s); }
++
+ #else /* Linux and anything else with working unnamed POSIX semaphores */
+ 
+ #include <semaphore.h>

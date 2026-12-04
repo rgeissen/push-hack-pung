@@ -1,16 +1,112 @@
-# Pung on Windows: where it starts
+# Pung on Windows
 
-*Written 2026-12-04, at Pung 0.9.0, before any work on Windows. Nothing here has been built or run on
-Windows yet; where a Windows fact is assumed and not checked, it says "to check".*
+*Begun 2026-12-04, at Pung 0.9.0, on a Windows 11 PC (x86-64, build 26200). The sections from "What a
+Windows port has to answer" on are the plan as it was written before any work; "Built and measured" is
+what holds now. Where a Windows fact is not checked yet, it says "to check".*
 
 ## Where things stand
 
-- **Pung runs on a Push 3 (Linux) and on a Mac (Apple silicon).** On Windows there is no Pung.
-- **The Pung Installer already builds for Windows** (`scripts/build-installer.sh`, `installer/`): from a
-  Windows PC it installs Pung onto a Push. Its "This Mac" target has no Windows twin yet.
-- **The Mac port is the model.** It was done in steps that each proved one thing (`docs/PUNG-MACOS.md`,
-  `macos/README.md`), and a Windows port has the same shape with other system calls. The design document
-  for the Mac said so itself ("Not in this design: Windows (the same shape, other system calls)").
+- **Pung builds and runs on Windows from this repository** (`windows/`), unreleased: the plugin
+  (`Pung.vst3`, core's livedevice with a Windows port), Pung's process (`pung.exe`, the same `src/` as the
+  Push's), the chain host and its built-in modules, Pung's MIDI sink, and Braids, the first instrument.
+  **Not yet seen in a host**: Live 12 and Live 13 are on the PC and are the next test.
+- **The Pung Installer builds for Windows** (`scripts/build-installer.sh`), and from a PC installs Pung
+  onto a Push; a "This PC" target is not built.
+- **The Mac port is the model** (`docs/PUNG-MACOS.md`), and the Windows port follows it step by step.
+
+## Built and measured (2026-12-04)
+
+**The tools** (`windows/tools.sh`, pinned, in `build/tools`; nothing installed on the machine; `. windows/env.sh`
+puts them on the path): llvm-mingw (clang, the UCRT C runtime) for C, C++ and cgo, Go, CMake, Ninja,
+Python. **One toolchain for everything**, the plugin included: a module's makefile is GCC's, and clang
+takes it. Everything is linked statically: the plugin, `pung.exe` and every module import system DLLs
+only, which the builds check (`windows/build.sh`, `windows/build-modules.sh`).
+
+**The plugin** (`windows/build.sh`; `windows/patches/core-windows.patch` over core and its macOS port, written
+by `windows/make-patch.sh` from the tree `build/windows/core`, which the build refuses to throw away while it
+holds edits the patch does not):
+
+- A device's shared memory is a named file mapping; the block's two wake words are two auto-reset named
+  events (`Local\livedevice-<pid>-<id>-req|done`), named from two header words Linux and macOS leave
+  unused, so `livedevice_ipc.h` is unchanged (`ldwake_win.h`; Pung's copy in `src/` is held equal by
+  `TestWakeHeaderIsCores`, read out of the patch). The deadline under a millisecond is a high-resolution
+  waitable timer. The socket is AF_UNIX through Winsock.
+- **Steinberg's validator: 9964 tests, 0 failed** (`windows/build.sh validate <classes.json>`). Core's device
+  layer tests pass with the race detector on Windows and on Linux (`windows/build.sh test`).
+- **The host test** (`playtest.exe`, a Pro Audio thread with the timer at 1 ms, as a host's audio thread is
+  on Windows): Braids through `Pung.vst3` and a running Pung, 3000 blocks of 128 at 44.1 kHz, **every
+  block sounding, hand-off 155 탎 on average, 428 탎 at worst, of 2902 탎**; Pung's own block at most
+  85 탎; no late block. (Paced by a thread at normal priority and Windows' default 15.6 ms timer, the test
+  measured its own lateness: a worst of 20 ms with Pung's side unchanged.)
+
+**Pung's process** (`pung.exe`, `windows/build.sh`; data in `%LOCALAPPDATA%\Pung`, the plugin in
+`%LOCALAPPDATA%\Programs\Common\VST3`, listening on 127.0.0.1 only):
+
+- **Kinds**: a deployment of kind `pc`, with no count of emulators (`deployment.go`); `onWindows`, and
+  `onComputer` where the code means "a Mac or a PC, not a Push" (every former `onMac` of that meaning).
+- **Readings** from Windows' own calls (`sysread_windows.go`): processor time of the system, of a process
+  and of each thread by its description (`rtloop.c` names its block thread `pung-rt`), memory, battery,
+  Windows' version (11 from build 22000), and Live as it runs (`Ableton Live <n> <edition>.exe`, the newest
+  of them: `winLive`). Seen answering `/api/system` on this PC.
+- **The realtime loop** (`rtloop.c`, `bridge.c`): the block thread is MMCSS "Pro Audio" at high priority
+  and time-critical. Windows has no priority inheritance for a mutex: the slot's lock is held at a
+  priority ceiling instead (the holder raised while it holds it).
+- **Process trees**: a job object (kill on close) where Linux uses process groups; the probe's and the
+  scout's children open a job of their own.
+- **Move's folders** (`movepaths.go`): Go on Windows calls Windows directly, and `/data/UserData` would be
+  `C:\data\UserData`, a folder any user may make. So Pung's Go side never names those paths there: its
+  places are the folders themselves (`place_windows.go`, `pushFolders`), and every path crosses in one
+  place, both ways: `diskPath` (a path a module names, to list or open here) and `moveWords` (a path here,
+  handed to a module or kept: favourites, recents, a sample chosen in the browser), so **a Set saved on a PC
+  names Move's paths and opens on a Push** (`TestMovePathsCross`). On a Push and a Mac `diskPath` is the
+  identity and `moveWords` turns Live's User Library into Move's link, as before.
+- **Paths compare without case on Windows** (`pathWithin`), and with Windows' separator: before, a path on
+  Windows was "within" a folder only when it was that folder, and every library place and the web door's
+  check failed.
+- **A junction is a link** for the web door (`realPath`, `GetFinalPathNameByHandle`): Go's `EvalSymlinks`
+  does not follow one since Go 1.23, and a junction needs no privilege to make; one in the User Library
+  pointing into Pung's folder would otherwise have let the door read ROMs (`TestWebFilePathsStayInTheLibraries`
+  makes a junction on Windows).
+- **A port still held by a stopping Pung is waited for** on Windows too: Windows says `WSAEADDRINUSE`, which
+  Go does not take for `EADDRINUSE` (`addrInUse`; it ended the test program at the first run, and would have
+  ended a restarted Pung at once).
+- **The network's pages of sayings are never cut through one time** (`since`, `sayTime` in `netindex.go`; for
+  every platform): Windows' wall clock moves in steps, 220 ratings made in a loop shared a few times, and the
+  page boundary dropped 1 to 3 of them for good (`TestADigestOlderThanTwoHundredRatingsStillReachesAMember`
+  failed 7 times in 30). A deployment's own sayings now each have a later time than the last, and a page
+  carries a group of one time whole (up to 50 beyond its 200); the wire is unchanged
+  (`TestAPageOfSayingsIsNotCutThroughOneTime`).
+- **The tests**: Pung's whole suite runs on Windows (199 s) and on Linux in Docker, both green. Tests that
+  describe a Push now say so (`here = kindPush`, `onComputer = false`) and check what a computer does
+  beside it; a pack a test makes names this machine's platform. Before, nine tests failed on any system
+  but Linux and the suite did not compile on a Mac or a PC (helpers tagged `linux` used by untagged tests).
+
+**Modules** (`windows/build-modules.sh`, `windows/compat/`): a module is built unchanged, with a header in
+front of every file (`pung-windows-compat.h`: POSIX's names Windows lacks) and Pung's layer linked in
+(`pungcompat.c`, the file calls wrapped at the link, `wrap.flags`): Move's paths turned into the same
+folders Pung uses (told to the module by `PUNG_SCHWUNG`, `PUNG_USERLIBRARY`, `PUNG_USERDATA`, `PUNG_SHM`;
+`/tmp` is the temporary folder), names in UTF-8 to Windows' wide calls, files opened as binary (as on
+Linux), `rename` replacing what is there, `opendir` and its kin with `d_type`, `dlopen` and its kin,
+semaphores, and `sched_setscheduler` as MMCSS. `windows/compat/test/run.sh` holds it (a DLL built as a
+module, names outside ASCII, each of Move's folders, nothing made at the drive's root). The chain host
+takes Pung's patches and one for Windows (`windows/patches/chain-host-windows.patch`, its semaphores).
+Braids is taken from the branch of Pung's fork that ships (`pung-live-mod`, by `git archive`).
+
+**In Live 12 (12.4.16 Suite, 2026-12-04, the owner at the PC)**: Braids, made by Live through `Pung.vst3` from
+a Pung started with its own places, **played**: notes from Live's computer keyboard in, sound out, 91,600
+blocks at 44.1 kHz with no late block, the slowest of Pung's blocks 436 탎. Live's log: "plugin processor
+successfully loaded: Pung 'Braids'". **Live 12 does not scan the per-user VST3 folder**
+(`%LOCALAPPDATA%\Programs\Common\VST3`, VST3's own place for one user) with "Use VST3 Plug-In System
+Folders" on: it was found only once that folder was named as Live's custom folder. So a PC's installer
+either installs into `C:\Program Files\Common Files\VST3` (an administrator, once) or names the custom
+folder for the player; and since Pung writes its classes beside the bundle while it runs, a bundle under
+Program Files needs that one folder writable by the player (to decide with the installer). The device's
+window does not open: not built yet (WebView2). Live 13 (13.0b29) crashed on its own on this PC, with or
+without Pung, and is not tried yet.
+
+**Not tested yet**: Live 13, any other host, the device's window (WebView2, not built), a Pung restarted by its
+watchdog (`syscall.Exec` does not exist on Windows: to build), Pung started with the player (to build),
+the Rack (WASAPI and MIDI, not built), the installer's "This PC", Max for Live, the pack beyond Braids.
 
 ## What a Windows port has to answer, layer by layer
 
@@ -76,7 +172,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
 
 ## Decisions for the owner
 
-1. The toolchain: MSVC (clang-cl) or MinGW. Modules mostly come with GCC-style makefiles; MinGW is the
-   shorter way for them, MSVC the usual one for a VST3 plugin.
+1. The toolchain: chosen for the work so far, llvm-mingw for everything (above); MSVC stays possible for
+   the plugin alone, if a host ever needs it.
 2. Code signing on Windows (Authenticode), when others are to install it.
 3. Windows on ARM: left out unless asked for.

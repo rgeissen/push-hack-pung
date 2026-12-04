@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"syscall"
 	"time"
 )
 
@@ -145,8 +144,8 @@ func setVst3Scan(want bool) error {
 	if err := os.WriteFile(tmp, out, st.Mode().Perm()); err != nil {
 		return err
 	}
-	if s, ok := st.Sys().(*syscall.Stat_t); ok {
-		os.Chown(tmp, int(s.Uid), int(s.Gid))
+	if uid, gid, ok := ownerOf(st); ok {
+		os.Chown(tmp, uid, gid)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)

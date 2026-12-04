@@ -19,15 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 )
-
-// leadProcessGroup: Pung's children (and theirs) are one group with it.
-func leadProcessGroup() {
-	if err := syscall.Setpgid(0, 0); err != nil {
-		log.Printf("procs: own process group: %v", err)
-	}
-}
 
 type procInfo struct {
 	pid, ppid, pgid int
@@ -37,6 +29,9 @@ type procInfo struct {
 func listProcs() []procInfo {
 	if onMac {
 		return macListProcs()
+	}
+	if onWindows {
+		return winListProcs()
 	}
 	ents, _ := os.ReadDir("/proc")
 	var out []procInfo
@@ -82,18 +77,21 @@ func killOrphans(exe string) {
 			continue
 		}
 		log.Printf("procs: ending pid %d (%s), left by an earlier Pung", p.pid, p.comm)
-		syscall.Kill(p.pid, syscall.SIGKILL) //nolint:errcheck
+		killPID(p.pid)
 	}
 }
 
 // killGroup ends what is left of Pung's process group: run last, after
 // every module was unloaded and had its chance to end its own children.
 func killGroup() {
+	if onWindows {
+		return // Pung's job ends them as Pung ends (procs_windows.go)
+	}
 	self := os.Getpid()
 	for _, p := range listProcs() {
 		if p.pid != self && p.pgid == self {
 			log.Printf("procs: ending pid %d (%s), still running at stop", p.pid, p.comm)
-			syscall.Kill(p.pid, syscall.SIGKILL) //nolint:errcheck
+			killPID(p.pid)
 		}
 	}
 }

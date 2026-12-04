@@ -14,7 +14,8 @@ package main
 
 /*
 #cgo CFLAGS: -O2 -std=gnu11 -I${SRCDIR}
-#cgo LDFLAGS: -ldl -lm -lpthread
+#cgo !windows LDFLAGS: -ldl -lm -lpthread
+#cgo windows LDFLAGS: -lavrt -lm -l:libwinpthread.a
 #include <stdlib.h>
 #include "bridge.h"
 */

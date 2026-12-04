@@ -19,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -86,6 +85,9 @@ func meminfo() (total, avail int64) {
 	if onMac {
 		return macMeminfo()
 	}
+	if onWindows {
+		return winMeminfo()
+	}
 	raw, err := os.ReadFile("/proc/meminfo")
 	if err != nil {
 		return 0, 0
@@ -110,6 +112,9 @@ func meminfo() (total, avail int64) {
 func battery() map[string]any {
 	if onMac {
 		return macBattery()
+	}
+	if onWindows {
+		return winBattery()
 	}
 	dirs, _ := filepath.Glob("/sys/class/power_supply/*")
 	for _, d := range dirs {
@@ -151,6 +156,9 @@ func temperature() float64 {
 func osRelease() (name, version string) {
 	if onMac {
 		return macOSRelease()
+	}
+	if onWindows {
+		return winOSRelease()
 	}
 	raw, _ := os.ReadFile("/etc/os-release")
 	for _, line := range strings.Split(string(raw), "\n") {
@@ -211,9 +219,8 @@ func (h *Host) systemInfo() map[string]any {
 	if total, avail := meminfo(); total > 0 {
 		out["memory"] = map[string]any{"total": total, "available": avail}
 	}
-	var fs syscall.Statfs_t
-	if h.dataDir != "" && syscall.Statfs(h.dataDir, &fs) == nil {
-		out["disk"] = map[string]any{"total": int64(fs.Blocks) * int64(fs.Bsize), "free": int64(fs.Bavail) * int64(fs.Bsize)}
+	if total, free, ok := diskSpace(h.dataDir); h.dataDir != "" && ok {
+		out["disk"] = map[string]any{"total": total, "free": free}
 	}
 	if b := battery(); b != nil {
 		out["battery"] = b

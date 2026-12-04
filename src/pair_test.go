@@ -15,9 +15,9 @@ import (
 // home addresses and its page's port; once in an account it says nothing and
 // shows nothing; the code changes after its ten minutes.
 func TestACodeIsSaidWhileInNoAccountAndNotAfter(t *testing.T) {
-	if onMac {
-		t.Skip("a Mac shows no code: its page answers that Mac alone")
-	}
+	wasComputer := onComputer // (a Push's code, on whatever system the test runs; a computer's below)
+	onComputer = false
+	t.Cleanup(func() { onComputer = wasComputer })
 	peerWorld(t)
 	var mu sync.Mutex
 	var said []map[string]any
@@ -99,5 +99,11 @@ func TestACodeIsSaidWhileInNoAccountAndNotAfter(t *testing.T) {
 	}
 	if a.pl.pairRound(context.Background()) {
 		t.Fatal("a deployment in an account said a code")
+	}
+	// a computer, in no account: none either (its page answers that computer alone)
+	onComputer = true
+	c := newDep(t, "PC", true)
+	if code := c.pl.pairCode(); code != "" {
+		t.Fatalf("a computer shows a code: %q", code)
 	}
 }

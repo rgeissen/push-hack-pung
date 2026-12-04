@@ -9,6 +9,9 @@ import (
 // An emulator starts only while half a core stays free with every emulator playing;
 // one at rest is counted as if it played.
 func TestGovernorKeepsRoom(t *testing.T) {
+	was := here // (costs measured on a Push, whatever system the test runs on)
+	defer func() { here = was }()
+	here = kindPush
 	cases := []struct {
 		name    string
 		module  string

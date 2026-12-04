@@ -112,14 +112,18 @@ func main() {
 	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
 
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
-		ensureMovePungLink(base)
-		ensureMoveUserLibrary()
+		if pushLinks { // (not on Windows: place_windows.go)
+			ensureMovePungLink(base)
+			ensureMoveUserLibrary()
+		}
 		go tidyUserLibrary()
 		// what an earlier Pung's modules forked must not hold on (procs.go)
 		leadProcessGroup()
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			killOrphans(real)
 		}
+	} else {
+		ownChildren() // a probe's or a scout's: what its module starts ends with it (procs_*.go)
 	}
 	if err := engineInit(filepath.Join(*modules, "chain")); err != nil {
 		log.Fatalf("chain host: %v", err)
@@ -187,7 +191,7 @@ func main() {
 	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
-	if onMac {
+	if onComputer {
 		// a device's frames and the Push's controls for the Max for Live devices (face.go, livewrap.go):
 		// a computer's alone. On a Push the page answers the whole home network, and anybody there could
 		// keep it encoding and writing frames to its flash (the review of 2026-12-03)
@@ -246,7 +250,7 @@ func main() {
 	}
 
 	alsaseq.WaitForBootSettle()
-	if err := h.openPort(); err != nil && !onMac { // (a Mac has no such port: Live reaches a device through the plugin)
+	if err := h.openPort(); err != nil && !onComputer { // (a computer has no such port: Live reaches a device through the plugin)
 		log.Printf("midi: %v (slots play, but Live cannot reach them)", err)
 	}
 	for i := 0; i < *nslots; i++ {
@@ -441,6 +445,16 @@ func main() {
 	}
 }
 
+// addrInUse: the port is held by another (Windows says so in a code of its
+// own, WSAEADDRINUSE, which Go does not take for EADDRINUSE)
+func addrInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	var e syscall.Errno
+	return onWindows && errors.As(err, &e) && e == 10048
+}
+
 // listenWaiting: the port, waiting up to max for a Pung that still holds it
 // to be gone. Fatal after that, as before.
 func listenWaiting(addr string, max time.Duration) net.Listener {
@@ -450,7 +464,7 @@ func listenWaiting(addr string, max time.Duration) net.Listener {
 		if err == nil {
 			return ln
 		}
-		if !errors.Is(err, syscall.EADDRINUSE) || time.Now().After(until) {
+		if !addrInUse(err) || time.Now().After(until) {
 			log.Fatalf("http: %v", err)
 		}
 		if !said {

@@ -13,7 +13,7 @@ import "runtime"
 //
 // The same word names the kind on pung.live (site/pushlink.js, KINDS).
 type deploymentKind struct {
-	Kind string // "push" | "mac"
+	Kind string // "push" | "mac" | "pc"
 	Name string // as a sentence says it: "the most a Push carries"
 	// MaxEmulators: emulators that run together; 0: no count of its own.
 	MaxEmulators int
@@ -26,6 +26,8 @@ type deploymentKind struct {
 var (
 	kindPush = deploymentKind{Kind: "push", Name: "Push", MaxEmulators: 2, EmulatorCosts: true}
 	kindMac  = deploymentKind{Kind: "mac", Name: "Mac"}
+	// A Windows PC: no count measured there either (docs/PUNG-WINDOWS.md).
+	kindPC = deploymentKind{Kind: "pc", Name: "PC"}
 )
 
 // here: the kind this Pung runs on. (A variable: the tests look at a Mac's limits from a Push's build.)
@@ -35,11 +37,22 @@ func kindOf(goos string) deploymentKind {
 	if goos == "darwin" {
 		return kindMac
 	}
+	if goos == "windows" {
+		return kindPC
+	}
 	return kindPush
 }
 
 // onMac: the system's own readings come from macOS's calls (sysread_darwin.go), not from /proc.
 var onMac = runtime.GOOS == "darwin"
+
+// onWindows: the same for Windows' calls (sysread_windows.go). Where a place
+// means "a computer, not a Push", it asks onComputer.
+var onWindows = runtime.GOOS == "windows"
+
+// onComputer: a Mac or a Windows PC: Pung beside a host on the player's own
+// machine, answering that machine alone (place_*.go), not a Push.
+var onComputer = onMac || onWindows
 
 // limits: what this deployment carries, as /api/system answers it.
 func (k deploymentKind) limits() map[string]any {

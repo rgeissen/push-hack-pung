@@ -14,8 +14,9 @@ func init() { releaseURL = "http://127.0.0.1:1/release.json" } // the tests neve
 // while it is told to ask pung.live nothing, and says nothing for a release
 // that is its own or older.
 func TestNewestPung(t *testing.T) {
-	oldURL, oldVer := releaseURL, buildVersion
-	defer func() { releaseURL, buildVersion = oldURL, oldVer; newest = newestRelease{} }()
+	oldURL, oldVer, oldHere := releaseURL, buildVersion, here
+	defer func() { releaseURL, buildVersion, here = oldURL, oldVer, oldHere; newest = newestRelease{} }()
+	here = kindPush // (a release.json's own version is the Push's: newest_mac_test.go has the others)
 	var served atomic.Value
 	served.Store(`{"version":"0.7.1","download_url":"x"}`)
 	var hits atomic.Int32

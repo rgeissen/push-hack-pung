@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 import (
@@ -10,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -20,36 +17,6 @@ import (
 // own (scripts/screens/). The emulators' records carry no values: their
 // panels show what Pung draws without the player's firmware or factory
 // sounds, which never go into a package or a public page.
-
-const cardShotDir = "../scripts/screens"
-
-// cardShotModules: the modules whose screen files draw a front panel.
-func cardShotModules() []string {
-	var ids []string
-	for _, rel := range []string{"../overrides", "../native"} {
-		ents, _ := os.ReadDir(rel)
-		for _, e := range ents {
-			raw, err := os.ReadFile(filepath.Join(rel, e.Name(), "push_ui.js"))
-			if err == nil && (strings.Contains(string(raw), "front_panel: true") || strings.Contains(string(raw), "takeover: true")) {
-				ids = append(ids, e.Name())
-			}
-		}
-	}
-	sort.Strings(ids)
-	return ids
-}
-
-func cardShotProbes(t *testing.T) map[string]screenVerdict {
-	raw, err := os.ReadFile(filepath.Join(cardShotDir, "probes.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probes := map[string]screenVerdict{}
-	if err := json.Unmarshal(raw, &probes); err != nil {
-		t.Fatal(err)
-	}
-	return probes
-}
 
 // Every module with a front panel can be drawn for its card: its probe
 // record is kept (a new screen needs one: copy it from the Push's
@@ -72,10 +39,6 @@ func TestCardShotInputs(t *testing.T) {
 		}
 	}
 }
-
-// cardShotEmulators: the modules that play the player's own firmware; their
-// sounds (factory or not) are the player's too
-var cardShotEmulators = map[string]bool{"xenia": true, "vavra": true, "ostirus": true, "osirus": true, "nodalred": true, "jp8000": true, "minijv": true}
 
 // neutralValues: an emulator's panel without a sound of the player's: each
 // parameter at its declared default, else a list at its first option and a

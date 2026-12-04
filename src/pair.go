@@ -62,7 +62,7 @@ var pairCodeOf = func() string {
 // pairCode: the code to show, made or renewed on the way. "" where no code
 // is shown: a Mac, a deployment in an account, or no network at all.
 func (pl *peerLayer) pairCode() string {
-	if pl == nil || onMac || pl.ps == nil || pl.ps.registered() {
+	if pl == nil || onComputer || pl.ps == nil || pl.ps.registered() {
 		return ""
 	}
 	pl.pair.mu.Lock()

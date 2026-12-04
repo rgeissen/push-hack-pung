@@ -1,0 +1,12 @@
+# Every text file is checked out as it is committed, with LF line endings, on
+# every machine. Git for Windows installs with core.autocrlf=true, which turns
+# them into CRLF: shell scripts then fail in the Linux builder ("/bin/sh^M"),
+# patches do not apply, and the tests that compare a file with core's or a
+# picture's source (TestIPCHeaderIsCores, TestFleetPictures) fail on a clean
+# clone (found on the owner's Windows PC, 2026-12-04).
+* text=auto eol=lf
+
+# Windows' own scripts keep Windows' line endings
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
