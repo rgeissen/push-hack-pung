@@ -475,6 +475,14 @@ the design, the files and the measurements; what is not in it:
   Windows gives a MIDI input to one program at a time: a keyboard Live holds is "(in use by another
   program)" in the rack's list. The owner's PC is used over Remote Desktop: its only output is "Remote
   Audio", and no MIDI keyboard is on it.
+- **The Pung app on Windows** (`windows/app/main.cpp`, `pung-app.exe`; the owner, 2026-12-04: "consistency is
+  everything - same look and feel"): Pung.app's twin, its menus and words the Mac's. `windows/app-check.sh`
+  drives it (a window on the owner's screen for about two minutes: run it in the background and say so).
+  **Never run `pung-app.exe -register` without `PUNG_APP_START` and `PUNG_APP_CLASSES`**: it writes the
+  player's real Start menu and file association (done once by mistake, 2026-12-04, and undone). **In Git Bash
+  `$!` is not Windows' process number**: `taskkill //PID $!` misses the program, or hits another one;
+  `/proc/$!/winpid` is Windows' number. A check's app left open that way stood on the owner's screen saying
+  "Pung is not answering".
 
 ## Ask first
 

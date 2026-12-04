@@ -37,7 +37,7 @@ PUNG_NO_SUPERVISOR=1 PUNG_NO_PORTMAP=1 PUNG_PACK_URL=http://127.0.0.1:9/ PUNG_RE
   $DIST/pung.exe -config "$(cygpath -w $DIST/hack.json)" -modules "$(cygpath -w $DIST/modules)" -data "$(cygpath -w $RUN/data)" \
   -vst3-dir "$(cygpath -w $RUN/vst3)" -presets "" -log "$(cygpath -w $LOG)" &
 PID=$!
-cleanup() { taskkill //F //PID $PID > /dev/null 2>&1 || kill $PID 2>/dev/null || true; sleep 1; rm -rf "$RUN"; }
+cleanup() { PWIN=$(cat /proc/$PID/winpid 2>/dev/null); kill $PID 2>/dev/null; [ -z "$PWIN" ] || taskkill //F //PID $PWIN > /dev/null 2>&1 || true; sleep 1; rm -rf "$RUN"; }
 trap cleanup EXIT
 for i in $(seq 1 60); do curl -s -m 2 $BASE/api/status > /dev/null 2>&1 && break; sleep 0.5; done
 curl -s -m 2 $BASE/api/status > /dev/null || { echo "Pung did not answer on $PORT"; tail -20 $LOG; exit 1; }

@@ -11,7 +11,8 @@ what holds now. Where a Windows fact is not checked yet, it says "to check".*
   Push's), the chain host and its built-in modules, Pung's MIDI sink, and Braids, the first instrument.
   **Not yet seen in a host**: Live 12 and Live 13 are on the PC and are the next test.
 - **The Pung Installer builds for Windows** (`scripts/build-installer.sh`), and from a PC installs Pung
-  onto a Push; a "This PC" target is not built.
+  onto a Push and, with "This PC", onto the PC itself.
+- **The Pung app** (`pung-app.exe`, below): the rack as an app of its own, the twin of Pung.app on a Mac.
 - **The Mac port is the model** (`docs/PUNG-MACOS.md`), and the Windows port follows it step by step.
 
 ## Built and measured (2026-12-04)
@@ -217,6 +218,63 @@ Chrome on the PC's screen; the Mac's and the Push's screens not seen.
 **Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), macOS's or a third-party firewall, Live 13, any
 other host, Pung started at a real sign-in, Max for Live, the pack beyond Braids. The Rack is built on Windows
 since 2026-12-04 (below, and `docs/PUNG-RACK.md`, "On Windows").
+
+## The Pung app (built 2026-12-04)
+
+The owner: "I wanted a real standalone app too, like we have on macOS", "consistency is everything - same look
+and feel". `windows/app/main.cpp` is to a PC what `macos/app/main.m` is to a Mac, and says so at its head: the
+same menus in the same order and words, the same behaviour; where Windows differs it is Windows' habit (no
+app menu, so Settings and Exit are in File; Ctrl for Command; F11 for full screen).
+
+- **What it is**: Pung's own page (`/#rack`) in WebView2, which Windows 10 and 11 carry. Microsoft's loader DLL
+  is not used: the app reads the runtime's place from EdgeUpdate's registry entry and calls
+  `CreateWebViewEnvironmentWithOptionsInternal` in `EmbeddedBrowserWebView.dll` itself, as the plugin's window
+  does (`editor_win.cpp`). So it is one file that imports Windows' DLLs only (`windows/build-app.sh` checks;
+  `windows/webview2-uuids.py` gives MinGW the interface ids WebView2's header leaves to MSVC). It holds no
+  state and makes no sound: close it and the rack plays on in Pung.
+- **Same look**: the title bar dark or light with the page (DWM's immersive dark mode and caption colour), the
+  menu bar painted in the page's colours (the undocumented UAH messages every dark Win32 app uses, plus the line
+  under it), the menus themselves dark through uxtheme's ordinals (`SetPreferredAppMode`,
+  `AllowDarkModeForWindow`, `FlushMenuThemes`). The page's own switch is the one switch: the app follows it.
+  The settings are a page the app serves at Pung's own origin (`WebResourceRequested` at
+  `/.pung-app/settings.html`), so Pung's faces load in it; a page made with `NavigateToString` has no origin
+  and its fonts are refused. **Windows' MessageBox stays light in dark mode** (Windows draws it; a box of our
+  own is the way if that matters).
+- **Keys**: the menus' accelerators reach the app from inside the web view (`AcceleratorKeyPressed`), Alt, F10
+  and Alt+letter open the menu bar from there, and focus goes back into the page when a menu closes.
+- **Files**: a rack file is the body of `GET /api/rack/stack`, as the Mac app writes it; a bare stack opens too.
+  Open, Save, Save As with Windows' dialogs, eight recent ones, a file dropped on the window, one handed over by
+  a second start (one app per Pung: a mutex named after the port, `WM_COPYDATA`), and Explorer's double click.
+- **The app in Windows' lists**: `pung-app.exe -register` puts "Pung" in the player's Start menu and makes
+  `.pungstack` a "Pung stack" opened by the app (HKCU only: no approval); `-unregister` takes both away and leaves
+  an extension another program has taken since. The installer runs them (`pcPlaceApp`, and in `removeMac`), and
+  closes an open app the way its X does before it replaces or removes its folder (`closeApp`: Windows moves no
+  folder a running program is in).
+- **Pung not answering**: the waiting page is shown once, "Starting Pung…" (and Pung started from its sign-in
+  entry), and Pung is asked through the app's own call, never by loading its page, which would put Edge's error
+  page up; after fifteen seconds (counted in time: Windows takes about two seconds to refuse a connection) it
+  says "Pung is not answering on this PC" once, asks every five seconds, and loads the rack the moment Pung
+  answers. **A failed load is not yet Pung gone**: a load overtaken by a newer one ends "aborted" with Pung's
+  address before WebView2 has said the newer one started, so the app asks Pung; answering, the newer load is
+  given a second and the page is then reloaded for real (navigating to `/#rack` again is a jump within the page
+  that loads nothing). Before, the waiting page cancelled the good load, which failed in turn, and the two went
+  round for good: 4650 times in a minute in a check, 2026-12-04, and a window on the owner's screen saying Pung
+  was not answering.
+
+**Tests**: `windows/app-check.sh` (a Pung of its own on 7736, a registry key of its own, deleted afterwards)
+runs the app with `PUNG_APP_CHECK`: every menu through the command a press sends, the dialogs answered with a
+file of the check's, about fifty checks written to a file. What is drawn is read from the window's own drawing
+(`PrintWindow` with full content, never the screen, which once counted another program's window as ours):
+without the settings window's `put_IsVisible` it fails ("1 colours"). Then the app started with a file as
+Explorer starts it, closed as its X closes it, and `-register`/`-unregister` in places of the check's.
+`installer/app_windows_test.go` places, closes and removes a copy of the built app the installer's way.
+`PUNG_APP_SHOT=<folder>` keeps the pictures. The settings' fit (no scroll bar: the size was taken before Pung's
+faces had loaded) failed once without its fix and not on every run: a guard, not a proof.
+
+**Not seen yet**: the dark title bar outside Remote Desktop (this PC's session draws its own frame), a real
+audio interface or MIDI keyboard through the settings, Explorer's double click with the installed app (the
+association's command is checked, Explorer's use of it is not), SmartScreen on an unsigned app (Authenticode
+is owed for the release).
 
 ## What a Windows port has to answer, layer by layer
 

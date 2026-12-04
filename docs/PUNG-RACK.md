@@ -476,6 +476,12 @@ beyond Windows' (`ole32`, `avrt`, `winmm`; `windows/build.sh` refuses any other 
   and not on most machines yet: the next step, not this one.)
 - **The installer's "This PC"** asks "Play without a DAW too" as "This Mac" does, and leaves `rack-on` in
   Pung's data folder (`installer/rack_windows_test.go`).
+- **The Pung app is the door, as Pung.app is on a Mac** (`windows/app/main.cpp`; `docs/PUNG-WINDOWS.md`,
+  "The Pung app"): one C++ file, WebView2 on `/#rack`, the Mac's menus in the Mac's words and order (File
+  holds Settings and Exit, Ctrl stands for Command: Windows' habits, not a second design), the settings sheet
+  (output, buffer, MIDI inputs) in Pung's own type and colours, an instrument's panel as an owned window six
+  to one, the menu bar and the title bar following the page's light and dark. "Pung" in the Start menu, and a
+  `.pungstack` opened from Explorer.
 
 **Tests.** `src/rackaudio_windows_test.go` (nine): the outputs listed, playing and stopping six times with no
 handle left behind, a device that is not float (the conversion path forced), what is not there said, a

@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 VERSION=$(python -c 'import json; print(json.load(open("hack.json"))["version"])')
 SITE_URL="${PUNG_LIVE_URL:-https://pung.live}"
 W=build/windows; D=$W/package; CAT=$W/catalog; NAME=pung-windows-x86_64.tar.gz
-for f in $W/dist/pung.exe $W/dist/livedevice.so $W/dist/modules/chain/dsp.so build/screens/index.json; do
+for f in $W/dist/pung.exe $W/dist/pung-app.exe $W/dist/livedevice.so $W/dist/modules/chain/dsp.so build/screens/index.json; do
   [ -e "$f" ] || { echo "missing $f (see the head of this script)" >&2; exit 1; }
 done
 if [ ! -f $CAT/catalog.json ] && [ "${PUNG_NO_PACK:-}" != 1 ]; then
@@ -34,13 +34,13 @@ COMMIT=$(git rev-parse HEAD)
 if [ -n "$(git status --porcelain -- src windows overrides native scripts hack.json VERSION)" ] && [ "${PUNG_ALLOW_DIRTY:-}" != 1 ]; then
   echo "the tree has changes that are not committed: a package names the commit it was built from (PUNG_ALLOW_DIRTY=1 for a rehearsal)" >&2; exit 1
 fi
-for f in $W/dist/pung.exe $W/dist/livedevice.so; do
+for f in $W/dist/pung.exe $W/dist/pung-app.exe $W/dist/livedevice.so; do
   [ -z "$(find src windows/patches windows/compat -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
     echo "$f is older than its source: windows/build.sh" >&2; exit 1; }
 done
 
 rm -rf "$D" && mkdir -p "$D/pung/modules"
-cp $W/dist/pung.exe $W/dist/livedevice.so LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
+cp $W/dist/pung.exe $W/dist/pung-app.exe $W/dist/livedevice.so LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
 cp -R licenses overrides "$D/pung/"
 cp -R build/screens "$D/pung/screens"
 [ -d build/patches ] && cp -R build/patches "$D/pung/patches"
@@ -104,7 +104,7 @@ with open(os.path.join(d, name), "wb") as raw:
                 for f in sorted(files):
                     tar.add(os.path.join(root, f), arcname=rel + "/" + f, recursive=False, filter=norm)
 PY
-for need in pung/pung.exe pung/hack.json pung/livedevice.so pung/modules/chain/dsp.so pung/screens/index.json; do
+for need in pung/pung.exe pung/pung-app.exe pung/hack.json pung/livedevice.so pung/modules/chain/dsp.so pung/screens/index.json; do
   tar tzf "$D/$NAME" "$need" >/dev/null 2>&1 || { echo "the package has no $need" >&2; exit 1; }
 done
 SIZE=$(wc -c < "$D/$NAME" | tr -d ' ')

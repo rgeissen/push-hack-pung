@@ -360,6 +360,7 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 	} else {
 		run(filepath.Join(fresh, "pung.exe"), "-agent", "remove") //nolint:errcheck
 	}
+	closeApp() // (an open app holds its file in the folder that is replaced)
 	os.RemoveAll(old)
 	had := false
 	if _, err := os.Stat(app); err == nil {
@@ -395,12 +396,73 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 	for i := 0; i < 240; i++ { // (a first start reads every module once)
 		if v, ok := macAnswers(port); ok && v == m.Version {
 			os.RemoveAll(old)
+			pcPlaceApp(say)
 			return nil
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
 	back()
 	return fmt.Errorf("the new Pung did not answer within two minutes: the Pung of before is back (its log: %s)", pcLog())
+}
+
+// pcAppExe: the Pung app, the door to the rack (windows/app/main.cpp), as the package carries it
+func pcAppExe() string { return filepath.Join(pcApp(), "pung-app.exe") }
+
+// pcPlaceApp: "Pung" in the Start menu and a .pungstack opened by the app, as
+// Pung.app in the Applications folder is on a Mac (macPlaceApp). The app does
+// it itself (-register), in the player's own places: no approval. A package
+// without the app (before 0.9.1) has nothing to place, and a failure here
+// leaves Pung installed: the rack is on its page all the same.
+func pcPlaceApp(say func(string)) {
+	if !isFile(pcAppExe()) {
+		return
+	}
+	if _, err := run(pcAppExe(), "-register"); err == nil {
+		say("Pung is in your Start menu")
+	}
+}
+
+// closeApp: every open window of THIS install's app closed as its X closes it
+// (its placement kept; a development build elsewhere is left alone), waited
+// for, and ended by force only if it did not go within eight seconds.
+func closeApp() {
+	user32, k32 := syscall.NewLazyDLL("user32.dll"), syscall.NewLazyDLL("kernel32.dll")
+	enum, className, threadPid := user32.NewProc("EnumWindows"), user32.NewProc("GetClassNameW"), user32.NewProc("GetWindowThreadProcessId")
+	post, imageName := user32.NewProc("PostMessageW"), k32.NewProc("QueryFullProcessImageNameW")
+	const wmClose, queryLimited, synchronize, terminate = 0x0010, 0x1000, 0x00100000, 0x0001
+	want := strings.ToLower(pcAppExe())
+	var procs []syscall.Handle
+	cb := syscall.NewCallback(func(h, _ uintptr) uintptr {
+		var cls [64]uint16
+		className.Call(h, uintptr(unsafe.Pointer(&cls[0])), 64) //nolint:errcheck
+		if syscall.UTF16ToString(cls[:]) != "PungApp" {
+			return 1
+		}
+		var pid uint32
+		threadPid.Call(h, uintptr(unsafe.Pointer(&pid))) //nolint:errcheck
+		p, err := syscall.OpenProcess(queryLimited|synchronize|terminate, false, pid)
+		if err != nil {
+			return 1
+		}
+		var buf [1024]uint16
+		n := uint32(len(buf))
+		if r, _, _ := imageName.Call(uintptr(p), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r != 0 &&
+			strings.ToLower(syscall.UTF16ToString(buf[:n])) == want {
+			post.Call(h, wmClose, 0, 0) //nolint:errcheck
+			procs = append(procs, p)
+			return 1
+		}
+		syscall.CloseHandle(p) //nolint:errcheck
+		return 1
+	})
+	enum.Call(cb, 0) //nolint:errcheck
+	for _, p := range procs {
+		if ev, _ := syscall.WaitForSingleObject(p, 8000); ev != syscall.WAIT_OBJECT_0 {
+			syscall.TerminateProcess(p, 1)       //nolint:errcheck
+			syscall.WaitForSingleObject(p, 2000) //nolint:errcheck
+		}
+		syscall.CloseHandle(p) //nolint:errcheck
+	}
 }
 
 // renameSoon: a folder renamed, waited for while Windows still holds a file in it (a program just ended)
@@ -428,6 +490,12 @@ func removeMac(everything bool) error {
 		if out, err := run(pcExe(), "-agent", "remove"); err != nil {
 			return fmt.Errorf("Pung does not stop: %s", out)
 		}
+	}
+	// the Start menu's "Pung" and the .pungstack association go with the app
+	// (an app that is open is closed first: its file is removed below)
+	if isFile(pcAppExe()) {
+		closeApp()
+		run(pcAppExe(), "-unregister") //nolint:errcheck
 	}
 	for _, p := range []string{pcApp(), filepath.Join(pcSupport(), ".app-old"), filepath.Join(pcSupport(), ".app-new"), pcBundle()} {
 		if err := removeSoon(p); err != nil {

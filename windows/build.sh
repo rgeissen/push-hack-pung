@@ -98,6 +98,8 @@ cp $W/livedevice.dll $DIST/livedevice.so   # (the name Pung looks for beside its
 python -c "import json;d=json.load(open('hack.json'));d['port']=7733;json.dump(d,open('$DIST/hack.json','w'),indent=1)"
 # the screens Pung ships, by a junction (a link of folders that needs no administrator)
 [ -e $DIST/overrides ] || cmd //c mklink //J "$(cygpath -w $DIST/overrides)" "$(cygpath -w "$ROOT/overrides")" > /dev/null
+echo "== the app"
+PUNG_ENV_DONE=1 windows/build-app.sh
 echo "   $DIST/pung.exe; its modules: windows/build-modules.sh"
 
 case "${1:-}" in
