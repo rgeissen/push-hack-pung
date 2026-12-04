@@ -267,9 +267,9 @@
       <div class="have">${rows.join("")}</div>
       ${gone}${none}${err}
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
-      ${m.pung || pc() ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
+      ${m.pung ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
         <span><b>Play without a DAW too.</b> The Rack is already in the Pung being installed &mdash; nothing more to fetch.
-        This decides whether it <b>takes this Mac's audio device when it starts</b>, so that you can play any MIDI keyboard
+        This decides whether it <b>takes this ${here()}'s audio device when it starts</b>, so that you can play any MIDI keyboard
         without a DAW. While it holds the device, Live may not have it; say no and the Rack is simply off, with its switch on
         Pung's own page.</span></label>`}
       ${share(pc() ? "pc" : "mac")}

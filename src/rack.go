@@ -20,6 +20,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -115,7 +116,27 @@ func newRack(h *Host) *rack {
 	// its devices' live pictures: what the blocks gave them and what they
 	// made, taken up while somebody looks (rackwatch.go)
 	go r.watchDevices()
+	go r.watchAudio()
 	return r
+}
+
+// watchAudio: a device taken away while the rack plays (a USB interface
+// unplugged, an output disabled in Windows' settings, its format changed
+// there) ends the stream on its own thread; the rack says so and tries again
+// every second, so it plays the moment the device is back, as at a start.
+// Where a driver never says so (the Mac's), audioLost is always false.
+func (r *rack) watchAudio() {
+	for {
+		time.Sleep(time.Second)
+		r.mu.Lock()
+		if r.on && !r.trying && !audioRunning() && audioLost() && !audioOpening.Load() {
+			audioStop() // (its thread ended by itself: joined, so the next start is clean)
+			r.err = "the audio device went away: the rack plays again when it is back, or choose another device"
+			log.Printf("rack: the audio device went away; waiting for it")
+			r.keepTrying()
+		}
+		r.mu.Unlock()
+	}
 }
 
 // ---- what it is ---------------------------------------------------------
@@ -1020,6 +1041,9 @@ func audioStartWatched(id uint32, frames int) error {
 		audioAbandon()            // the next start is clean; that thread is left where it is
 		log.Printf("rack: the audio driver for device %d did not answer in 5 s; left it", id)
 		audioStuck.Store(id)
+		if runtime.GOOS == "windows" {
+			return fmt.Errorf("that audio device did not answer: its driver may be busy. Choose another device, or try again")
+		}
 		return fmt.Errorf("that audio device did not answer. A device that also records needs your word on the microphone first: look for that question, or choose another device")
 	}
 }

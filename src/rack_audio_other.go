@@ -31,6 +31,7 @@ func audioStart(id uint32, frames int) error        { return errNoRackAudioHere 
 func audioStop()                                    {}
 func audioAbandon()                                 {}
 func audioRunning() bool                            { return false }
+func audioLost() bool                               { return false }
 func audioNow() (uint32, string, int, int, float64) { return 0, "", 0, 0, 0 }
 func audioCallbacks() uint64                        { return 0 }
 func midiStart() error                              { return errNoRackAudioHere }

@@ -56,6 +56,7 @@ func audioStart(id uint32, frames int) error {
 func audioStop()         { C.rack_audio_stop() }
 func audioAbandon()      { C.rack_audio_abandon() }
 func audioRunning() bool { return C.rack_audio_running() != 0 }
+func audioLost() bool    { return false } // (CoreAudio's output unit says nothing of a device that went; rack.go, watchAudio)
 
 // audioNow: what the rack plays through at this moment
 func audioNow() (id uint32, name string, rate int, frames int, latencyMs float64) {

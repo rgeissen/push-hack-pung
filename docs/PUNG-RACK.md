@@ -450,3 +450,47 @@ Two things came of it, and both are in the code:
   one that comes back to find the number changed drops its own unit and touches nothing shared. So a
   stuck driver costs one leaked thread and nothing else. Measured afterwards: BlackHole, the speakers,
   BlackHole, the speakers - 0.1 s, 0.0, 0.0, 0.0.
+
+## On Windows (built 2026-12-04)
+
+The engine is the Mac's (`rack.go`, `rack_rt.c`, `rackdev.go`, unchanged); the driver is Windows' own,
+`src/rackaudio_windows.c` behind the same calls (`rackaudio_windows.h`, `rack_audio_windows.go`). No library
+beyond Windows' (`ole32`, `avrt`, `winmm`; `windows/build.sh` refuses any other import).
+
+- **Sound: WASAPI in shared mode**, never exclusive: Live, a browser and the rack play through one device at
+  once, as on a Mac. One thread per session opens the device itself, says it is ready, and lives on the
+  device's event. Where the device mixes in 32-bit float, `IAudioClient3` gives the shortest period the
+  driver offers; anywhere else the rack asks for float stereo with `AUTOCONVERTPCM` and Windows converts. The
+  thread runs under MMCSS "Pro Audio" (`AvSetMmThreadCharacteristics`), and renders in the engine's own
+  slices (512 frames at most) whatever the device asks for. A device's number is FNV-1a of its endpoint id,
+  Windows' own name for it, so a rack plays through the same interface after a restart.
+- **A device that goes away** (unplugged, its driver restarted) ends the session with `AUDCLNT_E_DEVICE_INVALIDATED`;
+  the rack says so on its page ("the audio device went away ...") and tries again every second until it is
+  back (`watchAudio`, `keepTrying` in `rack.go`). The watch from the Mac stays: an open that does not come
+  back in five seconds is given up on by its number.
+- **MIDI: WinMM's input** (every Windows has it, every class-compliant keyboard is there). A source is known by
+  its name and, for two of one name, by which of them it is; the list is read again whenever it is asked for,
+  so a keyboard plugged in later is opened then. **Windows lets one program have a MIDI input**: a keyboard
+  Live holds is listed as "(in use by another program)" and opened the moment Live lets go; one unplugged
+  says "(away)" and comes back by itself. (Windows MIDI Services, which shares inputs, is Windows 11's newest
+  and not on most machines yet: the next step, not this one.)
+- **The installer's "This PC"** asks "Play without a DAW too" as "This Mac" does, and leaves `rack-on` in
+  Pung's data folder (`installer/rack_windows_test.go`).
+
+**Tests.** `src/rackaudio_windows_test.go` (nine): the outputs listed, playing and stopping six times with no
+handle left behind, a device that is not float (the conversion path forced), what is not there said, a
+clean start after an abandoned one, the thread under MMCSS, and MIDI through a stand-in for WinMM (plugged
+in later, unplugged and back, held by another program, two of one name told apart; with the unplug handling
+taken out the test fails). `windows/rack-check.sh` is the whole of it by ear: a development Pung of its own
+(port 7733, never the installed one), Braids in a chain, and what Windows plays out of the device heard back
+through WASAPI loopback (`windows/tools/loopback-level.c`): silence before, the chord, a MIDI message, the
+rack's recording, quiet when off, on again; with `PUNG_TEST_PY` naming a Python with Playwright it also
+presses the page in Chrome (`windows/rack-page-check.py`: the tab, a chain through the picker, the switch,
+Pung's keyboard with the mouse and with the computer's keys, each heard at the device). All held on the
+owner's PC on 2026-12-04, through its only output, "Remote Audio" (the PC is used over Remote Desktop:
+44100 Hz, 441 frames, 10 ms).
+
+**Not seen yet**: a real sound card or USB interface, and the short periods `IAudioClient3` gives one;
+a real MIDI keyboard (the logic is held by the stand-in, the WinMM calls themselves are not); a device
+unplugged while it plays (the path is written, not walked); a device that mixes in integers (only the
+forced path).

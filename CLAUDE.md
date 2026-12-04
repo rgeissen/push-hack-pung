@@ -21,7 +21,7 @@ release, and native instruments built from gearmulator (`native/`).
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
 | Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
 | Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (Pung 0.9.0; needs Max for Live) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
-| The Pung Rack: playing without a DAW on a Mac - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
+| The Pung Rack: playing without a DAW on a Mac or a PC - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
@@ -468,6 +468,13 @@ the design, the files and the measurements; what is not in it:
   of its own, and the latency a USB keyboard and CoreMIDI add.
 - The manual's section on the Rack (`site/manual.src.html`, `#rack`) and the README's paragraph are there
   since the Rack was released.
+- **On Windows** (2026-12-04, `docs/PUNG-RACK.md`, "On Windows"): the same engine, a driver of Windows' own
+  (`rackaudio_windows.c`: WASAPI shared, MMCSS, WinMM's MIDI in). **Prove it by ear with
+  `windows/rack-check.sh`** (a Pung of its own on 7733, WASAPI loopback hears the device;
+  `PUNG_TEST_PY=<venv python>` presses the page too): it plays a chord out of the PC's speakers, twice.
+  Windows gives a MIDI input to one program at a time: a keyboard Live holds is "(in use by another
+  program)" in the rack's list. The owner's PC is used over Remote Desktop: its only output is "Remote
+  Audio", and no MIDI keyboard is on it.
 
 ## Ask first
 

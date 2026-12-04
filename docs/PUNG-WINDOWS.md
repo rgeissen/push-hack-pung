@@ -176,7 +176,7 @@ moves a module a running Pung holds out of the way, as Windows lets a loaded DLL
 window and a gesture (`viewtest.exe`), installed again over the running Pung (stopped in order, replaced),
 a package whose checksum is wrong refused with the running Pung untouched, removed (program, plugin, sign-in
 entry gone, data kept). Pressed with a real pointer in Chrome (Playwright, scratch `stage/pagetest.py`, 13
-checks): the first question names a PC, "This PC" with Windows, Live, WebView2 and Pung, no Rack option,
+checks): the first question names a PC, "This PC" with Windows, Live, WebView2 and Pung, no Rack option (it came with the Rack, 2026-12-04),
 remove, install, "starts when you sign in to Windows". **Not seen: Windows' approval asked for the real
 folder under Program Files, and the installed Pung in Live** (the owner, at the PC).
 
@@ -215,8 +215,8 @@ switches the network's sharing on in Setup (`share_presets`, `share_stacks`, off
 Chrome on the PC's screen; the Mac's and the Push's screens not seen.
 
 **Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), macOS's or a third-party firewall, Live 13, any
-other host, Pung started at a real sign-in, the Rack (WASAPI and MIDI, not built), Max for Live, the pack
-beyond Braids.
+other host, Pung started at a real sign-in, Max for Live, the pack beyond Braids. The Rack is built on Windows
+since 2026-12-04 (below, and `docs/PUNG-RACK.md`, "On Windows").
 
 ## What a Windows port has to answer, layer by layer
 
@@ -239,7 +239,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
    | Readings of the system | `sysread_darwin.go` | `sysread_other.go` (`/proc`, `/sys`) | processor, memory, disk, battery from Windows' APIs |
    | Started with the user | `agent_darwin.go` (launch agent) | `agent_other.go` | a per-user startup entry or a scheduled task (to decide) |
    | Which network is home | `netid_darwin.go` (ARP table, routes) | `netid_other.go` | the gateway's address and MAC |
-   | The Rack's audio and MIDI | `rack_audio_darwin.go`, `rackaudio_darwin.c` (CoreAudio, CoreMIDI) | `rack_audio_other.go` (none) | WASAPI and Windows MIDI, or a library that has both |
+   | The Rack's audio and MIDI | `rack_audio_darwin.go`, `rackaudio_darwin.c` (CoreAudio, CoreMIDI) | `rack_audio_other.go` (none) | **done**: `rack_audio_windows.go`, `rackaudio_windows.c` (WASAPI, WinMM's MIDI in) |
 
    `onMac` (`src/deployment.go`) is asked in about 30 places: each is a place where "a computer" was meant
    and may need to become "a computer, Mac or Windows". Linux-only and left out elsewhere (the supervisor runs on Windows too since 2026-12-04):
@@ -278,7 +278,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
 2. Pung itself on Windows: the six seams above, with the realtime loop at the right priority; one built-in
    module (the chain host's own) playing in Live.
 3. A first instrument (Braids), then the pack's build and its checks.
-4. The installer's "This PC", the Rack, the Max for Live devices.
+4. The installer's "This PC" (done), the Rack (done, 2026-12-04), the Max for Live devices.
 
 ## Decisions for the owner
 

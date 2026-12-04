@@ -90,7 +90,7 @@ DIST=$W/dist; mkdir -p $DIST
    -ldflags "-s -w -H windowsgui -X main.buildVersion=$(cat "$ROOT/VERSION")" -o "$WROOT/$DIST/pung.exe" .)
 DLLS=$(llvm-objdump -p $DIST/pung.exe | sed -n 's/^ *DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ')
 for d in $DLLS; do
-  case $d in kernel32.dll|avrt.dll|api-ms-win-crt-*.dll) ;;
+  case $d in kernel32.dll|avrt.dll|ole32.dll|winmm.dll|api-ms-win-crt-*.dll) ;;
   *) echo "pung.exe imports $d, which is not a system DLL" >&2; exit 1 ;; esac
 done
 cp $W/livedevice.dll $DIST/livedevice.so   # (the name Pung looks for beside itself; a DLL here)
