@@ -15,8 +15,12 @@ package main
 // otherwise would be theatre:
 //
 //	a Mac    its Pung listens on 127.0.0.1 and nowhere else
-//	         (place_darwin.go), so whoever has its page open is already at
-//	         that Mac. A press on the page is the proof.
+//	or a PC  (place_*.go), so whoever has its page open is already at
+//	         that computer. Since 2026-12-04 pung.live's own page, signed
+//	         in, in a browser on that computer, is that proof too: its
+//	         registration lets the account in with no question
+//	         (letInBySignIn). A press on Pung's page remains for a call
+//	         that is not pung.live's.
 //	a Push   its page is on the home network, so a press there proves only
 //	         that somebody is on the network - which is exactly what we are
 //	         guarding against. The press must be ON THE PUSH, in Pung's own
@@ -30,6 +34,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -260,4 +265,28 @@ func claimAsk(h *Host) string {
 		return "this deployment has not been let into that account yet: allow it on this " + here.Name + "'s own Pung page"
 	}
 	return "this deployment has not been let into that account yet: allow it on the Push itself, in Pung's view"
+}
+
+// letInBySignIn: a registration that is its own press - pung.live's page,
+// on the computer whose Pung this is (peerapi.go, the register call). A
+// browser always says where a page that calls another host is from; a
+// program on this computer that says it falsely is at this computer anyway,
+// and could press on the page as well.
+func letInBySignIn(r *http.Request) bool {
+	return pressedHere() && siteOrigins[r.Header.Get("Origin")]
+}
+
+// allowNow: let that account in without a question (letInBySignIn); a
+// question of the same account that stood is answered with it
+func (c *claimStore) allowNow(account string) {
+	if account == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.allowed[account] = true
+	if c.pending != nil && c.pending.Account == account {
+		c.pending = nil
+	}
+	c.saveLocked()
 }

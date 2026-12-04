@@ -352,6 +352,19 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 			fail(w, 403, "%v", err)
 			return
 		}
+		// A COMPUTER'S OWN SIGN-IN IS THE PRESS. Its Pung answers that computer
+		// alone (place_*.go), and of the pages a browser opens only pung.live's may
+		// make this call (sitecors.go): pung.live's page, signed in, in a
+		// browser on THIS computer, is somebody at this computer, which is all
+		// the press on Pung's own page proved. Until 2026-12-04 the player was
+		// asked to press there as well, and did not know to (the owner: "I was
+		// expecting that amongst local devices we are auto-enabling the sharing
+		// as soon you sign in"). A Push is not so: its page is on the home
+		// network, where anybody's browser is, and its press stays on the Push.
+		if letInBySignIn(r) && !pl.claims.allows(g.Account) && !pl.claims.refusedLately(g.Account) {
+			pl.claims.allowNow(g.Account)
+			log.Printf("peers: let into an account by pung.live's page on this %s (a sign-in here is somebody at this computer)", here.Name)
+		}
 		if !pl.claims.allows(g.Account) {
 			st := pl.sync.status()
 			if pl.claims.refusedLately(g.Account) {

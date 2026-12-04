@@ -8,9 +8,13 @@ package main
 // files - however good its grant is.
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -186,5 +190,66 @@ func TestTheAccountItAlreadyBelongsToIsLetIn(t *testing.T) {
 	again.forget(account)
 	if again.allows(account) {
 		t.Fatal("taken out, it is still let in")
+	}
+}
+
+// On a computer, signing in on pung.live in a browser on that computer lets it
+// into the account: its Pung answers that computer alone and only pung.live's
+// page may register it, so the sign-in is somebody at the machine. Until
+// 2026-12-04 the player had to press Allow on Pung's own page as well, and the
+// owner did not know to. A Push still asks on the Push; a call from anywhere
+// else still asks; a No at the machine still holds.
+func TestAComputersOwnSignInLetsItIn(t *testing.T) {
+	netWorld(t)
+	was := onComputer
+	defer func() { onComputer = was }()
+	register := func(d *dep, account, origin string) map[string]any {
+		mux := http.NewServeMux()
+		d.h.peerRoutes(mux)
+		sg := signGrant(t, peerWorldKey, account, grantSerial.Add(1), d)
+		body, _ := json.Marshal(map[string]any{"deployments": []peer{d.peer()}, "grant": sg, "name": "A Player"})
+		req := httptest.NewRequest("POST", "/api/peers/register", bytes.NewReader(body))
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		var out map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &out) //nolint:errcheck
+		if rec.Code != 200 {
+			t.Fatalf("register answered %d: %s", rec.Code, rec.Body.String())
+		}
+		return out
+	}
+	for _, c := range []struct {
+		what     string
+		computer bool
+		origin   string
+		refused  bool
+		in       bool
+	}{
+		{"a computer, pung.live's page", true, "https://pung.live", false, true},
+		{"a computer, another page", true, "https://evil.example", false, false},
+		{"a computer, no page at all", true, "", false, false},
+		{"a computer that said no lately", true, "https://pung.live", true, false},
+		{"a Push, pung.live's page", false, "https://pung.live", false, false},
+	} {
+		onComputer = c.computer
+		d := newDep(t, "A", true)
+		account := "account-" + strings.ReplaceAll(c.what, " ", "-")
+		if c.refused {
+			d.pl.claims.wants(account, "")
+			d.pl.claims.deny()
+		}
+		out := register(d, account, c.origin)
+		if got := d.pl.claims.allows(account); got != c.in {
+			t.Errorf("%s: let in %v, want %v (answer %v)", c.what, got, c.in, out)
+		}
+		if c.in && (out["pending"] == true || !d.pl.ps.registered()) {
+			t.Errorf("%s: let in but not registered: %v", c.what, out)
+		}
+		if !c.in && d.pl.ps.registered() {
+			t.Errorf("%s: registered without being let in", c.what)
+		}
 	}
 }
