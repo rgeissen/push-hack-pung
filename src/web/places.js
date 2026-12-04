@@ -127,16 +127,24 @@
     return r && r.pt && r.ps ? r : null;
   }
   let said = "";   // why the last press went nowhere, under the list
+  let saidTo = "";  // and where it would have gone (a browser that may not ask, Safari, may still go there)
   // go: to a deployment's page, by its entry in the list
   async function go(d, all) {
     if (!d || d.self) { open = false; draw(); return; }
-    if (!d.addr) { said = `pung.live does not know where ${d.name} is yet: it says so itself once it is on.`; draw(); return; }
+    saidTo = "";
+    if (!d.addr) { said = `pung.live does not know where ${d.name} is yet: it says so itself once it is on.`; open = true; draw(); return; }
     if (ticketed(d)) {
       // another computer's page: pung.live's word that this browser is its player's
       if (!onSite) { location.href = `${SITE}deployments.html#open=${encodeURIComponent(d.fp || "")}`; return; }
       const t = d.fp ? await ticket(d.fp) : null;
-      if (!t) { said = `Sign in to pung.live with the account ${d.name} is in, then press it again.`; draw(); return; }
-      location.href = `${toDeployment(d, all)}&pt=${encodeURIComponent(t.pt)}&ps=${encodeURIComponent(t.ps)}`;
+      if (!t) { said = `Sign in to pung.live with the account ${d.name} is in, then press it again.`; open = true; draw(); return; }
+      const to = `${toDeployment(d, all)}&pt=${encodeURIComponent(t.pt)}&ps=${encodeURIComponent(t.ps)}`;
+      // (a computer whose Pung opens no page on the home network, or that is away: said, not a browser's error)
+      if (!(await ping(baseOf(d) + "/api/status", 2500))) {
+        said = `${d.name} does not answer from here. A computer's page opens on your home network while it is on and at home, with a Pung newer than 0.9.0.`;
+        saidTo = to; open = true; draw(); return;
+      }
+      location.href = to;
       return;
     }
     location.href = toDeployment(d, all);
@@ -177,8 +185,24 @@
     }
     return "none";
   }
+  // What the browser says of the home network: "prompt" until somebody lets pung.live ask (Chrome lists the
+  // permission in a site's settings only once the site has asked, so there is nothing a visitor could find
+  // and switch on: the owner, 2026-12-04, on a PC where every dot but the PC's own stayed grey). Then the list
+  // offers the question itself, on a press, and never puts it without one.
+  let lan = "";
+  const greyForLan = () => onSite && lan === "prompt" || onSite && lan === "denied" ? deployments().some((d) => d.addr && !loop(d.addr) && d.state !== "on") : false;
+  async function letLan() {
+    // one request to each: the first puts the browser's question; whatever is answered, the dots follow
+    const ds = deployments().filter((d) => d.addr && !loop(d.addr) && d.state !== "on");
+    await Promise.all(ds.map((d) => {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);   // (the question waits for the visitor)
+      return fetch(baseOf(d) + "/api/status", { mode: "no-cors", cache: "no-store", signal: c.signal }).then(() => true, () => false).finally(() => clearTimeout(t));
+    }));
+    askSite();
+  }
   async function askSite() {
     const perm = await allowed();
+    if (perm !== lan) { lan = perm; if (!box.querySelector(".pls-find:focus")) draw(); }
     for (const d of deployments().filter((x) => x.addr)) {
       if (PP && PP.devices.some((x) => x.id === d.id && (x.state === "on" || x.state === "trying"))) continue;
       const url = new URL(baseOf(d)), tls = url.protocol === "https:", h = url.hostname;
@@ -261,12 +285,17 @@
         <p class="pls-k">Switch to</p>${siteRow}
         <hr><p class="pls-k">Your deployments</p>
         ${ds.length > 6 ? `<input class="pls-find" type="search" placeholder="Find a deployment" aria-label="Find a deployment" value="${esc(find)}">` : ""}
-        ${rows || (find ? `<p class="pls-note">None by that name.</p>` : "")}${!onSite && ds.length < 2 || onSite && !ds.length ? none : ""}${said ? `<p class="pls-note" role="status">${esc(said)}</p>` : ""}
+        ${greyForLan() ? lan === "denied"
+          ? `<p class="pls-note pls-lan">This browser keeps pung.live off your home network, so it cannot tell which ones are on. To change that: the icon left of the address, Site settings, Local network access.</p>`
+          : `<button type="button" class="pls-item pls-lan" data-lan><span></span><span><b>Show which ones are on</b><small>Your browser asks once to let pung.live see your home network</small></span><span></span></button>` : ""}
+        ${rows || (find ? `<p class="pls-note">None by that name.</p>` : "")}${!onSite && ds.length < 2 || onSite && !ds.length ? none : ""}${said ? `<p class="pls-note" role="status">${esc(said)}${saidTo ? ` <a href="${esc(saidTo)}">Try anyway</a>` : ""}</p>` : ""}
         <hr><a class="pls-item" role="menuitem" href="${onSite ? esc((box.dataset.up || "") + "deployments.html") : SITE + "deployments.html"}"><span></span><span><b>Add a deployment</b><small>On pung.live, Deployments</small></span><span></span></a>
       </div>`;
     const btn = box.querySelector(".pls-btn"), menu = box.querySelector(".pls-menu");
-    btn.onclick = (e) => { e.stopPropagation(); open = !open; find = ""; said = ""; if (open) ask(); draw(); };
+    btn.onclick = (e) => { e.stopPropagation(); open = !open; find = ""; said = ""; saidTo = ""; if (open) ask(); draw(); };
     if (open) place(btn, menu);
+    const lanBtn = box.querySelector("[data-lan]");
+    if (lanBtn) lanBtn.onclick = (e) => { e.stopPropagation(); lanBtn.disabled = true; lanBtn.querySelector("small").textContent = "Answer your browser's question"; letLan(); };
     const site = box.querySelector("[data-site]");
     site.onclick = () => { if (onSite) { open = false; draw(); } else location.href = toSite(); };
     box.querySelectorAll("[data-go]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); go(ds.find((x) => x.id === b.dataset.go), ds); }));
@@ -317,6 +346,8 @@
 .pls-item:hover { background: var(--raise); }
 .pls-item[aria-current="true"] { background: color-mix(in srgb, var(--pls-acc) 12%, transparent); }
 .pls-item[disabled] { opacity: .6; cursor: default; }
+.pls-item.pls-lan b { color: var(--pls-acc); }
+.pls-item.pls-lan small { white-space: normal; }
 .pls-item .pls-led, .pls-item .pls-glyph { justify-self: center; }
 .pls-item b { font-weight: 650; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pls-item small { display: block; color: var(--muted); font: 500 11.5px/1.4 var(--mono); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
