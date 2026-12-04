@@ -32,7 +32,7 @@
 </div></header>
 
 <main id="main">
-  <div class="offline" id="offline" role="status" hidden><i class="led bad"></i><div><b>Pung is not answering.</b> <span class="on-push">The Push may be off, starting, or off the network.</span><span class="on-mac">It may be starting.</span> This page keeps trying and comes back by itself.</div><span class="spin" aria-hidden="true"></span></div>
+  <div class="offline" id="offline" role="status" hidden><i class="led bad"></i><div><b>Pung is not answering.</b> <span class="on-push">The Push may be off, starting, or off the network.</span><span class="on-computer">It may be starting.</span> This page keeps trying and comes back by itself.</div><span class="spin" aria-hidden="true"></span></div>
   <!-- ============ 01 DEVICES ============ -->
   <section class="view" id="devices-view" aria-labelledby="dev-h">
     <header class="view-head">
@@ -56,8 +56,8 @@
         <li>Go to <b>User Library</b>, <b>Presets</b>, <b>Instruments</b>, <b>Pung</b>.</li>
         <li>Load an instrument. It appears here, and this page edits it live.</li>
       </ol>
-      <h2 class="on-mac">Load a Pung device in Live</h2>
-      <ol class="steps on-mac">
+      <h2 class="on-computer">Load a Pung device in Live</h2>
+      <ol class="steps on-computer">
         <li>In Live's browser, open <b>Plug-Ins</b>, then <b>Pung</b>. (Live lists a new Pung's devices after its next start.)</li>
         <li>Put an instrument on a MIDI track. It appears here, and this page edits it live.</li>
         <li>Its plug-in window in Live is the instrument's own panel, played with the pointer.</li>
@@ -265,7 +265,7 @@
       <p class="kicker" data-num>Setup</p>
       <h1 id="setup-title">Setup</h1>
     </header>
-    <p class="lede" id="setup-site" hidden>This <span class="on-push">Push</span><span class="on-mac">Mac</span> at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
+    <p class="lede" id="setup-site" hidden>This <span class="on-push">Push</span><span class="on-computer here-name">Mac</span> at a glance (processor, memory, storage, Pung's version and updates) is on <a id="setup-site-link" href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>.</p>
     <!-- Sharing: the two circles, each one switch (the owner, 2026-12-01: "two main options - share
          amongst your deployments (inner circle), share with the network (outer circle)"; layout A of the
          mockups). The inner circle is the peer tier (app.js, loadPeers); the outer the open instrument
@@ -312,7 +312,7 @@
     <p class="kicker also">Also in Setup</p>
     <div class="setup-grid">
       <section class="card" aria-labelledby="prefs-title">
-        <p class="kicker"><span class="on-push">Push display</span><span class="on-mac">Device window</span></p>
+        <p class="kicker"><span class="on-push">Push display</span><span class="on-computer">Device window</span></p>
         <h2 id="prefs-title">Detail card on touch</h2>
         <label class="switch wide">
           <input type="checkbox" role="switch" id="pref-touch-card">
@@ -330,9 +330,9 @@
           <span class="track" aria-hidden="true"></span>
           <span class="lb">Only the instruments that came with this Pung</span>
         </label>
-        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-mac">this Mac</span> is online, Pung asks pung.live's <a href="https://pung.live/instruments/" target="_blank" rel="noopener">instrument catalog</a> for newer and new instruments; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-mac">this Mac's</span> own disk. On: Pung never asks, and offers the instruments of its own release.</p>
+        <p class="note">Off: when <span class="on-push">the Push</span><span class="on-computer">this <span class="here-name">Mac</span></span> is online, Pung asks pung.live's <a href="https://pung.live/instruments/" target="_blank" rel="noopener">instrument catalog</a> for newer and new instruments; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-computer">this <span class="here-name">Mac</span>'s</span> own disk. On: Pung never asks, and offers the instruments of its own release.</p>
       </section>
-      <section class="card on-mac" id="lw-card" aria-labelledby="lw-title">
+      <section class="card only-mac" id="lw-card" aria-labelledby="lw-title">
         <p class="kicker">Ableton Live</p>
         <h2 id="lw-title">Pung's screens in Live and on a Push</h2>
         <label class="switch wide">
@@ -365,7 +365,7 @@
       <section class="card" aria-labelledby="how-title">
         <p class="kicker">How it fits together</p>
         <h2 id="how-title">Pung devices are Live devices</h2>
-        <p class="note">A Pung device sits on a track like any instrument or effect. Live adds, removes, bypasses and saves it. This page and <span class="on-push">the Pung view on the Push</span><span class="on-mac">the device's own window in Live</span> edit the same device: a change here reaches Live<span class="on-push">, Push's own device view</span> and automation.</p>
+        <p class="note">A Pung device sits on a track like any instrument or effect. Live adds, removes, bypasses and saves it. This page and <span class="on-push">the Pung view on the Push</span><span class="on-computer">the device's own window in Live</span> edit the same device: a change here reaches Live<span class="on-push">, Push's own device view</span> and automation.</p>
         <p class="note on-push">On the Push: Shift + Help opens Home, then <b>Pung</b>.</p>
       </section>
     </div>

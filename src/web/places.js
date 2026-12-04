@@ -19,9 +19,13 @@
   if (!box) return;
   const SITE = "https://pung.live/";
   const onSite = box.dataset.places === "site";
-  const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720" } };
+  // every kind a Pung says it runs on (deployment.go: TestEveryKindIsNamedOnThePage); a kind this page does
+  // not know yet (a newer Pung, or a place pung.live knows of) is a "deployment", never taken for a Push
+  const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720" },
+    pc: { label: "PC", short: "PC", port: "7720" }, other: { label: "Deployment", short: "deployment", port: "7720" } };
+  const kindOf = (k) => (KINDS[k] ? k : k === undefined || k === "" ? "push" : "other");
   // HERE: what this page's own Pung runs on (a deployment's page says so: web.go)
-  const HERE = KINDS[document.documentElement.dataset.kind] ? document.documentElement.dataset.kind : "push";
+  const HERE = onSite ? "push" : kindOf(document.documentElement.dataset.kind);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const PP = window.PungPush || null;
 
@@ -37,7 +41,7 @@
     return /^\[/.test(host) || /\.local$/i.test(host) || /^(10\.|192\.168\.|169\.254\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || !host.includes(".") || secure(host);
   }
   function baseOf(d) {
-    const a = d.addr, port = (KINDS[d.kind] || KINDS.push).port;
+    const a = d.addr, port = KINDS[kindOf(d.kind)].port;
     const m = /^\[([^\]]+)\](?::(\d+))?$/.exec(a) || (/^[^:]+:(\d+)$/.test(a) ? [a, a.replace(/:\d+$/, ""), a.split(":").pop()] : null);
     const host = m ? m[1] : a, tls = secure(host), p = (m && m[2]) || (tls ? String(+port + 1) : port);
     return `${tls ? "https" : "http"}://${host.includes(":") ? "[" + host + "]" : host}:${p}`;
@@ -49,7 +53,7 @@
     const out = [];
     for (const d of Array.isArray(list) ? list.slice(0, 64) : []) {
       if (!d || !home(d.addr)) continue;
-      out.push({ id: String(d.id || d.addr).slice(0, 40), name: String(d.name || "").slice(0, 60), kind: KINDS[d.kind] ? d.kind : "push", addr: String(d.addr) });
+      out.push({ id: String(d.id || d.addr).slice(0, 40), name: String(d.name || "").slice(0, 60), kind: kindOf(d.kind), addr: String(d.addr) });
     }
     return out;
   }
@@ -168,7 +172,7 @@
   const led = (st) => `<i class="pls-led ${st === "on" ? "on" : st === "lost" || st === "off" ? "off" : ""}" aria-hidden="true"></i>`;
   let open = false, find = "";
   function sub(d) {
-    const k = (KINDS[d.kind] || KINDS.push).label, parts = [k, d.addr];
+    const k = KINDS[kindOf(d.kind)].label, parts = [k, d.addr];
     if (d.version) parts.push("Pung " + d.version);
     if (d.state === "lost" || d.state === "off") parts.push("not answering");
     return parts.join(" · ");

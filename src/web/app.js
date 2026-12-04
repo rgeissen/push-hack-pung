@@ -11,8 +11,11 @@
  * schwung-manager's remote-ui.js does. */
 (function () {
   "use strict";
-  // MAC: this Pung runs on a Mac (web.go says so in the page it serves): there is no Push to name or to turn
-  const MAC = document.documentElement.dataset.kind === "mac";
+  // MAC: this Pung runs on a computer, a Mac or a PC (web.go says so in the page it serves): there is no Push to name or to turn
+  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc";
+  // HERE: the computer's name in a sentence ("this Mac", "this PC"), and in the page's .here-name
+  const HERE = ON === "pc" ? "PC" : "Mac";
+  document.querySelectorAll(".here-name").forEach((e) => (e.textContent = HERE));
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // the three types of instrument (modules.js has the words)
@@ -81,7 +84,7 @@
     state.status = st;
     // a newer release (newest.go): said beside the version, with the way to the Pung Installer on pung.live
     const rv = $("rail-version");
-    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/install.html" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? "Mac" : "Push"}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
+    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/install.html" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? HERE : "Push"}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
     else rv.textContent = st.version ? "v" + st.version : "";
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }
@@ -1040,7 +1043,7 @@
     box.hidden = !w;
     if (!w) return;
     const who = w.nick || (w.account || "").slice(0, 8) || "an account";
-    box.innerHTML = `<p><b>pung.live wants to add this ${MAC ? "Mac" : "Push"} to the account ${esc(who)}.</b>
+    box.innerHTML = `<p><b>pung.live wants to add this ${MAC ? HERE : "Push"} to the account ${esc(who)}.</b>
         Its deployments would then keep your Pung instruments' firmware and the presets beside it in step.
         Nothing of yours has gone anywhere yet.</p>` +
       (c.press_here
@@ -1054,7 +1057,7 @@
       // (the account this box shows: a yes is for it, not for a claim that landed since)
       try { r = await post("/api/peers/claim", { allow, account: w.account || "" }); } catch (e) { /* said below */ }
       if (!r.ok) { toast(r.error || "That did not work.", true); return; }
-      toast(allow ? `This ${MAC ? "Mac" : "Push"} is in that account now.` : "Not added.");
+      toast(allow ? `This ${MAC ? HERE : "Push"} is in that account now.` : "Not added.");
       loadPeers();
     };
     if ($("claim-yes")) $("claim-yes").onclick = () => say(true);

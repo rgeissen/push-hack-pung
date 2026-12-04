@@ -10,8 +10,10 @@
 // the browser asks the visitor first); else its buttons say how.
 (function () {
   "use strict";
-  // MAC: this page is a Pung's own, on a Mac (web.go says so in the page it serves; never on pung.live)
-  const MAC = document.documentElement.dataset.kind === "mac";
+  // MAC: this page is a Pung's own, on a computer, a Mac or a PC (web.go says so in the page it serves; never
+  // on pung.live); HERE: its name in a sentence
+  const MAC = document.documentElement.dataset.kind === "mac" || document.documentElement.dataset.kind === "pc";
+  const HERE = document.documentElement.dataset.kind === "pc" ? "PC" : "Mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // THE WORDS (the owner, 2026-11-30). An INSTRUMENT is the thing that is
@@ -32,7 +34,7 @@
     audio_fx: { label: "Audio FX", plural: "Audio FX", cls: "afx" },
     midi_fx: { label: "MIDI FX", plural: "MIDI FX", cls: "midi" },
   };
-  const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? "Testing on this Mac" : "Testing on the Push" };
+  const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? `Testing on this ${HERE}` : "Testing on the Push" };
   const PUBLIC = document.body.dataset.public === "1";
   // where the catalog and the screens are. On a deployment they are Pung's
   // own, at the root; on pung.live they are beside the page, or - since this
