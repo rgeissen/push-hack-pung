@@ -128,9 +128,32 @@ is no message are dropped; the size questions answer as on the Mac (six to one, 
 own knob, and a Set saved and opened again came back with its sound (Pung's log: "Braids: restored in
 19ms", the edited engine, color and cutoff in the state; no late block).
 
-**Not tested yet**: Live 13, any other host, a Pung restarted by its
-watchdog (`syscall.Exec` does not exist on Windows: to build), Pung started with the player (to build),
-the Rack (WASAPI and MIDI, not built), the installer's "This PC", Max for Live, the pack beyond Braids.
+**Kept running** (2026-12-04; `agent_windows.go`, `supervisor_windows.go`, `stop_windows.go`,
+`again_windows.go`). Windows starts a program of the player's own at sign-in without an administrator (the
+Run entry in the player's registry, `HKCU\…\CurrentVersion\Run`, value `Pung`), and nothing starts one
+again when it ends (a logon task that would needs an administrator). So, as on a Push, Pung's own watcher
+does (`supervisor.go`): the process the Run entry starts watches, Pung proper is its child, born in a job
+that ends it when the watcher ends, however (Linux: `Pdeathsig`). `pung -agent install | remove | status |
+restart`, as on a Mac (`restart`: a new Pung put in place). `pung.exe` is built without a console
+(`-H windowsgui`), so nothing flashes on the screen at sign-in; its log is `%LOCALAPPDATA%\Pung\Logs\pung.log`
+(`-log`, turned over past 8 MB as on a Mac). Two things Windows lacks were built around:
+- **A process cannot replace itself** (`syscall.Exec` answers "not supported"): a hang's restart and an
+  Apply's ended Pung for good on Windows until this. Now a supervised Pung ends with code 75 and its
+  watcher starts it at once, as a first start (`againExit`); one with no watcher starts its successor
+  itself, after telling its own job not to end what is in it (`releaseOwnJob`), and ends.
+- **A process cannot be sent a signal**, and a Pung started at sign-in has no console for Ctrl+C: each Pung
+  listens for a named event of its data folder's (`Local\pung-stop-<hash>`), which `-agent remove` and
+  `restart` set; Pung then stops as a SIGTERM stops it on a Push (states filed, modules unloaded).
+Held by the watcher's tests with real processes on every platform (`supervisor_watch_test.go`: a death is
+started again, a Pung that asks is started as itself, five short lives give up, a stop ends a Pung that does
+not stop, a watcher killed takes its Pung along, a Pung with no watcher leaves a successor that lives on;
+the last two fail without the job and the release), and on Windows `TestTheRunEntrySaysWhatItWasGiven`,
+`TestAStopReachesTheFoldersPungAlone`. Tried on this PC under a test name (`PUNG_AGENT_LABEL`,
+`PUNG_AGENT_LOG`, scratch folders): installed and answering with no window, its Pung killed and back in
+a second ("Pung starts again after it ended unexpectedly"), `restart` and `remove` each a stop in order in
+0.2 s, the entry gone afterwards. **Not seen: a real sign-in** (a logoff on the owner's PC).
+
+**Not tested yet**: Live 13, any other host, Pung started at a real sign-in, the Rack (WASAPI and MIDI, not built), the installer's "This PC", Max for Live, the pack beyond Braids.
 
 ## What a Windows port has to answer, layer by layer
 
@@ -156,7 +179,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
    | The Rack's audio and MIDI | `rack_audio_darwin.go`, `rackaudio_darwin.c` (CoreAudio, CoreMIDI) | `rack_audio_other.go` (none) | WASAPI and Windows MIDI, or a library that has both |
 
    `onMac` (`src/deployment.go`) is asked in about 30 places: each is a place where "a computer" was meant
-   and may need to become "a computer, Mac or Windows". Linux-only and left out elsewhere: the supervisor
+   and may need to become "a computer, Mac or Windows". Linux-only and left out elsewhere (the supervisor runs on Windows too since 2026-12-04):
    (`supervisor_*`), the realtime priority boost (`lockboost_*`), thread CPU readings (`threadcpu_*`).
 3. **The realtime loop** (`src/rtloop.c`, `src/bridge.c`, `src/ratebridge.c`, shared by the Push and the
    Mac, and `src/rack_rt.c` for the Rack): pthreads and SCHED_FIFO. On Windows the audio thread's priority

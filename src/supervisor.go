@@ -59,52 +59,106 @@ func giveUp(lives []time.Duration) bool {
 	return true
 }
 
+// againExit: the code a supervised Pung ends with to be started again at
+// once, as itself and not after a death (a hang's restart or an Apply, where
+// a process cannot replace itself: Windows, again_windows.go)
+const againExit = 75
+
+// stopWait: how long a watcher told to stop gives its child to end in order (a var: tests)
+var stopWait = 10 * time.Second
+
 // supervise runs Pung as a child and looks after it. It returns false when
 // this process is to be Pung itself: it is the child, or watching is not
-// possible or not wanted here (PUNG_NO_SUPERVISOR=1).
-func supervise(exe string) bool {
+// possible or not wanted here (PUNG_NO_SUPERVISOR=1). data names this Pung
+// (its stop request on Windows: stop_windows.go).
+func supervise(exe, data string) bool {
 	if !supervisorHere || os.Getenv(supervisedEnv) != "" || os.Getenv("PUNG_NO_SUPERVISOR") == "1" {
 		return false
 	}
 	runtime.LockOSThread() // the child is tied to the thread that made it (supervisor_linux.go)
+	watcherInit()          // (Windows: the job that takes the child along: supervisor_windows.go)
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-	how, lives := "1", []time.Duration{}
-	for {
+	newCmd := func(how string) *exec.Cmd {
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Env = append(os.Environ(), supervisedEnv+"="+how)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		cmd.SysProcAttr = childAttr()
+		return cmd
+	}
+	switch watch(newCmd, sig, stopRequests(data, true), func() { askStop(data) }) {
+	case watchCannotStart:
+		return false
+	case watchGaveUp:
+		os.Exit(1)
+	}
+	return true
+}
+
+type watchEnd int
+
+const (
+	watchStopped     watchEnd = iota // stopped as asked, or Pung ended in order
+	watchCannotStart                 // the first start failed: Pung runs without a watcher
+	watchGaveUp                      // short lives in a row
+)
+
+// watch: the watcher's loop. sig: a stop from the system, handed on to the
+// child (where a process cannot be signalled, ask is how it is told: the
+// stop request Pung itself listens to); stop: a stop request the child
+// hears as well.
+func watch(newCmd func(how string) *exec.Cmd, sig <-chan os.Signal, stop <-chan struct{}, ask func()) watchEnd {
+	how, lives := "1", []time.Duration{}
+	for {
+		cmd := newCmd(how)
 		born := time.Now()
 		if err := cmd.Start(); err != nil {
-			if how == "1" {
+			if how == "1" && len(lives) == 0 {
 				log.Printf("supervisor: %v: Pung runs without one", err)
-				return false
+				return watchCannotStart
 			}
-			log.Fatalf("supervisor: starting Pung again: %v", err)
+			log.Printf("supervisor: starting Pung again: %v", err)
+			return watchGaveUp
 		}
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait() }()
 		var err error
 		told := false
+		var deadline <-chan time.Time
 	wait:
 		for {
 			select {
 			case s := <-sig:
 				told = true
-				cmd.Process.Signal(s) //nolint:errcheck // gone already: Wait says so
+				if cmd.Process.Signal(s) != nil {
+					ask()
+				}
+				deadline = time.After(stopWait)
+			case <-stop:
+				told = true
+				stop = nil // (the child hears the same request)
+				deadline = time.After(stopWait)
+			case <-deadline:
+				log.Printf("supervisor: Pung did not end within %s of being told: ended", stopWait)
+				cmd.Process.Kill() //nolint:errcheck
+				deadline = nil
 			case err = <-done:
 				break wait
 			}
 		}
 		if told || err == nil {
-			return true // stopped as asked (or it ended of its own accord, in order)
+			return watchStopped // stopped as asked (or it ended of its own accord, in order)
+		}
+		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == againExit {
+			log.Printf("supervisor: Pung asked to be started again")
+			how = "1"
+			continue
 		}
 		lives = append(lives, time.Since(born))
 		if giveUp(lives) {
 			log.Printf("supervisor: Pung ended again (%v) after %s, %d times in a row within %s of starting: not started again",
 				err, time.Since(born).Round(time.Second), shortLivesMax, shortLife)
-			os.Exit(1)
+			return watchGaveUp
 		}
 		log.Printf("supervisor: Pung ended (%v) after %s: starting it again; the devices' states are kept", err, time.Since(born).Round(time.Second))
 		how = "again"

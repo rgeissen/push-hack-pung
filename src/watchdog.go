@@ -33,7 +33,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 	"unsafe"
 )
@@ -180,7 +179,7 @@ func (h *Host) restartAfterHang(x hung, exe string, leave *func()) {
 		}
 	}
 	killGroup()
-	if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil {
+	if err := startAgain(exe); err != nil {
 		log.Fatalf("watchdog: starting again: %v", err)
 	}
 }

@@ -45,7 +45,8 @@ func main() {
 	survey := flag.Bool("sounds-survey", false, "print how every module's sound list is named, and exit (scout.go)")
 	scoutOut := flag.String("scout-out", "", "with -scout-job: write the names here")
 	socket := flag.String("socket", "", "the device control socket (default: devices.sock in the data folder)")
-	agent := flag.String("agent", "", "a Mac: install | remove | status of the launch agent that keeps Pung running (agent_darwin.go)")
+	agent := flag.String("agent", "", "install | remove | status | restart of what keeps Pung running on a Mac or a PC (agent_darwin.go, agent_windows.go)")
+	logFile := flag.String("log", "", "write the log to this file, appending (a PC's Pung started at sign-in: agent_windows.go)")
 	flag.Parse()
 	if *agent != "" {
 		var keep []string // the agent's Pung is started with the flags given here, but this one
@@ -68,13 +69,19 @@ func main() {
 		*socket = filepath.Join(*data, "devices.sock")
 	}
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
-	keepLogSmall() // (a Mac: agent_darwin.go)
+	if *logFile != "" {
+		os.Setenv("PUNG_LOG", *logFile)
+	}
+	keepLogSmall() // (a Mac, a PC: agentlog.go)
+	if *logFile != "" {
+		logTo(*logFile)
+	}
 	if *bootRequests {
 		applyBootRequests()
 		return
 	}
 	// the service's Pung: this process only looks after the one that does the work (supervisor.go)
-	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" && supervise(exe) {
+	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" && supervise(exe, *data) {
 		return
 	}
 	startedAgain := os.Getenv(supervisedEnv) == "again"
@@ -407,6 +414,7 @@ func main() {
 	restart := false
 	select {
 	case <-sig:
+	case <-stopRequests(*data, supervisedBy() == 0): // (Windows: asked by the agent or the watcher, stop_windows.go)
 	case <-restartCh: // Apply (modroutes.go): stop, and start again as the same process
 		restart = true
 	}
@@ -439,7 +447,7 @@ func main() {
 	if restart {
 		// the same pid (the service's pid file stays true), new classes
 		log.Printf("starting again")
-		if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil {
+		if err := startAgain(exe); err != nil {
 			log.Fatalf("starting again: %v", err)
 		}
 	}

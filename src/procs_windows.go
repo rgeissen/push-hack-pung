@@ -32,7 +32,7 @@ var (
 
 const (
 	jobObjectExtendedLimitInformation = 9
-	jobObjectLimitBreakawayOK         = 0x00000800 // a process that asks to leave the job may (the watchdog's successor: watchdog.go)
+	jobObjectLimitBreakawayOK         = 0x00000800 // a process that asks to leave the job may
 	jobObjectLimitKillOnJobClose      = 0x00002000
 	processQueryLimitedInformation    = 0x1000
 	createNoWindow                    = 0x08000000
@@ -157,4 +157,16 @@ func imagePath(pid int) string {
 		return ""
 	}
 	return syscall.UTF16ToString(buf[:n])
+}
+
+// releaseOwnJob: Pung's job no longer ends what is in it when Pung ends (a
+// successor started by Pung itself: again_windows.go)
+func releaseOwnJob() {
+	if ownJobHandle == 0 {
+		return
+	}
+	lim := jobLimits{LimitFlags: jobObjectLimitBreakawayOK}
+	if r, _, err := pSetInformationJobObject.Call(uintptr(ownJobHandle), jobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), unsafe.Sizeof(lim)); r == 0 {
+		log.Printf("procs: letting a successor outlive this Pung: %v", err)
+	}
 }
