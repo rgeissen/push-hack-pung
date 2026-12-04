@@ -136,13 +136,43 @@ PY
   echo "dist/pung-macos-arm64.tar.gz: $(($(wc -c < dist/pung-macos-arm64.tar.gz) / 1048576)) MB, the same Pung for a Mac"
 fi
 
-python3 - "$VERSION" "$SITE_URL" "$MACJSON" > dist/release.json <<'PY'
+# The same release for a PC (windows/package.sh, built on a PC from this very commit), where one was built
+# and copied into build/windows/package: release.json names it ("windows": the Pung Installer and a PC's Pung
+# read it there). Until Pung on Windows is released, a release has none, and says so.
+WIN=build/windows/package
+WINJSON=""
+if [ -f "$WIN/windows.json" ]; then
+  WINJSON=$(python3 - "$WIN" "$VERSION" "$SITE_URL" "$(git rev-parse HEAD)" "${PUNG_ALLOW_DIRTY:-}" <<'PY'
+import hashlib, json, os, sys
+d, version, site, head, loose = sys.argv[1:6]
+m = json.load(open(os.path.join(d, "windows.json")))
+data = open(os.path.join(d, "pung-windows-x86_64.tar.gz"), "rb").read()
+if m.get("version") != version:
+    sys.exit("the PC's package is Pung %s, this release is %s: windows/build.sh and windows/package.sh" % (m.get("version"), version))
+if hashlib.sha256(data).hexdigest() != m.get("sha256") or len(data) != m.get("size"):
+    sys.exit("the PC's package is not the one windows.json names: windows/package.sh")
+if m.get("commit") != head and loose != "1":
+    sys.exit("the PC's package was built from %s, this release is %s: build it again from the committed tree" % (str(m.get("commit"))[:12], head[:12]))
+m["download_url"] = "%s/releases/v%s/pung-windows-x86_64.tar.gz" % (site, version)
+print(json.dumps({k: m[k] for k in ("version", "download_url", "sha256", "size", "min_os", "arch")}))
+PY
+) || exit 1
+  cp "$WIN/pung-windows-x86_64.tar.gz" dist/pung-windows-x86_64.tar.gz
+  echo "dist/pung-windows-x86_64.tar.gz: $(($(wc -c < dist/pung-windows-x86_64.tar.gz) / 1048576)) MB, the same Pung for a PC"
+else
+  rm -f dist/pung-windows-x86_64.tar.gz
+  echo "no PC package in this release ($WIN/windows.json: none)"
+fi
+
+python3 - "$VERSION" "$SITE_URL" "$MACJSON" "$WINJSON" > dist/release.json <<'PY'
 import datetime, json, sys
-version, site, mac = sys.argv[1:4]
+version, site, mac, win = sys.argv[1:5]
 r = {"version": version, "download_url": "%s/releases/v%s/pung.tar.gz" % (site, version),
      "released_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 if mac:
     r["macos"] = json.loads(mac)
+if win:
+    r["windows"] = json.loads(win)
 print(json.dumps(r, indent=2))
 PY
 
@@ -176,6 +206,12 @@ if [ -f dist/pung-macos-arm64.tar.gz ]; then
   live_put dist/pung-macos-arm64.tar.gz "releases/v$VERSION/pung-macos-arm64.tar.gz"
   echo "$(shasum -a 256 dist/pung-macos-arm64.tar.gz | cut -d' ' -f1)  pung-macos-arm64.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
   live_check "$SITE_URL/releases/v$VERSION/pung-macos-arm64.tar.gz" "$MSIZE"
+fi
+if [ -f dist/pung-windows-x86_64.tar.gz ]; then
+  WSIZE=$(wc -c < dist/pung-windows-x86_64.tar.gz | tr -d ' ')
+  live_put dist/pung-windows-x86_64.tar.gz "releases/v$VERSION/pung-windows-x86_64.tar.gz"
+  echo "$(shasum -a 256 dist/pung-windows-x86_64.tar.gz | cut -d' ' -f1)  pung-windows-x86_64.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
+  live_check "$SITE_URL/releases/v$VERSION/pung-windows-x86_64.tar.gz" "$WSIZE"
 fi
 
 # then what names it: pung.live's release.json, and main's (the store's)

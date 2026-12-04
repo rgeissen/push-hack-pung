@@ -126,6 +126,17 @@ else:
 if not os.path.exists(os.path.join(ROOT, "build", "modules", "chain", "dsp.so")):
     problems.append("build/modules/chain/dsp.so is missing: the chain host (make modules); Pung does not start without it")
 
+# the PC's package (windows/package.sh, on a PC), where one was built and copied here: held to this release's
+# version and commit as the Mac's is. None: the release has no PC package (release.sh says so).
+wp = os.path.join(ROOT, "build/windows/package/windows.json")
+if os.path.exists(wp):
+    pc = json.load(open(wp))
+    if pc.get("version") != version:
+        problems.append(f"the PC's package is Pung {pc.get('version')}, this release is {version}: build it again")
+    if pc.get("commit") != git("rev-parse", "HEAD"):
+        problems.append(f"the PC's package was built from {str(pc.get('commit'))[:12]}: windows/build.sh, "
+                        "windows/build-modules.sh and windows/package.sh from the committed tree")
+
 # the Mac's package (macos/package.sh, on a Mac): the same Pung, from this very commit, with the Mac's
 # pack made from this release's pack. PUNG_NO_MAC=1: a release for the Push alone, on purpose.
 if os.environ.get("PUNG_NO_MAC") != "1":

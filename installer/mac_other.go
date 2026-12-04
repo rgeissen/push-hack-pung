@@ -1,10 +1,12 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
 package main
 
 // mac_other.go: this computer is no Mac: the installer puts Pung on a Push only.
 
-const onMac = false
+const onComputer = false
+
+const computerName = ""
 
 func inspectMac() macInfo { return macInfo{Why: "This computer is not a Mac."} }
 

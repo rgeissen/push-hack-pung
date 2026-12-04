@@ -50,11 +50,12 @@ type state struct {
 	Latest   *release `json:"latest"`
 
 	// Target: where Pung goes: "push", or "mac" (this computer, where it is one: mac.go). "": not chosen yet.
-	Target  string   `json:"target"`
-	OnMac   bool     `json:"on_mac"` // the installer runs on a Mac
-	Mac     *macInfo `json:"mac"`
-	Removed bool     `json:"removed"` // Pung was just taken off this Mac
-	Rack    bool     `json:"rack"`    // the player asked to play without a DAW
+	Target     string   `json:"target"`
+	OnComputer bool     `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
+	Computer   string   `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
+	Mac        *macInfo `json:"mac"`
+	Removed    bool     `json:"removed"` // Pung was just taken off this Mac
+	Rack       bool     `json:"rack"`    // the player asked to play without a DAW
 
 	Addr           string      `json:"addr"`
 	Phase          string      `json:"phase"` // choose | find | finding | key | waiting | inspecting | ready | installing | done | failed
@@ -341,7 +342,7 @@ func installOnMac() {
 		return
 	}
 	in := inspectMac()
-	st.say("Pung " + in.Pung + " runs on this Mac")
+	st.say("Pung " + in.Pung + " runs on this " + computerName)
 	st.set(func() {
 		for i := range st.Steps {
 			st.Steps[i].State = "done"
@@ -396,14 +397,14 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "/api/target": // a Push, or this Mac; "": back to the choice
 		if !busy() {
 			switch {
-			case body.Target == "mac" && onMac:
+			case body.Target == "mac" && onComputer:
 				in := inspectMac()
 				st.set(func() {
 					st.Target, st.Mac, st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Removed = "mac", &in, "ready", "", "", nil, false
 				})
 			case body.Target == "push":
 				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "push", "find", "", "", nil })
-			case onMac:
+			case onComputer:
 				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "", "choose", "", "", nil })
 			}
 		}
@@ -507,9 +508,9 @@ func main() {
 	flag.Parse()
 	st.Addr = normAddr(*addr)
 	// on a Mac the first question is where Pung goes; elsewhere it goes onto a Push
-	st.OnMac = onMac
+	st.OnComputer, st.Computer = onComputer, computerName
 	st.Target = "push"
-	if onMac {
+	if onComputer {
 		st.Target, st.Phase = "", "choose"
 		switch *target {
 		case "mac":

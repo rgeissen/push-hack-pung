@@ -155,7 +155,7 @@ func discoverPushes(ctx context.Context) (found []foundPush, denied bool) {
 	sort.Slice(found, func(i, j int) bool { return ipLess(found[i].Addr, found[j].Addr) })
 	// macOS refusing the local network answers every address at once with
 	// "no route to host"; a real network has at most a few such answers
-	return found, localNetDenied(onMac, len(found), unreach, len(ips))
+	return found, localNetDenied(computerName == "Mac", len(found), unreach, len(ips))
 }
 
 // localNetDenied: macOS refusing the local network answers every address at
@@ -191,5 +191,5 @@ func discover() {
 // unreachableWhy: a dial error on a Mac that is macOS's local network
 // permission, not a Push that is off
 func localNetworkRefused(err error) bool {
-	return onMac && err != nil && errors.Is(err, syscall.EHOSTUNREACH)
+	return computerName == "Mac" && err != nil && errors.Is(err, syscall.EHOSTUNREACH)
 }

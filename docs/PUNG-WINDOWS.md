@@ -153,7 +153,35 @@ the last two fail without the job and the release), and on Windows `TestTheRunEn
 a second ("Pung starts again after it ended unexpectedly"), `restart` and `remove` each a stop in order in
 0.2 s, the entry gone afterwards. **Not seen: a real sign-in** (a logoff on the owner's PC).
 
-**Not tested yet**: Live 13, any other host, Pung started at a real sign-in, the Rack (WASAPI and MIDI, not built), the installer's "This PC", Max for Live, the pack beyond Braids.
+**The Pung Installer's "This PC"** (2026-12-04; `installer/mac_windows.go`, the page's word for this computer
+where the code says "mac": `computer` in its state). **The plugin goes into `C:\Program Files\Common
+Files\VST3\Pung.vst3`** (the owner's choice that day, over Live's custom folder: every host looks there),
+which takes Windows' approval once: the installer makes that one folder and gives it to the player (`icacls
+… /grant *<their SID>:(OI)(CI)M`), so Pung writes its instrument list into it from then on as the player, and
+nothing else of Pung's needs an administrator. The approval is asked before anything that runs is stopped,
+so a No leaves the PC as it was. Pung goes into `%LOCALAPPDATA%\Pung\app` and starts itself at sign-in
+(`pung -agent install`, above); a plugin a Pung started by hand left in the per-user VST3 folder is taken
+away (two of Pung in a host's list). The installer checks Windows (64-bit Intel or AMD, 10 1809 or later;
+an ARM PC is told so), finds Live and whether it is open, and the WebView2 runtime a device's window needs.
+**The package** (`windows/package.sh`, the twin of `macos/package.sh`): `pung-windows-x86_64.tar.gz` and
+`windows.json`, which `scripts/release.sh` puts into `release.json` as `"windows"` when one was built
+(`release-check.py` holds it to the release's version and commit); without one a release says so. It
+refuses a file that names this machine (its home folder or the folder it was built in, in both spellings):
+`pung.exe` and the modules carried the build's folders in their debug information until they were built
+without it (`-s -w`; the modules `-s` and `-ffile-prefix-map`). `windows/build-modules.sh` builds aside and
+moves a module a running Pung holds out of the way, as Windows lets a loaded DLL be moved but not written.
+**Tried on this PC against a staged pung.live** (a local server with a `release.json` naming the package,
+`PUNG_INSTALL_JSON`, and the installer's places in scratch folders: `PUNG_INSTALL_LOCAL`,
+`PUNG_INSTALL_VST3`, `PUNG_AGENT_LABEL`): installed, Braids played through the installed plugin with its
+window and a gesture (`viewtest.exe`), installed again over the running Pung (stopped in order, replaced),
+a package whose checksum is wrong refused with the running Pung untouched, removed (program, plugin, sign-in
+entry gone, data kept). Pressed with a real pointer in Chrome (Playwright, scratch `stage/pagetest.py`, 13
+checks): the first question names a PC, "This PC" with Windows, Live, WebView2 and Pung, no Rack option,
+remove, install, "starts when you sign in to Windows". **Not seen: Windows' approval asked for the real
+folder under Program Files, and the installed Pung in Live** (the owner, at the PC).
+
+**Not tested yet**: Live 13, any other host, Pung started at a real sign-in, the installer's approval for
+Program Files, the Rack (WASAPI and MIDI, not built), Max for Live, the pack beyond Braids.
 
 ## What a Windows port has to answer, layer by layer
 

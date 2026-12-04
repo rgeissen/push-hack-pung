@@ -25,6 +25,7 @@ type macInfo struct {
 	Port      int    `json:"port"`      // where its page is
 	Live      string `json:"live"`      // a Live found on this Mac ("": none)
 	LiveOpen  bool   `json:"live_open"` // Live runs now
+	WebView   string `json:"webview"`   // a PC: the WebView2 runtime a device's window needs ("": none)
 }
 
 var errNotMac = errors.New("this computer is not a Mac")

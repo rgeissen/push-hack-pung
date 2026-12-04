@@ -202,13 +202,14 @@ func pungsOf(exe string) []int {
 	return out
 }
 
-// stopPung: the Pung of a data folder asked to stop, waited for; one that does
-// not end in its time is ended (a watcher ended takes its Pung along)
+// stopPung: the Pung of a data folder asked to stop, and this program's waited
+// for; one that does not end in its time is ended (a watcher ended takes its
+// Pung along)
 func stopPung(exe, data string) {
+	askStop(data) // (also heard by a Pung of that folder started by hand from another program file: the new one waits for its port)
 	if len(pungsOf(exe)) == 0 {
 		return
 	}
-	askStop(data)
 	for i := 0; i < 150; i++ {
 		if len(pungsOf(exe)) == 0 {
 			return

@@ -15,7 +15,11 @@ ROOT=$PWD
 . windows/env.sh
 SCHWUNG_REPO=${SCHWUNG_REPO:-$ROOT/../schwung}
 SCHWUNG_COMMIT=97a30523
-OUT=build/windows/dist/modules
+# built aside and then put in place file by file (below): a running Pung holds its modules loaded, and
+# Windows writes no loaded DLL but lets one be moved aside
+DEST=build/windows/dist/modules
+OUT=build/windows/modules-new
+rm -rf $OUT
 OBJ=build/windows/obj
 C=windows/compat
 
@@ -30,9 +34,10 @@ done
 # the layer, once
 mkdir -p $OBJ
 x86_64-w64-mingw32-clang -O2 -Wall -c $C/pungcompat.c -o $OBJ/pungcompat.o
-CF="-include $ROOT/$C/pung-windows-compat.h -I$ROOT/$C/include"
-LINK="$OBJ/pungcompat.o -static -lpthread -lavrt $(cat $C/wrap.flags)"
-cc_mod() { x86_64-w64-mingw32-clang -g -O3 -shared $CF "$@"; }
+# (no path of this machine goes into a module: the source folder is named from its root, nothing is debug information)
+CF="-include $ROOT/$C/pung-windows-compat.h -I$ROOT/$C/include -ffile-prefix-map=$ROOT/= -ffile-prefix-map=$(pwd -W)/="
+LINK="-s $OBJ/pungcompat.o -static -lpthread -lavrt $(cat $C/wrap.flags)"
+cc_mod() { x86_64-w64-mingw32-clang -O3 -shared $CF "$@"; }
 
 mkdir -p "$OUT/chain" "$OUT/audio_fx/freeverb" "$OUT/midi_fx/arp" "$OUT/midi_fx/chord" "$OUT/sound_generators/linein" "$OUT/sound_generators/midi-sink"
 echo "== chain host"
@@ -86,4 +91,16 @@ for so in $(find "$OUT" -name "*.so"); do
   done
 done
 [ $bad = 0 ] || exit 1
-find "$OUT" -name "*.so" | sort
+# into place: a file that is there moves aside first (one a Pung has loaded stays usable to it until it ends;
+# what an earlier build moved aside goes once nothing holds it)
+(cd $OUT && find . -type f) | while read -r f; do
+  mkdir -p "$DEST/$(dirname "$f")"
+  for old in "$DEST/$f".old-*; do [ -e "$old" ] && rm -f "$old" 2>/dev/null || true; done
+  if [ -e "$DEST/$f" ] && ! cmp -s "$OUT/$f" "$DEST/$f"; then
+    mv "$DEST/$f" "$DEST/$f.old-$$"
+    rm -f "$DEST/$f.old-$$" 2>/dev/null || true
+  fi
+  [ -e "$DEST/$f" ] || cp "$OUT/$f" "$DEST/$f"
+done
+rm -rf $OUT
+find "$DEST" -name "*.so" | sort

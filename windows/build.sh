@@ -87,7 +87,7 @@ cp src/go.mod $W/pung.go.mod; cp src/go.sum $W/pung.go.sum
 echo 'replace github.com/federico-pepe/ableton-push-hack/core => ../build/windows/core' >> $W/pung.go.mod
 DIST=$W/dist; mkdir -p $DIST
 (cd src && GOFLAGS=-mod=mod go build -trimpath -modfile="$WROOT/$W/pung.go.mod" \
-   -ldflags "-H windowsgui -X main.buildVersion=$(cat "$ROOT/VERSION")" -o "$WROOT/$DIST/pung.exe" .)
+   -ldflags "-s -w -H windowsgui -X main.buildVersion=$(cat "$ROOT/VERSION")" -o "$WROOT/$DIST/pung.exe" .)
 DLLS=$(llvm-objdump -p $DIST/pung.exe | sed -n 's/^ *DLL Name: //p' | tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ')
 for d in $DLLS; do
   case $d in kernel32.dll|avrt.dll|api-ms-win-crt-*.dll) ;;

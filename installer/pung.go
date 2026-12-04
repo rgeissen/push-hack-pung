@@ -23,6 +23,8 @@ type release struct {
 	ReleasedAt  string `json:"released_at"`
 	// Macos: the same release's package for a Mac (mac.go), where it has one
 	Macos *macRelease `json:"macos,omitempty"`
+	// Windows: the same release's package for a PC (mac_windows.go), where it has one
+	Windows *macRelease `json:"windows,omitempty"`
 }
 
 // latestPung: the newest Pung, from pung.live, else from the copy on GitHub

@@ -31,11 +31,14 @@
   };
   let ORDER = [], railFor = null;
   const mac = () => S.target === "mac";
+  // this computer, as the page calls it: a Mac or a PC (the code's "mac" target is either)
+  const here = () => S.computer || "Mac";
+  const pc = () => here() === "PC";
   // n: a step's number in the rail shown ("Step 3" on the way to a Push is "Step 1" on a Mac)
   const n = (step) => ORDER.indexOf(step) + 1;
 
   function rail() {
-    const box = $("rail"), steps = RAILS[S.target];
+    const box = $("rail"), steps = RAILS[S.target] && RAILS[S.target].map(([k, t]) => [k, t === "This Mac" ? "This " + here() : t]);
     box.hidden = !steps;
     box.parentElement.classList.toggle("wide", !steps);
     if (railFor !== S.target) {
@@ -98,14 +101,14 @@
   function view() {
     const a = esc(S.addr);
     const err = S.error ? `<div class="alert" role="alert"><p>${esc(S.error)}</p>${S.error_why === "host-changed" ? `<div class="row"><button class="btn" id="forget">Forget the old one and find it again</button></div>` : ""}</div>` : "";
-    const other = S.on_mac ? `<button class="btn ghost" id="where" type="button">Not a Push: this Mac</button>` : "";
+    const other = S.on_computer ? `<button class="btn ghost" id="where" type="button">Not a Push: this ${here()}</button>` : "";
     switch (S.phase) {
       case "choose":
         return `<p class="kicker">Pung Installer</p><h1>Where should Pung go?</h1>
-          <p class="lead">Pung runs on an Ableton Push 3, and on a Mac beside Ableton Live. The installer does one at a time; run it again for the other.</p>
+          <p class="lead">Pung runs on an Ableton Push 3, and on a ${pc() ? "PC" : "Mac"} beside Ableton Live. The installer does one at a time; run it again for the other.</p>
           <div class="choice">
             <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
-            <button class="pick" id="pick-mac" type="button"><b>This Mac</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>
+            <button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>
           </div>`;
       case "find":
       case "finding": {
@@ -156,7 +159,7 @@
       case "failed":
         return `<p class="kicker">Step ${n("install")}</p><h1>Something went wrong</h1>${steps()}${err}
           <p class="sub">Nothing was left half done: Pung stays as it was until a new one is in place. Try again, or ask on the Pung page.</p>
-          <div class="row"><button class="btn primary" id="install" type="button">Try again</button><button class="btn ghost" id="recheck" type="button">${mac() ? "Look at this Mac again" : "Look at the Push again"}</button></div>`;
+          <div class="row"><button class="btn primary" id="install" type="button">Try again</button><button class="btn ghost" id="recheck" type="button">${mac() ? `Look at this ${here()} again` : "Look at the Push again"}</button></div>`;
     }
     return "";
   }
@@ -215,19 +218,24 @@
 
   // ---- this Mac --------------------------------------------------------------------------------
   function readyMac(err) {
-    const m = S.mac || {}, l = S.latest, lm = l && l.macos;
+    const m = S.mac || {}, l = S.latest, lm = l && (pc() ? l.windows : l.macos);
     const back = `<button class="btn ghost" id="where" type="button">A Push instead</button>`;
     if (!m.supported) {
-      return `<p class="kicker">Step 1</p><h1>Pung does not run on this Mac</h1>
+      return `<p class="kicker">Step 1</p><h1>Pung does not run on this ${here()}</h1>
         <div class="alert" role="alert"><p>${esc(m.why)}</p></div>
         <p class="sub">Pung on a Push 3 needs nothing of this computer but the installer.</p><div class="row">${back}</div>`;
     }
     const act = !m.pung ? "install" : lm && lm.version !== m.pung ? "update" : "reinstall";
     const rows = [];
-    rows.push(`<div><span class="dot ok">✓</span><span><b>macOS</b> <span class="sub">Apple silicon, ${esc("14.4")} or later</span></span><span class="v">${esc(m.os)}</span></div>`);
+    rows.push(pc()
+      ? `<div><span class="dot ok">✓</span><span><b>Windows</b> <span class="sub">64-bit Intel or AMD, Windows 10 (1809) or later</span></span><span class="v">${esc(m.os)}</span></div>`
+      : `<div><span class="dot ok">✓</span><span><b>macOS</b> <span class="sub">Apple silicon, ${esc("14.4")} or later</span></span><span class="v">${esc(m.os)}</span></div>`);
     rows.push(m.live
       ? `<div><span class="dot ok">✓</span><span><b>Ableton Live</b> <span class="sub">${m.live_open ? "open now" : "where Pung's devices appear"}</span></span><span class="v">${esc(m.live.replace(/^Ableton /, ""))}</span></div>`
-      : `<div><span class="dot">–</span><span><b>Ableton Live</b> <span class="sub">not found in Applications: Pung's devices need it</span></span><span class="v"></span></div>`);
+      : `<div><span class="dot">–</span><span><b>Ableton Live</b> <span class="sub">${pc() ? "not found" : "not found in Applications"}: Pung's devices need it</span></span><span class="v"></span></div>`);
+    if (pc()) rows.push(m.webview
+      ? `<div><span class="dot ok">✓</span><span><b>WebView2</b> <span class="sub">Windows' own, where a device's window opens</span></span><span class="v">${esc(m.webview)}</span></div>`
+      : `<div><span class="dot">–</span><span><b>WebView2</b> <span class="sub">not found: devices play, their windows stay empty until Microsoft Edge's WebView2 is installed</span></span><span class="v"></span></div>`);
     rows.push(!m.pung
       ? `<div><span class="dot add">+</span><span><b>Pung</b> <span class="sub">not installed yet</span></span><span class="v">${lm ? esc(lm.version) : "…"}</span></div>`
       : act === "update"
@@ -237,21 +245,23 @@
     const notes = [];
     if (m.pung && m.live_open) notes.push(`<p>Live is open. Pung restarts while it is replaced: its devices in your Set pause for a few seconds and come back by themselves, as they were.</p>`);
     else if (m.pung) notes.push(`<p>Your sounds, samples, installed modules and settings stay.</p>`);
-    const gone = S.removed ? `<div class="alert ok"><p>Pung was removed from this Mac. Your sounds and settings are still in its folder, for the next time.</p></div>` : "";
-    const none = l && !lm ? `<div class="alert" role="alert"><p>Pung ${esc(l.version)} has no package for a Mac. Try again when a newer Pung is out.</p></div>` : "";
-    return `<p class="kicker">Step 1</p><h1>This Mac</h1>
-      <p class="lead">Pung goes into your own Library folder; nothing asks for a password. This is what the installer will do:</p>
+    const gone = S.removed ? `<div class="alert ok"><p>Pung was removed from this ${here()}. Your sounds and settings are still in its folder, for the next time.</p></div>` : "";
+    const none = l && !lm ? `<div class="alert" role="alert"><p>Pung ${esc(l.version)} has no package for a ${here()}. Try again when a newer Pung is out.</p></div>` : "";
+    return `<p class="kicker">Step 1</p><h1>This ${here()}</h1>
+      <p class="lead">${pc()
+        ? "Pung goes into your own folders. Its plugin goes where Live and every other host look for one, which takes Windows' approval once, the first time: Windows asks when you press Install."
+        : "Pung goes into your own Library folder; nothing asks for a password."} This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
       ${gone}${none}${err}
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
-      ${m.pung ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
+      ${m.pung || pc() ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
         <span><b>Play without a DAW too.</b> The Rack is already in the Pung being installed &mdash; nothing more to fetch.
         This decides whether it <b>takes this Mac's audio device when it starts</b>, so that you can play any MIDI keyboard
         without a DAW. While it holds the device, Live may not have it; say no and the Rack is simply off, with its switch on
         Pung's own page.</span></label>`}
       ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
       <div class="row"><button class="btn primary" id="install" type="button" ${lm ? "" : "disabled"}>${label}</button>
-        ${m.pung ? `<button class="btn ghost" id="remove-mac" type="button">Remove Pung from this Mac</button>` : ""}${back}</div>`;
+        ${m.pung ? `<button class="btn ghost" id="remove-mac" type="button">Remove Pung from this ${here()}</button>` : ""}${back}</div>`;
   }
 
   function doneMac() {
@@ -260,20 +270,20 @@
     const items = [];
     items.push(`<div class="item"><span class="n">1</span><div><p><b>${m.live_open ? "Restart Live once." : "Start Ableton Live."}</b> Pung's devices are in Live's browser under Plug-Ins, in the folder Pung: one for every module.${m.live_open ? " Save your Set first." : ""}</p>
       <p class="sub">Not there? In Live's Settings, under Plug-Ins, turn on "Use VST3 Plug-In System Folders" and press Rescan.</p></div></div>`);
-    items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this Mac installs them in one press; pung.live shows every one.</p>
-      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this Mac ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
+    items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this ${here()} installs them in one press; pung.live shows every one.</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this ${here()} ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
     // Pung.app goes into ~/Applications whether or not the Rack was asked
     // for (mac_darwin.go), so it is said either way: an application that
     // appears unannounced is one the player did not install on purpose.
-    items.push(S.rack
+    if (!pc()) items.push(S.rack
       ? `<div class="item"><span class="n">3</span><div><p><b>Play without a DAW.</b> The Rack is on: plug in a MIDI keyboard, add a chain, and play. It also has a keyboard of its own.</p>
       <p><b>Pung is in your Applications folder.</b> Open it there and the Rack is the window; Pung itself goes on playing in the background when you close it.</p>
       <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#rack" target="_blank" rel="noopener">The Rack in a browser ↗</a></div></div></div>`
       : `<div class="item"><span class="n">3</span><div><p><b>Pung is in your Applications folder.</b> Open it there to see everything on this Mac &mdash; its instruments, its sounds, its settings &mdash; without a browser. It is a window onto Pung, which plays on whether it is open or not.</p>
       <p class="sub">It is also the way to play without a DAW, if you change your mind: <b>Rack on</b> in that window, or on Pung's own page.</p>
-      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">Pung on this Mac ↗</a></div></div></div>`);
-    return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on this Mac</h1>${steps()}
-      <div class="alert ok"><p>Pung runs in the background and starts with your Mac. You can close the installer.</p></div>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">Pung on this ${here()} ↗</a></div></div></div>`);
+    return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on this ${here()}</h1>${steps()}
+      <div class="alert ok"><p>Pung runs in the background and ${pc() ? "starts when you sign in to Windows" : "starts with your Mac"}. You can close the installer.</p></div>
       <div class="next">${items.join("")}</div>
       <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
   }
@@ -350,7 +360,7 @@
     on("pick-mac", () => act("target", { target: "mac" }));
     on("where", () => act("target", { target: mac() ? "" : "mac" }));
     on("remove-mac", () => {
-      if (confirm("Remove Pung from this Mac? Its devices in your Sets stay silent until Pung is installed again. Your sounds and settings are kept.")) act("remove-mac");
+      if (confirm("Remove Pung from this " + here() + "? Its devices in your Sets stay silent until Pung is installed again. Your sounds and settings are kept.")) act("remove-mac");
     });
     on("quit", () => { call("quit").catch(() => {}); setTimeout(gone, 400); });
     // the key step waits by itself
