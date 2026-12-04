@@ -228,16 +228,55 @@ func TestADeviceGoesWithItsInstrumentAndNothingElseDoes(t *testing.T) {
 	}
 }
 
-// The number Max's plug-in host knows a class by, as it printed them for a Pung's classes.
+// The number Max's plug-in host knows a class by, as it printed them for a Pung's classes: on a Mac, and
+// on a PC, where the host hashes the id in COM's byte order (Max's own list of the bundle named the
+// Arpeggiator c09ff82a, and Braids was plugged by its number and read back, 2026-12-04).
 func TestTheHostsNumberForAClass(t *testing.T) {
-	for uid, want := range map[string]int32{
-		"20DD8DC285806557267F6102BDCB4F6D": -1651657595, // Braids
-		"E16495CC06635E4B2935D99ADA9E7DBA": 584551090,   // Arpeggiator Track
-		"70ADAF78E037F4ECDB8EBA1E16B891A9": -633721786,  // Freeverb
-		"F76CF1B3A84005FC9CC2EA5D5B6BE518": -2054649278, // Xenia
+	for _, c := range []struct {
+		uid      string
+		mac, win int32
+		name     string
+	}{
+		{"20DD8DC285806557267F6102BDCB4F6D", -1651657595, 1620152999, "Braids"},
+		{"E16495CC06635E4B2935D99ADA9E7DBA", 584551090, -1063258070, "Arpeggiator Track"},
+		{"70ADAF78E037F4ECDB8EBA1E16B891A9", -633721786, 0, "Freeverb"},
+		{"F76CF1B3A84005FC9CC2EA5D5B6BE518", -2054649278, 0, "Xenia"},
 	} {
-		if got := wrapSubID(uid); got != want {
-			t.Errorf("%s: %d, the host says %d", uid, got, want)
+		if got := wrapSubIDFor(c.uid, false); got != c.mac {
+			t.Errorf("%s on a Mac: %d, the host says %d", c.name, got, c.mac)
 		}
+		if c.win != 0 {
+			if got := wrapSubIDFor(c.uid, true); got != c.win {
+				t.Errorf("%s on a PC: %d, the host says %d", c.name, got, c.win)
+			}
+		}
+		if want := map[bool]int32{false: c.mac, true: c.win}[onWindows]; want != 0 && wrapSubID(c.uid) != want {
+			t.Errorf("%s: this machine's number is not its host's", c.name)
+		}
+	}
+}
+
+// On a PC, Max for Live is found where Live's installer puts the Max it
+// carries (C:\ProgramData\Ableton\Live 13 Suite\Resources\Max\Max.exe), and
+// nowhere else; before 2026-12-04 only a Mac's Live was looked for, and a PC
+// never offered the devices.
+func TestMaxForLiveIsFoundWhereAPCsLiveKeepsIt(t *testing.T) {
+	if !onWindows {
+		t.Skip("a PC's places")
+	}
+	data := t.TempDir()
+	t.Setenv("ProgramData", data)
+	if maxForLive() {
+		t.Fatal("found with no Live at all")
+	}
+	os.MkdirAll(filepath.Join(data, "Ableton", "Live 13 Suite", "Resources"), 0o755)
+	if maxForLive() {
+		t.Fatal("found in a Live that carries no Max")
+	}
+	max := filepath.Join(data, "Ableton", "Live 13 Suite", "Resources", "Max")
+	os.MkdirAll(max, 0o755)
+	os.WriteFile(filepath.Join(max, "Max.exe"), nil, 0o755)
+	if !maxForLive() {
+		t.Fatalf("not found in %s", max)
 	}
 }

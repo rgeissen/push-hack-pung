@@ -161,6 +161,16 @@ By me, through Live's own API from a driver device, and through Pung:
 By the owner, at the Push, with the prototype of the same script: the picture ("It looks perfect"), turning
 ("it feels perfect"), edit mode and back ("perfect now after the restart everything works").
 
+**Seen on Windows** (2026-12-04, Live 13 Beta on the owner's PC, a test track made and removed by a
+Max for Live driver of mine): the devices found where Live keeps Max (`C:\ProgramData\Ableton\Live*\Resources\Max\Max.exe`)
+and written into the User Library that Live's `Library.cfg` names; Braids loaded from Live's browser, plugged at the
+first ask, found its Pung device; a chord through Live (meter 0.80); Timbre set in Live arrived in Pung, Color set
+in Pung arrived in Live; the screen in the chain. **On a PC a class's number is another one**: the VST3 SDK hands a
+class id over in COM's byte order there, and Max hashes those bytes (`wrapSubID`; Max's list of scanned plug-ins,
+`%APPDATA%\Cycling '74\Max 9\Settings\VST3_Scanned_64.xml`, names the uid). Hashed in the Mac's order, every
+device on a PC asked for a class Max did not know. Max's list holds only the bundle's first class; `getsubnames`
+on a `vst~` lists them all, and plugging by number works regardless.
+
 **Not seen**:
 
 - The final generated devices *on the Push* by the owner (edit mode's button rows, the two frame heights,
@@ -168,7 +178,7 @@ By the owner, at the Push, with the prototype of the same script: the picture ("
 - **A Set saved to a file and opened again.** Only Live's copy of a track was tried; it goes the same way,
   but it is not the same thing. Saving needs a hand at Live's dialog.
 - A Live without a Max for Live licence.
-- Windows. Nothing here is Mac-only by design, but there is no Pung for Windows.
+- On Windows: the window switch, a Set saved and opened, Live 13 Suite (the PC has 13 Beta), and the Push half (no Push on the PC).
 
 ## What it does not do
 

@@ -708,7 +708,7 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
 
 /* What a sentence says depends on what Pung runs on (web.go puts data-kind on the page): a Push, or a
    computer beside Live (a Mac, a PC: its name in .here-name, app.js). The other one's wording is in the page
-   too, and not shown. .only-mac: what only a Mac has yet (Max for Live). */
+   too, and not shown. .only-mac: what only a Mac has (nothing since Max for Live came to a PC, 2026-12-04). */
 html[data-kind="mac"] .on-push, html[data-kind="pc"] .on-push { display: none !important; }
 html:not([data-kind="mac"]):not([data-kind="pc"]) .on-computer { display: none !important; }
 html:not([data-kind="mac"]) .only-mac { display: none !important; }

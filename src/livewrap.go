@@ -86,10 +86,21 @@ func wrapMark(c *livedevice.Class) int {
 // (seen for all eleven classes of a Pung, 2026-12-03). The wrapper asks for its class by this number,
 // and reads it back from the host to know what was loaded: asked by name, the host took the bundle's
 // first class for some names and not for others.
-func wrapSubID(uid string) int32 {
+//
+// The bytes are hashed in the order the plug-in hands its class id over, and on Windows that is COM's:
+// the VST3 SDK stores the first three fields of an id little-endian there (COM_COMPATIBLE), so the same
+// class has another number on a PC. Hashed in a Mac's order, every device on a PC asked for a class the
+// host did not know and was left with an empty plug-in (found 2026-12-04: Max's own list named the
+// Arpeggiator c09ff82a, the hash of its id in COM's order).
+func wrapSubID(uid string) int32 { return wrapSubIDFor(uid, onWindows) }
+
+func wrapSubIDFor(uid string, com bool) int32 {
 	raw, err := hex.DecodeString(uid)
-	if err != nil {
+	if err != nil || len(raw) != 16 {
 		return 0
+	}
+	if com {
+		raw = append([]byte{raw[3], raw[2], raw[1], raw[0], raw[5], raw[4], raw[7], raw[6]}, raw[8:]...)
 	}
 	var v uint32
 	for _, b := range raw {
@@ -258,8 +269,22 @@ func wrapFile(name string) string {
 // licence covers Max for Live cannot be read: a Live without it lists the
 // devices and says so when one is loaded; the switch below is the way out)
 var maxForLive = func() bool {
-	m, _ := filepath.Glob("/Applications/Ableton Live*.app/Contents/App-Resources/Max/Max.app")
+	m, _ := filepath.Glob(maxInLive())
 	return len(m) > 0
+}
+
+// maxInLive: where a Live keeps the Max it carries: in the application on a
+// Mac, in the folder Live's installer fills on a PC (C:\ProgramData\Ableton\
+// Live 13 Suite\Resources\Max\Max.exe, Live 12's and a beta's the same way)
+func maxInLive() string {
+	if onWindows {
+		data := os.Getenv("ProgramData")
+		if data == "" {
+			data = `C:\ProgramData`
+		}
+		return filepath.Join(data, "Ableton", "Live*", "Resources", "Max", "Max.exe")
+	}
+	return "/Applications/Ableton Live*.app/Contents/App-Resources/Max/Max.app"
 }
 
 // liveWrapState: what the devices' writer was last given, so the switch on
@@ -288,7 +313,7 @@ func (h *Host) writeLiveWrappers(classes []*livedevice.Class, pungPort int, inst
 	defer h.liveWrap.mu.Unlock()
 	h.liveWrap.classes, h.liveWrap.port, h.liveWrap.installed = classes, pungPort, installed
 	h.liveWrap.dir, h.liveWrap.count = "", 0
-	if !onMac || !installed || len(classes) == 0 || h.settings.get().NoLiveWrappers || !maxForLive() {
+	if !onComputer || !installed || len(classes) == 0 || h.settings.get().NoLiveWrappers || !maxForLive() {
 		return ""
 	}
 	lib := liveUserLibrary()
@@ -408,7 +433,7 @@ func sweepWrappers(dir, wrote string, files map[string]string) int {
 
 // wrapRoutes: the switch on Pung's page (Setup, on a computer).
 //
-//	GET  /api/live/wrappers            how it stands: {mac, max, on, dir, count}
+//	GET  /api/live/wrappers            how it stands: {computer, mac, max, on, dir, count}
 //	POST /api/live/wrappers {"on":b}   switched; on writes the devices at once.
 //
 // Off stops Pung writing and renewing them and removes nothing: a Set that
@@ -417,7 +442,7 @@ func (h *Host) wrapRoutes(mux *http.ServeMux) {
 	stand := func() map[string]any {
 		h.liveWrap.mu.Lock()
 		defer h.liveWrap.mu.Unlock()
-		return map[string]any{"ok": true, "mac": onMac, "max": onMac && maxForLive(), "on": !h.settings.get().NoLiveWrappers,
+		return map[string]any{"ok": true, "computer": onComputer, "mac": onMac, "max": onComputer && maxForLive(), "on": !h.settings.get().NoLiveWrappers,
 			"installed": h.liveWrap.installed, "dir": h.liveWrap.dir, "count": h.liveWrap.count}
 	}
 	mux.HandleFunc("GET /api/live/wrappers", func(w http.ResponseWriter, r *http.Request) {

@@ -963,14 +963,14 @@
     if (!box) return;
     const say = (st) => {
       box.checked = !!st.on;
-      if (!st.max) msg.textContent = "Max for Live was not found on this Mac (it comes with Live Suite). The instruments are in Live's Plug-Ins.";
+      if (!st.max) msg.textContent = "Max for Live was not found on this " + HERE + " (it comes with Live Suite). The instruments are in Live's Plug-Ins.";
       else if (!st.on) msg.textContent = "Off: Pung writes no devices and renews none. What is in the folder stays, so a Set that uses one keeps playing.";
       else if (st.dir) msg.textContent = st.count + (st.count == 1 ? " device" : " devices") + " in " + st.dir + ".";
       else msg.textContent = "Live's User Library was not found: no devices were written.";
     };
     let st;
     try { st = await api("/api/live/wrappers"); } catch (e) { return; }
-    if (!st.mac) return;
+    if (!st.computer && !st.mac) return;
     say(st);
     box.onchange = async () => {
       let r = { ok: false };

@@ -216,7 +216,8 @@ switches the network's sharing on in Setup (`share_presets`, `share_stacks`, off
 Chrome on the PC's screen; the Mac's and the Push's screens not seen.
 
 **Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), macOS's or a third-party firewall, Live 13, any
-other host, Pung started at a real sign-in, Max for Live, the pack beyond Braids. The Rack is built on Windows
+other host, Pung started at a real sign-in, the pack beyond Braids. Max for Live: seen in Live 13 Beta
+(`docs/PUNG-LIVE-WRAPPER.md`, "Seen on Windows"); the Push half not. The Rack is built on Windows
 since 2026-12-04 (below, and `docs/PUNG-RACK.md`, "On Windows").
 
 ## The Pung app (built 2026-12-04)
@@ -320,7 +321,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
 6. **The installer**: a "This PC" target beside "This Mac" (`installer/mac_darwin.go` is the model).
 7. **Pung in Live as Max for Live devices** (`src/livewrap.go`, `docs/PUNG-LIVE-WRAPPER.md`): Max runs on
    Windows and has `vst~`; the generator needs Windows' Max path (`maxForLive`) and User Library
-   (`liveUserLibrary`), and the host's number for a class (`wrapSubID`) should be the same (to check).
+   (`liveUserLibrary`), and the host's number for a class (`wrapSubID`) is the hash of the id in COM's byte order (done, 2026-12-04).
 
 ## Building on Windows
 
@@ -336,7 +337,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
 2. Pung itself on Windows: the six seams above, with the realtime loop at the right priority; one built-in
    module (the chain host's own) playing in Live.
 3. A first instrument (Braids), then the pack's build and its checks.
-4. The installer's "This PC" (done), the Rack (done, 2026-12-04), the Max for Live devices.
+4. The installer's "This PC" (done), the Rack (done, 2026-12-04), the Max for Live devices (done, 2026-12-04).
 
 ## Decisions for the owner
 

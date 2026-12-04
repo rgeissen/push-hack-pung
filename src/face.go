@@ -166,6 +166,8 @@ func (w *winView) faceNext(seq uint64) (string, uint64) {
 }
 
 func (h *Host) faceRoutes(mux *http.ServeMux) {
+	// (the file is named to the device with forward slashes: Max reads C:/Users/..., and its File
+	// object and importmovie take a Windows path with backslashes for no file at all)
 	fileFor := func(d *device) string {
 		return filepath.Join(h.dataDir, "face", strconv.Itoa(d.s.Index)+".png")
 	}
@@ -184,7 +186,7 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 			in.Rows = 0
 		}
 		path, seq := h.winViewFor(d).faceAsk(on, fileFor(d), in.Rows)
-		writeJSON(w, 200, map[string]any{"ok": true, "file": path, "seq": seq, "on": on})
+		writeJSON(w, 200, map[string]any{"ok": true, "file": filepath.ToSlash(path), "seq": seq, "on": on})
 	})
 	mux.HandleFunc("GET /api/devices/{n}/face/next", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)
@@ -193,7 +195,7 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 		}
 		seq, _ := strconv.ParseUint(r.URL.Query().Get("seq"), 10, 64)
 		path, now := h.winViewFor(d).faceNext(seq)
-		writeJSON(w, 200, map[string]any{"ok": true, "file": path, "seq": now})
+		writeJSON(w, 200, map[string]any{"ok": true, "file": filepath.ToSlash(path), "seq": now})
 	})
 	// a face's own account of what it does, into Pung's log where the file face-debug lies in Pung's data
 	// folder (a Max for Live device has no log of its own that anybody can read)
