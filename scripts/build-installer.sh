@@ -2,14 +2,17 @@
 # Builds the Pung Installer (installer/) for every computer it runs on, into
 # build/installer/, ready for pung.live/download/:
 #
-#   Pung-Installer-macOS.zip     Pung Installer.app, Apple silicon and Intel in one
+#   Pung-Installer-macOS.dmg     Pung Installer.app, Apple silicon and Intel in one (signed & notarized when Developer ID is present)
+#   Pung-Installer-macOS.zip     the same app in a zip, so older links keep working
 #   Pung-Installer-Windows.zip   pung-installer.exe
 #   Pung-Installer-Linux-x86_64.tar.gz, Pung-Installer-Linux-arm64.tar.gz
 #
 # The programs are built in the Docker image (pure Go, no cgo); the macOS app
-# is put together on a Mac (lipo, iconutil, codesign). Not yet signed with a
-# developer identity: macOS and Windows warn once (the download page says how
-# to open it). VERSION: installer/VERSION.
+# is put together on a Mac (lipo, iconutil, codesign, hdiutil, notarytool,
+# stapler). Signs with "Developer ID Application" from Keychain (or
+# PUNG_CODESIGN_ID) and notarizes with profile "pung-notary" (or
+# PUNG_NOTARY_PROFILE); falls back to ad-hoc signing when absent.
+# VERSION: installer/VERSION.
 #
 #   scripts/build-installer.sh
 set -eu
@@ -53,8 +56,31 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSUIElement</key><true/>
 </dict></plist>
 EOF
-codesign --force --deep -s - "$APP"
-(cd "$OUT/mac" && zip -qry "../Pung-Installer-macOS.zip" "Pung Installer.app")
+SIGN_ID="${PUNG_CODESIGN_ID:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)}"
+NOTARY="${PUNG_NOTARY_PROFILE:-pung-notary}"
+DMG="$OUT/Pung-Installer-macOS.dmg"
+ZIP="$OUT/Pung-Installer-macOS.zip"
+if [ -n "$SIGN_ID" ]; then
+  echo "Signing Pung Installer.app with $SIGN_ID"
+  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  codesign --verify --deep --strict "$APP"
+  hdiutil create -volname "Pung Installer" -srcfolder "$OUT/mac" -ov -format UDZO "$DMG" >/dev/null
+  codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
+  if [ "${PUNG_SKIP_NOTARIZE:-}" != 1 ]; then
+    echo "Notarizing Pung-Installer-macOS.dmg (profile: $NOTARY)..."
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY" --wait
+    xcrun stapler staple "$DMG"
+    xcrun stapler staple "$APP"
+    xcrun stapler validate "$DMG"
+    xcrun stapler validate "$APP"
+    spctl --assess --type execute -vv "$APP"
+  fi
+else
+  echo "No Developer ID Application certificate in Keychain: signing ad hoc"
+  codesign --force --deep -s - "$APP"
+  hdiutil create -volname "Pung Installer" -srcfolder "$OUT/mac" -ov -format UDZO "$DMG" >/dev/null
+fi
+ditto -c -k --keepParent "$APP" "$ZIP"
 
 # Windows and Linux: the program, the licences beside it
 for f in LICENSE; do cp "$f" "$OUT/bin/"; done
@@ -64,5 +90,5 @@ for a in amd64:x86_64 arm64:arm64; do
   (cd "$OUT/bin" && cp "pung-installer-linux-${a%%:*}" pung-installer && tar -czf "../Pung-Installer-Linux-${a##*:}.tar.gz" pung-installer LICENSE NOTICE.txt && rm pung-installer)
 done
 rm -rf "$ICON"
-ls -la "$OUT"/*.zip "$OUT"/*.tar.gz
+ls -la "$OUT"/*.dmg "$OUT"/*.zip "$OUT"/*.tar.gz
 echo "Pung Installer $V"
