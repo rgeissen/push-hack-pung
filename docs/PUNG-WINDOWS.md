@@ -201,6 +201,10 @@ frictionless as possible"). Three faults stood between a PC and its peers, each 
   readable without approval) and mends what is not so; removing Pung takes its rule away.
   `TestOnlyPungsOwnRuleLetsItsPeersIn` (a dialog's Allow, a Cancel's block, ours switched off or narrowed),
   `TestTheFirewallScriptMendsWhatADialogLeft`.
+  **Seen on the owner's PC, 2026-12-04**: Windows' own dialog had left two rules for the installed `pung.exe`, TCP and
+  UDP, Public only (the home network there is Private: synchronization would have been blocked at home); one
+  install with the approval left Pung's rule alone (Domain, Private, Public), and the install after it asked
+  nothing. The installed page says "This PC" (it said "This Push" until `places.js` knew a PC).
 **Every installer says why, what it brings, and what stays private** (the owner: "if the user must accept
 something we clearly state the value why", "nothing is leaving the home network until explicitly granted",
 "in all installers"): `share()` in `installer/ui/app.js`, on the PC's, the Mac's and the Push's screen before
@@ -209,8 +213,7 @@ sounds go to the player's own deployments only; presets and stacks reach other p
 switches the network's sharing on in Setup (`share_presets`, `share_stacks`, off until then). Pressed in
 Chrome on the PC's screen; the Mac's and the Push's screens not seen.
 
-**Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), the
-installer's firewall rule written with a real approval, macOS's or a third-party firewall, Live 13, any
+**Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), macOS's or a third-party firewall, Live 13, any
 other host, Pung started at a real sign-in, the Rack (WASAPI and MIDI, not built), Max for Live, the pack
 beyond Braids.
 
