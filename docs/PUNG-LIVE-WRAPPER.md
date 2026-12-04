@@ -37,9 +37,10 @@ for Live, use it as before.
 
 ## What it needs
 
-**Max for Live** (part of Live Suite; an add-on to Live Standard), and a Live that has the view state API
-(13.0b29 or later) for the Push half. Both of the new faces need it: the screen in Live's device chain and
-Pung's screen on a Push in Control mode.
+**Ableton Live 13 with Max for Live** (the owner, 2026-12-04: both faces, the screen in Live's device chain
+and Pung's screen on a Push in Control mode, are offered for Live 13 only; the Push half needs Live's view
+state API, 13.0b29 or later, and the chain was only ever tried in Live 13). Max for Live is part of Live
+Suite and an add-on to Live Standard.
 
 **Without Max for Live nothing is lost that was there before**: the instrument is in Live's Plug-Ins as a
 VST3 with its floating window, and a Push in Control mode shows it as Live shows any plug-in (Live's own
