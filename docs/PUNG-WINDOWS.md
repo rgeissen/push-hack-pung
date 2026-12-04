@@ -124,9 +124,11 @@ played note); the page's part of a held control reaches the host as `begin 1 | v
 0.50 | end 1` and the device's parameter follows; a parameter the device does not have and a message that
 is no message are dropped; the size questions answer as on the Mac (six to one, 720 x 120 to 1920 x 320);
 1542 blocks played meanwhile at their pace. Steinberg's validator: 0 failed with the window in.
-**Not seen yet: the window in Live** (the owner opens it; I cannot click in Live).
+**In Live 12, the same day, the owner at the PC**: the window opened, a control dragged in it moved Live's
+own knob, and a Set saved and opened again came back with its sound (Pung's log: "Braids: restored in
+19ms", the edited engine, color and cutoff in the state; no late block).
 
-**Not tested yet**: Live 13, any other host, the device's window inside Live, a Pung restarted by its
+**Not tested yet**: Live 13, any other host, a Pung restarted by its
 watchdog (`syscall.Exec` does not exist on Windows: to build), Pung started with the player (to build),
 the Rack (WASAPI and MIDI, not built), the installer's "This PC", Max for Live, the pack beyond Braids.
 
