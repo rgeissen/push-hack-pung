@@ -867,6 +867,11 @@ that answered there** - the page held the account's grant, the deployment took i
 is how a stand-in of mine landed four times in the owner's own account, and how a guest on your network
 could take your Push into theirs. The owner: *"I want to be consistent - so we have to implement this."*
 
+- **Joining an account is the sign-in itself since 2026-12-04** (the owner: "I was expecting that amongst local
+  devices we are auto-enabling the sharing as soon you sign in", then "this must be valid for all devices", choosing how): a computer (Mac, PC) joins when pung.live's page, signed in, registers it
+  from a browser on that computer; a Push that belongs to NO account joins with the first sign-in on
+  its network; only moving a deployment OUT of an account into another still takes the press at the machine
+  (`letInBySignIn`, `TestAComputersOwnSignInLetsItIn`). The bullets below are the rule as it was before.
 - **An account is let in once, by a press at the machine** (`src/peerclaim.go`). Until then
   `POST /api/peers/register` reads the grant and does nothing else: no roster, no peers, no files. After
   it, every later registration of that account goes straight through, so it is one press in a
