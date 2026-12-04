@@ -10,11 +10,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -205,12 +205,16 @@ func TestAComputersOwnSignInLetsItIn(t *testing.T) {
 	netWorld(t)
 	was := onComputer
 	defer func() { onComputer = was }()
-	register := func(d *dep, account, origin string) map[string]any {
+	register := func(d *dep, account, origin string, remote bool) map[string]any {
 		mux := http.NewServeMux()
 		d.h.peerRoutes(mux)
 		sg := signGrant(t, peerWorldKey, account, grantSerial.Add(1), d)
 		body, _ := json.Marshal(map[string]any{"deployments": []peer{d.peer()}, "grant": sg, "name": "A Player"})
 		req := httptest.NewRequest("POST", "/api/peers/register", bytes.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:50123" // (the page on the computer itself)
+		if remote {
+			req.RemoteAddr = "192.168.1.23:50123" // (its page on the home network, from another machine: pagehome.go)
+		}
 		if origin != "" {
 			req.Header.Set("Origin", origin)
 		}
@@ -223,27 +227,30 @@ func TestAComputersOwnSignInLetsItIn(t *testing.T) {
 		}
 		return out
 	}
-	for _, c := range []struct {
+	for i, c := range []struct {
 		what     string
 		computer bool
 		origin   string
 		refused  bool
 		in       bool
 		other    bool // it belongs to another account already
+		remote   bool // the sign-in was on another machine, through the computer's page on the home network
 	}{
-		{"a computer, pung.live's page", true, "https://pung.live", false, true, false},
-		{"a computer, another page", true, "https://evil.example", false, false, false},
-		{"a computer, no page at all", true, "", false, false, false},
-		{"a computer that said no lately", true, "https://pung.live", true, false, false},
-		{"a Push in no account, pung.live's page", false, "https://pung.live", false, true, false},
-		{"a Push in no account, another page", false, "https://evil.example", false, false, false},
-		{"a Push in no account that said no lately", false, "https://pung.live", true, false, false},
-		{"a Push in another account, pung.live's page", false, "https://pung.live", false, false, true},
-		{"a computer in another account, pung.live's page", true, "https://pung.live", false, true, true},
+		{"a computer, pung.live's page", true, "https://pung.live", false, true, false, false},
+		{"a computer, another page", true, "https://evil.example", false, false, false, false},
+		{"a computer, no page at all", true, "", false, false, false, false},
+		{"a computer that said no lately", true, "https://pung.live", true, false, false, false},
+		{"a Push in no account, pung.live's page", false, "https://pung.live", false, true, false, false},
+		{"a Push in no account, another page", false, "https://evil.example", false, false, false, false},
+		{"a Push in no account that said no lately", false, "https://pung.live", true, false, false, false},
+		{"a Push in another account, pung.live's page", false, "https://pung.live", false, false, true, false},
+		{"a computer in another account, pung.live's page", true, "https://pung.live", false, true, true, false},
+		{"a computer, pung.live's page on another machine", true, "https://pung.live", false, false, false, true},
+		{"a computer in another account, pung.live's page on another machine", true, "https://pung.live", false, false, true, true},
 	} {
 		onComputer = c.computer
 		d := newDep(t, "A", true)
-		account := "account-" + strings.ReplaceAll(c.what, " ", "-")
+		account := fmt.Sprintf("account-case-%d", i)
 		if c.other {
 			signedInAlone(t, d) // (another account's, let in before)
 			_, held, _ := d.pl.ps.held()
@@ -253,7 +260,7 @@ func TestAComputersOwnSignInLetsItIn(t *testing.T) {
 			d.pl.claims.wants(account, "")
 			d.pl.claims.deny()
 		}
-		out := register(d, account, c.origin)
+		out := register(d, account, c.origin, c.remote)
 		if got := d.pl.claims.allows(account); got != c.in {
 			t.Errorf("%s: let in %v, want %v (answer %v)", c.what, got, c.in, out)
 		}

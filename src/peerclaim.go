@@ -279,7 +279,13 @@ func claimAsk(h *Host) string {
 // program that says it falsely is on this computer or this network anyway,
 // and could call the page's own press as well.
 func letInBySignIn(r *http.Request, inNoAccount bool) bool {
-	return siteOrigins[r.Header.Get("Origin")] && (pressedHere() || inNoAccount)
+	if !siteOrigins[r.Header.Get("Origin")] {
+		return false
+	}
+	if pressedHere() { // (a computer: the sign-in on it, never one on another machine through its page there: pagehome.go)
+		return fromThisMachine(r)
+	}
+	return inNoAccount
 }
 
 // allowNow: let that account in without a question (letInBySignIn); a

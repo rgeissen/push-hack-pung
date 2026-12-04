@@ -872,6 +872,19 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   from a browser on that computer; a Push that belongs to NO account joins with the first sign-in on
   its network; only moving a deployment OUT of an account into another still takes the press at the machine
   (`letInBySignIn`, `TestAComputersOwnSignInLetsItIn`). The bullets below are the rule as it was before.
+- **A computer's page is on the home network for its player's browsers** (2026-12-04, the owner: "we are
+  already synchronizing ... why do i need a second switch?"; `src/pagehome.go`): where a Mac or PC is in an
+  account and at home, Pung answers its page on its home addresses too, but only to a browser carrying
+  pung.live's ticket (the account service's `POST /v1/deployments/{id}/page`, signed with the grant key under
+  `pung-page-v1`, two minutes, taken once) and from then on its cookie (30 days, its hash kept in
+  `<data>/peer/page-sessions.json`). A guest is shown the way to pung.live; pung.live's own reads stay open as
+  on a Push. A sign-in through that page never lets the computer into an account (`fromThisMachine`). The
+  place switcher lists every deployment of the signed-in account and the fleet has "Open its page" under each
+  picture (`places.js` `go`, `PungPlaces.open`; a deployment's page sends a computer's press through
+  pung.live, `#open=<fingerprint>`). Held by `TestAComputersPageOnTheHomeNetworkIsItsPlayersAlone`,
+  `TestAComputersPageIsOnTheHomeNetworkOnlyAtHomeInAnAccount`, the site's
+  `TestATicketToAComputersPageIsTheAccountsOwn` and `site/tests/places-test.py`. Needs the account service
+  redeployed and a site publish; not seen between two real machines yet.
 - **An account is let in once, by a press at the machine** (`src/peerclaim.go`). Until then
   `POST /api/peers/register` reads the grant and does nothing else: no roster, no peers, no files. After
   it, every later registration of that account goes straight through, so it is one press in a

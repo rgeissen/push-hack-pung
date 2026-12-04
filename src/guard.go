@@ -71,9 +71,14 @@ func guarded(r *http.Request, loopback bool) (int, string) {
 }
 
 // withGuard: see above
-func withGuard(next http.Handler) http.Handler {
+func withGuard(next http.Handler) http.Handler { return withGuardAt(loopbackOnly, next) }
+
+// withGuardAt: the guard, for a door that answers the computer itself
+// (loopback) or the home network (a computer's page there: pagehome.go,
+// behind a door of its own that lets in its player's browsers alone)
+func withGuardAt(loopback bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if code, why := guarded(r, loopbackOnly); code != 0 {
+		if code, why := guarded(r, loopback); code != 0 {
 			http.Error(w, why, code)
 			return
 		}

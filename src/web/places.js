@@ -13,6 +13,10 @@
 //   a deployment   itself, and pung.live. Its siblings only once pung.live has handed them over: switching to
 //                  a deployment carries the list along (?places=…), and its page keeps it ("pung.places").
 //                  A list from a link is taken for names and home-network addresses, nothing else.
+//   signed in      on pung.live, also every deployment of the player's account (account.js), wherever it was
+//                  connected. A computer's page (a Mac's, a PC's) opens on the home network only to a browser
+//                  pung.live vouches for: the switch asks the account for a ticket and goes with it (core:
+//                  pagehome.go). From a deployment's page the way to another computer is through pung.live.
 (function () {
   "use strict";
   const box = document.querySelector("[data-places]");
@@ -22,8 +26,11 @@
   // every kind a Pung says it runs on (deployment.go: TestEveryKindIsNamedOnThePage). A kind this page does
   // not know (a newer Pung's, or one pung.live knows of) is never taken for a Push: it keeps its own word, and
   // is called what pung.live handed over with it ("label"), or a "deployment".
-  const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720" },
-    pc: { label: "PC", short: "PC", port: "7720" } };
+  const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720", ticket: true },
+    pc: { label: "PC", short: "PC", port: "7720", ticket: true } };
+  // a computer's page, from another machine: only with pung.live's ticket (on the computer itself: as it is)
+  const loop = (a) => /^(127\.|localhost|\[::1\])/i.test(String(a || ""));
+  const ticketed = (d) => !!(KINDS[d.kind] && KINDS[d.kind].ticket) && !loop(d.addr);
   const kindOf = (k) => (/^[a-z]{1,16}$/.test(k || "") ? k : "push");
   const kindInfo = (d) => KINDS[d.kind] || { label: d.label || "Deployment", short: d.label || "deployment", port: "7720" };
   // HERE: what this page's own Pung runs on (a deployment's page says so: web.go)
@@ -56,7 +63,8 @@
     const out = [];
     for (const d of Array.isArray(list) ? list.slice(0, 64) : []) {
       if (!d || !home(d.addr)) continue;
-      out.push({ id: String(d.id || d.addr).slice(0, 40), name: String(d.name || "").slice(0, 60), kind: kindOf(d.kind), addr: String(d.addr),
+      out.push({ id: String(d.id || d.addr).slice(0, 72), name: String(d.name || "").slice(0, 60), kind: kindOf(d.kind), addr: String(d.addr),
+        ...(/^[0-9a-f]{64}$/.test(d.fp || "") ? { fp: d.fp } : {}),
         ...(KINDS[kindOf(d.kind)] || !d.label ? {} : { label: String(d.label).slice(0, 30) }) });
     }
     return out;
@@ -84,15 +92,72 @@
     if (onSite) {
       // its dot: what this page knows (it is connected: pushlink.js), else what the deployment answered when
       // this page asked (below); never "not answering" for one this page has not asked
-      if (PP) return PP.devices.map((d) => ({ id: d.id, name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
-      let l = [];
-      try { l = JSON.parse(localStorage.getItem("pung.devices") || "[]") || []; } catch (e) { l = []; }
-      return clean(l).map((d) => ({ ...d, name: d.name || "Your " + kindInfo(d).short, state: reach[d.id] || "" }));
+      const ids = known("pung.account.ids", {});   // (which deployment each entry of this browser's is: deployments.js)
+      let mine;
+      if (PP) mine = PP.devices.map((d) => ({ id: d.id, fp: ids[d.id] || "", name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
+      else mine = clean(known("pung.devices", [])).map((d) => ({ ...d, fp: ids[d.id] || "", name: d.name || "Your " + kindInfo(d).short, state: reach[d.id] || "" }));
+      return [...mine, ...ofAccount(mine)];
     }
     const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin);
     const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + HEREINFO.short, kind: HERE,
       addr: location.host.replace(/:7720$/, ""), state: "on", self: true };
     return [self, ...kept.list.filter((d) => d !== mine).map((d) => ({ ...d, name: d.name || "A " + kindInfo(d).short, state: reach[d.id] || "" }))];
+  }
+
+  function known(key, none) {
+    try { return JSON.parse(localStorage.getItem(key) || "null") || none; } catch (e) { return none; }
+  }
+  // the signed-in player's deployments that this browser has not connected: at the home address they told
+  // their account (a page answers two below its peer port), Push or computer alike
+  const AC = () => (window.PungAccount && window.PungAccount.me && window.PungAccount.me()) || null;
+  function ofAccount(mine) {
+    const me = AC();
+    if (!me || !me.signed_in) return [];
+    const have = new Set(mine.map((d) => d.fp).filter(Boolean));
+    return (me.deployments || []).filter((x) => /^[0-9a-f]{64}$/.test(x.id) && !have.has(x.id)).map((x) => {
+      const a = (x.addrs || []).find((y) => /^[\d.]+$/.test(y)) || (x.addrs || [])[0] || "", page = x.port > 2 ? x.port - 2 : 7720;
+      const kind = kindOf(x.kind);
+      return { id: "acct-" + x.id, fp: x.id, account: true, name: x.name || "Your " + kindInfo({ kind }).short, kind, label: PP && PP.kindLabel ? PP.kindLabel(kind) : "",
+        addr: a && home(a) ? (a.includes(":") ? "[" + a + "]" : a) + ":" + page : "", state: reach["acct-" + x.id] || "" };
+    });
+  }
+  // a ticket from pung.live for a computer's page (account.js)
+  async function ticket(fp) {
+    const r = window.PungAccount && window.PungAccount.pageTicket ? await window.PungAccount.pageTicket(fp) : null;
+    return r && r.pt && r.ps ? r : null;
+  }
+  let said = "";   // why the last press went nowhere, under the list
+  // go: to a deployment's page, by its entry in the list
+  async function go(d, all) {
+    if (!d || d.self) { open = false; draw(); return; }
+    if (!d.addr) { said = `pung.live does not know where ${d.name} is yet: it says so itself once it is on.`; draw(); return; }
+    if (ticketed(d)) {
+      // another computer's page: pung.live's word that this browser is its player's
+      if (!onSite) { location.href = `${SITE}deployments.html#open=${encodeURIComponent(d.fp || "")}`; return; }
+      const t = d.fp ? await ticket(d.fp) : null;
+      if (!t) { said = `Sign in to pung.live with the account ${d.name} is in, then press it again.`; draw(); return; }
+      location.href = `${toDeployment(d, all)}&pt=${encodeURIComponent(t.pt)}&ps=${encodeURIComponent(t.ps)}`;
+      return;
+    }
+    location.href = toDeployment(d, all);
+  }
+  // pung.live's Deployments, with "#open=<fingerprint>": a deployment's page sent the visitor here for the
+  // ticket a computer's page needs; and the same for the fleet's own links (deployments.js)
+  function openByFp(fp) {
+    const d = deployments().find((x) => x.fp === fp || x.id === fp);
+    if (d) { go(d, deployments()); return true; }
+    return false;
+  }
+  if (onSite) {
+    window.PungPlaces = { open: openByFp };
+    const m = /^#open=([0-9a-f]{64})$/.exec(location.hash);
+    if (m) {
+      history.replaceState(null, "", location.pathname + location.search);
+      let tries = 0;
+      const tryOpen = () => { if (!openByFp(m[1]) && ++tries < 40) setTimeout(tryOpen, 250); };
+      setTimeout(tryOpen, 0);   // (once this script has run: the list is drawn below)
+    }
+    if (window.PungAccount && window.PungAccount.on) window.PungAccount.on(() => { if (!box.querySelector(".pls-find:focus")) draw(); });
   }
 
   // ---- who answers (asked when the page has loaded and when the list is opened) -------------------------------
@@ -114,7 +179,7 @@
   }
   async function askSite() {
     const perm = await allowed();
-    for (const d of deployments()) {
+    for (const d of deployments().filter((x) => x.addr)) {
       if (PP && PP.devices.some((x) => x.id === d.id && (x.state === "on" || x.state === "trying"))) continue;
       const url = new URL(baseOf(d)), tls = url.protocol === "https:", h = url.hostname;
       if (!(perm === "granted" || (perm === "none" && (tls || location.protocol === "http:")))) { delete reach[d.id]; continue; }
@@ -141,7 +206,7 @@
   // deployment's page, and gone back to. Without one (the deployment's page was opened by itself): Deployments.
   const pageNow = () => (/\/modules\/(index\.html)?$/.test(location.pathname) ? "modules/" : (/([a-z]+\.html)$/.exec(location.pathname) || ["", ""])[1]);
   function toDeployment(d, all) {
-    const list = all.filter((x) => !x.site).map((x) => ({ id: x.id, name: x.name, kind: x.kind, addr: x.addr, ...(x.label ? { label: x.label } : {}) }));
+    const list = all.filter((x) => !x.site && x.addr).map((x) => ({ id: x.id, name: x.name, kind: x.kind, addr: x.addr, ...(x.fp ? { fp: x.fp } : {}), ...(x.label ? { label: x.label } : {}) }));
     return `${baseOf(d)}/?places=${enc({ v: 1, at: d.id, list, from: onSite ? pageNow() : kept.from })}`;
   }
   // this deployment's secure address, where it has a certificate: what pung.live is given, so that a browser
@@ -176,7 +241,7 @@
   const led = (st) => `<i class="pls-led ${st === "on" ? "on" : st === "lost" || st === "off" ? "off" : ""}" aria-hidden="true"></i>`;
   let open = false, find = "";
   function sub(d) {
-    const k = kindInfo(d).label, parts = [k, d.addr];
+    const k = kindInfo(d).label, parts = [k, d.addr || "where, not known yet"];
     if (d.version) parts.push("Pung " + d.version);
     if (d.state === "lost" || d.state === "off") parts.push("not answering");
     return parts.join(" · ");
@@ -196,19 +261,15 @@
         <p class="pls-k">Switch to</p>${siteRow}
         <hr><p class="pls-k">Your deployments</p>
         ${ds.length > 6 ? `<input class="pls-find" type="search" placeholder="Find a deployment" aria-label="Find a deployment" value="${esc(find)}">` : ""}
-        ${rows || (find ? `<p class="pls-note">None by that name.</p>` : "")}${!onSite && ds.length < 2 || onSite && !ds.length ? none : ""}
+        ${rows || (find ? `<p class="pls-note">None by that name.</p>` : "")}${!onSite && ds.length < 2 || onSite && !ds.length ? none : ""}${said ? `<p class="pls-note" role="status">${esc(said)}</p>` : ""}
         <hr><a class="pls-item" role="menuitem" href="${onSite ? esc((box.dataset.up || "") + "deployments.html") : SITE + "deployments.html"}"><span></span><span><b>Add a deployment</b><small>On pung.live, Deployments</small></span><span></span></a>
       </div>`;
     const btn = box.querySelector(".pls-btn"), menu = box.querySelector(".pls-menu");
-    btn.onclick = (e) => { e.stopPropagation(); open = !open; find = ""; if (open) ask(); draw(); };
+    btn.onclick = (e) => { e.stopPropagation(); open = !open; find = ""; said = ""; if (open) ask(); draw(); };
     if (open) place(btn, menu);
     const site = box.querySelector("[data-site]");
     site.onclick = () => { if (onSite) { open = false; draw(); } else location.href = toSite(); };
-    box.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => {
-      const d = ds.find((x) => x.id === b.dataset.go);
-      if (!d || d.self) { open = false; draw(); return; }
-      location.href = toDeployment(d, ds);
-    }));
+    box.querySelectorAll("[data-go]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); go(ds.find((x) => x.id === b.dataset.go), ds); }));
     const f = box.querySelector(".pls-find");
     if (f) {
       f.onclick = (e) => e.stopPropagation();

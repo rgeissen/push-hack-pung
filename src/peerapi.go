@@ -436,7 +436,7 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 			fail(w, 400, "allow: true or false")
 			return
 		}
-		if !pressedHere() {
+		if !pressedHere() || !fromThisMachine(r) { // (a computer's page on the home network: pagehome.go)
 			fail(w, 403, "%s", claimAsk(pl.h))
 			return
 		}

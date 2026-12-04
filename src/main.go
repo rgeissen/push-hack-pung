@@ -242,6 +242,15 @@ func main() {
 			rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
 		}
 	})
+	// a computer's page on its player's home network, for the browsers
+	// pung.live vouches for (pagehome.go): where it is in an account and at home
+	if loopbackOnly && h.peers != nil {
+		go h.peers.pageGate(nil, cfg.Port, withGuardAt(false, withSiteCORS(mux)), func(l net.Listener) {
+			if rc, err := l.(*net.TCPListener).SyscallConn(); err == nil {
+				rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
+			}
+		})
+	}
 	// pung.live looks for Pung on 7720: Push Hack Catalog gives a hack the
 	// first free port from 7711, so Pung answers there too (sitecors.go)
 	if cfg.Port != sitePort {
