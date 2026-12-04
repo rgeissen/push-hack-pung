@@ -19,13 +19,16 @@
   if (!box) return;
   const SITE = "https://pung.live/";
   const onSite = box.dataset.places === "site";
-  // every kind a Pung says it runs on (deployment.go: TestEveryKindIsNamedOnThePage); a kind this page does
-  // not know yet (a newer Pung, or a place pung.live knows of) is a "deployment", never taken for a Push
+  // every kind a Pung says it runs on (deployment.go: TestEveryKindIsNamedOnThePage). A kind this page does
+  // not know (a newer Pung's, or one pung.live knows of) is never taken for a Push: it keeps its own word, and
+  // is called what pung.live handed over with it ("label"), or a "deployment".
   const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720" },
-    pc: { label: "PC", short: "PC", port: "7720" }, other: { label: "Deployment", short: "deployment", port: "7720" } };
-  const kindOf = (k) => (KINDS[k] ? k : k === undefined || k === "" ? "push" : "other");
+    pc: { label: "PC", short: "PC", port: "7720" } };
+  const kindOf = (k) => (/^[a-z]{1,16}$/.test(k || "") ? k : "push");
+  const kindInfo = (d) => KINDS[d.kind] || { label: d.label || "Deployment", short: d.label || "deployment", port: "7720" };
   // HERE: what this page's own Pung runs on (a deployment's page says so: web.go)
   const HERE = onSite ? "push" : kindOf(document.documentElement.dataset.kind);
+  const HEREINFO = kindInfo({ kind: HERE });
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const PP = window.PungPush || null;
 
@@ -41,7 +44,7 @@
     return /^\[/.test(host) || /\.local$/i.test(host) || /^(10\.|192\.168\.|169\.254\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || !host.includes(".") || secure(host);
   }
   function baseOf(d) {
-    const a = d.addr, port = KINDS[kindOf(d.kind)].port;
+    const a = d.addr, port = kindInfo(d).port;
     const m = /^\[([^\]]+)\](?::(\d+))?$/.exec(a) || (/^[^:]+:(\d+)$/.test(a) ? [a, a.replace(/:\d+$/, ""), a.split(":").pop()] : null);
     const host = m ? m[1] : a, tls = secure(host), p = (m && m[2]) || (tls ? String(+port + 1) : port);
     return `${tls ? "https" : "http"}://${host.includes(":") ? "[" + host + "]" : host}:${p}`;
@@ -53,7 +56,8 @@
     const out = [];
     for (const d of Array.isArray(list) ? list.slice(0, 64) : []) {
       if (!d || !home(d.addr)) continue;
-      out.push({ id: String(d.id || d.addr).slice(0, 40), name: String(d.name || "").slice(0, 60), kind: kindOf(d.kind), addr: String(d.addr) });
+      out.push({ id: String(d.id || d.addr).slice(0, 40), name: String(d.name || "").slice(0, 60), kind: kindOf(d.kind), addr: String(d.addr),
+        ...(KINDS[kindOf(d.kind)] || !d.label ? {} : { label: String(d.label).slice(0, 30) }) });
     }
     return out;
   }
@@ -80,15 +84,15 @@
     if (onSite) {
       // its dot: what this page knows (it is connected: pushlink.js), else what the deployment answered when
       // this page asked (below); never "not answering" for one this page has not asked
-      if (PP) return PP.devices.map((d) => ({ id: d.id, name: PP.nameOf(d), kind: d.kind, addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
+      if (PP) return PP.devices.map((d) => ({ id: d.id, name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
       let l = [];
       try { l = JSON.parse(localStorage.getItem("pung.devices") || "[]") || []; } catch (e) { l = []; }
-      return clean(l).map((d) => ({ ...d, name: d.name || "Your " + KINDS[d.kind].short, state: reach[d.id] || "" }));
+      return clean(l).map((d) => ({ ...d, name: d.name || "Your " + kindInfo(d).short, state: reach[d.id] || "" }));
     }
     const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin);
-    const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + KINDS[HERE].short, kind: HERE,
+    const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + HEREINFO.short, kind: HERE,
       addr: location.host.replace(/:7720$/, ""), state: "on", self: true };
-    return [self, ...kept.list.filter((d) => d !== mine).map((d) => ({ ...d, name: d.name || "A " + KINDS[d.kind].short, state: reach[d.id] || "" }))];
+    return [self, ...kept.list.filter((d) => d !== mine).map((d) => ({ ...d, name: d.name || "A " + kindInfo(d).short, state: reach[d.id] || "" }))];
   }
 
   // ---- who answers (asked when the page has loaded and when the list is opened) -------------------------------
@@ -137,7 +141,7 @@
   // deployment's page, and gone back to. Without one (the deployment's page was opened by itself): Deployments.
   const pageNow = () => (/\/modules\/(index\.html)?$/.test(location.pathname) ? "modules/" : (/([a-z]+\.html)$/.exec(location.pathname) || ["", ""])[1]);
   function toDeployment(d, all) {
-    const list = all.filter((x) => !x.site).map((x) => ({ id: x.id, name: x.name, kind: x.kind, addr: x.addr }));
+    const list = all.filter((x) => !x.site).map((x) => ({ id: x.id, name: x.name, kind: x.kind, addr: x.addr, ...(x.label ? { label: x.label } : {}) }));
     return `${baseOf(d)}/?places=${enc({ v: 1, at: d.id, list, from: onSite ? pageNow() : kept.from })}`;
   }
   // this deployment's secure address, where it has a certificate: what pung.live is given, so that a browser
@@ -172,7 +176,7 @@
   const led = (st) => `<i class="pls-led ${st === "on" ? "on" : st === "lost" || st === "off" ? "off" : ""}" aria-hidden="true"></i>`;
   let open = false, find = "";
   function sub(d) {
-    const k = KINDS[kindOf(d.kind)].label, parts = [k, d.addr];
+    const k = kindInfo(d).label, parts = [k, d.addr];
     if (d.version) parts.push("Pung " + d.version);
     if (d.state === "lost" || d.state === "off") parts.push("not answering");
     return parts.join(" · ");
