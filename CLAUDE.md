@@ -30,6 +30,39 @@ release, and native instruments built from gearmulator (`native/`).
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |
 | The skills for people who make modules and interfaces (and their AI assistants) | `skills/README.md` |
 
+## Working on another machine (written 2026-12-04, before the owner moved to Windows for a Windows port)
+
+What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOWS.md` is where a Windows port starts.
+
+- **The layout of folders** (paths beside core matter: `scripts/local-sources.json` names them):
+  `<dir>/push-hack-pung` (core, `github.com/rgeissen/push-hack-pung`, branch `main`); inside it `site/`, a
+  clone of the private `github.com/rgeissen/pung-extended` (branch `pung-0.9.0` is what pung.live shows and
+  `main` is the same; `network` is the development branch, which also holds work not published yet);
+  beside it `../pung-forks/<name>` and `../schwung-je8086`, `../schwung-jv880`, `../schwung-stacks`,
+  `../schwung-surge` (the modules' forks, each on its remote), `../ableton-push-hack` (the owner's fork of
+  Push Hack; upstream `federico-pepe/ableton-push-hack`; branch `feat/livedevice-param-ids` is the
+  parameter-id attempt) and `../schwung` (the owner's older fork of Schwung; the chain host is built from
+  upstream's `worktree-vst`, see Release).
+- **The push guard** keeps the site and every branch but `main` and release tags out of the public
+  repository. It is in the repository since 2026-12-04 (`scripts/git-hooks/pre-push`); a clone turns it on
+  with `git config core.hooksPath scripts/git-hooks` (Git for Windows runs it with its own shell).
+- **Core's branches that are not public are in the private repository**, under `core/` (with
+  `core/wip-param-ids` and `core/proto-toprow` among them; the private repository's notes name the rest), and
+  `before-split` (core before the site moved out). Fetch one into core with
+  `git fetch <private remote> core/<name>:<name>`.
+- **Not in any repository, on purpose**, and needed only for what they do: the pack's signing key
+  (`~/.config/pung/pack-signing.key`, the owner's; without it no catalog can be published, and a new key would
+  make every Pung refuse the packs: carry it by hand, never through a repository or a chat), the Discord
+  bot's token (`~/.config/pung/discord-bot.token`), the seeder account's password
+  (`~/.config/pung/seeder-account`), the SSH key the Push accepts (`push.local/ssh`) and the DiskStation's
+  alias `uderia.com` in `~/.ssh/config` (above, Release). The grant key stays on the DiskStation.
+- **Claude's working notes** (decisions, lessons, who decided what, what is owed) are copied into the
+  private repository, `site/docs/claude-memory/`; a session on a new machine copies them into its own
+  memory folder first. They were the Mac's as of 2026-12-04.
+- **Scratch is gone**: a note here that names "the scratch X" means a file in a temporary folder on the Mac;
+  the method is in the note, the file is not kept. What is said about this Mac (LuLu, Live's folders under
+  `~/Library`, the Air's User Library in SynologyDrive) is the Mac's, not Windows'.
+
 ## Layout
 
 - `src/` Pung (Go, cgo bridge to Schwung's chain host). Tests beside the code (`*_test.go`).
@@ -433,8 +466,8 @@ the design, the files and the measurements; what is not in it:
 - **Seen since**: the owner played an Arturia MiniLab 3 into it (146 notes), and the rack and Live hold
   the same output device at the same time, both heard (2026-11-30). **Not seen yet**: an audio interface
   of its own, and the latency a USB keyboard and CoreMIDI add.
-- **Owed**: the manual has no section on the rack at all (`site/manual.src.html`), written and waiting
-  for the release it ships in; the README still says Pung runs "in Ableton Live" only.
+- The manual's section on the Rack (`site/manual.src.html`, `#rack`) and the README's paragraph are there
+  since the Rack was released.
 
 ## Ask first
 

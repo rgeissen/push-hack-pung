@@ -12,7 +12,9 @@ with its automation, a playable page on the Push, and the same page in a browser
 VST3 host, a device's window showing what the Push shows, played with the pointer. On a Mac it also plays
 **without a DAW at all** — the Pung
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every
-instrument's panel in a band under them.
+instrument's panel in a band under them. From 0.9.0, with Max for Live, every instrument is also a Max for Live
+device whose Pung screen stands in Live's device chain and, with a Push 3 connected to the Mac in Control
+mode, on the Push.
 
 Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
 ([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
@@ -59,7 +61,9 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 [docs/SAMPLES.md](docs/SAMPLES.md) (sounds and files), [docs/NATIVE-MODULES.md](docs/NATIVE-MODULES.md)
 (Pung's own instruments), [docs/GOVERNOR.md](docs/GOVERNOR.md) (what devices cost),
 [docs/SET-CONTRACT.md](docs/SET-CONTRACT.md) (a Set that opens the same on every Pung),
-[docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung on a Mac, as a VST3 and in the Rack: the design, and how it is built and installed) and
+[docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung on a Mac, as a VST3 and in the Rack: the design, and how it is built and installed),
+[docs/PUNG-LIVE-WRAPPER.md](docs/PUNG-LIVE-WRAPPER.md) (the Max for Live devices and a Push in Control mode),
+[docs/PUNG-WINDOWS.md](docs/PUNG-WINDOWS.md) (where a Windows port starts) and
 [docs/DESIGN-v2.md](docs/DESIGN-v2.md) (how Pung is built).
 
 ## Develop

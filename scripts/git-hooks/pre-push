@@ -1,0 +1,25 @@
+#!/bin/sh
+# Core is open, the website application is private (the owner, 2026-11-28: the line was first drawn at the
+# other platforms, then moved; Pung on a Mac and its like are core). This clone's guard: to the open
+# repository (rgeissen/push-hack-pung) only its main branch and release tags are pushed, and never a tree
+# that holds the site (site/, which is a repository of its own, checked out there and ignored here).
+url="$2"
+case "$url" in
+  *github.com[:/]rgeissen/push-hack-pung|*github.com[:/]rgeissen/push-hack-pung.git) ;;
+  *) exit 0 ;;   # another repository (the private one): not this guard's business
+esac
+bad=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/tags/v[0-9]*) ;;
+    *) echo "pre-push: $remote_ref is not pushed to the open repository (only main and release tags are)" >&2; bad=1; continue ;;
+  esac
+  [ "$local_sha" = 0000000000000000000000000000000000000000 ] && continue
+  priv=$(git ls-tree -r --name-only "$local_sha" | grep -E '^site/|^scripts/(publish-site|hero-loops)\.sh$' | head -5)
+  if [ -n "$priv" ]; then
+    echo "pre-push: $local_ref holds the website application, which is private, and is not pushed to the open repository:" >&2
+    echo "$priv" | sed 's/^/  /' >&2
+    bad=1
+  fi
+done
+exit $bad
