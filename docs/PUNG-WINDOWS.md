@@ -216,8 +216,8 @@ switches the network's sharing on in Setup (`share_presets`, `share_stacks`, off
 Chrome on the PC's screen; the Mac's and the Push's screens not seen.
 
 **Not tested yet**: a PC in step with a real Push and Mac (needs the owner's account and machines), macOS's or a third-party firewall, Live 13, any
-other host, Pung started at a real sign-in, the pack beyond Braids. Max for Live: seen in Live 13 Beta
-(`docs/PUNG-LIVE-WRAPPER.md`, "Seen on Windows"); the Push half not. The Rack is built on Windows
+other host, Pung started at a real sign-in, the pack beyond Braids. Max for Live: seen in Live 13 Beta,
+with a Push 3 in Control mode (`docs/PUNG-LIVE-WRAPPER.md`, "Seen on Windows"). The Rack is built on Windows
 since 2026-12-04 (below, and `docs/PUNG-RACK.md`, "On Windows").
 
 ## The Pung app (built 2026-12-04)

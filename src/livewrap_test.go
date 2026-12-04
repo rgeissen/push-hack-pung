@@ -67,6 +67,10 @@ func TestALiveWrapperDeclaresTheClass(t *testing.T) {
 	if jsText != `js pungwrap.js "Test Synth" 6 instrument 7720 0` { // (the test class's id is no id: 0)
 		t.Errorf("the script's arguments: %q", jsText)
 	}
+	// the Push's turns go to Pung as datagrams, through a box the script finds by name (face.go, serveFaceUDP)
+	if u := ids["udp"]; u == nil || u["varname"] != "pungudp" || u["text"] != "udpsend 127.0.0.1 7720" {
+		t.Errorf("the datagram box: %v", u)
+	}
 	for _, l := range p["lines"].([]any) {
 		pl := l.(map[string]any)["patchline"].(map[string]any)
 		for _, end := range []string{"source", "destination"} {

@@ -236,9 +236,9 @@ func (w *winView) leave(s *winSub) {
 // publish: a frame to every window. One that is behind is not sent this
 // frame (and nothing is counted as handed to it): the next one is current.
 func (w *winView) publish(img *image.NRGBA, ops *opGroup) error {
-	w.faceFrame(img) // (a face in the host shows it on a Push: face.go)
+	faceErr := w.faceFrame(img) // (a face in the host shows it on a Push: face.go)
 	if ops == nil {
-		return nil
+		return faceErr
 	}
 	hit := w.hitMap()
 	w.mu.Lock()
@@ -255,7 +255,7 @@ func (w *winView) publish(img *image.NRGBA, ops *opGroup) error {
 			s.ch <- winMsg{"hit", hit}
 		}
 	}
-	return nil
+	return faceErr // (the frame loop draws again at its next tick)
 }
 
 // hitMap: what the frame just drawn has where: the buttons that are lit (a

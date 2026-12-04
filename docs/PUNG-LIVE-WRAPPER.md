@@ -107,7 +107,21 @@ patcher as JSON.
   nobody: the Push looks hung, and its own "turn off?" question cannot be answered. The script releases
   every control at its start (`releaseAll`). Never test with a script that skips that.
 - **A long HTTP wait stalls in Max while other requests go out.** Frames are found by reading a counter
-  file 60 times a second (below), and the Push's controls are sent in batches.
+  file 60 times a second (below), and the Push's controls are sent as datagrams.
+- **On Windows a file cannot be replaced while another program has it open** (2026-12-04, a turn seen on
+  the Push 80 to 970 ms late): Max had the one picture file open while loading it, Pung's rename into
+  place was refused and the frame was lost without a word. The frames go into three files in turn
+  (`<n>-0.png`, `-1`, `-2`), and the counter file names the newest; a refused rename of the counter is tried
+  again for 40 ms, and a frame not written is drawn again at the next tick (`TestAFrameLandsWhileTheFaceHoldsItsFiles`).
+- **Max's web request took about 35 ms on a PC** (10 to 64), the largest part of a turn's way to the
+  screen (measured per step inside the device, 2026-12-04). The Push's messages go to Pung as OSC
+  datagrams instead (`udpsend 127.0.0.1 <port>`, named `pungudp` in the device; Pung's `serveFaceUDP` on
+  its own port number, UDP, a computer only), at once and in order; the jog alone still goes as a request,
+  whose answer says whether it went past the device's pages. A device without that box (written before)
+  sends everything as requests. Inside the device on the owner's mini PC, a turn reached the frame that
+  shows it in about 80 ms before (request 35, Pung's frame and Max noticing it 30, loading 4); the owner:
+  "better now". Live's own Auto Filter on the same Push felt immediate: what is left is Pung's frame cadence
+  and the picture's way through Max.
 
 ## The Push in Control mode
 
@@ -115,13 +129,15 @@ The script watches `live_app control_surfaces` for a Push 3 and its `view_device
 one viewed:
 
 - it asks Pung for the device's frames (`POST /api/devices/{n}/face {"on":true,"rows":N}`); Pung writes each
-  frame of the device's own view (`winview.go`: the same view the window shows) as a PNG with a counter
-  beside it (`<data>/face/<n>.png`, `.seq`), and the script loads a new one into `live.push` within a frame;
+  frame of the device's own view (`winview.go`: the same view the window shows) as a PNG, into three files in
+  turn (`<data>/face/<n>-0.png` ...), with a counter file beside them (`<n>.png.seq`: the frame's number and
+  its picture's name), and the script loads a new one into `live.push` within a frame;
 - it turns the Push's own dials, values and labels off (`request_view_state_change`, sent as a JSON
   *string*: a Max dictionary is ignored without a word; sent again each time the device becomes the viewed
   one);
 - it grabs the eight encoders and their touches, the jog wheel, Page left/right, Shift, Select and Delete,
-  and sends what they do to the device's view (`POST .../face/midi`), so Pung's own view answers them: the
+  and sends what they do to the device's view (OSC datagrams, `/pung/face`; the jog as `POST
+  .../face/midi`), so Pung's own view answers them: the
   same turns, pages, ASSIGN and sounds as on a Push by itself.
 
 **The jog wheel as Ableton's** (the owner, 2026-12-03: "according to the ableton standards"): while a
@@ -169,7 +185,9 @@ in Pung arrived in Live; the screen in the chain. **On a PC a class's number is 
 class id over in COM's byte order there, and Max hashes those bytes (`wrapSubID`; Max's list of scanned plug-ins,
 `%APPDATA%\Cycling '74\Max 9\Settings\VST3_Scanned_64.xml`, names the uid). Hashed in the Mac's order, every
 device on a PC asked for a class Max did not know. Max's list holds only the bundle's first class; `getsubnames`
-on a `vst~` lists them all, and plugging by number works regardless.
+on a `vst~` lists them all, and plugging by number works regardless. **By the owner, the same evening**: a
+Set saved and opened again with the device in it, and a Push 3 in Control mode on the PC: Pung's screen on
+the Push, its encoders turning the instrument ("it works"), the lag of a turn cut as above ("better now").
 
 **Not seen**:
 
@@ -178,7 +196,10 @@ on a `vst~` lists them all, and plugging by number works regardless.
 - **A Set saved to a file and opened again.** Only Live's copy of a track was tried; it goes the same way,
   but it is not the same thing. Saving needs a hand at Live's dialog.
 - A Live without a Max for Live licence.
-- On Windows: the window switch, a Set saved and opened, Live 13 Suite (the PC has 13 Beta), and the Push half (no Push on the PC).
+- On a Mac: the three picture files and the datagrams (2026-12-04, the same code as on the PC, seen there
+  only). Try a turn on a Push in Control mode with a Mac before a release.
+- On Windows: the window switch, Live 13 Suite (the PC has 13 Beta), and after a restart of Pung the
+  device stands without its screen for about 20 s until it finds its Pung device again (as on a Mac).
 
 ## What it does not do
 

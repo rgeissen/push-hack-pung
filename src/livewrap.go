@@ -129,6 +129,9 @@ func wrapperDevice(c *livedevice.Class, pungPort int) ([]byte, int) {
 			"outlettype", []string{"signal", "signal", "", "", "", "", "", ""}, "patching_rect", []int{20, 300, 300, 22}, "autosave", 1, "parameter_enable", 1,
 			"saved_attribute_attributes", map[string]any{"valueof": map[string]any{"parameter_longname": "Pung state", "parameter_shortname": "state",
 				"parameter_type": 3, "parameter_invisible": 1}}),
+		// the Push's turns to Pung as datagrams (face.go, serveFaceUDP): the script sends through it by name
+		wb("id", "udp", "varname", "pungudp", "maxclass", "newobj", "text", fmt.Sprintf("udpsend 127.0.0.1 %d", pungPort), "numinlets", 1, "numoutlets", 0,
+			"patching_rect", []int{360, 300, 140, 22}),
 		wb("id", "out", "maxclass", "newobj", "text", "plugout~", "numinlets", 2, "numoutlets", 0, "patching_rect", []int{20, 360, 60, 22}),
 		// the switch between the chain and a window: kept with the Set, not automated
 		wb("id", "win", "varname", "pungwin", "maxclass", "live.text", "numinlets", 1, "numoutlets", 2, "outlettype", []string{"", ""}, "parameter_enable", 1,

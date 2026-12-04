@@ -74,6 +74,7 @@ function init() {
 		return;
 	}
 	host = this.patcher.getnamed("punghost");
+	udp = this.patcher.getnamed("pungudp"); // (none in a device written before Pung took datagrams: every message then goes as a request)
 	log("---- starts: device id " + me.id + " at " + me.path);
 	var w = this.patcher.getnamed("pungwin");
 	if (w) { try { windowed = Number(w.getvalueof()) > 0; } catch (e) {} }
@@ -427,11 +428,19 @@ function controlSaid(name, set) {
 	};
 }
 
+// the Push's messages to Pung as datagrams (Pung's serveFaceUDP), at once and in order: a web request from
+// Max took about 35 ms on a PC, most of the time between a turn and the screen (2026-12-04). The jog goes
+// as a request, whose answer says whether it went on past the device's pages (neighbour).
+var udp = null;
 // the Push's messages to Pung: one request at a time, what came meanwhile in the next one
 // (at most 256 waiting: a Pung that hangs gets the newest turns when it answers, not an endless list; a
 // request that has not come back in three seconds is given up on)
 var queue = [], inFlight = false, sentAt = 0;
 function send(msg) {
+	if (udp && pungN >= 0 && !gone && !queue.length && !inFlight && !(msg[0] == 0xB0 && msg[1] == 70)) {
+		udp.message("/pung/face", pungN, msg[0], msg[1], msg[2]);
+		return;
+	}
 	queue.push(msg);
 	if (queue.length > 256) queue.splice(0, queue.length - 256);
 	if (inFlight && Date.now() - sentAt > 3000) inFlight = false;
@@ -493,11 +502,14 @@ function look() {
 	if (!looping || !frameFile) return;
 	var f = new File(frameFile + ".seq", "read");
 	if (!f.isopen) return;
-	var n = Number(f.readline());
+	var line = String(f.readline() || "").split(" ");
 	f.close();
-	if (!n || n == seq) return;
+	var n = Number(line[0]);
+	if (!n || n == seq || !line[1]) return;
 	seq = n;
-	mat.importmovie(frameFile);
+	// the frame's own picture, named beside its number: Pung writes three in turn, so one is never
+	// replaced while it is loaded here (Windows refuses that, and the frame was lost)
+	mat.importmovie(frameFile.substring(0, frameFile.lastIndexOf("/") + 1) + line[1]);
 	outlet(0, "jit_matrix", mat.name);
 }
 function stopFrames() {

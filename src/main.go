@@ -228,6 +228,10 @@ func main() {
 			log.Fatalf("http: %v", err)
 		}
 	}()
+	// a face's turns over UDP (face.go): a computer's Max for Live devices
+	if onComputer {
+		go h.serveFaceUDP(cfg.Port)
+	}
 	// the same over https, where this deployment has a certificate (secure.go)
 	if h.secure = newSecureLink(*data, cfg.Port); h.secure != nil {
 		h.secure.serve(srv.Handler, func(l net.Listener) {
