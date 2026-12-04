@@ -202,7 +202,8 @@ frictionless as possible"). Three faults stood between a PC and its peers, each 
   `TestOnlyPungsOwnRuleLetsItsPeersIn` (a dialog's Allow, a Cancel's block, ours switched off or narrowed),
   `TestTheFirewallScriptMendsWhatADialogLeft`.
   **Seen on the owner's PC, 2026-12-04**: Windows' own dialog had left two rules for the installed `pung.exe`, TCP and
-  UDP, Public only (the home network there is Private: synchronization would have been blocked at home); one
+  UDP, Public only (Windows had the home Wi-Fi as Public, so they held there; on a network Windows calls
+  Private, or on the same PC once its network is changed to Private, they would have blocked synchronization); one
   install with the approval left Pung's rule alone (Domain, Private, Public), and the install after it asked
   nothing. The installed page says "This PC" (it said "This Push" until `places.js` knew a PC).
 **Every installer says why, what it brings, and what stays private** (the owner: "if the user must accept
