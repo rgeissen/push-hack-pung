@@ -24,7 +24,12 @@ package main
 //	a Push   its page is on the home network, so a press there proves only
 //	         that somebody is on the network - which is exactly what we are
 //	         guarding against. The press must be ON THE PUSH, in Pung's own
-//	         view, where only hands in the room can make it.
+//	         view, where only hands in the room can make it - to take a
+//	         Push out of the account it belongs to into another. A Push
+//	         that belongs to NO account joins with the first
+//	         sign-in on pung.live on its network, no press (the owner's
+//	         choice, 2026-12-04): the guest who signs in first on a network
+//	         whose player never did is the risk that choice accepts.
 //
 // Once an account is let in it stays in: renewals, a changed roster and
 // every later registration of that account go straight through, so this is
@@ -268,12 +273,13 @@ func claimAsk(h *Host) string {
 }
 
 // letInBySignIn: a registration that is its own press - pung.live's page,
-// on the computer whose Pung this is (peerapi.go, the register call). A
-// browser always says where a page that calls another host is from; a
-// program on this computer that says it falsely is at this computer anyway,
-// and could press on the page as well.
-func letInBySignIn(r *http.Request) bool {
-	return pressedHere() && siteOrigins[r.Header.Get("Origin")]
+// signed in, on the computer whose Pung this is, or on the home network of a
+// deployment that belongs to no account yet (peerapi.go, the register call).
+// A browser always says where a page that calls another host is from; a
+// program that says it falsely is on this computer or this network anyway,
+// and could call the page's own press as well.
+func letInBySignIn(r *http.Request, inNoAccount bool) bool {
+	return siteOrigins[r.Header.Get("Origin")] && (pressedHere() || inNoAccount)
 }
 
 // allowNow: let that account in without a question (letInBySignIn); a

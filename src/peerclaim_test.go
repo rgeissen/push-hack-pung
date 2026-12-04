@@ -197,8 +197,10 @@ func TestTheAccountItAlreadyBelongsToIsLetIn(t *testing.T) {
 // into the account: its Pung answers that computer alone and only pung.live's
 // page may register it, so the sign-in is somebody at the machine. Until
 // 2026-12-04 the player had to press Allow on Pung's own page as well, and the
-// owner did not know to. A Push still asks on the Push; a call from anywhere
-// else still asks; a No at the machine still holds.
+// owner did not know to. A Push that belongs to no account joins the
+// same way (the owner's choice, the same day); one in an account still asks on
+// the machine before it moves to another; a call from any other page still
+// asks; a No at the machine still holds.
 func TestAComputersOwnSignInLetsItIn(t *testing.T) {
 	netWorld(t)
 	was := onComputer
@@ -227,16 +229,26 @@ func TestAComputersOwnSignInLetsItIn(t *testing.T) {
 		origin   string
 		refused  bool
 		in       bool
+		other    bool // it belongs to another account already
 	}{
-		{"a computer, pung.live's page", true, "https://pung.live", false, true},
-		{"a computer, another page", true, "https://evil.example", false, false},
-		{"a computer, no page at all", true, "", false, false},
-		{"a computer that said no lately", true, "https://pung.live", true, false},
-		{"a Push, pung.live's page", false, "https://pung.live", false, false},
+		{"a computer, pung.live's page", true, "https://pung.live", false, true, false},
+		{"a computer, another page", true, "https://evil.example", false, false, false},
+		{"a computer, no page at all", true, "", false, false, false},
+		{"a computer that said no lately", true, "https://pung.live", true, false, false},
+		{"a Push in no account, pung.live's page", false, "https://pung.live", false, true, false},
+		{"a Push in no account, another page", false, "https://evil.example", false, false, false},
+		{"a Push in no account that said no lately", false, "https://pung.live", true, false, false},
+		{"a Push in another account, pung.live's page", false, "https://pung.live", false, false, true},
+		{"a computer in another account, pung.live's page", true, "https://pung.live", false, true, true},
 	} {
 		onComputer = c.computer
 		d := newDep(t, "A", true)
 		account := "account-" + strings.ReplaceAll(c.what, " ", "-")
+		if c.other {
+			signedInAlone(t, d) // (another account's, let in before)
+			_, held, _ := d.pl.ps.held()
+			d.pl.claims.allowNow(held)
+		}
 		if c.refused {
 			d.pl.claims.wants(account, "")
 			d.pl.claims.deny()
@@ -248,7 +260,7 @@ func TestAComputersOwnSignInLetsItIn(t *testing.T) {
 		if c.in && (out["pending"] == true || !d.pl.ps.registered()) {
 			t.Errorf("%s: let in but not registered: %v", c.what, out)
 		}
-		if !c.in && d.pl.ps.registered() {
+		if !c.in && !c.other && d.pl.ps.registered() {
 			t.Errorf("%s: registered without being let in", c.what)
 		}
 	}

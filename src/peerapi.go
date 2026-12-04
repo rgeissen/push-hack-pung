@@ -360,10 +360,16 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		// asked to press there as well, and did not know to (the owner: "I was
 		// expecting that amongst local devices we are auto-enabling the sharing
 		// as soon you sign in"). A Push is not so: its page is on the home
-		// network, where anybody's browser is, and its press stays on the Push.
-		if letInBySignIn(r) && !pl.claims.allows(g.Account) && !pl.claims.refusedLately(g.Account) {
+		// network, where anybody's browser is, and its press stays on the Push
+		// - for a Push that belongs to an account. One that belongs to none (new,
+		// or taken out) joins with the first sign-in on its network as well (the
+		// owner, 2026-12-04, of the Push: "this must be valid for all
+		// devices", with the choice of how): moving it from an account into
+		// another still takes the press on the Push.
+		_, holder, _ := pl.ps.held()
+		if letInBySignIn(r, holder == "" && pl.claims.none()) && !pl.claims.allows(g.Account) && !pl.claims.refusedLately(g.Account) {
 			pl.claims.allowNow(g.Account)
-			log.Printf("peers: let into an account by pung.live's page on this %s (a sign-in here is somebody at this computer)", here.Name)
+			log.Printf("peers: let into an account by pung.live's page, signed in (this %s %s)", here.Name, map[bool]string{true: "is a computer: a sign-in on it is somebody at it", false: "belonged to no account"}[pressedHere()])
 		}
 		if !pl.claims.allows(g.Account) {
 			st := pl.sync.status()
