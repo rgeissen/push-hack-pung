@@ -860,3 +860,21 @@ func TestAComputerListensOnNoNetworkUntilItIsAtHome(t *testing.T) {
 		t.Errorf("a Push listened on %v, not on its network", where)
 	}
 }
+
+// A PC is a PC in the roster: cleanPeer kept "mac" and made every other kind a Push, so each of a player's
+// deployments listed the owner's PC as a Push (seen on the Mac's /api/peers after 0.10.0, 2026-12-05).
+func TestAPCIsAPCInTheRoster(t *testing.T) {
+	id := strings.Repeat("ab", 32)
+	for kind, want := range map[string]string{"pc": "pc", "mac": "mac", "push": "push", "": "push", "toaster": "push"} {
+		p, err := cleanPeer(peer{ID: id, Kind: kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Kind != want {
+			t.Errorf("kind %q became %q, want %q", kind, p.Kind, want)
+		}
+	}
+	if p, _ := cleanPeer(peer{ID: id, Kind: "pc"}); p.Name != "PC" {
+		t.Errorf("a PC without a name is called %q", p.Name)
+	}
+}

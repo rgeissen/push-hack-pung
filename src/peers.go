@@ -273,7 +273,7 @@ func readGrant(sg signedGrant) (*grant, error) {
 type peer struct {
 	ID    string   `json:"id"`              // its certificate's fingerprint
 	Name  string   `json:"name"`            // as its player knows it
-	Kind  string   `json:"kind"`            // "push" | "mac"
+	Kind  string   `json:"kind"`            // "push" | "mac" | "pc"
 	Addrs []string `json:"addrs,omitempty"` // where it answered on the home network when it was registered
 	Port  int      `json:"port,omitempty"`  // its peer port (0: it accepts no connections, as a Mac's)
 	// Ver grows with every change to the entry; of two versions of an entry
@@ -337,7 +337,7 @@ func cleanPeer(p peer) (peer, error) {
 	if !validFingerprint(p.ID) {
 		return p, errors.New("a deployment is named by the fingerprint of its certificate")
 	}
-	if p.Kind != "mac" {
+	if p.Kind != "mac" && p.Kind != "pc" { // (a Pung before 0.10.1 makes a PC a Push here: nothing goes by it)
 		p.Kind = "push"
 	}
 	p.Name = strings.TrimSpace(p.Name)
@@ -345,7 +345,7 @@ func cleanPeer(p peer) (peer, error) {
 		p.Name = string(r[:60])
 	}
 	if p.Name == "" {
-		p.Name = map[string]string{"mac": "Mac", "push": "Push"}[p.Kind]
+		p.Name = map[string]string{"mac": "Mac", "pc": "PC", "push": "Push"}[p.Kind]
 	}
 	var addrs []string
 	for _, a := range p.Addrs {
