@@ -127,8 +127,12 @@ patcher as JSON.
 
 The script reads `live_app control_surfaces` every two seconds for a Push 3 (read, never observed: Live
 rebuilds the list as it changes Sets, and an observer in each of the old Set's devices made Max log "SendMessage
-returned with error 2" fifteen times a device, 0.10.1) and watches the Push's `view_device`. While this device is the
-one viewed:
+returned with error 2" fifteen times a device, 0.10.1) and watches the Push's `view_device`. The observers of the
+Push's own objects (`view_device`, `view_state`, the grabbed controls) stay: on the owner's Mac (2026-12-05, Live
+13.0b29, a Push 3 in Control mode showing Braids' screen) six Set changes, each from a Set with the device shown on
+the Push, logged no "SendMessage" and no late block, and the Push showed the new Set's Braids again every time. The
+old script never reproduced the fault on demand either, so this says the fixed one is quiet, not that the old one
+would have failed here. While this device is the one viewed:
 
 - it asks Pung for the device's frames (`POST /api/devices/{n}/face {"on":true,"rows":N}`); Pung writes each
   frame of the device's own view (`winview.go`: the same view the window shows) as a PNG, into three files in
