@@ -19,7 +19,8 @@ meaning (every name, section and control it shows is the engine's), and what bel
 Your work is that one file. It only draws: Pung owns every encoder, button and value.
 
 The same file draws the instrument wherever Pung shows it: on a Push 3 by itself, in a device's window on a
-Mac, in Live's device chain through Pung's Max for Live device, and on a Push 3 in Control mode beside a Mac.
+Mac or a PC, in Live's device chain through Pung's Max for Live device, and on a Push 3 in Control mode beside
+a Mac or a PC.
 You write nothing for those; in Control mode, outside the Push's edit mode, the frame is squeezed into the
 140 rows above Live's track names, so keep the smallest text and lines readable (UX-GUIDELINES, section 3).
 

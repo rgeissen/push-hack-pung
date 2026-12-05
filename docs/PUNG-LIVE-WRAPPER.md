@@ -16,7 +16,7 @@ floating window.
 
 ## Why a Max for Live device
 
-Pung on a Mac is a VST3. A VST3 in Live has a floating window and nothing else: its interface cannot stand
+Pung on a Mac or a PC is a VST3. A VST3 in Live has a floating window and nothing else: its interface cannot stand
 in the device chain, and Live's Push script gives a plug-in no say over the Push's display
 (`request_view_state_change` is empty for plug-ins; only `MaxDeviceComponent` implements it). A Max for Live
 device can do both:
@@ -49,8 +49,9 @@ says so in the same breath.
 
 ## What Pung writes
 
-At each start on a Mac, where a Max for Live is found
-(`/Applications/Ableton Live*.app/Contents/App-Resources/Max/Max.app`) and the player has not switched it
+At each start on a Mac or a PC, where a Max for Live is found
+(`/Applications/Ableton Live*.app/Contents/App-Resources/Max/Max.app` on a Mac,
+`C:\ProgramData\Ableton\Live*\Resources\Max\Max.exe` on a PC) and the player has not switched it
 off (Setup, *Pung's screens in Live and on a Push*; `no_live_wrappers` in the settings;
 `GET`/`POST /api/live/wrappers`): `<User Library>/Pung/<Instrument>.amxd` for every class, and
 `pungwrap.js` beside them (Max finds a device's script in the device's folder). The User Library is the one

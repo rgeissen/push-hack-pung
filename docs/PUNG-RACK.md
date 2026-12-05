@@ -1,7 +1,9 @@
 # The Pung Rack
 
-A design (2026-11-29). Pung as an instrument of its own on a Mac: a MIDI keyboard in, sound out, no DAW
-in between. **Nothing here is built.** What is measured says so; everything else is a plan.
+Pung as an instrument of its own on a computer: a MIDI keyboard in, sound out, no DAW in between.
+**Built**: on a Mac on 2026-11-30 (released with Pung 0.8.0), and on a PC with Pung 0.10.0 ("On Windows",
+below, and `docs/PUNG-WINDOWS.md`). What follows began as a design (2026-11-29), written before anything was
+built; "What was built, and where it is" and the sections after it say what was built and measured.
 
 ## The ambition
 

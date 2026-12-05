@@ -82,7 +82,7 @@ own elements respond, is that hardware interface's, for that hardware.
 **This is what the Set contract rests on** (`docs/SET-CONTRACT.md`, clause 3): everything a project keeps
 (a parameter's value under its number, the device's state, Pung's routes) is written by core's behaviour.
 A custom element reads and sets parameters and routes through core and keeps nothing of its own, so a Set
-made on a panel on a Push opens the same in a window on a Mac and on a deployment that has only the
+made on a panel on a Push opens the same in a window on a Mac or a PC and on a deployment that has only the
 default pages.
 
 **One grammar of gestures** (the owner, the same day: Shift and Select work in a window as on the Push,
@@ -147,7 +147,8 @@ Eight columns of 120 pixels, one per encoder. **A picture covering columns 3 to 
 value row below it never does.
 
 **The same frame is shown in more places than the Push's own screen** (Pung 0.9.0): a device's window on a
-Mac, Live's device chain through the Max for Live device, and a Push 3 in Control mode beside a Mac
+Mac or a PC, Live's device chain through the Max for Live device, and a Push 3 in Control mode beside a
+Mac or a PC
 (`docs/PUNG-LIVE-WRAPPER.md`). There, outside the Push's edit mode for the device, Live draws its row of track
 names over the foot of the screen, and Pung squeezes the whole frame into the 140 rows above it. A screen
 writes nothing for that, but its smallest text and thinnest lines must still read at seven-eighths of
