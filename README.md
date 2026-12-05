@@ -136,6 +136,23 @@ Each module is the work of its maker and keeps its licence; the Modules page nam
 who brought it over. Pung is not made, approved or supported by
 Ableton. Ableton, Push, Move and Live are trademarks of Ableton AG.
 
+## Code signing policy
+
+The Pung Installer for Windows is built from this repository on GitHub's own runners
+(`.github/workflows/installer-windows.yml`) and signed there, never on a developer's machine. The Mac's installer
+is signed with the maintainer's Apple Developer ID and notarized by Apple.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). *Applied for: until SignPath Foundation accepts the project, the
+Windows installer is not signed.*
+
+- Committers and reviewers: [the repository's maintainer](https://github.com/rgeissen)
+- Approvers: [the repository's owner](https://github.com/rgeissen)
+
+Privacy: the installer fetches what it installs from pung.live and GitHub (Pung's release, Push Hack's files),
+looks for a Push on your home network, and talks to the machine you install on. It sends nothing about you
+anywhere. Pung's own data handling is in [pung.live's privacy policy](https://pung.live/privacy.html).
+
 ## License
 
 MIT. `src/third_party/schwung` (the plugin API header) and `src/web/static/schwung-remote-api.js` are from

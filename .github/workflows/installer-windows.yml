@@ -1,0 +1,75 @@
+# The Pung Installer for Windows, built from this repository on GitHub's own runners and signed by SignPath
+# Foundation (free code signing for open source: https://signpath.org). SignPath signs only what a run like this
+# built from the public source, so this is where the Windows installer that leaves pung.live comes from; the
+# release, driven from a Mac, takes it with windows/signed-installer.sh. docs/PUNG-WINDOWS.md, "Signing the installer".
+#
+# A push that touches the installer builds and tests it (nothing is signed). "Run workflow" on main builds it and,
+# once SignPath is set up (the repository variable SIGNPATH_ORGANIZATION_ID and the secret SIGNPATH_API_TOKEN),
+# asks SignPath to sign it; the request waits for the owner's approval in SignPath's portal.
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    paths: [installer/**, windows/app/pung.ico, .github/workflows/installer-windows.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: installer/go.mod
+          cache-dependency-path: installer/go.sum
+
+      - name: Test
+        working-directory: installer
+        run: go vet ./... && go test ./...
+
+      - name: Build
+        id: build
+        working-directory: installer
+        run: |
+          V=$(cat VERSION)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          go run ./tools/winres -version "$V" -icon ../windows/app/pung.ico -o rsrc_windows_amd64.syso
+          mkdir -p ../out
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$V" -o ../out/pung-installer.exe .
+          sha256sum ../out/pung-installer.exe
+
+      - name: Keep the unsigned build
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: pung-installer-unsigned-${{ steps.build.outputs.version }}
+          path: out/pung-installer.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'push-hack-pung' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'installer' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: signed
+
+      - name: Keep the signed build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pung-installer-signed-${{ steps.build.outputs.version }}
+          path: signed/pung-installer.exe
+          if-no-files-found: error

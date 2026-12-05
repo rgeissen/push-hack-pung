@@ -60,7 +60,11 @@ What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOW
   then put off by the owner the same day ("lets stay unsigned for now", 2026-12-05): the site's `install.json`
   `"windows_signed": false` keeps the installer unsigned with a SmartScreen note on the download page; true
   makes the site's build refuse an unsigned one (`windows/sign-installer.sh`; `docs/PUNG-WINDOWS.md`, "Signing
-  the installer").
+  the installer"). **The same evening the owner chose SignPath Foundation** (free, publisher "SignPath
+  Foundation"): the installer is built and signed on GitHub's runners (`.github/workflows/installer-windows.yml`),
+  each signing approved by the owner in SignPath's portal, and the Mac takes the signed program at release with
+  `windows/signed-installer.sh`. Waits for the project's acceptance; the document's "SignPath Foundation" says what
+  is switched on then.
 - **Claude's working notes** (decisions, lessons, who decided what, what is owed) are copied into the
   private repository, `site/docs/claude-memory/`; a session on a new machine copies them into its own
   memory folder first. They were the Mac's as of 2026-12-04.

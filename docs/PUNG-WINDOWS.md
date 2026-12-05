@@ -466,6 +466,36 @@ like any other.
   the web, so SmartScreen never asks about it. `pung-app.exe` and the plugin can be signed the same way
   later (`windows/sign.sh <file>`) if a virus scanner or a host asks for it.
 
+### SignPath Foundation (the owner's choice, the same evening: "let's tackle making the SignPath Foundation work")
+
+Free code signing for open source; the certificate is SignPath Foundation's, so the publisher Windows names is
+"SignPath Foundation", and SignPath signs only what a CI run built from the public repository (it checks the
+origin itself). Every signing request waits for the owner's approval in SignPath's portal. Built and ready, to be
+switched on when the project is accepted:
+
+- **The installer says what it is** (`installer/tools/winres`, pure Go): its icon and its version details
+  (ProductName "Pung Installer", ProductVersion from `installer/VERSION`, as SignPath's metadata rules ask) as a
+  `.syso` object Go links by itself; `scripts/build-installer.sh` and the workflow write it first. Seen on this
+  PC: Explorer's icon, PowerShell's `VersionInfo` reads every field, the program runs. Held by
+  `TestTheInstallerSaysWhatItIs`.
+- **The build** (`.github/workflows/installer-windows.yml`): on GitHub's runners, tests, the resource, the
+  program; a push that touches the installer builds it unsigned; "Run workflow" on main also submits it to
+  SignPath once the repository has the variable `SIGNPATH_ORGANIZATION_ID` and the secret
+  `SIGNPATH_API_TOKEN` (slugs: `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`,
+  `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`, defaults push-hack-pung, release-signing, installer), waits for the
+  approval and keeps the signed program as the artifact `pung-installer-signed-<version>`. What SignPath signs
+  in it: `.signpath/artifact-configuration.xml` (entered in its portal).
+- **The release, from the Mac**: after `scripts/build-installer.sh`, `windows/signed-installer.sh [run id]`
+  takes that artifact with `gh` (refusing a run whose installer source differs from the checkout, another
+  version, an unsigned program), puts it into `Pung-Installer-Windows.zip`; then the site's
+  `install.json` `"windows_signed": true` (the download page then shows the code signing policy instead of the
+  unsigned note, and its build refuses an unsigned installer). The Certum path above stays for a certificate
+  in the owner's own name.
+- **The policy** SignPath asks for (attribution, roles, privacy) is the README's "Code signing policy" and, once
+  signed, a note on pung.live's download page (`site/parts/download.html`).
+- Not seen yet: the workflow on GitHub (it runs from the first push), SignPath's acceptance, a signed build,
+  what SmartScreen shows for SignPath Foundation's certificate.
+
 ## Decisions for the owner
 
 1. The toolchain: chosen for the work so far, llvm-mingw for everything (above); MSVC stays possible for

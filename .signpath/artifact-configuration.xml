@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What SignPath signs of the "Windows installer" workflow's artifact (.github/workflows/installer-windows.yml):
+     the one program in it, and only when it says it is the Pung Installer (installer/tools/winres writes these
+     details). Entered in SignPath's portal as the artifact configuration "installer"; kept here so it is reviewed
+     with the code. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="pung-installer.exe" product-name="Pung Installer" product-version="*">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

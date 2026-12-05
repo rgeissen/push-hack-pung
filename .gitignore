@@ -12,3 +12,4 @@ __pycache__/
 /installer/dist/
 /.claude/worktrees/
 src/push-hack-pung
+/installer/rsrc_*.syso

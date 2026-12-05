@@ -4,7 +4,8 @@
 #
 #   Pung-Installer-macOS.dmg     Pung Installer.app, Apple silicon and Intel in one (signed & notarized when Developer ID is present)
 #   Pung-Installer-macOS.zip     the same app in a zip, so older links keep working
-#   Pung-Installer-Windows.zip   pung-installer.exe
+#   Pung-Installer-Windows.zip   pung-installer.exe (its icon and version details: installer/tools/winres; signed by
+#                                SignPath on GitHub: windows/signed-installer.sh puts that build in its place)
 #   Pung-Installer-Linux-x86_64.tar.gz, Pung-Installer-Linux-arm64.tar.gz
 #
 # The programs are built in the Docker image (pure Go, no cgo); the macOS app
@@ -22,6 +23,7 @@ OUT=build/installer
 DOCKER="docker run --rm --platform linux/amd64 -v $PWD:/w -v push-hack-pung-gomod:/root/go/pkg/mod -w /w/installer push-hack-pung-builder"
 rm -rf "$OUT" && mkdir -p "$OUT/bin"
 $DOCKER sh -c "
+  go run ./tools/winres -version $V -icon ../windows/app/pung.ico -o rsrc_windows_amd64.syso || exit 1
   for t in darwin/arm64 darwin/amd64 windows/amd64 linux/amd64 linux/arm64; do
     o=\${t%/*}; a=\${t#*/}; ext=; [ \$o = windows ] && ext=.exe
     CGO_ENABLED=0 GOOS=\$o GOARCH=\$a go build -trimpath -ldflags '-s -w -X main.version=$V' -o /w/$OUT/bin/pung-installer-\$o-\$a\$ext . || exit 1
