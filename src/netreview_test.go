@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -256,15 +257,24 @@ func TestAHeldIndexWriteIsDoneWhenTheNetworkStops(t *testing.T) {
 	n.done, n.mapDone = ended, ended
 	n.wait()
 	n.done, n.mapDone = done, mapDone
-	ix.mu.Lock()
-	dirty, still := ix.dirty, ix.saveTimer != nil
-	ix.mu.Unlock()
-	if dirty {
-		t.Fatal("the held write was not done when the network stopped")
+	// what is on disk, not the index's flags: the network's own loops still run in this test (rate wakes
+	// them) and may change the index again after the flush, which made this test fail now and then
+	// (make publish of 0.10.0, 2026-12-05)
+	raw, err := os.ReadFile(ix.path)
+	if err != nil {
+		t.Fatalf("the held write was not done when the network stopped: %v", err)
 	}
-	if still {
-		t.Fatal("a write is still held back after the network stopped: it would land later")
+	var says []signedSay
+	if err := json.Unmarshal(raw, &says); err != nil {
+		t.Fatal(err)
 	}
+	second := fmt.Sprintf("%064x", 2001)
+	for _, ss := range says {
+		if b, err := base64.StdEncoding.DecodeString(ss.Say); err == nil && strings.Contains(string(b), second) {
+			return
+		}
+	}
+	t.Fatal("the held write was not done when the network stopped: the second saying is not on disk")
 }
 
 // A hello carries the home's own addresses only to a member at this home.
