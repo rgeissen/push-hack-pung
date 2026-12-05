@@ -10,7 +10,7 @@ Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 i
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
 **Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
 VST3 host, a device's window showing what the Push shows, played with the pointer. And, from 0.10.0, on a
-**PC with Windows** (10 or 11, Intel or AMD): the same, in Ableton Live or any VST3 host. On a Mac or a PC it also plays
+**PC with Windows** (10 or 11, Intel or AMD): the same, in Ableton Live, Reaper, Bitwig or any VST3 host. On a Mac or a PC it also plays
 **without a DAW at all** — the Pung
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every
 instrument's panel in a band under them. From 0.9.0, with Max for Live, every instrument is also a Max for Live
@@ -27,8 +27,8 @@ problem that shows on a Push, a Mac or a PC is Pung's to hear of, whoever made t
 ## What Pung gives every module
 
 - **A host.** A module becomes a device in the host: on the Push in Live, in Push's browser, on a track,
-  saved with the Set; on a Mac in Ableton Live, Reaper, Bitwig or any VST3 host; on a PC in Ableton Live or any
-  VST3 host. Modules run in Pung, not
+  saved with the Set; on a Mac or a PC in Ableton Live, Reaper, Bitwig or any VST3
+  host. Modules run in Pung, not
   in the host: if one fails, the host goes on.
 - **An interface in two levels.** *Pung Default* is built from a module's parameters alone: pages of eight,
   real names and units, and live pictures of the envelopes, filters and LFOs Pung recognizes. *Pung Custom*
