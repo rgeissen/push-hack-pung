@@ -56,10 +56,11 @@ What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOW
   bot's token (`~/.config/pung/discord-bot.token`), the seeder account's password
   (`~/.config/pung/seeder-account`), the SSH key the Push accepts (`push.local/ssh`) and the DiskStation's
   alias `uderia.com` in `~/.ssh/config` (above, Release). The grant key stays on the DiskStation.
-  **The Windows code-signing certificate** (Certum Open Source, the owner's, 2026-12-05) is in Certum's cloud,
-  reached through SimplySign Desktop and its phone app: never a file here. The Windows installer is signed on
-  Windows with `windows/sign-installer.sh` before a site publish; the site's build refuses it unsigned
-  (`docs/PUNG-WINDOWS.md`, "Signing the installer").
+  **Windows code signing**: built for Certum's Open Source certificate (cloud, SimplySign; never a file here), and
+  then put off by the owner the same day ("lets stay unsigned for now", 2026-12-05): the site's `install.json`
+  `"windows_signed": false` keeps the installer unsigned with a SmartScreen note on the download page; true
+  makes the site's build refuse an unsigned one (`windows/sign-installer.sh`; `docs/PUNG-WINDOWS.md`, "Signing
+  the installer").
 - **Claude's working notes** (decisions, lessons, who decided what, what is owed) are copied into the
   private repository, `site/docs/claude-memory/`; a session on a new machine copies them into its own
   memory folder first. They were the Mac's as of 2026-12-04.

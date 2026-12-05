@@ -451,10 +451,12 @@ like any other.
   Certum certificate in the store (or `PUNG_SIGN_CERT=<thumbprint>`), signs with SHA-256 and Certum's
   timestamp (the signature outlives the certificate), and reads the result back through Windows: that
   certificate, trusted, timestamped, or it stops.
-- **pung.live refuses an unsigned Windows installer**: the site's build reads the zip (`windows/signing.py`:
-  the program's certificate table, on any machine) and stops; `PUNG_UNSIGNED_WINDOWS=1` lets one go, said in
-  its output. The installer served on 2026-12-05 (0.5.1) is unsigned: a site publish before the certificate
-  needs that override.
+- **The owner's word the same day: "lets stay unsigned for now"** (the certificate is paid, about EUR 70-100 a
+  year; SignPath Foundation's free one would sign as "SignPath Foundation" from a CI build). So the site's
+  `install.json` says `"windows_signed": false`: the download page tells a Windows player to choose More info,
+  then Run anyway, and the build lets the unsigned installer go. Set it true once the certificate is there:
+  the note goes and the build refuses an unsigned Windows installer (`windows/signing.py` reads the zip, on any
+  machine; `PUNG_UNSIGNED_WINDOWS=1` still lets one go, said in its output).
 - Held by `windows/test/sign.sh` (a certificate of the test's own in the store for the test: an unsigned
   download refused, an untrusted signature refused, signed and packed, read back by Windows, a byte changed
   after signing seen). Not seen yet: the real certificate through SimplySign, and what SmartScreen shows for
