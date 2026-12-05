@@ -9,16 +9,17 @@ under your hands, in your DAW, or standalone.
 Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 instruments, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
 **Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
-VST3 host, a device's window showing what the Push shows, played with the pointer. On a Mac it also plays
+VST3 host, a device's window showing what the Push shows, played with the pointer. And, from 0.10.0, on a
+**PC with Windows** (10 or 11, Intel or AMD): the same, in Ableton Live or any VST3 host. On a Mac or a PC it also plays
 **without a DAW at all** — the Pung
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every
 instrument's panel in a band under them. From 0.9.0, with Max for Live, every instrument is also a Max for Live
-device whose Pung screen stands in Live's device chain and, with a Push 3 connected to the Mac in Control
+device whose Pung screen stands in Live's device chain and, with a Push 3 connected to the computer in Control
 mode, on the Push.
 
 Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
 ([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
-problem that shows on a Push or a Mac is Pung's to hear of, whoever made the module:
+problem that shows on a Push, a Mac or a PC is Pung's to hear of, whoever made the module:
 [tell Pung](https://github.com/rgeissen/push-hack-pung/issues).
 
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
@@ -26,7 +27,8 @@ problem that shows on a Push or a Mac is Pung's to hear of, whoever made the mod
 ## What Pung gives every module
 
 - **A host.** A module becomes a device in the host: on the Push in Live, in Push's browser, on a track,
-  saved with the Set; on a Mac in Ableton Live, Reaper, Bitwig or any VST3 host. Modules run in Pung, not
+  saved with the Set; on a Mac in Ableton Live, Reaper, Bitwig or any VST3 host; on a PC in Ableton Live or any
+  VST3 host. Modules run in Pung, not
   in the host: if one fails, the host goes on.
 - **An interface in two levels.** *Pung Default* is built from a module's parameters alone: pages of eight,
   real names and units, and live pictures of the envelopes, filters and LFOs Pung recognizes. *Pung Custom*
@@ -45,7 +47,7 @@ problem that shows on a Push or a Mac is Pung's to hear of, whoever made the mod
 
 The **Pung Installer** ([pung.live/deployments.html](https://pung.live/deployments.html#install); macOS,
 Windows, Linux) finds your Push on your network and installs everything Pung needs; on a Mac it also
-installs Pung on that Mac. Pung is also in Push Hack Catalog. The [Manual](https://pung.live/manual.html) has the steps and every control, with pictures.
+installs Pung on that Mac, and on a PC on that PC. Pung is also in Push Hack Catalog. The [Manual](https://pung.live/manual.html) has the steps and every control, with pictures.
 
 ## Read
 
@@ -63,7 +65,7 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 [docs/SET-CONTRACT.md](docs/SET-CONTRACT.md) (a Set that opens the same on every Pung),
 [docs/PUNG-MACOS.md](docs/PUNG-MACOS.md) (Pung on a Mac, as a VST3 and in the Rack: the design, and how it is built and installed),
 [docs/PUNG-LIVE-WRAPPER.md](docs/PUNG-LIVE-WRAPPER.md) (the Max for Live devices and a Push in Control mode),
-[docs/PUNG-WINDOWS.md](docs/PUNG-WINDOWS.md) (where a Windows port starts) and
+[docs/PUNG-WINDOWS.md](docs/PUNG-WINDOWS.md) (Pung on a PC: the port, its pack and how it is built) and
 [docs/DESIGN-v2.md](docs/DESIGN-v2.md) (how Pung is built).
 
 ## Develop
@@ -102,7 +104,7 @@ make deploy HOST=<push-ip>    # copies it to the Push and restarts Pung, not Liv
 
 `make modules` builds the host that plays a device's modules (`SCHWUNG=<a checkout of its source>`).
 On the Push, Pung is a hack for Push Hack and needs its push-manager and push-display. `macos/` builds Pung
-and its instrument catalog for a Mac. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
+and its instrument catalog for a Mac, `windows/` for a PC. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
 and the mistakes not to repeat.
 
 ## How it is built
