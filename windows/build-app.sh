@@ -5,7 +5,7 @@
 #
 #   windows/build-app.sh          -> build/windows/dist/pung-app.exe   (windows/build.sh runs it)
 #
-# Not signed yet (Authenticode is owed for the Windows release): SmartScreen asks the first time.
+# Not signed: only the installer is (windows/sign-installer.sh); what it installs carries no mark of the web.
 set -eu
 cd "$(dirname "$0")/.."
 W=build/windows

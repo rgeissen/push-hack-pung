@@ -277,8 +277,7 @@ faces had loaded) failed once without its fix and not on every run: a guard, not
 
 **Not seen yet**: the dark title bar outside Remote Desktop (this PC's session draws its own frame), a real
 audio interface or MIDI keyboard through the settings, Explorer's double click with the installed app (the
-association's command is checked, Explorer's use of it is not), SmartScreen on an unsigned app (Authenticode
-is owed for the release).
+association's command is checked, Explorer's use of it is not), SmartScreen on the installer signed with the real certificate ("Signing the installer").
 
 ## The pack for a PC (built 2026-12-04 and 05)
 
@@ -438,9 +437,37 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
 3. A first instrument (Braids), then the pack's build and its checks (done, 2026-12-05: 98 of the 136, "The pack for a PC").
 4. The installer's "This PC" (done), the Rack (done, 2026-12-04), the Max for Live devices (done, 2026-12-04).
 
+## Signing the installer (2026-12-05)
+
+The owner's choice: **Certum's Open Source code-signing certificate**, issued to the owner as a person (pung.live's
+legal notice names a person, and Microsoft's Azure Artifact Signing takes individuals in the US and Canada only).
+Its key is in Certum's cloud, reached through **SimplySign Desktop** on the PC that signs: connected (a code from
+its phone app), it puts the certificate into the user's certificate store, and Microsoft's signtool signs with it
+like any other.
+
+- `windows/sign-installer.sh [build/installer]`, on Windows after `scripts/build-installer.sh`: signs
+  `pung-installer-windows-amd64.exe` and packs `Pung-Installer-Windows.zip` again. It runs `windows/sign.sh`,
+  which fetches signtool once into `build/tools/signtool` (the SDK's build tools from NuGet), takes the one
+  Certum certificate in the store (or `PUNG_SIGN_CERT=<thumbprint>`), signs with SHA-256 and Certum's
+  timestamp (the signature outlives the certificate), and reads the result back through Windows: that
+  certificate, trusted, timestamped, or it stops.
+- **pung.live refuses an unsigned Windows installer**: the site's build reads the zip (`windows/signing.py`:
+  the program's certificate table, on any machine) and stops; `PUNG_UNSIGNED_WINDOWS=1` lets one go, said in
+  its output. The installer served on 2026-12-05 (0.5.1) is unsigned: a site publish before the certificate
+  needs that override.
+- Held by `windows/test/sign.sh` (a certificate of the test's own in the store for the test: an unsigned
+  download refused, an untrusted signature refused, signed and packed, read back by Windows, a byte changed
+  after signing seen). Not seen yet: the real certificate through SimplySign, and what SmartScreen shows for
+  it (a new certificate has no reputation: the warning stays until enough players have run it; it names the
+  publisher from the first day).
+- Only the installer is signed, as on a Mac: what it installs is downloaded by it and carries no mark of
+  the web, so SmartScreen never asks about it. `pung-app.exe` and the plugin can be signed the same way
+  later (`windows/sign.sh <file>`) if a virus scanner or a host asks for it.
+
 ## Decisions for the owner
 
 1. The toolchain: chosen for the work so far, llvm-mingw for everything (above); MSVC stays possible for
    the plugin alone, if a host ever needs it.
-2. Code signing on Windows (Authenticode), when others are to install it.
+2. Code signing on Windows (Authenticode): decided 2026-12-05, Certum's Open Source certificate for the
+   installer (above, "Signing the installer").
 3. Windows on ARM: left out unless asked for.
