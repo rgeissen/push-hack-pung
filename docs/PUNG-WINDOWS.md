@@ -55,6 +55,25 @@ holds edits the patch does not):
 - **The realtime loop** (`rtloop.c`, `bridge.c`): the block thread is MMCSS "Pro Audio" at high priority
   and time-critical. Windows has no priority inheritance for a mutex: the slot's lock is held at a
   priority ceiling instead (the holder raised while it holds it).
+  **The lock, as 0.10.1 has it** (found 2026-12-05 on this PC: notes through Pung's API with a device's
+  window open lost 158 to 246 blocks a minute, and Live itself showed 6 to 9). Three faults, each measured
+  with `hold_max_us`/`hold_max_by` in `/api/devices` (the longest hold of the lock and the call that held
+  it, on every platform). First, winpthreads' `pthread_mutex_timedlock` waited for the system's timer tick
+  (16 ms) on a 0.5 ms deadline, while no holder kept the lock longer than 0.5 ms. Second, winpthreads' mutex
+  hands itself to a sleeping waiter at the unlock, so on a busy machine nobody could take it until that
+  thread was scheduled. Third, the holder was raised AFTER taking the lock and lowered BEFORE letting go, so
+  a busy machine could take its core with the lock held. Now the lock is Windows' SRW lock (free for
+  whoever asks first), the realtime thread spins to its deadline on the performance counter (1 ms at
+  most), and the ceiling goes up before the lock and down after it, per thread. **`windows/lock-check.sh`**
+  holds it: a development Pung of its own, Braids played in real time by `playtest.exe`, the window
+  streaming, chords through the API, every core busy. It fails on one late or skipped block, or on the
+  panel being switched off as too slow. Against the released 0.10.0 it found 102 late and 26 skipped
+  blocks; with the fix, none, the realtime thread waiting at most 63 µs.
+- **A screen's draw is measured by its thread's own time** (`threadcpu_windows.go`), as on Linux. Until
+  0.10.1 it was the wall's clock here, and on a 4-core PC with Live busy, Braids' panel "took" 21 to 29 ms
+  against its 14 ms and was switched off. Windows counts a thread's time in 15.6 ms ticks, so the thread's
+  cycles are counted (`QueryThreadCycleTime`) and turned into time by a rate measured once. The lock check
+  above caught the old measure in one run of two.
 - **Process trees**: a job object (kill on close) where Linux uses process groups; the probe's and the
   scout's children open a job of their own.
 - **Move's folders** (`movepaths.go`): Go on Windows calls Windows directly, and `/data/UserData` would be

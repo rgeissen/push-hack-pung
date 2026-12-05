@@ -1536,6 +1536,9 @@ func (d *device) Stats() map[string]any {
 		"proc_max_us": d.procMax.Swap(0) / 1000, "gap_max_us": d.procGapMax.Swap(0) / 1000,
 		"acquire_max_us": d.acqMax.Swap(0) / 1000, "render_max_us": d.renderMax.Swap(0) / 1000,
 		"chain_max_us": cChainMaxNs(d.s.Index) / 1000, "own_thread": false}
+	if hold, what := cHoldMax(d.s.Index); hold > 0 {
+		m["hold_max_us"], m["hold_max_by"] = hold.Microseconds(), what
+	}
 	if mk := d.mark.Load(); mk > 0 {
 		m["mark"] = mk - 1 // (millionths of the 0..1 its host set)
 	}

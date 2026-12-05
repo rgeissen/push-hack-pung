@@ -280,25 +280,33 @@ var GRAB_EDIT = {};
 })();
 
 // The Push comes and goes (a restart, a cable, Standalone and back): Live's list of control surfaces is
-// watched, and at every change the Push is looked for afresh, with nothing kept from the one before.
+// read every two seconds, and at every change the Push is looked for afresh, with nothing kept from the one
+// before. Read, not observed: the list belongs to Live, not to a Set, and Live rebuilds it as it changes
+// Sets, while the old Set's devices are being taken apart; an observer of it in each of them was told so
+// about fifteen times a device, and every telling failed ("The Max function SendMessage returned with error
+// 2: Bad parameter value" in Live's log, 2026-12-04, at each Set opened on a PC with a Pung device).
+function surfacesNow() {
+	var cs = new LiveAPI("live_app").get("control_surfaces"), ids = [];
+	for (var i = 0; cs && i < cs.length; i++) if (typeof cs[i] == "number") ids.push(cs[i]);
+	return ids.join(",");
+}
 function watchSurfaces() {
 	if (surfObs) return;
-	var made = Date.now();
-	surfObs = new LiveAPI(function (args) {
-		var ids = [];
-		for (var i = 0; i < args.length; i++) if (typeof args[i] == "number") ids.push(args[i]);
-		var now = ids.join(",");
-		if (now == surfSeen) return;
-		var first = surfSeen == "" || Date.now() - made < 2000;
-		surfSeen = now;
-		if (first) return;
-		log("Live's control surfaces changed: looking for the Push again");
-		stopFrames();
-		forget();
-		var t = new Task(findPush);
-		t.schedule(1500);
-	}, "live_app");
-	surfObs.property = "control_surfaces";
+	surfSeen = surfacesNow();
+	surfObs = new Task(function () {
+		if (gone) return;
+		var now = surfacesNow();
+		if (now != surfSeen) {
+			surfSeen = now;
+			log("Live's control surfaces changed: looking for the Push again");
+			stopFrames();
+			forget();
+			var t = new Task(findPush);
+			t.schedule(1500);
+		}
+		surfObs.schedule(2000);
+	});
+	surfObs.schedule(2000);
 }
 function forget() {
 	var i;
@@ -530,7 +538,7 @@ function notifydeleted() {
 	give(grabbedEdit);
 	stopFrames();
 	if (keepTask) keepTask.cancel();
-	if (surfObs) surfObs.property = "";
+	if (surfObs) surfObs.cancel();
 	forget();
 	queue = [];
 }

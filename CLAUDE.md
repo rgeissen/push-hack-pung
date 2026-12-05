@@ -1686,7 +1686,8 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   2026-11-25). Live's indexer ("Ableton Index", nice 10) can take a whole core for hours: the governor
   counts low-priority work as background, not busy.
 - Counters for a drop: `late` in `/api/devices` (Live gave up on Pung), `proc_max_us`/`gap_max_us`/
-  `acquire_max_us`/`render_max_us` there (Pung's block), `skipped_blocks` in `/api/pung-devices`, and
+  `acquire_max_us`/`render_max_us` there (Pung's block; `hold_max_us`/`hold_max_by`: the longest hold of
+  the lock the block waited for, and which call held it), `skipped_blocks` in `/api/pung-devices`, and
   the module's `debug_info` (`underruns`, `block_max_us`: the emulator). `/api/debug/gc`, and
   `/api/debug/trace?seconds=N` for `go tool trace`.
 - The Push's own device view is the model for Pung's (jog wheel goes into a device, volume and tempo

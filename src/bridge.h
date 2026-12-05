@@ -49,6 +49,9 @@ float sb_render(int slot, float *out, const float *in, int frames);
  * render thread would make every slot late. */
 void sb_warm(int slot, int blocks);
 long long sb_chain_max_ns(int slot);
+/* The longest hold of the slot's lock since the last ask, and the call that
+ * held it (SB_CALL_*; its key, if a parameter's). */
+long long sb_hold_max_ns(int slot, int *op, char *key, int key_len);
 
 /* For a device's own realtime thread (rtloop.c): the slot's lock, taken with
  * a deadline (0: held; -1: not, or the slot is busy loading), and the calls

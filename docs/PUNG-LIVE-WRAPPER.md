@@ -125,7 +125,9 @@ patcher as JSON.
 
 ## The Push in Control mode
 
-The script watches `live_app control_surfaces` for a Push 3 and its `view_device`. While this device is the
+The script reads `live_app control_surfaces` every two seconds for a Push 3 (read, never observed: Live
+rebuilds the list as it changes Sets, and an observer in each of the old Set's devices made Max log "SendMessage
+returned with error 2" fifteen times a device, 0.10.1) and watches the Push's `view_device`. While this device is the
 one viewed:
 
 - it asks Pung for the device's frames (`POST /api/devices/{n}/face {"on":true,"rows":N}`); Pung writes each

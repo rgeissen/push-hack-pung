@@ -252,35 +252,73 @@ static void lock_init(void) {
     pthread_mutexattr_destroy(&a);
 }
 #ifdef _WIN32
+/* On Windows the lock is Windows' own slim lock, not winpthreads' mutex: that
+ * one hands itself at the unlock to a thread asleep in pthread_mutex_lock (a
+ * Go thread reading a parameter), and nobody may take it until that thread has
+ * been scheduled, which on a busy machine took milliseconds while the realtime
+ * thread waited (2026-12-05, a 4-core N95 with every core busy: 77 late blocks
+ * in a minute, no holder longer than 0.2 ms). A slim lock that is let go is
+ * free for whoever asks first, and the realtime thread is asking. */
+static SRWLOCK g_srw[SB_MAX_SLOTS]; /* (all zero: SRWLOCK_INIT) */
+#define LK_LOCK(s) AcquireSRWLockExclusive(&g_srw[s])
+#define LK_UNLOCK(s) ReleaseSRWLockExclusive(&g_srw[s])
+#define LK_TRY(s) (TryAcquireSRWLockExclusive(&g_srw[s]) ? 0 : -1)
+#else
+#define LK_LOCK(s) pthread_mutex_lock(&g_lock[s])
+#define LK_UNLOCK(s) pthread_mutex_unlock(&g_lock[s])
+#define LK_TRY(s) pthread_mutex_trylock(&g_lock[s])
+#endif
+#ifdef _WIN32
 /* Windows' locks do not lift their holder to a waiter's priority. In its place
  * a ceiling: whoever holds a chain's lock runs at the highest priority short of
  * the realtime threads' own while it does, so an ordinary thread in the middle
  * of a get_param is not left behind by a module's threads while a device's
  * realtime thread waits for it (what PTHREAD_PRIO_INHERIT does on Linux). The
- * holder's own priority is kept and given back at the unlock. */
-static int g_held_prio[SB_MAX_SLOTS];
+ * holder's own priority is kept and given back at the unlock.
+ * The thread is lifted BEFORE it takes the lock and lowered AFTER it lets go:
+ * lifted after, a busy machine could take its core between the two with the
+ * lock held, which no measurement of the hold sees (92 silent blocks in half a
+ * minute with every core busy, 2026-12-05). Per thread, with a depth, so a
+ * hold inside a hold gives back nothing early. */
+static __thread int t_ceil_depth;
+static __thread int t_ceil_prio;
 static void ceiling_up(int slot) {
+    (void)slot;
+    if (t_ceil_depth++ > 0) return;
     HANDLE t = GetCurrentThread();
     int p = GetThreadPriority(t);
-    g_held_prio[slot] = p;
+    t_ceil_prio = p;
     if (p != THREAD_PRIORITY_ERROR_RETURN && p < THREAD_PRIORITY_HIGHEST) SetThreadPriority(t, THREAD_PRIORITY_HIGHEST);
 }
 static void ceiling_down(int slot) {
-    int p = g_held_prio[slot];
+    (void)slot;
+    if (--t_ceil_depth > 0) return;
+    int p = t_ceil_prio;
     if (p != THREAD_PRIORITY_ERROR_RETURN && p < THREAD_PRIORITY_HIGHEST) SetThreadPriority(GetCurrentThread(), p);
 }
 #else
 static void ceiling_up(int slot) { (void)slot; }
 static void ceiling_down(int slot) { (void)slot; }
 #endif
+/* How long the lock was held at most, and by which call (SB_CALL_*, its key):
+ * a realtime thread that waited for it (acquire_max_us) is explained by a
+ * holder (hold_max_us), or by the lock's own wake-up when no holder was long. */
+static long long g_hold_t0[SB_MAX_SLOTS];
+static _Atomic long long g_hold_max[SB_MAX_SLOTS];
+static _Atomic int g_hold_op[SB_MAX_SLOTS];
+static char g_hold_key[SB_MAX_SLOTS][48];
+static long long hold_now_ns(void);
+static void hold_end(int slot);
 static void slot_lock(int slot) {
     pthread_once(&g_lock_once, lock_init);
-    pthread_mutex_lock(&g_lock[slot]);
     ceiling_up(slot);
+    LK_LOCK(slot);
+    g_hold_t0[slot] = hold_now_ns();
 }
 static void slot_unlock(int slot) {
+    hold_end(slot);
+    LK_UNLOCK(slot);
     ceiling_down(slot);
-    pthread_mutex_unlock(&g_lock[slot]);
 }
 
 int sb_slot_lock_until(int slot, const struct timespec *abs_realtime) {
@@ -291,16 +329,46 @@ int sb_slot_lock_until(int slot, const struct timespec *abs_realtime) {
      * then. The holder is not lifted to the waiter's priority meanwhile (on Linux
      * it is): to be measured, and replaced if a block is lost to it. */
     for (;;) {
-        if (pthread_mutex_trylock(&g_lock[slot]) == 0) return 0;
+        if (LK_TRY(slot) == 0) { g_hold_t0[slot] = hold_now_ns(); return 0; }
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
         if (now.tv_sec > abs_realtime->tv_sec || (now.tv_sec == abs_realtime->tv_sec && now.tv_nsec >= abs_realtime->tv_nsec)) return -1;
         struct timespec nap = {0, 50000};
         nanosleep(&nap, NULL);
     }
+#elif defined(_WIN32)
+    /* winpthreads' timed lock waits on the system's timer: a deadline half a
+     * millisecond away was a wait of up to 16 ms (the tick), though no holder
+     * kept the lock longer than 0.5 ms (hold_max_us; 2026-12-05, notes through
+     * the API with a window open: 158 to 246 late blocks in a minute). The
+     * holder runs at the ceiling and holds it briefly, so the realtime thread
+     * spins until the deadline (1 ms at most), measured on the performance
+     * counter. How far away the deadline is is read once, from the clock the
+     * caller set it by. The lock itself is Windows' slim lock (LK_LOCK). */
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    long long left = (long long)(abs_realtime->tv_sec - now.tv_sec) * 1000000000LL + (abs_realtime->tv_nsec - now.tv_nsec);
+    if (left > 1000000) left = 1000000;
+    LARGE_INTEGER f, t0, t;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t0);
+    long long until = t0.QuadPart + (left > 0 ? left : 0) * f.QuadPart / 1000000000LL;
+    for (;;) {
+        if (LK_TRY(slot) == 0) {
+            ceiling_up(slot);
+            g_hold_t0[slot] = hold_now_ns();
+            return 0;
+        }
+        QueryPerformanceCounter(&t);
+        if (t.QuadPart >= until) return -1;
+        /* (never SwitchToThread: it gives the core to any thread ready on it,
+         * a lower one too, for its whole time slice) */
+        YieldProcessor();
+    }
 #else
     if (pthread_mutex_timedlock(&g_lock[slot], abs_realtime) != 0) return -1;
     ceiling_up(slot);
+    g_hold_t0[slot] = hold_now_ns();
     return 0;
 #endif
 }
@@ -328,6 +396,29 @@ static inline void call_in(int slot, int op, const char *key) {
     atomic_store_explicit(&g_call_ns[slot], now_ns(), memory_order_release);
 }
 static inline void call_out(int slot) { atomic_store_explicit(&g_call_ns[slot], 0, memory_order_release); }
+
+static long long hold_now_ns(void) { return now_ns(); }
+/* under the lock: the call that held it is the last one call_in named */
+static void hold_end(int slot) {
+    long long ns = now_ns() - g_hold_t0[slot];
+    if (ns > atomic_load_explicit(&g_hold_max[slot], memory_order_relaxed)) {
+        atomic_store_explicit(&g_hold_op[slot], atomic_load_explicit(&g_call_op[slot], memory_order_relaxed),
+                              memory_order_relaxed);
+        memcpy(g_hold_key[slot], g_call_key[slot], sizeof g_hold_key[slot]);
+        g_hold_key[slot][sizeof g_hold_key[slot] - 1] = 0;
+        atomic_store_explicit(&g_hold_max[slot], ns, memory_order_release);
+    }
+}
+long long sb_hold_max_ns(int slot, int *op, char *key, int key_len) {
+    if (!valid(slot)) return 0;
+    long long ns = atomic_exchange(&g_hold_max[slot], 0);
+    *op = atomic_load_explicit(&g_hold_op[slot], memory_order_relaxed);
+    if (key && key_len > 0) {
+        memcpy(key, g_hold_key[slot], key_len < (int)sizeof g_hold_key[slot] ? key_len : (int)sizeof g_hold_key[slot]);
+        key[key_len - 1] = 0;
+    }
+    return ns;
+}
 
 long long sb_call_since(int slot, int *op, char *key, int key_len) {
     if (slot < 0 || slot >= SB_MAX_SLOTS) return 0;
