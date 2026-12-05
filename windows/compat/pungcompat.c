@@ -693,9 +693,45 @@ int fnmatch(const char *pattern, const char *string, int flags) {
 }
 
 /* ---- symlink --------------------------------------------------------------------------------------------
- * Windows makes a symbolic link for an ordinary process only in Developer Mode; elsewhere the call fails
- * with EPERM, which a module meets as on a file system without links (Breakbeat then logs that its
- * browser's portal is missing and plays on). */
+ * Windows makes a symbolic link for an ordinary process only in Developer Mode. A link to a FOLDER is made as
+ * a junction then, which needs no privilege: Breakbeat links its bundled breaks into its browser's folder at
+ * every start and plays the first of them, and without the link it was silent on a PC where it sounds on a
+ * Push (found by the parity check with a Push, 2026-12-05; Pung's own installs do the same, dirlink_windows.go).
+ * A link to a file, without the privilege, still fails with EPERM. */
+#include <winioctl.h>
+static int pung_junction(const wchar_t *link, const wchar_t *target) {
+    wchar_t full[PUNG_WPATH];
+    DWORD n = GetFullPathNameW(target, PUNG_WPATH, full, NULL); /* absolute, and ".." resolved */
+    if (n == 0 || n >= PUNG_WPATH) return -1;
+    size_t tl = wcslen(full), sub = 4 + tl; /* "\??\" + the path */
+    size_t pathbytes = (sub + 1 + tl + 1) * sizeof(wchar_t);
+    size_t size = 8 + 8 + pathbytes;
+    unsigned char *buf = calloc(1, size);
+    if (!buf) return -1;
+    *(DWORD *)(buf + 0) = IO_REPARSE_TAG_MOUNT_POINT;
+    *(WORD *)(buf + 4) = (WORD)(8 + pathbytes);       /* ReparseDataLength */
+    *(WORD *)(buf + 8) = 0;                           /* SubstituteNameOffset */
+    *(WORD *)(buf + 10) = (WORD)(sub * sizeof(wchar_t));
+    *(WORD *)(buf + 12) = (WORD)((sub + 1) * sizeof(wchar_t)); /* PrintNameOffset */
+    *(WORD *)(buf + 14) = (WORD)(tl * sizeof(wchar_t));
+    wchar_t *pb = (wchar_t *)(buf + 16);
+    memcpy(pb, L"\\??\\", 4 * sizeof(wchar_t)); /* \??\ : NT's name for a drive path */
+    memcpy(pb + 4, full, tl * sizeof(wchar_t));
+    memcpy(pb + sub + 1, full, tl * sizeof(wchar_t));
+    int ok = 0;
+    if (CreateDirectoryW(link, NULL)) {
+        HANDLE h = CreateFileW(link, GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+        DWORD ret;
+        if (h != INVALID_HANDLE_VALUE) {
+            ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf, (DWORD)size, NULL, 0, &ret, NULL) != 0;
+            CloseHandle(h);
+        }
+        if (!ok) RemoveDirectoryW(link);
+    }
+    free(buf);
+    return ok ? 0 : -1;
+}
 int pung_symlink(const char *target, const char *link) {
     wchar_t wl[PUNG_WPATH], wt[PUNG_WPATH];
     if (pung_wpath(link, wl, PUNG_WPATH) != 0 || pung_wpath(target, wt, PUNG_WPATH) != 0) return -1;
@@ -706,7 +742,9 @@ int pung_symlink(const char *target, const char *link) {
     if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
     if (GetFileAttributesW(wl) != INVALID_FILE_ATTRIBUTES) { errno = EEXIST; return -1; }
     if (CreateSymbolicLinkW(wl, wt, flags)) return 0;
-    errno = GetLastError() == ERROR_PRIVILEGE_NOT_HELD ? EPERM : EACCES;
+    DWORD why = GetLastError();
+    if (why == ERROR_PRIVILEGE_NOT_HELD && (flags & SYMBOLIC_LINK_FLAG_DIRECTORY) && pung_junction(wl, wt) == 0) return 0;
+    errno = why == ERROR_PRIVILEGE_NOT_HELD ? EPERM : EACCES;
     return -1;
 }
 

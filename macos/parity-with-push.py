@@ -24,12 +24,16 @@ test (Pung restarts there, Live does not) and removes them again afterwards.
 import json, os, re, subprocess, sys, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-PACK = os.path.join(ROOT, "build/macos/pack")
+# the Mac's pack, or a PC's (windows/check-pack.py writes the same checked.json): PUNG_PARITY_PACK=build/windows/pack
+PACK = os.path.join(ROOT, os.environ.get("PUNG_PARITY_PACK") or "build/macos/pack")
 
 
 def ssh(host, cmd, timeout=3600, stdin=None):
-    return subprocess.run(["ssh", "-o", "HostKeyAlias=push.local", "-o", "ConnectTimeout=10", "root@" + host, cmd],
-                          capture_output=True, text=True, timeout=timeout, input=stdin)
+    # bytes both ways: in text mode Python on Windows writes CR LF into the script sent to the Push's sh, and
+    # every command there ended in a stray CR ("the Push made no device of it" for all thirteen, 2026-12-05)
+    r = subprocess.run(["ssh", "-o", "HostKeyAlias=push.local", "-o", "ConnectTimeout=10", "root@" + host, cmd],
+                       capture_output=True, timeout=timeout, input=stdin.encode() if stdin is not None else None)
+    return subprocess.CompletedProcess(r.args, r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace"))
 
 
 def push_classes(host):
@@ -156,7 +160,7 @@ def main():
         c["ok"], c["why"] = ok, why
         same += ok
         differs += not ok
-        print("  %-18s %-4s %s\n      mac:  %s\n      push: %s" % (i, "same" if ok else "NOT", why, c.get("said", "")[:110], said[i][:110]), flush=True)
+        print("  %-18s %-4s %s\n      here: %s\n      push: %s" % (i, "same" if ok else "NOT", why, c.get("said", "")[:110], said[i][:110]), flush=True)
     json.dump(checked, open(os.path.join(PACK, "checked.json"), "w"), indent=1)
     if added:
         for i in added:

@@ -102,6 +102,25 @@ __declspec(dllexport) int c_calls(char *why, int n) {
     fclose(f);
     CHECK(rename("/data/UserData/schwung/Grüße/new.tmp", "/data/UserData/schwung/Grüße/bin.dat") == 0);
     CHECK(stat("/data/UserData/schwung/Grüße/bin.dat", &st) == 0 && st.st_size == 3);
+    /* a link to a folder, as Breakbeat links its bundled breaks into its browser's folder (a path with ".."
+       in it), made without Developer Mode's privilege: the folder's files are read through it, and a second
+       link at the same place says EEXIST, as on Linux. Taken away again with rmdir, the folder stays. */
+    {
+        CHECK(mkdir("/data/UserData/breaks", 0755) == 0 || errno == EEXIST);
+        CHECK(mkdir("/data/UserData/portal", 0755) == 0 || errno == EEXIST);
+        FILE *w = fopen("/data/UserData/breaks/amen.wav", "wb");
+        CHECK(w);
+        fputs("RIFF", w);
+        fclose(w);
+        CHECK(symlink("/data/UserData/portal/../breaks", "/data/UserData/portal/Built-in") == 0);
+        CHECK(symlink("/data/UserData/portal/../breaks", "/data/UserData/portal/Built-in") != 0 && errno == EEXIST);
+        char got[8] = {0};
+        FILE *r = fopen("/data/UserData/portal/Built-in/amen.wav", "rb");
+        CHECK(r && fread(got, 1, 4, r) == 4 && strcmp(got, "RIFF") == 0);
+        if (r) fclose(r);
+        CHECK(rmdir("/data/UserData/portal/Built-in") == 0);
+        CHECK(stat("/data/UserData/breaks/amen.wav", &st) == 0);
+    }
     /* the listing, in UTF-8, with its types */
     DIR *d = opendir("/data/UserData/schwung/Grüße");
     CHECK(d);
