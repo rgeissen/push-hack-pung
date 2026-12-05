@@ -3,3 +3,4 @@
 -Wl,--wrap=access -Wl,--wrap=_access -Wl,--wrap=mkdir -Wl,--wrap=_mkdir -Wl,--wrap=rmdir -Wl,--wrap=_rmdir
 -Wl,--wrap=unlink -Wl,--wrap=_unlink -Wl,--wrap=remove -Wl,--wrap=rename
 -Wl,--wrap=opendir -Wl,--wrap=readdir -Wl,--wrap=rewinddir -Wl,--wrap=closedir -Wl,--wrap=telldir -Wl,--wrap=seekdir
+-Wl,--wrap=pthread_join

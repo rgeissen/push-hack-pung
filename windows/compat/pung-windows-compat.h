@@ -10,6 +10,10 @@
 #ifndef _POSIX_THREAD_SAFE_FUNCTIONS
 #define _POSIX_THREAD_SAFE_FUNCTIONS 200112L
 #endif
+/* M_PI and the other constants of math.h, which glibc gives by default and mingw only under this */
+#ifndef _USE_MATH_DEFINES
+#define _USE_MATH_DEFINES 1
+#endif
 /* (the system's own declarations first: the macros below must not rewrite them) */
 #include <io.h>
 #include <direct.h>
@@ -20,10 +24,70 @@
 #include <sched.h>
 #include <unistd.h>
 #include <pthread.h>
+/* (glibc's C++ headers bring these along, and code written there leans on it: Chiptune's free, realloc) */
+#include <stdlib.h>
+#include <string.h>
+#include <fcntl.h>
+#include <signal.h>
+#ifdef __cplusplus
+/* (and in C++ their std:: names, which libstdc++ brings along with almost any header: Surge's airwindows
+ * calls std::atof having included only <string>) */
+#include <cstdlib>
+#include <cstring>
+#endif
+/* SIGPIPE: Windows raises no signal for a closed pipe; a module that ignores it ignores nothing */
+#ifndef SIGPIPE
+#define SIGPIPE 13
+#endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* symlink: a symbolic link where Windows lets this process make one (Developer Mode), else EPERM */
+int pung_symlink(const char *target, const char *link);
+#define symlink pung_symlink
+
+/* open()'s flags Windows has no word for: a module's file is never a pipe or a device that would block,
+ * never handed to a child process, and a folder cannot be opened as a file on Windows at all */
+#ifndef O_NONBLOCK
+#define O_NONBLOCK 0
+#endif
+#ifndef O_NDELAY
+#define O_NDELAY 0
+#endif
+#ifndef O_CLOEXEC
+#define O_CLOEXEC _O_NOINHERIT
+#endif
+#ifndef O_DIRECTORY
+#define O_DIRECTORY 0
+#endif
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+#ifndef O_SYNC
+#define O_SYNC 0
+#endif
+#ifndef O_DSYNC
+#define O_DSYNC 0
+#endif
+
+/* lstat: no links a module makes on Windows, so a path is what it names */
+#ifndef S_IFLNK
+#define S_IFLNK 0xA000
+#endif
+#ifndef S_ISLNK
+#define S_ISLNK(m) (((m) & 0xF000) == S_IFLNK)
+#endif
+#define lstat stat
+
+/* setenv and unsetenv, over the C runtime's own environment */
+static inline int setenv(const char *name, const char *value, int overwrite) {
+    if (!name || !*name || strchr(name, '=')) return -1;
+    if (!overwrite && getenv(name)) return 0;
+    return _putenv_s(name, value) == 0 ? 0 : -1;
+}
+static inline int unsetenv(const char *name) { return _putenv_s(name, "") == 0 ? 0 : -1; }
 
 /* mkdir with a mode, as POSIX has it; on Windows a folder takes its parent's rights */
 static inline int pung_mkdir_mode(const char *p, int mode) { (void)mode; return mkdir(p); }

@@ -16,6 +16,7 @@ the sources (read only), /out the module tree.
 import glob
 import json
 import os
+import posixpath
 import re
 import shlex
 import sys
@@ -59,12 +60,17 @@ def module_json(repo, mid):
     return hits[0] if hits else None
 
 
+def rel(p, start):
+    """p relative to start, with / whatever the system writes (the recipes are for Linux; run on Windows too)"""
+    return os.path.relpath(p, start).replace(os.sep, "/")
+
+
 def repo_files(repo):
     out = []
     for root, dirs, files in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in (".git", "dist")]
         for f in files:
-            out.append(os.path.relpath(os.path.join(root, f), repo))
+            out.append(rel(os.path.join(root, f), repo))
     return out
 
 
@@ -104,14 +110,14 @@ def _resolve(token, files, repo, prefer, want_dir=False):
     if not t:
         return []
     if any(c in t for c in "*?["):
-        hits = sorted(os.path.relpath(p, repo) for p in glob.glob(os.path.join(repo, t), recursive=True))
+        hits = sorted(rel(p, repo) for p in glob.glob(os.path.join(repo, t), recursive=True))
         if not hits:  # the glob relative to the module dir
-            hits = sorted(os.path.relpath(p, repo) for p in glob.glob(os.path.join(repo, prefer, t)))
+            hits = sorted(rel(p, repo) for p in glob.glob(os.path.join(repo, prefer, t)))
         return hits
     if want_dir:
         t = t.rstrip("/")
         for base in ("", prefer, "src"):
-            p = os.path.normpath(os.path.join(base, t))
+            p = posixpath.normpath(posixpath.join(base, t))
             if os.path.isdir(os.path.join(repo, p)):
                 return [p]
         # a folder behind a variable ("$FLUID/include"): by its path's end
@@ -255,8 +261,8 @@ def gen(m):
                     break
     if not mj:
         return {"id": mid, "status": "skip", "why": "no source published (release-only repo)"}
-    mjrel = os.path.relpath(mj, repo)
-    mdir = os.path.dirname(mjrel)
+    mjrel = rel(mj, repo)
+    mdir = posixpath.dirname(mjrel)
     j = json.load(open(mj))
     # what Pung files it as: the module's own word for Pung, else its type
     sub = SUBDIR.get((j.get("pung") or {}).get("component_type") or j.get("component_type") or m["component_type"], "other")
@@ -327,10 +333,10 @@ def gen(m):
     dsp_name = j.get("dsp") or ("dsp.so" if native else "")
     if not srcs and native and dsp_name:
         # no list in the script: everything under the module's dsp folder
-        base = os.path.join(mdir, "dsp")
+        base = posixpath.join(mdir, "dsp")
         srcs = [f for f in native if f.startswith(base + "/")]
         if not srcs:  # sources beside module.json (src/dsp.c)
-            srcs = [f for f in native if os.path.dirname(f) == mdir]
+            srcs = [f for f in native if posixpath.dirname(f) == mdir]
     if dsp_name and not srcs:
         return {"id": mid, "status": "skip", "why": "native, but no sources found (needs a hand recipe)"}
     # The command that writes this module's .so names its own sources: a repo
@@ -381,13 +387,13 @@ def gen(m):
         for quote, inc in re.findall(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', body, re.M):
             if quote == "<" and "/" not in inc:
                 continue  # a system header
-            here_ = os.path.normpath(os.path.join(os.path.dirname(f), inc))
+            here_ = posixpath.normpath(posixpath.join(posixpath.dirname(f), inc))
             if here_ in seen or os.path.isfile(os.path.join(repo, here_)):
                 queue.append(here_)
                 continue
             hit = None
             for i in incs:
-                c = os.path.normpath(os.path.join(i, inc))
+                c = posixpath.normpath(posixpath.join(i, inc))
                 if os.path.isfile(os.path.join(repo, c)):
                     hit = c
                     break

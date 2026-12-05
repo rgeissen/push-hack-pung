@@ -16,7 +16,7 @@ x86_64-w64-mingw32-clang -O2 $C/test/host.c -o "$T/host.exe"
 mkdir -p "$T/schwung" "$T/userdata/.shm" "$T/library" "$T/tmp"
 before=$(ls -d /c/data /c/dev /c/tmp 2>/dev/null || true)
 PUNG_SCHWUNG="$W/schwung" PUNG_USERDATA="$W/userdata" PUNG_USERLIBRARY="$W/library" PUNG_SHM="$W/userdata/.shm" TMP="$W/tmp" TEMP="$W/tmp" \
-  "$T/host.exe" "$W/mod.dll"
+  "$T/host.exe" "$W/mod.dll" || { c=$?; [ $c = 1 ] || echo "FAIL the host crashed (exit $c): after the module said ok, that is its exit (a destructor joining a worker: pthread_join in pungcompat.c)"; exit 1; }
 ok=1
 [ -e "$T/library/lib.txt" ] || { echo "FAIL /data/UserData/UserLibrary did not land in the library"; ok=0; }
 [ -e "$T/userdata/other.txt" ] || { echo "FAIL /data/UserData did not land in PUNG_USERDATA"; ok=0; }

@@ -35,6 +35,7 @@
 
 #include "include/dlfcn.h"
 #include "include/dirent.h"
+#include "include/sys/mman.h"
 char *pung_realpath(const char *path, char *resolved);
 int pung_sched_setscheduler(int pid, int policy, const struct sched_param *p);
 
@@ -348,13 +349,23 @@ static void dl_fail(const char *what) {
 }
 
 void *dlopen(const char *path, int flags) {
-    (void)flags;
     if (!path) return (void *)GetModuleHandleW(NULL);
     wchar_t w[PUNG_WPATH];
     if (pung_wpath(path, w, PUNG_WPATH) != 0) { snprintf(g_dlerr, sizeof g_dlerr, "%s: path too long", path); g_dlerr_set = 1; return NULL; }
     for (wchar_t *c = w; *c; c++)
         if (*c == L'/') *c = L'\\'; /* (LOAD_WITH_ALTERED_SEARCH_PATH needs Windows' separators) */
-    HMODULE h = LoadLibraryExW(w, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    HMODULE h = NULL;
+    DWORD pin = (flags & RTLD_NODELETE) ? GET_MODULE_HANDLE_EX_FLAG_PIN : 0;
+    if (flags & RTLD_NOLOAD) {
+        /* (GetModuleHandleEx counts a reference as dlopen does, or pins the library for good) */
+        if (!GetModuleHandleExW(pin, w, &h)) h = NULL;
+    } else {
+        h = LoadLibraryExW(w, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (h && pin) {
+            HMODULE again;
+            GetModuleHandleExW(pin, w, &again);
+        }
+    }
     if (!h) dl_fail(path);
     return (void *)h;
 }
@@ -416,4 +427,230 @@ int pung_sem_wait(void **s) {
 void pung_sem_destroy(void **s) {
     if (*s) CloseHandle(*s);
     *s = NULL;
+}
+
+/* ---- memory mapping (include/sys/mman.h) ------------------------------------------------------------
+ * A file is mapped with a file mapping, anonymous memory with VirtualAlloc. Windows maps a file only at
+ * offsets that are a multiple of its allocation granularity (64 KB, where Linux allows any page), so the
+ * view begins at the granularity below and the address the module asked for is handed back inside it.
+ * munmap finds the start of what holds an address (VirtualQuery) and lets go of all of it: no module of
+ * the pack unmaps part of a mapping. MAP_FIXED is not offered. */
+static DWORD page_prot(int prot, int priv) {
+    if (prot & PROT_EXEC)
+        return (prot & PROT_WRITE) ? (priv ? PAGE_EXECUTE_WRITECOPY : PAGE_EXECUTE_READWRITE) : (prot & PROT_READ) ? PAGE_EXECUTE_READ : PAGE_EXECUTE;
+    if (prot & PROT_WRITE) return priv ? PAGE_WRITECOPY : PAGE_READWRITE;
+    return (prot & PROT_READ) ? PAGE_READONLY : PAGE_NOACCESS;
+}
+
+void *pung_mmap(void *addr, size_t len, int prot, int flags, int fd, long long off) {
+    if (len == 0 || off < 0 || (flags & MAP_FIXED)) { errno = EINVAL; return MAP_FAILED; }
+    (void)addr; /* (a hint, which Linux may ignore too) */
+    if (flags & MAP_ANONYMOUS) {
+        DWORD p = page_prot(prot, 0);
+        if (p == PAGE_WRITECOPY) p = PAGE_READWRITE;
+        void *m = VirtualAlloc(NULL, len, MEM_RESERVE | MEM_COMMIT, p);
+        if (!m) { errno = ENOMEM; return MAP_FAILED; }
+        return m;
+    }
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return MAP_FAILED; }
+    int priv = (flags & MAP_PRIVATE) != 0;
+    DWORD fp = page_prot(prot, priv);
+    if (fp == PAGE_NOACCESS) fp = PAGE_READONLY;
+    if (fp == PAGE_EXECUTE) fp = PAGE_EXECUTE_READ;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    unsigned long long g = si.dwAllocationGranularity, start = (unsigned long long)off / g * g, delta = (unsigned long long)off - start;
+    /* a view past the file's end: Linux maps it and faults only where it is touched; Windows refuses a
+     * read-only view past the end, so it is cut to the file (what a module reads is the file's anyway) */
+    LARGE_INTEGER size;
+    unsigned long long want = delta + len;
+    if (!(prot & PROT_WRITE) && GetFileSizeEx(h, &size)) {
+        if ((unsigned long long)size.QuadPart <= start) { errno = ENXIO; return MAP_FAILED; }
+        if (start + want > (unsigned long long)size.QuadPart) want = (unsigned long long)size.QuadPart - start;
+    }
+    unsigned long long end = start + want;
+    HANDLE map = CreateFileMappingW(h, NULL, fp, (prot & PROT_WRITE) ? (DWORD)(end >> 32) : 0, (prot & PROT_WRITE) ? (DWORD)end : 0, NULL);
+    if (!map) { errno = EACCES; return MAP_FAILED; }
+    DWORD access = (prot & PROT_WRITE) ? (priv ? FILE_MAP_COPY : FILE_MAP_WRITE) : FILE_MAP_READ;
+    if (prot & PROT_EXEC) access |= FILE_MAP_EXECUTE;
+    char *v = MapViewOfFile(map, access, (DWORD)(start >> 32), (DWORD)start, (SIZE_T)want);
+    CloseHandle(map); /* (the view keeps the mapping) */
+    if (!v) { errno = EACCES; return MAP_FAILED; }
+    return v + delta;
+}
+
+int pung_munmap(void *addr, size_t len) {
+    (void)len;
+    MEMORY_BASIC_INFORMATION mi;
+    if (!addr || !VirtualQuery(addr, &mi, sizeof mi) || mi.State == MEM_FREE) { errno = EINVAL; return -1; }
+    if (mi.Type == MEM_MAPPED) return UnmapViewOfFile(mi.AllocationBase) ? 0 : (errno = EINVAL, -1);
+    return VirtualFree(mi.AllocationBase, 0, MEM_RELEASE) ? 0 : (errno = EINVAL, -1);
+}
+
+int pung_mprotect(void *addr, size_t len, int prot) {
+    DWORD old;
+    return VirtualProtect(addr, len, page_prot(prot, 0), &old) ? 0 : (errno = EACCES, -1);
+}
+
+int pung_msync(void *addr, size_t len, int flags) {
+    (void)flags;
+    return FlushViewOfFile(addr, len) ? 0 : (errno = EINVAL, -1);
+}
+
+/* shm_open: a file under /dev/shm, as glibc makes it, which the paths above put in Pung's folder for it */
+int pung_shm_open(const char *name, int flags, int mode) {
+    char path[600];
+    while (*name == '/') name++;
+    if (!*name || strchr(name, '/') || snprintf(path, sizeof path, "/dev/shm/%s", name) >= (int)sizeof path) { errno = EINVAL; return -1; }
+    return open_w(path, flags, mode);
+}
+int pung_shm_unlink(const char *name) {
+    char path[600];
+    while (*name == '/') name++;
+    if (!*name || snprintf(path, sizeof path, "/dev/shm/%s", name) >= (int)sizeof path) { errno = EINVAL; return -1; }
+    return __wrap_unlink(path);
+}
+
+/* ---- joining a thread while the process ends -----------------------------------------------------------
+ * Modules join their workers in a library destructor, so that a dlclose never leaves a worker running code
+ * that is gone (Crest, Clementine XT). On Linux exit() runs those destructors with every thread still
+ * alive; on Windows ExitProcess has ended every other thread before the library's destructors run, and
+ * winpthreads' join of a thread ended that way aborts the process (0xc0000409, found 2026-12-04: Pung's
+ * probe of Crest said "ok" and then died, so Pung's start would have left it out). While the process is
+ * ending there is no thread left to wait for: the join answers at once. A dlclose in a living process
+ * joins as before. */
+#include <pthread.h>
+int __real_pthread_join(pthread_t t, void **ret);
+static BOOLEAN (NTAPI *g_shutdown_q)(void);
+static BOOL CALLBACK shutdown_init(PINIT_ONCE o, PVOID p, PVOID *c) {
+    (void)o; (void)p; (void)c;
+    g_shutdown_q = (BOOLEAN (NTAPI *)(void))(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlDllShutdownInProgress");
+    return TRUE;
+}
+static INIT_ONCE g_shutdown_once = INIT_ONCE_STATIC_INIT;
+int pung_process_ending(void) {
+    InitOnceExecuteOnce(&g_shutdown_once, shutdown_init, NULL, NULL);
+    return g_shutdown_q && g_shutdown_q();
+}
+int __wrap_pthread_join(pthread_t t, void **ret) {
+    if (pung_process_ending()) {
+        if (ret) *ret = NULL;
+        return 0;
+    }
+    return __real_pthread_join(t, ret);
+}
+
+/* ---- coroutines (include/ucontext.h), over fibers --------------------------------------------------- */
+#include "include/ucontext.h"
+static void CALLBACK fiber_main(void *p) {
+    ucontext_t *c = p;
+    c->pung_fn(c->pung_arg);
+    /* the coroutine's function returned: on to uc_link, as Linux does; with none the thread ends there too */
+    if (c->uc_link && c->uc_link->pung_fiber) SwitchToFiber(c->uc_link->pung_fiber);
+    ExitThread(0);
+}
+static void *this_fiber(void) {
+    if (!IsThreadAFiber()) return ConvertThreadToFiber(NULL);
+    return GetCurrentFiber();
+}
+int pung_getcontext(ucontext_t *c) {
+    if (!c) { errno = EINVAL; return -1; }
+    memset(c, 0, sizeof *c);
+    return 0;
+}
+void pung_makecontext(ucontext_t *c, void (*fn)(void), int argc, ...) {
+    va_list a;
+    va_start(a, argc);
+    c->pung_fn = (void (*)(void *))(void *)fn;
+    c->pung_arg = argc > 0 ? va_arg(a, void *) : NULL;
+    va_end(a);
+    c->pung_fiber = CreateFiber(c->uc_stack.ss_size ? c->uc_stack.ss_size : 256 * 1024, fiber_main, c);
+}
+int pung_swapcontext(ucontext_t *from, const ucontext_t *to) {
+    void *self = this_fiber();
+    if (!self || !to || !to->pung_fiber) { errno = EINVAL; return -1; }
+    from->pung_fiber = self;
+    SwitchToFiber(to->pung_fiber);
+    return 0;
+}
+int pung_setcontext(const ucontext_t *to) {
+    if (!this_fiber() || !to || !to->pung_fiber) { errno = EINVAL; return -1; }
+    SwitchToFiber(to->pung_fiber);
+    return 0;
+}
+
+/* ---- fnmatch (include/fnmatch.h) --------------------------------------------------------------------- */
+#include "include/fnmatch.h"
+#include <ctype.h>
+static int fold(int c, int flags) { return (flags & FNM_CASEFOLD) ? tolower((unsigned char)c) : (unsigned char)c; }
+static int fn_match(const char *p, const char *s, const char *start, int flags) {
+    for (;; p++, s++) {
+        int c = *p;
+        int leading = (flags & FNM_PERIOD) && *s == '.' && (s == start || ((flags & FNM_PATHNAME) && s[-1] == '/'));
+        switch (c) {
+        case 0:
+            if ((flags & FNM_LEADING_DIR) && *s == '/') return 0;
+            return *s ? FNM_NOMATCH : 0;
+        case '?':
+            if (!*s || leading || ((flags & FNM_PATHNAME) && *s == '/')) return FNM_NOMATCH;
+            break;
+        case '*':
+            while (p[1] == '*') p++;
+            if (leading) return FNM_NOMATCH;
+            for (const char *t = s;; t++) {
+                if (!fn_match(p + 1, t, start, flags)) return 0;
+                if (!*t || ((flags & FNM_PATHNAME) && *t == '/')) return FNM_NOMATCH;
+            }
+        case '[': {
+            if (!*s || leading || ((flags & FNM_PATHNAME) && *s == '/')) return FNM_NOMATCH;
+            const char *q = p + 1;
+            int neg = (*q == '!' || *q == '^');
+            if (neg) q++;
+            int hit = 0, first = 1;
+            for (; *q && (first || *q != ']'); first = 0) {
+                int lo = *q++;
+                if (lo == '\\' && !(flags & FNM_NOESCAPE) && *q) lo = *q++;
+                int hi = lo;
+                if (*q == '-' && q[1] && q[1] != ']') {
+                    q++;
+                    hi = *q++;
+                    if (hi == '\\' && !(flags & FNM_NOESCAPE) && *q) hi = *q++;
+                }
+                if (fold(*s, flags) >= fold(lo, flags) && fold(*s, flags) <= fold(hi, flags)) hit = 1;
+            }
+            if (*q != ']') { if (*s != '[') return FNM_NOMATCH; break; } /* (no closing bracket: a plain '[') */
+            if (hit == neg) return FNM_NOMATCH;
+            p = q;
+            break;
+        }
+        case '\\':
+            if (!(flags & FNM_NOESCAPE) && p[1]) c = *++p;
+            /* fallthrough */
+        default:
+            if (fold(c, flags) != fold(*s, flags)) return FNM_NOMATCH;
+        }
+    }
+}
+int fnmatch(const char *pattern, const char *string, int flags) {
+    if (!pattern || !string) return FNM_NOMATCH;
+    return fn_match(pattern, string, string, flags);
+}
+
+/* ---- symlink --------------------------------------------------------------------------------------------
+ * Windows makes a symbolic link for an ordinary process only in Developer Mode; elsewhere the call fails
+ * with EPERM, which a module meets as on a file system without links (Breakbeat then logs that its
+ * browser's portal is missing and plays on). */
+int pung_symlink(const char *target, const char *link) {
+    wchar_t wl[PUNG_WPATH], wt[PUNG_WPATH];
+    if (pung_wpath(link, wl, PUNG_WPATH) != 0 || pung_wpath(target, wt, PUNG_WPATH) != 0) return -1;
+    for (wchar_t *c = wt; *c; c++)
+        if (*c == L'/') *c = L'\\';
+    DWORD a = GetFileAttributesW(wt);
+    DWORD flags = 0x2 /* SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE */;
+    if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
+    if (GetFileAttributesW(wl) != INVALID_FILE_ATTRIBUTES) { errno = EEXIST; return -1; }
+    if (CreateSymbolicLinkW(wl, wt, flags)) return 0;
+    errno = GetLastError() == ERROR_PRIVILEGE_NOT_HELD ? EPERM : EACCES;
+    return -1;
 }

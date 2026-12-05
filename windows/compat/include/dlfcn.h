@@ -10,6 +10,8 @@ extern "C" {
 #define RTLD_NOW 0x2
 #define RTLD_GLOBAL 0x100
 #define RTLD_LOCAL 0
+#define RTLD_NOLOAD 0x4      /* only a library already loaded (GetModuleHandleEx) */
+#define RTLD_NODELETE 0x1000 /* never unloaded (pinned) */
 #define RTLD_DEFAULT ((void *)0)
 typedef struct { const char *dli_fname; void *dli_fbase; const char *dli_sname; void *dli_saddr; } Dl_info;
 void *dlopen(const char *path, int flags);
