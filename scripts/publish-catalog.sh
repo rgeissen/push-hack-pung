@@ -116,8 +116,16 @@ fi
 # pung.live's Modules page shows the same pack. The page is the site's (its
 # own repository, checked out at site/): without it the pack is published and
 # the page keeps the list it has until the site is published from a checkout.
-if [ $MAC = 1 ]; then
-  :
+# Each card there says where the instrument runs, by the pack each platform is served (site/build.py,
+# platform_ids): a platform's pack rewrites the page's list too, from the Push pack pung.live serves and this
+# pack as it was just published.
+if [ $MAC = 1 ] && [ -f site/build.py ]; then
+  curl -sf -m 60 -o build/site-push-catalog.json "$LIVE_URL/catalog/catalog.json"     || { echo "the Push pack on $LIVE_URL could not be read: the Modules page keeps its marks until the next publish" >&2; exit 1; }
+  case "$PLATFORM" in macos-arm64) export PUNG_PACK_MAC="$SRC/catalog.json" ;; windows-x86_64) export PUNG_PACK_PC="$SRC/catalog.json" ;; esac
+  python3 site/build.py --modules-data build/site-modules.json build/site-push-catalog.json
+  live_put build/site-modules.json modules/catalog.json
+elif [ $MAC = 1 ]; then
+  echo "NOTE: site/ is not checked out: pung.live's Modules page does not mark this platform until the site is published" >&2
 elif [ -f site/build.py ]; then
   python3 site/build.py --modules-data build/site-modules.json "$SRC/catalog.json"
   live_put build/site-modules.json modules/catalog.json

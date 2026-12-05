@@ -51,7 +51,7 @@
   // 2026-11-29, after Schwung's author asked that Schwung be named clearly on pung.live: "a distribution
   // channel filter on the module page"; "we could also call it Source". Two today; more sources later.
   // (A module's code is "source code" on this page, never "source" alone: the two stand side by side.)
-  const m = { data: null, filter: "all", show: "all", source: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
+  const m = { data: null, filter: "all", show: "all", source: "all", runs: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
 
   async function api(path, opts) {
     const r = await fetch(path, opts);
@@ -118,6 +118,7 @@
     return all.filter((x) =>
       (m.filter === "all" || x.component_type === m.filter) &&
       (m.source === "all" || (m.source === "pung") === native(x)) &&
+      (m.runs === "all" || (x.runs_on || []).includes(m.runs)) &&
       (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x))) &&
       (!q || [x.name, x.id, x.author, x.description, x.license && x.license.spdx].join(" ").toLowerCase().includes(q)));
   }
@@ -129,6 +130,25 @@
   const surfaceChip = (x) => (x.surface_app
     ? `<span class="surface-kind${x.surface_app_installed ? "" : " missing"}" title="${x.surface_app_installed ? "Its surface on the Push is the " + esc(x.surface_app) + " app" : "Its surface is the " + esc(x.surface_app) + " app, which is not installed on this Push: Pung's own view opens"}">Takeover</span>`
     : "");
+  // Where an instrument runs (pung.live alone: site/build.py marks each row by the signed pack each platform is
+  // served, the owner's yes of 2026-12-05). A platform whose pack is not published is in no row. The Move is
+  // not a mark: the sheet says "Also runs on" for it. The words are the instrument page's (build.py, runs_on_words).
+  const RUNS = {
+    push: { name: "Push", says: "Ableton Push 3, as a device in Live",
+      icon: '<path fill="currentColor" stroke="none" d="M1.5 4h3.5v3.5H1.5zM6.25 4h3.5v3.5h-3.5zM11 4h3.5v3.5H11zM1.5 8.75h3.5v3.5H1.5zM6.25 8.75h3.5v3.5h-3.5zM11 8.75h3.5v3.5H11z"/>' },
+    mac: { name: "Mac", says: "a Mac, in Ableton Live, Reaper, Bitwig or any VST3 host",
+      icon: '<path d="M3.25 4.25h9.5v6.5h-9.5zM1 12.75h14"/>' },
+    pc: { name: "PC", says: "a PC, in Ableton Live or any VST3 host",
+      icon: '<path d="M1.75 3.25h12.5v8.5H1.75zM5.5 14.25h5M8 11.75v2.5"/>' },
+  };
+  const RUN_ORDER = ["push", "mac", "pc"];
+  const runsOf = (x) => RUN_ORDER.filter((k) => (x.runs_on || []).includes(k));
+  const runIcon = (k) => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">${RUNS[k].icon}</svg>`;
+  // the card's marks: icons, each named in its title; the group says them all to a screen reader
+  const runsMarks = (x) => {
+    const r = runsOf(x);
+    return r.length ? `<span class="runs" role="img" aria-label="Runs on ${r.map((k) => RUNS[k].name).join(", ")}">${r.map((k) => `<span class="run ${k}" title="Runs on ${esc(RUNS[k].says)}">${runIcon(k)}</span>`).join("")}</span>` : "";
+  };
   const originChip = (x) => (native(x) ? `<span class="origin pung" title="Written for Pung alone">Pung native</span>` : "");
 
   function render() {
@@ -144,6 +164,16 @@
     setText("mod-count-pung", all.filter(native).length);
     setText("mod-count-schwung", all.filter((x) => !native(x)).length);
     setText("mod-count-updates", counts.updates);
+    // Runs on (pung.live): a button for each platform whose pack was read, the group only when there is a choice
+    const plats = (d && d.catalog && d.catalog.platforms) || [];
+    if ($("mod-runs")) {
+      $("mod-runs").hidden = plats.length < 2;
+      RUN_ORDER.forEach((k) => {
+        const b = document.querySelector(`#mod-runs button[data-runs="${k}"]`);
+        if (b) b.hidden = !plats.includes(k);
+        setText("mod-count-run-" + k, all.filter((x) => (x.runs_on || []).includes(k)).length);
+      });
+    }
     if ($("mod-count-face")) $("mod-count-face").textContent = all.filter((x) => customOf(x)).length || "";
     $("mod-search").placeholder = `Search ${all.length} instruments`;
     const grid = $("mod-grid");
@@ -366,7 +396,7 @@
       ${tags.length ? `<div class="pills">${tags.map((g) => `<span class="pill">${esc(g)}</span>`).join("")}</div>` : ""}
       <p class="by"><span>${x.author ? "by " + esc(x.author) : ""}</span><span class="ver">v${esc(String(x.installed && x.status !== "update" ? x.installed : x.version).replace(/^v/, ""))}</span></p>
       <div class="tags">${badges(x)}</div>${err}
-      <footer>${x.updated ? `<span class="date">Updated ${esc(fmtDate(x.updated))}</span>` : ""}${action(x)}</footer>
+      <footer>${x.updated ? `<span class="date">Updated ${esc(fmtDate(x.updated))}</span>` : ""}${PUBLIC ? runsMarks(x) : ""}${action(x)}</footer>
     </article>`;
   }
   function fmtDate(s) {
@@ -415,6 +445,7 @@
     // where the module comes from, and what its module format gives the player, said as that
     facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
     if (x.earned) facts.push(["How it comes", "Through the network, to players who share their presets and stacks - the only way. It sleeps if the sharing stops, and wakes when both are back."]);
+    if (PUBLIC && runsOf(x).length) facts.push(["Runs on", runsOf(x).map((k) => RUNS[k].says).join("; ")]);
     if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
@@ -708,6 +739,11 @@
     document.querySelectorAll("#mod-source button").forEach((b) => (b.onclick = () => {
       m.source = m.source === b.dataset.source ? "all" : b.dataset.source; // (pressed again: every source)
       document.querySelectorAll("#mod-source button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.source === m.source)));
+      render();
+    }));
+    document.querySelectorAll("#mod-runs button").forEach((b) => (b.onclick = () => {
+      m.runs = m.runs === b.dataset.runs ? "all" : b.dataset.runs; // (pressed again: everywhere)
+      document.querySelectorAll("#mod-runs button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.runs === m.runs)));
       render();
     }));
     $("mod-sheet-close").onclick = () => $("mod-sheet").close();

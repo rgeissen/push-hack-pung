@@ -412,6 +412,12 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .mod .by .ver { font-family: var(--mono); flex: none; }
 .mod footer { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); }
 .mod .date { color: var(--faint); font: 10.5px var(--mono); letter-spacing: .04em; }
+/* where an instrument runs (pung.live: Push, Mac, PC by the pack each is served; modules.js RUNS) */
+.runs { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); }
+.runs .run { display: inline-flex; cursor: help; }
+.runs svg, .seg button svg { width: 14px; height: 14px; flex: none; }
+.runs.named { gap: 12px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.runs.named .run { gap: 5px; align-items: center; }
 .done { color: var(--ok); font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .done::before { content: "● "; }
 .err { color: var(--warn); font-size: 13px; }
