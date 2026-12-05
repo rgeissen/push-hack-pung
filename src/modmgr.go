@@ -357,8 +357,7 @@ func (mm *modMgr) installed() map[string]installed {
 	out := map[string]installed{}
 	for _, m := range scanModules(mm.h.modulesDir) {
 		sub := installSubdirs[m.Type]
-		fi, err := os.Lstat(mm.linkPath(sub, filepath.Base(m.Dir)))
-		managed := err == nil && fi.Mode()&os.ModeSymlink != 0
+		managed := isDirLink(mm.linkPath(sub, filepath.Base(m.Dir)))
 		out[m.ID] = installed{ModuleInfo: m, Subdir: sub, Managed: managed}
 	}
 	return out
@@ -379,8 +378,8 @@ func (mm *modMgr) linkModules() {
 			fi, err := os.Lstat(link)
 			switch {
 			case err != nil:
-			case fi.Mode()&os.ModeSymlink != 0:
-				if cur, _ := os.Readlink(link); cur == target {
+			case isDirLink(link):
+				if cur, _ := os.Readlink(link); sameDir(cur, target) {
 					continue
 				}
 				os.Remove(link)
@@ -396,7 +395,7 @@ func (mm *modMgr) linkModules() {
 				}
 			}
 			os.MkdirAll(filepath.Dir(link), 0o755) //nolint:errcheck
-			if err := os.Symlink(target, link); err != nil {
+			if err := makeDirLink(target, link); err != nil {
 				log.Printf("modules: link %s: %v", e.Name(), err)
 			}
 		}
@@ -1071,8 +1070,8 @@ func (mm *modMgr) install(id string) error {
 		return err
 	}
 	var bundled string // Pung's own copy, set aside for the link
-	if fi, err := os.Lstat(link); err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 {
+	if _, err := os.Lstat(link); err == nil {
+		if isDirLink(link) {
 			os.Remove(link)
 		} else {
 			bundled = link + ".bundled"
@@ -1083,7 +1082,7 @@ func (mm *modMgr) install(id string) error {
 		}
 	}
 	os.MkdirAll(filepath.Dir(link), 0o755) //nolint:errcheck
-	if err := os.Symlink(final, link); err != nil {
+	if err := makeDirLink(final, link); err != nil {
 		return err
 	}
 	rollback := func() {
@@ -1092,7 +1091,7 @@ func (mm *modMgr) install(id string) error {
 		if backup != "" {
 			moveAssets(final, backup)
 			os.Rename(backup, final) //nolint:errcheck
-			os.Symlink(final, link)  //nolint:errcheck
+			makeDirLink(final, link) //nolint:errcheck
 		}
 		if bundled != "" {
 			os.Remove(link)

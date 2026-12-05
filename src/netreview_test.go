@@ -227,6 +227,46 @@ func TestAFloodOfSayingsDoesNotRewriteTheIndexPerRequest(t *testing.T) {
 	}
 }
 
+// A write held back is on disk when the network has been waited for, and nothing is written after: before,
+// the held write landed up to two seconds later, inside a test folder being removed ("directory not empty",
+// 2026-12-05).
+func TestAHeldIndexWriteIsDoneWhenTheNetworkStops(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	n := a.h.netw
+	ix := n.index
+	for i := 0; i < 2; i++ { // the first is written, the second held back
+		if err := n.rate("preset", fmt.Sprintf("%064x", 2000+i), 3, "x"); err != nil {
+			t.Fatal(err)
+		}
+		ix.save()
+	}
+	ix.mu.Lock()
+	held := ix.saveTimer != nil
+	ix.mu.Unlock()
+	if !held {
+		t.Skip("the second saying was not held back (the first write took two seconds)")
+	}
+	// the network's loops as a cleanup finds them, ended (this test's go on until its own cleanup: theirs are
+	// put back for it)
+	done, mapDone := n.done, n.mapDone
+	ended := make(chan struct{})
+	close(ended)
+	n.done, n.mapDone = ended, ended
+	n.wait()
+	n.done, n.mapDone = done, mapDone
+	ix.mu.Lock()
+	dirty, still := ix.dirty, ix.saveTimer != nil
+	ix.mu.Unlock()
+	if dirty {
+		t.Fatal("the held write was not done when the network stopped")
+	}
+	if still {
+		t.Fatal("a write is still held back after the network stopped: it would land later")
+	}
+}
+
 // A hello carries the home's own addresses only to a member at this home.
 func TestAHelloCarriesNoHomeAddressToAStranger(t *testing.T) {
 	netWorld(t)

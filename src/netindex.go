@@ -384,9 +384,10 @@ type netIndex struct {
 	byObj     map[string]map[string]any // object -> the keys of the sayings about it
 	byAcct    map[string][]string       // kind/account -> its keys, oldest first (perAccountSays)
 	dirty     bool
-	savedAt   time.Time   // when the file was last written (save)
-	saveTimer *time.Timer // a write held back, to come (save)
-	seq       uint64      // grows with every change: the page reads again when it moves
+	savedAt   time.Time      // when the file was last written (save)
+	saveTimer *time.Timer    // a write held back, to come (save)
+	held      sync.WaitGroup // the held write's timer, from when it is set until its write is done (flush)
+	seq       uint64         // grows with every change: the page reads again when it moves
 
 	// what this deployment has been shown, kept so that it can be shown
 	// again at once and offline. Bounded, oldest looked at first.
@@ -452,7 +453,9 @@ func (ix *netIndex) save() {
 	}
 	if since := time.Since(ix.savedAt); since < netIndexSaveEvery {
 		if ix.saveTimer == nil {
+			ix.held.Add(1)
 			ix.saveTimer = time.AfterFunc(netIndexSaveEvery-since, func() {
+				defer ix.held.Done()
 				ix.mu.Lock()
 				ix.saveTimer = nil
 				ix.mu.Unlock()
@@ -495,6 +498,22 @@ func (ix *netIndex) save() {
 			writeWhole(ix.opath, raw, 0o644) //nolint:errcheck
 		}
 	}
+}
+
+// flush: a write held back is done now, and one under way is waited for, when the network is waited for
+// (network.wait, a test's cleanup): before, a held write landed up to two seconds later in a folder the test
+// was removing ("directory not empty", TestAQueryForOneInstrumentAnswersFromItsFolder, 2026-12-05). A Pung
+// going down does not call it: what it held back of the last two seconds is heard again from the network.
+func (ix *netIndex) flush() {
+	ix.mu.Lock()
+	if ix.saveTimer != nil && ix.saveTimer.Stop() {
+		ix.saveTimer = nil
+		ix.held.Done()
+	}
+	ix.savedAt = time.Time{}
+	ix.mu.Unlock()
+	ix.held.Wait()
+	ix.save()
 }
 
 // kept: how many of a kind of saying are kept at once

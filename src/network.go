@@ -796,6 +796,9 @@ func (n *network) wait() {
 	case <-n.mapDone:
 	case <-time.After(10 * time.Second):
 	}
+	if n.index != nil {
+		n.index.flush()
+	}
 }
 
 func (n *network) wake() {
