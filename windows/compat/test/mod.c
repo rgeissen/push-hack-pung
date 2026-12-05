@@ -21,8 +21,23 @@
 static pthread_t g_worker;
 static volatile int g_worker_on;
 static void *worker(void *a) { (void)a; for (;;) Sleep(50); return NULL; }
+static volatile int g_workers_left = 1; /* (a worker that never says it is done: ExitProcess ended it) */
 __attribute__((destructor)) static void join_worker(void) {
     if (g_worker_on) pthread_join(g_worker, NULL);
+    /* and Clementine XT's way: sleep until the workers are done, at most 10 s */
+    struct timespec ts = {0, 2000000L};
+    for (int i = 0; i < 5000 && g_workers_left; i++) nanosleep(&ts, NULL);
+    for (int i = 0; i < 100 && g_workers_left; i++) usleep(20000);
+}
+
+/* nice as Key Detect's analysis thread calls it: that thread lower, and no other */
+#include <shlobj_core.h> /* (gearmulator's include, JE-8086) */
+static volatile int g_niced, g_nice_prio;
+static void *niced(void *a) {
+    (void)a;
+    g_niced = nice(10);
+    g_nice_prio = GetThreadPriority(GetCurrentThread());
+    return NULL;
 }
 
 /* a coroutine as Frodhes runs one: resumed by its caller, yields back each round */
@@ -46,8 +61,26 @@ __declspec(dllexport) int c_calls(char *why, int n) {
     makecontext(&g_self, (void (*)(void))coroutine, 1, &g_rounds);
     for (int i = 0; i < 3; i++) CHECK(swapcontext(&g_caller, &g_self) == 0);
     CHECK(g_rounds == 3);
+    {
+        pthread_t nt;
+        int before = GetThreadPriority(GetCurrentThread());
+        CHECK(pthread_create(&nt, NULL, niced, NULL) == 0);
+        CHECK(pthread_join(nt, NULL) == 0);
+        CHECK(g_niced == 10 && g_nice_prio == THREAD_PRIORITY_LOWEST);
+        CHECK(GetThreadPriority(GetCurrentThread()) == before);
+        CHECK(CSIDL_APPDATA == 0x001a); /* (shlobj_core.h is shlobj.h) */
+    }
     CHECK(pthread_create(&g_worker, NULL, worker, NULL) == 0);
     g_worker_on = 1;
+    /* named as Tablor names its threads; Windows must know the name afterwards */
+    CHECK(pthread_setname_np(g_worker, "pung-worker") == 0);
+    {
+        typedef HRESULT (WINAPI *getdesc_t)(HANDLE, PWSTR *);
+        getdesc_t gd = (getdesc_t)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription");
+        PWSTR d = NULL;
+        CHECK(gd && SUCCEEDED(gd(pthread_gethandle(g_worker), &d)) && d && wcscmp(d, L"pung-worker") == 0);
+        LocalFree(d);
+    }
     CHECK(mkdir("/data/UserData/schwung/Grüße", 0755) == 0 || errno == EEXIST);
     FILE *f = fopen("/data/UserData/schwung/Grüße/Ünï.txt", "w");
     CHECK(f);

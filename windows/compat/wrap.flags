@@ -4,3 +4,5 @@
 -Wl,--wrap=unlink -Wl,--wrap=_unlink -Wl,--wrap=remove -Wl,--wrap=rename
 -Wl,--wrap=opendir -Wl,--wrap=readdir -Wl,--wrap=rewinddir -Wl,--wrap=closedir -Wl,--wrap=telldir -Wl,--wrap=seekdir
 -Wl,--wrap=pthread_join
+-Wl,--wrap=nanosleep -Wl,--wrap=nanosleep64 -Wl,--wrap=usleep
+-Wl,--wrap=pthread_setname_np

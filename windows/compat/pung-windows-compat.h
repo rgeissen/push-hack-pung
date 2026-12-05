@@ -6,6 +6,14 @@
 #ifndef PUNG_WINDOWS_COMPAT_H
 #define PUNG_WINDOWS_COMPAT_H
 #if defined(_WIN32) && !defined(__ASSEMBLER__)
+/* Windows 10 (1803) as the system the module is built for: Pung needs Windows 10, and mingw's headers otherwise
+ * say Windows 7 and leave out what came later (gearmulator's VirtualAlloc2 and MapViewOfFile3, JE-8086) */
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#ifndef NTDDI_VERSION
+#define NTDDI_VERSION 0x0A000005
+#endif
 /* localtime_r, gmtime_r and the other _r calls, as POSIX names them (mingw has them under this switch) */
 #ifndef _POSIX_THREAD_SAFE_FUNCTIONS
 #define _POSIX_THREAD_SAFE_FUNCTIONS 200112L
@@ -29,11 +37,13 @@
 #include <string.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <errno.h>
 #ifdef __cplusplus
 /* (and in C++ their std:: names, which libstdc++ brings along with almost any header: Surge's airwindows
  * calls std::atof having included only <string>) */
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #endif
 /* SIGPIPE: Windows raises no signal for a closed pipe; a module that ignores it ignores nothing */
 #ifndef SIGPIPE
@@ -43,6 +53,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* mkfifo: Windows has no named pipes in its file system; a module that offers one (Fork's split outputs, for
+ * another program to read) is told so, as on a file system without them */
+static inline int mkfifo(const char *p, int mode) { (void)p; (void)mode; errno = ENOSYS; return -1; }
 
 /* symlink: a symbolic link where Windows lets this process make one (Developer Mode), else EPERM */
 int pung_symlink(const char *target, const char *link);
@@ -140,11 +154,25 @@ static inline struct tm *pung_gmtime_r_t(const time_t *t, struct tm *r) { return
 char *pung_realpath(const char *path, char *resolved);
 #define realpath pung_realpath
 
+/* nice: on Linux it lowers (or raises) the thread that calls it; here the same thread's priority
+ * (pungcompat.c). Key Detect lowers its analysis thread with nice(10). */
+int nice(int inc);
+
 #ifdef __cplusplus
 }
 /* (C++: the long-seconds forms beside mingw's own, as overloads) */
 static inline struct tm *localtime_r(const long *t, struct tm *r) { return pung_localtime_r_l(t, r); }
 static inline struct tm *gmtime_r(const long *t, struct tm *r) { return pung_gmtime_r_l(t, r); }
+#endif
+
+/* MSVC's structured exceptions, which a module's own Windows code may use (gearmulator names a thread with
+ * __try { RaiseException(0x406D1388) } __except(...) {}, JE-8086) and mingw's clang does not have: the guarded
+ * block runs as it is, the handler never. What such code raises on purpose is let pass by pungcompat.c's
+ * handler (thread_name_passes); anything else is what it would be without the block. */
+#ifndef __try
+#define __try if (1)
+#define __except(filter) else if (0)
+#define __finally
 #endif
 #endif
 #endif

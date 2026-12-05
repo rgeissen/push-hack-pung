@@ -5,6 +5,9 @@
 # (src/modpack.go); its own pack stays what it installs from when offline.
 #
 #   scripts/publish-catalog.sh [--prune]
+#   scripts/publish-catalog.sh --windows [--prune]  a PC's pack (windows/package-pack.py: build/windows/catalog)
+#                                                to pung.live/catalog/windows-x86_64/ (src/place_windows.go),
+#                                                as the Mac's below
 #   scripts/publish-catalog.sh --mac [--prune]   the Mac's pack (macos/package-pack.py: build/macos/catalog)
 #                                                to pung.live/catalog/macos-arm64/: a Mac's Pung asks there
 #                                                (src/place_darwin.go). Its sources are the Push pack's, which
@@ -21,17 +24,21 @@ SRC=build/catalog
 HOST="$LIVE_HOST"
 DEST="$LIVE_DIR/catalog"
 SSH="$LIVE_SSH"
+# MAC=1: a platform's own pack (the Mac's or a PC's), made from the Push's: no sources of its own (they are the
+# Push pack's) and no Modules page (that is the Push pack's)
 MAC=0
-if [ "${1:-}" = "--mac" ]; then
-  MAC=1; shift
-  SRC=build/macos/catalog
-  DEST="$LIVE_DIR/catalog/macos-arm64"
-  [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("platform"))' "$SRC/catalog.json" 2>/dev/null)" = "macos-arm64" ] \
-    || { echo "$SRC is not the Mac's pack (macos/package-pack.py --only-checked)" >&2; exit 1; }
+case "${1:-}" in
+  --mac) MAC=1; shift; SRC=build/macos/catalog; PLATFORM=macos-arm64; MAKER="macos/package-pack.py --only-checked" ;;
+  --windows) MAC=1; shift; SRC=build/windows/catalog; PLATFORM=windows-x86_64; MAKER="windows/package-pack.py --only-checked" ;;
+esac
+if [ $MAC = 1 ]; then
+  DEST="$LIVE_DIR/catalog/$PLATFORM"
+  [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("platform"))' "$SRC/catalog.json" 2>/dev/null)" = "$PLATFORM" ] \
+    || { echo "$SRC is not the $PLATFORM pack ($MAKER)" >&2; exit 1; }
   # every source it names answers (a release put them there): a pack never links a source that is not there
   python3 -c 'import json,sys; [print(m["source"]["archive"]) for m in json.load(open(sys.argv[1]))["modules"] if (m.get("source") or {}).get("archive")]' "$SRC/catalog.json" \
     | sort -u | while read -r u; do
-      curl -sfI -m 30 "$u" >/dev/null || { echo "a source the Mac's pack names does not answer: $u (publish the release first)" >&2; exit 1; }
+      curl -sfI -m 30 "$u" >/dev/null || { echo "a source the $PLATFORM pack names does not answer: $u (publish the release first)" >&2; exit 1; }
     done || exit 1
 fi
 

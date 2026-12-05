@@ -541,6 +541,61 @@ int __wrap_pthread_join(pthread_t t, void **ret) {
     return __real_pthread_join(t, ret);
 }
 
+/* pthread_setname_np: winpthreads names a thread by raising exception 0x406D1388, the debuggers' old
+ * convention, and catches it with a vectored handler of its own. Go's handler stands before it in a Pung
+ * and ends the process on an exception it does not know (Tablor, 2026-12-05: its probe died in
+ * set_param). Windows 10 names a thread without an exception: SetThreadDescription. */
+static HRESULT (WINAPI *g_setdesc)(HANDLE, PCWSTR);
+static BOOL CALLBACK setdesc_init(PINIT_ONCE o, PVOID p, PVOID *c) {
+    (void)o; (void)p; (void)c;
+    g_setdesc = (HRESULT (WINAPI *)(HANDLE, PCWSTR))(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription");
+    return TRUE;
+}
+static INIT_ONCE g_setdesc_once = INIT_ONCE_STATIC_INIT;
+int __wrap_pthread_setname_np(pthread_t t, const char *name) {
+    if (!name) return EINVAL;
+    InitOnceExecuteOnce(&g_setdesc_once, setdesc_init, NULL, NULL);
+    if (!g_setdesc) return 0; /* (an older Windows: the thread goes unnamed, which nothing depends on) */
+    wchar_t w[64];
+    if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, w, 64)) return EINVAL;
+    HANDLE h = pthread_gethandle(t);
+    if (!h) return ESRCH;
+    return SUCCEEDED(g_setdesc(h, w)) ? 0 : EINVAL;
+}
+
+/* And the exception itself, raised by a module's own code (gearmulator's SetThreadName, JE-8086, under MSVC's
+ * __try, which the header turns into a plain block): a handler of each module, put in front of Go's when the
+ * module is loaded, lets it pass, as Windows does without a debugger when nobody else is in the way. Taken
+ * away when the module is unloaded: a handler left behind would point into a library that is gone. */
+static PVOID g_name_handler;
+static LONG CALLBACK thread_name_passes(EXCEPTION_POINTERS *e) {
+    return e->ExceptionRecord->ExceptionCode == 0x406D1388 ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
+}
+__attribute__((constructor)) static void thread_name_handler_in(void) {
+    g_name_handler = AddVectoredExceptionHandler(1, thread_name_passes);
+}
+__attribute__((destructor)) static void thread_name_handler_out(void) {
+    if (g_name_handler) RemoveVectoredExceptionHandler(g_name_handler);
+    g_name_handler = NULL;
+}
+
+/* nice (pung-windows-compat.h): this thread's priority, one step per few points of Linux's scale; it
+ * answers the value it stands at now, as Linux's does (0 is normal) */
+static __thread int g_nice;
+int nice(int inc) {
+    int v = g_nice + inc;
+    if (v < -20) v = -20;
+    if (v > 19) v = 19;
+    int p = v >= 10 ? THREAD_PRIORITY_LOWEST : v > 0 ? THREAD_PRIORITY_BELOW_NORMAL : v == 0 ? THREAD_PRIORITY_NORMAL
+          : v > -10 ? THREAD_PRIORITY_ABOVE_NORMAL : THREAD_PRIORITY_HIGHEST;
+    if (!SetThreadPriority(GetCurrentThread(), p)) {
+        errno = EPERM;
+        return -1;
+    }
+    g_nice = v;
+    return v;
+}
+
 /* ---- coroutines (include/ucontext.h), over fibers --------------------------------------------------- */
 #include "include/ucontext.h"
 static void CALLBACK fiber_main(void *p) {
@@ -653,4 +708,30 @@ int pung_symlink(const char *target, const char *link) {
     if (CreateSymbolicLinkW(wl, wt, flags)) return 0;
     errno = GetLastError() == ERROR_PRIVILEGE_NOT_HELD ? EPERM : EACCES;
     return -1;
+}
+
+/* ---- sleeping while the process ends ------------------------------------------------------------------
+ * The same moment as the join above: a library destructor that waits for its workers by sleeping in a loop
+ * until they say they are done (Clementine XT: up to 10 s) meets winpthreads' nanosleep, which aborts the
+ * process then, and workers that ExitProcess has already ended and that will never say so. While the
+ * process ends a sleep returns at once; any other time it sleeps as asked. */
+#include <time.h>
+int __real_nanosleep(const struct timespec *req, struct timespec *rem);
+int __wrap_nanosleep(const struct timespec *req, struct timespec *rem) {
+    if (pung_process_ending()) {
+        if (rem) rem->tv_sec = 0, rem->tv_nsec = 0;
+        return 0;
+    }
+    return __real_nanosleep(req, rem);
+}
+int __real_usleep(unsigned int us);
+int __wrap_usleep(unsigned int us) { return pung_process_ending() ? 0 : __real_usleep(us); }
+/* (winpthreads' time.h makes nanosleep nanosleep64: a module calls that; the time is 64-bit either way) */
+int __real_nanosleep64(const struct timespec *req, struct timespec *rem);
+int __wrap_nanosleep64(const struct timespec *req, struct timespec *rem) {
+    if (pung_process_ending()) {
+        if (rem) rem->tv_sec = 0, rem->tv_nsec = 0;
+        return 0;
+    }
+    return __real_nanosleep64(req, rem);
 }

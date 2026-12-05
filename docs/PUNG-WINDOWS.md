@@ -8,8 +8,11 @@ what holds now. Where a Windows fact is not checked yet, it says "to check".*
 
 - **Pung builds and runs on Windows from this repository** (`windows/`), unreleased: the plugin
   (`Pung.vst3`, core's livedevice with a Windows port), Pung's process (`pung.exe`, the same `src/` as the
-  Push's), the chain host and its built-in modules, Pung's MIDI sink, and Braids, the first instrument.
-  **Not yet seen in a host**: Live 12 and Live 13 are on the PC and are the next test.
+  Push's), the chain host and its built-in modules, Pung's MIDI sink, and the PC's pack (below: the Push
+  pack's modules built from the same recipes, each played before it goes in). **Seen in Live 12** (12.4.16
+  Suite, the owner at the PC): Braids played, its window, a Set saved and loaded, a Push in Control mode with
+  Pung's screen. **Not seen yet**: Live 13, Reaper and Bitwig on Windows, and the modules of the PC's pack in
+  a host other than the check's.
 - **The Pung Installer builds for Windows** (`scripts/build-installer.sh`), and from a PC installs Pung
   onto a Push and, with "This PC", onto the PC itself.
 - **The Pung app** (`pung-app.exe`, below): the rack as an app of its own, the twin of Pung.app on a Mac.
@@ -277,6 +280,102 @@ audio interface or MIDI keyboard through the settings, Explorer's double click w
 association's command is checked, Explorer's use of it is not), SmartScreen on an unsigned app (Authenticode
 is owed for the release).
 
+## The pack for a PC (built 2026-12-04 and 05)
+
+The Mac's way (`docs/PUNG-MACOS.md`, "The Mac's pack"), step for step: `windows/build-pack.py` builds the Push
+pack's modules from the Push's own recipes, `windows/check-pack.py` plays each one, `windows/package-pack.py
+--only-checked` makes the PC's packages from the Push's (only the compiled files differ, and a note
+`PUNG-BUILD-WINDOWS` says how they were made), `scripts/publish-catalog.sh --windows` puts the pack at
+`pung.live/catalog/windows-x86_64/`, where a PC's Pung asks (`place_windows.go`).
+
+**The numbers** (2026-12-05, from the pack pung.live serves, of 2026-12-02, its signature checked):
+
+| | |
+|---|---|
+| In the Push's pack | 136 |
+| Pung's own instruments (emulators and Vivace: no Windows recipe yet) | 5 |
+| Built for Windows, and loaded by Pung's probe | 113 of 131 |
+| Played by the check (`checked.json`) | 98 |
+| **In the PC's pack** (`build/windows/catalog`, 58 MB) | **98** |
+
+**Seen end to end** (the pack signed with a staging key, `PUNG_PACK_KEY`, served from this PC, a Pung of its own
+pointed at it with `PUNG_PACK_URL`): the pack taken, Plaits, Surge XT and 6W6 installed from it, the classes
+written at the next start, Plaits (peak 0.33) and Surge XT (0.25) played through `Pung.vst3` by the host test.
+It found what no test had: **every install from the catalog failed on a PC** (below, "Installing").
+
+**Installing** (`dirlink.go`, `dirlink_windows.go`): an installed module stands behind a link in the modules
+folder (`modmgr.go`). A symbolic link needs a privilege an ordinary Windows user lacks (or Developer Mode), and
+the install answered "A required privilege is not held by the client". A junction stands in (Windows' own
+call, `FSCTL_SET_REPARSE_POINT`, no shell), and a link of either kind is recognised by `os.Readlink`: since Go
+1.23 a junction is not `ModeSymlink`, and taken for a folder at the next start, the module itself would have
+gone to the trash. `TestAnInstalledModuleIsLinkedWithNoPrivilege` fails on Windows with either half missing.
+
+**How a Linux recipe builds on Windows, unchanged** (`build-pack.py`, `compat/`):
+
+- **Git's bash runs the recipes**, never Windows' own `bash.exe`, which is WSL's (`git_bash`). Git's
+  `bin/bash.exe` is a launcher that puts Git's `usr/bin` first on the path.
+- **The compilers are programs, not scripts** (`compat/ccwrap.c`, one `.exe` per name: `gcc`, `cc`, `g++`, `c++`):
+  CMake starts its compiler with `CreateProcess`, which cannot start a script, and every CMake module failed
+  at `project()` with shell scripts. The stand-in drops what clang or lld refuse (`-fPIC`, `-Wl,-z,…`,
+  `-Wl,--exclude-libs`, a version script), puts the compat header in front of every file, writes paths relative to the
+  repository (`-ffile-prefix-map`) and strips, and links `pungcompat.o`, the static runtimes and the `--wrap` list.
+- **Stand-ins for the rest**: empty `librt`, `libdl`, `libatomic`; llvm's `ar`, `ranlib`, `strip`, `nm`, `objcopy`;
+  `make` is llvm-mingw's `mingw32-make`, given Git's shell through a junction with no space in its path
+  (`git_usr_bin`: make writes its shell's whole path, unquoted, into `$(SHELL)`, and an automake recipe's
+  `$(SHELL) libtool` broke at `C:/Program Files`, Key Detect's fftw); `ld -r` is an archive of the objects
+  (lld makes no relocatable object for Windows); `cmake` makes the links a `CMakeLists.txt` asks for as
+  junctions first (`windows/cmake-links.py`: a symbolic link needs a privilege or Developer Mode, a junction
+  neither; Surge).
+- **What Linux has and Windows has not** (`pung-windows-compat.h`, `pungcompat.c`, `include/`): `mmap` over
+  file mappings and `shm_open`, `ucontext` over fibers (Frodhes' coroutine), `fnmatch`, `setenv`, `symlink`
+  (unprivileged, else `EPERM`), `nice` (the calling thread's priority, as on Linux: Key Detect), `shlobj_core.h`,
+  `RTLD_NOLOAD`/`RTLD_NODELETE`, the `O_*` flags, Windows 10's own headers
+  (`_WIN32_WINNT`; gearmulator's `VirtualAlloc2`). Each is held by `compat/test/run.sh`, which builds a DLL
+  the way a module is built and fails without the piece it tests.
+- **A process ending on Windows is not one ending on Linux**: `ExitProcess` has ended every other thread
+  before a library's destructors run, and a module that joins its worker there (Crest) or sleeps until its
+  workers say they are done (Clementine XT) waits forever, or winpthreads aborts. `pthread_join`, `nanosleep`
+  and `usleep` return at once while `RtlDllShutdownInProgress()` (`pung_process_ending`).
+- **The thread-name exception** (0x406D1388): winpthreads' `pthread_setname_np` and MSVC-style code
+  (gearmulator's `SetThreadName` under `__try`) name a thread by raising it for a debugger. Go's handler stands
+  first in Pung and ends the process on it: Tablor's probe died in `set_param`. `pthread_setname_np` is
+  `SetThreadDescription`, and each module puts a handler in front of Go's that lets that one exception pass
+  (and takes it away when the module is unloaded). `__try`/`__except` compile as a plain block.
+- **Nothing of this PC in a package**: every PE file is checked for the repository's path and the user's
+  folder (`package-pack.py`, `this_machine`), as `macos/forothers.py` checks on a Mac.
+
+**The check** (`check-pack.py`): a Pung of its own (a copy of the program, port 7742, its data in a temporary
+folder) with all the built modules, each played through core's host test (`playtest.exe`) as a device of
+`Pung.vst3`: an instrument must sound, an effect pass a tone, a MIDI device give notes. Then the fault of
+2026-11-28: an older device, two more of the module made and dropped beside it, the older removed, and Pung
+must be the same process. **What it has not, and the Mac's has**: freed memory scribbled over. Windows' way is
+the page heap (`gflags`), a machine-wide setting by program name, which the check does not make on a player's PC.
+
+**A drum machine is given drum notes**: the host test plays 48 to 59, which a drum machine answers with
+nothing. For a silent instrument the check plays again while Pung gives the device the notes of a drum rack
+(36 to 43) and of Move's pads (68 to 79) through `/api/devices/{n}/note` (`play_drums`): 6W6 and 9W9 pass that
+way. The Mac's check leaves such a one to a comparison with a Push (`macos/parity-with-push.py`).
+
+**Out of the PC's pack, and why** (`build/windows/catalog/REPORT.md` has the list):
+
+- **As on the Mac, not built**: Rust or zig (Bizar, Quark, Model 72, sfz, Trance Gate, Chimera), JUCE's
+  refusal of MinGW (Helm, Vial).
+- **Windows has no `fork`**: Osirus and JE-8086 run their emulator as copies of the host's process.
+- **Not built yet, each a piece of compat of its own**: Frodhes and Concat (`struct stat`'s `st_mtim`: a
+  replacement `stat` for every module, not done in a night), Chiptune (two copies of one library kept apart on
+  Linux by `--localize-hidden`, which lld does not do for Windows), TinyHouse (`poll`, `posix_spawn`, pipes),
+  and the four that reach for the network (sockets: `arpa/inet.h`, `poll.h`, `sys/wait.h`; on the Mac built
+  but not played either).
+- **Silent in the check, as on a Push in all likelihood** (no sample, no input, no firmware): Belt In, Smack In,
+  Work In (line input), Breakbeat, DrumRack32, FlukeDrums, Granny, MrDrums, MrSample, REX Player, SF2 Player,
+  TinyScratch, Mini-JV (the player's firmware). On the Mac these went in by parity with a Push; **here that
+  comparison is owed** (a `parity-with-push.py` for the PC, with the Push on).
+- **Faults found, not explained** (both are in the Mac's pack: the fault is the PC's): **Structor** ends Pung
+  with an access violation (0xC0000005) while an older device of it plays on after a newer one was closed;
+  **Gresil** ends Pung with exit status 2 and no word in its output before its first device is logged.
+  `PUNG_CHECK_LLDB=1` runs the check's Pung under lldb, `PUNG_CHECK_KEEP=1` keeps the run's folder; under lldb
+  the output goes to a console of its own and was lost (next: `process launch -o/-e` in place of `run`).
+
 ## What a Windows port has to answer, layer by layer
 
 Each item: what it is, where the Mac's answer is, what Windows needs.
@@ -336,7 +435,7 @@ Each item: what it is, where the Mac's answer is, what Windows needs.
 1. Build core's plugin for Windows and load a placeholder device in Live (the Mac's `pungstub` proof).
 2. Pung itself on Windows: the six seams above, with the realtime loop at the right priority; one built-in
    module (the chain host's own) playing in Live.
-3. A first instrument (Braids), then the pack's build and its checks.
+3. A first instrument (Braids), then the pack's build and its checks (done, 2026-12-05: 98 of the 136, "The pack for a PC").
 4. The installer's "This PC" (done), the Rack (done, 2026-12-04), the Max for Live devices (done, 2026-12-04).
 
 ## Decisions for the owner

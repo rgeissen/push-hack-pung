@@ -25,9 +25,10 @@ static int starts(const wchar_t *s, const wchar_t *p) { return wcsncmp(s, p, wcs
 static int dropped(const wchar_t *a) {
     static const wchar_t *exact[] = {L"-fno-gnu-unique", L"-static-libgcc", L"-static-libstdc++", L"-fPIC", L"-fpic",
                                      L"-pthread", L"-rdynamic", L"-lrt", L"-ldl", L"-latomic", L"-lstdc++fs", L"-lpthread",
-                                     L"-Wl,--no-undefined", L"-Wl,--as-needed", L"-Wl,--export-dynamic", L"-Wl,-E", 0};
+                                     L"-Wl,--no-undefined", L"-Wl,--as-needed", L"-Wl,--export-dynamic", L"-Wl,-E",
+                                     L"-Wl,--exclude-libs,ALL", 0};
     static const wchar_t *prefix[] = {L"-march=", L"-mtune=", L"-mfpmath=", L"-Wl,--version-script", L"-Wl,-z,",
-                                      L"-Wl,-soname", L"-Wl,-Bsymbolic", L"-Wl,-rpath", 0};
+                                      L"-Wl,-soname", L"-Wl,-Bsymbolic", L"-Wl,-rpath", L"-Wl,--exclude-libs", 0};
     for (int i = 0; exact[i]; i++)
         if (wcscmp(a, exact[i]) == 0) return 1;
     for (int i = 0; prefix[i]; i++)

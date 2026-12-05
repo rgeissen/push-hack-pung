@@ -50,6 +50,20 @@ def git_bash():
             return b
     sys.exit("Git's bash.exe not found (looked at %s); name it in PUNG_BASH" % ", ".join(seen))
 BASH = git_bash()
+
+
+def git_usr_bin():
+    """Git's usr/bin at a path with no space in it: mingw32-make names its shell by its full path in $(SHELL),
+    unquoted, and an automake recipe's "$(SHELL) libtool ..." broke at "C:/Program Files" (Key Detect's fftw,
+    2026-12-05). A junction to Git's folder in the build's own folder; Git's runtime finds its root from it."""
+    git = os.path.dirname(os.path.dirname(BASH))
+    if " " not in git:
+        return os.path.join(git, "usr", "bin")
+    j = os.path.join(PACK, "git")
+    if not os.path.isdir(os.path.join(j, "usr", "bin")):
+        os.makedirs(PACK, exist_ok=True)
+        subprocess.run(["cmd", "/c", "mklink", "/J", j, git], capture_output=True)
+    return os.path.join(j, "usr", "bin") if os.path.isdir(os.path.join(j, "usr", "bin")) else os.path.join(git, "usr", "bin")
 # modules that reach for the network as soon as they exist: built, but not loaded here
 NETWORK = {"airplay", "radiogarden", "webstream", "streamrtsp"}
 
@@ -83,7 +97,7 @@ def shims():
     wcompat = win(os.path.join(ROOT, "windows/compat"))
     link = '-s "%s" -static -lpthread -lavrt -L"%s" %s' % (win(obj), win(stubs), " ".join(wrap))
     for names, real, lang in ((("gcc", "cc"), clang, "-Wno-error=implicit-function-declaration -Wno-error=int-conversion"),
-                              (("g++", "c++"), os.path.join(llvm, "x86_64-w64-mingw32-clang++.exe"), "-DFMT_CONSTEVAL=")):
+                              (("g++", "c++"), os.path.join(llvm, "x86_64-w64-mingw32-clang++.exe"), "-DFMT_CONSTEVAL= -fsized-deallocation")):
         compile_ = '-include "%s/pung-windows-compat.h" -I"%s/include" -ffile-prefix-map="%s"=. %s' % (wcompat, wcompat, win(ROOT), lang)
         cfg = os.path.join(TMP, "ccwrap-%s" % names[0])
         os.makedirs(cfg, exist_ok=True)
@@ -110,8 +124,10 @@ def shims():
     made["cmake"] = ('#!/bin/bash\nprev=\nfor a in "$@"; do [ "$prev" = -S ] && "%s" -I "%s" "$a"; prev=$a; done\n'
                      'exec "%s" "$@"\n') % (posix(os.path.join(TOOLS, "python/python.exe")), posix(os.path.join(ROOT, "windows/cmake-links.py")),
                                           posix(os.path.join(TOOLS, "cmake/bin/cmake.exe")))
-    # make: llvm-mingw's GNU make (Git's bash has none)
-    made["make"] = tool(os.path.join(llvm, "mingw32-make.exe"))
+    # make: llvm-mingw's GNU make (Git's bash has none), finding its shell first in Git's folder at a path
+    # with no space (git_usr_bin): Git's bash puts its own usr/bin first on the path, and make writes the
+    # shell's whole path, unquoted, into $(SHELL)
+    made["make"] = '#!/bin/sh\nPATH="%s:$PATH" exec "%s" "$@"\n' % (posix(git_usr_bin()), posix(os.path.join(llvm, "mingw32-make.exe")))
     # ld: lld for Windows makes no relocatable object (ld -r, Chiptune's way of joining its objects
     # before it hides their symbols): an archive of them stands in, which lld takes as an input wherever
     # an object goes and llvm-objcopy rewrites member by member; any other call is lld as MinGW's linker
@@ -244,8 +260,8 @@ def build(mid):
     with open(run, "w", newline="\n", encoding="utf-8") as f:
         f.write(for_this_pc(src))
     log = os.path.join(LOGS, mid + ".log")
-    env = dict(os.environ, PATH=os.pathsep.join([BIN, os.path.join(TOOLS, "llvm-mingw/bin"), os.path.join(TOOLS, "ninja"), os.environ["PATH"]]),
-               BUILD_JOBS="4", CMAKE_GENERATOR="Ninja", CC=os.path.join(BIN, "gcc.exe"), CXX=os.path.join(BIN, "g++.exe"))
+    env = dict(os.environ, PATH=os.pathsep.join([BIN, os.path.join(TOOLS, "llvm-mingw/bin"), os.path.join(TOOLS, "ninja"), git_usr_bin(), os.environ["PATH"]]),
+               BUILD_JOBS="4", CMAKE_GENERATOR="Ninja", CC=os.path.join(BIN, "gcc.exe").replace(os.sep, "/"), CXX=os.path.join(BIN, "g++.exe").replace(os.sep, "/"))
     t0 = time.time()
     try:
         with open(log, "w") as lf:
