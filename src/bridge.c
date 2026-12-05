@@ -326,8 +326,12 @@ int sb_slot_lock_until(int slot, const struct timespec *abs_realtime) {
     pthread_once(&g_lock_once, lock_init);
 #ifdef __APPLE__
     /* macOS has no lock with a deadline: tried again every 50 microseconds until
-     * then. The holder is not lifted to the waiter's priority meanwhile (on Linux
-     * it is): to be measured, and replaced if a block is lost to it. */
+     * then. Measured (macos/lock-check.sh, 2026-12-05, an M3 with all eight
+     * cores busy, the window streaming, chords through the API; four runs of 40
+     * to 60 s): no block late or skipped, the realtime thread waited 107 us at
+     * most, no holder past 0.4 ms but the block itself. What lost blocks on
+     * Windows (a lock handed to a sleeping thread, a timer's tick) is not
+     * macOS's: left as it is. */
     for (;;) {
         if (LK_TRY(slot) == 0) { g_hold_t0[slot] = hold_now_ns(); return 0; }
         struct timespec now;

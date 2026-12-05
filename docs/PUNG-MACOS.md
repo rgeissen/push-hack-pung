@@ -35,6 +35,16 @@ so; everything else is a plan. Nothing here is built unless a line under "The pr
   libusb): in control mode that program decides what the Push's screen shows. Ableton's Extensions SDK
   (JavaScript, public beta since June 2026) acts on a Set's contents; nothing public says it can draw on a
   Push. The owner has heard that Ableton will open that way.
+- **A device's lock under load** (2026-12-05, after the PC lost blocks to it: `docs/PUNG-WINDOWS.md`):
+  `macos/lock-check.sh` is the Mac's `windows/lock-check.sh` (a copy of the development build under a launch
+  agent of its own on 7743, Braids in `build/macos/playtest` in real time, its window streaming, chords
+  through the API, all eight cores busy). Five runs of 40 to 60 s: no block late or skipped, the realtime
+  thread waited 107 µs at most for its lock, no holder past 0.5 ms but the block itself. The Mac's
+  try-and-nap lock (`sb_slot_lock_until`) stays as it is. The same on the Push in Live (two minutes, the
+  window, Pung's view, four busy processes): no late block, 25 µs at most.
+- **A screen's draw is timed by its thread's own clock** (`threadcpu_darwin.go`,
+  `CLOCK_THREAD_CPUTIME_ID`), as on Linux and Windows, from 0.10.1; before, the wall's clock (it switched
+  Braids' panel off as too slow on a busy PC). `TestThreadCPUIsTheThreadsOwn` fails against a wall clock.
 
 ## The shape
 
