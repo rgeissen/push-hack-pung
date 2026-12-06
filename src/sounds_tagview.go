@@ -30,13 +30,13 @@ import (
 // the filter's groups: "Source" first (the owner, 2026-12-06: the filter and
 // the search look at every source, and the source is one more thing to filter
 // on), then Live's three, then "From", Pung's ("Tags from")
-var tagFilterGroups = []string{"Source", "Sounds", "Character", "Type", "From"}
+var tagFilterGroups = []string{"Source", "Collection", "Sounds", "Character", "Type", "From"}
 
 // tagGroupsLive: the groups that are Live's own sound tags
 var tagGroupsLive = []string{"Sounds", "Character", "Type"}
 
 // sourceTags: the Source group's values, in the upper row's order
-var sourceTags = []string{"Source|Factory", "Source|User", "Source|Favourites", "Source|Recent", "Source|Network"}
+var sourceTags = []string{"Source|Factory", "Source|User", "Source|Collections", "Source|Recent", "Source|Network"}
 
 const tagFromPeople = "From|You and makers"
 
@@ -46,6 +46,8 @@ func filterGroupLabel(g string) string {
 		return "TAGS FROM"
 	case "Source":
 		return "SOURCE"
+	case "Collection":
+		return "COLLECTION"
 	}
 	return strings.ToUpper(g)
 }
@@ -132,6 +134,9 @@ func (sb *sbState) tagRows(rows []sbRow) {
 	for _, s := range sb.m.net {
 		net[s.ID] = s.Tags
 	}
+	for i := range rows { // its collections (sounds_collview.go)
+		rows[i].colls = sb.m.member[collKeyOf(module, rows[i].ref)]
+	}
 	for i := range rows {
 		r := &rows[i]
 		switch r.ref.Source {
@@ -168,8 +173,8 @@ func rowIsSource(r sbRow, src string) bool {
 		return r.ref.Source == "user"
 	case "Source|Network":
 		return r.ref.Source == "network"
-	case "Source|Favourites":
-		return r.fav
+	case "Source|Collections": // in any collection, Favourites among them
+		return len(r.colls) > 0
 	case "Source|Recent":
 		return r.recent
 	}
@@ -180,6 +185,17 @@ func rowIsSource(r sbRow, src string) bool {
 func fitsFilter(r sbRow, picks map[string]string, q, except string) bool {
 	if p := picks["Source"]; p != "" && except != "Source" && !rowIsSource(r, p) {
 		return false
+	}
+	if p := picks["Collection"]; p != "" && except != "Collection" {
+		in := false
+		for _, id := range r.colls {
+			if "Collection|"+id == p {
+				in = true
+			}
+		}
+		if !in {
+			return false
+		}
 	}
 	people := picks["From"] != "" && except != "From"
 	for _, g := range tagGroupsLive {
@@ -322,7 +338,7 @@ func (u *surface) sbFilterTurn(enc, delta int) bool {
 	case 1: // the groups
 		sb.fg = max(0, min(len(tagFilterGroups)-1, sb.fg+d))
 	case 2: // the group's tags, None first
-		col := append([]string{""}, groupValues(g)...)
+		col := append([]string{""}, sb.groupValuesFor(g)...)
 		at := indexOf(col, broadOf(sb.picks[g]))
 		u.setPick(g, col[max(0, min(len(col)-1, at+d))])
 	case 3: // the narrower ones, All first
@@ -398,6 +414,11 @@ func (u *surface) sbTagButton(n byte, press bool) bool {
 			return true
 		}
 		return u.searchButton(n)
+	case sb.cv != nil:
+		if !press {
+			return true
+		}
+		return u.collectButton(n)
 	}
 	if sb.combined() && n >= 102 && n < 107 && sb.menu == nil { // a source's button: the Source pick
 		if press {
@@ -508,6 +529,8 @@ func (u *surface) sbTagTurn(enc, delta int) bool {
 		sb.tv.cur = max(0, min(len(sb.tv.rows)-1, sb.tv.cur+d))
 	case sb.se != nil:
 		sb.se.ch = (sb.se.ch + d + len(searchChars)) % len(searchChars)
+	case sb.cv != nil:
+		u.collectTurn(d)
 	case enc >= 0:
 		return u.sbFilterTurn(enc, delta)
 	default:
@@ -578,7 +601,7 @@ func (u *surface) drawFilterBand(img *image.NRGBA, rows []sbRow, cur int) {
 	var picked []string
 	for _, g := range tagFilterGroups {
 		if t := sb.picks[g]; t != "" {
-			picked = append(picked, tagLeaf(t))
+			picked = append(picked, sb.pickLabel(t))
 		}
 	}
 	if q := strings.TrimSpace(sb.q); q != "" {
@@ -627,13 +650,13 @@ func (u *surface) drawFilterBand(img *image.NRGBA, rows []sbRow, cur int) {
 		}
 		return p + filterGroupLabel(s), false
 	})
-	vals := append([]string{""}, groupValues(g)...)
+	vals := append([]string{""}, sb.groupValuesFor(g)...)
 	at := indexOf(vals, broadOf(sb.picks[g]))
 	wheel(2, vals, at, true, func(t string, i int) (string, bool) {
 		if t == "" {
 			return "NONE", false
 		}
-		return strings.ToUpper(tagLeaf(t)), sb.countWith(g, t) == 0
+		return strings.ToUpper(sb.pickLabel(t)), sb.countWith(g, t) == 0
 	})
 	if p := sb.picks[g]; p != "" {
 		if kids := groupKids(broadOf(p)); len(kids) > 0 {
@@ -838,4 +861,26 @@ func dashedFrame(img *image.NRGBA, x, y, w, h int, c color.NRGBA) {
 		rect(img, x, y+i, 1, l, c)
 		rect(img, x+w-1, y+i, 1, l, c)
 	}
+}
+
+// groupValuesFor: a group's values; Collection's are the player's collections
+func (sb *sbState) groupValuesFor(g string) []string {
+	if g == "Collection" {
+		var out []string
+		for _, c := range sb.collList() {
+			out = append(out, "Collection|"+c.ID)
+		}
+		return out
+	}
+	return groupValues(g)
+}
+
+// pickLabel: what a pick is called (a collection by its name)
+func (sb *sbState) pickLabel(t string) string {
+	if id, ok := strings.CutPrefix(t, "Collection|"); ok {
+		if c, ok := sb.collByID(id); ok {
+			return c.Name
+		}
+	}
+	return tagLeaf(t)
 }

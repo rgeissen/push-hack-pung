@@ -232,7 +232,7 @@ func TestSoundBrowserHierarchy(t *testing.T) {
 		labels = append(labels, it.label)
 	}
 	got := strings.Join(labels, "|")
-	if !strings.Contains(got, "RENAME") || !strings.Contains(got, "DELETE") || !strings.Contains(got, "FAVOURITES") {
+	if !strings.Contains(got, "RENAME") || !strings.Contains(got, "DELETE") || !strings.Contains(got, "COLLECTIONS") {
 		t.Fatalf("a user sound's menu: %s", got)
 	}
 	img := newFrame()

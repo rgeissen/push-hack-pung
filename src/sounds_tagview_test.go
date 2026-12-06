@@ -5,6 +5,7 @@ package main
 
 import (
 	"image"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,7 +24,9 @@ func tagBrowser(t *testing.T) (*surface, *sbState, *soundLib) {
 		tagEdit{Add: []string{"Sounds|Bass|Synth Bass", "Character|Dark"}}); err != nil {
 		t.Fatal(err)
 	}
-	u.h = &Host{sounds: lib}
+	u.h = &Host{sounds: lib, dataDir: t.TempDir()}
+	lib.h = u.h
+	u.h.colls = newCollStore(u.h, filepath.Join(u.h.dataDir, "collections"))
 	sb.m.net[1].Tags = []string{"Sounds|Lead"} // (a network sound's maker tagged it: netsounds.go)
 	viewFrom(sb, lib)
 	old := tagRefresh
@@ -43,6 +46,9 @@ func viewFrom(sb *sbState, lib *soundLib) {
 	}
 	m := *sb.m
 	m.v.User = users
+	if lib.h != nil && lib.h.colls != nil {
+		m.colls, m.member = lib.h.colls.all(), lib.h.colls.membership()
+	}
 	sb.m = &m
 	sb.source, sb.cache = srcUser, nil
 }
@@ -87,6 +93,7 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 	if strings.Contains(shownNames(sb), "Already Here") {
 		t.Fatal("a network sound that is the player's own already is in the list twice")
 	}
+	turn(1, 1) // past Collection,
 	turn(1, 1) // to Sounds
 	turn(2, 1) // Sounds: None -> Bass
 	if sb.picks["Sounds"] != "Sounds|Bass" || shownNames(sb) != "Dark Sub Bass" {
@@ -271,4 +278,71 @@ func TestTheSearchOnThePush(t *testing.T) {
 		t.Fatalf("the search on the list: %q -> %s", sb.q, shownNames(sb))
 	}
 	drawChecked(t, u, "the list, searched", "sounds-searched-list")
+}
+
+// Collections on the Push (sounds_collview.go): COLLECT where FAV was, the
+// sound's collections as cards; COLLECTIONS where FAVOURITES was; Collection
+// in the filter.
+func TestCollectionsOnThePush(t *testing.T) {
+	u, sb, lib := tagBrowser(t)
+	for i, r := range sb.rows() {
+		if r.name == "Dust Pad" {
+			sb.cursor[sb.source] = i
+		}
+	}
+	sb.level = lvSound
+	u.sbButton(20, true) // COLLECT
+	if sb.cv == nil || sb.cv.of.name != "Dust Pad" {
+		t.Fatalf("COLLECT opens nothing: %+v", sb.cv)
+	}
+	drawChecked(t, u, "collect, Favourites only", "sounds-collect-first")
+	u.sbButton(94, true) // the jog's press on Favourites: in
+	if !lib.store.Index("minijv").isFavourite(soundRef{Source: "user", Name: "Dust Pad"}) {
+		t.Fatal("into Favourites, and Favourites is not where every place reads it")
+	}
+	u.sbButton(20, true) // NEW: the name editor
+	if u.view != "name" || sb.ed == nil || sb.ed.action != "newcoll" {
+		t.Fatalf("NEW opens no name editor: %v %+v", u.view, sb.ed)
+	}
+	ed := sb.ed
+	sb.ed, u.view = nil, "sounds"
+	u.collNamed(ed, "Tuesday Gig") // (what the editor's Done does)
+	cols := u.h.colls.all()
+	if len(cols) != 2 || cols[1].Name != "Tuesday Gig" || len(cols[1].Items) != 1 {
+		t.Fatalf("a new collection with the sound in it: %+v", cols)
+	}
+	sb.cv.cur = 1
+	was := cols[1].Colour
+	u.sbButton(22, true) // COLOUR
+	if got, _ := u.h.colls.get(cols[1].ID); got.Colour == was {
+		t.Fatal("COLOUR changed nothing")
+	}
+	drawChecked(t, u, "collect, in two", "sounds-collect-two")
+	u.sbButton(27, true) // DONE
+	if sb.cv != nil {
+		t.Fatal("DONE does not close")
+	}
+	drawChecked(t, u, "the list, a row in collections", "sounds-collect-marks")
+
+	// COLLECTIONS: the collections at the bank level, one's sounds in the list
+	sb.source, sb.cache = srcFavs, nil
+	if rows := sb.bankRows(); len(rows) != 2 || !strings.HasPrefix(rows[1].Name, "TUESDAY GIG") {
+		t.Fatalf("the collections as banks: %+v", rows)
+	}
+	u.sbBank(1)
+	if got := shownNames(sb); got != "Dust Pad" {
+		t.Fatalf("what Tuesday Gig holds here: %s", got)
+	}
+	drawChecked(t, u, "COLLECTIONS", "sounds-collections")
+
+	// the filter: Collection, a group of its own
+	sb.source, sb.cache = srcUser, nil
+	u.sbButton(107, true)
+	u.sbTagTurn(1, 1) // to Collection
+	u.sbTagTurn(2, 1) // Favourites
+	u.sbTagTurn(2, 1) // Tuesday Gig
+	if got := shownNames(sb); got != "Dust Pad" || sb.picks["Collection"] != "Collection|"+cols[1].ID {
+		t.Fatalf("the filter's Collection: %v -> %s", sb.picks, got)
+	}
+	drawChecked(t, u, "the filter, a collection", "sounds-filter-collection")
 }

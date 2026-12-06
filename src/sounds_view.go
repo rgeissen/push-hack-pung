@@ -30,7 +30,7 @@ const (
 	srcNetwork
 )
 
-var sourceNames = [5]string{"FACTORY", "USER", "FAVOURITES", "RECENT", "NETWORK"}
+var sourceNames = [5]string{"FACTORY", "USER", "COLLECTIONS", "RECENT", "NETWORK"} // (COLLECTIONS: Favourites first, sounds_collview.go)
 
 // The browser is a hierarchy, Source > Bank > Sound, driven the way Push's
 // own browser is (Push 3 manual, 4.1 and 5.3): turning moves within the level
@@ -58,7 +58,7 @@ const (
 	actLoad
 )
 
-var actionNames = [8]string{"FAV", "SAVE", "SAVE AS", "RENAME", "DELETE", "COMPARE", "CANCEL", "LOAD"}
+var actionNames = [8]string{"COLLECT", "SAVE", "SAVE AS", "RENAME", "DELETE", "COMPARE", "CANCEL", "LOAD"}
 
 // auditionAfter: a sound plays once the hand rests on it this long; a spin
 // plays only where it stops.
@@ -99,7 +99,9 @@ type sbState struct {
 	fg     int               // the group encoder 2 stands on
 	tv     *tagScreen
 	se     *searchScreen
-	netWhy string // why the network source is empty, in the player's words
+	cv     *collectScreen // COLLECT: the sound's collections (sounds_collview.go)
+	ucoll  int            // the collection the COLLECTIONS source shows
+	netWhy string         // why the network source is empty, in the player's words
 	// in a device's window (sounds_win.go): the first column of sounds shown,
 	// and whether the list was drawn yet (its cursor is brought into view once)
 	winCol  int
@@ -135,6 +137,8 @@ const (
 )
 
 type sbModel struct {
+	colls  []collection        // the player's collections, Favourites first (collections.go)
+	member map[string][]string // an item's key -> the collections it is in
 	v      soundsView
 	fvOK   bool
 	banksN int
@@ -143,9 +147,10 @@ type sbModel struct {
 
 type sbRow struct {
 	ref    soundRef
-	num    int    // shown in the number column (0: none)
-	name   string // "" while not known
-	tag    string // a second word: FACTORY / USER, a bank
+	num    int      // shown in the number column (0: none)
+	name   string   // "" while not known
+	tag    string   // a second word: FACTORY / USER, a bank
+	colls  []string // the collections it is in (sounds_collview.go)
 	fav    bool
 	recent bool          // among the recent ones (the filter's Source: sounds_tagview.go)
 	asleep bool          // the network gave it and the player left it (netdormant.go)
@@ -160,6 +165,8 @@ type nameEd struct {
 	win     int // the first letter over encoder 1
 	cur     int // the letter last turned (DELETE, CAPS act on it)
 	suggest string
+	coll    string    // renamecoll: the collection's id (sounds_collview.go)
+	item    *collItem // newcoll: what goes into it
 }
 
 // the letters an encoder turns through
@@ -250,6 +257,9 @@ func (u *surface) readSounds(first bool) {
 			net, why = u.h.netw.netSoundsFor(d.c.module), u.h.netw.soundsWhy(d.c.module)
 		}
 		m := &sbModel{v: v, fvOK: v.Factory != nil, net: net}
+		if u.h.colls != nil {
+			m.colls, m.member = u.h.colls.all(), u.h.colls.membership()
+		}
 		sb.netWhy = why
 		if v.Factory != nil {
 			m.banksN = len(v.Factory.Banks)
@@ -373,11 +383,10 @@ func (sb *sbState) buildRows() []sbRow {
 			out = append(out, sbRow{ref: soundRef{Source: "network", Name: s.ID, Label: s.Name},
 				num: i + 1, name: s.Name, tag: tag})
 		}
-	case srcFavs, srcRecent:
-		list := v.Favourites
-		if sb.source == srcRecent {
-			list = v.Recent
-		}
+	case srcFavs:
+		out = sb.collRows()
+	case srcRecent:
+		list := v.Recent
 		favs := favSet(v.Favourites)
 		for _, r := range list {
 			row := sbRow{ref: r, name: r.Name, fav: favs[refKey(r)], tag: "USER"}
@@ -482,6 +491,14 @@ func (u *surface) sbAudition() {
 // sbBank steps a factory list's bank (or jumps to a category). Caller holds u.mu.
 func (u *surface) sbBank(delta int) {
 	sb := u.sb
+	if sb.source == srcFavs { // the collections: nobody is asked
+		if n := len(sb.collList()); n > 0 {
+			sb.ucoll, sb.cursor[srcFavs] = max(0, min(n-1, sb.ucoll+delta)), 0
+			sb.cache, sb.all = nil, nil
+			u.dirty.Store(true)
+		}
+		return
+	}
 	if sb.source == srcUser { // the player's own banks: nobody is asked
 		rows := sb.bankRows()
 		if len(rows) == 0 {
@@ -547,17 +564,10 @@ func (u *surface) sbAction(a int, press bool) {
 	row, hasRow := u.sbRow(sb)
 	d, lib := sb.dev, u.h.sounds
 	switch a {
-	case actFav:
-		if !hasRow || row.ref.Source == "network" {
-			if hasRow {
-				u.say("A PRESET FROM THE NETWORK IS STARRED ONCE IT IS YOURS: LOAD KEEPS IT")
-			}
-			return
+	case actFav: // COLLECT: the sound's collections, Favourites first (sounds_collview.go)
+		if hasRow {
+			u.openCollect(row)
 		}
-		go func() {
-			lib.store.Update(d.c.module, func(ix *soundIndex) { ix.toggleFavourite(row.ref) }) //nolint:errcheck
-			u.readSounds(false)
-		}()
 	case actSave:
 		if !u.sbActionOn(actSave) {
 			if c := sb.current(); c != nil && c.Source == "user" {
@@ -649,6 +659,8 @@ func (sb *sbState) hasBanks() bool {
 		return sb.m.fvOK && sb.m.banksN > 0
 	case srcUser:
 		return len(sb.m.v.Banks) > 0
+	case srcFavs:
+		return len(sb.collList()) > 0
 	}
 	return false
 }
@@ -665,6 +677,9 @@ func (sb *sbState) bankRows() []bankRow {
 			return nil
 		}
 		return sb.m.v.Factory.Banks
+	}
+	if sb.source == srcFavs {
+		return sb.collBankRows()
 	}
 	if sb.source != srcUser || len(sb.m.v.Banks) == 0 {
 		return nil
@@ -686,6 +701,9 @@ func (sb *sbState) bankAt() int {
 			return -1
 		}
 		return bankIndex(sb.m.v.Factory)
+	}
+	if sb.source == srcFavs {
+		return max(0, min(len(sb.bankRows())-1, sb.ucoll))
 	}
 	return max(0, min(len(sb.bankRows())-1, sb.ubank))
 }
@@ -736,7 +754,7 @@ var bankChecksum = regexp.MustCompile(`(?i)\s*-\s*CS\s+0x[0-9a-f]+\s*$`)
 // sbTurn: the jog turned, on the level the hands are on. Caller holds u.mu.
 func (u *surface) sbTurn(delta int) {
 	sb := u.sb
-	if (sb.tv != nil || sb.se != nil) && u.sbTagTurn(-1, delta) {
+	if (sb.tv != nil || sb.se != nil || sb.cv != nil) && u.sbTagTurn(-1, delta) {
 		return
 	}
 	if m := sb.menu; m != nil {
@@ -817,12 +835,8 @@ func (u *surface) sbOpenMenu() {
 		sb.menu = m
 		return
 	}
-	fav := "ADD TO FAVOURITES"
-	if row.fav {
-		fav = "REMOVE FROM FAVOURITES"
-	}
-	m.items = append(m.items, sbItem{label: fav, act: actFav})
-	m.items = append(m.items, sbItem{label: "TAGS", act: actTags}) // (sounds_tagview.go)
+	m.items = append(m.items, sbItem{label: "COLLECTIONS...", act: actFav}) // (Favourites among them: sounds_collview.go)
+	m.items = append(m.items, sbItem{label: "TAGS", act: actTags})          // (sounds_tagview.go)
 	if u.sbActionOn(actSave) {
 		m.items = append(m.items, sbItem{label: "SAVE", act: actSave})
 	}
@@ -1185,6 +1199,10 @@ func (u *surface) edDone() {
 	}
 	sb.ed, u.view = nil, "sounds"
 	d, lib := sb.dev, u.h.sounds
+	if ed.action == "newcoll" || ed.action == "renamecoll" {
+		u.collNamed(ed, name)
+		return
+	}
 	if ed.action == "newbank" || ed.action == "renamebank" {
 		was, preset := ed.of, ed.of
 		go func() {
@@ -1269,6 +1287,9 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 		return
 	case sb.se != nil:
 		u.drawSearch(img)
+		return
+	case sb.cv != nil:
+		u.drawCollect(img)
 		return
 	}
 	sc := slotColor(u.slot)
@@ -1545,6 +1566,21 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 			label(img, rx, base, "*", sc, 1)
 		}
 		rx -= 18
+		// its collections (Favourites is the star): a colour mark each, three at most
+		marks := 0
+		for _, id := range r.colls {
+			if id == collFavourites || marks == 3 {
+				continue
+			}
+			if c, ok := sb.collByID(id); ok {
+				rect(img, rx-8, base-9, 8, 8, collColour(c.Colour))
+				rx -= 12
+				marks++
+			}
+		}
+		if marks > 0 {
+			rx -= 6
+		}
 		state := ""
 		switch {
 		case applied != nil && applied.same(r.ref) && !sb.compare: // held: the sound from before plays
@@ -1615,7 +1651,11 @@ func (u *surface) drawBankPanel(img *image.NRGBA, sc color.NRGBA) {
 	if focused {
 		hc = cFg
 	}
-	label(img, 12, 40, "BANK", hc, -1)
+	what := "BANK"
+	if sb.source == srcFavs {
+		what = "COLLECTION" // (sounds_collview.go)
+	}
+	label(img, 12, 40, what, hc, -1)
 	label(img, 2*colW-12, 40, "ENCODER 1", cFaint, 1)
 	first := max(0, min(at-1, len(banks)-4))
 	for i := 0; i < 4 && first+i < len(banks); i++ {
@@ -1645,6 +1685,10 @@ func (u *surface) drawNameEditor(img *image.NRGBA) {
 	switch ed.action {
 	case "rename":
 		title = "RENAME " + strings.ToUpper(ed.of)
+	case "newcoll": // (sounds_collview.go)
+		title = "NEW COLLECTION"
+	case "renamecoll":
+		title = "RENAME THE COLLECTION"
 	case "newbank":
 		title = "A NEW BANK FOR " + strings.ToUpper(ed.of)
 	case "renamebank":
@@ -1755,10 +1799,13 @@ func (u *surface) paintSoundLEDs() {
 			case i < 5:
 				v = white
 			}
-		} else if sb.tv != nil || sb.se != nil {
+		} else if sb.tv != nil || sb.se != nil || sb.cv != nil {
 			names := searchActions
 			if sb.tv != nil {
 				names = tagScreenActions
+			}
+			if sb.cv != nil {
+				names = collectActions
 			}
 			switch {
 			case i == 7:

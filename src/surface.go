@@ -950,7 +950,7 @@ func (u *surface) cc(n, v byte) {
 			switch {
 			case u.view == "name":
 				u.edTurn(enc, delta)
-			case u.sb.tv != nil || u.sb.se != nil || u.sb.fview: // the filter's columns, a sound's tags, the search (sounds_tagview.go)
+			case u.sb.tv != nil || u.sb.se != nil || u.sb.cv != nil || u.sb.fview: // the filter's columns, a sound's tags, the search (sounds_tagview.go)
 				u.sbTagTurn(enc, delta)
 			case enc == 0:
 				u.sbBank(sign(delta))
