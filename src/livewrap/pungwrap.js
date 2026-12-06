@@ -299,8 +299,8 @@ function watchSurfaces() {
 		if (now != surfSeen) {
 			surfSeen = now;
 			log("Live's control surfaces changed: looking for the Push again");
-			stopFrames();
-			forget();
+			if (!pushPresent()) { pushLeft("the Push is no longer one of Live's control surfaces"); }
+			else { stopFrames(); forget(); }
 			var t = new Task(findPush);
 			t.schedule(1500);
 		}
@@ -310,15 +310,47 @@ function watchSurfaces() {
 }
 function forget() {
 	var i;
-	if (viewObs) viewObs.property = "";
-	if (stateObs) stateObs.property = "";
-	for (i = 0; i < grabbed.length; i++) grabbed[i].obs.property = "";
-	for (i = 0; i < grabbedEdit.length; i++) grabbedEdit[i].obs.property = "";
+	try { if (viewObs) viewObs.property = ""; } catch (e) {}
+	try { if (stateObs) stateObs.property = ""; } catch (e) {}
+	for (i = 0; i < grabbed.length; i++) try { grabbed[i].obs.property = ""; } catch (e) {}
+	for (i = 0; i < grabbedEdit.length; i++) try { grabbedEdit[i].obs.property = ""; } catch (e) {}
 	grabbed = []; grabbedEdit = [];
 	push = null; viewObs = null; stateObs = null; shown = false; editMode = false; cleaned = false; pushTries = 0; engaged = false;
 }
 
+// pushPresent: a Push is one of Live's control surfaces. When Live quits it takes its Push script away
+// first, and the Push's own program then draws Live's quit on the display until it closes it (the owner's
+// Air, 2026-12-05: the script gone at 20:06:19.724, the Push "Preparing to quit" at .738, the Set and this
+// device taken apart at 20.127, the display closed at 20.544). A frame this device sent in that time - a
+// Pung picture, and last the transparent one that clears the screen - was the last thing the Push showed:
+// it stayed black after Live had gone. From the moment no Push is listed, nothing more goes to it.
+function pushPresent() {
+	try {
+		var cs = new LiveAPI("live_app").get("control_surfaces");
+		for (var i = 0; cs && i < cs.length; i++) {
+			if (cs[i] == "id" && cs[i + 1] != 0) {
+				var c = new LiveAPI("id " + cs[i + 1]);
+				if (String(c.type).indexOf("Push") == 0) return true;
+			}
+		}
+	} catch (e) {}
+	return false;
+}
+// pushHere: the Push this device holds is still listed (one read of Live's list: looked at while frames go)
+function pushHere() {
+	if (!push) return false;
+	try { return ("," + surfacesNow() + ",").indexOf("," + push.id + ",") >= 0; } catch (e) { return false; }
+}
+// pushLeft: the Push went (Live quitting, a cable, Standalone): this device stops at once and sends it
+// nothing - no frame, no clearing frame, no control given back (there is nobody to give it to)
+function pushLeft(why) {
+	if (push || looping) log(why + ": nothing more is sent to it");
+	stopFrames(true);
+	forget();
+}
+
 function findPush() {
+	if (gone) return;
 	watchSurfaces();
 	if (push) return;
 	var cs = new LiveAPI("live_app").get("control_surfaces");
@@ -353,6 +385,8 @@ function onView(args) {
 		var t = new Task(function () { if (push && shown) engage(); });
 		t.schedule(200);
 		startFrames();
+	} else if (!pushPresent()) {
+		pushLeft("the Push went");
 	} else {
 		engaged = false;
 		give(grabbed);
@@ -506,8 +540,13 @@ function ask() {
 		if (o && o.file) frameFile = o.file;
 	});
 }
+var looks = 0;
 function look() {
-	if (!looping || !frameFile) return;
+	if (!looping) return;
+	// (every fourth look, about 15 times a second: is the Push still Live's? Live quitting takes it away
+	// first, and the frames must stop before the Push's own program draws the quit: pushPresent)
+	if (++looks % 4 == 0 && !pushHere() && !pushPresent()) { pushLeft("the Push is no longer one of Live's control surfaces"); return; }
+	if (!frameFile) return;
 	var f = new File(frameFile + ".seq", "read");
 	if (!f.isopen) return;
 	var line = String(f.readline() || "").split(" ");
@@ -520,12 +559,14 @@ function look() {
 	mat.importmovie(frameFile.substring(0, frameFile.lastIndexOf("/") + 1) + line[1]);
 	outlet(0, "jit_matrix", mat.name);
 }
-function stopFrames() {
+// stopFrames: no more frames asked for or shown. quiet: the Push is gone - not even the transparent frame
+function stopFrames(quiet) {
 	if (!looping) return;
 	looping = false;
 	if (askTask) askTask.cancel();
 	if (frameTask) frameTask.cancel();
 	if (pungN >= 0) http("POST", "/api/devices/" + pungN + "/face", { on: false }, null);
+	if (quiet) return;
 	if (!blank) { blank = new JitterMatrix("pungwrapblank", 4, "char", 960, 160); blank.setall(0, 0, 0, 0); }
 	outlet(0, "jit_matrix", blank.name); // (a transparent frame: without it the last picture stays)
 }
@@ -534,6 +575,8 @@ function stopFrames() {
 // back, nothing of it left running
 function notifydeleted() {
 	gone = true;
+	// (Live quitting: its Push was taken away before this device, and the Push now shows Live's quit)
+	if (push && !pushPresent()) pushLeft("the Push went before this device");
 	give(grabbed);
 	give(grabbedEdit);
 	stopFrames();

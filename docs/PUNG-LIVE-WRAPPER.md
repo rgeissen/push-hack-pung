@@ -107,6 +107,20 @@ patcher as JSON.
 - **A script reloaded by Max never gives back the Push's controls it had grabbed.** They stay held by
   nobody: the Push looks hung, and its own "turn off?" question cannot be answered. The script releases
   every control at its start (`releaseAll`). Never test with a script that skips that.
+- **Live quitting takes its Push away before the Set** (the owner's Air, 2026-12-05, Live 13.0b29; found from
+  the owner's report the next morning: "when I close live in live connect mode on the push I get a black
+  screen when a Pung instrument was on before the close"). Live's log and its `Push3.log`: the Push script
+  gone at 20:06:19.724, the Push's own program "Preparing to quit" at .738, hundreds of "SendMessage returned
+  with error 2" (Live telling the device's observers of the Push's objects, and failing), the Set and the
+  device taken apart at 20.127, the display closed at 20.544. In those 800 ms the device kept loading frames
+  into `live.push`, and at last sent the transparent one that clears the screen: Live's background behind it
+  was black by then, and the Push kept that. From the release after 0.10.1 the device looks about 15 times a second, while it
+  sends frames, whether Live still lists a Push (`pushHere`, `pushPresent`), and from the moment it lists none
+  it sends the Push nothing at all: no frame, no clearing frame, no control given back (`pushLeft`).
+  `livewrap_push_test.go` runs the script in a stand-in for Max inside Live (goja; Max's `Task` on a clock the
+  test moves, Live's API over a Set with the device and a Push) and replays that quit; the script as 0.10.1
+  shipped fails it (22 frames, the clearing frame and 25 calls to a Push Live no longer had). **Not seen
+  yet**: the Push after a quit with the fixed device, by the owner.
 - **A long HTTP wait stalls in Max while other requests go out.** Frames are found by reading a counter
   file 60 times a second (below), and the Push's controls are sent as datagrams.
 - **On Windows a file cannot be replaced while another program has it open** (2026-12-04, a turn seen on
@@ -231,4 +245,6 @@ owner's eyes, or a photo.
 
 Tests: `livewrap_test.go` (what a device declares, written only where changed, a device goes with its
 instrument and nothing else does, the host's number for a class), `face_test.go` (whole frames while
-asked, the squeeze).
+asked, the squeeze), `livewrap_push_test.go` (the device's script itself in a stand-in for Max and Live:
+its screen and controls on the Push, given back when the device goes or the Push shows another, and
+nothing sent to a Push that Live quitting took away).
