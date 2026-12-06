@@ -28,6 +28,7 @@ release, and native instruments built from gearmulator (`native/`).
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
 | The open instrument network: between DIFFERENT players, modules by default, stacks and presets by opt-in, pung.live seeding as a member | `docs/OPEN-NETWORK.md`, `src/network.go` (its head says the whole) |
+| pung.live's seeder: every instrument of every platform always (to build), and presets and stacks only while their maker shares them (design only; a legal look first) | `docs/SEEDER.md` |
 | Architecture and history | `docs/DESIGN-v2.md`, `docs/DESIGN.md` |
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |
 | The skills for people who make modules and interfaces (and their AI assistants) | `skills/README.md` |
