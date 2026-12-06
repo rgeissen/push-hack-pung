@@ -203,10 +203,11 @@ func (u *surface) drawClaim(img *image.NRGBA, c *claim) {
 	}
 	styled(img, left, 80, fitLabel(who, scrW-left-80), cBrand, faceName, -1)
 	// what the inner circle actually carries: an INSTRUMENT's firmware (an
-	// emulator's ROM) and the presets beside it - never the Push's own
-	// firmware, which is Ableton's and which Pung does not touch
-	label(img, left, 104, "ITS DEPLOYMENTS WOULD THEN KEEP YOUR PUNG INSTRUMENTS' FIRMWARE AND", cDim, -1)
-	label(img, left, 120, "THE PRESETS BESIDE IT IN STEP. NOTHING OF YOURS HAS GONE ANYWHERE YET.", cDim, -1)
+	// emulator's ROM), its samples and the other files it keeps, and the
+	// presets - never the Push's own firmware, which is Ableton's and which
+	// Pung does not touch
+	label(img, left, 104, "ITS DEPLOYMENTS WOULD THEN KEEP YOUR PUNG INSTRUMENTS' FIRMWARE,", cDim, -1)
+	label(img, left, 120, "SAMPLES AND PRESETS IN STEP. NOTHING OF YOURS HAS GONE ANYWHERE YET.", cDim, -1)
 
 	// the two answers, over the buttons that make them
 	for _, b := range []struct {

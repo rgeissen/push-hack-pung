@@ -59,8 +59,9 @@ package main
 // stay in an account it had been taken out of, which is how the owner's own
 // Push was put back without a question.
 //
-// What is synchronized on this tier: a module's firmware and the sounds
-// beside it (peersync.go, shared). It needs no further yes than the
+// What is synchronized on this tier: every folder an instrument keeps for its
+// player's files (firmware, samples, banks, libraries), and the player's own
+// presets, stacks and racks (peersync.go, sharedFolders). It needs no further yes than the
 // registration, and each deployment has a switch of its own that stops it
 // there (settings: no_peer_sync), which pung.live cannot change.
 

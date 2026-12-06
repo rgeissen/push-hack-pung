@@ -459,6 +459,9 @@ type assetSpec struct {
 	Hint        string      `json:"hint"`
 	Optional    bool        `json:"optional"`
 	Files       []assetFile `json:"files"`
+	// EnsureDirs: the subfolders of a folder declared as "." (the module's
+	// own) that hold its player's files (NAM's models and cabs)
+	EnsureDirs []string `json:"ensure_dirs"`
 }
 
 func assetSpecs(dir string) []assetSpec {

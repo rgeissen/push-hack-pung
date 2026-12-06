@@ -3,11 +3,12 @@ package main
 // netlib.go: the stacks and presets a member offers, and the ones that come
 // in (docs/OPEN-NETWORK.md; network.go has the whole of it).
 //
-// The rule that decides what may be offered is the first tier's, inverted.
-// There, a module whose asset folder is required and names files - an
-// emulator, with its firmware and the sounds beside it - is what travels,
-// and it travels only between one player's own deployments. Here, such a
-// module is excluded whole: not its presets, and not a stack that names it.
+// The rule that decides what may be offered: a module whose asset folder is
+// required and names files - an emulator, with its firmware and the sounds
+// beside it - travels only between one player's own deployments (the first
+// tier, which since 2026-12-06 carries every instrument's files: samples and
+// libraries too; none of those is ever offered here). Here, such a module is
+// excluded whole: not its presets, and not a stack that names it.
 // An emulator's patch is as often as not the manufacturer's factory sound,
 // and it is not ours to pass to a stranger.
 //

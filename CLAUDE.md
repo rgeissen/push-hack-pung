@@ -932,7 +932,7 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   held when push-manager refuses.
 - The screen carries **the logo's mark drawn from its own geometry** (`pungMark`), not a picture: the same
   shape at any size. Below about 60 px it goes mushy, which is why it is drawn large.
-- **The sentence says what actually travels**: your *Pung instruments'* firmware and the presets beside it
+- **The sentence says what actually travels**: your *Pung instruments'* firmware, samples and presets
   - never the Push's own firmware, which is Ableton's and which Pung does not touch (the owner caught that
   wording, 2026-11-30).
 - What is kept is the account's name without meaning and nothing else (`<data>/peer/claims.json`). A claim
@@ -996,10 +996,19 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   owner that day). **Not seen: macOS's own firewall, where it is switched on, asking about incoming
   connections**; Pung is not signed with a developer certificate, so it may ask again after an update. pung.live's page tells each deployment its list once in every visit, which is
   also how a computer learns a new router.
-- **What is shared** (`shared`, `peersync.go`): every folder of a module one of whose folders is required
-  and names files (an emulator: its firmware and the sounds beside it). Nothing of a module that needs
-  none (Dexed's banks, Vivace's presets, a sampler's library): a player's own library is the hosted
-  tier's. Plain files directly in a folder only (Mini-JV's expansion ROMs, in a subfolder, do not travel).
+- **What is shared** (`sharedFolders`, `peersync.go`; the owner, 2026-12-06: "All relevant instrument
+  artefacts should be shared amongst instruments"): every folder an instrument declares in its `assets`,
+  subfolders and all (an emulator's firmware and banks, a sampler's samples, sfz and DecentSampler
+  libraries, soundfonts, loops, NAM's models, Dexed's and Vivace's banks), up to 4 GB a file and 8 folders
+  deep. A file in a subfolder travels as `Grand/samples/C4.wav`; a Pung up to 0.10.1 ignores such names and
+  folders it does not share. **Never**: a plugin folder (`.clap`) or code anywhere (`codeExt`), hidden
+  files, anything through a link (`inFolder`), a "." folder's top beyond its extensions or a subfolder it
+  does not name in `ensure_dirs`. **Live's User Library is not this tier's** (the owner: that is what the
+  hosted tier may sell), not even the samples a preset names there. Checksums are learnt 256 MB a look
+  (`hashBudget`), so a first look at a big library does not hold an exchange; a library file lands where
+  no file stands (`takeLibrary`) and needs 1 GB free beside twice its size (`libraryRoom`). Before
+  2026-12-06 only an emulator's folders went, flat. `shared` still says "an emulator" for the network's
+  rule 1. `peerlib_test.go`.
   **Nothing is ever replaced or removed by a peer**; a file its player removed stays away
   (`<data>/peer/known.json`) until "Bring back what I removed here".
 - **Try it on the real machines** (done 2026-11-29: the owner's Push, a scratch Pung on this Mac under a

@@ -2,11 +2,19 @@ package main
 
 // peersync.go: what two Pungs say to each other (peers.go has the whole of it).
 //
-// What is shared (shared): the files of a module that cannot sound without a
-// firmware: that firmware, and the sounds its player put beside it (an
-// emulator's ROM and its banks). A player's own presets and samples for
-// modules that need nothing are not this tier's: keeping a library in step
-// is the hosted one's.
+// What is shared (sharedFolders): every folder an instrument declares for its
+// player's files (module.json's "assets"), subfolders and all: an emulator's
+// firmware and the banks beside it, a sampler's samples, a soundfont, a
+// sample library, loops, amp models, MIDI files, banks of its own; and the
+// player's own presets, stacks and racks (ownFolders). The owner's word,
+// 2026-12-06: "All relevant instrument artefacts should be shared amongst
+// instruments". Not this tier's: Live's User Library (the hosted tier's, to
+// be sold), and a folder of code (a plugin folder: .clap). Until then only an
+// emulator's folders went, flat.
+//
+// A file in a subfolder travels under its path in the folder, with "/"
+// between the parts ("Grand/samples/C4.wav"); a Pung up to 0.10.1 takes no
+// such name and no folder it does not share, so it leaves them alone.
 //
 // How. Each Pung knows what it holds: every plain file directly in those
 // folders, by its SHA-256. Two Pungs exchange those lists in one call
@@ -53,8 +61,9 @@ import (
 )
 
 const (
-	maxPeerFile  = 64 << 20  // (what addAsset takes)
 	peerRoom     = 200 << 20 // free space kept on the disk a file arrives on
+	libraryRoom  = 1 << 30   // ... and more where it is an instrument's library: a Push's disk is Live's too
+	maxShareRel  = 8         // folders deep, in an instrument's folder
 	recentKept   = 40
 	peerProtocol = "/peer/v1"
 )
@@ -65,6 +74,18 @@ var (
 	peerRescan = 60 * time.Second // how often the folders are looked at when nothing said they changed
 	peerStall  = 60 * time.Second // a transfer that moves nothing for this long is given up (and resumed)
 	peerFresh  = 2 * time.Second  // a file changed less than this ago may still be being written
+	// maxPeerFile: the largest firmware or preset that travels (what an
+	// upload takes, addAsset); a larger file of an instrument's library
+	// lands as the library's (takeLibrary)
+	maxPeerFile int64 = 64 << 20
+	// maxLibraryFile: the largest file of an instrument's folder that
+	// travels (a General MIDI soundfont is 140 MB, a sample a few)
+	maxLibraryFile int64 = 4 << 30
+	// hashBudget: how much is read to learn checksums in one look at the
+	// folders; the rest waits for the next look, a moment later. A first
+	// look at a library of gigabytes would otherwise hold the exchange (and
+	// a Push's disk and a core) for minutes.
+	hashBudget int64 = 256 << 20
 )
 
 // shareFile: a file a Pung holds for its peers
@@ -86,7 +107,16 @@ type shareFile struct {
 }
 
 func (f shareFile) folder() string { return f.Module + "/" + f.Path }
-func (f shareFile) key() string    { return f.Module + "/" + f.Path + "/" + f.Sha }
+
+// key: a file by its content in its folder. A file in a subfolder is known by
+// its path too: two sample libraries may hold the same sample, and each needs
+// its own copy where it looks for it.
+func (f shareFile) key() string {
+	if strings.Contains(f.Name, "/") {
+		return f.Module + "/" + f.Path + "/" + f.Sha + "/" + f.Name
+	}
+	return f.Module + "/" + f.Path + "/" + f.Sha
+}
 
 // shareFolder: a folder whose files are shared
 type shareFolder struct {
@@ -96,6 +126,61 @@ type shareFolder struct {
 	// not a module's assets. They land in the folder itself, and a later edit
 	// replaces an earlier one; a module's firmware is never replaced.
 	Own bool
+	// Deep: an instrument's folder: its subfolders are its too. Sub: of
+	// those, only these (a folder declared as the module's own "." names
+	// the ones that are the player's: "ensure_dirs"); none: all.
+	Deep bool
+	Sub  []string
+}
+
+// largest: the largest file of the folder that travels
+func (fo shareFolder) largest() int64 {
+	if fo.Deep {
+		return maxLibraryFile
+	}
+	return maxPeerFile
+}
+
+// codeExt: what is a program, not a player's file. Never offered, never
+// taken: a plugin built for one machine is nothing on another, and a peer
+// hands over files, not code.
+var codeExt = map[string]bool{".so": true, ".dylib": true, ".dll": true, ".exe": true, ".clap": true, ".vst3": true,
+	".component": true, ".app": true, ".sh": true, ".bat": true, ".cmd": true, ".ps1": true, ".py": true, ".js": true,
+	".mjs": true, ".lua": true, ".jar": true, ".o": true, ".a": true}
+
+// codeFolder: a folder declared for programs (CLAP's plugins)
+func codeFolder(a assetSpec) bool {
+	for _, e := range a.Extensions {
+		if codeExt[strings.ToLower(e)] {
+			return true
+		}
+	}
+	return false
+}
+
+// fits: a file of this name belongs in the folder. A file at its top is one
+// of the kinds it declares; one in a subfolder is anything but code (a
+// sample library is an .sfz beside folders of samples and pictures).
+func (fo shareFolder) fits(name string) bool {
+	if fo.Deep {
+		if !validShareRel(name) || codeExt[strings.ToLower(filepath.Ext(name))] {
+			return false
+		}
+		if i := strings.IndexByte(name, '/'); i >= 0 {
+			return fo.fitsSub(name[:i])
+		}
+	} else if !validShareName(name) {
+		return false
+	}
+	if len(fo.Ext) == 0 {
+		return fo.Path != "." // (the module's own folder: at its top, only what it names)
+	}
+	for _, e := range fo.Ext {
+		if strings.EqualFold(filepath.Ext(name), e) {
+			return true
+		}
+	}
+	return false
 }
 
 // ownModules: the folders of the player's own files, as the sync names them
@@ -284,6 +369,49 @@ func validShareName(name string) bool {
 	return filepath.Base(filepath.Clean("/"+name)) == name
 }
 
+// validShareRel: a file's path in an instrument's folder: names a file may
+// have, "/" between them, no more than maxShareRel folders deep
+func validShareRel(rel string) bool {
+	if rel == "" || len(rel) > 1024 {
+		return false
+	}
+	parts := strings.Split(rel, "/")
+	if len(parts) > maxShareRel+1 {
+		return false
+	}
+	for _, p := range parts {
+		if !validShareName(p) {
+			return false
+		}
+	}
+	return true
+}
+
+// inFolder: the file at rel in dir, where nothing on the way is a link (a
+// link could lead out of the folder, or into another's). ok false: rel is
+// not a path in dir.
+func inFolder(dir, rel string) (string, bool) {
+	if !validShareRel(rel) {
+		return "", false
+	}
+	p := dir
+	parts := strings.Split(rel, "/")
+	for i, part := range parts {
+		p = filepath.Join(p, part)
+		fi, err := os.Lstat(p)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return filepath.Join(dir, filepath.FromSlash(rel)), true // (the rest is not there yet)
+			}
+			return "", false
+		}
+		if fi.Mode()&os.ModeSymlink != 0 || (i < len(parts)-1 && !fi.IsDir()) {
+			return "", false
+		}
+	}
+	return p, true
+}
+
 func validSha(h string) bool { return len(h) == 64 && strings.Trim(h, "0123456789abcdef") == "" }
 
 func fileSha(p string) (string, int64, error) {
@@ -322,15 +450,27 @@ func (s *syncer) sharedFolders() map[string]shareFolder {
 		return out
 	}
 	for id, inst := range s.h.mods.installed() {
-		specs := assetSpecs(inst.Dir)
-		if !shared(specs) {
-			continue
-		}
-		for _, a := range specs {
-			if a.Path == "" || strings.ContainsAny(a.Path, "/\\") || strings.HasPrefix(a.Path, ".") {
+		for _, a := range assetSpecs(inst.Dir) {
+			if codeFolder(a) {
 				continue
 			}
-			out[id+"/"+a.Path] = shareFolder{Module: id, Path: a.Path, Dir: filepath.Join(inst.Dir, a.Path), Ext: a.Extensions}
+			fo := shareFolder{Module: id, Path: a.Path, Dir: filepath.Join(inst.Dir, a.Path), Ext: a.Extensions, Deep: true}
+			if a.Path == "." {
+				// the module's own folder (NAM's): its program is there too, so
+				// only the files it names at the top, and the subfolders it
+				// keeps for its player
+				for _, d := range a.EnsureDirs {
+					if validShareName(d) {
+						fo.Sub = append(fo.Sub, d)
+					}
+				}
+				if len(fo.Sub) == 0 {
+					fo.Sub = []string{"\x00"} // (no subfolder is its player's)
+				}
+			} else if a.Path == "" || strings.ContainsAny(a.Path, "/\\") || strings.HasPrefix(a.Path, ".") {
+				continue
+			}
+			out[id+"/"+a.Path] = fo
 		}
 	}
 	return out
@@ -345,14 +485,13 @@ func (s *syncer) scan() {
 	var files []shareFile
 	seen := map[string]bool{}
 	hashed, fresh := false, false
+	var spent int64 // (read for checksums in this look: hashBudget)
 	for _, fo := range folders {
-		ents, _ := os.ReadDir(fo.Dir)
-		for _, e := range ents {
-			fi, err := e.Info()
-			if err != nil || !fi.Mode().IsRegular() || !validShareName(e.Name()) || fi.Size() <= 0 || fi.Size() > maxPeerFile {
+		for _, e := range folderFiles(fo) {
+			fi, p := e.fi, e.p
+			if fi.Size() <= 0 || fi.Size() > fo.largest() || !fo.fits(e.rel) {
 				continue
 			}
-			p := filepath.Join(fo.Dir, e.Name())
 			seen[p] = true
 			he, ok := s.hashes[p]
 			if !ok || he.Size != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
@@ -364,6 +503,11 @@ func (s *syncer) scan() {
 				}
 				// (a time in the future - another machine's clock, a touch - is
 				// not "being written": the file is offered as it is)
+				if spent > 0 && spent+fi.Size() > hashBudget {
+					fresh = true // (its checksum in the next look, shortly)
+					continue
+				}
+				spent += fi.Size()
 				sha, n, err := fileSha(p)
 				if err != nil || n != fi.Size() {
 					continue
@@ -390,7 +534,7 @@ func (s *syncer) scan() {
 				s.hashes[p] = he
 				hashed = true
 			}
-			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.Name(), Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver})
+			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver})
 		}
 	}
 	for p := range s.hashes {
@@ -459,6 +603,60 @@ func (s *syncer) scan() {
 			s.scan()
 		}()
 	}
+}
+
+// folderFile: a plain file in a shared folder, by its path there ("/" between
+// the parts)
+type folderFile struct {
+	rel, p string
+	fi     os.FileInfo
+}
+
+// folderFiles: the plain files of a folder: its top, and for an instrument's
+// folder its subfolders too (never through a link, never into a folder whose
+// name begins with a dot, no deeper than maxShareRel)
+func folderFiles(fo shareFolder) []folderFile {
+	var out []folderFile
+	var walk func(dir, rel string, depth int)
+	walk = func(dir, rel string, depth int) {
+		ents, _ := os.ReadDir(dir)
+		for _, e := range ents {
+			name := e.Name()
+			if !validShareName(name) {
+				continue
+			}
+			r := name
+			if rel != "" {
+				r = rel + "/" + name
+			}
+			if e.IsDir() { // (a link to a folder is not one: ReadDir does not follow it)
+				if fo.Deep && depth < maxShareRel && (rel != "" || fo.fitsSub(name)) {
+					walk(filepath.Join(dir, name), r, depth+1)
+				}
+				continue
+			}
+			fi, err := e.Info()
+			if err != nil || !fi.Mode().IsRegular() {
+				continue
+			}
+			out = append(out, folderFile{rel: r, p: filepath.Join(dir, name), fi: fi})
+		}
+	}
+	walk(fo.Dir, "", 0)
+	return out
+}
+
+// fitsSub: a subfolder at the folder's top whose files are its player's
+func (fo shareFolder) fitsSub(name string) bool {
+	if len(fo.Sub) == 0 {
+		return true
+	}
+	for _, d := range fo.Sub {
+		if d == name {
+			return true
+		}
+	}
+	return false
 }
 
 // added: a file was put into a module's folder by Pung itself (its page's
@@ -576,18 +774,12 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 	var out []shareFile
 	for _, f := range remote {
 		fo, ok := s.folderOf(f)
-		if !ok || !validShareName(f.Name) || !validSha(f.Sha) || f.Size <= 0 || f.Size > maxPeerFile {
+		if !ok || !fo.fits(f.Name) || !validSha(f.Sha) || f.Size <= 0 || f.Size > fo.largest() {
 			continue
 		}
-		if len(fo.Ext) > 0 {
-			fits := false
-			for _, e := range fo.Ext {
-				if strings.EqualFold(filepath.Ext(f.Name), e) {
-					fits = true
-				}
-			}
-			if !fits {
-				continue
+		if fo.Deep && strings.Contains(f.Name, "/") {
+			if _, in := inFolder(fo.Dir, f.Name); !in {
+				continue // (a link, or a file, stands where its folder would be)
 			}
 		}
 		nk := f.folder() + "/" + strings.ToLower(f.Name)
@@ -693,7 +885,11 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 	}
 	if off == 0 {
 		os.Remove(part)
-		if free := freeAt(fo.Dir); free >= 0 && free < 2*f.Size+peerRoom {
+		room := int64(peerRoom)
+		if fo.Deep {
+			room = libraryRoom
+		}
+		if free := freeAt(fo.Dir); free >= 0 && free < 2*f.Size+room {
 			return "", false, errors.New("the disk here is too full for it")
 		}
 	} else if have := partSize(part); have != off {
@@ -722,6 +918,9 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 	}
 	if fo.Own {
 		return s.takeOwn(fo, f, part, from, fromID)
+	}
+	if strings.Contains(f.Name, "/") || f.Size > maxPeerFile {
+		return s.takeLibrary(fo, f, part, from, fromID)
 	}
 	missing := s.h.mods.assetsMissing(f.Module)
 	r, err := os.Open(part)
@@ -800,6 +999,85 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: name, Size: f.Size})
 	s.scan()
 	return name, true, nil
+}
+
+// takeLibrary: a file of an instrument's library (a sample in a subfolder, a
+// soundfont larger than an upload) has arrived whole in part. It lands under
+// its path in the folder, where no file stands: nothing is replaced, as for a
+// firmware. The instrument's devices are not loaded again: a sample that
+// arrives interrupts nobody, and a sound that names it finds it from now on.
+func (s *syncer) takeLibrary(fo shareFolder, f shareFile, part, from, fromID string) (string, bool, error) {
+	defer os.Remove(part)
+	notHere := func() (string, bool, error) {
+		s.mu.Lock()
+		s.known[f.key()] = f // (not asked for again)
+		s.mu.Unlock()
+		return "", false, errors.New("not a path in that folder")
+	}
+	dst, ok := inFolder(fo.Dir, f.Name)
+	if !ok {
+		return notHere()
+	}
+	if cur, _, err := fileSha(dst); err == nil {
+		if cur == f.Sha {
+			return f.Name, true, nil // (it came another way meanwhile)
+		}
+		return "", true, nil // (another file has its place: it stays)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return "", false, err
+	}
+	if _, ok := inFolder(fo.Dir, f.Name); !ok { // (a link put on the way meanwhile)
+		return notHere()
+	}
+	os.Chmod(part, 0o644) //nolint:errcheck
+	// a link is made only where no file is (nothing is replaced, even by a
+	// file that arrived in the same moment); the part may be on another disk
+	// than the folder, and is then copied beside its place first
+	err := os.Link(part, dst)
+	if err != nil && !os.IsExist(err) {
+		tmp, terr := copyBeside(part, filepath.Dir(dst))
+		if terr != nil {
+			return "", false, terr
+		}
+		defer os.Remove(tmp)
+		err = os.Link(tmp, dst)
+	}
+	if os.IsExist(err) {
+		return "", true, nil // (another file took the place meanwhile: it stays)
+	}
+	if err != nil {
+		return "", false, err
+	}
+	s.holds(dst, f.Sha, 0)
+	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, f.Name, from, f.Size)
+	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: f.Name, Size: f.Size})
+	s.scan()
+	return f.Name, true, nil
+}
+
+// copyBeside: a copy of the file at p in dir, under a name the scan passes by
+func copyBeside(p, dir string) (string, error) {
+	in, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	out, err := os.CreateTemp(dir, ".peer-*")
+	if err != nil {
+		return "", err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(out.Name())
+		return "", err
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(out.Name())
+		return "", err
+	}
+	os.Chmod(out.Name(), 0o644) //nolint:errcheck
+	return out.Name(), nil
 }
 
 func fileExists(p string) bool {
@@ -1055,6 +1333,14 @@ func (s *syncer) held(f shareFile) (string, bool) {
 	if own && fo.Own {
 		p := filepath.Join(fo.Dir, filepath.Base(filepath.Clean("/"+f.Name)))
 		return p, fileExists(p)
+	}
+	if own && fo.Deep && fo.fits(f.Name) {
+		p, ok := inFolder(fo.Dir, f.Name)
+		if !ok {
+			return "", false
+		}
+		fi, err := os.Lstat(p)
+		return p, err == nil && fi.Mode().IsRegular()
 	}
 	p, err := s.h.mods.assetPath(f.Module, f.Path, f.Name)
 	return p, err == nil

@@ -225,7 +225,7 @@ func state(d, of *dep) string {
 	return ""
 }
 
-// Firmware and the sounds beside it reach every deployment of an account,
+// An instrument's files (here an emulator's firmware and sounds) reach every deployment of an account,
 // whichever had them and whichever can call which: two that listen (as a
 // Push does) and one that only calls (as a Mac's Pung does), which never
 // talks to one of the two at all.
@@ -254,9 +254,11 @@ func TestPeersAnyDirectionAnyNumber(t *testing.T) {
 	eventually(t, "both Pushes have what the Mac got later", func() bool {
 		return a.read("emu", "sounds", "home.syx") == "sounds made at home" && b.read("emu", "sounds", "home.syx") == "sounds made at home"
 	})
-	// a player's own presets for a module that needs nothing are not this tier's
-	never(t, 400*time.Millisecond, "a preset library travelled", func() bool {
-		return a.read("free", "presets", "mine.fxp") != "\x00none" || m.read("free", "presets", "mine.fxp") != "\x00none"
+	// and an instrument's files of a module that needs no firmware travel too
+	// (the owner, 2026-12-06: "All relevant instrument artefacts should be
+	// shared amongst instruments"; until then they did not)
+	eventually(t, "the preset bank of a module that needs nothing is everywhere", func() bool {
+		return a.read("free", "presets", "mine.fxp") == "a preset of its player's own" && m.read("free", "presets", "mine.fxp") == "a preset of its player's own"
 	})
 	eventually(t, "everyone says it is in step", func() bool {
 		return state(a, b) == "in step" && state(b, a) == "in step" && state(m, a) == "in step" && state(a, m) == "in step"
@@ -630,20 +632,21 @@ func TestPeerFileArrivesWholeOrNotAtAll(t *testing.T) {
 		t.Errorf("it was put in place")
 	}
 	// names that are not a file's name are never taken
-	for _, n := range []string{"../../dsp.so", ".hidden.syx", "a/b.syx", "", "x\x00.syx", "notes.txt"} {
+	for _, n := range []string{"../../dsp.so", ".hidden.syx", "a/../b.syx", "a/.git/b.syx", "/b.syx", "a//b.syx", "a/b.so", "", "x\x00.syx", "notes.txt"} {
 		if w := m.pl.sync.wants([]shareFile{{Module: "emu", Path: "sounds", Name: n, Size: 3, Sha: fmt.Sprintf("%064x", 7)}}); len(w) != 0 {
 			t.Errorf("a file named %q is wanted", n)
 		}
 	}
 	if w := m.pl.sync.wants([]shareFile{{Module: "emu", Path: "..", Name: "x.syx", Size: 3, Sha: fmt.Sprintf("%064x", 7)},
-		{Module: "free", Path: "presets", Name: "x.fxp", Size: 3, Sha: fmt.Sprintf("%064x", 8)},
 		{Module: "nothere", Path: "roms", Name: "x.bin", Size: 3, Sha: fmt.Sprintf("%064x", 9)}}); len(w) != 0 {
 		t.Errorf("files for folders that are not shared are wanted: %+v", w)
 	}
 }
 
-// What is shared: the folders of a module that cannot sound without a
-// firmware, all of them; nothing of a module that needs none.
+// shared: a module cannot sound without files of its player's (an emulator).
+// It no longer decides what the first tier carries (every instrument's
+// folders go: peerlib_test.go); the network's rule 1 is still its
+// (netlib.go): such a module is offered to strangers in no shape.
 func TestSharedIsFirmwareAndTheSoundsBesideIt(t *testing.T) {
 	read := func(doc string) []assetSpec {
 		dir := t.TempDir()

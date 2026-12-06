@@ -42,7 +42,7 @@ modules for signed users with your in option for stacks/presets."*
 
 | | Who | What travels | What it costs |
 |---|---|---|---|
-| **Own deployments** (`docs/`, `src/peers.go`, 0.7.0) | one player's own Pungs | firmware and the sounds beside it; from 0.8.0 the player's own presets, stacks and racks | free, core |
+| **Own deployments** (`docs/`, `src/peers.go`, 0.7.0) | one player's own Pungs | firmware and the sounds beside it; from 0.8.0 the player's own presets, stacks and racks; from 2026-12-06 every instrument's files (samples, libraries, banks), never Live's User Library (the hosted tier's) | free, core |
 | **The network** (this document) | every signed-in player | modules and their updates; stacks and presets by opt-in | free, core |
 | **Hosted** (the site's) | pung.live for a player | a library kept for them, what needs a place beyond their own machines | sold, private |
 

@@ -1044,7 +1044,7 @@
     if (!w) return;
     const who = w.nick || (w.account || "").slice(0, 8) || "an account";
     box.innerHTML = `<p><b>pung.live wants to add this ${MAC ? HERE : "Push"} to the account ${esc(who)}.</b>
-        Its deployments would then keep your Pung instruments' firmware and the presets beside it in step.
+        Its deployments would then keep your Pung instruments' firmware, samples and presets in step.
         Nothing of yours has gone anywhere yet.</p>` +
       (c.press_here
         ? `<p class="peers-acts"><button type="button" class="btn primary" id="claim-yes">Yes, add it</button>
@@ -1084,7 +1084,7 @@
       let r = { ok: false };
       try { r = await post("/api/settings", { no_peer_sync: !sw.checked }); } catch (e) { /* said below */ }
       if (!r.ok) { sw.checked = !sw.checked; toast(r.error || "The setting could not be saved.", true); return; }
-      toast(sw.checked ? "Firmware and presets are kept in step." : "This deployment keeps to itself.");
+      toast(sw.checked ? "Firmware, samples and presets are kept in step." : "This deployment keeps to itself.");
       loadPeers();
     };
     const peers = st.peers || [];
