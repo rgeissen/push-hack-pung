@@ -48,9 +48,16 @@ type userSound struct {
 
 // pungMeta: what Pung keeps in a sound's own file (Move ignores it).
 type pungMeta struct {
-	Created string    `json:"created,omitempty"`
-	Tags    []string  `json:"tags,omitempty"`
-	From    *soundRef `json:"from,omitempty"` // the sound it was saved from
+	Created string `json:"created,omitempty"`
+	// Tags: the player's own word on what the sound is (soundtags.go); what
+	// travels to their other Pungs with the file, and to the network as the
+	// maker's word when they share it
+	Tags []string  `json:"tags,omitempty"`
+	From *soundRef `json:"from,omitempty"` // the sound it was saved from
+	// MakerTags: what its maker tagged it, for a sound taken from the network
+	MakerTags []string `json:"maker_tags,omitempty"`
+	// NotTags: what Pung suggested and the player took off: never suggested again
+	NotTags []string `json:"not_tags,omitempty"`
 }
 
 type soundStore struct {
@@ -315,6 +322,44 @@ func (st *soundStore) Rename(module, name, to string) (string, error) {
 	return to, nil
 }
 
+// EditMeta: Pung's notes on one of the player's presets changed in place:
+// the state, the name and the file stay as they are. f may refuse.
+func (st *soundStore) EditMeta(module, name string, f func(m *pungMeta) error) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	_, path, err := st.find(module, name)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var doc struct {
+		Module string          `json:"module"`
+		State  json.RawMessage `json:"state"`
+		Pung   *pungMeta       `json:"pung"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("%s: %v", filepath.Base(path), err)
+	}
+	if doc.Module != "" && doc.Module != module {
+		return fmt.Errorf("%q is a preset for %s", name, doc.Module)
+	}
+	m := doc.Pung
+	if m == nil {
+		m = &pungMeta{}
+	}
+	if err := f(m); err != nil {
+		return err
+	}
+	if err := writeSound(path, name, module, stateFromFile(doc.State), m); err != nil {
+		return err
+	}
+	st.wrote(path, name)
+	return nil
+}
+
 // fileStem: Schwung's safeFileStem.
 func fileStem(name string) string {
 	var b strings.Builder
@@ -460,9 +505,10 @@ type soundIndex struct {
 	Version    int                          `json:"version"`
 	Favourites []soundRef                   `json:"favourites"`
 	Recent     []soundRef                   `json:"recent"`
-	Banks      []userBank                   `json:"banks,omitempty"` // the player's own banks
-	Tags       map[string][]string          `json:"tags,omitempty"`  // "user:<name>" -> tags
-	Names      map[string]map[string]string `json:"names,omitempty"` // "factory/<bank>" -> index -> name
+	Banks      []userBank                   `json:"banks,omitempty"`    // the player's own banks
+	Tags       map[string][]string          `json:"tags,omitempty"`     // "factory:<bank>:<index>" -> the player's tags ("user:<name>": an older Pung's, read once)
+	NotTags    map[string][]string          `json:"not_tags,omitempty"` // "factory:<bank>:<index>" -> suggestions the player took off
+	Names      map[string]map[string]string `json:"names,omitempty"`    // "factory/<bank>" -> index -> name
 }
 
 // ---- the player's own banks ------------------------------------------------

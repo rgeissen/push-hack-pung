@@ -40,6 +40,9 @@ type soundLib struct {
 	onNames func(d *device)
 	// racks: user sounds as racks in Push's browser (sounds_racks.go); nil: none
 	racks *soundRacks
+	// tagsMu, tagsRead: a preset's tags as its file last said (soundtags.go)
+	tagsMu   sync.Mutex
+	tagsRead map[string]fileTags
 }
 
 func newSoundLib(h *Host, presetsDir string, quirkDirs ...string) *soundLib {
@@ -757,10 +760,13 @@ type soundsView struct {
 }
 
 type userRow struct {
-	Name string   `json:"name"`
-	Fav  bool     `json:"fav,omitempty"`
-	Bank string   `json:"bank,omitempty"` // the player's own bank it is in
-	Tags []string `json:"tags,omitempty"`
+	Name string `json:"name"`
+	Fav  bool   `json:"fav,omitempty"`
+	Bank string `json:"bank,omitempty"` // the player's own bank it is in
+	// Tags: every tag it has, the player's, its maker's and Pung's suggestions
+	// (what a filter matches); Tagged: each with where it came from (soundtags.go)
+	Tags   []string      `json:"tags,omitempty"`
+	Tagged []soundTagRow `json:"tagged,omitempty"`
 	// Asleep: it came from the open instrument network, which this
 	// deployment has left. It is here, it is not deleted, and it plays
 	// again the moment its player rejoins (netdormant.go).
@@ -793,8 +799,9 @@ func (lib *soundLib) View(d *device) soundsView {
 			if asleep {
 				v.Asleep++
 			}
+			tagged := lib.userTags(d.c.module, s.Name, ix)
 			v.User = append(v.User, userRow{Name: s.Name, Fav: ix.isFavourite(soundRef{Source: "user", Name: s.Name}),
-				Bank: bank, Tags: ix.Tags["user:"+s.Name], Asleep: asleep})
+				Bank: bank, Tags: tagsAll(tagged), Tagged: tagged, Asleep: asleep})
 		}
 		have := map[string]int{}
 		for _, u := range v.User {

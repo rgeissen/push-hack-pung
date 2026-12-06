@@ -845,9 +845,16 @@ func (n *network) adopt(kind, id string) (string, error) {
 			Name   string          `json:"name"`
 			Module string          `json:"module"`
 			State  json.RawMessage `json:"state"`
+			Pung   *pungMeta       `json:"pung"`
 		}
 		if json.Unmarshal(raw, &s) != nil || notModule(s.Module) {
 			return "", errors.New("that is not a preset")
+		}
+		// what its maker tagged it travels with it, as theirs (soundtags.go),
+		// never as this player's word
+		var maker []string
+		if s.Pung != nil {
+			maker = cleanTags(s.Pung.Tags)
 		}
 		if n.excluded(s.Module) {
 			return "", fmt.Errorf("%s needs files of its player's", s.Module)
@@ -856,7 +863,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 			return "", errors.New("this deployment has no preset library")
 		}
 		name, err := n.h.sounds.store.SaveAs(s.Module, s.Name, string(s.State),
-			&pungMeta{Created: time.Now().UTC().Format(time.RFC3339), From: &soundRef{Source: "network", Name: s.Name}})
+			&pungMeta{Created: time.Now().UTC().Format(time.RFC3339), From: &soundRef{Source: "network", Name: s.Name}, MakerTags: maker})
 		if err != nil {
 			return "", err
 		}
