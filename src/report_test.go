@@ -209,3 +209,22 @@ func TestTheReportKitIsTheInstallers(t *testing.T) {
 		t.Fatal("src/reportkit.go and installer/reportkit.go differ: edit one, copy it over the other")
 	}
 }
+
+// An empty Set holds no Pung device, and that alone is no fault: it stands out
+// only beside a reason (seen on the owner's Push, 2026-12-06)
+func TestAnEmptySetIsNoAlarm(t *testing.T) {
+	f := &reportFacts{LiveRunning: true, DevicesKnown: true, PungRunning: "yes", VST3Scan: "on", Classes: 213}
+	for _, s := range f.standsOut() {
+		if strings.Contains(s, "no Pung device") {
+			t.Fatalf("an empty Set was called out: %q", s)
+		}
+	}
+	f.VST3Scan = "off"
+	found := false
+	for _, s := range f.standsOut() {
+		found = found || strings.Contains(s, "no Pung device")
+	}
+	if !found {
+		t.Fatal("no device with VST3 scanning off is not called out")
+	}
+}

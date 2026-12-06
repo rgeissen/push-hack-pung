@@ -394,7 +394,11 @@ func (f *reportFacts) standsOut() []string {
 	if f.ScriptAnswers == "no" && f.LiveRunning {
 		out = append(out, "The PushHack Remote Script does not answer while Live runs.")
 	}
-	if f.LiveRunning && f.DevicesKnown && len(f.Devices) == 0 && f.PungRunning == "yes" {
+	// no device in Live stands out only beside a reason for it: an empty Set has
+	// none too, and said alone it sent a helper the wrong way (seen on the
+	// owner's Push, 2026-12-06, with an empty Set after a restart)
+	if f.LiveRunning && f.DevicesKnown && len(f.Devices) == 0 && f.PungRunning == "yes" &&
+		(f.VST3Scan == "off" || len(f.Empty) > 0 || f.Classes <= 0) {
 		out = append(out, "Live runs and holds no Pung device that Pung knows of.")
 	}
 	return out
