@@ -7,8 +7,7 @@ package main
 // imports "C" out of it (engine.go, rtloop.go, rack_rt.go, ratebridge.go
 // and the Mac's), and this file answers for them with "there is no engine
 // here". Such a Pung is a deployment that synchronizes and plays nothing: an
-// Ableton Move beside Schwung (site/docs/PUNG-MOVE.md while the pilot is
-// private), where the modules, their firmware and the player's presets are
+// Ableton Move beside Schwung (docs/PUNG-MOVE.md), where the modules, their firmware and the player's presets are
 // Schwung's to play and Pung's to keep in step with the Push and the Mac.
 //
 // Nothing here is reached in such a Pung's ordinary life: main returns to

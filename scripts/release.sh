@@ -164,15 +164,46 @@ else
   echo "no PC package in this release ($WIN/windows.json: none)"
 fi
 
-python3 - "$VERSION" "$SITE_URL" "$MACJSON" "$WINJSON" > dist/release.json <<'PY'
+# The same release for an Ableton Move beside Schwung (move/build.sh, on any machine, from this very commit):
+# release.json names it ("move": the Pung Installer reads it there, and offers a Move only after its hidden
+# gesture). An experimental part of Pung, unannounced (docs/PUNG-MOVE.md). Where none was built, a release
+# has none, and says so.
+MOV=build/move/package
+MOVJSON=""
+if [ -f "$MOV/move.json" ]; then
+  MOVJSON=$(python3 - "$MOV" "$VERSION" "$SITE_URL" "$(git rev-parse HEAD)" "${PUNG_ALLOW_DIRTY:-}" <<'PY'
+import hashlib, json, os, sys
+d, version, site, head, loose = sys.argv[1:6]
+m = json.load(open(os.path.join(d, "move.json")))
+data = open(os.path.join(d, "pung-move-aarch64.tar.gz"), "rb").read()
+if m.get("version") != version:
+    sys.exit("the Move's package is Pung %s, this release is %s: move/build.sh" % (m.get("version"), version))
+if hashlib.sha256(data).hexdigest() != m.get("sha256") or len(data) != m.get("size"):
+    sys.exit("the Move's package is not the one move.json names: move/build.sh")
+if m.get("commit") != head and loose != "1":
+    sys.exit("the Move's package was built from %s, this release is %s: move/build.sh from the committed tree" % (str(m.get("commit"))[:12], head[:12]))
+m["download_url"] = "%s/releases/v%s/pung-move-aarch64.tar.gz" % (site, version)
+print(json.dumps({k: m[k] for k in ("version", "download_url", "sha256", "size", "arch")}))
+PY
+) || exit 1
+  cp "$MOV/pung-move-aarch64.tar.gz" dist/pung-move-aarch64.tar.gz
+  echo "dist/pung-move-aarch64.tar.gz: $(($(wc -c < dist/pung-move-aarch64.tar.gz) / 1048576)) MB, the same Pung for a Move"
+else
+  rm -f dist/pung-move-aarch64.tar.gz
+  echo "no Move package in this release ($MOV/move.json: none)"
+fi
+
+python3 - "$VERSION" "$SITE_URL" "$MACJSON" "$WINJSON" "$MOVJSON" > dist/release.json <<'PY'
 import datetime, json, sys
-version, site, mac, win = sys.argv[1:5]
+version, site, mac, win, move = sys.argv[1:6]
 r = {"version": version, "download_url": "%s/releases/v%s/pung.tar.gz" % (site, version),
      "released_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 if mac:
     r["macos"] = json.loads(mac)
 if win:
     r["windows"] = json.loads(win)
+if move:
+    r["move"] = json.loads(move)
 print(json.dumps(r, indent=2))
 PY
 
@@ -212,6 +243,12 @@ if [ -f dist/pung-windows-x86_64.tar.gz ]; then
   live_put dist/pung-windows-x86_64.tar.gz "releases/v$VERSION/pung-windows-x86_64.tar.gz"
   echo "$(shasum -a 256 dist/pung-windows-x86_64.tar.gz | cut -d' ' -f1)  pung-windows-x86_64.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
   live_check "$SITE_URL/releases/v$VERSION/pung-windows-x86_64.tar.gz" "$WSIZE"
+fi
+if [ -f dist/pung-move-aarch64.tar.gz ]; then
+  VSIZE=$(wc -c < dist/pung-move-aarch64.tar.gz | tr -d ' ')
+  live_put dist/pung-move-aarch64.tar.gz "releases/v$VERSION/pung-move-aarch64.tar.gz"
+  echo "$(shasum -a 256 dist/pung-move-aarch64.tar.gz | cut -d' ' -f1)  pung-move-aarch64.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
+  live_check "$SITE_URL/releases/v$VERSION/pung-move-aarch64.tar.gz" "$VSIZE"
 fi
 
 # then what names it: pung.live's release.json, and main's (the store's)

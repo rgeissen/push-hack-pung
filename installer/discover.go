@@ -149,7 +149,7 @@ func discoverPushes(ctx context.Context) (found []foundPush, denied bool) {
 			switch {
 			case isPushPage(ctx, ip):
 				kind = "push"
-			case movePayload != nil && isMoveManager(ip):
+			case st.moveShown() && isMoveManager(ip):
 				kind = "move"
 			}
 			if kind != "" {

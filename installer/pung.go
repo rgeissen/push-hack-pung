@@ -25,6 +25,9 @@ type release struct {
 	Macos *macRelease `json:"macos,omitempty"`
 	// Windows: the same release's package for a PC (mac_windows.go), where it has one
 	Windows *macRelease `json:"windows,omitempty"`
+	// Move: the same release's Pung for an Ableton Move beside Schwung (move.go; move/build.sh), where
+	// it has one. An experimental part of Pung, unannounced: offered only after the hidden gesture.
+	Move *macRelease `json:"move,omitempty"`
 }
 
 // latestPung: the newest Pung, from pung.live, else from the copy on GitHub

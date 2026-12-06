@@ -1,4 +1,5 @@
-# the pilot installer's Move target, pressed in WebKit against the real Move: run <url-with-token> <move ip>
+# the installer's Move target, pressed in WebKit against a real Move: run <url-with-token> <move ip>
+# (the installer started with PUNG_INSTALL_JSON naming a release that has a package for a Move)
 import sys, time
 from playwright.sync_api import sync_playwright
 url, ip = sys.argv[1], sys.argv[2]
@@ -11,8 +12,12 @@ def ok(c, w):
 with sync_playwright() as p:
     b = p.webkit.launch(); pg = b.new_page(viewport={"width": 1100, "height": 950})
     pg.goto(url)
+    pg.wait_for_selector("#panel h1", timeout=20000)
+    time.sleep(1.5)
+    for i in range(5):  # the hidden gesture: five presses on the logo
+        pg.click(".logo"); time.sleep(0.15)
     pg.wait_for_selector("#pick-move", timeout=20000)
-    ok(True, "the first question offers an Ableton Move (the pilot's build carries Pung for it)")
+    ok(True, "the hidden gesture offers an Ableton Move")
     pg.screenshot(path=out + "/move-1-choose.png", full_page=True)
     pg.click("#pick-move")
     pg.wait_for_selector("text=Find your Move", timeout=20000)
@@ -39,7 +44,7 @@ with sync_playwright() as p:
     txt = pg.inner_text("#panel")
     ok("Connect it on pung.live" in txt, "done: the hand-off to pung.live is offered")
     ok(ip + ":7720" in pg.content() or ip in txt, "done: the Move's address is named")
-    ok("Tools" in txt and "Pung" in txt, "done: the way to say yes on the Move is named (Schwung's Tools, Pung)")
+    ok("joins your account" in txt, "done: it joins the account by the sign-in")
     steps = pg.inner_text(".steps") if pg.query_selector(".steps") else ""
     ok("Restarting the Move" in steps and "runs on your Move" in steps, "the steps: restart, then Pung runs beside Schwung")
     pg.screenshot(path=out + "/move-4-done.png", full_page=True)

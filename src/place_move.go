@@ -5,7 +5,7 @@ package main
 import "fmt"
 
 // place_move.go: where Pung's things are on an Ableton Move, beside Schwung
-// (site/docs/PUNG-MOVE.md while the pilot is private). Built with
+// (docs/PUNG-MOVE.md). Built with
 // `-tags move`, cgo off: a Pung that synchronizes and plays nothing
 // (engine_nocgo.go). Everything is on the Move's data partition, which an
 // Ableton update and Schwung's installer both leave to the player:

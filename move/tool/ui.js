@@ -2,7 +2,7 @@
  * Pung on an Ableton Move: the screen of the sync, and the press at the machine.
  *
  * Pung's own program runs beside Schwung and keeps this Move's instrument
- * firmware and presets in step with the player's other deployments (a Push,
+ * firmware, samples and presets in step with the player's other deployments (a Push,
  * a Mac). It draws nothing itself: Schwung has the screen. This tool is that
  * screen. It reads what Pung answers on this Move (127.0.0.1:7720) and shows
  * how the sync stands; and when an account on pung.live asks for this Move,
@@ -131,7 +131,7 @@ function who(w) {
 function drawQuestion(w) {
     header("Let this Move in?");
     print(X, 13, fit(who(w)), 1);
-    paragraph(24, "It shares firmware and presets with your Pungs.", 3);
+    paragraph(24, "It shares firmware, samples and presets.", 3);
     foot("< Yes", "No >");     // (the left four pad columns, the right four)
 }
 

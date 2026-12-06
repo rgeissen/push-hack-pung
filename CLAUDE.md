@@ -23,6 +23,7 @@ release, and native instruments built from gearmulator (`native/`).
 | Pung as an AUv3: Logic and GarageBand on a Mac, then an iPad (a design, nothing built; its proof in order) | `docs/PUNG-AUV3.md` |
 | Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (Pung 0.9.0; needs Max for Live) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
 | The Pung Rack: playing without a DAW on a Mac or a PC - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
+| Pung on an Ableton Move beside Schwung: a sync participant with no engine, **experimental and unannounced** (the owner, 2026-12-06: no release note, post, manual section or page names it until he says); the installer offers it after a hidden gesture | `docs/PUNG-MOVE.md`, `src/place_move.go`, `installer/move.go`, `move/` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
@@ -682,6 +683,11 @@ caught it.
    0.8.3, a round of its own later, since it changes what 19 clock-aware instruments do). sfz 0.6.7 took Pung's fix upstream (schwung-sfz#5); its recipe now patches
    only a source that still needs it. Machinemodule (an Elektron Machinedrum emulation on gearmulator, the
    player's firmware) is left for a round of its own under the emulator rules; beat_repeat names no licence.
+4d. **The Move's package** (experimental, unannounced: `docs/PUNG-MOVE.md`): `move/build.sh` after the last
+   commit (any machine, no Docker) writes `build/move/package/` with its `move.json`; `release.sh` names it in
+   `release.json` as `move` and `release-check.py` holds it to the version and commit. Without it a release has
+   none and the installer offers no Move. Test the installer's Move target with `installer/test/move/run.sh`
+   (a stand-in Move in Docker, the page pressed in WebKit). Nothing in the release note names it.
 4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
    in `scripts/local-sources.json` from its working copy, and the packaging names that copy's head as the
    module's commit, whatever the binary was built from. For 0.6.6 the Surge fork (`../schwung-surge`,

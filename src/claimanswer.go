@@ -2,7 +2,7 @@ package main
 
 // claimanswer.go: the press at the machine where Pung has no view of its
 // own. On a Move, Pung draws nothing: Schwung has the screen, and a small
-// Schwung tool (`pung`, site/docs/PUNG-MOVE.md while the pilot is private)
+// Schwung tool (`pung`, docs/PUNG-MOVE.md)
 // shows the question and takes the Yes or No. What a tool's script can do is
 // write a file (host_write_file), so the answer is one:
 //

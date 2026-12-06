@@ -1,33 +1,54 @@
 #!/bin/sh
 # move/build.sh: Pung for an Ableton Move, beside Schwung - a Pung that
-# synchronizes and plays nothing (place_move.go, engine_nocgo.go). Built on a
-# Mac with the project's Go, for linux/arm64 with cgo off: no chain host, no
-# realtime loop, no rack, so no C at all. -> build/move/pung
+# synchronizes and plays nothing (place_move.go, engine_nocgo.go; docs/PUNG-MOVE.md).
+# An experimental part of Pung, unannounced (the owner, 2026-12-06). Built on
+# any machine with the project's Go, for linux/arm64 with cgo off: no chain
+# host, no realtime loop, no rack, so no C at all.
 #
-#   move/build.sh              the Move's Pung
-#   move/build.sh --installer  and the pilot's Pung Installer carrying it (-tags movepilot),
-#                              for this Mac: build/move/pung-installer
+#   move/build.sh     -> build/move/pung, and the release's package of it:
+#                        build/move/package/pung-move-aarch64.tar.gz and move.json
+#                        (scripts/release.sh names it in release.json as "move";
+#                        the Pung Installer fetches it from there)
 #
-# While the pilot is private the design is site/docs/PUNG-MOVE.md, and the
-# installer that carries a Move is never the published one.
+# The package holds what goes into Schwung's Tools on the Move: the program,
+# the tool's module.json and ui.js (its screen), and boot-entry.sh (the boot
+# target that starts the sync before Schwung). Build it from the committed
+# tree: the release refuses a package built from another commit.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 GO="$here/build/tools/go/bin/go"
 [ -x "$GO" ] || GO=go
 version=$(cat "$here/VERSION")
-mkdir -p "$here/build/move"
+out="$here/build/move"
+pkg="$out/package"
+mkdir -p "$out"
 cd "$here/src"
 GOFLAGS=-mod=mod CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$GO" build -tags move -trimpath \
-  -ldflags "-s -w -X main.buildVersion=$version-move" -o "$here/build/move/pung" .
-ls -la "$here/build/move/pung"
+  -ldflags "-s -w -X main.buildVersion=$version" -o "$out/pung" .
+ls -la "$out/pung"
 
-if [ "${1:-}" = "--installer" ]; then
-  payload="$here/installer/movepayload"
-  rm -rf "$payload" && mkdir -p "$payload"
-  cp "$here/build/move/pung" "$here/move/tool/module.json" "$here/move/tool/ui.js" "$here/move/tool/boot-entry.sh" "$payload/"
-  printf '%s-move\n' "$version" > "$payload/version.txt"
-  iv=$(cat "$here/installer/VERSION")
-  cd "$here/installer"
-  GOFLAGS=-mod=mod CGO_ENABLED=0 "$GO" build -tags movepilot -trimpath -ldflags "-s -w -X main.version=$iv-move" -o "$here/build/move/pung-installer" .
-  ls -la "$here/build/move/pung-installer"
+rm -rf "$pkg" && mkdir -p "$pkg/stage/pung"
+cp "$out/pung" "$here/move/tool/module.json" "$here/move/tool/ui.js" "$here/move/tool/boot-entry.sh" "$pkg/stage/pung/"
+chmod 755 "$pkg/stage/pung/pung" "$pkg/stage/pung/boot-entry.sh"
+chmod 644 "$pkg/stage/pung/module.json" "$pkg/stage/pung/ui.js"
+# (no owner of this machine in the archive, and on a Mac none of its own metadata: macOS's tar adds a "._"
+# file for each file with extended attributes, which the installer rightly refuses as not Pung's)
+if tar --version 2>/dev/null | grep -q bsdtar; then
+  xattr -cr "$pkg/stage" 2>/dev/null || true
+  COPYFILE_DISABLE=1 tar -C "$pkg/stage" --no-mac-metadata --uid 0 --gid 0 --uname root --gname root -cf - pung | gzip -n -9 > "$pkg/pung-move-aarch64.tar.gz"
+else
+  tar -C "$pkg/stage" --owner=0 --group=0 -cf - pung | gzip -n -9 > "$pkg/pung-move-aarch64.tar.gz"
 fi
+rm -rf "$pkg/stage"
+commit=$(git -C "$here" rev-parse HEAD)
+dirty=$(git -C "$here" status --porcelain -- src move | head -1)
+python3 - "$pkg" "$version" "$commit" "$dirty" <<'PY'
+import hashlib, json, os, sys
+d, version, commit, dirty = sys.argv[1:5]
+data = open(os.path.join(d, "pung-move-aarch64.tar.gz"), "rb").read()
+m = {"version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "arch": "aarch64",
+     "commit": commit if not dirty else "uncommitted"}
+json.dump(m, open(os.path.join(d, "move.json"), "w"), indent=2)
+print(json.dumps(m, indent=2))
+PY
+echo "$pkg/pung-move-aarch64.tar.gz: $(($(wc -c < "$pkg/pung-move-aarch64.tar.gz") / 1048576)) MB, Pung $version for a Move"

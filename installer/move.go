@@ -2,7 +2,7 @@ package main
 
 // move.go: Pung onto an Ableton Move, beside Schwung - a Pung that
 // synchronizes and plays nothing (core: place_move.go; the design is
-// site/docs/PUNG-MOVE.md while the pilot is private). Independent of Schwung's
+// docs/PUNG-MOVE.md). Independent of Schwung's
 // installer in process: nothing of it is run, read or changed. Not independent
 // of Schwung being there: a Move without Schwung has no module tree and no
 // preset folder, so there is nothing to keep in step, and the installer says so
@@ -16,9 +16,12 @@ package main
 // partition, which an Ableton update and Schwung's installer both leave to the
 // player; nothing needs root.
 //
-// What goes onto the Move is this installer's own payload (movePayload: the
-// arm64 Pung and the Schwung tool that is its screen), carried in the pilot's
-// build of the installer (-tags movepilot) and in no public one.
+// What goes onto the Move is the release's package for it (release.json "move":
+// the arm64 Pung and the Schwung tool that is its screen; move/build.sh),
+// downloaded and checked by its checksum as a computer's package is. An
+// experimental part of Pung, unannounced (the owner, 2026-12-06): the page
+// offers a Move only after a hidden gesture (five presses on the logo), and
+// only where the release has a package for it. docs/PUNG-MOVE.md.
 
 import (
 	"bytes"
@@ -26,10 +29,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -359,8 +363,18 @@ func installMove() {
 		st.fail(why, msg)
 		st.set(func() { st.Phase = "failed" })
 	}
-	if movePayload == nil {
-		fail("payload", "This installer carries no Pung for a Move.")
+	st.done.Store(0)
+	st.total.Store(0)
+	st.say("Finding the newest Pung")
+	rel, err := latestPung(st.Manifest)
+	if err != nil {
+		fail("release", "The newest Pung could not be found: "+err.Error())
+		return
+	}
+	st.set(func() { st.Latest = &rel })
+	m := rel.Move
+	if m == nil || m.DownloadURL == "" || m.SHA256 == "" {
+		fail("release", "This release of Pung has no package for a Move.")
 		return
 	}
 	sg, addr := st.signer, st.addr()
@@ -375,12 +389,37 @@ func installMove() {
 		fail("schwung", "Schwung is not on this Move. Pung keeps Schwung's instruments and presets in step, so Schwung goes first: install it with its own installer, then run this one again.")
 		return
 	}
+	// the release's package, downloaded here and checked by its checksum before anything reaches the Move
+	tmp, err := os.MkdirTemp("", "pung-move-")
+	if err != nil {
+		fail("download", err.Error())
+		return
+	}
+	defer os.RemoveAll(tmp)
+	stop := make(chan bool)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(250 * time.Millisecond):
+				st.set(func() { st.DLDone, st.DLTotal = st.done.Load(), st.total.Load() })
+			}
+		}
+	}()
+	fresh, err := fetchUnpack(m, tmp, "pung", st.done.Store, st.total.Store, st.say)
+	close(stop)
+	st.set(func() { st.DLDone, st.DLTotal = st.done.Load(), st.total.Load() })
+	if err != nil {
+		fail("download", "Pung for the Move could not be downloaded: "+err.Error())
+		return
+	}
 	st.say("Putting Pung on your Move")
 	files := []struct{ name, mode string }{{"pung", "755"}, {"module.json", "644"}, {"ui.js", "644"}, {"boot-entry.sh", "755"}}
 	for _, f := range files {
-		data, err := fs.ReadFile(movePayload, f.name)
+		data, err := os.ReadFile(filepath.Join(fresh, f.name))
 		if err != nil {
-			fail("payload", "The installer's payload lacks "+f.name+": "+err.Error())
+			fail("download", "The package for the Move lacks "+f.name)
 			return
 		}
 		remote := moveToolDir + "/" + f.name
@@ -468,16 +507,4 @@ func rememberMoveID(c *client, addr string) {
 		}
 	}
 	keepWord(addr, id)
-}
-
-// movePayloadVersion: the Pung the payload carries ("" without one)
-func movePayloadVersion() string {
-	if movePayload == nil {
-		return ""
-	}
-	b, err := fs.ReadFile(movePayload, "version.txt")
-	if err != nil {
-		return "?"
-	}
-	return strings.TrimSpace(string(b))
 }

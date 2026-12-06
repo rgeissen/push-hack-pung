@@ -137,6 +137,16 @@ if os.path.exists(wp):
         problems.append(f"the PC's package was built from {str(pc.get('commit'))[:12]}: windows/build.sh, "
                         "windows/build-modules.sh and windows/package.sh from the committed tree")
 
+# the Move's package (move/build.sh), where one was built: held to this release's version and commit as the
+# PC's is. None: the release has no Move package (release.sh says so). An experimental part, unannounced.
+vp = os.path.join(ROOT, "build/move/package/move.json")
+if os.path.exists(vp):
+    mv = json.load(open(vp))
+    if mv.get("version") != version:
+        problems.append(f"the Move's package is Pung {mv.get('version')}, this release is {version}: move/build.sh")
+    if mv.get("commit") != git("rev-parse", "HEAD"):
+        problems.append(f"the Move's package was built from {str(mv.get('commit'))[:12]}: move/build.sh from the committed tree")
+
 # the Mac's package (macos/package.sh, on a Mac): the same Pung, from this very commit, with the Mac's
 # pack made from this release's pack. PUNG_NO_MAC=1: a release for the Push alone, on purpose.
 if os.environ.get("PUNG_NO_MAC") != "1":

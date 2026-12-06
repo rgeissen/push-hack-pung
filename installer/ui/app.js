@@ -5,7 +5,7 @@
   const KEY = location.hash.slice(1);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  let S = null, sig = "", lastPhase = "", searchAsked = false;
+  let S = null, sig = "", lastPhase = "", searchedFor = "";
 
   async function call(path, body) {
     const r = await fetch("/api/" + path, { method: "POST", headers: { "X-Pung-Key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -35,8 +35,12 @@
   // this computer, as the page calls it: a Mac or a PC (the code's "mac" target is either)
   const here = () => S.computer || "Mac";
   const pc = () => here() === "PC";
-  // a Move: an Ableton Move beside Schwung, offered only by an installer that carries Pung for it (move.go)
+  // a Move: an Ableton Move beside Schwung (move.go). An experimental part of Pung, unannounced: offered
+  // only after the hidden gesture (five presses on the logo, below), and only where the release has a
+  // package for it
   const move = () => S.target === "move";
+  const moveV = () => (S.latest && S.latest.move && S.latest.move.version) || "";
+  const moveOn = () => !!(S.move_shown && moveV());
   // n: a step's number in the rail shown ("Step 3" on the way to a Push is "Step 1" on a Mac)
   const n = (step) => ORDER.indexOf(step) + 1;
 
@@ -108,11 +112,11 @@
     switch (S.phase) {
       case "choose":
         return `<p class="kicker">Pung Installer</p><h1>Where should Pung go?</h1>
-          <p class="lead">Pung runs on an Ableton Push 3${S.on_computer ? `, and on a ${pc() ? "PC" : "Mac"} beside Ableton Live` : ""}${S.move_payload ? ", and keeps an Ableton Move with Schwung in step" : ""}. The installer does one at a time; run it again for another.</p>
+          <p class="lead">Pung runs on an Ableton Push 3${S.on_computer ? `, and on a ${pc() ? "PC" : "Mac"} beside Ableton Live` : ""}${moveOn() ? ", and keeps an Ableton Move with Schwung in step" : ""}. The installer does one at a time; run it again for another.</p>
           <div class="choice">
             <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
             ${S.on_computer ? `<button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>` : ""}
-            ${S.move_payload ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move</b><span>With Schwung on it. Pung runs beside Schwung and keeps the instruments' firmware and your presets in step with your Push and your Mac. It plays nothing itself: Schwung does.</span></button>` : ""}
+            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">experimental</span></b><span>With Schwung on it. Pung runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs. It plays nothing itself: Schwung does.</span></button>` : ""}
           </div>`;
       case "find":
       case "finding": {
@@ -256,7 +260,7 @@
 
   // ---- an Ableton Move ------------------------------------------------------------------------------
   function readyMove(err) {
-    const m = S.move || {}, v = S.move_payload;
+    const m = S.move || {}, v = moveV();
     const back = `<button class="btn ghost" id="back" type="button">Another Move</button>`;
     if (!m.schwung_ok) {
       return `<p class="kicker">Step 3</p><h1>Schwung is not on this Move</h1>
@@ -271,7 +275,7 @@
     rows.push(!m.pung
       ? `<div><span class="dot add">+</span><span><b>Pung</b> <span class="sub">the sync, beside Schwung: not installed yet</span></span><span class="v">${esc(v)}</span></div>`
       : act === "update"
-        ? `<div><span class="dot up">↑</span><span><b>Pung</b> <span class="sub">${esc(m.pung)} installed, this installer carries a newer one</span></span><span class="v">${esc(m.pung)} → ${esc(v)}</span></div>`
+        ? `<div><span class="dot up">↑</span><span><b>Pung</b> <span class="sub">${esc(m.pung)} installed, a newer one is out</span></span><span class="v">${esc(m.pung)} → ${esc(v)}</span></div>`
         : `<div><span class="dot ok">✓</span><span><b>Pung</b> <span class="sub">${m.pung_running ? "running" : "installed, not running"}</span></span><span class="v">${esc(m.pung)}</span></div>`);
     rows.push(m.synced
       ? `<div><span class="dot ok">✓</span><span><b>Starts with the Move</b> <span class="sub">the boot target "Schwung + Pung sync"</span></span><span class="v">on</span></div>`
@@ -290,10 +294,10 @@
     const m = S.move || {};
     const at = m.ip4 || m.addr, here = at + ":7720";
     const items = [];
-    items.push(`<div class="item"><span class="n">1</span><div><p><b>Connect it on pung.live.</b> Your Move answers at <b>${esc(at)}</b>, port 7720. This button hands the address to the Deployments page, nothing to type; add it there to your account.</p>
+    items.push(`<div class="item"><span class="n">1</span><div><p><b>Connect it on pung.live.</b> Your Move answers at <b>${esc(at)}</b>, port 7720. This button hands the address to the Deployments page, nothing to type. Signed in, add it there: it joins your account.</p>
       <div class="row"><a class="btn primary" href="https://pung.live/deployments.html#add=${encodeURIComponent(here)}" target="_blank" rel="noopener">Connect it on pung.live ↗</a></div></div></div>`);
-    items.push(`<div class="item"><span class="n">2</span><div><p><b>Then say yes on the Move.</b> In Schwung's menu, under Tools, open <b>Pung</b>: it asks whether to let your account in. The green pads are Yes.</p>
-      <p class="sub">From then on your instruments' firmware and your presets stay in step between this Move and your other deployments, by themselves.</p></div></div>`);
+    items.push(`<div class="item"><span class="n">2</span><div><p><b>That is all.</b> From then on your instruments' firmware, samples and presets stay in step between this Move and your other Pungs, by themselves.</p>
+      <p class="sub">Only a Move that belongs to another account already asks first: in Schwung's menu, under Tools, open <b>Pung</b>, and press the green pads for Yes.</p></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on your Move</h1>${steps()}
       <div class="alert ok"><p>Pung runs beside Schwung ${esc(m.schwung)} and starts with the Move. You can close the installer, or keep it for the steps below.</p></div>
       <div class="next">${items.join("")}</div>
@@ -431,8 +435,8 @@
     on("recheck", () => act("recheck"));
     on("rescan", () => act("discover"));
     document.querySelectorAll(".pick-push").forEach((b) => { b.onclick = () => act("find", { addr: b.dataset.addr }); });
-    // the find step looks for Pushes by itself, once (discover.go)
-    if (S.phase === "find" && (S.target === "push" || S.target === "move") && !S.searched && !S.scanning && !searchAsked) { searchAsked = true; call("discover").catch(() => {}); }
+    // the find step looks for Pushes (or a Move) by itself, once for each (discover.go)
+    if (S.phase === "find" && (S.target === "push" || S.target === "move") && !S.searched && !S.scanning && searchedFor !== S.target) { searchedFor = S.target; call("discover").catch(() => {}); }
     on("reactivate", () => act("reactivate"));
     on("copy", async () => {
       try { await navigator.clipboard.writeText(S.pubkey); } catch (e) {
@@ -456,6 +460,17 @@
   }
 
   if (!KEY) { gone(); return; }
+  // the hidden gesture: five presses on the logo within three seconds offer an Ableton Move (experimental,
+  // unannounced: move.go)
+  const logo = document.querySelector(".logo");
+  if (logo) {
+    let taps = [];
+    logo.addEventListener("click", () => {
+      const now = Date.now();
+      taps = taps.filter((t) => now - t < 3000).concat(now);
+      if (taps.length >= 5 && !S.move_shown) { taps = []; act("reveal-move"); }
+    });
+  }
   // the footer's report: what the installer did, saved as a file to send when asking for help (report.go)
   const rep = $("report");
   if (rep) rep.onclick = async () => {

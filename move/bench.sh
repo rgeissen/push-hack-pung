@@ -1,6 +1,6 @@
 #!/bin/sh
 # move/bench.sh: what Pung costs on an Ableton Move, measured on the Move beside
-# Move's own program and Schwung, and held to limits: a pilot build that goes
+# Move's own program and Schwung, and held to limits: a build that goes
 # past one fails. Read only, except with --sync, which writes one test preset
 # on the Move the way Schwung's My Presets saves it, times its way to the Push,
 # and removes it again on both.

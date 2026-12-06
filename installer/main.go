@@ -51,14 +51,17 @@ type state struct {
 
 	// Target: where Pung goes: "push", "mac" (this computer, where it is one: mac.go), or "move" (an
 	// Ableton Move beside Schwung: move.go). "": not chosen yet.
-	Target      string    `json:"target"`
-	OnComputer  bool      `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
-	Computer    string    `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
-	Mac         *macInfo  `json:"mac"`
-	Move        *moveInfo `json:"move"`
-	MovePayload string    `json:"move_payload"` // the Pung for a Move this installer carries ("": none, and no Move is offered)
-	Removed     bool      `json:"removed"`      // Pung was just taken off this Mac
-	Rack        bool      `json:"rack"`         // the player asked to play without a DAW
+	Target     string    `json:"target"`
+	OnComputer bool      `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
+	Computer   string    `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
+	Mac        *macInfo  `json:"mac"`
+	Move       *moveInfo `json:"move"`
+	// MoveShown: the Move is offered (an experimental part of Pung, unannounced: the hidden gesture on
+	// the page, five presses on the logo, or -target move). The page offers it where the release has a
+	// package for it (Latest.Move).
+	MoveShown bool `json:"move_shown"`
+	Removed   bool `json:"removed"` // Pung was just taken off this Mac
+	Rack      bool `json:"rack"`    // the player asked to play without a DAW
 
 	Addr           string      `json:"addr"`
 	Phase          string      `json:"phase"` // choose | find | finding | key | waiting | code | adding | inspecting | ready | installing | done | failed
@@ -229,10 +232,11 @@ func waitKey() {
 	})
 }
 
-func (s *state) phase() string  { s.mu.Lock(); defer s.mu.Unlock(); return s.Phase }
-func (s *state) scanning() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.Scanning }
-func (s *state) target() string { s.mu.Lock(); defer s.mu.Unlock(); return s.Target }
-func (s *state) addr() string   { s.mu.Lock(); defer s.mu.Unlock(); return s.Addr }
+func (s *state) phase() string   { s.mu.Lock(); defer s.mu.Unlock(); return s.Phase }
+func (s *state) scanning() bool  { s.mu.Lock(); defer s.mu.Unlock(); return s.Scanning }
+func (s *state) target() string  { s.mu.Lock(); defer s.mu.Unlock(); return s.Target }
+func (s *state) addr() string    { s.mu.Lock(); defer s.mu.Unlock(); return s.Addr }
+func (s *state) moveShown() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.MoveShown }
 
 // install: Push Hack where it is missing, then Pung
 func install() {
@@ -414,6 +418,16 @@ func api(w http.ResponseWriter, r *http.Request) {
 		if st.phase() == "key" {
 			go waitKey()
 		}
+	case "/api/reveal-move": // the hidden gesture: the Move is offered from now on (move.go)
+		if !busy() {
+			st.set(func() {
+				st.MoveShown = true
+				st.Searched, st.Found = false, nil // (a search before the gesture looked for Pushes alone)
+				if st.Phase != "installing" && st.Phase != "done" {
+					st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "", "choose", "", "", nil
+				}
+			})
+		}
 	case "/api/target": // a Push, or this Mac; "": back to the choice
 		if !busy() {
 			switch {
@@ -424,11 +438,12 @@ func api(w http.ResponseWriter, r *http.Request) {
 				})
 			case body.Target == "push":
 				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "push", "find", "", "", nil })
-			case body.Target == "move" && movePayload != nil:
+			case body.Target == "move" && st.moveShown():
 				st.set(func() {
 					st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Addr = "move", "find", "", "", nil, "move.local"
+					st.Searched, st.Found = false, nil // (what was found was for a Push)
 				})
-			case onComputer || movePayload != nil:
+			case onComputer || st.moveShown():
 				st.set(func() { st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "", "choose", "", "", nil })
 			}
 		}
@@ -550,9 +565,9 @@ func main() {
 	// on a computer the first question is where Pung goes (and wherever a Move is offered); elsewhere it
 	// goes onto a Push
 	st.OnComputer, st.Computer = onComputer, computerName
-	st.MovePayload = movePayloadVersion()
+	st.MoveShown = *target == "move"
 	st.Target = "push"
-	if onComputer || movePayload != nil {
+	if onComputer || st.MoveShown {
 		st.Target, st.Phase = "", "choose"
 		switch *target {
 		case "mac":
@@ -563,9 +578,7 @@ func main() {
 		case "push":
 			st.Target, st.Phase = "push", "find"
 		case "move":
-			if movePayload != nil {
-				st.Target, st.Phase, st.Addr = "move", "find", normAddrMove(*addr)
-			}
+			st.Target, st.Phase, st.Addr = "move", "find", normAddrMove(*addr)
 		}
 	}
 
