@@ -348,6 +348,14 @@ func (u *surface) collNamed(ed *nameEd, name string) {
 	}
 }
 
+// actionOn: whether the lower row's button i does something now
+func (cv *collectScreen) actionOn(list []collection, i int) bool {
+	if (i == 1 || i == 2) && (cv.cur >= len(list) || list[cv.cur].ID == collFavourites) {
+		return false // (Favourites keeps its name and its colour)
+	}
+	return collectActions[i] != ""
+}
+
 func (u *surface) drawCollect(img *image.NRGBA) {
 	if cv := u.collectShown(); cv != nil {
 		u.drawCollectScreen(img, cv)
@@ -367,12 +375,14 @@ func (u *surface) drawCollectScreen(img *image.NRGBA, cv *collectScreen) {
 	label(img, 12, hdBase, fitLabel(fmt.Sprintf("%s - IN %d COLLECTION%s", strings.ToUpper(cv.of.name), n0, map[bool]string{true: "", false: "S"}[n0 == 1]), scrW/2), cFg, -1)
 	if cv.err != "" {
 		label(img, scrW-8, hdBase, fitLabel(cv.err, scrW/2-24), cWarn, 1)
+	} else if u.pointerShown() {
+		label(img, scrW-8, hdBase, "CLICK TO CHOOSE, CLICK THE CHOSEN ONE: IN OR OUT", cDim, 1)
 	} else {
 		label(img, scrW-8, hdBase, "THE JOG TURNS, A PRESS PUTS IT IN OR TAKES IT OUT", cDim, 1)
 	}
 	list := cv.list()
-	cw, n := 228, len(list)+1
-	first := max(0, min(cv.cur-3, n-4))
+	cw, n := tagCardW, len(list)+1
+	first := cardsFirst(cv.cur, n)
 	for i := 0; i < 4 && first+i < n; i++ {
 		x, y, h := 8+i*(cw+10), 40, 74
 		j := first + i
@@ -410,10 +420,7 @@ func (u *surface) drawCollectScreen(img *image.NRGBA, cv *collectScreen) {
 			continue
 		}
 		x, w := i*colW+7, colW-14
-		on := true
-		if (i == 1 || i == 2) && (cv.cur >= len(list) || list[cv.cur].ID == collFavourites) {
-			on = false // (Favourites keeps its name and its colour)
-		}
+		on := cv.actionOn(list, i)
 		c := cFaint
 		if on {
 			c = cFg

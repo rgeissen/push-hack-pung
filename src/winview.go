@@ -267,10 +267,7 @@ func (w *winView) hitMap() []byte {
 	var top, bot, enc [8]bool
 	press := [][4]int{}                    // places a press does something, beside the buttons, the sections and the controls
 	if u.view == "sounds" && u.sb != nil { // the sounds' list has no buttons' rows: it is pressed where things are
-		press = append(press, [4]int{0, swTop, swSrcW - 1, len(sourceNames) * swRowH}, [4]int{swGridX, swTop, swCols * swColW, swRows * swRowH}, [4]int{swFavX, swFootY, scrW - swFavX, scrH - swFootY})
-		if u.sb.hasBanks() {
-			press = append(press, [4]int{swSrcW, swTop, swBankW - 1, min(swRows, u.sb.m.banksN) * swRowH})
-		}
+		press = u.swPress()
 		b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH})
 		return b
 	}
@@ -538,6 +535,23 @@ func (w *winView) input(ev winEvent) {
 		u.winSounds(w, ev, x, y)
 		return
 	}
+	// the name editor (a new collection's name, Save As, Rename): the keyboard types
+	// (sounds_win.go); a press or a turn on its buttons and letters is the Push's
+	ed := u.edOf()
+	if u.view != "name" {
+		ed = nil
+	}
+	if ed != nil && ev.E == "key" {
+		u.winNameKey(ev)
+		u.mu.Unlock()
+		u.wake()
+		return
+	}
+	var edWas string
+	edCur := -1
+	if ed != nil {
+		edWas, edCur = string(ed.r), ed.cur
+	}
 	tag, onTag := u.soundTagAt(x, y)
 	sounds := u.view == "chain" && u.open && u.hasSounds()
 	zone, i := u.winZone(x, y)
@@ -676,6 +690,9 @@ func (w *winView) input(ev winEvent) {
 	}
 	// a window is its device: whatever was pressed, the device stays open
 	u.mu.Lock()
+	if ed != nil && u.view == "name" && u.edOf() == ed && (string(ed.r) != edWas || ed.cur != edCur) {
+		ed.edFollow() // (the keyboard's caret goes where the buttons and the encoders left the cursor)
+	}
 	if !u.open || u.view == "" {
 		u.open = true
 	}
@@ -769,7 +786,8 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 			st["tag"], st["tag_says"] = tag, u.soundTag()
 		}
 		if sb := u.sb; sb != nil && u.view == "sounds" { // the sounds' list (sounds_win.go)
-			st["sounds"] = map[string]any{"source": sb.source, "cursor": sb.cursor[sb.source], "first_column": sb.winCol, "count": len(sb.rows()), "menu": sb.menu != nil}
+			st["sounds"] = map[string]any{"source": sb.source, "cursor": sb.cursor[sb.source], "first_column": sb.winCol, "count": len(sb.rows()), "menu": sb.menu != nil,
+				"filter": sb.fview, "picks": sb.picks, "search": sb.q, "searching": sb.se != nil, "tags": sb.tv != nil, "collect": sb.cv != nil}
 		}
 		if c := u.segPanel(); c != nil {
 			rects := map[string][4]int{}

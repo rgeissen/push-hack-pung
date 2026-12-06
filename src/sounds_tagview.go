@@ -422,11 +422,7 @@ func (u *surface) sbTagButton(n byte, press bool) bool {
 	}
 	if sb.combined() && n >= 102 && n < 107 && sb.menu == nil { // a source's button: the Source pick
 		if press {
-			t := sourceTags[n-102]
-			if sb.picks["Source"] == t {
-				t = ""
-			}
-			u.setPick("Source", t)
+			u.toggleSource(int(n - 102))
 		}
 		return true
 	}
@@ -450,6 +446,15 @@ func (u *surface) sbTagButton(n byte, press bool) bool {
 		return true
 	}
 	return false
+}
+
+// toggleSource: a source as the filter's Source pick, or off again
+func (u *surface) toggleSource(i int) {
+	t := sourceTags[i]
+	if u.sb.picks["Source"] == t {
+		t = ""
+	}
+	u.setPick("Source", t)
 }
 
 var tagScreenActions = [8]string{"CONFIRM", "REMOVE", "CONFIRM ALL", "ADD TAG", "", "", "", "DONE"}
@@ -501,6 +506,37 @@ func (u *surface) tagScreenButton(n byte) bool {
 	}
 	return true
 }
+
+// actionOn: whether the lower row's button i does something now
+func (tv *tagScreen) actionOn(i int) bool {
+	var cur *soundTagRow
+	if tv.cur < len(tv.rows) {
+		cur = &tv.rows[tv.cur]
+	}
+	switch i {
+	case 0:
+		return cur != nil && cur.Kind != tagByYou
+	case 1:
+		return cur != nil
+	case 2:
+		for _, r := range tv.rows {
+			if r.Kind != tagByYou {
+				return true
+			}
+		}
+		return false
+	}
+	return tagScreenActions[i] != ""
+}
+
+// the cards of a sound's tags and of the collections: four shown, the cursor
+// among them
+const tagCardW = 228
+
+func cardsFirst(cur, n int) int { return max(0, min(cur-3, n-4)) }
+
+// addFirst: the first of the tags to add shown (five, the cursor among them)
+func addFirst(tv *tagScreen, n int) int { return max(0, min(tv.addCur-2, n-5)) }
 
 // addable: the tags of the picker's group the sound has not got
 func addable(tv *tagScreen) []string {
@@ -696,7 +732,7 @@ func (u *surface) drawTagScreen(img *image.NRGBA) {
 		}
 		label(img, scrW-8, hdBase, "ADD A TAG TO "+fitLabel(strings.ToUpper(tv.of.name), 260), cFg, 1)
 		list := addable(tv)
-		first := max(0, min(tv.addCur-2, len(list)-5))
+		first := addFirst(tv, len(list))
 		for i := 0; i < 5 && first+i < len(list); i++ {
 			y := sbListTop + i*sbRowH
 			if first+i == tv.addCur {
@@ -706,7 +742,11 @@ func (u *surface) drawTagScreen(img *image.NRGBA) {
 			t := list[first+i]
 			label(img, 24, y+15, strings.ToUpper(strings.ReplaceAll(t[strings.IndexByte(t, '|')+1:], "|", " / ")), cFg, -1)
 		}
-		label(img, 12, botY+17, "TURN THE JOG TO A TAG, PRESS IT TO ADD", cDim, -1)
+		hint := "TURN THE JOG TO A TAG, PRESS IT TO ADD"
+		if u.pointerShown() {
+			hint = "CLICK A TAG TO ADD IT"
+		}
+		label(img, 12, botY+17, hint, cDim, -1)
 		label(img, 7*colW+colW/2, botY+17, "DONE", cFg, 0)
 		frameRect(img, 7*colW+7, botY+3, colW-14, scrH-botY-6, cLine)
 		return
@@ -714,14 +754,16 @@ func (u *surface) drawTagScreen(img *image.NRGBA) {
 	label(img, 12, hdBase, fitLabel(strings.ToUpper(tv.of.name)+" - ITS TAGS", scrW/2), cFg, -1)
 	if tv.err != "" {
 		label(img, scrW-8, hdBase, fitLabel(tv.err, scrW/2-24), cWarn, 1)
+	} else if u.pointerShown() {
+		label(img, scrW-8, hdBase, "CLICK A TAG TO CHOOSE IT", cDim, 1)
 	} else {
 		label(img, scrW-8, hdBase, "TURN TO CHOOSE A TAG", cDim, 1)
 	}
 	if len(tv.rows) == 0 {
 		label(img, scrW/2, 84, "NO TAGS: ITS NAME SAYS NOTHING PUNG KNOWS. ADD ONE", cDim, 0)
 	}
-	cw := 228
-	first := max(0, min(tv.cur-3, len(tv.rows)-4))
+	cw := tagCardW
+	first := cardsFirst(tv.cur, len(tv.rows))
 	for i := 0; i < 4 && first+i < len(tv.rows); i++ {
 		r := tv.rows[first+i]
 		x, y, h := 8+i*(cw+10), 34, 96
@@ -754,24 +796,7 @@ func (u *surface) drawTagScreen(img *image.NRGBA) {
 			continue
 		}
 		x, w := i*colW+7, colW-14
-		on := true
-		var cur *soundTagRow
-		if tv.cur < len(tv.rows) {
-			cur = &tv.rows[tv.cur]
-		}
-		switch i {
-		case 0:
-			on = cur != nil && cur.Kind != tagByYou
-		case 1:
-			on = cur != nil
-		case 2:
-			on = false
-			for _, r := range tv.rows {
-				if r.Kind != tagByYou {
-					on = true
-				}
-			}
-		}
+		on := tv.actionOn(i)
 		c := cFaint
 		if on {
 			c = cFg

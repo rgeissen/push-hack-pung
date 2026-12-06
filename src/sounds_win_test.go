@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"image"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +57,7 @@ func TestWindowSoundsList(t *testing.T) {
 		{20, swTop + 2, "src", srcFactory}, {20, swTop + swRowH + 2, "src", srcUser}, {20, swTop + 3*swRowH + 2, "src", srcRecent},
 		{swSrcW + 20, swTop + 2, "bank", 0}, {swSrcW + 20, swTop + 3*swRowH + 2, "bank", 3},
 		{swGridX + 20, swTop + 2, "sound", 0}, {swGridX + swColW + 20, swTop + 2*swRowH + 2, "sound", swRows + 2},
-		{scrW - 20, swFootY + 6, "fav", 0}, {300, swFootY + 6, "", -1}, {20, 6, "", -1}, {swGridX + 20, 6, "", -1},
+		{scrW - 20, swFootY + 6, "collect", 0}, {300, swFootY + 6, "", -1}, {20, 6, "", -1}, {swGridX + 20, 6, "", -1},
 	} {
 		if what, i := u.soundsWinAt(int(c.x), int(c.y)); what != c.what || i != c.i {
 			t.Errorf("at %v, %v: %q %d, want %q %d", c.x, c.y, what, i, c.what, c.i)
@@ -254,5 +256,436 @@ func TestWindowSoundTag(t *testing.T) {
 	u.mu.Unlock()
 	if said != "PRESETS" {
 		t.Fatalf("a preset without a name: the tag says %q", said)
+	}
+}
+
+// ---- the filter, the tags, the search and the collections in a window -------
+
+// winTagRig: the browser with tags and collections (tagBrowser) as a device's
+// window shows it. Nothing here is heard: the cursor is put where a test wants
+// it, as a press on a sound would put it (which TestWindowSoundsList holds).
+func winTagRig(t *testing.T) (*winView, *surface, *sbState, *soundLib) {
+	t.Helper()
+	u, sb, lib := tagBrowser(t)
+	u.win, u.open, u.leds = sb.dev, true, map[uint16]uint8{}
+	sb.level = lvSound
+	w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	return w, u, sb, lib
+}
+
+// winChecked: the window's frame as it is now (the list, or the name editor),
+// every text in the window and none running into another
+func winChecked(t *testing.T, u *surface, what, shot string) []textBox {
+	t.Helper()
+	img := newFrame()
+	u.mu.Lock()
+	boxes := spy(func() {
+		if u.view == "name" {
+			u.drawNameEditor(img)
+		} else {
+			u.drawSounds(img)
+		}
+	})
+	u.mu.Unlock()
+	within(t, what, boxes, image.Rect(0, 0, scrW, scrH))
+	apart(t, what, boxes)
+	gallery(t, shot, img)
+	return boxes
+}
+
+// at: the middle of the place a press does what (the first such), from what
+// the window says is where
+func at(t *testing.T, u *surface, what string, i int) (float64, float64) {
+	t.Helper()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for _, h := range u.swHits() {
+		if h.what == what && h.i == i {
+			c := h.r.Min.Add(image.Pt(h.r.Dx()/2, h.r.Dy()/2))
+			return float64(c.X), float64(c.Y)
+		}
+	}
+	t.Fatalf("nothing to press is %s %d", what, i)
+	return 0, 0
+}
+
+func click(w *winView, x, y float64, clicks int) {
+	w.input(winEvent{E: "down", X: x, Y: y, Clicks: clicks})
+	w.input(winEvent{E: "up", X: x, Y: y})
+}
+
+func pressAt(t *testing.T, w *winView, what string, i int) {
+	t.Helper()
+	x, y := at(t, w.u, what, i)
+	click(w, x, y, 1)
+}
+
+func keys(w *winView, ks ...string) {
+	for _, k := range ks {
+		w.input(winEvent{E: "key", K: k, On: true, X: -1, Y: -1})
+		w.input(winEvent{E: "key", K: k, On: false, X: -1, Y: -1})
+	}
+}
+
+func cursorOn(sb *sbState, name string) {
+	for i, r := range sb.rows() {
+		if r.name == name {
+			sb.cursor[sb.source] = i
+		}
+	}
+}
+
+// The filter in a window is the Push's (Ableton's own): the groups, the
+// group's values with None first, the narrower ones; a press picks, one tag a
+// group, the groups narrowing each other, the picks standing until Clear,
+// what would leave nothing greyed. Only where a press lands is the window's.
+func TestWindowSoundsFilter(t *testing.T) {
+	w, u, sb, _ := winTagRig(t)
+	winChecked(t, u, "the list", "win-filter-list")
+	pressAt(t, w, "filter", 0)
+	if !sb.fview {
+		t.Fatal("FILTER opens no filter")
+	}
+	winChecked(t, u, "the filter, nothing chosen", "win-filter-none")
+	pressAt(t, w, "group", indexOr(tagFilterGroups, "Sounds"))
+	vals := sb.swVals()
+	pressAt(t, w, "value", indexOr(vals, "Sounds|Bass"))
+	if sb.picks["Sounds"] != "Sounds|Bass" || shownNames(sb) != "Dark Sub Bass" {
+		t.Fatalf("a press picks at once, across every source: %v -> %s", sb.picks, shownNames(sb))
+	}
+	kids := sb.swKids()
+	if len(kids) < 2 || kids[0] != "Sounds|Bass" {
+		t.Fatalf("the narrower ones of Bass, All first: %v", kids)
+	}
+	winChecked(t, u, "the filter, a tag and its narrower ones", "win-filter-bass")
+	pressAt(t, w, "kid", indexOr(kids, "Sounds|Bass|Synth Bass"))
+	if sb.picks["Sounds"] != "Sounds|Bass|Synth Bass" || shownNames(sb) != "Dark Sub Bass" {
+		t.Fatalf("the narrower column: %v -> %s", sb.picks, shownNames(sb))
+	}
+	pressAt(t, w, "value", indexOr(vals, "Sounds|Lead")) // one tag a group: Lead replaces Bass
+	if sb.picks["Sounds"] != "Sounds|Lead" {
+		t.Fatalf("a second tag of a group replaces the first: %v", sb.picks)
+	}
+	pressAt(t, w, "value", indexOr(vals, "Sounds|Lead")) // pressed again: none
+	if _, ok := sb.picks["Sounds"]; ok {
+		t.Fatalf("a pick pressed again is none: %v", sb.picks)
+	}
+	pressAt(t, w, "value", indexOr(vals, "Sounds|Pad"))
+	pressAt(t, w, "group", indexOr(tagFilterGroups, "Character"))
+	// Character has more values than the column's rows: the wheel goes through them
+	cvals := sb.swVals()
+	x, y := at(t, u, "value", sb.winFV)
+	for i := 0; i < 40 && sb.winFV+swRows <= indexOr(cvals, "Character|Dark"); i++ {
+		w.input(winEvent{E: "wheel", X: x, Y: y, DY: winJogPx})
+	}
+	for i := 0; i < 40 && sb.winFV > indexOr(cvals, "Character|Dark"); i++ {
+		w.input(winEvent{E: "wheel", X: x, Y: y, DY: -winJogPx})
+	}
+	pressAt(t, w, "value", indexOr(cvals, "Character|Dark"))
+	if got := shownNames(sb); got != "Dark Evolving Pad" {
+		t.Fatalf("Pad and Dark narrow each other: %s", got)
+	}
+	if sb.swCountWith("Character", "Character|Bright") != 0 || sb.swCountWith("Character", "Character|Dark") != 1 {
+		t.Fatal("what a value would leave is not counted (greyed at none)")
+	}
+	winChecked(t, u, "the filter, two groups", "win-filter-two")
+	// Escape closes the filter, and its picks stand on the list
+	keys(w, "Escape")
+	if sb.fview || u.view != "sounds" || shownNames(sb) != "Dark Evolving Pad" {
+		t.Fatalf("Escape in the filter: the view %q, the filter open %v, the list %s", u.view, sb.fview, shownNames(sb))
+	}
+	boxes := winChecked(t, u, "the list, filtered", "win-filtered-list")
+	said := ""
+	for _, b := range boxes {
+		said += b.s + "|"
+	}
+	if !strings.Contains(said, "FILTER 2") || !strings.Contains(said, "FILTERED BY") {
+		t.Fatalf("the list says nothing of what it is filtered by: %s", said)
+	}
+	// while it stands a source is the filter's Source pick, as on the Push
+	pressAt(t, w, "src", srcFactory)
+	if sb.picks["Source"] != "Source|Factory" || shownNames(sb) != "" {
+		t.Fatalf("a source while the filter stands: %v -> %s", sb.picks, shownNames(sb))
+	}
+	pressAt(t, w, "src", srcFactory)
+	if sb.picks["Source"] != "" {
+		t.Fatal("a source pressed again leaves the pick on")
+	}
+	// what it stands on, pressed: the filter at that group; CLEAR
+	pressAt(t, w, "pick", indexOr(tagFilterGroups, "Sounds"))
+	if !sb.fview || tagFilterGroups[sb.fg] != "Sounds" {
+		t.Fatalf("a pick pressed: the filter at its group, got %v %d", sb.fview, sb.fg)
+	}
+	pressAt(t, w, "clear", 0)
+	if len(sb.picks) != 0 || !strings.Contains(shownNames(sb), "Pop Piano 3") {
+		t.Fatalf("CLEAR: %v", sb.picks)
+	}
+	pressAt(t, w, "filter", 0)
+	if sb.fview || strings.Contains(shownNames(sb), "Pop Piano") {
+		t.Fatal("with nothing standing the list is the source's own again")
+	}
+}
+
+// A sound's tags in a window: in the list beside its name (Pung's suggestion
+// in the device's colour, the player's word in grey); TAGS opens the Push's
+// screen, its cards and buttons pressed where they are: CONFIRM, ADD TAG,
+// REMOVE, CONFIRM ALL, DONE.
+func TestWindowSoundTags(t *testing.T) {
+	w, u, sb, lib := winTagRig(t)
+	cursorOn(sb, "Glass Keys")
+	// the list: Dust Pad says PAD, suggested, in the device's colour
+	tagIn := func(want color.NRGBA) bool {
+		img := newFrame()
+		u.mu.Lock()
+		boxes := spy(func() { u.drawSounds(img) })
+		i := 0
+		for j, r := range sb.rows() {
+			if r.name == "Dust Pad" {
+				i = j
+			}
+		}
+		u.mu.Unlock()
+		cell := swBox(swGridX+(i/swRows-sb.winCol)*swColW, swTop+(i%swRows)*swRowH, swColW, swRowH)
+		for _, b := range boxes {
+			if b.s != "PAD" || !b.r.Overlaps(cell) {
+				continue
+			}
+			for y := b.r.Min.Y; y < b.r.Max.Y; y++ {
+				for x := b.r.Min.X; x < b.r.Max.X; x++ {
+					if img.NRGBAAt(x, y) == want {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	if !tagIn(mixColor(slotColor(u.slot), 0.8)) {
+		t.Fatal("Dust Pad's suggested tag is not in the list in the device's colour")
+	}
+	cursorOn(sb, "Dust Pad")
+	winChecked(t, u, "the list with tags", "win-tags-list")
+	pressAt(t, w, "tags", 0)
+	if sb.tv == nil || sb.tv.of.name != "Dust Pad" {
+		t.Fatalf("TAGS opens nothing: %+v", sb.tv)
+	}
+	winChecked(t, u, "a sound's tags", "win-tags-suggested")
+	pressAt(t, w, "card", 0)
+	pressAt(t, w, "tbtn", 20) // CONFIRM
+	if _, meta, _ := lib.store.Read("minijv", "Dust Pad"); meta == nil || strings.Join(meta.Tags, ",") != "Sounds|Pad" {
+		t.Fatalf("CONFIRM did not reach the file: %+v", meta)
+	}
+	pressAt(t, w, "tbtn", 23) // ADD TAG
+	if !sb.tv.add {
+		t.Fatal("ADD TAG opens no picker")
+	}
+	pressAt(t, w, "addgroup", 1) // CHARACTER
+	list := addable(sb.tv)
+	want := indexOr(list, "Character|Bright")
+	for i := 0; i < 40 && sb.tv.addCur != want; i++ {
+		w.input(winEvent{E: "wheel", X: 400, Y: 80, DY: winJogPx})
+	}
+	winChecked(t, u, "adding a tag", "win-tags-add")
+	pressAt(t, w, "addrow", want)
+	if _, meta, _ := lib.store.Read("minijv", "Dust Pad"); meta == nil || strings.Join(meta.Tags, ",") != "Character|Bright,Sounds|Pad" {
+		t.Fatalf("ADD TAG did not reach the file: %+v", meta)
+	}
+	winChecked(t, u, "a sound's tags, the player's", "win-tags-yours")
+	// the keys: Delete removes the tag at the cursor, Escape is DONE
+	sb.tv.cur = 0
+	gone := sb.tv.rows[0].Tag
+	keys(w, "Delete")
+	for _, r := range sb.tv.rows {
+		if r.Tag == gone {
+			t.Fatalf("Delete left %s", gone)
+		}
+	}
+	keys(w, "Escape")
+	if sb.tv != nil || u.view != "sounds" {
+		t.Fatal("Escape does not close the tags")
+	}
+	// the player's word is grey in the list
+	cursorOn(sb, "Glass Keys")
+	if tagIn(mixColor(slotColor(u.slot), 0.8)) {
+		t.Fatal("the player's own tag is drawn as a suggestion")
+	}
+	// the menu (the other button) has TAGS too
+	sb.cache = nil
+	cursorOn(sb, "Dark Sub Bass")
+	u.mu.Lock()
+	u.sbOpenMenu()
+	items := sb.menu.items
+	u.mu.Unlock()
+	ti := -1
+	for i, it := range items {
+		if it.act == actTags {
+			ti = i
+		}
+	}
+	for sb.menu.cur != ti {
+		keys(w, "ArrowDown")
+	}
+	keys(w, "Enter")
+	if sb.tv == nil || sb.tv.of.name != "Dark Sub Bass" {
+		t.Fatalf("the menu's TAGS: %+v", sb.tv)
+	}
+	pressAt(t, w, "tbtn", 27) // DONE
+	if sb.tv != nil {
+		t.Fatal("DONE does not close the tags")
+	}
+}
+
+// Search in a window: the keyboard types, the list following the letters;
+// Enter leaves them standing; a fitting tag is offered and a press makes it
+// the filter's.
+func TestWindowSoundsSearch(t *testing.T) {
+	w, u, sb, _ := winTagRig(t)
+	keys(w, "d", "u")
+	if sb.se == nil || string(sb.se.r) != "DU" || shownNames(sb) != "Dust Pad" {
+		t.Fatalf("letters typed in the list: the search (%v) %q -> %s", sb.se != nil, sb.q, shownNames(sb))
+	}
+	winChecked(t, u, "the search, typed", "win-search-typed")
+	keys(w, "s", "x", "Backspace", "t", "Enter")
+	if sb.se != nil || sb.q != "dust" || shownNames(sb) != "Dust Pad" {
+		t.Fatalf("Enter: the letters stand on the list: %v %q -> %s", sb.se != nil, sb.q, shownNames(sb))
+	}
+	boxes := winChecked(t, u, "the list, searched", "win-searched-list")
+	said := ""
+	for _, b := range boxes {
+		said += b.s + "|"
+	}
+	if !strings.Contains(said, `"DUST"`) {
+		t.Fatalf("the list does not say what it is searched for: %s", said)
+	}
+	// SEARCH again: its letters; Escape empties it, and the list is the source's own again
+	pressAt(t, w, "search", 0)
+	if sb.se == nil || string(sb.se.r) != "DUST" {
+		t.Fatal("SEARCH does not open with the letters standing")
+	}
+	keys(w, "Escape")
+	if sb.se != nil || sb.q != "" || u.view != "sounds" || strings.Count(shownNames(sb), ",") != 4 {
+		t.Fatalf("Escape in the search: %v %q %q -> %s", sb.se != nil, sb.q, u.view, shownNames(sb))
+	}
+	// a tag is offered as soon as the letters fit one
+	keys(w, "p", "a")
+	b, tag, ok := sb.swOffer()
+	if !ok || tag != "Sounds|Pad" || b.label != "TAG: PAD" {
+		t.Fatalf("PA offers %q (%q)", tag, b.label)
+	}
+	winChecked(t, u, "the search, a tag offered", "win-search-offer")
+	pressAt(t, w, "offer", 0)
+	if sb.se != nil || !sb.fview || sb.picks["Sounds"] != "Sounds|Pad" || tagFilterGroups[sb.fg] != "Sounds" || sb.q != "" {
+		t.Fatalf("the offered tag is not the filter's: %v %v %v %d %q", sb.se != nil, sb.fview, sb.picks, sb.fg, sb.q)
+	}
+	winChecked(t, u, "the filter from the search", "win-search-to-filter")
+}
+
+// COLLECT in a window: the same cards, Favourites first and + NEW COLLECTION;
+// a new collection's name typed on the keyboard; COLOUR; the COLLECTIONS
+// source with the collections where the banks are.
+func TestWindowCollect(t *testing.T) {
+	w, u, sb, lib := winTagRig(t)
+	cursorOn(sb, "Dust Pad")
+	pressAt(t, w, "collect", 0)
+	if sb.cv == nil || sb.cv.of.name != "Dust Pad" {
+		t.Fatalf("COLLECT opens nothing: %+v", sb.cv)
+	}
+	winChecked(t, u, "collect, Favourites only", "win-collect-first")
+	pressAt(t, w, "card", 0) // the chosen card, pressed: in
+	if !lib.store.Index("minijv").isFavourite(soundRef{Source: "user", Name: "Dust Pad"}) {
+		t.Fatal("into Favourites, and Favourites is not where every place reads it")
+	}
+	pressAt(t, w, "card", 1) // + NEW COLLECTION: the name editor
+	if u.view != "name" || sb.ed == nil || sb.ed.action != "newcoll" {
+		t.Fatalf("+ NEW COLLECTION opens no name editor: %q %+v", u.view, sb.ed)
+	}
+	winChecked(t, u, "a new collection's name, suggested", "win-collect-name")
+	// the keyboard types: the suggestion stands chosen, the first letter (after Shift) replaces it
+	keys(w, "Shift", "T", "u", "e", "x", "Backspace", "s")
+	if got := string(sb.ed.r); got != "Tues" {
+		t.Fatalf("typed: %q", got)
+	}
+	keys(w, "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft", "Delete", "t", "ArrowRight", "ArrowRight", "ArrowRight", " ", "G", "i", "g")
+	if got := string(sb.ed.r); got != "tues Gig" {
+		t.Fatalf("the caret, Delete and the arrows: %q", got)
+	}
+	winChecked(t, u, "a new collection's name, typed", "win-collect-typed")
+	// a press on the editor's own buttons still works, and the caret follows it
+	x, y := float64(3*colW+colW/2), float64(botY+10) // CLEAR
+	click(w, x, y, 1)
+	keys(w, "G", "i", "g")
+	if got := string(sb.ed.r); got != "Gig" {
+		t.Fatalf("after CLEAR: %q", got)
+	}
+	keys(w, "Enter")
+	cols := u.h.colls.all()
+	if u.view != "sounds" || sb.cv == nil || len(cols) != 2 || cols[1].Name != "Gig" || len(cols[1].Items) != 1 {
+		t.Fatalf("Enter: a new collection with the sound in it, back in its cards: %q %+v", u.view, cols)
+	}
+	winChecked(t, u, "collect, in two", "win-collect-two")
+	// a card not chosen is chosen first; COLOUR acts on the chosen one; the chosen one pressed: out
+	sb.cv.cur = 0
+	pressAt(t, w, "card", 1)
+	if sb.cv.cur != 1 || len(u.h.colls.all()[1].Items) != 1 {
+		t.Fatal("a press on a card not chosen chooses it and changes nothing")
+	}
+	was := cols[1].Colour
+	pressAt(t, w, "tbtn", 22) // COLOUR
+	if got, _ := u.h.colls.get(cols[1].ID); got.Colour == was {
+		t.Fatal("COLOUR changed nothing")
+	}
+	pressAt(t, w, "card", 1)
+	if got, _ := u.h.colls.get(cols[1].ID); len(got.Items) != 0 {
+		t.Fatal("the chosen card pressed does not take the sound out")
+	}
+	pressAt(t, w, "card", 1)
+	keys(w, "Escape")
+	if sb.cv != nil || u.view != "sounds" {
+		t.Fatal("Escape does not close COLLECT")
+	}
+	// the list marks it; COLLECTIONS: the collections where the banks are, one's sounds in the list
+	winChecked(t, u, "the list, a row in collections", "win-collect-marks")
+	pressAt(t, w, "src", srcFavs)
+	if sb.source != srcFavs {
+		t.Fatalf("COLLECTIONS: source %d", sb.source)
+	}
+	winChecked(t, u, "COLLECTIONS", "win-collections")
+	pressAt(t, w, "bank", 1)
+	if got := shownNames(sb); got != "Dust Pad" || sb.ucoll != 1 {
+		t.Fatalf("what Gig holds here: %s (collection %d)", got, sb.ucoll)
+	}
+	winChecked(t, u, "COLLECTIONS, Gig", "win-collections-gig")
+}
+
+// What the pointer's shape is told is where a press does something: the
+// filter's values, a card, a button.
+func TestWindowSoundsPressShape(t *testing.T) {
+	w, u, sb, _ := winTagRig(t)
+	cursorOn(sb, "Dust Pad")
+	for _, c := range []struct {
+		open func()
+		what string
+	}{
+		{func() {}, "filter"},
+		{func() { pressAt(t, w, "filter", 0) }, "value"},
+		{func() { pressAt(t, w, "filter", 0); pressAt(t, w, "tags", 0) }, "card"},
+		{func() { pressAt(t, w, "tbtn", 27); pressAt(t, w, "collect", 0) }, "tbtn"},
+	} {
+		c.open()
+		x, y := at(t, u, c.what, map[bool]int{true: 27, false: 0}[c.what == "tbtn"])
+		hit := string(w.hitMap())
+		var m struct{ Press [][4]int }
+		if err := json.Unmarshal([]byte(hit), &m); err != nil {
+			t.Fatal(err)
+		}
+		in := false
+		for _, r := range m.Press {
+			if int(x) >= r[0] && int(x) < r[0]+r[2] && int(y) >= r[1] && int(y) < r[1]+r[3] {
+				in = true
+			}
+		}
+		if !in {
+			t.Errorf("%s at %v, %v: not a place to press in %s", c.what, x, y, hit)
+		}
 	}
 }

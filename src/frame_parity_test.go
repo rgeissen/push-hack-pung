@@ -64,26 +64,11 @@ func TestFrameParity(t *testing.T) {
 	sort.Strings(ids)
 	var names []string
 	n := 0
-	for _, id := range ids {
-		ovDir, _ := filepath.Abs("../overrides")
-		if _, err := os.Stat(filepath.Join("..", "native", id, "push_ui.js")); err == nil {
-			ovDir, _ = filepath.Abs("../native")
-		}
-		vals := map[string]string{}
-		for k, x := range probes[id].Probe.Initial {
-			vals[k] = x
-		}
-		if raw, err := os.ReadFile(filepath.Join(cardShotDir, "values", id+".json")); err == nil {
-			json.Unmarshal(raw, &vals) //nolint:errcheck
-		}
-		g := openGallery(t, ovDir, id, probes[id].Probe, vals)
-		if g == nil {
-			continue
-		}
-		u, cm := g.u, g.cm
-		u.rec = true
-		have := newOpHave() // as one window sees them, frame after frame: a group is handed over once
-		shot := func(what string) {
+	// shotFor: one frame of u's, its pixels and its steps, as one window sees
+	// them, frame after frame (a group is handed over once)
+	shotFor := func(u *surface, id string) func(string) {
+		have := newOpHave()
+		return func(what string) {
 			u.rowsUntil = time.Time{}
 			img := u.render(0)
 			if u.lastOps == nil {
@@ -106,6 +91,26 @@ func TestFrameParity(t *testing.T) {
 			}
 			names = append(names, name)
 		}
+	}
+	for _, id := range ids {
+		ovDir, _ := filepath.Abs("../overrides")
+		if _, err := os.Stat(filepath.Join("..", "native", id, "push_ui.js")); err == nil {
+			ovDir, _ = filepath.Abs("../native")
+		}
+		vals := map[string]string{}
+		for k, x := range probes[id].Probe.Initial {
+			vals[k] = x
+		}
+		if raw, err := os.ReadFile(filepath.Join(cardShotDir, "values", id+".json")); err == nil {
+			json.Unmarshal(raw, &vals) //nolint:errcheck
+		}
+		g := openGallery(t, ovDir, id, probes[id].Probe, vals)
+		if g == nil {
+			continue
+		}
+		u, cm := g.u, g.cm
+		u.rec = true
+		shot := shotFor(u, id)
 		pungMap := func() *modMap {
 			m := &modMap{Dests: []string{}, dests: map[string]bool{}}
 			if mm := parseModMap(probes[id].Probe.Meta["mod_map"]); mm != nil {
@@ -182,6 +187,48 @@ func TestFrameParity(t *testing.T) {
 				u.asg, u.inner = assignState{}, false
 			}
 		}
+	}
+	// a device's window's sounds (sounds_win.go): the list with tags and
+	// collections, the filter, the search, a sound's tags, COLLECT, a name typed
+	if len(only) == 0 || only["window-sounds"] {
+		w, u, sb, _ := winTagRig(t)
+		u.rec, u.live = true, newLive(u.h)
+		u.live.connected.Store(true)
+		shot := shotFor(u, "window-sounds")
+		cursorOn(sb, "Dust Pad")
+		shot("list")
+		pressAt(t, w, "filter", 0)
+		pressAt(t, w, "group", indexOr(tagFilterGroups, "Sounds"))
+		pressAt(t, w, "value", indexOr(sb.swVals(), "Sounds|Bass"))
+		shot("filter-bass")
+		pressAt(t, w, "value", indexOr(sb.swVals(), "Sounds|Pad"))
+		pressAt(t, w, "group", indexOr(tagFilterGroups, "Character"))
+		shot("filter-character")
+		keys(w, "Escape")
+		shot("filtered")
+		pressAt(t, w, "filter", 0)
+		pressAt(t, w, "clear", 0)
+		pressAt(t, w, "filter", 0)
+		keys(w, "p", "a")
+		shot("search-offer")
+		keys(w, "Escape")
+		cursorOn(sb, "Dust Pad")
+		pressAt(t, w, "tags", 0)
+		shot("tags")
+		pressAt(t, w, "tbtn", 23)
+		shot("tags-add")
+		keys(w, "Escape", "Escape")
+		pressAt(t, w, "collect", 0)
+		shot("collect")
+		pressAt(t, w, "card", 1)
+		shot("name-suggested")
+		keys(w, "G", "i", "g")
+		shot("name-typed")
+		keys(w, "Enter")
+		shot("collect-two")
+		keys(w, "Escape")
+		pressAt(t, w, "src", srcFavs)
+		shot("collections")
 	}
 	raw, _ := json.Marshal(names)
 	if err := os.WriteFile(filepath.Join(out, "cases.json"), raw, 0o644); err != nil {

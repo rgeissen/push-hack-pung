@@ -239,8 +239,21 @@ Ableton is doing on the push". `src/soundtags.go`, `src/sounds_tagview.go`, the 
 - **Search is Pung's own** (Ableton has none on the Push): SEARCH over upper button 7, letters by the jog and a
   press, a tag offered as soon as the letters fit one (TAG: PAD sets the filter); DONE leaves the letters standing
   on the list. On the page the search reads names and tags and offers the tags that fit.
-- **Not yet**: the device's window (`sounds_win.go`) draws its own browser and has none of this; tags from the
-  sound itself (`tagsFromShape`); pung.live learning that rule from confirmed tags on what players share.
+- **In a device's window** (`sounds_win.go`, 2026-12-06): the same filter, tags, search and collections, the same
+  state and words, drawn for a pointer. A sound's tags stand beside its name in the list (a suggestion in the
+  device's colour); FILTER and SEARCH at the head's right (CLEAR in the filter), TAGS and COLLECT at the foot's.
+  In the filter the sources' column is the groups, the banks' the group's values (with what each would leave,
+  greyed at none, the wheel through a long group), the first column of sounds the narrower ones, the list beside
+  them; a press picks, pressed again is None. While a filter or a search stands a source is the Source pick and
+  the banks' column says what it stands on. The keyboard types: a letter in the list is the search, the list
+  following the letters, a fitting tag offered as a button; Enter leaves the letters standing, Escape empties them.
+  A sound's tags and COLLECT are the Push's screens with their cards and buttons pressed where they are (a click
+  chooses a card, a click on the chosen one puts the sound in or takes it out); a new collection's name, Save As
+  and Rename are typed (the suggestion stands chosen until the first letter). `TestWindowSoundsFilter`,
+  `TestWindowSoundTags`, `TestWindowSoundsSearch`, `TestWindowCollect`; frame parity has these frames
+  (`window-sounds-*`).
+- **Not yet**: tags from the sound itself (`tagsFromShape`); pung.live learning that rule from confirmed tags on
+  what players share.
 
 ## On the web page
 

@@ -103,9 +103,14 @@ type sbState struct {
 	ucoll  int            // the collection the COLLECTIONS source shows
 	netWhy string         // why the network source is empty, in the player's words
 	// in a device's window (sounds_win.go): the first column of sounds shown,
-	// and whether the list was drawn yet (its cursor is brought into view once)
+	// and whether the list was drawn yet (its cursor is brought into view once);
+	// the first of the filter's values shown, and what each would leave, counted
+	// once per filter and model (a frame asks for a dozen, each over every row)
 	winCol  int
 	winSeen bool
+	winFV   int
+	winCnt  map[string]int
+	winCntK string
 }
 
 // sbMenu: a sound's context menu (nudge right), as Push's: turn to
@@ -167,6 +172,12 @@ type nameEd struct {
 	suggest string
 	coll    string    // renamecoll: the collection's id (sounds_collview.go)
 	item    *collItem // newcoll: what goes into it
+	// a keyboard's (a device's window: sounds_win.go): the caret, between two
+	// letters, and whether anything was typed or pressed yet: until then the
+	// name stands chosen whole, as a computer's field opens, and the first
+	// letter replaces it
+	kb    int
+	typed bool
 }
 
 // the letters an encoder turns through
@@ -1448,15 +1459,8 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 func (u *surface) drawSoundMenu(img *image.NRGBA, sc color.NRGBA) {
 	m := u.sb.menu
 	w := 360
-	// at most what fits above the lower row, the window following the cursor
-	// (a preset's menu grew TAGS and could run into the buttons: seen on the
-	// owner's Push, 2026-12-06)
-	const fit = 4
-	first := 0
-	if len(m.items) > fit {
-		first = max(0, min(m.cur-fit/2, len(m.items)-fit))
-	}
-	shown := m.items[first:min(len(m.items), first+fit)]
+	first, n := menuShown(m)
+	shown := m.items[first : first+n]
 	h := 18 + len(shown)*20
 	x, y := scrW-w-24, sbListTop+2
 	rect(img, x, y, w, h, rgb(14, 14, 13))
@@ -1480,6 +1484,17 @@ func (u *surface) drawSoundMenu(img *image.NRGBA, sc color.NRGBA) {
 		}
 		label(img, x+14, iy+13, fitLabel(it.label, w-28), col, -1)
 	}
+}
+
+// menuShown: the menu's items shown, at most what fits above the lower row,
+// the window following the cursor (a preset's menu grew TAGS and could run
+// into the buttons: seen on the owner's Push, 2026-12-06)
+func menuShown(m *sbMenu) (first, n int) {
+	const fit = 4
+	if len(m.items) > fit {
+		first = max(0, min(m.cur-fit/2, len(m.items)-fit))
+	}
+	return first, min(len(m.items)-first, fit)
 }
 
 // sbActionOn: whether a lower-row button does something now.
@@ -1627,16 +1642,7 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 		if len(r.tagged) > 0 && rx-(x+sbNumW+120) > 40 { // (in every source, beside where it is from: seen on the owner's Push)
 			// its tags (sounds_tagview.go): the player's in grey, Pung's
 			// suggestions in the device's colour, as the page draws them dashed
-			var words []string
-			people := false
-			for _, kind := range []bool{true, false} { // what kind of sound it is first
-				for _, t := range r.tagged {
-					if (tagGroup(t.Tag) == "Sounds") == kind && len(words) < 2 {
-						words = append(words, strings.ToUpper(tagLeaf(t.Tag)))
-						people = people || !t.suggested()
-					}
-				}
-			}
+			words, people := tagWords(r)
 			c := mixColor(sc, 0.8)
 			if people {
 				c = cDim
@@ -1660,6 +1666,21 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 		by := top + (h-bh)*first/max(1, len(rows)-sbRows)
 		rect(img, scrW-6, by, 2, bh, cDim)
 	}
+}
+
+// tagWords: a row's tags as a list shows them: what kind of sound it is
+// first, two at most; people: one of them is a person's word, not Pung's
+// suggestion
+func tagWords(r sbRow) (words []string, people bool) {
+	for _, kind := range []bool{true, false} {
+		for _, t := range r.tagged {
+			if (tagGroup(t.Tag) == "Sounds") == kind && len(words) < 2 {
+				words = append(words, strings.ToUpper(tagLeaf(t.Tag)))
+				people = people || !t.suggested()
+			}
+		}
+	}
+	return words, people
 }
 
 // drawBankPanel: the banks over encoders 1 and 2, the current one lit.
@@ -1717,11 +1738,23 @@ func (u *surface) drawNameEditor(img *image.NRGBA) {
 	case "renamebank":
 		title = "RENAME THE BANK " + strings.ToUpper(ed.of)
 	}
-	label(img, 12, hdBase, fitLabel(title+" - TURN: LETTER, NUDGE: CURSOR, PRESS: DONE (OR ONE LETTER PER ENCODER)", scrW-24), cFg, -1)
+	hint := " - TURN: LETTER, NUDGE: CURSOR, PRESS: DONE (OR ONE LETTER PER ENCODER)"
+	pointer := u.pointerShown()
+	if pointer { // (a device's window: the keyboard types, sounds_win.go)
+		hint = " - TYPE THE NAME. ENTER: DONE, ESC: CANCEL"
+	}
+	label(img, 12, hdBase, fitLabel(title+hint, scrW-24), cFg, -1)
 	// the whole name, the eight letters under the hands framed
 	name := string(ed.r)
 	label(img, 12, 44, fitLabel("NAME", 60), cDim, -1)
 	shown := fitText(name, scrW-90, faceName)
+	if pointer && shown == name {
+		if !ed.typed && name != "" { // chosen whole: the first letter typed replaces it
+			rect(img, 68, 31, textWidth(name, faceName)+4, 20, mixColor(sc, 0.35))
+		} else if ed.typed { // the keyboard's caret
+			rect(img, 70+textWidth(string(ed.r[:min(ed.kb, len(ed.r))]), faceName), 31, 2, 20, sc)
+		}
+	}
 	styled(img, 70, 46, shown, cFg, faceName, -1)
 	// under the name: the letters the encoders hold now
 	if shown == name {

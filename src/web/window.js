@@ -223,15 +223,17 @@
       e.preventDefault();
     }, { passive: false });
     const KEYS = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, Enter: 1, Escape: 1, Delete: 1, Backspace: 1, Shift: 1, Meta: 1, Control: 1 };
+    // a letter is said as it was typed (what it means, a search or a name, is Pung's)
+    const typed = (e) => e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;
     const key = (down) => (e) => {
-      if (!KEYS[e.key] || (e.repeat && (e.key === "Delete" || e.key === "Backspace" || e.key === "Shift" || e.key === "Meta" || e.key === "Control"))) return;
+      if ((!KEYS[e.key] && !typed(e)) || (e.repeat && (e.key === "Delete" || e.key === "Backspace" || e.key === "Shift" || e.key === "Meta" || e.key === "Control"))) return;
       // (Shift, Command: the key itself went down or up; where the pointer is does not matter)
       const m = mods(e);
       if (e.key === "Shift") m.shift = down;
       if (e.key === "Meta") m.meta = down;
       if (e.key === "Control") m.ctrl = down;
       put(Object.assign({ e: "key", k: e.key, on: down, x: -1, y: -1 }, m));
-      if (e.key.startsWith("Arrow") || e.key === "Backspace" || e.key === "Enter") e.preventDefault();
+      if (e.key.startsWith("Arrow") || e.key === "Backspace" || e.key === "Enter" || e.key === " ") e.preventDefault();
     };
     bind(keysOn, "keydown", key(true));
     bind(keysOn, "keyup", key(false));
