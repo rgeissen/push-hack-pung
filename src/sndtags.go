@@ -188,6 +188,12 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 	// ("String Bass" is a bass, "Bass Strings" strings), as abletonSync
 	// reads a preset's name.
 	low := " " + strings.ToLower(name) + " "
+	// "E Piano", "E-Piano": whole words only ("The Piano" is no electric one)
+	for _, p := range []string{" e piano ", " e-piano ", " e.piano ", " e. piano "} {
+		if strings.Contains(low, p) {
+			add("Sounds|Piano & Keys|Electric Piano", "its name says \""+strings.TrimSpace(p)+"\"", tagByName)
+		}
+	}
 	for _, p := range soundPhrases {
 		if strings.Contains(low, " "+p[0]+" ") || strings.Contains(low, p[0]) {
 			add(p[1], "its name says \""+p[0]+"\"", tagByName)

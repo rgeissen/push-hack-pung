@@ -245,3 +245,23 @@ func TestAPlayersOwnTagsAreReadFromTheSound(t *testing.T) {
 	// and those, unlike a worked-out tag, do travel: they are their
 	// player's own word and nobody else can work them out
 }
+
+// "E Piano" is an electric piano; "The Piano" is not
+func TestAnEPianoIsElectric(t *testing.T) {
+	has := func(name, tag string) bool {
+		for _, d := range deriveSoundTags(name, "", nil) {
+			if d.Tag == tag {
+				return true
+			}
+		}
+		return false
+	}
+	for _, n := range []string{"E Piano", "Soft E-Piano 2", "e.piano"} {
+		if !has(n, "Sounds|Piano & Keys|Electric Piano") {
+			t.Errorf("%q is no electric piano", n)
+		}
+	}
+	if has("The Piano", "Sounds|Piano & Keys|Electric Piano") {
+		t.Error("\"The Piano\" was taken for an electric piano")
+	}
+}
