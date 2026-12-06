@@ -19,7 +19,9 @@ with sync_playwright() as p:
     with pg.expect_download() as d:
         pg.click("#report")
     text = open(d.value.path()).read()
-    ok("search: found" in text and p1 in text, "the report says what the search found")
+    # (addresses are shortened in a report since installer 0.6.2: 172.20.0.2 -> 172.20.0.x)
+    short = p1.rsplit(".", 1)[0] + ".x"
+    ok("search: found" in text and short in text and p1 not in text, "the report says what the search found, its address shortened")
     ok("BEGIN" not in text and "ssh-" not in text, "the report holds no key")
     pg.click(".pick-push[data-addr='%s']" % p2)
     pg.wait_for_selector("text=Let this computer in", timeout=30000)
