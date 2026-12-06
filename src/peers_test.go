@@ -868,7 +868,7 @@ func TestAComputerListensOnNoNetworkUntilItIsAtHome(t *testing.T) {
 // deployments listed the owner's PC as a Push (seen on the Mac's /api/peers after 0.10.0, 2026-12-05).
 func TestAPCIsAPCInTheRoster(t *testing.T) {
 	id := strings.Repeat("ab", 32)
-	for kind, want := range map[string]string{"pc": "pc", "mac": "mac", "push": "push", "": "push", "toaster": "push"} {
+	for kind, want := range map[string]string{"pc": "pc", "mac": "mac", "push": "push", "move": "move", "": "push", "toaster": "push"} {
 		p, err := cleanPeer(peer{ID: id, Kind: kind})
 		if err != nil {
 			t.Fatal(err)
@@ -879,5 +879,40 @@ func TestAPCIsAPCInTheRoster(t *testing.T) {
 	}
 	if p, _ := cleanPeer(peer{ID: id, Kind: "pc"}); p.Name != "PC" {
 		t.Errorf("a PC without a name is called %q", p.Name)
+	}
+}
+
+// A deployment's own entry says what it runs on, whatever the page that registered it or an older Pung said
+// (the owner's deployments, 2026-12-06: the Move and the PC went round every roster as Pushes, and pung.live
+// drew them so). Its own correction is a new version, which every peer takes; another's entry is left alone.
+func TestADeploymentPutsItsOwnKindRight(t *testing.T) {
+	peerWorld(t)
+	was := here
+	t.Cleanup(func() { here = was })
+	here = kindMove
+	d := newDep(t, "Move", true)
+	me := d.pl.ps.self()
+	other := peer{ID: strings.Repeat("cd", 32), Name: "Win Mini", Kind: "push", Ver: 3}
+	wrongMe := me
+	wrongMe.Kind, wrongMe.Ver = "push", 5 // (as the registering page and an older Pung had it)
+	if !d.pl.ps.merge([]peer{wrongMe, other}) {
+		t.Fatal("the roster was not taken")
+	}
+	d.pl.ps.mu.Lock()
+	mine, theirs := d.pl.ps.list[me.ID], d.pl.ps.list[other.ID]
+	d.pl.ps.mu.Unlock()
+	if mine.Kind != "move" || mine.Ver != 6 {
+		t.Errorf("its own entry: kind %q, version %d; want move, 6", mine.Kind, mine.Ver)
+	}
+	if theirs.Kind != "push" || theirs.Ver != 3 {
+		t.Errorf("another's entry was changed: %+v", theirs)
+	}
+	// the same wrong entry again, at the version it had: nothing changes back
+	if d.pl.ps.merge([]peer{wrongMe}) {
+		t.Errorf("an older entry of its own was taken over the corrected one")
+	}
+	// and a peer that holds the wrong one takes the corrected one
+	if p, _ := cleanPeer(mine); !newer(p, wrongMe) || p.Kind != "move" {
+		t.Errorf("the corrected entry is not the newer: %+v", p)
 	}
 }

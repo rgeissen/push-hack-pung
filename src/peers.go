@@ -274,7 +274,7 @@ func readGrant(sg signedGrant) (*grant, error) {
 type peer struct {
 	ID    string   `json:"id"`              // its certificate's fingerprint
 	Name  string   `json:"name"`            // as its player knows it
-	Kind  string   `json:"kind"`            // "push" | "mac" | "pc"
+	Kind  string   `json:"kind"`            // "push" | "mac" | "pc" | "move"
 	Addrs []string `json:"addrs,omitempty"` // where it answered on the home network when it was registered
 	Port  int      `json:"port,omitempty"`  // its peer port (0: it accepts no connections, as a Mac's)
 	// Ver grows with every change to the entry; of two versions of an entry
@@ -332,13 +332,18 @@ func validFingerprint(id string) bool {
 	return len(id) == 64 && strings.Trim(id, "0123456789abcdef") == ""
 }
 
+// knownKinds: the kinds a roster's entry may say, and a deployment's name where it has none. Any other is a
+// Push's: a Pung before 0.10.1 made a PC a Push, and one before the Move was a kind made a Move one; each
+// deployment puts its own entry right (ownKindLocked), and the others take that.
+var knownKinds = map[string]string{"push": "Push", "mac": "Mac", "pc": "PC", "move": "Move"}
+
 // cleanPeer: a roster's entry, as far as Pung goes by it
 func cleanPeer(p peer) (peer, error) {
 	p.ID = strings.ToLower(strings.TrimSpace(p.ID))
 	if !validFingerprint(p.ID) {
 		return p, errors.New("a deployment is named by the fingerprint of its certificate")
 	}
-	if p.Kind != "mac" && p.Kind != "pc" { // (a Pung before 0.10.1 makes a PC a Push here: nothing goes by it)
+	if _, ok := knownKinds[p.Kind]; !ok {
 		p.Kind = "push"
 	}
 	p.Name = strings.TrimSpace(p.Name)
@@ -346,7 +351,7 @@ func cleanPeer(p peer) (peer, error) {
 		p.Name = string(r[:60])
 	}
 	if p.Name == "" {
-		p.Name = map[string]string{"mac": "Mac", "pc": "PC", "push": "Push"}[p.Kind]
+		p.Name = knownKinds[p.Kind]
 	}
 	var addrs []string
 	for _, a := range p.Addrs {
@@ -429,6 +434,7 @@ func loadPeerSet(dataDir string, port int) (*peerSet, error) {
 					ps.list[p.ID] = p
 				}
 			}
+			ps.ownKindLocked() // (said to the peers with the next exchange; kept with the next change)
 		}
 	}
 	return ps, nil
@@ -464,6 +470,27 @@ func (ps *peerSet) self() peer {
 	}
 	ps.mu.Unlock()
 	return p
+}
+
+// ownKindLocked: this deployment's own entry says what it runs on. The entry is made where it is registered,
+// from what pung.live's page knew of it, and passed on by Pungs that did not know every kind: a Move went round
+// as a Push, and so did a PC (seen on the owner's deployments, 2026-12-06, and pung.live drew both as Pushes).
+// The deployment itself knows, and says so with a new version of its entry, as a rename is said (nameSelf):
+// every peer takes it with the next exchange.
+func (ps *peerSet) ownKindLocked() bool {
+	cur, ok := ps.list[ps.id.Fingerprint]
+	if !ok || cur.Gone || cur.Kind == here.Kind {
+		return false
+	}
+	if _, known := knownKinds[here.Kind]; !known {
+		return false
+	}
+	was := cur.Kind
+	cur.Kind = here.Kind
+	cur.Ver++
+	ps.list[cur.ID] = cur
+	log.Printf("peers: this deployment's entry said it is a %s; it is a %s (a new version of it, for every peer)", was, here.Kind)
+	return true
 }
 
 // nameSelf: the name the account gives this deployment (peerstanding.go). It
@@ -937,6 +964,9 @@ func (ps *peerSet) mergeLocked(in []peer) bool {
 			}
 		}
 		ps.list[q.ID] = q
+		changed = true
+	}
+	if ps.ownKindLocked() {
 		changed = true
 	}
 	return changed
