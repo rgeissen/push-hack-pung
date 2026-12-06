@@ -257,6 +257,53 @@ func (c *collStore) create(name, colour string) (collection, error) {
 	return col, c.write(&col)
 }
 
+// adopt: a collection taken from the network (collnet.go), named for its
+// maker. Its name is the maker's; where the player has one of that name
+// already, the maker's nickname goes beside it.
+func (c *collStore) adopt(name, colour, by string, items []collItem) (collection, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	have := c.all()
+	if len(have) > maxCollections {
+		return collection{}, errors.New("that is as many collections as Pung keeps")
+	}
+	taken := func(s string) bool {
+		for _, col := range have {
+			if strings.EqualFold(col.Name, s) {
+				return true
+			}
+		}
+		return false
+	}
+	base := cleanCollName(name)
+	if base == "" {
+		base = "From the network"
+	}
+	try := base
+	if taken(try) && by != "" {
+		base = cleanCollName(fmt.Sprintf("%s (%s)", base, by))
+		try = base
+	}
+	for i := 2; taken(try) && i < 1000; i++ {
+		try = cleanCollName(fmt.Sprintf("%s %d", base, i))
+	}
+	var b [6]byte
+	rand.Read(b[:]) //nolint:errcheck
+	now := time.Now().UTC().Format(time.RFC3339)
+	col := collection{V: 1, ID: hex.EncodeToString(b[:]), Name: try, Colour: cleanColour(colour, "orange"),
+		By: cleanNick(by), Items: []collItem{}, Made: now}
+	seen := map[string]bool{}
+	for _, it := range items {
+		if !it.valid() || seen[it.key()] || len(col.Items) >= maxCollItems {
+			continue
+		}
+		seen[it.key()] = true
+		it.Added = now
+		col.Items = append(col.Items, it)
+	}
+	return col, c.write(&col)
+}
+
 // edit: one of the player's own collections changed (not Favourites)
 func (c *collStore) edit(id string, f func(col *collection) error) (collection, error) {
 	if !validCollID(id) || id == collFavourites {

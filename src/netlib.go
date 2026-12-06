@@ -58,6 +58,7 @@ type netItem struct {
 	netLibraryItem
 	path string
 	tags []string
+	raw  []byte // an object made here rather than read from a file (a collection: collnet.go)
 }
 
 // ---- the offer index -------------------------------------------------------
@@ -74,8 +75,8 @@ type netItem struct {
 // time (netfind.go).
 
 type libDir struct {
-	Kind   string    // stack | preset
-	Module string    // the instrument (a sound); "" for the stack folders
+	Kind   string    // stack | preset | collection
+	Module string    // the instrument (a sound); "" for the stack and collection folders
 	Dir    string    // where it is
 	Mod    time.Time // the folder's own time when it was last read
 	Read   time.Time // when it was read (this machine's clock)
@@ -261,7 +262,7 @@ func (n *network) scanLibrary() {
 		}
 	}
 	ix := &netLibIndex{At: time.Now(), Dirs: map[string]*libDir{},
-		Count: map[string]int{"stack": 0, "preset": 0}, Mods: map[string]int{}}
+		Count: map[string]int{"stack": 0, "preset": 0, kindCollection: 0}, Mods: map[string]int{}}
 	total := 0
 	// a sound's folder is the instrument it is for
 	if sh.Presets {
@@ -293,6 +294,14 @@ func (n *network) scanLibrary() {
 				ix.Dirs["stack:"+ld.Dir] = ld
 				total += len(ld.Items)
 			}
+		}
+	}
+	// the collections the player shares: made of the presets offered above,
+	// so they are read after them (collnet.go)
+	if sh.Presets && total < maxLibItems {
+		if ld := n.scanCollections(ix); ld != nil {
+			ix.Dirs[kindCollection+":"+ld.Dir] = ld
+			total += len(ld.Items)
 		}
 	}
 	// the counts, the instruments there is something for, and the root
@@ -524,6 +533,9 @@ func (n *network) offer(kind string) netLibrary {
 // itemBytes: one offered item, by its checksum. The bytes are read again
 // and summed: what is handed over is what the checksum says, or nothing.
 func (n *network) itemBytes(kind, id string) ([]byte, netLibraryItem, error) {
+	if kind == kindCollection {
+		return n.collectionBytes(id)
+	}
 	items := n.library().items(kind)
 	for _, it := range items {
 		if it.ID != id {
@@ -735,8 +747,20 @@ func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLib
 		if len(mods) > 0 {
 			item.Module = mods[0]
 		}
+	case kindCollection:
+		doc, mods, err := readCollShare(raw)
+		if err != nil {
+			return item, err
+		}
+		for _, m := range mods {
+			if n.excluded(m) {
+				return item, fmt.Errorf("%s needs files of its player's", m)
+			}
+		}
+		item = netLibraryItem{ID: id, Kind: kind, Name: cleanNick(doc.Name), Module: mods[0], Modules: mods,
+			Count: len(doc.Presets), Size: int64(len(raw))}
 	default:
-		return item, errors.New("stack or preset")
+		return item, errors.New("a stack, a preset or a collection")
 	}
 	item.Made = time.Now().UTC()
 	item.By = who(from)
@@ -798,7 +822,7 @@ func (n *network) sweepIncoming() {
 	}
 	var rows []row
 	var total int64
-	for _, kind := range []string{"stack", "preset"} {
+	for _, kind := range []string{"stack", "preset", kindCollection} {
 		dir := filepath.Join(n.incomingDir(), kind)
 		files, _ := os.ReadDir(dir)
 		for _, f := range files {

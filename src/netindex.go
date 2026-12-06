@@ -77,13 +77,15 @@ const (
 // makes a query cheap: a deployment asks only the members whose digest says
 // they have something of the kind, and for the instrument, that is wanted.
 type netDigest struct {
-	Stacks  int      `json:"stacks"`
-	Presets int      `json:"presets"`
-	Factory int      `json:"factory,omitempty"` // factory presets it can name (netfactory.go)
-	Modules []string `json:"modules,omitempty"` // the instruments there is something for
-	More    int      `json:"more,omitempty"`    // instruments beyond the ones named
-	Root    string   `json:"root,omitempty"`    // over its whole library: it moves when anything did
-	Trim    bool     `json:"trim,omitempty"`    // it holds more than it offers
+	Stacks  int `json:"stacks"`
+	Presets int `json:"presets"`
+	// Collections: a Pung before collections reads none, and is never asked for one (whoCanAnswer)
+	Collections int      `json:"collections,omitempty"`
+	Factory     int      `json:"factory,omitempty"` // factory presets it can name (netfactory.go)
+	Modules     []string `json:"modules,omitempty"` // the instruments there is something for
+	More        int      `json:"more,omitempty"`    // instruments beyond the ones named
+	Root        string   `json:"root,omitempty"`    // over its whole library: it moves when anything did
+	Trim        bool     `json:"trim,omitempty"`    // it holds more than it offers
 }
 
 func (d *netDigest) has(kind string) bool {
@@ -95,8 +97,10 @@ func (d *netDigest) has(kind string) bool {
 		return d.Stacks > 0
 	case "preset":
 		return d.Presets > 0
+	case kindCollection:
+		return d.Collections > 0
 	}
-	return d.Stacks > 0 || d.Presets > 0
+	return d.Stacks > 0 || d.Presets > 0 || d.Collections > 0
 }
 
 // canAnswer: this digest may hold something for that instrument. A member
@@ -283,7 +287,7 @@ func readSay(ss signedSay, now time.Time) (*netSay, error) {
 			return nil, errors.New("that is no digest")
 		}
 		d := say.Digest
-		if d.Stacks < 0 || d.Presets < 0 || d.More < 0 {
+		if d.Stacks < 0 || d.Presets < 0 || d.Collections < 0 || d.More < 0 {
 			return nil, errors.New("that is no digest")
 		}
 		mods := make([]string, 0, len(d.Modules))
@@ -316,7 +320,7 @@ func readSay(ss signedSay, now time.Time) (*netSay, error) {
 // checksum, or a module by its id
 func validObject(kind, id string) bool {
 	switch kind {
-	case "stack", "preset":
+	case "stack", "preset", kindCollection:
 		return validSHA(id)
 	case "module":
 		return cleanModuleID(id) == id && id != ""
@@ -733,7 +737,7 @@ func (ix *netIndex) digests() map[string]*netDigest {
 // netObject: one thing in the network, as this deployment has been shown it
 type netObject struct {
 	ID       string    `json:"id"`
-	Kind     string    `json:"kind"` // stack | preset | module
+	Kind     string    `json:"kind"` // stack | preset | collection | module
 	Name     string    `json:"name"`
 	Module   string    `json:"module,omitempty"`
 	Modules  []string  `json:"modules,omitempty"`
@@ -745,6 +749,7 @@ type netObject struct {
 	Offers   int       `json:"offers"`               // how many PLAYERS hold it: one account, one offer
 	Made     time.Time `json:"made,omitempty"`       // when its maker made it
 	Seen     time.Time `json:"seen,omitempty"`       // when this deployment last heard of it
+	Count    int       `json:"count,omitempty"`      // a collection: how many presets it holds
 
 	// worked out when it is shown, never kept
 	Tags    []string   `json:"tags,omitempty"` // every tag it has here, its maker's and this Pung's
@@ -795,6 +800,9 @@ func (ix *netIndex) remember(items []netLibraryItem, from, nick, account string,
 		}
 		if it.Size > 0 {
 			o.Size = it.Size
+		}
+		if it.Count > 0 {
+			o.Count = it.Count
 		}
 		if len(it.Tags) > 0 {
 			o.Maker = it.Tags
@@ -970,6 +978,7 @@ func (n *network) myDigest() *netDigest {
 	}
 	ix := n.library()
 	d.Stacks, d.Presets, d.Root, d.Trim = ix.Count["stack"], ix.Count["preset"], ix.Root, ix.Trim
+	d.Collections = ix.Count[kindCollection]
 	d.Factory = len(n.factoryOffer())
 	mods := make([]string, 0, len(ix.Mods))
 	for m := range ix.Mods {

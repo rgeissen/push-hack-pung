@@ -348,7 +348,7 @@ type network struct {
 type netTransfer struct {
 	At   time.Time `json:"at"`
 	Way  string    `json:"way"`  // "in" | "out"
-	Kind string    `json:"kind"` // "module" | "pack" | "stack" | "preset"
+	Kind string    `json:"kind"` // "module" | "pack" | "stack" | "preset" | "collection"
 	What string    `json:"what"`
 	Who  string    `json:"who,omitempty"` // the member's nickname, or the start of its fingerprint
 	Size int64     `json:"size,omitempty"`

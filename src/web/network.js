@@ -280,7 +280,8 @@
     return p ? p[i % PAGE] : undefined;
   };
 
-  const KINDS = { module: "instrument", stack: "stack", preset: "preset" };
+  const KINDS = { module: "instrument", stack: "stack", preset: "preset", collection: "collection" };
+  const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
   function stars(o, big) {
     let out = "";
@@ -309,6 +310,7 @@
 
   function canTake(o) {
     const sh = (S.n && S.n.shares) || {};
+    // (a collection is its presets: it is taken where presets are)
     return o.kind === "module" ? true : o.kind === "stack" ? !!sh.stacks : !!sh.presets;
   }
 
@@ -317,8 +319,10 @@
     if (o.here) return `<span class="nb-here">here</span>`;
     if (o.kind === "module") return `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`;
     if (!canTake(o)) return `<span class="nb-locked" title="Sharing is both ways: share yours and you can take others'">share yours</span>`;
-    return `<button type="button" class="btn" data-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`;
+    return `<button type="button" class="btn" data-take="${esc(o.kind)}/${esc(o.id)}">${takeWord(o.kind)}</button>`;
   }
+
+  const takeWord = (kind) => (kind === "collection" ? "Take the collection" : "Take it in");
 
   // chip: what a thing is, in one word - the leaf of its most specific
   // Sounds tag, which is what a player looks for first (sndtags.go)
@@ -332,9 +336,10 @@
 
   function rowHTML(o, i) {
     if (!o) return `<article class="nb-row" data-i="${i}"><span class="nb-kind"> </span><span class="nb-name" style="opacity:.35">…</span></article>`;
-    const what = o.kind === "module"
+    let what = o.kind === "module"
       ? (o.by ? esc(o.by) : "")
       : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map(esc).join(", ");
+    if (o.kind === "collection" && o.count) what = `${esc(plural(o.count, "preset"))} · ${what}`;
     return `<article class="nb-row${i === B.at ? " at" : ""}" data-i="${i}" data-id="${esc(o.kind)}/${esc(o.id)}" role="option" aria-selected="${i === B.at}">
       <span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}</span>
       <span class="nb-name">${cert(o)}${esc(o.name || o.id.slice(0, 8))}${chip(o)}</span>
@@ -360,6 +365,7 @@
       if (b) b.textContent = n === undefined || n === null ? "" : n.toLocaleString();
     };
     set("module", B.kinds.module); set("preset", B.kinds.preset); set("stack", B.kinds.stack);
+    set("collection", B.kinds.collection);
     $("nb-count").textContent = B.total
       ? `${B.total.toLocaleString()} ${B.total === 1 ? "thing" : "things"}`
       : "nothing to show";
@@ -436,7 +442,7 @@
     if (!el) return;
     if (PUBLIC) { el.hidden = true; return; } // nothing is taken here, so nothing is owed here
     const sh = (S.n && S.n.shares) || {};
-    const want = B.kind === "stack" ? "stacks" : B.kind === "preset" ? "presets" : "";
+    const want = B.kind === "stack" ? "stacks" : B.kind === "preset" || B.kind === "collection" ? "presets" : "";
     const none = !sh.stacks && !sh.presets;
     let msg = "";
     if (B.kind === "module") msg = "";
@@ -549,10 +555,13 @@
     const v = await post("/api/network/take", { kind, id });
     if (v.ok === false) {
       toast(v.error, true);
-      if (b) { b.disabled = false; b.textContent = "Take it in"; }
+      if (b) { b.disabled = false; b.textContent = takeWord(kind); }
       return;
     }
-    toast(`Taken in as “${v.name}”`);
+    const missed = v.missed || [];
+    toast(kind === "collection"
+      ? `“${v.name}” is among your collections${missed.length ? `; ${plural(missed.length, "preset")} could not be had: ${missed.join(", ")}` : ""}`
+      : `Taken in as “${v.name}”`, missed.length > 0);
     await read();
     B.pages.clear();
     await page(pageOf(B.first), { ask: "0" });
@@ -590,6 +599,7 @@
           : "Not yet: nobody at pung.live has looked at this"}</dd></div>
         <div><dt>What the players say</dt><dd>${o.ratings ? `${(o.stars || 0).toFixed(1)} of 5, ${o.ratings} vote${o.ratings === 1 ? "" : "s"}` : "not rated yet"}</dd></div>
         ${o.kind === "module" ? "" : `<div><dt>Held by</dt><dd>${o.offers || 0} member${o.offers === 1 ? "" : "s"}</dd></div>`}
+        ${o.kind === "collection" && o.count ? `<div><dt>Presets</dt><dd>${o.count}</dd></div>` : ""}
         ${mods.length ? `<div><dt>${o.kind === "preset" ? "For" : "Instruments"}</dt><dd>${mods.map(esc).join(", ")}</dd></div>` : ""}
         ${o.size ? `<div><dt>Size</dt><dd>${esc(bytes(o.size))}</dd></div>` : ""}
         ${o.made ? `<div><dt>Made</dt><dd>${esc(ago(o.made))}</dd></div>` : ""}
@@ -613,8 +623,9 @@
               : `Take it in on the deployment that is to hold it, on its own page.`}</p>`
           : `${o.here ? '<span class="nb-here">in your library</span>'
           : o.kind === "module" ? `<a class="btn primary" href="#modules/${encodeURIComponent(o.id)}">Install it</a>`
-          : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">Take it in</button>`
+          : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">${takeWord(o.kind)}</button>`
           : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "presets"} and you can take others'</span>`}
+        ${o.kind === "collection" && !o.here && canTake(o) ? `<span class="note">Its presets come in, and the collection stands among yours with its maker's name.</span>` : ""}
         <span class="grow"></span>
         <button type="button" class="btn" data-sheet-flag="${esc(o.kind)}/${esc(o.id)}">Report it</button>`}
       </div>`;
@@ -690,8 +701,18 @@
       B.q = "";
       const q = $("nb-q");
       if (q) q.value = "";
+      // Presets' Global half has collections beside the presets, a switch
+      // between the two; elsewhere the section fixes the kind (pung.live's
+      // index holds no collections, so its pages keep theirs fixed)
+      const pair = kind === "preset" && !PUBLIC;
       const kinds = document.querySelector("#net-browser .nb-kinds");
-      if (kinds) kinds.hidden = !!kind;
+      if (kinds) {
+        kinds.hidden = !!kind && !pair;
+        kinds.querySelectorAll("[data-kind]").forEach((x) => {
+          x.hidden = pair ? x.dataset.kind !== "preset" && x.dataset.kind !== "collection" : x.dataset.kind === "collection" && PUBLIC;
+          x.setAttribute("aria-pressed", String(x.dataset.kind === B.kind));
+        });
+      }
       const head = document.querySelector("#net-browser .nb-head");
       if (head) head.hidden = !!kind;
       B.pages.clear();

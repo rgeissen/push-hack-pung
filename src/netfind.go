@@ -50,7 +50,7 @@ var (
 // asker - not what it holds, not what it has installed, not who its player
 // is. It is a question about the answerer's library and nothing else.
 type netQuery struct {
-	Kind   string    `json:"kind,omitempty"`   // stack | preset | "" (either)
+	Kind   string    `json:"kind,omitempty"`   // stack | preset | collection | "" (any)
 	Module string    `json:"module,omitempty"` // only what is for this instrument
 	Tag    string    `json:"tag,omitempty"`    // only what is tagged so (Live's own tags: sndtags.go)
 	Q      string    `json:"q,omitempty"`      // words in the name
@@ -65,7 +65,7 @@ type netQuery struct {
 func (q netQuery) clean() netQuery {
 	out := netQuery{Newer: q.Newer, Limit: q.Limit, Factory: q.Factory}
 	switch q.Kind {
-	case "stack", "preset", kindFactory:
+	case "stack", "preset", kindCollection, kindFactory:
 		out.Kind = q.Kind
 	}
 	out.Module = cleanModuleID(q.Module)
@@ -131,6 +131,7 @@ func (n *network) answerFind(w http.ResponseWriter, r *http.Request, c *netCalle
 	if mine.any() {
 		ix := n.library()
 		out.Count["stack"], out.Count["preset"] = ix.Count["stack"], ix.Count["preset"]
+		out.Count[kindCollection] = ix.Count[kindCollection]
 	}
 	for _, it := range items {
 		f := netFound{netLibraryItem: it}
@@ -228,7 +229,8 @@ func (n *network) findAnywhere(ctx context.Context, q netQuery, want browseWant)
 	if !n.live() {
 		return "", 0
 	}
-	if n.reg != nil && n.reg.up() {
+	// (pung.live's index holds no collections: they are asked of the members)
+	if n.reg != nil && n.reg.up() && q.Kind != kindCollection {
 		iq := netIndexQuery{Kind: q.Kind, Module: q.Module, Tag: q.Tag, Maker: want.Maker,
 			Q: q.Q, Stars: want.Stars, Newer: q.Newer, Factory: q.Factory, Limit: indexMaxRows}
 		if a, err := n.reg.ask(ctx, iq); err == nil {
@@ -327,8 +329,10 @@ func (n *network) whoCanAnswer(q netQuery) []*netMember {
 		d := digests[m.ID]
 		if d == nil {
 			// a member that has not said a digest yet: a seeder is asked
-			// anyway (it is the one that always has something)
-			if !m.Seeder {
+			// anyway (it is the one that always has something) - but not for
+			// a collection: a Pung from before them reads the kind as "any"
+			// and answers its whole library
+			if !m.Seeder || q.Kind == kindCollection {
 				continue
 			}
 		} else if !d.canAnswer(q.Kind, q.Module) && !(q.Factory && d.Factory > 0) {
@@ -361,7 +365,7 @@ func cleanFound(it netLibraryItem) (netLibraryItem, error) {
 	if it.Kind == kindFactory {
 		return factoryClean(it) // a reference, not a file (netfactory.go)
 	}
-	if !validSHA(it.ID) || (it.Kind != "stack" && it.Kind != "preset") {
+	if !validSHA(it.ID) || (it.Kind != "stack" && it.Kind != "preset" && it.Kind != kindCollection) {
 		return it, errors.New("that is not an item")
 	}
 	if it.Size <= 0 || it.Size > netItemMax {
@@ -370,6 +374,9 @@ func cleanFound(it netLibraryItem) (netLibraryItem, error) {
 	out := netLibraryItem{ID: strings.ToLower(it.ID), Kind: it.Kind, Size: it.Size,
 		Name: cleanNick(it.Name), By: cleanNick(it.By), Module: cleanModuleID(it.Module), Made: it.Made,
 		Tags: cleanTags(it.Tags)} // (Live's own tags or nothing: sndtags.go)
+	if it.Kind == kindCollection && it.Count > 0 && it.Count <= maxCollItems {
+		out.Count = it.Count
+	}
 	if out.Name == "" {
 		out.Name = out.ID[:8]
 	}
@@ -384,6 +391,9 @@ func cleanFound(it netLibraryItem) (netLibraryItem, error) {
 	if out.Kind == "preset" && out.Module == "" {
 		return out, errors.New("a preset says what instrument it is for")
 	}
+	if out.Kind == kindCollection && (out.Count == 0 || len(out.Modules) == 0) {
+		return out, errors.New("a collection says how many presets it holds, and for what")
+	}
 	return out, nil
 }
 
@@ -392,7 +402,7 @@ func cleanFound(it netLibraryItem) (netLibraryItem, error) {
 // browseWant: what the player is looking at. Everything here is this
 // deployment's own doing: the network is never told any of it.
 type browseWant struct {
-	Kind    string // stack | preset | module | ""
+	Kind    string // stack | preset | collection | module | ""
 	Module  string // only what is for this instrument
 	Tag     string // only what is tagged so (sndtags.go)
 	Maker   string // only what this maker made
@@ -460,7 +470,7 @@ func (n *network) browse(w browseWant) browseResult {
 	if me == "" && len(n.id.Fingerprint) >= 8 {
 		me = n.id.Fingerprint[:8]
 	}
-	for _, kind := range []string{"stack", "preset"} {
+	for _, kind := range []string{"stack", "preset", kindCollection} {
 		for _, it := range n.library().items(kind) {
 			k := kind + "/" + it.ID
 			if have[k] {
@@ -472,7 +482,7 @@ func (n *network) browse(w browseWant) browseResult {
 				continue
 			}
 			all = append(all, netObject{ID: it.ID, Kind: kind, Name: it.Name, Module: it.Module,
-				Modules: it.Modules, Size: it.Size, By: me, Here: true, Made: it.Made})
+				Modules: it.Modules, Size: it.Size, By: me, Here: true, Made: it.Made, Count: it.Count})
 			have[k] = true
 		}
 	}
@@ -527,7 +537,7 @@ func (n *network) browse(w browseWant) browseResult {
 	if w.Days > 0 {
 		since = time.Now().AddDate(0, 0, -w.Days)
 	}
-	kinds := map[string]int{"module": 0, "preset": 0, "stack": 0, kindFactory: 0}
+	kinds := map[string]int{"module": 0, "preset": 0, "stack": 0, kindCollection: 0, kindFactory: 0}
 	rest := 0
 	modCount := map[string]int{}
 	makeCount := map[string]int{}
@@ -557,7 +567,7 @@ func (n *network) browse(w browseWant) browseResult {
 		// what is counted for the facets is what passes every filter but
 		// that facet's own, so a count never promises an empty list
 		pass := func(skip string) bool {
-			if w.Kind != "" && o.Kind != w.Kind {
+			if skip != "kind" && w.Kind != "" && o.Kind != w.Kind {
 				return false
 			}
 			if o.Kind == kindFactory && !w.Factory && w.Kind != kindFactory {
@@ -605,6 +615,9 @@ func (n *network) browse(w browseWant) browseResult {
 			}
 			out = append(out, o)
 		} else {
+			if pass("kind") {
+				kinds[o.Kind]++ // (so the switch between presets and collections counts the other)
+			}
 			if pass("module") {
 				for _, m := range o.allModules() {
 					modCount[m]++

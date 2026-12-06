@@ -75,7 +75,7 @@ type netHello struct {
 // of its player's.
 type netLibraryItem struct {
 	ID      string   `json:"id"`   // SHA-256 of its bytes: what it is, not where it is
-	Kind    string   `json:"kind"` // stack | preset
+	Kind    string   `json:"kind"` // stack | preset | collection
 	Name    string   `json:"name"`
 	Module  string   `json:"module,omitempty"` // what it is for (a preset), or what it leads with (a stack)
 	Modules []string `json:"modules,omitempty"`
@@ -95,6 +95,8 @@ type netLibraryItem struct {
 	// sound's own shape would have to travel, because only the maker's
 	// deployment can read it; there is none yet.)
 	Tags []string `json:"tags,omitempty"`
+	// Count: how many presets a collection holds (collnet.go); nothing else has one
+	Count int `json:"count,omitempty"`
 }
 
 type netLibrary struct {
@@ -411,7 +413,9 @@ func (n *network) answerPackage(w http.ResponseWriter, r *http.Request, c *netCa
 func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCaller) {
 	kind, id := r.URL.Query().Get("kind"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("id")))
 	mine, theirs := n.shares(), n.sharesOf(c.id)
-	if (kind == "stack" && !(mine.Stacks && theirs.Stacks)) || (kind == "preset" && !(mine.Presets && theirs.Presets)) {
+	// (a collection is its presets: it goes where presets go)
+	if (kind == "stack" && !(mine.Stacks && theirs.Stacks)) ||
+		((kind == "preset" || kind == kindCollection) && !(mine.Presets && theirs.Presets)) {
 		netFail(w, 403, "that is not shared with a deployment that shares none")
 		return
 	}

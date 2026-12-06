@@ -1001,10 +1001,13 @@ body[data-public] .nb-rail .dot { display: none; }
 .view .global .nb-head { margin-top: 0; }
 .nb-kind.stack { color: var(--midi); border-color: color-mix(in srgb, var(--midi) 50%, transparent); }
 .nb-kind.preset { color: var(--steel); border-color: color-mix(in srgb, var(--steel) 50%, transparent); }
+.nb-kind.collection { color: var(--steel); border-color: var(--steel); }
+.nb-kinds button[hidden] { display: none; }
 /* a thing's own page wears the same colour its row does: a preset was muted
    in the list and green on its page, which is the audio effect's colour */
 .sheet-head.preset { --k: var(--steel); }
 .sheet-head.stack { --k: var(--midi); }
+.sheet-head.collection { --k: var(--steel); }
 #stk-list .nb-row { grid-template-columns: 74px minmax(120px, 1.5fr) minmax(80px, 1fr) auto auto auto 26px; }
 /* finder:end */
 

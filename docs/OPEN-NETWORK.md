@@ -79,6 +79,17 @@ and not by a setting: see "What never travels".
   inbox nobody asked for.)
 - **What came from the network is never offered on.** You share what you made here. Without that rule
   an item bounces between two members, under a new checksum at every hop - seen on the first live run.
+- A **collection** (2026-12-06, `src/collnet.go`) is the fourth kind of object: one of the player's own
+  collections (`src/collections.go`) whose "Share it on the network" switch is on, offered while they
+  share presets. Its bytes are a short canonical document (`pung_collection_share` 1: its name, its colour,
+  and its presets by instrument, name and their own id on the network), and its id is their checksum like
+  any item's. It lists only presets this deployment offers itself: never a factory sound (the firmware's),
+  never a sample (its player's own tier), never an emulator's preset, never one that came from the
+  network; a collection with none of those left is not offered, and one taken from the network never is.
+  Taking it takes each preset as a single preset is taken (verified by its own id), then puts a
+  collection among the player's that names its maker; a preset that cannot be had is named and the rest
+  lands. Taking it needs presets shared on both sides. A Pung from before collections is never asked for
+  one: its digest counts none. pung.live's index carries none either: they are asked of the members.
 
 ## What the network holds, and how a million things are found
 
@@ -206,7 +217,7 @@ Three rules, in the code, with a test each:
    preset for it, and not a stack that names it. An emulator's patch is the manufacturer's factory preset
    as often as not, and it is not ours to pass on. Those files have their own tier, inside one player's
    own deployments.
-2. **Nothing that is not a module package, a stack or a preset.** A package is verified against the
+2. **Nothing that is not a module package, a stack, a preset or a collection of presets.** A package is verified against the
    signed pack before it is unpacked. A stack and a preset are JSON, read and re-written by Pung before
    they are kept, size-capped, never executed, never a path.
 3. **Nothing about who the player is.** A member is its certificate's fingerprint and the account name

@@ -1,0 +1,360 @@
+package main
+
+// collnet_test.go: a collection on the open instrument network (collnet.go),
+// between two players, as network_test.go does for stacks and presets.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+// collWorld: two players who meet, A with two presets and a collection of
+// them shared (a sample and a factory sound in it too); B as sharing as
+// given. What the network shows each is read as the page reads it.
+func collWorld(t *testing.T, bShares netShares) (a, b *dep, col collection) {
+	t.Helper()
+	netWorld(t)
+	a, b = newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
+	joinNetwork(t, b, "Bo", bShares)
+	givePreset(t, a, "free", "Fat Brass")
+	givePreset(t, a, "free", "Thin Lead")
+	col, err := a.h.colls.create("Tuesday Gig", "violet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range []collItem{
+		{Kind: "preset", Module: "free", Name: "Fat Brass"},
+		{Kind: "preset", Module: "free", Name: "Thin Lead"},
+		{Kind: "sample", Module: "free", Path: "kicks/one.wav"},
+		{Kind: "factory", Module: "free", Bank: "A", Index: 3, Name: "Brass"},
+	} {
+		if err := a.h.colls.put(col.ID, it, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if col, err = a.h.colls.share(col.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	a.h.netw.scanLibrary()
+	meet(t, a, b)
+	meet(t, b, a)
+	greetBoth(t, a, b)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a.h.netw.sayRound(ctx)
+	b.h.netw.sayRound(ctx)
+	return a, b, col
+}
+
+func findCollection(t *testing.T, d *dep, name string) netObject {
+	t.Helper()
+	for _, o := range netObjects(t, d) {
+		if o.Kind == kindCollection && o.Name == name {
+			return o
+		}
+	}
+	return netObject{}
+}
+
+func presetNames(t *testing.T, d *dep, module string) []string {
+	t.Helper()
+	list, _ := d.h.sounds.store.List(module)
+	var out []string
+	for _, s := range list {
+		out = append(out, s.Name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func takenCollections(d *dep) []collection {
+	var out []collection
+	for _, c := range d.h.colls.all() {
+		if c.By != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// A shared collection crosses with its presets, and nothing else of it: B
+// sees one object with two presets, takes it, and has both presets and a
+// collection of them named for its maker. A second press brings nothing.
+func TestACollectionCrossesWithItsPresets(t *testing.T) {
+	a, b, _ := collWorld(t, netShares{Stacks: true, Presets: true})
+
+	// what A offers: the one collection, its two presets and nothing else
+	offered := a.h.netw.offer(kindCollection).Items
+	if len(offered) != 1 || offered[0].Name != "Tuesday Gig" || offered[0].Count != 2 {
+		t.Fatalf("A offers %+v", offered)
+	}
+	raw, _, err := a.h.netw.itemBytes(kindCollection, offered[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, mods, err := readCollShare(raw)
+	if err != nil || len(doc.Presets) != 2 || len(mods) != 1 || mods[0] != "free" || doc.Colour != "violet" {
+		t.Fatalf("the document says %s (%v)", raw, err)
+	}
+	ids := map[string]bool{}
+	for _, it := range a.h.netw.offer("preset").Items {
+		ids[it.ID] = true
+	}
+	for _, p := range doc.Presets {
+		if !ids[p.ID] {
+			t.Fatalf("%s is named by an id A does not offer it under", p.Name)
+		}
+	}
+	if strings.Contains(string(raw), "kicks") || strings.Contains(string(raw), "factory") {
+		t.Fatalf("a sample or a factory sound went with it: %s", raw)
+	}
+	if d := b.h.netw.index.digests()[a.h.netw.id.Fingerprint]; d == nil || d.Collections != 1 {
+		t.Fatalf("A's digest says no collection: %+v", d)
+	}
+
+	// B sees it as the page shows it
+	o := findCollection(t, b, "Tuesday Gig")
+	if o.ID == "" {
+		t.Fatal("B cannot see the collection in the network")
+	}
+	if o.Count != 2 || o.By != "Alex" || len(o.Modules) != 1 || o.Modules[0] != "free" || o.Here {
+		t.Fatalf("B sees %+v", o)
+	}
+
+	// B has a collection of that name already: the taken one says whose it is
+	if _, err := b.h.colls.create("Tuesday Gig", "red"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	name, missed, err := b.h.netw.takeCollection(ctx, o.ID)
+	if err != nil || len(missed) != 0 {
+		t.Fatalf("B takes it: %v (missed %v)", err, missed)
+	}
+	if name != "Tuesday Gig (Alex)" {
+		t.Fatalf("it came in as %q", name)
+	}
+	if got := strings.Join(presetNames(t, b, "free"), ","); got != "Fat Brass,Thin Lead" {
+		t.Fatalf("B's presets: %s", got)
+	}
+	taken := takenCollections(b)
+	if len(taken) != 1 {
+		t.Fatalf("B has %d collections from the network", len(taken))
+	}
+	tc := taken[0]
+	if tc.By != "Alex" || tc.Colour != "violet" || tc.Shared || len(tc.Items) != 2 {
+		t.Fatalf("B's collection: %+v", tc)
+	}
+	for _, it := range tc.Items {
+		if it.Kind != "preset" || it.Module != "free" || it.From == "" {
+			t.Fatalf("an item of it: %+v", it)
+		}
+	}
+
+	// again: nothing twice, and the browser says it is here
+	name2, err := b.h.netw.takeObject(ctx, kindCollection, o.ID)
+	if err != nil || name2 != name {
+		t.Fatalf("taken again: %q, %v", name2, err)
+	}
+	if got := len(presetNames(t, b, "free")); got != 2 {
+		t.Fatalf("taken again, B has %d presets", got)
+	}
+	if got := len(takenCollections(b)); got != 1 {
+		t.Fatalf("taken again, B has %d collections from the network", got)
+	}
+	if !findCollection(t, b, "Tuesday Gig").Here {
+		t.Fatal("a collection taken is not marked as here")
+	}
+
+	// and B offers none of it on: not the collection, not its presets, even
+	// with the switch on the taken collection turned on by hand
+	if _, err := b.h.colls.edit(tc.ID, func(c *collection) error { c.Shared = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	b.h.netw.scanLibrary()
+	if got := b.h.netw.offer(kindCollection).Items; len(got) != 0 {
+		t.Fatalf("B offers what it was given: %+v", got)
+	}
+	if got := b.h.netw.offer("preset").Items; len(got) != 0 {
+		t.Fatalf("B offers the presets it was given: %+v", got)
+	}
+}
+
+// What is not offered: a collection not shared, one taken from the network,
+// one deleted, one whose presets are none of the player's own, and every
+// collection while the player shares no presets.
+func TestOnlyAPlayersOwnSharedCollectionIsOffered(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	givePreset(t, a, "free", "Fat Brass")
+	fat := collItem{Kind: "preset", Module: "free", Name: "Fat Brass"}
+	mk := func(name string, items ...collItem) collection {
+		col, err := a.h.colls.create(name, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			a.h.colls.put(col.ID, it, true) //nolint:errcheck
+		}
+		return col
+	}
+	mk("Not shared", fat)
+	gone := mk("Deleted", fat)
+	a.h.colls.share(gone.ID, true) //nolint:errcheck
+	a.h.colls.remove(gone.ID)      //nolint:errcheck
+	samples := mk("Only samples", collItem{Kind: "sample", Module: "free", Path: "a.wav"},
+		collItem{Kind: "factory", Module: "free", Bank: "A", Index: 1})
+	a.h.colls.share(samples.ID, true) //nolint:errcheck
+	taken, err := a.h.colls.adopt("From Bo", "green", "Bo", []collItem{fat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.h.colls.share(taken.ID, true) //nolint:errcheck
+	a.h.netw.scanLibrary()
+	if got := a.h.netw.offer(kindCollection).Items; len(got) != 0 {
+		t.Fatalf("offered: %+v", got)
+	}
+
+	// one that is shared, and the presets switch off
+	mine := mk("Mine", fat)
+	a.h.colls.share(mine.ID, true) //nolint:errcheck
+	a.h.netw.scanLibrary()
+	got := a.h.netw.offer(kindCollection).Items
+	if len(got) != 1 || got[0].Name != "Mine" {
+		t.Fatalf("offered: %+v", got)
+	}
+	raw, _ := json.Marshal(map[string]any{"share_presets": false})
+	a.h.settings.update(raw) //nolint:errcheck
+	a.h.netw.scanLibrary()
+	if got := a.h.netw.offer(kindCollection).Items; len(got) != 0 {
+		t.Fatalf("offered while presets are not shared: %+v", got)
+	}
+	// and its document is not handed over once its switch goes off, even
+	// from an offer index a minute old
+	a.h.settings.update([]byte(`{"share_presets":true}`)) //nolint:errcheck
+	a.h.netw.scanLibrary()
+	id := a.h.netw.offer(kindCollection).Items[0].ID
+	a.h.colls.share(mine.ID, false) //nolint:errcheck
+	if _, _, err := a.h.netw.itemBytes(kindCollection, id); err == nil {
+		t.Fatal("a collection no longer shared was handed over")
+	}
+}
+
+// Taking a collection is the bargain presets are: B, who shares none, sees
+// it and may not take it - neither by its own press nor by asking A.
+func TestACollectionIsTakenOnlyByOneWhoSharesPresets(t *testing.T) {
+	a, b, _ := collWorld(t, netShares{Stacks: true})
+	o := findCollection(t, b, "Tuesday Gig")
+	if o.ID == "" {
+		t.Fatal("browsing is open to every member, and B cannot see the collection")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, _, err := b.h.netw.takeCollection(ctx, o.ID); err == nil || !strings.Contains(err.Error(), "both ways") {
+		t.Fatalf("B, sharing no presets, was answered %v", err)
+	}
+	// asked of A directly, past B's own refusal: A refuses too
+	if _, err := b.h.netw.callItem(ctx, b.h.netw.memberByID(a.h.netw.id.Fingerprint), kindCollection, o.ID); err == nil {
+		t.Fatal("A handed a collection to a deployment that shares no presets")
+	}
+	if b.h.netw.hasIncoming(kindCollection, o.ID) || len(takenCollections(b)) != 0 || len(presetNames(t, b, "free")) != 0 {
+		t.Fatal("something of it arrived at B all the same")
+	}
+}
+
+// A holder hands over another collection under the id asked for: nothing is
+// taken, not the document and not a preset it names.
+func TestACollectionThatIsNotTheOneAskedForIsNotTaken(t *testing.T) {
+	_, b, _ := collWorld(t, netShares{Presets: true})
+	o := findCollection(t, b, "Tuesday Gig")
+	if o.ID == "" {
+		t.Fatal("B cannot see the collection")
+	}
+	sum := sha256.Sum256([]byte("another preset"))
+	other, _ := json.Marshal(collShare{V: 1, Name: "Something else",
+		Presets: []collSharePreset{{Module: "free", Name: "X", ID: hex.EncodeToString(sum[:])}}})
+	testItemTamper = func([]byte) []byte { return other }
+	defer func() { testItemTamper = nil }()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, _, err := b.h.netw.takeCollection(ctx, o.ID); err == nil {
+		t.Fatal("another collection than the one asked for was taken")
+	}
+	osum := sha256.Sum256(other)
+	if b.h.netw.hasIncoming(kindCollection, hex.EncodeToString(osum[:])) || len(takenCollections(b)) != 0 ||
+		len(presetNames(t, b, "free")) != 0 {
+		t.Fatal("something of the other bytes landed")
+	}
+}
+
+// A Pung from before collections says a digest with none in it, and is never
+// asked for one; a document that is not a collection is refused.
+func TestACollectionIsNeverAskedOfAPungThatKnowsNone(t *testing.T) {
+	var d netDigest
+	if err := json.Unmarshal([]byte(`{"stacks":3,"presets":40,"modules":["free"]}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.canAnswer(kindCollection, "") || d.canAnswer(kindCollection, "free") {
+		t.Fatal("an older digest is taken to hold collections")
+	}
+	if !d.canAnswer("", "free") || !d.canAnswer("preset", "free") {
+		t.Fatal("an older digest no longer answers what it did")
+	}
+	d.Collections = 1
+	if !d.canAnswer(kindCollection, "free") {
+		t.Fatal("a digest with a collection cannot be asked for one")
+	}
+	for _, bad := range []string{
+		`{"pung_collection_share":1,"name":"x","presets":[]}`,
+		`{"pung_collection_share":2,"name":"x","presets":[{"module":"free","name":"a","id":"` + strings.Repeat("a", 64) + `"}]}`,
+		`{"pung_collection_share":1,"name":"x","presets":[{"module":"../etc","name":"a","id":"` + strings.Repeat("a", 64) + `"}]}`,
+		`{"pung_collection_share":1,"name":"x","presets":[{"module":"free","name":"a","id":"nope"}]}`,
+	} {
+		if _, _, err := readCollShare([]byte(bad)); err == nil {
+			t.Fatalf("taken as a collection: %s", bad)
+		}
+	}
+}
+
+// A preset the holder can no longer give is named, and the rest of the
+// collection lands all the same.
+func TestACollectionLandsWithThePresetsThatCouldBeHad(t *testing.T) {
+	a, b, _ := collWorld(t, netShares{Presets: true})
+	o := findCollection(t, b, "Tuesday Gig")
+	if o.ID == "" {
+		t.Fatal("B cannot see the collection")
+	}
+	// A's player removes one of its presets; A's offer index is a minute old
+	_, path, err := a.h.sounds.store.find("free", "Thin Lead")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	name, missed, err := b.h.netw.takeCollection(ctx, o.ID)
+	if err != nil {
+		t.Fatalf("B takes it: %v", err)
+	}
+	if name != "Tuesday Gig" || len(missed) != 1 || missed[0] != "Thin Lead" {
+		t.Fatalf("it came in as %q, missing %v", name, missed)
+	}
+	taken := takenCollections(b)
+	if len(taken) != 1 || len(taken[0].Items) != 1 || taken[0].Items[0].Name != "Fat Brass" {
+		t.Fatalf("B's collections from the network: %+v", taken)
+	}
+	if got := strings.Join(presetNames(t, b, "free"), ","); got != "Fat Brass" {
+		t.Fatalf("B's presets: %s", got)
+	}
+}

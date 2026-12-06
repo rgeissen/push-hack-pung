@@ -140,7 +140,7 @@ func cleanCertWhy(s string) string {
 
 func certKind(k string) bool {
 	switch k {
-	case "module", "stack", "preset", kindFactory:
+	case "module", "stack", "preset", kindCollection, kindFactory:
 		return true
 	}
 	return false

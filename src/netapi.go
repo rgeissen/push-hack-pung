@@ -140,6 +140,17 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 		defer cancel()
+		if in.Kind == kindCollection {
+			// its presets come in one by one: what could not be had is named,
+			// and the rest stands in the collection all the same (collnet.go)
+			name, missed, err := n.takeCollection(ctx, strings.ToLower(in.ID))
+			if err != nil {
+				fail(w, 400, "%v", err)
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "name": name, "missed": missed})
+			return
+		}
 		name, err := n.takeObject(ctx, in.Kind, in.ID)
 		if err != nil {
 			fail(w, 400, "%v", err)

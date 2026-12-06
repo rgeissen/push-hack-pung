@@ -27,7 +27,7 @@
     stk: ["The stacks your Pungs keep.",
       "Every stack players share. Bring one in and this deployment keeps it."],
     lib: ["Every preset of yours, by instrument and bank.",
-      "Every preset players share. Bring in one, or a whole bank."],
+      "Every preset and collection players share. Bring in one, a whole bank or a collection."],
   };
   const KIND = { mod: "module", stk: "stack", lib: "preset" };
   const S = { mod: "global", stk: "local", lib: "local" };

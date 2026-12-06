@@ -612,6 +612,10 @@ func (n *network) myDigestSaid() *netSay {
 // the player's library. This is what the browser's press does: nothing is
 // fetched before a player asks for it.
 func (n *network) takeObject(ctx context.Context, kind, id string) (string, error) {
+	if kind == kindCollection {
+		name, _, err := n.takeCollection(ctx, id)
+		return name, err
+	}
 	if !n.live() {
 		return "", errors.New("this deployment is not in the network")
 	}
@@ -700,7 +704,8 @@ func (n *network) status() map[string]any {
 	if mine := n.shares(); mine.any() {
 		ix := n.library()
 		out["offering"] = map[string]any{"stack": ix.Count["stack"], "preset": ix.Count["preset"],
-			"instruments": len(ix.Mods), "trimmed": ix.Trim}
+			kindCollection: ix.Count[kindCollection],
+			"instruments":  len(ix.Mods), "trimmed": ix.Trim}
 	}
 	want := n.wantList()
 	out["wanted"] = len(want)

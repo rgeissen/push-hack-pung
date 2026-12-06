@@ -149,12 +149,21 @@ func (n *network) netSoundState(ctx context.Context, module, id string) (string,
 // where what comes from the network waits. Nothing is written into the
 // player's library by this.
 func (n *network) fetchItem(ctx context.Context, kind, id string) ([]byte, error) {
+	return n.fetchItemFrom(ctx, kind, id, nil)
+}
+
+// fetchItemFrom: the same, with members known to hold it beside the ones
+// the index names (a collection's holders hold its presets: collnet.go)
+func (n *network) fetchItemFrom(ctx context.Context, kind, id string, also []string) ([]byte, error) {
 	mine := n.shares()
-	if (kind == "stack" && !mine.Stacks) || (kind == "preset" && !mine.Presets) {
+	if (kind == "stack" && !mine.Stacks) || ((kind == "preset" || kind == kindCollection) && !mine.Presets) {
 		return nil, errors.New("share yours and you can take others' (it is both ways or neither)")
 	}
 	want := map[string]bool{}
 	for _, by := range n.whoHas(kind, id) {
+		want[by] = true
+	}
+	for _, by := range also {
 		want[by] = true
 	}
 	ask := n.askable()
