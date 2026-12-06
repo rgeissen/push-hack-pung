@@ -223,7 +223,7 @@ func (sb *sbState) filtering() bool { return len(sb.picks) > 0 || strings.TrimSp
 
 // combined: the list is every source's at once - while the filter is open,
 // or a filter or a search stands (Source is then one of the filter's groups)
-func (sb *sbState) combined() bool { return sb.fview || sb.filtering() }
+func (sb *sbState) combined() bool { return sb.fview || sb.filtering() || sb.se != nil }
 
 // combinedRows: factory, the player's own and the network's sounds in one
 // list, each saying where it is from, favourites and recents marked
@@ -238,6 +238,9 @@ func (sb *sbState) combinedRows() []sbRow {
 	for _, s := range []int{srcFactory, srcUser, srcNetwork} {
 		sb.source = s
 		for _, r := range sb.buildRows() {
+			if r.ref.Source == "network" && r.tag == "HERE" {
+				continue // (the player's own, or taken in: it is in the list as theirs already)
+			}
 			r.tag = strings.ToUpper(sourceNames[s])
 			if r.ref.Source != "network" {
 				r.recent = recent[refKey(r.ref)]
@@ -766,7 +769,7 @@ func (u *surface) drawSearch(img *image.NRGBA) {
 	se := sb.se
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
-	label(img, 12, hdBase, "SEARCH "+strings.ToUpper(sourceNames[sb.source]), cFg, -1)
+	label(img, 12, hdBase, "SEARCH EVERY SOURCE", cFg, -1)
 	label(img, scrW-8, hdBase, "TURN THE JOG FOR A LETTER, PRESS IT TO ADD", cDim, 1)
 	q := string(se.r)
 	w := styled(img, 16, 72, q, cFg, faceName, -1)
@@ -795,6 +798,9 @@ func (u *surface) drawSearch(img *image.NRGBA) {
 		}
 	}
 	says := fmt.Sprintf("%d SOUNDS FIT", n)
+	if n == 1 {
+		says = "1 SOUND FITS"
+	}
 	if strings.TrimSpace(q) == "" {
 		says = "TYPE A FEW LETTERS OF A NAME OR A TAG"
 	}

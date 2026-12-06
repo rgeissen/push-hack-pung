@@ -1403,13 +1403,29 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 func (u *surface) drawSoundMenu(img *image.NRGBA, sc color.NRGBA) {
 	m := u.sb.menu
 	w := 360
-	h := 18 + len(m.items)*20
+	// at most what fits above the lower row, the window following the cursor
+	// (a preset's menu grew TAGS and could run into the buttons: seen on the
+	// owner's Push, 2026-12-06)
+	const fit = 4
+	first := 0
+	if len(m.items) > fit {
+		first = max(0, min(m.cur-fit/2, len(m.items)-fit))
+	}
+	shown := m.items[first:min(len(m.items), first+fit)]
+	h := 18 + len(shown)*20
 	x, y := scrW-w-24, sbListTop+2
 	rect(img, x, y, w, h, rgb(14, 14, 13))
 	frameRect(img, x, y, w, h, sc)
 	label(img, x+12, y+14, fitLabel(strings.ToUpper(m.of.name), w-24), cDim, -1)
-	for i, it := range m.items {
-		iy := y + 18 + i*20
+	if first > 0 { // more above, more below: a mark on the card's edge
+		rect(img, x+w/2-12, y+16, 24, 2, cDim)
+	}
+	if first+len(shown) < len(m.items) {
+		rect(img, x+w/2-12, y+h-3, 24, 2, cDim)
+	}
+	for j, it := range shown {
+		i := first + j
+		iy := y + 18 + j*20
 		if i == m.cur {
 			rect(img, x+6, iy, w-12, 18, mixColor(sc, 0.35))
 		}

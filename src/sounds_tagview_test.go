@@ -81,8 +81,11 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 	turn := func(enc, d int) { u.sbTagTurn(enc, d) }
 	// the filter looks at every source; Source is its first group, and a
 	// source's button on the upper row is that pick
-	if !strings.Contains(shownNames(sb), "Pop Piano 3") || !strings.Contains(shownNames(sb), "Already Here") {
+	if !strings.Contains(shownNames(sb), "Pop Piano 3") || !strings.Contains(shownNames(sb), "A Stranger's Sound") {
 		t.Fatal("the filter does not look at the factory's and the network's sounds")
+	}
+	if strings.Contains(shownNames(sb), "Already Here") {
+		t.Fatal("a network sound that is the player's own already is in the list twice")
 	}
 	turn(1, 1) // to Sounds
 	turn(2, 1) // Sounds: None -> Bass
@@ -171,6 +174,13 @@ func TestASoundsTagsOnThePush(t *testing.T) {
 	if sb.menu == nil {
 		t.Fatal("no menu")
 	}
+	for i, it := range sb.menu.items {
+		if it.act == actTags {
+			sb.menu.cur = i
+		}
+	}
+	sb.menu.cur = len(sb.menu.items) - 1
+	drawChecked(t, u, "a preset's menu, its last item", "sounds-menu-last")
 	for i, it := range sb.menu.items {
 		if it.act == actTags {
 			sb.menu.cur = i
