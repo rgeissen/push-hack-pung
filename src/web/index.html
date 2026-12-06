@@ -196,6 +196,10 @@
     <div class="local" id="lib-local">
     <div class="toolbar">
       <input type="search" id="lib-search" placeholder="Search names and tags" aria-label="Search every preset, by name and by tag" autocomplete="off">
+      <div class="seg" id="lib-mode" role="group" aria-label="Show by">
+        <button type="button" data-mode="inst" aria-pressed="true">By instrument</button>
+        <button type="button" data-mode="coll" aria-pressed="false">Collections</button>
+      </div>
       <div class="seg" id="lib-shows" role="group" aria-label="Show">
         <button type="button" data-show="mine" aria-pressed="true">With presets</button>
         <button type="button" data-show="all" aria-pressed="false">All instruments</button>
@@ -204,6 +208,7 @@
     <div class="lib-filter" id="lib-filter" aria-label="Filter by tag"></div>
     <div class="lib-waiting" id="lib-waiting" aria-live="polite" hidden></div>
     <div class="lib-list" id="lib-list"></div>
+    <div class="lib-colls" id="lib-colls" hidden></div>
     </div>
     <div class="global" id="lib-global" hidden></div>
   </section>

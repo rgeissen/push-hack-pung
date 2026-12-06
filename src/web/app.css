@@ -404,6 +404,35 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .lib-only { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .lib-waiting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 14px;
   background: var(--raise); border: 1px solid var(--line); }
+/* collections (collections.go): a colour mark each, Favourites a star */
+.cmarks { display: inline-flex; gap: 4px; margin-left: 10px; vertical-align: middle; }
+.cmark { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.cmark.star { border-radius: 0; background: var(--fg); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); width: 11px; height: 11px; }
+.tagpick .cmark { margin-right: 2px; }
+.coll-panel { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0 6px; }
+.coll-box { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
+.coll-box input { width: 17px; height: 17px; accent-color: var(--amber); }
+.coll-new { display: inline-flex; gap: 6px; align-items: center; }
+.coll-new input { min-height: 30px; width: 180px; }
+.lib-colls { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.coll-side { flex: 1 1 220px; max-width: 280px; display: flex; flex-direction: column; gap: 2px; }
+.coll-pick { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; background: none; border: 0; color: var(--fg); text-align: left; font-weight: 600; cursor: pointer; }
+.coll-pick .nm { flex: 1; } .coll-pick .n { color: var(--muted); font: 600 12px var(--mono); }
+.coll-pick:hover { background: var(--raise); }
+.coll-pick[aria-current="true"] { background: var(--raise); box-shadow: inset 3px 0 0 var(--amber); }
+.coll-side .coll-new { margin-top: 10px; }
+.coll-main { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.coll-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.coll-head h2 { margin: 0; font-size: 24px; } .coll-head .sub, .coll-main .sub { color: var(--muted); font: 11px var(--mono); }
+.coll-head .acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.coll-head .cmark { width: 14px; height: 14px; }
+.coll-colours { display: flex; flex-wrap: wrap; gap: 8px; }
+.coll-colours button { width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer; }
+.coll-colours button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--fg); }
+.coll-share { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; background: var(--raise); border: 1px solid var(--line); }
+.coll-share input { width: 20px; height: 20px; accent-color: var(--amber); margin-top: 2px; }
+.coll-share > span { display: flex; flex-direction: column; gap: 2px; }
+.coll-items .cmod { width: 90px; flex: none; color: var(--muted); font: 600 11px var(--mono); }
 @media (max-width: 640px) { .lib-frow .lb { width: 100%; } .lib-frow.foot { padding-left: 0; }
   .lib-sounds .lib-tags { order: 9; flex-basis: 100%; padding-bottom: 4px; } }
 

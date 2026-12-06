@@ -9,7 +9,11 @@
  * Pung's suggestions dashed with a tick and a cross, its maker's apart. A
  * filter by group works as Ableton's on the Push: one tag a group, the groups
  * narrowing each other, the picks standing until Clear; the search reads
- * names and tags, and offers a tag as soon as the letters fit one. */
+ * names and tags, and offers a tag as soon as the letters fit one.
+ *
+ * Collections (collections.go): Favourites first, then the player's own, each
+ * a name and a colour; a preset in several. Shown by collection, marked on
+ * every preset with a panel of its collections, and a group of the filter. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -22,6 +26,11 @@
   let mods = [], devices = [], q = "", show = "mine", ask = "", renaming = "";
   // the tag filter: one tag a group (group -> tag), and whether suggestions count
   let picks = {}, onlyPeople = false, vocab = [];
+  // collections: the list, the one shown, the preset whose panel is open, the one being renamed
+  let colls = [], mode = "inst", collAt = "favourites", collPanel = "", collRen = "", collAsk = "";
+  const COLOUR = { white: "#eceef0", red: "#ff5a4e", orange: "#ff8a1f", yellow: "#f5d33c", green: "#33d1a4", cyan: "#3cc8e6", violet: "#a391ff", pink: "#ff7ae2", grey: "#8b929b" };
+  const collsOf = (module, name) => colls.filter((c) => c.items.some((it) => it.kind === "preset" && it.module === module && it.name === name));
+  const mark = (c) => c.id === "favourites" ? `<span class="cmark star" title="Favourites" aria-label="In Favourites"></span>` : `<span class="cmark" style="background:${COLOUR[c.colour] || COLOUR.grey}" title="${esc(c.name)}" aria-label="In ${esc(c.name)}"></span>`;
   const GROUPS = ["Sounds", "Character", "Type"];
   const groupOf = (t) => t.split("|")[0];
   const tagLabel = (t) => t.split("|").slice(1).join(" › ");
@@ -32,8 +41,10 @@
 
   async function load() {
     try {
-      const [l, d, v] = await Promise.all([api("/api/library"), api("/api/pung-devices").catch(() => ({ devices: [] })),
-        vocab.length ? Promise.resolve(null) : api("/api/library/tags").catch(() => null)]);
+      const [l, d, v, cl] = await Promise.all([api("/api/library"), api("/api/pung-devices").catch(() => ({ devices: [] })),
+        vocab.length ? Promise.resolve(null) : api("/api/library/tags").catch(() => null),
+        api("/api/collections").catch(() => null)]);
+      if (cl && cl.collections) colls = cl.collections;
       mods = l.modules || [];
       devices = d.devices || [];
       if (v && v.groups) vocab = v.groups;
@@ -48,7 +59,9 @@
   // a preset's tags that count now (the player's and makers' only, when asked)
   const counted = (u) => (u.tagged || []).filter((t) => !(onlyPeople && SUGG[t.kind]));
   const hasTag = (u, tag) => counted(u).some((t) => t.tag === tag || t.tag.startsWith(tag + "|"));
-  const fitsPicks = (u, except) => GROUPS.every((g) => g === except || !picks[g] || hasTag(u, picks[g])) &&
+  const inColl = (m, u, id) => colls.some((c) => c.id === id && c.items.some((it) => it.kind === "preset" && it.module === m && it.name === u.name));
+  const fitsPicks = (u, except, m) => GROUPS.every((g) => g === except || !picks[g] || hasTag(u, picks[g])) &&
+    (except === "Collection" || !picks.Collection || m === undefined || inColl(m, u, picks.Collection)) &&
     (!onlyPeople || counted(u).length > 0 || !Object.keys(picks).length);
   const fitsQ = (m, u, needle) => !needle || u.name.toLowerCase().includes(needle) || m.name.toLowerCase().includes(needle) ||
     (u.tagged || []).some((t) => leaf(t.tag).toLowerCase().startsWith(needle));
@@ -71,11 +84,21 @@
       }));
       if (offer.length) html += `<div class="lib-frow"><span class="lb">Tags that fit</span>${offer.slice(0, 8).join("")}</div>`;
     }
+    // the collections, a group of their own: one at a time, as a tag group
+    if (colls.length) {
+      const chips = colls.map((c) => {
+        const on = picks.Collection === c.id;
+        const n = all.filter(([m, u]) => fitsPicks(u, "Collection", m.id) && fitsQ(m, u, needle) && inColl(m.id, u, c.id)).length;
+        if (!n && !on) return "";
+        return `<button type="button" class="tagpick${on ? " on" : ""}" data-coll="${esc(c.id)}" aria-pressed="${on}">${mark(c)}${esc(c.name)}<span class="n">${n}</span></button>`;
+      }).join("");
+      if (chips) html += `<div class="lib-frow" role="group" aria-label="Collection"><span class="lb">Collection</span>${chips}</div>`;
+    }
     GROUPS.forEach((g) => {
       const tags = (vocab.find((x) => x.group === g) || { tags: [] }).tags;
       const chips = tags.map((t) => {
         const on = picks[g] === t;
-        const n = all.filter(([m, u]) => fitsPicks(u, g) && fitsQ(m, u, needle) && hasTag(u, t)).length;
+        const n = all.filter(([m, u]) => fitsPicks(u, g, m.id) && fitsQ(m, u, needle) && hasTag(u, t)).length;
         if (!n && !on) return "";
         return `<button type="button" class="tagpick${on ? " on" : ""}" data-pick="${esc(t)}" aria-pressed="${on}">${esc(t.split("|").length > 2 ? "› " + leaf(t) : tagLabel(t))}<span class="n">${n}</span></button>`;
       }).join("");
@@ -103,6 +126,11 @@
   }
 
   function render() {
+    const byColl = mode === "coll";
+    ["lib-list", "lib-filter", "lib-waiting"].forEach((id) => { const el = $(id); if (el) el.style.display = byColl ? "none" : ""; });
+    const cbox = $("lib-colls");
+    if (cbox) cbox.hidden = !byColl;
+    if (byColl) { renderColls(); return; }
     rowsByKey = {};
     const list = $("lib-list");
     const needle = q.trim().toLowerCase();
@@ -114,7 +142,7 @@
     let shown = 0;
     mods.forEach((m) => {
       // a module's rows: its own presets, then its favourite factory presets
-      let rows = m.user.filter((u) => fitsPicks(u) && fitsQ(m, u, needle))
+      let rows = m.user.filter((u) => fitsPicks(u, "", m.id) && fitsQ(m, u, needle))
         .map((u) => ({ kind: "user", name: u.name, fav: u.fav, ref: { source: "user", name: u.name }, u: u }));
       const filtering = Object.keys(picks).length > 0;
       m.favourites.filter((f) => f.source === "factory").forEach((f) => rows.push({
@@ -142,11 +170,14 @@
         } else if (ask === k) {
           line = `<span class="nm">${esc(r.name)}</span><span class="ask">Delete for good?</span><button type="button" class="ico" data-act="delete-no" id="lib-no">No</button><button type="button" class="ico yes" data-act="delete-yes" data-k="${esc(k)}">Yes</button>`;
         } else {
-          line = `<span class="nm">${esc(r.name)}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>${r.u ? tagChips(m.id, r.u, k) : ""}${loadBtns}` +
+          const cs = r.kind === "user" ? collsOf(m.id, r.name) : [];
+          line = `<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>${r.u ? tagChips(m.id, r.u, k) : ""}${loadBtns}` +
+            (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Collections">Coll</button>` : "") +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Ren</button>` +
                                  `<button type="button" class="ico" data-act="delete" data-k="${esc(k)}" title="Delete" aria-label="Delete ${esc(r.name)}">Del</button>` : "") +
             `<button type="button" class="ico star" data-act="fav" data-k="${esc(k)}" aria-pressed="${r.fav}" aria-label="Favourite ${esc(r.name)}">${r.fav ? "★" : "☆"}</button>`;
         }
+        if (collPanel === k && r.kind === "user") line += collPanelHTML(m.id, r.name, k);
         html += `<li>${line}</li>`;
         rowsByKey[k] = { module: m.id, row: r };
       });
@@ -194,6 +225,13 @@
       case "delete": ask = k; renaming = ""; return render();
       case "delete-no": ask = ""; return render();
       case "delete-yes": ask = ""; return act(`/api/library/${encodeURIComponent(m)}/delete`, { name: r.name }, `Deleted ${r.name}`);
+      case "colls": collPanel = collPanel === k ? "" : k; return render();
+      case "coll-new-for": {
+        const inp = document.getElementById("coll-new-name");
+        const name = inp && inp.value.trim();
+        if (!name) { if (inp) inp.focus(); return; }
+        return collAct("/api/collections", { name, items: [{ kind: "preset", module: m, name: r.name }] }, `${name}, with ${r.name} in it`);
+      }
       case "tag-yes": return tagEdit(m, r, { confirm: [b.dataset.tag] });
       case "tag-no": return tagEdit(m, r, { remove: [b.dataset.tag] });
       case "load": {
@@ -231,6 +269,86 @@
     $("lib-status").textContent = `${n} tag${n === 1 ? "" : "s"} confirmed`;
   }
 
+  // ---- collections -----------------------------------------------------------
+
+  // the panel of one preset's collections: a box each, and a new one with it
+  function collPanelHTML(module, name, k) {
+    const boxes = colls.map((c) => {
+      const on = c.items.some((it) => it.kind === "preset" && it.module === module && it.name === name);
+      return `<label class="coll-box"><input type="checkbox" data-coll-toggle="${esc(c.id)}" data-k="${esc(k)}"${on ? " checked" : ""}>${mark(c)}${esc(c.name)}</label>`;
+    }).join("");
+    return `<div class="coll-panel" role="group" aria-label="Collections of ${esc(name)}">${boxes}` +
+      `<span class="coll-new"><input id="coll-new-name" type="text" placeholder="A new collection" aria-label="A new collection with ${esc(name)} in it" maxlength="40">` +
+      `<button type="button" class="tool small" data-act="coll-new-for" data-k="${esc(k)}">Make it</button></span></div>`;
+  }
+
+  async function collAct(path, body, msg) {
+    const r = await post(path, body);
+    if (!r.ok) { $("lib-status").textContent = r.error || "That did not work."; return false; }
+    colls = r.collections || colls;
+    render();
+    if (msg) $("lib-status").textContent = msg;
+    return true;
+  }
+
+  // the Collections view: the list down the side, the one chosen beside it
+  function renderColls() {
+    const box = $("lib-colls");
+    if (!colls.find((c) => c.id === collAt)) collAt = "favourites";
+    const c = colls.find((x) => x.id === collAt) || colls[0];
+    if (!c) { box.innerHTML = `<div class="lib-empty">Pung is not answering.</div>`; return; }
+    const side = colls.map((x) => `<button type="button" class="coll-pick" data-pick-coll="${esc(x.id)}" aria-current="${x.id === c.id}">${mark(x)}<span class="nm">${esc(x.name)}</span><span class="n">${x.count}</span></button>`).join("") +
+      `<span class="coll-new"><input id="coll-make" type="text" placeholder="A new collection" aria-label="A new collection" maxlength="40"><button type="button" class="tool small" data-coll-act="make">Make</button></span>`;
+    const own = c.id !== "favourites";
+    const label = (mid) => { const m = mods.find((x) => x.id === mid); return m ? m.name : mid; };
+    const items = c.items.map((it) => {
+      const what = it.kind === "preset" ? "Preset" : it.kind === "factory" ? `Factory ${it.bank ? it.bank + " · " : ""}#${it.index + 1}` : "Sample";
+      const nm = it.kind === "sample" ? it.path.split("/").pop() : (it.name || `#${it.index + 1}`);
+      return `<li><span class="cmod">${esc(label(it.module))}</span><span class="nm">${esc(nm)}</span><span class="src">${esc(what)}${it.kind === "sample" ? " · your Pungs only" : ""}</span>` +
+        `<button type="button" class="ico" data-coll-act="out" data-item="${esc(JSON.stringify(it))}" aria-label="Take ${esc(nm)} out of ${esc(c.name)}">×</button></li>`;
+    }).join("");
+    let head = `<div class="coll-head">${mark(c)}`;
+    if (collRen === c.id) head += `<input id="coll-ren" type="text" value="${esc(c.name)}" aria-label="New name for ${esc(c.name)}" maxlength="40"><button type="button" class="tool small" data-coll-act="ren-ok">Rename</button><button type="button" class="tool small" data-coll-act="ren-no">Cancel</button>`;
+    else head += `<h2>${esc(c.name)}</h2><span class="sub">${c.count} in it</span>` + (own ? `<span class="acts"><button type="button" class="tool small" data-coll-act="ren">Rename</button>` +
+      (collAsk === c.id ? `<span class="ask">Delete the collection? What is in it stays.</span><button type="button" class="tool small" data-coll-act="del-no">No</button><button type="button" class="tool small" data-coll-act="del-yes">Yes</button>` : `<button type="button" class="tool small" data-coll-act="del">Delete</button>`) + `</span>` : "");
+    head += `</div>`;
+    const colours = own ? `<div class="coll-colours" role="radiogroup" aria-label="Colour">` + Object.keys(COLOUR).filter((k) => k !== "white").map((k) =>
+      `<button type="button" role="radio" aria-checked="${c.colour === k}" aria-label="${k}" data-coll-colour="${k}" style="background:${COLOUR[k]}"></button>`).join("") + `</div>` : `<p class="sub">Favourites is the first collection: the star on the Push and on every page.</p>`;
+    const share = own ? `<label class="coll-share"><input type="checkbox" data-coll-act="share"${c.shared ? " checked" : ""}><span><b>Share it on the network</b><span class="sub">Its presets go, as one collection players can take. Its samples stay with you and your own Pungs.</span></span></label>` : "";
+    box.innerHTML = `<nav class="coll-side" aria-label="Collections">${side}</nav><section class="coll-main" aria-label="${esc(c.name)}">${head}${colours}${share}` +
+      (items ? `<ul class="lib-sounds coll-items">${items}</ul>` : `<p class="lib-empty">Nothing in it yet. Coll on any preset puts it in; on the Push, COLLECT.</p>`) + `</section>`;
+    const ren = document.getElementById("coll-ren");
+    if (ren) { ren.focus(); ren.select(); }
+  }
+
+  async function onCollClick(e) {
+    const t = e.target.closest("[data-pick-coll],[data-coll-act],[data-coll-colour]");
+    if (!t) return;
+    const c = colls.find((x) => x.id === collAt);
+    if (t.dataset.pickColl) { collAt = t.dataset.pickColl; collRen = collAsk = ""; return render(); }
+    if (t.dataset.collColour) return collAct(`/api/collections/${c.id}`, { colour: t.dataset.collColour });
+    switch (t.dataset.collAct) {
+      case "make": {
+        const v = ($("coll-make").value || "").trim();
+        if (!v) return $("coll-make").focus();
+        const before = new Set(colls.map((x) => x.id));
+        if (await collAct("/api/collections", { name: v }, `${v} is a new collection`)) {
+          const made = colls.find((x) => !before.has(x.id));
+          if (made) { collAt = made.id; render(); }
+        }
+        return;
+      }
+      case "ren": collRen = c.id; return render();
+      case "ren-no": collRen = ""; return render();
+      case "ren-ok": { const v = ($("coll-ren").value || "").trim(); collRen = ""; return v && v !== c.name ? collAct(`/api/collections/${c.id}`, { name: v }, "Renamed") : render(); }
+      case "del": collAsk = c.id; return render();
+      case "del-no": collAsk = ""; return render();
+      case "del-yes": collAsk = ""; collAt = "favourites"; return collAct(`/api/collections/${c.id}`, { deleted: true }, `${c.name} is deleted; what was in it stays`);
+      case "out": return collAct(`/api/collections/${c.id}/items`, { remove: [JSON.parse(t.dataset.item)] });
+      case "share": return collAct(`/api/collections/${c.id}`, { shared: t.checked }, t.checked ? `${c.name} is shared on the network` : `${c.name} is no longer shared`);
+    }
+  }
+
   async function importTo(module, files) {
     let added = 0, skipped = [];
     for (const f of files) {
@@ -263,12 +381,34 @@
     });
     $("lib-import").addEventListener("change", (e) => { if (e.target.files.length) importTo("", [...e.target.files]); e.target.value = ""; });
     $("lib-search").addEventListener("input", (e) => { q = e.target.value; render(); });
+    document.querySelectorAll("#lib-mode button").forEach((b) => (b.onclick = () => {
+      mode = b.dataset.mode;
+      document.querySelectorAll("#lib-mode button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+      render();
+    }));
+    const cbox = $("lib-colls");
+    if (cbox) {
+      cbox.addEventListener("click", onCollClick);
+      cbox.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        if (e.target.id === "coll-make") { e.preventDefault(); cbox.querySelector('[data-coll-act="make"]').click(); }
+        if (e.target.id === "coll-ren") { e.preventDefault(); cbox.querySelector('[data-coll-act="ren-ok"]').click(); }
+      });
+    }
+    $("lib-list").addEventListener("change", (e) => {
+      const t = e.target;
+      if (!t.dataset.collToggle) return;
+      const it = rowsByKey[t.dataset.k];
+      if (!it) return;
+      collAct(`/api/collections/${t.dataset.collToggle}/items`, { [t.checked ? "add" : "remove"]: [{ kind: "preset", module: it.module, name: it.row.name }] });
+    });
     const fbox = $("lib-filter");
     if (fbox) {
       fbox.addEventListener("click", (e) => {
         const b = e.target.closest("button");
         if (!b) return;
         if (b.dataset.act === "clear-picks") { picks = {}; return render(); }
+        if (b.dataset.coll) { if (picks.Collection === b.dataset.coll) delete picks.Collection; else picks.Collection = b.dataset.coll; return render(); }
         const t = b.dataset.pick;
         if (!t) return;
         const g = groupOf(t);
