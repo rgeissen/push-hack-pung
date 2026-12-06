@@ -52,7 +52,7 @@ In the upper row's order (`placesFor`):
 | `PACKS` | `Factory Packs` and `User Library/Packs`, as one list | audio |
 | `SETS` | `Sets`: what your projects recorded, froze and consolidated | audio |
 | `RECORDED` | `Live Recordings` | audio |
-| `FAVOURITES`, `RECENT` | lists, shared by every module per kind of file (`data/files.json`) | always |
+| `FAVOURITES`, `RECENT` | lists, shared by every module per kind of file (`data/files.json`); on the Push the first is `COLLECTIONS`: Favourites, then the player's collections | always |
 
 The browser opens at the device's file; with none, in the folder the module names if it holds anything;
 else at the first place that does. An empty place is dim and says what would fill it.
@@ -68,12 +68,12 @@ Sample page is the sample, then Start, Loop and the loop points.
 must not load another sample); the turn only opens, and from there nothing changes without Load.
 
 ```
- USER LIB   CORE LIB   PACKS   SETS   RECORDED   FAVOURITES   RECENT
+ USER LIB   CORE LIB   PACKS   SETS   RECORDED   COLLECTIONS   RECENT
  DRUMS       ENCODER 1 |   kick 1                 |  [ the outline of the file under the cursor   ]
    HATS             64 | > Kick 2         CURRENT |  [                                            ]
  > KICKS            48 |   Kick 3                 |  0:00.50   44.1 KHZ   16 BIT   STEREO   86 KB
    SNARES           31 |   Kick 4          TO WAV |  USER LIBRARY / DRUMS / KICKS
-  FAV   PREVIEW ON   CURRENT   MRSAMPLE / SAMPLE   2 / 40   COMPARE   CANCEL   LOAD
+  FAV   PREVIEW ON   CURRENT   COLLECT   MRSAMP.  2 / 40   COMPARE   CANCEL   LOAD
 ```
 
 | Control | In the browser |
@@ -86,7 +86,7 @@ must not load another sample); the turn only opens, and from there nothing chang
 | Encoders 2 to 8 | the list, as the jog |
 | Page < > | a screen of the list |
 | Upper row | straight to a place |
-| Lower row | Fav; Preview on or off (kept); Current: to the device's own file; Compare (held: the file from before); Cancel; Load |
+| Lower row | Fav; Preview on or off (kept); Current: to the device's own file; Collect; Compare (held: the file from before); Cancel; Load |
 
 - **What you hear.** With Preview on, Pung plays the file itself through the device's output, as Push's
   own browser previews (`previewVoice`: up to 30 s, faded at both ends, one voice). Where the module says
@@ -99,6 +99,17 @@ must not load another sample); the turn only opens, and from there nothing chang
 - The outline is read natively for WAV and AIFF in every form Live's libraries hold (PCM 8 to 32 bit,
   float, extensible; AIFC twos, sowt, fl32), sampled for long files, cached; other formats through ffmpeg.
 - Leaving any other way (another device, another track, Push taking the screen) is Cancel.
+- **Collections** (`src/files_collview.go`, `src/collections.go`; the owner, 2026-12-06: presets or
+  samples, grouped, visible everywhere). COLLECT opens the file's collections as cards, the same screen
+  as the sound browser's: the jog to one, a press puts the file in or takes it out, NEW (the name editor
+  over the browser), RENAME, COLOUR, DONE. Favourites is the first card and is the file's star, kept
+  where it always was (`data/files.json`), not in a collection. In `COLLECTIONS` encoder 1 steps
+  Favourites and the collections in the panel on the left, and the list is what the chosen one holds for
+  this parameter. A file's row shows its collections' colours beside the star. **A collection keeps a
+  sample in Move's words** (`/data/UserData/...`, as the favourites are), so it names the same file on
+  each of the player's Pungs; a file of Live's own folders (Core Library, Packs, Sets, Recordings), whose
+  path differs from machine to machine, is not collected (COLLECT says so). Samples never leave the
+  player's own Pungs: a collection shared on the network carries its presets only (`collnet.go`).
 
 ## On the web page
 
@@ -112,6 +123,10 @@ the file's outline and name). What the page adds:
   name.
 - Arrow keys play, Enter loads or opens a folder, Backspace goes up, Escape cancels. A page that goes
   away without Cancel is cancelled after five minutes.
+- **Collections**: a file a collection can hold has **Coll** on its row (the Presets page's control): the
+  panel of its collections beside the outline, a box each, and a new collection made with it. The
+  colours of its collections follow its name in the list. The Presets page's Collections view lists a
+  collection's samples by file name, "your Pungs only".
 
 ## What a module has to say
 
@@ -122,7 +137,7 @@ gets them: absolute; a User Library file in Move's words (`portablePath`).
 
 ## Open
 
-- The lower buttons 4 and 5 are free (a caption sits there): room for sort order or "show in place".
+- The lower button 5 is free (a caption sits there): room for sort order or "show in place".
 - A sound's files travel with a Set only as paths. A Set opened on another Push needs the same files in
   the same places: Collect is Live's word for what is missing here.
 - Folders that hold thousands of files are listed whole (the Core Library's largest holds a few hundred).

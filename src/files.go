@@ -264,7 +264,7 @@ func placesFor(fs *fileSpec, module string) []filePlace {
 		)
 	}
 	out = append(out,
-		filePlace{ID: placeFavs, Label: "FAVOURITES", Name: "Favourites", Virtual: true},
+		filePlace{ID: placeFavs, Label: "COLLECTIONS", Name: "Favourites", Virtual: true}, // (on the Push: Favourites first, then the player's collections: files_collview.go)
 		filePlace{ID: placeRecent, Label: "RECENT", Name: "Recent", Virtual: true})
 	if len(out) > maxUpperRow {
 		out = out[:maxUpperRow]

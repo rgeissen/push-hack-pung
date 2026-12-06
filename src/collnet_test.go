@@ -33,7 +33,7 @@ func collWorld(t *testing.T, bShares netShares) (a, b *dep, col collection) {
 	for _, it := range []collItem{
 		{Kind: "preset", Module: "free", Name: "Fat Brass"},
 		{Kind: "preset", Module: "free", Name: "Thin Lead"},
-		{Kind: "sample", Module: "free", Path: "kicks/one.wav"},
+		{Kind: "sample", Module: "free", Path: "/data/UserData/UserLibrary/Samples/kicks/one.wav"},
 		{Kind: "factory", Module: "free", Bank: "A", Index: 3, Name: "Brass"},
 	} {
 		if err := a.h.colls.put(col.ID, it, true); err != nil {
@@ -211,7 +211,7 @@ func TestOnlyAPlayersOwnSharedCollectionIsOffered(t *testing.T) {
 	gone := mk("Deleted", fat)
 	a.h.colls.share(gone.ID, true) //nolint:errcheck
 	a.h.colls.remove(gone.ID)      //nolint:errcheck
-	samples := mk("Only samples", collItem{Kind: "sample", Module: "free", Path: "a.wav"},
+	samples := mk("Only samples", collItem{Kind: "sample", Module: "free", Path: "/data/UserData/UserLibrary/Samples/a.wav"},
 		collItem{Kind: "factory", Module: "free", Bank: "A", Index: 1})
 	a.h.colls.share(samples.ID, true) //nolint:errcheck
 	taken, err := a.h.colls.adopt("From Bo", "green", "Bo", []collItem{fat})

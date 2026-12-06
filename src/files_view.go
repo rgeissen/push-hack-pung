@@ -7,15 +7,16 @@ package main
 // the jog as Push's own browser is, the lower row holds what can be done, a
 // file plays where the cursor rests and becomes the device's only on Load.
 //
-//	USER LIB  CORE LIB  PACKS  SETS  RECORDED  FAVOURITES  RECENT
+//	USER LIB  CORE LIB  PACKS  SETS  RECORDED  COLLECTIONS  RECENT
 //	 DRUMS       ENCODER 1 |   Kick 808             |  [ the file's outline      ]
 //	   Hats             64 | > Kick Acoustic  PLAYING|  [                         ]
 //	 > Kicks            48 |   Kick Deep            |  0:01.42  44.1 kHz  16 bit  stereo
 //	   Snares           31 |   Kick Vinyl      TO WAV|  412 KB   User Library / Drums / Kicks
-//	 FAV   PREVIEW   CURRENT                    COMPARE   CANCEL   LOAD
+//	 FAV   PREVIEW   CURRENT   COLLECT          COMPARE   CANCEL   LOAD
 //
 // What the sound browser has and this has not: saving, renaming, deleting.
 // A file is somebody's file; the browser chooses, it does not manage.
+// It collects: COLLECT and COLLECTIONS are files_collview.go.
 
 import (
 	"fmt"
@@ -39,14 +40,14 @@ const (
 	fbFav = iota
 	fbPreview
 	fbCurrent
-	fbFree1
-	fbFree2
+	fbCollect // (files_collview.go)
+	fbFree
 	fbCompare
 	fbCancel
 	fbLoad
 )
 
-var fbActionNames = [8]string{"FAV", "PREVIEW", "CURRENT", "", "", "COMPARE", "CANCEL", "LOAD"}
+var fbActionNames = [8]string{"FAV", "PREVIEW", "CURRENT", "COLLECT", "", "COMPARE", "CANCEL", "LOAD"}
 
 type fbFrame struct {
 	dir string
@@ -80,6 +81,13 @@ type fbState struct {
 	// the file the device held when the browser opened
 	before  string
 	compare bool
+	// collections (files_collview.go): the one shown in COLLECTIONS
+	// (0: Favourites), the list, and COLLECT or its name editor over the browser
+	coll   int
+	colls  []collection
+	member map[string][]string // each file's collections (collItem.key), for the marks on its row
+	cv     *collectScreen
+	ed     *nameEd
 }
 
 // fileParamAt: the file parameter under encoder enc on the shown page.
@@ -132,6 +140,9 @@ func (u *surface) openFiles(pkey string, m *paramMeta) {
 		for i, p := range fb.places {
 			if p.Virtual {
 				totals[i] = len(lib.virtual(p.ID, spec))
+				if p.ID == placeFavs {
+					totals[i] += u.collTotal(lib, spec) // (COLLECTIONS: Favourites and the player's own)
+				}
 			} else {
 				totals[i] = lib.total(p, spec)
 			}
@@ -235,12 +246,15 @@ func (u *surface) fbRead(fb *fbState, sel string) {
 	gen := fb.gen
 	fb.busy = true
 	p := fb.places[fb.place]
-	root, dir, spec, lib := fb.root, fb.dir, fb.m.File, fb.lib
+	root, dir, spec, lib, coll := fb.root, fb.dir, fb.m.File, fb.lib, fb.coll
 	u.mu.Unlock()
 	u.dirty.Store(true)
 
 	var rows, sibs []fileEntry
+	colls, member := u.fileColls(lib, spec), u.collMember() // (files_collview.go)
 	switch {
+	case p.ID == placeFavs: // COLLECTIONS: the one chosen
+		rows = u.fileCollRows(lib, spec, colls, coll)
 	case p.Virtual:
 		rows = lib.virtual(p.ID, spec)
 	case dir == "":
@@ -269,6 +283,7 @@ func (u *surface) fbRead(fb *fbState, sel string) {
 		return
 	}
 	fb.rows, fb.sibs, fb.busy = rows, sibs, false
+	fb.colls, fb.member, fb.coll = colls, member, max(0, min(len(colls)-1, fb.coll))
 	if sel != "" {
 		for i, r := range rows {
 			if r.Path == sel {
@@ -401,6 +416,10 @@ func (u *surface) fbUp() {
 // fbSibling steps to the folder beside the shown one (encoder 1). Caller holds u.mu.
 func (u *surface) fbSibling(delta int) {
 	fb := u.fb
+	if fb.places[fb.place].ID == placeFavs { // COLLECTIONS: the collection beside (files_collview.go)
+		u.fbCollStep(delta)
+		return
+	}
 	if fb.dir == "" || len(fb.sibs) < 2 {
 		return
 	}
@@ -431,6 +450,8 @@ func (u *surface) fbActionOn(a int) bool {
 		return fb.m.File.audio()
 	case fbCurrent:
 		return fb.before != ""
+	case fbCollect:
+		return ok && !row.Dir && fb.collectable(row)
 	case fbCompare:
 		return fb.m.File.LivePreview && fb.before != ""
 	case fbCancel:
@@ -507,6 +528,8 @@ func (u *surface) fbAction(a int, press bool) {
 		}
 		fb.rows = nil
 		go u.fbRead(fb, fb.before)
+	case fbCollect:
+		u.fbCollect()
 	case fbCancel:
 		u.closeFiles(false)
 	case fbLoad:
@@ -568,6 +591,14 @@ const (
 
 func (u *surface) drawFiles(img *image.NRGBA) {
 	fb := u.fb
+	switch { // a collection's name, COLLECT: screens of their own over the browser (files_collview.go)
+	case fb.ed != nil:
+		u.drawNameEditor(img)
+		return
+	case fb.cv != nil:
+		u.drawCollectScreen(img, fb.cv)
+		return
+	}
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
 	// the places over the upper row
@@ -604,7 +635,7 @@ func (u *surface) drawFiles(img *image.NRGBA) {
 	// between the actions, where no button is: whose file this is, and where
 	// in the list the cursor stands
 	cap := strings.ToUpper(fb.dev.c.Name) + "  /  " + strings.ToUpper(fb.m.Name)
-	cx0, cx1 := fbFree1*colW+8, (fbFree2+1)*colW-8
+	cx0, cx1 := fbFree*colW+8, (fbFree+1)*colW-8
 	if n := len(fb.rows); n > 0 {
 		pos := fmt.Sprintf("%d / %d", fb.cur+1, n)
 		label(img, cx1, botY+17, pos, cDim, 1)
@@ -661,6 +692,9 @@ func (fb *fbState) emptyText() []string {
 	}
 	switch p.ID {
 	case placeFavs:
+		if fb.coll > 0 && fb.coll < len(fb.colls) { // (files_collview.go)
+			return []string{"NOTHING IN " + strings.ToUpper(fb.colls[fb.coll].Name) + " FOR THIS DEVICE", "COLLECT ON A FILE PUTS IT IN"}
+		}
 		return []string{"NO FAVOURITES YET", "FAV ON A FILE ADDS IT"}
 	case placeRecent:
 		return []string{"NOTHING CHOSEN YET"}
@@ -687,6 +721,10 @@ func (fb *fbState) crumbs() []string {
 func (u *surface) drawFolderPanel(img *image.NRGBA, sc color.NRGBA) {
 	fb := u.fb
 	p := fb.places[fb.place]
+	if p.ID == placeFavs && len(fb.colls) > 0 { // COLLECTIONS: the collections (files_collview.go)
+		u.drawCollPanel(img, sc)
+		return
+	}
 	w := fbListX - 16
 	head := strings.ToUpper(p.Name)
 	if c := fb.crumbs(); len(c) > 1 {
@@ -776,6 +814,7 @@ func (u *surface) drawFileList(img *image.NRGBA, sc color.NRGBA) {
 			label(img, rx, base, "*", sc, 1)
 		}
 		rx -= 16
+		rx = fb.drawCollMarks(img, rx, y, r.Path) // its collections' colours (files_collview.go)
 		state := ""
 		switch {
 		case r.Missing:
@@ -968,9 +1007,10 @@ func (u *surface) paintFileLEDs() {
 		_, col := u.live.state().trackHeader()
 		dimw = ledOption(col)
 	}
+	over := fb.ed != nil || fb.cv != nil // COLLECT or its name editor (files_collview.go)
 	for i := 0; i < 8; i++ {
 		v := uint8(0)
-		if i < len(fb.places) {
+		if i < len(fb.places) && !over {
 			v = dimw
 			if i == fb.place {
 				v = ledChosen
@@ -981,6 +1021,22 @@ func (u *surface) paintFileLEDs() {
 	for i := 0; i < 8; i++ {
 		v := uint8(0)
 		switch {
+		case fb.ed != nil: // as the sound browser's name editor
+			switch {
+			case i == 6:
+				v = red
+			case i == 7:
+				v = sc
+			case i < 5:
+				v = white
+			}
+		case fb.cv != nil:
+			switch {
+			case i == 7:
+				v = sc
+			case collectActions[i] != "":
+				v = white
+			}
 		case fbActionNames[i] == "":
 		case i == fbCancel:
 			v = red
@@ -990,6 +1046,13 @@ func (u *surface) paintFileLEDs() {
 			v = white
 		}
 		u.led(false, 20+uint8(i), v)
+	}
+	if over {
+		u.led(false, 62, 0)
+		u.led(false, 63, 0)
+		u.led(false, 44, 63) // out of COLLECT; in a name, the cursor
+		u.led(false, 45, map[bool]uint8{true: 63, false: 0}[fb.ed != nil])
+		return
 	}
 	more := uint8(0)
 	if len(fb.rows) > sbRows {

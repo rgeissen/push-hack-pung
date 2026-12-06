@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,39 +49,82 @@ var collColours = []string{"red", "orange", "yellow", "green", "cyan", "violet",
 // collItem: one thing in a collection
 type collItem struct {
 	Kind   string `json:"kind"`            // preset | factory | sample
-	Module string `json:"module"`          // the instrument it is for
+	Module string `json:"module"`          // the instrument it is for (a sample: the one it was collected from, or none)
 	Name   string `json:"name,omitempty"`  // a preset's name; a factory sound's as last heard; a sample's file name
 	Bank   string `json:"bank,omitempty"`  // a factory sound's bank
 	Index  int    `json:"index,omitempty"` // a factory sound's place in it
-	Path   string `json:"path,omitempty"`  // a sample: its path in the instrument's folder
+	Path   string `json:"path,omitempty"`  // a sample: its path in Move's words (validCollSample)
 	Added  string `json:"added,omitempty"` // when it was put in
 	From   string `json:"from,omitempty"`  // a preset taken with a collection from the network: its id there
 }
 
-// key: what makes two items the same thing
+// key: what makes two items the same thing (a sample is its file, whichever
+// instrument it was collected from)
 func (it collItem) key() string {
 	switch it.Kind {
 	case "factory":
 		return fmt.Sprintf("factory|%s|%s|%d", it.Module, it.Bank, it.Index)
 	case "sample":
-		return "sample|" + it.Module + "|" + it.Path
+		return "sample|" + it.Path
 	}
 	return "preset|" + it.Module + "|" + it.Name
 }
 
 func (it collItem) valid() bool {
-	if notModule(it.Module) {
-		return false
-	}
 	switch it.Kind {
 	case "preset":
-		return strings.TrimSpace(it.Name) != ""
+		return !notModule(it.Module) && strings.TrimSpace(it.Name) != ""
 	case "factory":
-		return it.Index >= 0
+		return !notModule(it.Module) && it.Index >= 0
 	case "sample":
-		return validShareRel(it.Path)
+		return (it.Module == "" || !notModule(it.Module)) && validCollSample(it.Path)
 	}
 	return false
+}
+
+// norm: a sample named by a path on this machine is kept in Move's words,
+// as the file library keeps its favourites (fileStore.isFav): they are the
+// same on every Pung, so a collection that travels to the player's other
+// Pungs names the same file there.
+func (it collItem) norm() collItem {
+	if it.Kind == "sample" && it.Path != "" {
+		it.Path = moveWords(it.Path)
+		if it.Name == "" {
+			it.Name = path.Base(it.Path)
+		}
+	}
+	return it
+}
+
+// collSampleRoot: Move's /data/UserData, in its words. A collected sample lies
+// below it (the User Library, an instrument's own folder), where its path is
+// the same on every Pung; Live's own folders (Core Library, Packs, Sets) are
+// not, and are not collected.
+func collSampleRoot() string {
+	if onWindows {
+		return "/data/UserData" // (moveUserLibrary is the folder on this PC there: movepaths_windows.go)
+	}
+	return path.Dir(filepath.ToSlash(moveUserLibrary))
+}
+
+// validCollSample: a sample's path as a collection keeps it: in Move's words,
+// absolute, clean, below /data/UserData
+func validCollSample(p string) bool {
+	return strings.HasPrefix(p, collSampleRoot()+"/") && path.Clean(p) == p && !strings.ContainsAny(p, "\\\x00")
+}
+
+// collPathOf: a file's path as a collection keeps it, "" where none can
+func collPathOf(file string) string {
+	if it, ok := sampleItem(file, ""); ok {
+		return it.Path
+	}
+	return ""
+}
+
+// sampleItem: a file as a collection holds it, where it can
+func sampleItem(file, module string) (collItem, bool) {
+	it := collItem{Kind: "sample", Module: module, Path: file}.norm()
+	return it, it.valid()
 }
 
 // collection: one of the player's collections
@@ -294,6 +338,7 @@ func (c *collStore) adopt(name, colour, by string, items []collItem) (collection
 		By: cleanNick(by), Items: []collItem{}, Made: now}
 	seen := map[string]bool{}
 	for _, it := range items {
+		it = it.norm()
 		if !it.valid() || seen[it.key()] || len(col.Items) >= maxCollItems {
 			continue
 		}
@@ -351,9 +396,11 @@ func (c *collStore) remove(id string) error {
 	return err
 }
 
-// put: an item into a collection, or out of it
+// put: an item into a collection, or out of it (out by what it is, valid or
+// not: what a collection holds must always be able to leave it)
 func (c *collStore) put(id string, it collItem, in bool) error {
-	if !it.valid() {
+	it = it.norm()
+	if in && !it.valid() || it.Kind != "preset" && it.Kind != "factory" && it.Kind != "sample" {
 		return errors.New("that is nothing a collection holds")
 	}
 	if id == collFavourites {
@@ -405,7 +452,7 @@ func (c *collStore) putFavourite(it collItem, in bool) error {
 // in: which collections hold this item, Favourites among them
 func (c *collStore) in(it collItem) []string {
 	var out []string
-	k := it.key()
+	k := it.norm().key()
 	for _, col := range c.all() {
 		for _, o := range col.Items {
 			if o.key() == k {

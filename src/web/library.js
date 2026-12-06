@@ -316,7 +316,7 @@
       `<button type="button" role="radio" aria-checked="${c.colour === k}" aria-label="${k}" data-coll-colour="${k}" style="background:${COLOUR[k]}"></button>`).join("") + `</div>` : `<p class="sub">Favourites is the first collection: the star on the Push and on every page.</p>`;
     const share = own ? `<label class="coll-share"><input type="checkbox" data-coll-act="share"${c.shared ? " checked" : ""}><span><b>Share it on the network</b><span class="sub">Its presets go, as one collection players can take. Its samples stay with you and your own Pungs.</span></span></label>` : "";
     box.innerHTML = `<nav class="coll-side" aria-label="Collections">${side}</nav><section class="coll-main" aria-label="${esc(c.name)}">${head}${colours}${share}` +
-      (items ? `<ul class="lib-sounds coll-items">${items}</ul>` : `<p class="lib-empty">Nothing in it yet. Coll on any preset puts it in; on the Push, COLLECT.</p>`) + `</section>`;
+      (items ? `<ul class="lib-sounds coll-items">${items}</ul>` : `<p class="lib-empty">Nothing in it yet. Coll on any preset or sample puts it in; on the Push, COLLECT.</p>`) + `</section>`;
     const ren = document.getElementById("coll-ren");
     if (ren) { ren.focus(); ren.select(); }
   }

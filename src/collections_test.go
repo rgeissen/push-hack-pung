@@ -74,7 +74,7 @@ func TestCollectionsAreMadeAndKept(t *testing.T) {
 	if err := c.put(dark.ID, collItem{Kind: "factory", Module: "braids", Bank: "", Index: 3, Name: "Bass"}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.put(dark.ID, collItem{Kind: "sample", Module: "sfz", Path: "rain/tin.wav"}, true); err != nil {
+	if err := c.put(dark.ID, collItem{Kind: "sample", Module: "sfz", Path: "/data/UserData/UserLibrary/Samples/rain/tin.wav"}, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.put(dark.ID, collItem{Kind: "sample", Module: "sfz", Path: "../etc/passwd"}, true); err == nil {
@@ -169,4 +169,98 @@ func TestACollectionTravelsToThePlayersOtherPung(t *testing.T) {
 		_, ok := b.h.colls.get(col.ID)
 		return !ok
 	})
+}
+
+// A sample is kept in Move's words, as the file library's favourites are: an
+// absolute, clean path below /data/UserData, the same on every Pung. A path
+// on this machine is turned into them; anything else is refused. One file is
+// one item, whichever instrument it was collected from.
+func TestASampleIsCollectedInMovesWords(t *testing.T) {
+	oldM, oldA, oldL := moveUserLibrary, abletonDir, userLibraryAt
+	moveUserLibrary, abletonDir, userLibraryAt = "/data/UserData/UserLibrary", "/data/Music/Ableton", ""
+	t.Cleanup(func() { moveUserLibrary, abletonDir, userLibraryAt = oldM, oldA, oldL })
+	for _, p := range []string{
+		"/data/UserData/UserLibrary/Samples/Drums/Kick 2.wav",
+		"/data/UserData/schwung/modules/sfz/kits/tin.wav",
+	} {
+		if !validCollSample(p) {
+			t.Errorf("refused %q", p)
+		}
+	}
+	for _, p := range []string{
+		"", "Samples/Kick.wav", "rain/tin.wav", "/data/UserData", "/data/UserData/",
+		"/data/UserData/../etc/passwd", "/data/UserData/UserLibrary/../../../etc/passwd",
+		"/data/UserData//Samples/a.wav", "/data/UserData/UserLibrary/./a.wav", "/data/UserData/a.wav/",
+		"/data/UserDataX/a.wav", "/data/Music/Ableton/Live 12 Core Library/Samples/a.wav",
+		"/etc/passwd", "/data/UserData/a\\..\\b.wav", "/data/UserData/a\x00.wav",
+	} {
+		if validCollSample(p) {
+			t.Errorf("took %q", p)
+		}
+	}
+	// a path on this machine: in Move's words; Live's own folders: nothing
+	if it, ok := sampleItem("/data/Music/Ableton/User Library/Samples/Kick.wav", "mrsample"); !ok ||
+		it.Path != "/data/UserData/UserLibrary/Samples/Kick.wav" || it.Name != "Kick.wav" || it.Module != "mrsample" {
+		t.Fatalf("a file of the User Library as a collection keeps it: %+v %v", it, ok)
+	}
+	if _, ok := sampleItem("/data/Music/Ableton/Live 12 Core Library/Samples/Clap.aif", ""); ok {
+		t.Fatal("a file of the Core Library is collected: its path differs from machine to machine")
+	}
+	if collPathOf("/data/Music/Ableton/Sets/Take 1.wav") != "" {
+		t.Fatal("a Set's file has a collection's path")
+	}
+
+	_, c := testColls(t)
+	kits, _ := c.create("Kits", "")
+	onDisk := collItem{Kind: "sample", Module: "mrsample", Path: "/data/Music/Ableton/User Library/Samples/Kick.wav"}
+	words := collItem{Kind: "sample", Path: "/data/UserData/UserLibrary/Samples/Kick.wav"}
+	if err := c.put(kits.ID, onDisk, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.put(kits.ID, collItem{Kind: "sample", Module: "sfz", Path: words.Path}, true); err != nil {
+		t.Fatal(err) // (the same file from another instrument: already in)
+	}
+	got, _ := c.get(kits.ID)
+	if len(got.Items) != 1 || got.Items[0].Path != words.Path || got.Items[0].Module != "mrsample" {
+		t.Fatalf("one file, one item, in Move's words: %+v", got.Items)
+	}
+	if in := c.in(words); len(in) != 1 || in[0] != kits.ID {
+		t.Fatalf("in Move's words it is in %v", in)
+	}
+	if in := c.in(onDisk); len(in) != 1 {
+		t.Fatalf("by its path here it is in %v", in)
+	}
+	if m := c.membership()["sample|"+words.Path]; len(m) != 1 || m[0] != kits.ID {
+		t.Fatalf("membership: %v", c.membership())
+	}
+	for _, bad := range []collItem{
+		{Kind: "sample", Path: "Samples/Kick.wav"},
+		{Kind: "sample", Path: "/data/Music/Ableton/Live 12 Core Library/Samples/Clap.aif"},
+		{Kind: "sample", Module: "../x", Path: words.Path},
+	} {
+		if err := c.put(kits.ID, bad, true); err == nil {
+			t.Errorf("took %+v", bad)
+		}
+	}
+	if err := c.put(collFavourites, words, true); err == nil {
+		t.Fatal("a sample went into Favourites: it is starred in the file library")
+	}
+	// out by the page's own item (what GET /api/collections said), and an
+	// item of an older shape leaves as well
+	if err := c.put(kits.ID, got.Items[0], false); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := c.edit(kits.ID, func(col *collection) error {
+		col.Items = append(col.Items, collItem{Kind: "sample", Module: "sfz", Path: "rain/tin.wav"})
+		return nil
+	})
+	if len(old.Items) != 1 {
+		t.Fatalf("%+v", old.Items)
+	}
+	if err := c.put(kits.ID, old.Items[0], false); err != nil {
+		t.Fatalf("an older item cannot leave: %v", err)
+	}
+	if got, _ := c.get(kits.ID); len(got.Items) != 0 {
+		t.Fatalf("left in it: %+v", got.Items)
+	}
 }

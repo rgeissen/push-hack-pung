@@ -142,6 +142,7 @@ func (lib *fileLib) webSession(d *device, key string, m *paramMeta, open bool) (
 // fileView: a file parameter as the page shows it before anything is listed.
 type fileView struct {
 	Key         string         `json:"key"`
+	Module      string         `json:"module"` // the instrument (a sample is collected from it: collections.go)
 	Name        string         `json:"name"`
 	Value       string         `json:"value"`
 	Shown       string         `json:"shown"` // the value's name
@@ -167,7 +168,7 @@ func (h *Host) fileView(d *device, key string, m *paramMeta) fileView {
 	lib := h.files
 	v, _ := d.s.Get(d.c.component() + ":" + key)
 	v = strings.TrimSpace(v)
-	fv := fileView{Key: key, Name: m.Name, Value: v, Filter: m.File.Filter, Audio: m.File.audio(), Kind: m.File.kind(),
+	fv := fileView{Key: key, Module: d.c.module, Name: m.Name, Value: v, Filter: m.File.Filter, Audio: m.File.audio(), Kind: m.File.kind(),
 		LivePreview: m.File.LivePreview, Preview: lib.previewOn()}
 	if v != "" {
 		fv.Shown = displayName(filepath.Base(v))
@@ -288,12 +289,13 @@ func (h *Host) fileRoutes(mux *http.ServeMux) {
 			fileEntry
 			Shown string `json:"shown"`
 			Fav   bool   `json:"fav,omitempty"`
+			Coll  string `json:"coll,omitempty"` // a file a collection can hold: its path as a collection keeps it
 		}
 		out := make([]row, 0, len(rows))
 		for _, e := range rows {
 			x := row{fileEntry: e, Shown: e.Name}
 			if !e.Dir {
-				x.Shown, x.Fav = displayName(e.Name), lib.store.isFav(kind, e.Path)
+				x.Shown, x.Fav, x.Coll = displayName(e.Name), lib.store.isFav(kind, e.Path), collPathOf(e.Path)
 			}
 			out = append(out, x)
 		}
@@ -312,6 +314,7 @@ func (h *Host) fileRoutes(mux *http.ServeMux) {
 			fileEntry
 			Shown string `json:"shown"`
 			Fav   bool   `json:"fav,omitempty"`
+			Coll  string `json:"coll,omitempty"`
 			Where string `json:"where"`
 		}
 		out := []hit{}
@@ -346,7 +349,7 @@ func (h *Host) fileRoutes(mux *http.ServeMux) {
 						where += " / " + strings.ReplaceAll(rel, "/", " / ")
 					}
 					out = append(out, hit{fileEntry: fileEntry{Name: name, Path: path, Convert: !m.File.accepts(name)},
-						Shown: displayName(name), Fav: lib.store.isFav(kind, path), Where: where})
+						Shown: displayName(name), Fav: lib.store.isFav(kind, path), Coll: collPathOf(path), Where: where})
 					return nil
 				})
 			}

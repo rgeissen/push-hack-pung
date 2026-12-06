@@ -142,30 +142,84 @@ func (sb *sbState) collBankRows() []bankRow {
 }
 
 // ---- COLLECT ----------------------------------------------------------------
+//
+// One screen for whatever is collected, from whichever browser: a preset or a
+// factory sound from the sound browser, a sample from the file browser
+// (files_collview.go). The same cards, the same buttons; what differs is
+// asked of the browser through the screen's own functions.
 
-// collectScreen: one sound's collections, as cards
+// collectOf: what the screen collects
+type collectOf struct {
+	name string // as the head says it
+	item collItem
+}
+
+// collectScreen: one thing's collections, as cards
 type collectScreen struct {
-	of  sbRow
+	of  collectOf
 	cur int // a card; len(collections) is "+ NEW COLLECTION"
 	err string
+	// the browser it is over
+	list   func() []collection       // the cards, Favourites first
+	count  func(c collection) string // what a card says it holds
+	inFav  func() bool               // Favourites, where the browser keeps it (nil: in the collections)
+	fav    func(in bool) error
+	edited func() // the browser's collections read again
 }
 
 var collectActions = [8]string{"NEW", "RENAME", "COLOUR", "", "", "", "", "DONE"}
 
 func (u *surface) openCollect(row sbRow) {
 	sb := u.sb
-	if _, ok := collItemOf(sb.dev.c.module, row); !ok {
+	it, ok := collItemOf(sb.dev.c.module, row)
+	if !ok {
 		u.say("A PRESET FROM THE NETWORK IS COLLECTED ONCE IT IS YOURS: LOAD KEEPS IT")
 		return
 	}
-	sb.menu, sb.cv = nil, &collectScreen{of: row}
+	sb.menu, sb.cv = nil, &collectScreen{of: collectOf{name: row.name, item: it},
+		list:  sb.collList,
+		count: func(c collection) string { return fmt.Sprintf("%d HERE", sb.collHere(c)) },
+		edited: func() {
+			if m := sb.m; m != nil && u.h != nil && u.h.colls != nil { // (at once, as the next read will)
+				mm := *m
+				mm.colls = u.h.colls.all()
+				mm.member = u.h.colls.membership()
+				sb.m = &mm
+			}
+			tagRefresh(u)
+		}}
 }
 
-// collectIn: the collections the sound is in now
-func (sb *sbState) collectIn(row sbRow) map[string]bool {
+// collectShown: the COLLECT screen on the surface now, of either browser
+func (u *surface) collectShown() *collectScreen {
+	if u.view == "files" && u.fb != nil {
+		return u.fb.cv
+	}
+	if u.sb != nil {
+		return u.sb.cv
+	}
+	return nil
+}
+
+func (u *surface) closeCollect() {
+	if u.view == "files" && u.fb != nil {
+		u.fb.cv = nil
+		return
+	}
+	if u.sb != nil {
+		u.sb.cv = nil
+	}
+}
+
+// in: the collections it is in now
+func (cv *collectScreen) in() map[string]bool {
 	in := map[string]bool{}
-	k := collKeyOf(sb.dev.c.module, row.ref)
-	for _, c := range sb.collList() {
+	k := cv.of.item.key()
+	for _, c := range cv.list() {
+		if c.ID == collFavourites && cv.inFav != nil {
+			in[c.ID] = cv.inFav()
+			continue
+		}
 		for _, it := range c.Items {
 			if it.key() == k {
 				in[c.ID] = true
@@ -176,53 +230,59 @@ func (sb *sbState) collectIn(row sbRow) map[string]bool {
 }
 
 func (u *surface) collectTurn(d int) {
-	cv := u.sb.cv
-	cv.cur = max(0, min(len(u.sb.collList()), cv.cur+sign(d)))
+	if cv := u.collectShown(); cv != nil {
+		cv.cur = max(0, min(len(cv.list()), cv.cur+sign(d)))
+	}
 }
 
-// collectEdit: a change to the collections, then the model read again
+// collectEdit: a change to the collections, then the browser's read again
 func (u *surface) collectEdit(f func(c *collStore) error) {
-	if u.h == nil || u.h.colls == nil {
+	cv := u.collectShown()
+	if cv == nil || u.h == nil || u.h.colls == nil {
 		return
 	}
 	if err := f(u.h.colls); err != nil {
-		u.sb.cv.err = strings.ToUpper(err.Error())
+		cv.err = strings.ToUpper(err.Error())
 		return
 	}
-	u.sb.cv.err = ""
-	if m := u.sb.m; m != nil { // (at once, as the next read will)
-		mm := *m
-		mm.colls = u.h.colls.all()
-		mm.member = u.h.colls.membership()
-		u.sb.m = &mm
+	cv.err = ""
+	if cv.edited != nil {
+		cv.edited()
 	}
-	tagRefresh(u)
 }
 
 func (u *surface) collectButton(n byte) bool {
-	sb := u.sb
-	cv := sb.cv
-	list := sb.collList()
+	cv := u.collectShown()
+	if cv == nil {
+		return false
+	}
+	list := cv.list()
 	var cur *collection
 	if cv.cur < len(list) {
 		cur = &list[cv.cur]
 	}
-	it, _ := collItemOf(sb.dev.c.module, cv.of)
+	it := cv.of.item
 	switch n {
 	case 94, 91: // the jog's press: in or out; on "+ NEW", a new one with it
 		if cur == nil {
 			u.collName("newcoll", "", it)
 			return true
 		}
-		in := sb.collectIn(cv.of)[cur.ID]
+		in := cv.in()[cur.ID]
 		id := cur.ID
+		if id == collFavourites && cv.fav != nil {
+			u.collectEdit(func(*collStore) error { return cv.fav(!in) })
+			return true
+		}
 		u.collectEdit(func(c *collStore) error { return c.put(id, it, !in) })
 	case 20: // NEW
 		u.collName("newcoll", "", it)
 	case 21: // RENAME (Favourites keeps its name)
 		if cur != nil && cur.ID != collFavourites {
 			u.collName("renamecoll", cur.ID, it)
-			sb.ed.r, sb.ed.suggest = []rune(cur.Name), cur.Name
+			if ed := u.edOf(); ed != nil {
+				ed.r, ed.suggest = []rune(cur.Name), cur.Name
+			}
 		}
 	case 22: // COLOUR: the next one
 		if cur != nil && cur.ID != collFavourites {
@@ -236,20 +296,26 @@ func (u *surface) collectButton(n byte) bool {
 			u.collectEdit(func(c *collStore) error { _, err := c.recolour(id, next); return err })
 		}
 	case 27, 93, 44: // DONE, or back
-		sb.cv = nil
+		u.closeCollect()
 	}
 	return true
 }
 
-// collName: the name editor, for a new collection or a renamed one
+// collName: the name editor, for a new collection or a renamed one: the
+// sound browser's own view, or over the file browser (files_collview.go)
 func (u *surface) collName(action, id string, it collItem) {
-	sb := u.sb
+	cv := u.collectShown()
 	name := ""
-	if action == "newcoll" {
-		name = "Collection " + fmt.Sprint(len(sb.collList()))
+	if action == "newcoll" && cv != nil {
+		name = "Collection " + fmt.Sprint(len(cv.list()))
 	}
 	item := it
-	sb.ed = &nameEd{action: action, coll: id, item: &item, r: []rune(name), suggest: name}
+	ed := &nameEd{action: action, coll: id, item: &item, r: []rune(name), suggest: name}
+	if u.view == "files" && u.fb != nil {
+		u.fb.ed = ed // (the file browser stays the view: files_collview.go)
+		return
+	}
+	u.sb.ed = ed
 	u.view = "name"
 }
 
@@ -277,24 +343,34 @@ func (u *surface) collNamed(ed *nameEd, name string) {
 	if err != nil {
 		u.say(strings.ToUpper(err.Error()))
 	}
-	if u.sb != nil && u.sb.cv != nil {
+	if u.collectShown() != nil {
 		u.collectEdit(func(*collStore) error { return nil })
 	}
 }
 
 func (u *surface) drawCollect(img *image.NRGBA) {
-	sb := u.sb
-	cv := sb.cv
+	if cv := u.collectShown(); cv != nil {
+		u.drawCollectScreen(img, cv)
+	}
+}
+
+func (u *surface) drawCollectScreen(img *image.NRGBA, cv *collectScreen) {
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
-	in := sb.collectIn(cv.of)
-	label(img, 12, hdBase, fitLabel(fmt.Sprintf("%s - IN %d COLLECTION%s", strings.ToUpper(cv.of.name), len(in), map[bool]string{true: "", false: "S"}[len(in) == 1]), scrW/2), cFg, -1)
+	in := cv.in()
+	n0 := 0
+	for _, on := range in {
+		if on {
+			n0++
+		}
+	}
+	label(img, 12, hdBase, fitLabel(fmt.Sprintf("%s - IN %d COLLECTION%s", strings.ToUpper(cv.of.name), n0, map[bool]string{true: "", false: "S"}[n0 == 1]), scrW/2), cFg, -1)
 	if cv.err != "" {
 		label(img, scrW-8, hdBase, fitLabel(cv.err, scrW/2-24), cWarn, 1)
 	} else {
 		label(img, scrW-8, hdBase, "THE JOG TURNS, A PRESS PUTS IT IN OR TAKES IT OUT", cDim, 1)
 	}
-	list := sb.collList()
+	list := cv.list()
 	cw, n := 228, len(list)+1
 	first := max(0, min(cv.cur-3, n-4))
 	for i := 0; i < 4 && first+i < n; i++ {
@@ -316,11 +392,11 @@ func (u *surface) drawCollect(img *image.NRGBA) {
 				nc = cFg
 			}
 			label(img, x+30, y+23, fitLabel(strings.ToUpper(c.Name), cw-40), nc, -1)
-			says := fmt.Sprintf("%d HERE", sb.collHere(c))
+			says := cv.count(c)
 			if in[c.ID] {
 				says = "IN IT - " + says
 			}
-			label(img, x+12, y+52, says, cDim, -1)
+			label(img, x+12, y+52, fitLabel(says, cw-24), cDim, -1)
 		}
 		if j == cv.cur {
 			frameRect(img, x-2, y-2, cw+4, h+4, sc)

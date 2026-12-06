@@ -1085,20 +1085,32 @@ func (u *surface) saveButton() {
 
 // ---- the name editor ------------------------------------------------------
 
+// edOf: the name being edited: a collection's over the file browser
+// (files_collview.go), else the sound browser's
+func (u *surface) edOf() *nameEd {
+	if u.view == "files" && u.fb != nil && u.fb.ed != nil {
+		return u.fb.ed
+	}
+	if u.sb != nil {
+		return u.sb.ed
+	}
+	return nil
+}
+
 // edTurn: encoder i turns the letter over it. Caller holds u.mu.
 func (u *surface) edTurn(enc, delta int) {
-	u.edTurnAt(u.sb.ed.win+enc, delta)
+	u.edTurnAt(u.edOf().win+enc, delta)
 }
 
 // edJog: the jog turns the letter at the cursor, as Push's own text entry.
 func (u *surface) edJog(delta int) {
-	u.edTurnAt(u.sb.ed.cur, delta)
+	u.edTurnAt(u.edOf().cur, delta)
 }
 
 // edCursor: a nudge left or right moves the cursor (one past the end: a new
 // letter), the eight letters under the encoders following it.
 func (u *surface) edCursor(d int) {
-	ed := u.sb.ed
+	ed := u.edOf()
 	ed.cur = max(0, min(len(ed.r), ed.cur+d))
 	if ed.cur < ed.win {
 		ed.win = ed.cur
@@ -1108,7 +1120,7 @@ func (u *surface) edCursor(d int) {
 }
 
 func (u *surface) edTurnAt(at, delta int) {
-	ed := u.sb.ed
+	ed := u.edOf()
 	at = min(at, len(ed.r)) // past the end: the next letter, never a gap of spaces
 	if at == len(ed.r) {
 		ed.r = append(ed.r, 'A'-1) // a new letter starts before A
@@ -1138,7 +1150,7 @@ func (u *surface) edButton(n byte, press bool) bool {
 	if !press {
 		return true
 	}
-	ed := u.sb.ed
+	ed := u.edOf()
 	switch n {
 	case 20: // SPACE after the letter last turned
 		at := min(ed.cur+1, len(ed.r))
@@ -1169,6 +1181,10 @@ func (u *surface) edButton(n byte, press bool) bool {
 		ed.r = []rune(ed.suggest)
 		ed.cur, ed.win = max(0, len(ed.r)-1), max(0, len(ed.r)-7)
 	case 26: // CANCEL: back to the browser (or to the Pung view, for the Save button)
+		if u.view == "files" && u.fb != nil && u.fb.ed == ed { // (a collection named over the file browser)
+			u.fb.ed = nil
+			return true
+		}
 		u.sb.ed, u.view = nil, "sounds"
 		if u.sb.fromSave {
 			u.closeSounds(false)
@@ -1186,17 +1202,25 @@ func (u *surface) edButton(n byte, press bool) bool {
 }
 
 func (u *surface) edDone() {
-	sb := u.sb
-	ed := sb.ed
+	ed := u.edOf()
 	name := strings.TrimSpace(string(ed.r))
 	if name == "" {
-		if strings.HasSuffix(ed.action, "bank") {
+		switch {
+		case strings.HasSuffix(ed.action, "bank"):
 			u.say("A BANK NEEDS A NAME")
-		} else {
+		case strings.HasSuffix(ed.action, "coll"):
+			u.say("A COLLECTION NEEDS A NAME")
+		default:
 			u.say("A PRESET NEEDS A NAME")
 		}
 		return
 	}
+	if u.view == "files" && u.fb != nil && u.fb.ed == ed { // (a collection named over the file browser)
+		u.fb.ed = nil
+		u.collNamed(ed, name)
+		return
+	}
+	sb := u.sb
 	sb.ed, u.view = nil, "sounds"
 	d, lib := sb.dev, u.h.sounds
 	if ed.action == "newcoll" || ed.action == "renamecoll" {
@@ -1677,8 +1701,7 @@ func (u *surface) drawBankPanel(img *image.NRGBA, sc color.NRGBA) {
 }
 
 func (u *surface) drawNameEditor(img *image.NRGBA) {
-	sb := u.sb
-	ed := sb.ed
+	ed := u.edOf()
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
 	title := "SAVE AS"

@@ -927,6 +927,9 @@ func (u *surface) cc(n, v byte) {
 		return
 	}
 	if u.fb != nil && u.view == "files" {
+		if (u.fb.ed != nil || u.fb.cv != nil) && u.fbOverInput(n, v, press) { // COLLECT, a collection's name (files_collview.go)
+			return
+		}
 		switch {
 		case n >= push3.CCEncoder1 && n < push3.CCEncoder1+8:
 			if delta := push3.DecodeRel(v); n == push3.CCEncoder1 {

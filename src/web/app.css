@@ -655,6 +655,11 @@ dialog.files::backdrop { background: rgba(0,0,0,.6); }
 .fl-row.on { background: color-mix(in srgb, var(--slot) 28%, var(--panel)); box-shadow: inset 0 0 0 1px var(--slot); }
 .fl-row .ico { background: none; border: 0; padding: 2px 4px; color: var(--muted); font-size: 15px; flex: none; }
 .fl-row .ico[aria-pressed="true"] { color: var(--slot); }
+.fl-row .ico.coll { font: 600 11px var(--mono); letter-spacing: .04em; padding: 4px 6px; }
+.fl-row .ico.coll:hover, .fl-row .ico.coll[aria-expanded="true"] { color: var(--fg); }
+.fl-row .cmarks { margin-left: 0; flex: none; }
+.fl-info .coll-panel { padding: 4px 0 0; gap: 4px 14px; }
+.fl-info .coll-new input { width: 160px; }
 .fl-empty { padding: 48px 24px; text-align: center; color: var(--muted); }
 .fl-info { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-y: auto; height: min(52vh, 460px); }
 .fl-info h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }

@@ -5,7 +5,13 @@
  * where the cursor rests and becomes the device's only on Load; Cancel puts
  * back the file from before. The page adds what a Push has no hands for:
  * search, hearing a file on this computer, and bringing files onto the Push
- * (drop them on the list). */
+ * (drop them on the list).
+ *
+ * Collections (collections.go): a file a collection can hold (its row says
+ * "coll": its path in Move's words) has Coll on its row, as a preset has on
+ * the Presets page; the panel of its collections stands beside its outline,
+ * Favourites first (the file's star, as on the Push), a new one made with it.
+ * Its collections' colours follow its name. */
 (function () {
   "use strict";
   const api = (path, opts) => fetch(path, opts).then((r) => r.json()).catch(() => ({ ok: false, error: "The Push did not answer." }));
@@ -13,6 +19,9 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const q = encodeURIComponent;
   const AUDITION_MS = 150;
+  // a collection's colour (library.js has the same)
+  const COLOUR = { white: "#eceef0", red: "#ff5a4e", orange: "#ff8a1f", yellow: "#f5d33c", green: "#33d1a4", cyan: "#3cc8e6", violet: "#a391ff", pink: "#ff7ae2", grey: "#8b929b" };
+  const mark = (c) => c.id === "favourites" ? `<span class="cmark star" title="Favourites" aria-label="In Favourites"></span>` : `<span class="cmark" style="background:${COLOUR[c.colour] || COLOUR.grey}" title="${esc(c.name)}" aria-label="In ${esc(c.name)}"></span>`;
 
   let dlg = null;
   // the browse: one at a time
@@ -59,12 +68,19 @@
     list.addEventListener("keydown", onKey);
     list.addEventListener("click", (e) => {
       const star = e.target.closest("[data-fav]");
+      const coll = e.target.closest("[data-coll]");
       const row = e.target.closest(".fl-row");
       if (!row) return;
       const i = +row.dataset.i;
       if (star) { fav(i); return; }
+      if (coll) { S.collOpen = !(S.collOpen && S.cursor === i); move(i, false); if (S.collOpen) { const f = dlg.querySelector("#fl-colls input"); if (f) f.focus(); } return; }
       move(i, true);
     });
+    // a file's collections, beside its outline
+    const info = $("fl-info");
+    info.addEventListener("change", (e) => { if (e.target.dataset.collToggle) collToggle(e.target); });
+    info.addEventListener("click", (e) => { if (e.target.closest("[data-coll-new]")) collNew(); });
+    info.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "fl-coll-name") { e.preventDefault(); collNew(); } });
     list.addEventListener("dblclick", (e) => { const row = e.target.closest(".fl-row"); if (row) enter(+row.dataset.i); });
     // files from the computer: dropped on the list, or chosen
     ["dragenter", "dragover"].forEach((t) => list.addEventListener(t, (e) => { if (S && S.canAdd) { e.preventDefault(); list.classList.add("drop"); } }));
@@ -78,11 +94,12 @@
   /* open({base, key, name, onChange}): base "/api/devices/3", key "synth:sample_path" */
   async function open(o) {
     if (!dlg) build();
-    const r = await post(`${o.base}/files/open`, { key: o.key });
+    const [r, cl] = await Promise.all([post(`${o.base}/files/open`, { key: o.key }), api("/api/collections")]);
     if (!r.ok) { PungToast(r.error || "This file cannot be chosen now.", true); return; }
     const f = r.file;
     S = { base: o.base, key: o.key, onChange: o.onChange, file: f, before: f.value, place: f.at.place, dir: f.at.dir || "",
-          rows: [], crumbs: [], cursor: 0, query: "", preview: f.preview, timer: null, info: null, infoPath: "", canAdd: false, done: false };
+          rows: [], crumbs: [], cursor: 0, query: "", preview: f.preview, timer: null, info: null, infoPath: "", canAdd: false, done: false,
+          colls: (cl && cl.ok && cl.collections) || [], collOpen: false };
     $("fl-title").textContent = `Choose ${f.audio ? (f.kind === "wavetable" ? "a wavetable" : "a sample") : "a file"}: ${f.name}`;
     $("fl-cur").textContent = f.shown ? `now: ${f.shown}` : "nothing loaded yet";
     $("fl-preview").checked = S.preview;
@@ -198,8 +215,10 @@
       html += `<div class="fl-row${on ? " on" : ""}${r.dir ? " dir" : ""}${r.missing ? " gone" : ""}" role="option" id="fl-r${i}" aria-selected="${on}" data-i="${i}">` +
         `<span class="ic" aria-hidden="true">${r.dir ? "▸" : ""}</span>` +
         `<span class="nm">${esc(r.shown || r.name)}</span>` +
+        (r.coll ? marks(r) : "") +
         (r.where ? `<span class="wh">${esc(r.where)}</span>` : "") +
         (tag ? `<span class="tg${tag === "current" ? " cur" : ""}">${tag}</span>` : "") +
+        (r.coll ? `<button type="button" class="ico coll" data-coll="1" aria-expanded="${!!(S.collOpen && on)}" title="Collections" aria-label="Collections of ${esc(r.shown || r.name)}">Coll</button>` : "") +
         (r.dir ? `<span class="ct">${r.count}</span>` : `<button type="button" class="ico star" data-fav="1" aria-pressed="${!!r.fav}" title="Favourite" aria-label="Favourite ${esc(r.shown || r.name)}">${r.fav ? "★" : "☆"}</button>`) +
         `</div>`;
     });
@@ -226,10 +245,12 @@
     box.innerHTML = `<h3>${esc(row.shown || row.name)}</h3><canvas class="wave" id="fl-wave" width="640" height="150" title="Click to listen on this computer, from there"></canvas>` +
       `<p class="facts" id="fl-facts">&nbsp;</p><p class="where">${esc(row.where || whereText())}</p>` +
       `<div class="fl-acts">${S.file.audio ? `<button type="button" class="tool" id="fl-listen">Listen here</button>` : ""}</div>` +
+      `<div id="fl-colls"></div>` +
       (row.convert ? `<p class="hint">This device reads WAV only. Load makes a WAV of this file in your User Library (Samples / Converted) and loads that.</p>` : "") +
       (S.file.live_preview ? `<p class="hint">While you browse, this file is in the device: play it from the Push's pads.</p>` : "");
     const listen = dlg.querySelector("#fl-listen");
     if (listen) listen.onclick = () => listenHere(path, 0);
+    collPanel();
     const r = await api(`/api/files/info?path=${q(path)}`);
     if (!S || S.done || (S.rows[S.cursor] || {}).path !== path) return;
     if (!r.ok) return;
@@ -339,6 +360,58 @@
     const p = S.file.places.find((x) => x.id === "favourites");
     if (p) p.count += r.fav ? 1 : -1;
     if (S.place === "favourites") read(); else render();
+    const box = dlg.querySelector('#fl-colls [data-coll-toggle="favourites"]');
+    if (box && i === S.cursor) box.checked = !!r.fav;
+  }
+
+  // ---- collections (collections.go) -------------------------------------------
+  // a row's collections: Favourites is its star, the others by the path a
+  // collection keeps (Move's words: the row's "coll")
+  const collsOf = (r) => S.colls.filter((c) => c.id !== "favourites" && c.items.some((it) => it.kind === "sample" && it.path === r.coll));
+  const marks = (r) => { const cs = collsOf(r); return cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""; };
+  const itemOf = (r) => ({ kind: "sample", module: S.file.module || "", path: r.coll });
+
+  // the panel of the file under the cursor: a box each, Favourites first, a new one with it
+  function collPanel() {
+    const box = dlg.querySelector("#fl-colls");
+    const row = S.rows[S.cursor];
+    if (!box) return;
+    if (!row || row.dir || !row.coll || !S.collOpen) { box.innerHTML = ""; return; }
+    const nm = row.shown || row.name;
+    const boxes = [{ id: "favourites", name: "Favourites", colour: "white" }].concat(S.colls.filter((c) => c.id !== "favourites")).map((c) => {
+      const on = c.id === "favourites" ? !!row.fav : collsOf(row).includes(c);
+      return `<label class="coll-box"><input type="checkbox" data-coll-toggle="${esc(c.id)}"${on ? " checked" : ""}>${mark(c)}${esc(c.name)}</label>`;
+    }).join("");
+    box.innerHTML = `<div class="coll-panel" role="group" aria-label="Collections of ${esc(nm)}">${boxes}` +
+      `<span class="coll-new"><input id="fl-coll-name" type="text" placeholder="A new collection" aria-label="A new collection with ${esc(nm)} in it" maxlength="40">` +
+      `<button type="button" class="tool small" data-coll-new="1">Make it</button></span></div>`;
+  }
+
+  async function collToggle(input) {
+    const row = S.rows[S.cursor];
+    if (!row || !row.coll) return;
+    const id = input.dataset.collToggle;
+    if (id === "favourites") { if (!!row.fav !== input.checked) fav(S.cursor); return; }
+    const r = await post(`/api/collections/${encodeURIComponent(id)}/items`, { [input.checked ? "add" : "remove"]: [itemOf(row)] });
+    if (!r.ok) { input.checked = !input.checked; $("fl-status").textContent = r.error || "That did not work."; return; }
+    S.colls = r.collections || S.colls;
+    const c = S.colls.find((x) => x.id === id);
+    drawList();
+    $("fl-status").textContent = c ? `${row.shown || row.name} ${input.checked ? "is in" : "is out of"} ${c.name}` : "";
+  }
+
+  async function collNew() {
+    const row = S.rows[S.cursor];
+    const inp = dlg.querySelector("#fl-coll-name");
+    if (!row || !row.coll || !inp) return;
+    const name = inp.value.trim();
+    if (!name) { inp.focus(); return; }
+    const r = await post("/api/collections", { name, items: [itemOf(row)] });
+    if (!r.ok) { $("fl-status").textContent = r.error || "That did not work."; return; }
+    S.colls = r.collections || S.colls;
+    drawList();
+    collPanel();
+    $("fl-status").textContent = `${name}, with ${row.shown || row.name} in it`;
   }
 
   function onKey(e) {
