@@ -272,7 +272,11 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 	acct := n.account()
 	ann := netIndexAnnounce{V: 1, Member: n.id.Fingerprint, Root: ix.Root, Whole: true,
 		Shares: n.shares(), At: time.Now().UTC()}
-	for _, kind := range []string{"preset", "stack"} {
+	// collections too (collnet.go): the index keeps them from the site's 0b1fa87 on, so
+	// pung.live can certify one or take it down; an index before that leaves the kind
+	// out, record by record. Finding them stays the members' (netfind.go): the index
+	// keeps no count of a collection's presets.
+	for _, kind := range []string{"preset", "stack", kindCollection} {
 		for _, it := range ix.items(kind) {
 			if len(ann.Records) >= indexMaxAnn {
 				break
