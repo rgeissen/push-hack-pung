@@ -72,6 +72,7 @@ func pushFolders(data string) {
 		log.Printf("userdata: %v (modules will not find the folders they name)", err)
 		return
 	}
+
 	abletonDir, userLibraryAt = liveLibrary()
 	// /data/UserData/schwung is Pung's own folder (the program's: modules and
 	// their files beside it), and /data/UserData/UserLibrary the player's User
@@ -129,3 +130,6 @@ func knownFolder(id *syscall.GUID) string {
 	}
 	return syscall.UTF16ToString(unsafe.Slice(p, n))
 }
+
+// soundsBase: the folder whose presets/ is the sound store: Pung's own (main.go; a Move's is Schwung's)
+func soundsBase(exeDir string) string { return exeDir }
