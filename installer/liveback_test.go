@@ -48,20 +48,30 @@ func TestTheLiveRestartStepEnds(t *testing.T) {
 			c.Close()
 		}
 	}()
-	go func() { time.Sleep(4 * time.Second); state.Store("done") }()
-	if err := liveBack(localRun, port, 30*time.Second); err != nil {
+	lookEvery = 200 * time.Millisecond
+	var phases []string
+	note := func(p string) {
+		if len(phases) == 0 || phases[len(phases)-1] != p {
+			phases = append(phases, p)
+		}
+	}
+	go func() { time.Sleep(2 * time.Second); state.Store("done") }()
+	if err := liveBack(localRun, port, 30*time.Second, note); err != nil {
 		t.Fatalf("Live came back and the step did not end: %v", err)
+	}
+	if len(phases) == 0 || !strings.Contains(phases[0], "Live is restarting") {
+		t.Fatalf("the step said nothing of where the restart was: %q", phases)
 	}
 	ln.Close()
 
 	// Pung's restart failed: said in Live's words
 	state.Store("failed")
-	if err := liveBack(localRun, port, 30*time.Second); err == nil || !strings.Contains(err.Error(), "Live did not quit") {
+	if err := liveBack(localRun, port, 30*time.Second, func(string) {}); err == nil || !strings.Contains(err.Error(), "Live did not quit") {
 		t.Fatalf("a failed restart: %v", err)
 	}
 	// nothing comes back: the step ends all the same, saying so
 	state.Store("restarting-live")
-	if err := liveBack(localRun, port, 5*time.Second); err == nil || !strings.Contains(err.Error(), "did not answer again") {
+	if err := liveBack(localRun, port, 2*time.Second, func(string) {}); err == nil || !strings.Contains(err.Error(), "did not answer again") {
 		t.Fatalf("no answer: %v", err)
 	}
 }

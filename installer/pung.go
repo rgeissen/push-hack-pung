@@ -169,44 +169,49 @@ PY`, shellQuote(hacks)))
 // failed with Live's own words) and Live answers again through the PushHack
 // Remote Script. Waited for at most so long; Pung itself is down for the first
 // seconds after its own restart, which is no answer yet, not a failure.
-func liveBack(run func(string) (string, error), port int, within time.Duration) error {
-	script := fmt.Sprintf(`python3 - <<'PY'
-import json, socket, time, urllib.request
-end = time.time() + %d
-state = ""
-while time.time() < end:
+func liveBack(run func(string) (string, error), port int, within time.Duration, phase func(string)) error {
+	// one look: what Pung says of the restart, and whether Live answers
+	look := fmt.Sprintf(`python3 - <<'PY'
+import json, socket, urllib.request
+try:
+    d = json.load(urllib.request.urlopen("http://127.0.0.1:%d/api/catalog", timeout=5))
+except Exception:
+    print("pung-down"); raise SystemExit(0)
+a = d.get("apply") or {}
+s = a.get("state", "")
+if s == "failed":
+    print("failed " + (a.get("error") or "")); raise SystemExit(0)
+if s == "done":
     try:
-        d = json.load(urllib.request.urlopen("http://127.0.0.1:%d/api/catalog", timeout=5))
-        a = d.get("apply") or {}
-        state = a.get("state", "")
-        if state == "failed":
-            print("failed " + (a.get("error") or "")); raise SystemExit(0)
-        if state == "done":
-            try:
-                socket.create_connection(("127.0.0.1", 7704), timeout=1).close()
-                print("live ready"); raise SystemExit(0)
-            except OSError:
-                pass
-    except SystemExit:
-        raise
-    except Exception:
-        pass
-    time.sleep(3)
-print("waiting " + state)
-PY`, int(within.Seconds()), port)
-	out, err := run(script)
-	if err != nil {
-		return err
-	}
-	out = strings.TrimSpace(out)
-	switch {
-	case strings.HasPrefix(out, "live ready"):
-		return nil
-	case strings.HasPrefix(out, "failed"):
-		return fmt.Errorf("%s", strings.TrimSpace(strings.TrimPrefix(out, "failed")))
+        socket.create_connection(("127.0.0.1", 7704), timeout=1).close(); print("live-ready")
+    except OSError:
+        print("live-starting")
+    raise SystemExit(0)
+print("restarting" if s == "restarting-live" else "pung-up")
+PY`, port)
+	end := time.Now().Add(within)
+	for time.Now().Before(end) {
+		out, err := run(look)
+		out = strings.TrimSpace(out)
+		switch {
+		case err != nil:
+			phase("Pung is starting again") // (the Push busy, or the call cut: no answer yet)
+		case out == "live-ready":
+			return nil
+		case strings.HasPrefix(out, "failed"):
+			return fmt.Errorf("%s", strings.TrimSpace(strings.TrimPrefix(out, "failed")))
+		case out == "pung-down", out == "pung-up":
+			phase("Pung is starting again and writes its devices for Live first")
+		default:
+			phase("Live is restarting and opens your Set again")
+		}
+		time.Sleep(lookEvery)
 	}
 	return fmt.Errorf("Live did not answer again within %d minutes; it may still be starting: look at the Push", int(within.Minutes()))
 }
+
+// lookEvery: how often liveBack looks (a var for the test)
+var lookEvery = 3 * time.Second
 
 // restartLive: Live restarts once Pung is up again, and reopens the Set
 // (Pung's own way: restart-live-after-start, CLAUDE.md "Ask first"); a new

@@ -84,7 +84,8 @@ type state struct {
 	// LiveRestarted: Pung restarted Live and Live answers again (liveBack); until
 	// 2026-12-06 nothing cleared LiveRestarting and the step spun for good (a
 	// player on Discord, Tom, after a fresh install)
-	LiveRestarted bool `json:"live_restarted"`
+	LiveRestarted bool   `json:"live_restarted"`
+	LivePhase     string `json:"live_phase,omitempty"` // where the restart is: Pung starting, Live restarting
 
 	signer  ssh.Signer
 	moveMgr *moveManager // Move Manager at the Move being let into (move.go)
@@ -539,10 +540,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 			st.mu.Unlock()
 			err = restartLive(c)
 			if err == nil {
-				err = liveBack(c.run, port, 4*time.Minute)
+				err = liveBack(c.run, port, 4*time.Minute, func(p string) { st.set(func() { st.LivePhase = p }) })
 			}
 			st.set(func() {
-				st.LiveRestarting = false
+				st.LiveRestarting, st.LivePhase = false, ""
 				if err != nil {
 					st.Error = "Live could not be restarted: " + err.Error()
 					return

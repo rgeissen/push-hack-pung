@@ -405,7 +405,7 @@
     const items = [];
     if (did.includes("push-hack")) items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Turn on the PushHack control surface.</b> On the Push, in Live's settings: MIDI → Control Surface, choose <b>PushHack</b>. Pung reads Live's tracks and devices through it.</p></div></div>`);
     items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Restart Live once,</b> so Pung's devices appear in Push's browser. Save your Set first; Live reopens it.</p>
-      <div class="row">${S.live_restarted ? `<p class="done-line">✓ Live restarted. Pung's devices are in Push's browser.</p>` : `<button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + " Live is restarting…" : "Restart Live now"}</button>`}</div></div></div>`);
+      <div class="row">${S.live_restarted ? `<p class="done-line">✓ Live restarted. Pung's devices are in Push's browser.</p>` : `<button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + " Restarting…" : "Restart Live now"}</button>${S.live_restarting ? `<p class="sub">${esc(S.live_phase || "Pung is starting again")}… on a Push this takes up to a minute.</p>` : ""}`}</div></div></div>`);
     // the Push's address, read on the Push: the one thing a player cannot find without knowing what a
     // router is (a player on Discord, 2026-12-02, with push.local that did not resolve). Handed to
     // pung.live's Deployments page the way Pung's own page hands it over (#add=, pushlink.js: arrived).
