@@ -281,3 +281,20 @@ func runEngine(h *Host, stop <-chan struct{}) {
 		}
 	}
 }
+
+// cHoldMax: the longest hold of slot's lock since the last ask, and the call
+// that held it ("get timbre", "render"): what a realtime thread that waited
+// (acquire_max_us) waited for.
+func cHoldMax(slot int) (time.Duration, string) {
+	var op C.int
+	var key [48]C.char
+	ns := C.sb_hold_max_ns(C.int(slot), &op, &key[0], C.int(len(key)))
+	if ns <= 0 {
+		return 0, ""
+	}
+	what := callNames[int(op)]
+	if k := C.GoString((*C.char)(unsafe.Pointer(&key[0]))); k != "" && (int(op) == callSet || int(op) == callGet) {
+		what += " " + k
+	}
+	return time.Duration(ns), what
+}

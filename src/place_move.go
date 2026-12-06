@@ -46,3 +46,7 @@ const packAddress = ""
 
 // loopbackOnly: the home network (above)
 const loopbackOnly = false
+
+// pushLinks: none on a Move: /data/UserData/schwung is Schwung's own, and the
+// player's library is the Move's (main.go)
+const pushLinks = false

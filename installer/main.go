@@ -556,7 +556,7 @@ func main() {
 		st.Target, st.Phase = "", "choose"
 		switch *target {
 		case "mac":
-			if onMac {
+			if onComputer {
 				in := inspectMac()
 				st.Target, st.Mac, st.Phase = "mac", &in, "ready"
 			}

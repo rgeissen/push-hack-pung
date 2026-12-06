@@ -122,7 +122,7 @@ func main() {
 	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
 
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
-		if pushLinks && !onMove { // (not on Windows: place_windows.go; a Move: /data/UserData/schwung is Schwung's own, and its library is the Move's: place_move.go)
+		if pushLinks { // (not on Windows, not on a Move: place_windows.go, place_move.go)
 			ensureMovePungLink(base)
 			ensureMoveUserLibrary()
 		}

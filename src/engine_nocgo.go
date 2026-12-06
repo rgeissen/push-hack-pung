@@ -103,3 +103,6 @@ func rtLoad() float64                                                { return 0 
 func rtWorstUs() int64                                               { return 0 }
 func rtVoices() int                                                  { return 0 }
 func rtHeld(chain int) []int                                         { return nil }
+
+// cHoldMax: no lock is held where there is no engine
+func cHoldMax(slot int) (time.Duration, string) { return 0, "" }

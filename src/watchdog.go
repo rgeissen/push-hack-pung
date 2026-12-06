@@ -19,9 +19,9 @@ package main
 // devices are refused), so one that always hangs on load does not restart
 // Pung over and over.
 //
-// The one call into the bridge, cCallSince, is in engine.go (and answers
-// "in no call" in a build without the engine, engine_nocgo.go); the call
-// numbers it reports are in engine_common.go.
+// The calls into the bridge, cCallSince and cHoldMax, are in engine.go (and
+// answer "in no call" in a build without the engine, engine_nocgo.go); the
+// call numbers they report are in engine_common.go.
 
 import (
 	"encoding/json"
@@ -223,21 +223,4 @@ func (l *hangLog) leftOut(module string, now time.Time) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return at[len(at)-hangsToStop].Add(hangMemory), true
-}
-
-// cHoldMax: the longest hold of slot's lock since the last ask, and the call
-// that held it ("get timbre", "render"): what a realtime thread that waited
-// (acquire_max_us) waited for.
-func cHoldMax(slot int) (time.Duration, string) {
-	var op C.int
-	var key [48]C.char
-	ns := C.sb_hold_max_ns(C.int(slot), &op, &key[0], C.int(len(key)))
-	if ns <= 0 {
-		return 0, ""
-	}
-	what := callNames[int(op)]
-	if k := C.GoString((*C.char)(unsafe.Pointer(&key[0]))); k != "" && (int(op) == callSet || int(op) == callGet) {
-		what += " " + k
-	}
-	return time.Duration(ns), what
 }
