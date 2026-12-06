@@ -81,6 +81,10 @@ type state struct {
 	LocalNetDenied bool        `json:"local_net_denied"` // on a Mac: macOS keeps this program off the local network
 	LiveReady      bool        `json:"live_ready"`       // after a reactivation: Live answered through the PushHack Remote Script
 	LiveRestarting bool        `json:"live_restarting"`
+	// LiveRestarted: Pung restarted Live and Live answers again (liveBack); until
+	// 2026-12-06 nothing cleared LiveRestarting and the step spun for good (a
+	// player on Discord, Tom, after a fresh install)
+	LiveRestarted bool `json:"live_restarted"`
 
 	signer  ssh.Signer
 	moveMgr *moveManager // Move Manager at the Move being let into (move.go)
@@ -519,14 +523,32 @@ func api(w http.ResponseWriter, r *http.Request) {
 			}()
 		}
 	case "/api/restart-live":
-		st.set(func() { st.LiveRestarting = true })
+		st.set(func() { st.LiveRestarting, st.LiveRestarted = true, false })
 		go func() {
-			if c, err := dial(st.addr(), "root", st.signer); err == nil {
-				if err := restartLive(c); err != nil {
-					st.set(func() { st.Error = "Live could not be restarted: " + err.Error() })
-				}
-				c.Close()
+			c, err := dial(st.addr(), "root", st.signer)
+			if err != nil {
+				st.set(func() { st.LiveRestarting, st.Error = false, "The Push did not answer: "+err.Error() })
+				return
 			}
+			defer c.Close()
+			port := 7720
+			st.mu.Lock()
+			if st.Push != nil && st.Push.PungPort > 0 {
+				port = st.Push.PungPort
+			}
+			st.mu.Unlock()
+			err = restartLive(c)
+			if err == nil {
+				err = liveBack(c.run, port, 4*time.Minute)
+			}
+			st.set(func() {
+				st.LiveRestarting = false
+				if err != nil {
+					st.Error = "Live could not be restarted: " + err.Error()
+					return
+				}
+				st.LiveRestarted = true
+			})
 		}()
 	case "/api/quit":
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
