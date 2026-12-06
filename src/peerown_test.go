@@ -44,9 +44,7 @@ func readOwn(d *dep, rel string) string {
 func TestAPlayersOwnPresetsAndStacksAreTheirOtherDeployments(t *testing.T) {
 	peerWorld(t)
 	a, b := newDep(t, "Push", true), newDep(t, "Mac", true)
-	for _, d := range []*dep{a, b} {
-		d.h.sounds = newSoundLib(d.h, filepath.Join(d.h.dataDir, "presets"))
-	}
+	// (newDep makes the preset library before anything runs: making it again here raced the folder watcher)
 	register(t, []*dep{a, b})
 	eventually(t, "in step", func() bool { return state(a, b) == "in step" && state(b, a) == "in step" })
 
@@ -173,9 +171,7 @@ func TestOnePlayersDeploymentsHoldAThingOnce(t *testing.T) {
 func TestAnEditOnTheSlowerClockIsNotLostToTheFasterOne(t *testing.T) {
 	peerWorld(t)
 	a, b := newDep(t, "Push", true), newDep(t, "Mac", true)
-	for _, d := range []*dep{a, b} {
-		d.h.sounds = newSoundLib(d.h, filepath.Join(d.h.dataDir, "presets"))
-	}
+	// (newDep makes the preset library before anything runs: making it again here raced the folder watcher)
 	register(t, []*dep{a, b})
 	eventually(t, "in step", func() bool { return state(a, b) == "in step" && state(b, a) == "in step" })
 	fat := "presets/braids/Fat Brass.json"
@@ -193,7 +189,6 @@ func TestAnEditOnTheSlowerClockIsNotLostToTheFasterOne(t *testing.T) {
 func TestAnEditMadeWhileAFileLandsIsKept(t *testing.T) {
 	peerWorld(t)
 	b := newDep(t, "Mac", true)
-	b.h.sounds = newSoundLib(b.h, filepath.Join(b.h.dataDir, "presets"))
 	fat := "presets/braids/Fat Brass.json"
 	p := ownFile(t, b, fat, `{"name":"Fat Brass","state":{"cutoff":0.5}}`, time.Minute)
 	b.pl.sync.manifest() // (the manifest knows the file as it is)
