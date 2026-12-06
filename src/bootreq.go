@@ -1,15 +1,13 @@
 package main
 
-// bootreq.go: changes to Live's Preferences.cfg that must happen while Live
-// is NOT running.
+// bootreq.go: Live's VST3 switch in its Preferences.cfg, read (vst3scan.go
+// says it and asks push-manager to turn it on).
 //
-// Live reads its preferences once at start and writes them back when it
-// quits, so a change made while Live runs is either ignored or overwritten.
-// push-manager's VST3 switch solves that by killing Push3 (init.d push3
-// stop), which loses the Set and any unsaved preference. Here a change is
-// recorded as a request file, the Push restarts the way its own updater does
-// (reboot.sh: SIGTERM, Live saves and quits), and the change is applied at
-// boot by this service, which starts at S20, before Push3 at S21.
+// It once also changed the flag itself at boot, before Live started, from a
+// request file ("-boot-requests", run by scripts/deploy.sh's start-up script):
+// nothing ever wrote that request, and push-manager's switch (POST
+// :7701/api/vst3) does the change with the Push's software stopped, so it was
+// taken out on 2026-12-06.
 //
 // The flag logic is push-manager's (hacks/push-manager/src/vst3scan): the
 // last "\x0fVst3Preferences" marker, then 04 00 00 00, then the flag byte.
@@ -17,20 +15,14 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"time"
 )
 
-const (
-	requestDir    = "/data/push-hack/data/pung/requests"
-	liveConfigDir = "/data/.config/Ableton"
-	backupDir     = "/data/push-hack/backup"
-)
+// liveConfigDir: where Live keeps a folder per version (a var for the tests)
+var liveConfigDir = "/data/.config/Ableton"
 
 var (
 	vst3Marker = []byte("\x0fVst3Preferences")
@@ -90,71 +82,4 @@ func livePrefs() (string, error) {
 		return "", errors.New("no Live Preferences.cfg")
 	}
 	return best, nil
-}
-
-// applyBootRequests runs before Live starts. Every request is removed once it
-// is applied, or once it fails, so a broken request cannot repeat every boot.
-func applyBootRequests() {
-	req := filepath.Join(requestDir, "vst3-scan-on")
-	if _, err := os.Stat(req); err != nil {
-		return
-	}
-	defer os.Remove(req)
-	if err := setVst3Scan(true); err != nil {
-		log.Printf("boot request vst3-scan-on: %v (Preferences.cfg unchanged)", err)
-		return
-	}
-}
-
-func setVst3Scan(want bool) error {
-	path, err := livePrefs()
-	if err != nil {
-		return err
-	}
-	st, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	d, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	off, on, err := vst3Flag(d)
-	if err != nil {
-		return err
-	}
-	if on == want {
-		log.Printf("boot request: VST3 scanning is already %v in %s", want, path)
-		return nil
-	}
-	if err := os.MkdirAll(backupDir, 0o755); err != nil {
-		return err
-	}
-	bak := filepath.Join(backupDir, "Preferences.cfg.pung-"+time.Now().Format("20060102-150405"))
-	if err := os.WriteFile(bak, d, 0o644); err != nil {
-		return fmt.Errorf("backup: %w", err)
-	}
-	out := append([]byte(nil), d...)
-	if want {
-		out[off] = 1
-	} else {
-		out[off] = 0
-	}
-	tmp := path + ".pung-tmp"
-	if err := os.WriteFile(tmp, out, st.Mode().Perm()); err != nil {
-		return err
-	}
-	if uid, gid, ok := ownerOf(st); ok {
-		os.Chown(tmp, uid, gid)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if back, err := os.ReadFile(path); err != nil || !bytes.Equal(back, out) {
-		os.WriteFile(path, d, st.Mode().Perm()) // put the old content back
-		return errors.New("the written file did not read back the same; restored")
-	}
-	log.Printf("boot request: VST3 scanning is now %v in %s (backup %s)", want, path, bak)
-	return nil
 }

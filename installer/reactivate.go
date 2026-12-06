@@ -144,6 +144,17 @@ func reactivate() {
 		out, err := root.run(answerRecoveryScript)
 		live = err == nil && strings.Contains(out, "live ready")
 	}
+	// Live's VST3 scanning off (a Push reset to its factory state on the way): Live would load no
+	// Pung device, so it is turned on here too, and Live restarts once more (vst3.go)
+	if vst3State(root.run) == "off" {
+		st.say("Turning on VST3 scanning, so Live loads Pung's devices: Live restarts once more")
+		if err := vst3On(root.run, func(string) {}); err != nil && err != errVst3Unchanged {
+			st.fail("vst3", "VST3 scanning could not be turned on: "+err.Error())
+			live = false
+		} else {
+			live = true
+		}
+	}
 	rememberPushID(root, addr)
 	in := inspect(root, addr)
 	st.set(func() {

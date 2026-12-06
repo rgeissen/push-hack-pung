@@ -290,6 +290,9 @@ type pushInfo struct {
 	PungPort     int    `json:"pung_port"`
 	PungRunning  bool   `json:"pung_running"`
 	Firmware     string `json:"firmware"`
+	// VST3: Live's VST3 scanning, as push-manager says it: on | off | unknown.
+	// Off, Live loads no Pung device ("has no parameters"): vst3.go
+	VST3 string `json:"vst3"`
 	// Dormant: hacks on /data whose start-up script is gone (an Ableton update
 	// took it: reactivate.go); Reactivate: Pung among them or beside them
 	Dormant    []string `json:"dormant,omitempty"`
@@ -328,6 +331,7 @@ func inspect(root *client, addr string) pushInfo {
 		}
 	}
 	in.PungRunning = root.ok("/etc/init.d/push-hack-pung status 2>/dev/null | grep -q active")
+	in.VST3 = vst3State(root.run)
 	in.Dormant = dormantHacks(root, ph)
 	in.Reactivate = len(in.Dormant) > 0 && root.ok("test -f "+shellQuote(ph+"/hacks/pung/hack.json"))
 	if out, err := root.run(`cat /etc/os-release 2>/dev/null | sed -n 's/^VERSION_ID=//p' | tr -d '"'`); err == nil {

@@ -216,11 +216,12 @@ var lookEvery = 3 * time.Second
 // restartLive: Live restarts once Pung is up again, and reopens the Set
 // (Pung's own way: restart-live-after-start, CLAUDE.md "Ask first"); a new
 // Pung's devices appear in Live only after Live started again
-func restartLive(root *client) error {
-	ud := userDataDir(root)
-	if _, err := root.run(fmt.Sprintf("mkdir -p %[1]s && touch %[1]s/restart-live-after-start", shellQuote(ud+"/push-hack/data/pung"))); err != nil {
+func restartLive(root *client) error { return restartLiveRun(root.run, userDataDir(root)) }
+
+func restartLiveRun(run func(string) (string, error), ud string) error {
+	if _, err := run(fmt.Sprintf("mkdir -p %[1]s && touch %[1]s/restart-live-after-start", shellQuote(ud+"/push-hack/data/pung"))); err != nil {
 		return err
 	}
-	_, err := root.run("/etc/init.d/push-hack-pung restart")
+	_, err := run("/etc/init.d/push-hack-pung restart")
 	return err
 }

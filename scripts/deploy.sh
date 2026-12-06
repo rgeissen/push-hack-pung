@@ -54,9 +54,6 @@ cat > /etc/init.d/$SVC <<'INIT'
 ### END INIT INFO
 BIN="/data/push-hack/hacks/pung/pung"; CFG="/data/push-hack/hacks/pung/hack.json"; LOG="/data/push-hack/logs/pung.log"; PIDF="${PIDF:-/var/run/push-hack-pung.pid}"
 start() { echo "starting push-hack-pung"; mkdir -p "$(dirname "$LOG")"
-  # Live preference changes waiting for a moment when Live is not running
-  # (this service starts at S20, Push3 at S21). Synchronous on purpose.
-  "$BIN" -boot-requests >>"$LOG" 2>&1
   nice -n 19 "$BIN" -config "$CFG" >>"$LOG" 2>&1 &
   echo $! >"$PIDF"; }
 stop()  { echo "stopping push-hack-pung"; [ -f "$PIDF" ] || return 0

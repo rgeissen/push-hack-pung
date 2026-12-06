@@ -532,20 +532,28 @@ func api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer c.Close()
-			port := 7720
+			port, vst3 := 7720, ""
 			st.mu.Lock()
 			if st.Push != nil && st.Push.PungPort > 0 {
 				port = st.Push.PungPort
 			}
-			st.mu.Unlock()
-			err = restartLive(c)
-			if err == nil {
-				err = liveBack(c.run, port, 4*time.Minute, func(p string) { st.set(func() { st.LivePhase = p }) })
+			if st.Push != nil {
+				vst3 = st.Push.VST3
 			}
+			st.mu.Unlock()
+			// (VST3 scanning off: turned on, which restarts Live: vst3.go)
+			err = liveStep(c.run, userDataDir(c), port, vst3, func(p string) { st.set(func() { st.LivePhase = p }) })
+			now := vst3State(c.run)
 			st.set(func() {
 				st.LiveRestarting, st.LivePhase = false, ""
+				if st.Push != nil {
+					st.Push.VST3 = now
+				}
 				if err != nil {
 					st.Error = "Live could not be restarted: " + err.Error()
+					if vst3 == "off" {
+						st.Error = "VST3 scanning could not be turned on: " + err.Error()
+					}
 					return
 				}
 				st.LiveRestarted = true

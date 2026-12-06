@@ -50,6 +50,12 @@
       </label>
     </header>
 
+    <!-- Live's VST3 scanning off (a factory-reset Push): Live loads no Pung device at all (vst3scan.go) -->
+    <div class="mod-banner vst3-off on-push" id="vst3-off" role="alert" hidden>
+      <div><b>Live does not load Pung's devices: VST3 scanning is off.</b><br>
+        <span class="sub" id="vst3-say">A Pung device then says "has no parameters" and stays silent. Turning it on saves your Set first, then restarts Live, which reopens the Set. It takes about a minute.</span></div>
+      <button type="button" class="btn primary" id="vst3-on">Turn on VST3 scanning (Live restarts)</button>
+    </div>
     <nav class="rack slots" id="slots" aria-label="Pung devices"></nav>
 
     <div class="empty-state" id="no-devices" hidden>

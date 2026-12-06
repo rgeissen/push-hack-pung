@@ -390,6 +390,7 @@
       <p class="sub">${mac() ? "Keep this page open. It takes a minute." : move() ? "Keep the Move on and this page open. It takes a minute." : "Keep the Push on and this page open. It takes a minute or two."}</p>`;
   }
 
+  let vst3Turned = false; // the last step turned VST3 scanning on (vst3.go)
   function done() {
     const p = S.push || {}, did = S.did || [];
     const port = p.pung_port || 7720;
@@ -404,8 +405,13 @@
     }
     const items = [];
     if (did.includes("push-hack")) items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Turn on the PushHack control surface.</b> On the Push, in Live's settings: MIDI → Control Surface, choose <b>PushHack</b>. Pung reads Live's tracks and devices through it.</p></div></div>`);
-    items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Restart Live once,</b> so Pung's devices appear in Push's browser. Save your Set first; Live reopens it.</p>
-      <div class="row">${S.live_restarted ? `<p class="done-line">✓ Live restarted. Pung's devices are in Push's browser.</p>` : `<button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + " Restarting…" : "Restart Live now"}</button>${S.live_restarting ? `<p class="sub">${esc(S.live_phase || "Pung is starting again")}… on a Push this takes up to a minute.</p>` : ""}`}</div></div></div>`);
+    // Live's VST3 scanning off (a factory-reset Push): Live would load no Pung device, so this step turns it
+    // on, which restarts Live as well (vst3.go)
+    const v3 = p.vst3 === "off" && !S.live_restarted;
+    items.push(`<div class="item"><span class="n">${items.length + 1}</span><div>${v3
+      ? `<p><b>Turn on VST3 scanning.</b> Live on this Push does not load VST3 plugins yet, so Pung's devices would say "has no parameters". This turns it on in Live's settings; the installer saves your Set first, Live restarts and reopens it.</p>`
+      : `<p><b>Restart Live once,</b> so Pung's devices appear in Push's browser. Save your Set first; Live reopens it.</p>`}
+      <div class="row">${S.live_restarted ? `<p class="done-line">✓ ${p.vst3 === "on" && vst3Turned ? "VST3 scanning is on and Live restarted." : "Live restarted."} Pung's devices are in Push's browser.</p>` : `<button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + (v3 ? " Turning it on…" : " Restarting…") : v3 ? "Turn on VST3 scanning (Live restarts)" : "Restart Live now"}</button>${S.live_restarting ? `<p class="sub">${esc(S.live_phase || "Pung is starting again")}… on a Push this takes up to a minute.</p>` : ""}`}</div></div></div>`);
     // the Push's address, read on the Push: the one thing a player cannot find without knowing what a
     // router is (a player on Discord, 2026-12-02, with push.local that did not resolve). Handed to
     // pung.live's Deployments page the way Pung's own page hands it over (#add=, pushlink.js: arrived).
@@ -446,7 +452,10 @@
       setTimeout(() => { if ($("copy")) $("copy").textContent = "Copy"; }, 2000);
     });
     on("restart", () => {
-      if (confirm("Restart Live on your Push now? Save your Set first: Live reopens it.")) act("restart-live");
+      const v3 = (S.push || {}).vst3 === "off";
+      if (!confirm(v3 ? "Turn on VST3 scanning on your Push now? Your Set is saved first; then the Push's software and Live restart, and Live reopens the Set." : "Restart Live on your Push now? Save your Set first: Live reopens it.")) return;
+      vst3Turned = v3;
+      act("restart-live");
     });
     on("pick-push", () => act("target", { target: "push" }));
     on("pick-mac", () => act("target", { target: "mac" }));

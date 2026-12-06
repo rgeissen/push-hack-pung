@@ -49,6 +49,12 @@ The **Pung Installer** ([pung.live/deployments.html](https://pung.live/deploymen
 Windows, Linux) finds your Push on your network and installs everything Pung needs; on a Mac it also
 installs Pung on that Mac, and on a PC on that PC. Pung is also in Push Hack Catalog. The [Manual](https://pung.live/manual.html) has the steps and every control, with pictures.
 
+**Troubleshooting.** A Pung device on a Push that says "has no parameters" and stays silent means Live's
+VST3 scanning is off (as on a factory-reset Push): Live then never loads Pung's plugin. Pung's page says so
+in its Live section and turns it on in one press (Live restarts; the Set is saved first), and so does the
+Pung Installer's last step. When you ask for help, Setup on Pung's page and the installer's footer save a
+report to send, with nothing private in it.
+
 ## Read
 
 - **[Manual](https://pung.live/manual.html)**: installing Pung, the Pung view and its controls, sounds,

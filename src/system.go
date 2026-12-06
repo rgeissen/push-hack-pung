@@ -264,4 +264,5 @@ func (h *Host) systemRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, h.systemInfo())
 	})
 	h.reportRoutes(mux) // (a report to send when asking for help: report.go)
+	h.vst3Routes(mux)   // (Live's VST3 scanning, said and turned on: vst3scan.go)
 }

@@ -37,7 +37,6 @@ func main() {
 	presets := flag.String("presets", defaultPresets(), "Live's User Library presets: the browser entries go here (empty: none)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	config := flag.String("config", "", "hack.json (push-catalog's service passes it)")
-	bootRequests := flag.Bool("boot-requests", false, "apply pending Live preference changes, then exit (run at boot, before Live)")
 	writeClassesTo := flag.String("write-classes", "", "write the device classes to this file and exit (tests, packaging)")
 	probeModule := flag.String("probe-module", "", "probe this one module and exit (the start's crash screen, screen.go)")
 	probeOut := flag.String("probe-out", "", "with -probe-module: write its metadata here")
@@ -75,10 +74,6 @@ func main() {
 	keepLogSmall() // (a Mac, a PC: agentlog.go)
 	if *logFile != "" {
 		logTo(*logFile)
-	}
-	if *bootRequests {
-		applyBootRequests()
-		return
 	}
 	// the service's Pung: this process only looks after the one that does the work (supervisor.go)
 	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" && supervise(exe, *data) {
@@ -380,6 +375,7 @@ func main() {
 	devs := livedevice.NewServer(livedevice.Config{Name: "pung", Socket: *socket}, h.prov, classes)
 	mux.Handle("GET /api/devices", devs.Handler())
 	devStats = devs.Stats // (the report says them: report.go)
+	logVst3Scan()         // (Live loads none of them while its VST3 scanning is off: vst3scan.go)
 	if err := devs.Listen(); err != nil {
 		log.Printf("devices: %v (Pung devices in Live stay silent)", err)
 	}

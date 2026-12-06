@@ -118,6 +118,7 @@
     led.title = n ? `${n} Pung device${n > 1 ? "s" : ""} in ${host}` : `No Pung device in ${host}`;
     $("view-devices-says").textContent = led.title; // (said, for a reader that does not see a dot)
     renderSystem(st);
+    showVst3(st);
     let want = state.dev;
     if (EMBED_ID) {
       // a device's own window in its host: this one device, whichever Live has selected
@@ -133,6 +134,44 @@
     $("unit").hidden = n === 0;
     if (!n) window.dispatchEvent(new CustomEvent("pung:device", { detail: { n: -1, mode: "devices" } }));
   }
+
+  // Live's VST3 scanning off: Live loads no Pung device (vst3scan.go). The
+  // switch is push-manager's; Pung saves the Set first and answers Live's
+  // question after the restart.
+  let vst3Busy = false;
+  function showVst3(st) {
+    const el = $("vst3-off");
+    if (!el) return;
+    const v = st.vst3 || {};
+    el.hidden = st.vst3_scan !== "off" && !vst3Busy && !v.busy;
+    const b = $("vst3-on"), say = $("vst3-say");
+    if (v.busy || vst3Busy) {
+      el.className = "mod-banner vst3-off on-push busy";
+      b.disabled = true;
+      b.textContent = "Live is restarting…";
+    } else {
+      el.className = "mod-banner vst3-off on-push";
+      b.disabled = false;
+      b.textContent = "Turn on VST3 scanning (Live restarts)";
+      if (v.error) say.textContent = "It did not come on: " + v.error;
+    }
+  }
+  async function vst3On() {
+    if (!confirm("Turn on VST3 scanning? Your Set is saved first; then the Push's software and Live restart and Live reopens the Set. It takes about a minute.")) return;
+    vst3Busy = true;
+    showVst3(state.status || {});
+    try { await post("/api/push/vst3", {}); } catch (e) { vst3Busy = false; alert("Pung could not ask for it: " + e.message); }
+    // follow it until push-manager and Live are through
+    const look = async () => {
+      let v = {};
+      try { v = await api("/api/push/vst3"); } catch (e) { /* Pung busy: look again */ }
+      if (v.busy !== false) { setTimeout(look, 2000); return; }
+      vst3Busy = false;
+      showVst3(Object.assign({}, state.status || {}, { vst3_scan: v.state, vst3: v }));
+    };
+    setTimeout(look, 2000);
+  }
+  if ($("vst3-on")) $("vst3-on").onclick = vst3On;
 
   let sysAddrs = null; // the deployment's addresses on its networks (/api/system), read once
   function renderSystem(st) {
