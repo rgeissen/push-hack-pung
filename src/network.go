@@ -160,6 +160,10 @@ type netMember struct {
 	// ratings, presets, stacks - crosses between every kind. Empty: not said
 	// (a directory or a member from before 0.8.2), and asked as before.
 	Platform string `json:"platform,omitempty"`
+	// Platforms: every platform a seeder serves packages of (netseed.go),
+	// its own among them; Packs: the pack it holds of each, by generated_at
+	Platforms []string          `json:"platforms,omitempty"`
+	Packs     map[string]string `json:"packs,omitempty"`
 
 	// what this deployment has learned of it
 	Pack    string    `json:"pack,omitempty"` // the pack it holds, by generated_at
@@ -313,24 +317,31 @@ type network struct {
 	ex      map[string]bool // module -> it needs files of its player's, so it is not the network's
 	exAt    time.Time
 
-	mu         sync.Mutex
-	self       netSelf
-	grant      *netGrant // read from self.Grant, while it holds
-	members    map[string]*netMember
-	sayCursors map[string]*sayCursor // the gossip cursor per member (netloop.go)
-	port       int                   // where this deployment listens for members (0: it only calls)
-	public     string                // host:port the directory or the router says this deployment is at
-	mapped     string                // what the router mapped, where it did (portmap.go)
-	lastDir    time.Time
-	lastWant   string // what it last told the directory it is looking for
-	helloGen   uint64 // grows whenever what this deployment says of itself changes
-	dirErr     string
-	recent     []netTransfer
-	wantErr    map[string]string // a package it is looking for -> why it has not come
-	stats      netStats
-	kick       chan struct{}
-	done       chan struct{} // closed when its loop has ended (a test waits for it)
-	mapDone    chan struct{} // the same for the port the router gave (portmap.go)
+	// a seeder's packs of every platform (netseed.go)
+	seedMu    sync.Mutex
+	seedCache []seedPack
+	seedRead  bool
+
+	mu           sync.Mutex
+	seedErr      map[string]string // platform -> why its pack could not be read lately
+	saysPlatform string            // (a test's seeder of another platform: platform())
+	self         netSelf
+	grant        *netGrant // read from self.Grant, while it holds
+	members      map[string]*netMember
+	sayCursors   map[string]*sayCursor // the gossip cursor per member (netloop.go)
+	port         int                   // where this deployment listens for members (0: it only calls)
+	public       string                // host:port the directory or the router says this deployment is at
+	mapped       string                // what the router mapped, where it did (portmap.go)
+	lastDir      time.Time
+	lastWant     string // what it last told the directory it is looking for
+	helloGen     uint64 // grows whenever what this deployment says of itself changes
+	dirErr       string
+	recent       []netTransfer
+	wantErr      map[string]string // a package it is looking for -> why it has not come
+	stats        netStats
+	kick         chan struct{}
+	done         chan struct{} // closed when its loop has ended (a test waits for it)
+	mapDone      chan struct{} // the same for the port the router gave (portmap.go)
 }
 
 // netTransfer: a package, a stack or a preset that came or went
@@ -491,6 +502,14 @@ func (n *network) earnedSHA(sha string) bool {
 			return n.earned(e)
 		}
 	}
+	// a seeder's packs of other platforms say it of their own (netseed.go)
+	if n.seeder() {
+		for _, s := range n.seedEntries() {
+			if strings.EqualFold(s.e.SHA256, sha) {
+				return s.earned
+			}
+		}
+	}
 	return false
 }
 
@@ -639,6 +658,12 @@ func (n *network) learn(list []netMember) int {
 		old.Seeder, old.Shares = m.Seeder, m.Shares
 		if m.Platform != "" {
 			old.Platform = m.Platform
+		}
+		if m.Platforms != nil { // (a directory that does not carry them leaves the hello's word)
+			old.Platforms = m.Platforms
+		}
+		if m.Packs != nil {
+			old.Packs = m.Packs
 		}
 		if len(addrs) > 0 {
 			old.Addrs = addrs

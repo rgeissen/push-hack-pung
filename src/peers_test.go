@@ -95,6 +95,10 @@ func newDep(t *testing.T, name string, listens bool) *dep {
 	}
 	h := &Host{modulesDir: root, dataDir: data, settings: loadSettings(data)}
 	h.mods = &modMgr{h: h, jobs: map[string]*modJob{}}
+	// the sound library and the stacks, before anything runs: the first tier's
+	// folder watcher reads them from its start, and netSounds making them
+	// afterwards was a race of the tests' own (found by -race, 2026-12-06)
+	netSounds(&dep{h: h})
 	ctx, cancel := context.WithCancel(context.Background())
 	var ln net.Listener
 	port := 0

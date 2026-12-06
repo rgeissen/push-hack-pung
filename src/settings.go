@@ -57,6 +57,10 @@ type settings struct {
 	// package and keeps them all. What pung.live runs as a member of the
 	// network like any other.
 	NetSeed bool `json:"net_seed,omitempty"`
+	// NetSeedMB: a seeder's ceiling for the packages it holds (0: none). Over
+	// it, the packs of the past go first, the oldest first; the current pack
+	// of every platform is always held (netseed.go)
+	NetSeedMB int `json:"net_seed_mb,omitempty"`
 	// NetStoreMB: what the package store may use (0: the default, 1 GB)
 	NetStoreMB int `json:"net_store_mb,omitempty"`
 	// NetNoAuto: packages are not fetched before they are asked for. The

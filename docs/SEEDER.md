@@ -2,7 +2,8 @@
 
 *A design, 2026-12-06, before any work. The owner's idea: "the seeder on pung.live is a super seeder that always
 seeds all available objects on the network". Agreed with him the same day: every instrument now; presets and
-stacks only while their maker shares them, and only after a look at the legal side. Nothing here is built.*
+stacks only while their maker shares them, and only after a look at the legal side. Part 1 is built in core
+(`src/netseed.go`, the same day) and in the directory (`site/account/net.go`); Part 2 is not.*
 
 ## What the seeder is today
 
@@ -17,7 +18,7 @@ directory as a seeder and serves. Three limits follow from it being one Pung of 
   it runs whatever Pung was last put in its container. It was two releases behind on 2026-12-06.
 - **A root step for every change.** Its container is changed by the owner through DSM's Task Scheduler.
 
-## Part 1: every instrument of every platform, always (to build)
+## Part 1: every instrument of every platform, always (built 2026-12-06, not released yet)
 
 **A seeder follows pung.live's published packs, not its own release.** Every platform's signed pack
 (`catalog/catalog.json`, `catalog/macos-arm64/`, `catalog/windows-x86_64/`, and a Move's when one exists) and
@@ -37,6 +38,27 @@ signed content, so no consent or responsibility question arises.
 - **Its own Pung** then only needs updating for a change of the protocol, not for a new release or catalog. The one
   root step left: the container's Pung, when the protocol changes.
 
+How it is built (`src/netseed.go`):
+
+- **Where it reads**: `seedPacks`, one address per platform (pung.live's three; `PUNG_SEED_PACKS="platform=url,..."`
+  for a staging copy). Every round (five minutes) it reads each pack's `.sig` and the document only when the
+  signature changed; a pack is kept only when Pung's pack key signed it, it is for the platform it was asked for,
+  and it is newer than the one kept. Why a platform's pack could not be read is kept (`seedErr`).
+- **What it keeps**: `<data>/seed-packs/<platform>/<made>.json` and `.sig`, read back and checked again before
+  anything believes them. The packages go into the ordinary store, summed as they arrive (`packStore.take`): a
+  package whose bytes are not the signed ones is never kept, whoever served it.
+- **What it says**: `platforms` (every platform it holds a pack of) and `packs` (which pack of each, by when it was
+  made) in its hello, `platforms` in its announcement. A member asks a package or a pack of anyone who `serves` its
+  platform (`netMember.serves`), and asks a seeder for its own platform's pack with `GET /net/v1/pack?platform=`.
+  A Pung from before this asks a seeder of another platform nothing, as before; a seeder from before ignores the
+  question and is never asked it by a member of another platform.
+- **What goes**: a pack 30 days after the pack that replaced it arrived; over `net_seed_mb` (0: no ceiling), the
+  packs that are not current, the oldest first; then every package no kept pack (and not its own catalog) names.
+  A seeder that has not read every platform's pack yet lets no package go.
+- **The directory** passes a seeder's `platforms` on and names a seeder that serves the asker's platform among the
+  asker's own kind (`serves` in `site/account/net.go`). The old directory leaves them out, and a member then learns
+  them from the seeder's hello at the first greeting: the two can be updated in either order.
+
 How it is held (the test, before any release that carries it):
 
 - three members of three platforms and a seeder in one process (as `network_test.go` does it): each installs a
@@ -46,6 +68,13 @@ How it is held (the test, before any release that carries it):
   packages;
 - end to end in containers, with the staging account service: a Push, a Mac and a PC stand-in install from one
   seeder.
+
+Held so far: `TestASeederServesEveryPlatform` (a seeder that says it runs on another platform reads three packs from
+a stand-in pung.live, keeps two, refuses the third signed with another key and a package whose bytes were changed,
+and a member with pung.live out of reach takes its pack and a package from it alone),
+`TestASeederKeepsOldPacksForAWhileAndUnderItsCeiling`, `TestAPackageIsAskedOfWhoServesThePlatform`, and in the
+site `TestASeederOfEveryPlatformIsNamedAsTheAskersOwn`. **Not yet**: the end-to-end run in containers, and the
+DiskStation's seeder running it (the owner's root step, once a release carries it).
 
 ## Part 2: presets and stacks, while their maker shares them (design only; the legal look first)
 

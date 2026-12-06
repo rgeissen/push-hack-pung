@@ -266,6 +266,10 @@ means: the registry's own machine is a member of the network, not above it.
 So the first member of the network is always reachable, and a new deployment never waits for a stranger
 to be awake. As players join, the seeder's share of the traffic falls, which is the point.
 
+**A seeder serves every platform** (2026-12-06, `docs/SEEDER.md`, `src/netseed.go`): it follows each platform's
+signed pack on pung.live, not only its own release's, holds every package they name, keeps the packs of the past
+30 days, and its hello and directory entry name the platforms it serves.
+
 ## The protocol
 
 On the peer port (the page's + 2), TLS 1.3, both sides with their certificate, as the first tier

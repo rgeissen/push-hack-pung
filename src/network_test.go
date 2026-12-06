@@ -873,8 +873,10 @@ func (d *standInDirectory) serve() *httptest.Server {
 		raw, _ := json.Marshal(g)
 		sg := signedGrant{Grant: base64.StdEncoding.EncodeToString(raw),
 			Sig: base64.StdEncoding.EncodeToString(ed25519.Sign(peerWorldKey, append([]byte(netGrantContext), raw...)))}
+		// (the platform as pung.live's directory hands it on; a seeder's list of
+		// platforms is not: a member learns it from the seeder's own hello)
 		d.members[id] = netMember{ID: id, Nick: a.Nick, Addrs: a.Addrs, Seeder: a.Seeder,
-			Shares: a.Shares, Pack: a.Pack, Grant: sg}
+			Shares: a.Shares, Pack: a.Pack, Grant: sg, Platform: a.Platform}
 		others := []netMember{}
 		for other, m := range d.members {
 			if other != id && len(m.Addrs) > 0 {

@@ -71,6 +71,11 @@ func (n *network) round(ctx context.Context) {
 	if n.h.mods != nil {
 		n.h.mods.catalog(false)
 	}
+	// a seeder follows every platform's pack, not only its own (netseed.go)
+	if n.seeder() {
+		n.seedFollow(ctx)
+		n.seedPrune()
+	}
 	want := n.wantList()
 	key := strings.Join(want, ",")
 	n.mu.Lock()
@@ -176,12 +181,13 @@ func (n *network) packRound(ctx context.Context) {
 	for _, m := range n.askable() {
 		// a pack is a platform's own: a Mac's is refused by parsePack here
 		// every round, 200 KB and a log line each (review, 2026-12-01)
-		if m.Platform != "" && m.Platform != packPlatform {
+		// (a seeder serves every platform it names: netseed.go)
+		if !m.serves(packPlatform) {
 			continue
 		}
 		// a member whose pack is not known yet is asked all the same (the
 		// document is small): it may not have said hello here
-		if m.Pack != "" && mine != "" && !packNewer(m.Pack, mine) {
+		if theirs := m.packOf(packPlatform); theirs != "" && mine != "" && !packNewer(theirs, mine) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, netCallWait)
@@ -189,7 +195,7 @@ func (n *network) packRound(ctx context.Context) {
 			Pack string `json:"pack"`
 			Sig  string `json:"sig"`
 		}
-		err := n.callJSON(c, m, "GET", netProtocol+"/pack", nil, &out)
+		err := n.callJSON(c, m, "GET", netProtocol+"/pack?platform="+packPlatform, nil, &out)
 		cancel()
 		if err != nil {
 			continue
@@ -250,10 +256,10 @@ func (n *network) wantList() []string {
 		return nil
 	}
 	ents := mm.catalogEntries()
-	if len(ents) == 0 {
+	seed := n.seeder()
+	if len(ents) == 0 && !seed {
 		return nil
 	}
-	seed := n.seeder()
 	if !seed && n.h.settings.get().NetNoAuto {
 		return nil
 	}
@@ -265,7 +271,7 @@ func (n *network) wantList() []string {
 			continue
 		}
 		if seed {
-			want = append(want, e.SHA256)
+			want = append(want, strings.ToLower(e.SHA256))
 			continue
 		}
 		if n.earned(e) && !gives {
@@ -277,6 +283,20 @@ func (n *network) wantList() []string {
 		}
 		if versionLess(in.Version, e.Version) {
 			want = append(want, e.SHA256) // an update of something that is here
+		}
+	}
+	// a seeder wants every package of every platform's pack it keeps
+	if seed {
+		seen := map[string]bool{}
+		for _, w := range want {
+			seen[w] = true
+		}
+		for _, s := range n.seedEntries() {
+			sha := strings.ToLower(s.e.SHA256)
+			if !seen[sha] && !n.st.has(sha) {
+				seen[sha] = true
+				want = append(want, sha)
+			}
 		}
 	}
 	return want
@@ -291,6 +311,11 @@ func (n *network) fetchRound(ctx context.Context) {
 		return
 	}
 	sizes := map[string]int64{}
+	if n.seeder() {
+		for _, s := range n.seedEntries() {
+			sizes[strings.ToLower(s.e.SHA256)] = s.e.Size
+		}
+	}
 	for _, e := range n.h.mods.catalogEntries() {
 		if e.SHA256 != "" {
 			sizes[strings.ToLower(e.SHA256)] = e.Size
@@ -358,7 +383,7 @@ func (n *network) get(ctx context.Context, sha string, size int64) error {
 		// pages, ratings, presets, stacks - is asked of every kind (2026-12-01;
 		// until then the directory named one kind only, which cut the network
 		// in two for the things that do not care about the machine).
-		if m.Platform != "" && m.Platform != packPlatform {
+		if !m.serves(packPlatform) { // (a seeder serves every platform it names: netseed.go)
 			continue
 		}
 		// a member that did not answer lately is left to the greeting round:
@@ -406,6 +431,13 @@ func (n *network) seedFrom(ctx context.Context, sha string) error {
 			break
 		}
 	}
+	var srcs []string
+	if ent != nil {
+		srcs = mm.assetSources(*ent)
+	} else {
+		// a package of another platform's pack (netseed.go)
+		ent, srcs = n.seedSources(sha)
+	}
 	if ent == nil {
 		return errors.New("the pack does not name that package")
 	}
@@ -420,7 +452,7 @@ func (n *network) seedFrom(ctx context.Context, sha string) error {
 	// itself is never among the sources (what it has is never wanted), and
 	// take checks the checksum, so a wrong file is refused, not kept.
 	var last error = errors.New("nowhere to fetch it from")
-	for _, src := range mm.assetSources(*ent) {
+	for _, src := range srcs {
 		body, err := openURL(ctx, src)
 		if err != nil {
 			last = err

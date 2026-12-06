@@ -104,15 +104,24 @@ func readURL(ctx context.Context, url string, limit int64) ([]byte, error) {
 }
 
 func parsePack(raw []byte) (*catalogDoc, error) {
+	doc, err := parseAnyPack(raw)
+	if err != nil {
+		return nil, err
+	}
+	if !platformFits(doc.Platform, packPlatform) {
+		return nil, fmt.Errorf("it is the pack for %s: this Pung takes %s", doc.Platform, packPlatform)
+	}
+	return doc, nil
+}
+
+// parseAnyPack: a pack of whatever platform (a seeder keeps every platform's: netseed.go)
+func parseAnyPack(raw []byte) (*catalogDoc, error) {
 	var doc catalogDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, err
 	}
 	if doc.CatalogVersion != 1 {
 		return nil, fmt.Errorf("catalog version %d: this Pung reads version 1", doc.CatalogVersion)
-	}
-	if !platformFits(doc.Platform, packPlatform) {
-		return nil, fmt.Errorf("it is the pack for %s: this Pung takes %s", doc.Platform, packPlatform)
 	}
 	return &doc, nil
 }

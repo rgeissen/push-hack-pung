@@ -65,6 +65,9 @@ type netHello struct {
 	// Platform: which pack its packages are of (packPlatform): a package is
 	// asked of a member of the same kind only
 	Platform string `json:"platform,omitempty"`
+	// Platforms, Packs: a seeder's, of every platform it serves (netseed.go)
+	Platforms []string          `json:"platforms,omitempty"`
+	Packs     map[string]string `json:"packs,omitempty"`
 }
 
 // netLibraryItem: one stack or preset a member offers. What it says of it is
@@ -282,7 +285,8 @@ func (n *network) helloBase() netHello {
 	// is added by helloFor, for a member at this home only)
 	_ = port
 	return netHello{Version: buildVersion, Nick: n.nick(), Seeder: n.seeder(), Shares: n.shares(),
-		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind, Platform: packPlatform}
+		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind, Platform: n.platform(),
+		Platforms: n.seedPlatforms(), Packs: n.seedPacksSaid()}
 }
 
 func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCaller) {
@@ -294,7 +298,8 @@ func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCall
 	// a member that called here is worth knowing: it may be the one that has
 	// what this deployment wants next, and it is checked like any other
 	m := netMember{ID: c.id, Nick: c.grant.Nick, Account: c.grant.Account, Seeder: in.Seeder,
-		Shares: in.Shares, Pack: in.Pack, Platform: in.Platform, Grant: signedGrant{}}
+		Shares: in.Shares, Pack: in.Pack, Platform: in.Platform, Grant: signedGrant{},
+		Platforms: orEmpty(in.Platforms), Packs: orNoPacks(in.Packs)}
 	raw := r.Header.Get(netGrantHeader)
 	if parts := strings.SplitN(raw, ".", 2); len(parts) == 2 {
 		m.Grant = signedGrant{Grant: parts[0], Sig: parts[1]}
@@ -315,10 +320,31 @@ func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCall
 // answerPack: the signed pack document this deployment holds. The signature
 // goes with it: what the other side believes is Pung's pack key, not this
 // deployment.
+//
+// ?platform= asks a seeder for another platform's (netseed.go); a member
+// that names none, or this deployment's own, is given the one it goes by, or
+// a seeder's newer copy of it.
 func (n *network) answerPack(w http.ResponseWriter, r *http.Request, c *netCaller) {
-	raw, sig, err := n.signedPack()
-	if err != nil {
-		netFail(w, 404, "this deployment holds no signed pack")
+	plat := strings.TrimSpace(r.URL.Query().Get("platform"))
+	if plat == "" {
+		plat = packPlatform
+	}
+	var raw, sig []byte
+	var at string
+	if plat == packPlatform {
+		if own, osig, err := n.signedPack(); err == nil {
+			if doc, perr := parsePack(own); perr == nil {
+				raw, sig, at = own, osig, doc.GeneratedAt
+			}
+		}
+	}
+	if n.seeder() && seedPlatformOK(plat) {
+		if p := n.seedCurrent(plat); p != nil && (raw == nil || packNewer(p.doc.GeneratedAt, at)) {
+			raw, sig = p.raw, p.sig
+		}
+	}
+	if raw == nil {
+		netFail(w, 404, "this deployment holds no signed pack for %s", plat)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true,
@@ -604,7 +630,7 @@ func (n *network) greet(ctx context.Context, m *netMember) (*netHello, error) {
 	}
 	up := netMember{ID: m.ID, Grant: grant, Nick: m.Nick, Account: m.Account,
 		Seeder: out.Hello.Seeder, Shares: out.Hello.Shares, Pack: out.Hello.Pack, Addrs: m.Addrs,
-		Platform: out.Hello.Platform}
+		Platform: out.Hello.Platform, Platforms: orEmpty(out.Hello.Platforms), Packs: orNoPacks(out.Hello.Packs)}
 	n.learn([]netMember{up})
 	return &out.Hello, nil
 }

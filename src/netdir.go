@@ -73,7 +73,9 @@ type netAnnounce struct {
 	Store    int       `json:"store,omitempty"`    // packages it can hand on
 	Want     []string  `json:"want,omitempty"`     // checksums it is looking for (at most 32)
 	Platform string    `json:"platform,omitempty"` // which pack its modules are of (a Push's do not run on a Mac)
-	Version  string    `json:"version,omitempty"`
+	// Platforms: a seeder's, every platform it serves packages of (netseed.go)
+	Platforms []string `json:"platforms,omitempty"`
+	Version   string   `json:"version,omitempty"`
 }
 
 // netAnnounced: what the directory answers
@@ -139,7 +141,7 @@ func (d *netDirectory) announce(ctx context.Context, want []string) (*netAnnounc
 	held, _ := n.st.count()
 	a := netAnnounce{V: 1, Member: n.id.Fingerprint, At: time.Now().UTC(), Nick: n.nick(),
 		Port: port, Seeder: n.seeder(), Shares: n.shares(), Store: held,
-		Platform: packPlatform, Version: buildVersion}
+		Platform: n.platform(), Platforms: n.seedPlatforms(), Version: buildVersion}
 	if public != "" {
 		a.Addrs = append(a.Addrs, public)
 	}
