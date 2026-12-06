@@ -147,6 +147,7 @@ type sbRow struct {
 	name   string // "" while not known
 	tag    string // a second word: FACTORY / USER, a bank
 	fav    bool
+	recent bool          // among the recent ones (the filter's Source: sounds_tagview.go)
 	asleep bool          // the network gave it and the player left it (netdormant.go)
 	tagged []soundTagRow // what it is tagged, each with where it came from (soundtags.go)
 }
@@ -303,10 +304,18 @@ func (sb *sbState) rows() []sbRow {
 	if sb.m == nil {
 		return nil
 	}
-	if sb.cacheM != sb.m || sb.cacheSrc != sb.source || sb.cacheUB != sb.ubank || sb.all == nil || sb.cache == nil {
-		sb.all = sb.buildRows()
+	src := sb.source
+	if sb.combined() {
+		src = -1 // (every source at once: sounds_tagview.go)
+	}
+	if sb.cacheM != sb.m || sb.cacheSrc != src || sb.cacheUB != sb.ubank || sb.all == nil || sb.cache == nil {
+		if src < 0 {
+			sb.all = sb.combinedRows()
+		} else {
+			sb.all = sb.buildRows()
+		}
 		sb.tagRows(sb.all) // (once per model: a name's tags are worked out here, not per frame)
-		sb.cacheM, sb.cacheSrc, sb.cacheUB, sb.cache = sb.m, sb.source, sb.ubank, nil
+		sb.cacheM, sb.cacheSrc, sb.cacheUB, sb.cache = sb.m, src, sb.ubank, nil
 	}
 	if k := sb.filterKey(); sb.cache == nil || sb.cacheF != k {
 		sb.cache, sb.cacheF = sb.applyFilter(sb.all), k
@@ -1265,13 +1274,17 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
 	// the sources over the upper row
+	chosen := sb.source
+	if sb.combined() { // every source at once: the one lit is the filter's Source, if any
+		chosen = indexOr(sourceTags, sb.picks["Source"])
+	}
 	for i, s := range sourceNames {
 		x := i * colW
 		switch {
-		case i == sb.source && sb.level == lvSource: // the hands are here
+		case i == chosen && sb.level == lvSource && !sb.combined(): // the hands are here
 			rect(img, x+8, 5, colW-16, 15, sc)
 			label(img, x+colW/2, 17, s, cBlack, 0)
-		case i == sb.source:
+		case i == chosen:
 			rect(img, x+8, 5, colW-16, 15, mixColor(sc, 0.28))
 			label(img, x+colW/2, 17, s, cFg, 0)
 		default:
@@ -1345,7 +1358,7 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 		u.drawFilterBand(img, rows, cur)
 	} else {
 		listX := 0
-		if sb.hasBanks() {
+		if sb.hasBanks() && !sb.combined() {
 			u.drawBankPanel(img, sc)
 			listX = 2 * colW
 			rect(img, listX, 30, 1, 102, cFaint)
@@ -1534,7 +1547,8 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 			t := fitLabel(r.tag, min(180, rx-(x+sbNumW+120)))
 			label(img, rx, base, t, cDim, 1)
 			rx -= textWidth(t, nil) + 14
-		} else if r.tag == "" && len(r.tagged) > 0 && rx-(x+sbNumW+120) > 40 {
+		}
+		if (r.tag == "" || sb.combined()) && len(r.tagged) > 0 && rx-(x+sbNumW+120) > 40 {
 			// its tags (sounds_tagview.go): the player's in grey, Pung's
 			// suggestions in the device's colour, as the page draws them dashed
 			var words []string

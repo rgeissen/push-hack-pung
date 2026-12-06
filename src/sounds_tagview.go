@@ -27,22 +27,36 @@ import (
 	"strings"
 )
 
-// the filter's groups; "From" is Pung's ("Tags from")
-var tagFilterGroups = []string{"Sounds", "Character", "Type", "From"}
+// the filter's groups: "Source" first (the owner, 2026-12-06: the filter and
+// the search look at every source, and the source is one more thing to filter
+// on), then Live's three, then "From", Pung's ("Tags from")
+var tagFilterGroups = []string{"Source", "Sounds", "Character", "Type", "From"}
+
+// tagGroupsLive: the groups that are Live's own sound tags
+var tagGroupsLive = []string{"Sounds", "Character", "Type"}
+
+// sourceTags: the Source group's values, in the upper row's order
+var sourceTags = []string{"Source|Factory", "Source|User", "Source|Favourites", "Source|Recent", "Source|Network"}
 
 const tagFromPeople = "From|You and makers"
 
 func filterGroupLabel(g string) string {
-	if g == "From" {
+	switch g {
+	case "From":
 		return "TAGS FROM"
+	case "Source":
+		return "SOURCE"
 	}
 	return strings.ToUpper(g)
 }
 
 // groupValues: a group's tags, the broad ones (Sounds|Bass), in order
 func groupValues(g string) []string {
-	if g == "From" {
+	switch g {
+	case "From":
 		return []string{tagFromPeople}
+	case "Source":
+		return sourceTags
 	}
 	var out []string
 	for _, t := range abletonTagsTable.Vocabulary {
@@ -114,6 +128,10 @@ func (sb *sbState) tagRows(rows []sbRow) {
 	for _, u := range v.User {
 		user[u.Name] = u.Tagged
 	}
+	net := map[string][]string{}
+	for _, s := range sb.m.net {
+		net[s.ID] = s.Tags
+	}
 	for i := range rows {
 		r := &rows[i]
 		switch r.ref.Source {
@@ -123,7 +141,7 @@ func (sb *sbState) tagRows(rows []sbRow) {
 			k := factoryTagKey(r.ref.Bank, r.ref.Index)
 			r.tagged = soundTags(r.name, module, v.FactoryTags[k], nil, v.FactoryNot[k])
 		case "network":
-			r.tagged = soundTags(r.name, module, nil, nil, nil)
+			r.tagged = soundTags(r.name, module, nil, net[r.ref.Name], nil)
 		}
 	}
 }
@@ -140,10 +158,31 @@ func rowHas(r sbRow, tag string, people bool) bool {
 	return false
 }
 
+// rowIsSource: the row is of that source (Favourites and Recent are marks on
+// a factory or user sound, and filter as such)
+func rowIsSource(r sbRow, src string) bool {
+	switch src {
+	case "Source|Factory":
+		return r.ref.Source == "factory"
+	case "Source|User":
+		return r.ref.Source == "user"
+	case "Source|Network":
+		return r.ref.Source == "network"
+	case "Source|Favourites":
+		return r.fav
+	case "Source|Recent":
+		return r.recent
+	}
+	return true
+}
+
 // fitsFilter: the row stands with these picks (one group left out: a count)
 func fitsFilter(r sbRow, picks map[string]string, q, except string) bool {
+	if p := picks["Source"]; p != "" && except != "Source" && !rowIsSource(r, p) {
+		return false
+	}
 	people := picks["From"] != "" && except != "From"
-	for _, g := range tagFilterGroups[:3] {
+	for _, g := range tagGroupsLive {
 		if g == except || picks[g] == "" {
 			continue
 		}
@@ -181,6 +220,43 @@ func fitsFilter(r sbRow, picks map[string]string, q, except string) bool {
 }
 
 func (sb *sbState) filtering() bool { return len(sb.picks) > 0 || strings.TrimSpace(sb.q) != "" }
+
+// combined: the list is every source's at once - while the filter is open,
+// or a filter or a search stands (Source is then one of the filter's groups)
+func (sb *sbState) combined() bool { return sb.fview || sb.filtering() }
+
+// combinedRows: factory, the player's own and the network's sounds in one
+// list, each saying where it is from, favourites and recents marked
+func (sb *sbState) combinedRows() []sbRow {
+	keep := sb.source
+	defer func() { sb.source = keep }()
+	recent := map[string]bool{}
+	for _, r := range sb.m.v.Recent {
+		recent[refKey(r)] = true
+	}
+	var out []sbRow
+	for _, s := range []int{srcFactory, srcUser, srcNetwork} {
+		sb.source = s
+		for _, r := range sb.buildRows() {
+			r.tag = strings.ToUpper(sourceNames[s])
+			if r.ref.Source != "network" {
+				r.recent = recent[refKey(r.ref)]
+			}
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// indexOr: where s is in list, or -1
+func indexOr(list []string, s string) int {
+	for i, x := range list {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}
 
 func (sb *sbState) applyFilter(all []sbRow) []sbRow {
 	if !sb.filtering() {
@@ -320,6 +396,16 @@ func (u *surface) sbTagButton(n byte, press bool) bool {
 		}
 		return u.searchButton(n)
 	}
+	if sb.combined() && n >= 102 && n < 107 && sb.menu == nil { // a source's button: the Source pick
+		if press {
+			t := sourceTags[n-102]
+			if sb.picks["Source"] == t {
+				t = ""
+			}
+			u.setPick("Source", t)
+		}
+		return true
+	}
 	if n == 107 || n == 108 {
 		if !press {
 			return true
@@ -400,7 +486,7 @@ func addable(tv *tagScreen) []string {
 	}
 	var out []string
 	for _, t := range abletonTagsTable.Vocabulary {
-		if tagGroup(t) == tagFilterGroups[tv.addGroup] && !have[t] {
+		if tagGroup(t) == tagGroupsLive[tv.addGroup] && !have[t] {
 			out = append(out, t)
 		}
 	}
@@ -500,7 +586,11 @@ func (u *surface) drawFilterBand(img *image.NRGBA, rows []sbRow, cur int) {
 		line, lc = strings.ToUpper(strings.Join(picked, ", ")), cFg
 	}
 	label(img, 12, 40, fitLabel(line, 4*colW-24), lc, -1)
-	label(img, 12, 60, strings.ToUpper(sourceNames[sb.source]), cDim, -1)
+	where := "ALL SOURCES"
+	if i := indexOr(sourceTags, sb.picks["Source"]); i >= 0 {
+		where = strings.ToUpper(sourceNames[i])
+	}
+	label(img, 12, 60, where, cDim, -1)
 	label(img, 12, 76, "ENCODERS", cFaint, -1)
 	label(img, 12, 90, "2 - 4", cFaint, -1)
 	g := tagFilterGroups[sb.fg]
@@ -569,7 +659,7 @@ func (u *surface) drawTagScreen(img *image.NRGBA) {
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
 	if tv.add {
-		for i, g := range tagFilterGroups[:3] {
+		for i, g := range tagGroupsLive {
 			x := i * colW
 			if i == tv.addGroup {
 				rect(img, x+8, 5, colW-16, 15, sc)

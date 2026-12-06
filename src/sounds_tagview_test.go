@@ -24,6 +24,7 @@ func tagBrowser(t *testing.T) (*surface, *sbState, *soundLib) {
 		t.Fatal(err)
 	}
 	u.h = &Host{sounds: lib}
+	sb.m.net[1].Tags = []string{"Sounds|Lead"} // (a network sound's maker tagged it: netsounds.go)
 	viewFrom(sb, lib)
 	old := tagRefresh
 	tagRefresh = func(u *surface) { viewFrom(u.sb, lib) }
@@ -78,8 +79,33 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 	}
 	drawChecked(t, u, "the filter, nothing chosen", "sounds-filter-none")
 	turn := func(enc, d int) { u.sbTagTurn(enc, d) }
-
+	// the filter looks at every source; Source is its first group, and a
+	// source's button on the upper row is that pick
+	if !strings.Contains(shownNames(sb), "Pop Piano 3") || !strings.Contains(shownNames(sb), "Already Here") {
+		t.Fatal("the filter does not look at the factory's and the network's sounds")
+	}
+	turn(1, 1) // to Sounds
 	turn(2, 1) // Sounds: None -> Bass
+	if sb.picks["Sounds"] != "Sounds|Bass" || shownNames(sb) != "Dark Sub Bass" {
+		t.Fatalf("a turn picks at once, across every source: %v -> %s", sb.picks, shownNames(sb))
+	}
+	turn(2, 1) // Bass -> Lead: the network's sound its maker tagged Lead
+	if got := shownNames(sb); got != "Fat Brass" {
+		t.Fatalf("a network sound's maker tags: %s", got)
+	}
+	turn(2, -1)
+	u.sbButton(103, true) // USER: the Source pick
+	if sb.picks["Source"] != "Source|User" {
+		t.Fatalf("a source's button is the Source pick: %v", sb.picks)
+	}
+	drawChecked(t, u, "the filter, a source and a tag", "sounds-filter-source")
+	u.sbButton(103, true) // pressed again: off
+	if sb.picks["Source"] != "" {
+		t.Fatal("a source's button pressed again leaves the pick on")
+	}
+	u.sbButton(103, true)
+	turn(2, -1) // back to None
+	turn(2, 1)  // Sounds: None -> Bass
 	if sb.picks["Sounds"] != "Sounds|Bass" || shownNames(sb) != "Dark Sub Bass" {
 		t.Fatalf("a turn picks at once: %v -> %s", sb.picks, shownNames(sb))
 	}
@@ -88,7 +114,7 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 		t.Fatalf("the narrower column: %v -> %s", sb.picks, shownNames(sb))
 	}
 	drawChecked(t, u, "the filter, a narrower tag", "sounds-filter-narrower")
-	turn(2, 1) // Bass -> Lead: replaces, it does not add
+	turn(2, 1) // Bass -> Lead: replaces, it does not add (and the network's Lead is no User)
 	if sb.picks["Sounds"] != "Sounds|Lead" || shownNames(sb) != "" {
 		t.Fatalf("a second tag of a group replaces the first: %v -> %s", sb.picks, shownNames(sb))
 	}
@@ -109,7 +135,7 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 	drawChecked(t, u, "the filter, two groups", "sounds-filter-two")
 	// leaving the view keeps the picks (FILTER · 2 on the upper row)
 	u.sbButton(107, true)
-	if sb.fview || len(sb.picks) != 2 || shownNames(sb) != "Dark Evolving Pad" {
+	if sb.fview || len(sb.picks) != 3 || shownNames(sb) != "Dark Evolving Pad" {
 		t.Fatal("the picks do not stand outside the filter view")
 	}
 	drawChecked(t, u, "the list, filtered", "sounds-filtered-list")
@@ -122,8 +148,12 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 		t.Fatalf("only what people said: %v -> %s", sb.picks, shownNames(sb))
 	}
 	u.sbButton(108, true) // CLEAR
-	if len(sb.picks) != 0 || strings.Count(shownNames(sb), ",") != 4 {
-		t.Fatalf("CLEAR: %v -> %s", sb.picks, shownNames(sb))
+	if got := shownNames(sb); len(sb.picks) != 0 || !strings.Contains(got, "Dust Pad") || !strings.Contains(got, "Pop Piano 3") {
+		t.Fatalf("CLEAR: %v", sb.picks)
+	}
+	u.sbButton(107, true) // out of the filter, nothing standing: the source's own list again
+	if got := shownNames(sb); strings.Count(got, ",") != 4 || strings.Contains(got, "Pop Piano") {
+		t.Fatalf("with nothing standing the list is the source's own: %s", got)
 	}
 }
 

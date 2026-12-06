@@ -229,6 +229,11 @@ Ableton is doing on the push". `src/soundtags.go`, `src/sounds_tagview.go`, the 
   nothing is greyed; the picks in one line. On the Push: FILTER over upper button 6, CLEAR over 7 in the filter,
   encoders 2, 3 and 4 turn the columns, the list to their right follows. "Tags from" (Pung's own group): only what
   the player or a maker said. The Presets page filters the same way.
+- **The filter and the search look at every source** (the owner, the same day: "Should be another filter category
+  e.g. source"): while a filter or a search stands, the list is the factory's, the player's and the network's sounds
+  at once, each saying where it is from; **Source** is the filter's first group (Factory, User, Favourites, Recent,
+  Network: one at a time, as any group), and a source's button on the upper row is that pick. A network sound
+  carries what its maker tagged it. With nothing standing, the list is the chosen source's own again.
 - **A sound's tags on the Push**: its menu (nudge right), TAGS: CONFIRM, REMOVE, CONFIRM ALL, ADD TAG (a group on
   the upper row, the jog to a tag, a press), DONE.
 - **Search is Pung's own** (Ableton has none on the Push): SEARCH over upper button 7, letters by the jog and a

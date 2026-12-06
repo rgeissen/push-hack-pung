@@ -44,7 +44,8 @@ type netSound struct {
 	Ratings int
 	Flags   int
 	Size    int64
-	Here    bool // this deployment's own, or already taken in
+	Here    bool     // this deployment's own, or already taken in
+	Tags    []string // what its maker tagged it (the browser's filter: sounds_tagview.go)
 }
 
 // netSoundsFor: what the network has for one instrument, best first. Read
@@ -64,7 +65,7 @@ func (n *network) netSoundsFor(module string) []netSound {
 			continue // (flagged and nobody standing up for it: not offered on a hardware list)
 		}
 		out = append(out, netSound{ID: o.ID, Name: o.Name, By: o.By, Stars: o.Stars,
-			Ratings: o.Ratings, Flags: o.Flags, Size: o.Size, Here: o.Here})
+			Ratings: o.Ratings, Flags: o.Flags, Size: o.Size, Here: o.Here, Tags: o.Maker})
 	}
 	return out
 }
