@@ -32,7 +32,7 @@ signed content, so no consent or responsibility question arises.
   `catalog-policy.json` is not empty.
 - **Old versions:** the current packs' packages, and the previous packs' for 30 days (a Pung too old for the newest
   version of an instrument takes the one its own pack names: `min_pung`).
-- **Storage:** about 400 MB today across three platforms; a ceiling in its settings, and the oldest packs go
+- **Storage:** 326 MB today across three platforms (Push 151, Mac 96, PC 79); a ceiling in its settings, and the oldest packs go
   first.
 - **Its own Pung** then only needs updating for a change of the protocol, not for a new release or catalog. The one
   root step left: the container's Pung, when the protocol changes.
