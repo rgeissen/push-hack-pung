@@ -195,12 +195,14 @@
     </div>
     <div class="local" id="lib-local">
     <div class="toolbar">
-      <input type="search" id="lib-search" placeholder="Search every preset" aria-label="Search every preset" autocomplete="off">
+      <input type="search" id="lib-search" placeholder="Search names and tags" aria-label="Search every preset, by name and by tag" autocomplete="off">
       <div class="seg" id="lib-shows" role="group" aria-label="Show">
         <button type="button" data-show="mine" aria-pressed="true">With presets</button>
         <button type="button" data-show="all" aria-pressed="false">All instruments</button>
       </div>
     </div>
+    <div class="lib-filter" id="lib-filter" aria-label="Filter by tag"></div>
+    <div class="lib-waiting" id="lib-waiting" aria-live="polite" hidden></div>
     <div class="lib-list" id="lib-list"></div>
     </div>
     <div class="global" id="lib-global" hidden></div>

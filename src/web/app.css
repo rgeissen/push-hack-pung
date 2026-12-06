@@ -376,6 +376,36 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .lib-sounds .nm { flex: 1 1 auto; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-sounds .src { margin-left: 10px; color: var(--muted); font: 11px var(--mono); font-weight: 400; }
 .lib-sounds input.rename { flex: 1 1 auto; min-width: 0; }
+/* a sound's tags (soundtags.go; "stag": app.css has a .tag of its own, and so has pung.live): the player's solid, a maker's outlined, Pung's suggestions dashed in the accent */
+.lib-sounds li { flex-wrap: wrap; }
+.lib-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stag { display: inline-flex; align-items: center; gap: 1px; padding: 1px 2px 1px 8px; font: 600 11.5px var(--mono); letter-spacing: .02em; border-radius: var(--r);
+  background: var(--raise2); border: 1px solid var(--raise2); color: var(--fg); white-space: nowrap; }
+.stag.maker { background: transparent; border-color: var(--line2); }
+.stag.sugg { background: transparent; border: 1px dashed var(--amber); color: var(--amber); }
+.lib-waiting .stag { padding: 1px 8px; }
+.stag .tg { min-width: 24px; min-height: 24px; padding: 0; background: none; border: 0; color: inherit; opacity: .75; cursor: pointer; font: 600 13px var(--sans); }
+.stag .tg:hover, .stag .tg:focus-visible { opacity: 1; }
+.stag .tg.no { color: var(--muted); }
+.lib-sounds .tag-add { width: auto; min-width: 0; flex: none; max-width: 140px; }
+.tag-add { min-height: 26px; padding: 0 6px; background: transparent; border: 1px dashed var(--line2); border-radius: var(--r); color: var(--muted); font: 600 11.5px var(--mono); }
+.lib-filter { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 14px; }
+.lib-filter:empty { display: none; }
+.lib-frow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lib-frow .lb { width: 96px; flex: none; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.lib-frow.foot { padding-left: 102px; gap: 12px; }
+.tagpick { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 10px; background: var(--raise); border: 1px solid var(--line2);
+  border-radius: var(--r); color: var(--fg); font: 600 12.5px var(--sans); cursor: pointer; }
+.tagpick .n { color: var(--muted); font: 600 11px var(--mono); }
+.tagpick:hover { border-color: var(--fg); }
+.tagpick.on { background: var(--amber); border-color: var(--amber); color: #0b0c0d; }
+.tagpick.on .n { color: #0b0c0d; }
+.tagpick.offer { border-style: dashed; }
+.lib-only { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.lib-waiting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 14px;
+  background: var(--raise); border: 1px solid var(--line); }
+@media (max-width: 640px) { .lib-frow .lb { width: 100%; } .lib-frow.foot { padding-left: 0; }
+  .lib-sounds .lib-tags { order: 9; flex-basis: 100%; padding-bottom: 4px; } }
 
 /* ---- 03 modules ---------------------------------------------------------------- */
 .mod-banner { position: sticky; top: calc(var(--barh) + 8px); z-index: 4; display: flex; gap: 14px; align-items: center; justify-content: space-between;
