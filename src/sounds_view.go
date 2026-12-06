@@ -1015,9 +1015,9 @@ func (u *surface) sbButton(n byte, press bool) bool {
 		return n >= 102 && n < 110 || n == 62 || n == 63 || n == 93 || n == 94 || n == 95 || n == 44 || n == 45 || n == 91
 	}
 	switch {
-	case n >= 102 && n < 106: // the upper row: straight to a source's sounds
+	case n >= 102 && n < 107: // the upper row: straight to a source's sounds (NETWORK, the fifth, too)
 		sb.source, sb.confirm, sb.level = int(n-102), "", lvSound // looked at, not played: the cursor plays
-	case n >= 106 && n < 110:
+	case n >= 107 && n < 110:
 	case sb.menu != nil && (n == 94 || n == 91): // the menu: choose
 		u.sbMenuChoose()
 	case sb.menu != nil && (n == 93 || n == 44): // the menu: close
@@ -1600,7 +1600,7 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 			label(img, rx, base, t, cDim, 1)
 			rx -= textWidth(t, nil) + 14
 		}
-		if (r.tag == "" || sb.combined()) && len(r.tagged) > 0 && rx-(x+sbNumW+120) > 40 {
+		if len(r.tagged) > 0 && rx-(x+sbNumW+120) > 40 { // (in every source, beside where it is from: seen on the owner's Push)
 			// its tags (sounds_tagview.go): the player's in grey, Pung's
 			// suggestions in the device's colour, as the page draws them dashed
 			var words []string
@@ -1768,7 +1768,7 @@ func (u *surface) paintSoundLEDs() {
 	sb := u.sb
 	for i := 0; i < 8; i++ {
 		v := uint8(0)
-		if u.view == "sounds" && i < 4 {
+		if u.view == "sounds" && i < 5 { // (the five sources, NETWORK among them)
 			v = dimw
 			if i == sb.source {
 				v = ledChosen // the chosen source: white, as every chosen thing (surface.go)

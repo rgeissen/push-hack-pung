@@ -121,8 +121,12 @@ func (sb *sbState) collRows() []sbRow {
 			if it.Bank != "" {
 				tag = bankLabel(it.Bank)
 			}
-			out = append(out, sbRow{ref: soundRef{Source: "factory", Bank: it.Bank, Index: it.Index, Name: it.Name},
-				num: it.Index + 1, name: it.Name, tag: tag})
+			name := it.Name
+			if f := sb.m.v.Factory; name == "" && f != nil && f.Bank == it.Bank { // (starred before its name was heard)
+				name = f.Names[fmt.Sprint(it.Index)]
+			}
+			out = append(out, sbRow{ref: soundRef{Source: "factory", Bank: it.Bank, Index: it.Index, Name: name},
+				num: it.Index + 1, name: name, tag: tag})
 		}
 	}
 	return out
