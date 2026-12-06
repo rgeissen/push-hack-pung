@@ -263,4 +263,5 @@ func (h *Host) systemRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/system", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, h.systemInfo())
 	})
+	h.reportRoutes(mux) // (a report to send when asking for help: report.go)
 }

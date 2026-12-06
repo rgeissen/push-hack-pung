@@ -379,6 +379,7 @@ func main() {
 	go h.stacks.syncRacks() // the stacks this device keeps, as racks beside the sounds' (stacks.go)
 	devs := livedevice.NewServer(livedevice.Config{Name: "pung", Socket: *socket}, h.prov, classes)
 	mux.Handle("GET /api/devices", devs.Handler())
+	devStats = devs.Stats // (the report says them: report.go)
 	if err := devs.Listen(); err != nil {
 		log.Printf("devices: %v (Pung devices in Live stay silent)", err)
 	}
