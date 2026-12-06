@@ -757,6 +757,10 @@ type soundsView struct {
 	Asleep     int           `json:"asleep,omitempty"` // of them, how many the network gave (netdormant.go)
 	Favourites []soundRef    `json:"favourites"`
 	Recent     []soundRef    `json:"recent"`
+	// FactoryTags, FactoryNot: the player's word on factory sounds, by
+	// factoryTagKey (soundtags.go): what the Push's browser filters on
+	FactoryTags map[string][]string `json:"-"`
+	FactoryNot  map[string][]string `json:"-"`
 }
 
 type userRow struct {
@@ -812,6 +816,7 @@ func (lib *soundLib) View(d *device) soundsView {
 		}
 	}
 	v.Favourites, v.Recent = ix.Favourites, ix.Recent
+	v.FactoryTags, v.FactoryNot = ix.Tags, ix.NotTags
 	if v.Favourites == nil {
 		v.Favourites = []soundRef{}
 	}

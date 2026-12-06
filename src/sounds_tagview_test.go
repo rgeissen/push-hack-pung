@@ -1,0 +1,234 @@
+package main
+
+// sounds_tagview_test.go: tags in the Push's sound browser - the filter as
+// Ableton's own, a sound's tags with the player in the loop, the search.
+
+import (
+	"image"
+	"strings"
+	"testing"
+)
+
+func tagBrowser(t *testing.T) (*surface, *sbState, *soundLib) {
+	t.Helper()
+	initFaces()
+	u, sb := testBrowser()
+	lib := &soundLib{store: &soundStore{root: t.TempDir()}}
+	for _, n := range []string{"Dust Pad", "Dark Sub Bass", "Glass Keys", "Acid Meltdown", "Dark Evolving Pad"} {
+		if _, err := lib.store.SaveAs("minijv", n, `{}`, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := lib.tagSound("minijv", soundRef{Source: "user", Name: "Dark Sub Bass"},
+		tagEdit{Add: []string{"Sounds|Bass|Synth Bass", "Character|Dark"}}); err != nil {
+		t.Fatal(err)
+	}
+	u.h = &Host{sounds: lib}
+	viewFrom(sb, lib)
+	old := tagRefresh
+	tagRefresh = func(u *surface) { viewFrom(u.sb, lib) }
+	t.Cleanup(func() { tagRefresh = old })
+	return u, sb, lib
+}
+
+// viewFrom: the browser's model as View() would give it, for the player's own presets
+func viewFrom(sb *sbState, lib *soundLib) {
+	ix := lib.store.Index("minijv")
+	list, _ := lib.store.List("minijv")
+	var users []userRow
+	for _, s := range list {
+		tg := lib.userTags("minijv", s.Name, ix)
+		users = append(users, userRow{Name: s.Name, Tags: tagsAll(tg), Tagged: tg})
+	}
+	m := *sb.m
+	m.v.User = users
+	sb.m = &m
+	sb.source, sb.cache = srcUser, nil
+}
+
+func shownNames(sb *sbState) string {
+	var s []string
+	for _, r := range sb.rows() {
+		s = append(s, r.name)
+	}
+	return strings.Join(s, ",")
+}
+
+func drawChecked(t *testing.T, u *surface, what, shot string) {
+	t.Helper()
+	img := newFrame()
+	boxes := spy(func() { u.drawSounds(img) })
+	within(t, what, boxes, image.Rect(0, 0, scrW, scrH))
+	apart(t, what, boxes)
+	gallery(t, shot, img)
+}
+
+// As Ableton's filter on the Push (seen on the owner's Push, 2026-12-06): the
+// groups, their tags with None first and the narrower ones, turned by encoders
+// 2, 3 and 4; a turn picks at once; one tag a group; the groups narrow each
+// other; the picks stand until Clear.
+func TestTheFilterOnThePushIsAbletons(t *testing.T) {
+	u, sb, _ := tagBrowser(t)
+	if got := shownNames(sb); strings.Count(got, ",") != 4 {
+		t.Fatalf("every preset first: %s", got)
+	}
+	u.sbButton(107, true) // FILTER
+	if !sb.fview {
+		t.Fatal("FILTER does not open the filter view")
+	}
+	drawChecked(t, u, "the filter, nothing chosen", "sounds-filter-none")
+	turn := func(enc, d int) { u.sbTagTurn(enc, d) }
+
+	turn(2, 1) // Sounds: None -> Bass
+	if sb.picks["Sounds"] != "Sounds|Bass" || shownNames(sb) != "Dark Sub Bass" {
+		t.Fatalf("a turn picks at once: %v -> %s", sb.picks, shownNames(sb))
+	}
+	turn(3, 1) // the narrower: All -> Synth Bass
+	if sb.picks["Sounds"] != "Sounds|Bass|Synth Bass" || shownNames(sb) != "Dark Sub Bass" {
+		t.Fatalf("the narrower column: %v -> %s", sb.picks, shownNames(sb))
+	}
+	drawChecked(t, u, "the filter, a narrower tag", "sounds-filter-narrower")
+	turn(2, 1) // Bass -> Lead: replaces, it does not add
+	if sb.picks["Sounds"] != "Sounds|Lead" || shownNames(sb) != "" {
+		t.Fatalf("a second tag of a group replaces the first: %v -> %s", sb.picks, shownNames(sb))
+	}
+	if sb.countWith("Sounds", "Sounds|Lead") != 0 || sb.countWith("Sounds", "Sounds|Pad") != 2 {
+		t.Fatal("what a tag would leave is not counted (greyed at none)")
+	}
+	turn(2, 1) // Lead -> Pad
+	if got := shownNames(sb); got != "Dark Evolving Pad,Dust Pad" {
+		t.Fatalf("Pad: %s", got)
+	}
+	turn(1, 1) // to Character
+	for i := 0; i < 40 && sb.picks["Character"] != "Character|Dark"; i++ {
+		turn(2, 1)
+	}
+	if got := shownNames(sb); got != "Dark Evolving Pad" {
+		t.Fatalf("Pad and Dark narrow each other: %s", got)
+	}
+	drawChecked(t, u, "the filter, two groups", "sounds-filter-two")
+	// leaving the view keeps the picks (FILTER · 2 on the upper row)
+	u.sbButton(107, true)
+	if sb.fview || len(sb.picks) != 2 || shownNames(sb) != "Dark Evolving Pad" {
+		t.Fatal("the picks do not stand outside the filter view")
+	}
+	drawChecked(t, u, "the list, filtered", "sounds-filtered-list")
+	u.sbButton(107, true)
+	// "Tags from": you and makers only - the suggested Pad and Dark do not count
+	turn(1, 1)
+	turn(1, 1)
+	turn(2, 1)
+	if sb.picks["From"] != tagFromPeople || shownNames(sb) != "" {
+		t.Fatalf("only what people said: %v -> %s", sb.picks, shownNames(sb))
+	}
+	u.sbButton(108, true) // CLEAR
+	if len(sb.picks) != 0 || strings.Count(shownNames(sb), ",") != 4 {
+		t.Fatalf("CLEAR: %v -> %s", sb.picks, shownNames(sb))
+	}
+}
+
+// A sound's tags from its menu: each says where it came from; CONFIRM, REMOVE,
+// CONFIRM ALL and ADD TAG write where the sound is.
+func TestASoundsTagsOnThePush(t *testing.T) {
+	u, sb, lib := tagBrowser(t)
+	for i, r := range sb.rows() {
+		if r.name == "Dust Pad" {
+			sb.cursor[sb.source] = i
+		}
+	}
+	sb.level = lvSound
+	u.sbOpenMenu()
+	if sb.menu == nil {
+		t.Fatal("no menu")
+	}
+	for i, it := range sb.menu.items {
+		if it.act == actTags {
+			sb.menu.cur = i
+		}
+	}
+	u.sbMenuChoose()
+	if sb.tv == nil || len(sb.tv.rows) != 1 || sb.tv.rows[0].Kind != tagByName {
+		t.Fatalf("the menu's Tags: %+v", sb.tv)
+	}
+	drawChecked(t, u, "a sound's tags", "sounds-tags-suggested")
+	u.sbButton(20, true) // CONFIRM
+	if _, meta, _ := lib.store.Read("minijv", "Dust Pad"); meta == nil || strings.Join(meta.Tags, ",") != "Sounds|Pad" {
+		t.Fatalf("CONFIRM did not reach the file: %+v", meta)
+	}
+	if sb.tv.rows[0].Kind != tagByYou {
+		t.Fatal("the screen does not show it as the player's")
+	}
+	// ADD TAG: the Character group, turned to Bright, pressed
+	u.sbButton(23, true)
+	if !sb.tv.add {
+		t.Fatal("ADD TAG opens no picker")
+	}
+	drawChecked(t, u, "adding a tag", "sounds-tags-add")
+	u.sbButton(103, true) // Character
+	for i := 0; i < 40 && addable(sb.tv)[sb.tv.addCur] != "Character|Bright"; i++ {
+		u.sbTagTurn(-1, 1)
+	}
+	u.sbButton(94, true) // the jog's press
+	if _, meta, _ := lib.store.Read("minijv", "Dust Pad"); meta == nil || strings.Join(meta.Tags, ",") != "Character|Bright,Sounds|Pad" {
+		t.Fatalf("ADD TAG did not reach the file: %+v", meta)
+	}
+	drawChecked(t, u, "a sound's tags, the player's", "sounds-tags-yours")
+	// REMOVE the tag under the cursor; DONE
+	sb.tv.cur = 0
+	gone := sb.tv.rows[0].Tag
+	u.sbButton(21, true)
+	for _, r := range sb.tv.rows {
+		if r.Tag == gone {
+			t.Fatalf("REMOVE left %s", gone)
+		}
+	}
+	u.sbButton(27, true)
+	if sb.tv != nil {
+		t.Fatal("DONE does not close the tags")
+	}
+	// a sound whose name says nothing has a screen that says so
+	for i, r := range sb.rows() {
+		if r.name == "Acid Meltdown" {
+			sb.cursor[sb.source] = i
+		}
+	}
+	row, _ := u.sbRow(sb)
+	u.openTagScreen(row)
+	drawChecked(t, u, "a sound with no tags", "sounds-tags-none")
+}
+
+// Search is Pung's own (Ableton has none on the Push): letters by the jog, a
+// tag offered as soon as they fit one.
+func TestTheSearchOnThePush(t *testing.T) {
+	u, sb, _ := tagBrowser(t)
+	u.sbButton(108, true) // SEARCH
+	if sb.se == nil {
+		t.Fatal("SEARCH opens nothing")
+	}
+	typeIn := func(s string) {
+		for _, ch := range s {
+			for i := 0; i < len(searchChars) && searchChars[sb.se.ch] != ch; i++ {
+				u.sbTagTurn(-1, 1)
+			}
+			u.sbButton(94, true)
+		}
+	}
+	typeIn("PA")
+	if string(sb.se.r) != "PA" || sb.searchOffer(string(sb.se.r)) != "Sounds|Pad" {
+		t.Fatalf("PA: %q offers %q", string(sb.se.r), sb.searchOffer(string(sb.se.r)))
+	}
+	drawChecked(t, u, "the search, a tag offered", "sounds-search")
+	u.sbButton(25, true) // TAG: PAD
+	if sb.se != nil || !sb.fview || sb.picks["Sounds"] != "Sounds|Pad" {
+		t.Fatalf("the offered tag is not the filter: %+v", sb.picks)
+	}
+	u.sbButton(108, true) // CLEAR
+	u.sbButton(107, true) // out of the filter
+	u.sbButton(108, true) // SEARCH again
+	typeIn("DUST")
+	u.sbButton(27, true) // DONE: the letters stand on the list
+	if sb.q != "dust" || shownNames(sb) != "Dust Pad" {
+		t.Fatalf("the search on the list: %q -> %s", sb.q, shownNames(sb))
+	}
+	drawChecked(t, u, "the list, searched", "sounds-searched-list")
+}

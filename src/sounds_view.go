@@ -89,8 +89,17 @@ type sbState struct {
 	cacheM   *sbModel
 	cacheSrc int
 	cacheUB  int
-	cache    []sbRow
-	netWhy   string // why the network source is empty, in the player's words
+	all      []sbRow // the source's rows before the filter, with their tags (sounds_tagview.go)
+	cache    []sbRow // ... and after it
+	cacheF   string  // the filter the cache was made for
+	// the filter, a sound's tags and the search (sounds_tagview.go)
+	picks  map[string]string // group -> tag: one a group, until Clear
+	q      string            // the search's letters, standing on the list
+	fview  bool              // the filter view is open
+	fg     int               // the group encoder 2 stands on
+	tv     *tagScreen
+	se     *searchScreen
+	netWhy string // why the network source is empty, in the player's words
 	// in a device's window (sounds_win.go): the first column of sounds shown,
 	// and whether the list was drawn yet (its cursor is brought into view once)
 	winCol  int
@@ -122,6 +131,7 @@ const (
 	actBankRename = 105
 	actBankRemove = 106
 	actBankGone   = 107 // ... confirmed
+	actTags       = 108 // a sound's tags (sounds_tagview.go)
 )
 
 type sbModel struct {
@@ -137,7 +147,8 @@ type sbRow struct {
 	name   string // "" while not known
 	tag    string // a second word: FACTORY / USER, a bank
 	fav    bool
-	asleep bool // the network gave it and the player left it (netdormant.go)
+	asleep bool          // the network gave it and the player left it (netdormant.go)
+	tagged []soundTagRow // what it is tagged, each with where it came from (soundtags.go)
 }
 
 // nameEd: a name, edited with the encoders (one letter each) and the jog.
@@ -292,10 +303,14 @@ func (sb *sbState) rows() []sbRow {
 	if sb.m == nil {
 		return nil
 	}
-	if sb.cacheM == sb.m && sb.cacheSrc == sb.source && sb.cacheUB == sb.ubank && sb.cache != nil {
-		return sb.cache
+	if sb.cacheM != sb.m || sb.cacheSrc != sb.source || sb.cacheUB != sb.ubank || sb.all == nil || sb.cache == nil {
+		sb.all = sb.buildRows()
+		sb.tagRows(sb.all) // (once per model: a name's tags are worked out here, not per frame)
+		sb.cacheM, sb.cacheSrc, sb.cacheUB, sb.cache = sb.m, sb.source, sb.ubank, nil
 	}
-	sb.cache, sb.cacheM, sb.cacheSrc, sb.cacheUB = sb.buildRows(), sb.m, sb.source, sb.ubank
+	if k := sb.filterKey(); sb.cache == nil || sb.cacheF != k {
+		sb.cache, sb.cacheF = sb.applyFilter(sb.all), k
+	}
 	return sb.cache
 }
 
@@ -468,7 +483,7 @@ func (u *surface) sbBank(delta int) {
 			return
 		}
 		sb.ubank, sb.cursor[srcUser] = n, 0
-		sb.cache = nil
+		sb.cache, sb.all = nil, nil
 		u.dirty.Store(true)
 		return
 	}
@@ -486,7 +501,7 @@ func (u *surface) sbBank(delta int) {
 	}
 	row := f.Banks[n]
 	sb.m.v.Factory.Bank, sb.m.v.Factory.BankAt = row.Name, row.Index // shown at once
-	sb.cache = nil
+	sb.cache, sb.all = nil, nil
 	d, lib := sb.dev, u.h.sounds
 	go func() {
 		cm := lib.meta(d)
@@ -712,6 +727,9 @@ var bankChecksum = regexp.MustCompile(`(?i)\s*-\s*CS\s+0x[0-9a-f]+\s*$`)
 // sbTurn: the jog turned, on the level the hands are on. Caller holds u.mu.
 func (u *surface) sbTurn(delta int) {
 	sb := u.sb
+	if (sb.tv != nil || sb.se != nil) && u.sbTagTurn(-1, delta) {
+		return
+	}
 	if m := sb.menu; m != nil {
 		m.cur = max(0, min(len(m.items)-1, m.cur+sign(delta)))
 		return
@@ -795,6 +813,7 @@ func (u *surface) sbOpenMenu() {
 		fav = "REMOVE FROM FAVOURITES"
 	}
 	m.items = append(m.items, sbItem{label: fav, act: actFav})
+	m.items = append(m.items, sbItem{label: "TAGS", act: actTags}) // (sounds_tagview.go)
 	if u.sbActionOn(actSave) {
 		m.items = append(m.items, sbItem{label: "SAVE", act: actSave})
 	}
@@ -863,6 +882,9 @@ func (u *surface) sbMenuChoose() {
 	}
 	it := m.items[m.cur]
 	switch it.act {
+	case actTags:
+		u.openTagScreen(m.of)
+		return
 	case actDelete:
 		m.items = []sbItem{{label: "DELETE " + strings.ToUpper(m.of.ref.Name), act: actConfirmDelete}, {label: "KEEP IT", act: -1}}
 		m.cur = 1 // the safe one first
@@ -939,7 +961,7 @@ func (u *surface) removeBank(name string) {
 	sb := u.sb
 	d, lib := sb.dev, u.h.sounds
 	sb.ubank = ubankAll
-	sb.cache = nil
+	sb.cache, sb.all = nil, nil
 	go func() {
 		var bad error
 		lib.store.Update(d.c.module, func(ix *soundIndex) { bad = ix.removeBank(name) }) //nolint:errcheck
@@ -958,6 +980,9 @@ func (u *surface) removeBank(name string) {
 // Caller holds u.mu.
 func (u *surface) sbButton(n byte, press bool) bool {
 	sb := u.sb
+	if u.sbTagButton(n, press) { // the filter, a sound's tags, the search (sounds_tagview.go)
+		return true
+	}
 	switch {
 	case n >= 20 && n < 28: // the lower row
 		u.sbAction(int(n-20), press)
@@ -1229,6 +1254,14 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 		return
 	}
 	sb := u.sb
+	switch { // a sound's tags, the search: screens of their own (sounds_tagview.go)
+	case sb.tv != nil:
+		u.drawTagScreen(img)
+		return
+	case sb.se != nil:
+		u.drawSearch(img)
+		return
+	}
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
 	// the sources over the upper row
@@ -1255,6 +1288,38 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 		label(img, xr, hdBase, pos, cDim, 1)
 		xr -= textWidth(pos, nil) + hdGap
 	}
+	// FILTER and SEARCH (CLEAR in the filter) over the sixth and seventh
+	// buttons (sounds_tagview.go); the where-am-I to their right
+	{
+		x := 5 * colW
+		fl := "FILTER"
+		if n := len(sb.picks); n > 0 && !sb.fview {
+			fl = fmt.Sprintf("FILTER %d", n)
+		}
+		switch {
+		case sb.fview:
+			rect(img, x+8, 5, colW-16, 15, sc)
+			label(img, x+colW/2, 17, fl, cBlack, 0)
+		case len(sb.picks) > 0:
+			rect(img, x+8, 5, colW-16, 15, mixColor(sc, 0.28))
+			label(img, x+colW/2, 17, fl, cFg, 0)
+		default:
+			label(img, x+colW/2, 17, fl, cDim, 0)
+		}
+		x += colW
+		sl, sc2 := "SEARCH", cDim
+		switch {
+		case sb.fview:
+			sl = "CLEAR"
+			if !sb.filtering() {
+				sc2 = cFaint
+			}
+		case strings.TrimSpace(sb.q) != "":
+			sl, sc2 = fitLabel(`"`+strings.ToUpper(sb.q)+`"`, colW-20), cFg
+		}
+		label(img, x+colW/2, 17, sl, sc2, 0)
+		hx = 7*colW + 8
+	}
 	crumb := strings.ToUpper(sb.dev.c.Name)
 	if sb.m != nil && sb.source == srcFactory && sb.m.fvOK {
 		if f := sb.m.v.Factory; f.Bank != "" {
@@ -1274,20 +1339,25 @@ func (u *surface) drawSounds(img *image.NRGBA) {
 		label(img, xr, hdBase, fitLabel(crumb, xr-hx), cFg, 1)
 	}
 
-	// the band: the bank panel (encoder 1) and the list
-	listX := 0
-	if sb.hasBanks() {
-		u.drawBankPanel(img, sc)
-		listX = 2 * colW
-		rect(img, listX, 30, 1, 102, cFaint)
-	}
-	switch {
-	case sb.m == nil:
-		label(img, (listX+scrW)/2, 84, "READING THE PRESETS", cDim, 0)
-	case len(rows) == 0:
-		label(img, (listX+scrW)/2, 84, fitLabel(emptyText(sb), scrW-listX-24), cDim, 0)
-	default:
-		u.drawSoundList(img, rows, cur, listX, sc)
+	// the band: the filter's columns (encoders 2-4) and the list, or the bank
+	// panel (encoder 1) and the list
+	if sb.fview && sb.m != nil {
+		u.drawFilterBand(img, rows, cur)
+	} else {
+		listX := 0
+		if sb.hasBanks() {
+			u.drawBankPanel(img, sc)
+			listX = 2 * colW
+			rect(img, listX, 30, 1, 102, cFaint)
+		}
+		switch {
+		case sb.m == nil:
+			label(img, (listX+scrW)/2, 84, "READING THE PRESETS", cDim, 0)
+		case len(rows) == 0:
+			label(img, (listX+scrW)/2, 84, fitLabel(emptyText(sb), scrW-listX-24), cDim, 0)
+		default:
+			u.drawSoundList(img, rows, cur, listX, sc)
+		}
 	}
 	if sb.menu != nil {
 		u.drawSoundMenu(img, sc)
@@ -1464,6 +1534,26 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 			t := fitLabel(r.tag, min(180, rx-(x+sbNumW+120)))
 			label(img, rx, base, t, cDim, 1)
 			rx -= textWidth(t, nil) + 14
+		} else if r.tag == "" && len(r.tagged) > 0 && rx-(x+sbNumW+120) > 40 {
+			// its tags (sounds_tagview.go): the player's in grey, Pung's
+			// suggestions in the device's colour, as the page draws them dashed
+			var words []string
+			people := false
+			for _, kind := range []bool{true, false} { // what kind of sound it is first
+				for _, t := range r.tagged {
+					if (tagGroup(t.Tag) == "Sounds") == kind && len(words) < 2 {
+						words = append(words, strings.ToUpper(tagLeaf(t.Tag)))
+						people = people || !t.suggested()
+					}
+				}
+			}
+			c := mixColor(sc, 0.8)
+			if people {
+				c = cDim
+			}
+			t := fitLabel(strings.Join(words, ", "), min(200, rx-(x+sbNumW+120)))
+			label(img, rx, base, t, c, 1)
+			rx -= textWidth(t, nil) + 14
 		}
 		name := r.name
 		col := cFg
@@ -1610,6 +1700,18 @@ func (u *surface) paintSoundLEDs() {
 				v = ledChosen // the chosen source: white, as every chosen thing (surface.go)
 			}
 		}
+		if u.view == "sounds" && (i == 5 || i == 6) && sb.tv == nil && sb.se == nil { // FILTER, SEARCH or CLEAR
+			v = dimw
+			if i == 5 && (sb.fview || len(sb.picks) > 0) {
+				v = ledChosen
+			}
+		}
+		if u.view == "sounds" && sb.tv != nil && sb.tv.add && i < 3 { // the groups a tag is added from
+			v = dimw
+			if i == sb.tv.addGroup {
+				v = ledChosen
+			}
+		}
 		u.led(false, 102+uint8(i), v)
 	}
 	for i := 0; i < 8; i++ {
@@ -1621,6 +1723,17 @@ func (u *surface) paintSoundLEDs() {
 			case i == 7:
 				v = sc
 			case i < 5:
+				v = white
+			}
+		} else if sb.tv != nil || sb.se != nil {
+			names := searchActions
+			if sb.tv != nil {
+				names = tagScreenActions
+			}
+			switch {
+			case i == 7:
+				v = sc
+			case names[i] != "":
 				v = white
 			}
 		} else {

@@ -207,6 +207,36 @@ name editor:
 
 The web page has a real keyboard for long names, and renames anything at any time.
 
+## Tags (2026-12-06)
+
+The owner: "the tagging should happen locally (auto-tagging with human in the loop)", and a search "aligned to what
+Ableton is doing on the push". `src/soundtags.go`, `src/sounds_tagview.go`, the Presets page (`web/library.js`).
+
+- **Three kinds, each saying where it came from.** The player's own (confirmed or added), its maker's (a preset
+  taken from the network keeps what its maker tagged it, in `pung.maker_tags`, never as the player's word), and
+  Pung's suggestions, worked out on the deployment from the name and the instrument (`sndtags.go`: Live's
+  vocabulary, a name that says nothing gets nothing), offline. A suggestion is drawn dashed on the page, in the
+  device's colour on the Push, until the player confirms it.
+- **What the player says is written where the sound is.** A preset of theirs: its own file (`pung.tags`, and
+  `pung.not_tags` for a suggestion taken off, which is then never suggested again), so it travels with the file to
+  their other Pungs and, when they share, to the network as the maker's word. A factory sound: the instrument's
+  index (`.pung`, `tags` and `not_tags` by `factory:<bank>:<index>`), which stays on that deployment.
+- **A person's word on what KIND of sound it is** (Sounds) silences the name's suggestion for that question;
+  Character is not silenced (a sound is Dark and Evolving at once).
+- **The filter is Ableton's own on the Push** (seen on the owner's Push, 2026-12-06; the owner confirmed the rest):
+  the groups, the group's tags with None first, a third column of narrower tags; a turn picks at once; one tag a
+  group (a second replaces the first); the groups narrow each other; the picks stand until Clear; what would leave
+  nothing is greyed; the picks in one line. On the Push: FILTER over upper button 6, CLEAR over 7 in the filter,
+  encoders 2, 3 and 4 turn the columns, the list to their right follows. "Tags from" (Pung's own group): only what
+  the player or a maker said. The Presets page filters the same way.
+- **A sound's tags on the Push**: its menu (nudge right), TAGS: CONFIRM, REMOVE, CONFIRM ALL, ADD TAG (a group on
+  the upper row, the jog to a tag, a press), DONE.
+- **Search is Pung's own** (Ableton has none on the Push): SEARCH over upper button 7, letters by the jog and a
+  press, a tag offered as soon as the letters fit one (TAG: PAD sets the filter); DONE leaves the letters standing
+  on the list. On the page the search reads names and tags and offers the tags that fit.
+- **Not yet**: the device's window (`sounds_win.go`) draws its own browser and has none of this; tags from the
+  sound itself (`tagsFromShape`); pung.live learning that rule from confirmed tags on what players share.
+
 ## On the web page
 
 Built (src/web/sounds.js), above the device's panel, and tested in a browser against the Push:
