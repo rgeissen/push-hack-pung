@@ -5,7 +5,7 @@ for (const cw of [6, 7]) {
   const out = [];
   const g = { print: (x, y, t) => out.push({ x, y, t, w: t.length * cw }), text_width: (t) => t.length * cw, draw_line: () => {}, clear_screen: () => out.length = 0,
     host_ensure_dir: () => true, host_http_download: () => true, host_read_file: (p) => p.endsWith("identity.json") ? JSON.stringify({ ok: true, in: false, claim: { waiting: { account: "dc11984826bbb679", nick: "Rainer Geißendörfer" } } }) : "null",
-    host_write_file: () => true, host_get_device_ip: () => "192.168.0.52", move_midi_internal_send: () => {}, host_exit_module: () => {} };
+    host_write_file: () => true, host_get_device_ip: () => "192.168.1.23", move_midi_internal_send: () => {}, host_exit_module: () => {} };
   const fn = new Function(...Object.keys(g), src + "\nreturn {init: globalThis.init, tick: globalThis.tick};");
   const api = fn(...Object.values(g)); api.init(); for (let i = 0; i < 45; i++) api.tick();
   let bad = out.filter((o) => o.x < 0 || o.x + o.w > 128 || /[^\x20-\x7e]/.test(o.t));
