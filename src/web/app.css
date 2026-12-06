@@ -716,6 +716,14 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
    computer beside Live (a Mac, a PC: its name in .here-name, app.js). The other one's wording is in the page
    too, and not shown. .only-mac: what only a Mac has (nothing since Max for Live came to a PC, 2026-12-04). */
 html[data-kind="mac"] .on-push, html[data-kind="pc"] .on-push { display: none !important; }
+/* a Move (Pung Sync beside Schwung): nothing of a host or a Push's screen; its own words and Schwung's pages */
+html[data-kind="move"] .on-push, html[data-kind="move"] .not-move { display: none !important; }
+html:not([data-kind="move"]) .on-move, html:not([data-kind="move"]) .only-move { display: none !important; }
+.sync-mark { font: 600 10.5px/1 var(--mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase; color: var(--mod, #4fcbe6);
+  border: 1px solid currentColor; border-radius: 3px; padding: 3px 5px 2px; margin-left: 2px; align-self: center; }
+.bar-ext { font-size: 13px; color: var(--fg); text-decoration: none; white-space: nowrap; padding: 6px 10px; border: 1px solid var(--line, rgba(127,127,127,.35)); border-radius: 6px; align-self: center; }
+.bar-ext:hover, .bar-ext:focus-visible { border-color: var(--amber); color: var(--amber); outline: none; }
+.sw-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 html:not([data-kind="mac"]):not([data-kind="pc"]) .on-computer { display: none !important; }
 html:not([data-kind="mac"]) .only-mac { display: none !important; }
 

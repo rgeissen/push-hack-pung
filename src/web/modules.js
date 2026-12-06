@@ -36,6 +36,11 @@
   };
   const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? `Testing on this ${HERE}` : "Testing on the Push" };
   const PUBLIC = document.body.dataset.public === "1";
+  // MOVE: Pung Sync on an Ableton Move beside Schwung (docs/PUNG-MOVE.md). The instruments are Schwung's:
+  // installed, updated and removed in Schwung Manager, where each has its page; Pung lists them and keeps
+  // their files in step, and installs nothing
+  const MOVE = !PUBLIC && document.documentElement.dataset.kind === "move";
+  const schwungPage = (x) => `http://${location.hostname}:7700/modules/${encodeURIComponent(x.id)}`;
   // where the catalog and the screens are. On a deployment they are Pung's
   // own, at the root; on pung.live they are beside the page, or - since this
   // page is served as /instruments/ while a Push reads /modules/catalog.json
@@ -215,6 +220,7 @@
     }
     if (m.down) { s.innerHTML = m.applying ? `<span class="warn">Pung is starting again…</span>` : ""; return; }
     if (!d) { s.textContent = ""; return; }
+    if (MOVE) { const n = (d.modules || []).filter((x) => x.installed).length; s.textContent = `${n} instrument${n === 1 ? "" : "s"} in Schwung on this Move`; s.title = ""; return; }
     const c = d.catalog || {};
     const when = c.fetched_at ? ago(new Date(c.fetched_at)) : "";
     // A player reads what it MEANS; the machine's own words are kept for
@@ -340,6 +346,7 @@
   // or in a module's sheet): that is done on a deployment's own page, one press away in the place switcher
   function action(x) {
     if (PUBLIC) return "";
+    if (MOVE) return `<a class="act" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener" title="Its page in Schwung Manager: installed, updated and removed there">In Schwung ↗</a>`;
     const j = x.job;
     if (j && !["done", "failed"].includes(j.state)) {
       const pct = j.state === "downloading" && j.total ? Math.round((100 * j.done) / j.total) : null;
@@ -446,7 +453,8 @@
     facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
     if (x.earned) facts.push(["How it comes", "Through the network, to players who share their presets and stacks - the only way. It sleeps if the sharing stops, and wakes when both are back."]);
     if (PUBLIC && runsOf(x).length) facts.push(["Runs on", runsOf(x).map((k) => RUNS[k].says).join("; ")]);
-    if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
+    if (MOVE) facts.push(["On this Move", "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."]);
+    else if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
     // a full address (a bundled catalog keeps its sources on GitHub), or one under the catalog's
@@ -454,7 +462,7 @@
     if (src.archive) links.push(`<a href="${esc(srcURL)}">Source code of this build${src.archive_size ? ` (${bytes(src.archive_size)})` : ""}</a>`);
     // where a problem goes: what shows on a Push or a Mac is Pung's to hear of, whoever wrote the module
     // (Schwung's author, 2026-11-29: "Push-related issues should go to Pung")
-    links.push(`<a href="https://github.com/rgeissen/push-hack-pung/issues" target="_blank" rel="noopener">Report a problem to Pung</a>`);
+    if (!MOVE) links.push(`<a href="https://github.com/rgeissen/push-hack-pung/issues" target="_blank" rel="noopener">Report a problem to Pung</a>`);
     body.innerHTML = `
       <header class="sheet-head ${t.cls}">
         <span class="kind">${esc(t.label)} ${originChip(x)} ${surfaceChip(x)}</span>
@@ -467,15 +475,15 @@
         ? `<b>Takeover.</b> On the Push, opening this device hands the screen, the pads and the buttons to the <b>${esc(x.surface_app)}</b> app, which edits it. That app's own way back to Live ends it.`
         : `<b>Takeover, but its app is missing.</b> Its surface on the Push is the <b>${esc(x.surface_app)}</b> app, a Push Hack that is not installed on this Push. Until it is, opening the device shows Pung's own view.`}</p>` : ""}
       ${x.limits && (x.limits.one || x.limits.emulator) ? `<p class="note limit"><b>Limits.</b> ${[x.limits.one ? oneText(x.limits) : "", x.limits.emulator ? emuText(x.limits) : ""].filter(Boolean).map(esc).join(" ")}</p>` : ""}
-      <dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      <dl class="facts">${facts.filter(([, v]) => !(MOVE && v === "—")).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${links.length ? `<p class="links">${links.join(" · ")}</p>` : ""}
       ${x.requires && !specs(x).length && !(x.asset_state || []).length ? `<p class="req">${esc(x.requires)}</p>` : ""}
       ${assetsSection(x)}
       ${x.job && x.job.state === "failed" ? `<p class="err" role="alert">${esc(x.job.error)}</p>` : ""}
       <div class="sheet-actions">
-        ${x.managed && !PUBLIC ? `<button type="button" class="danger" id="mod-remove">Remove</button>` : ""}
+        ${x.managed && !PUBLIC && !MOVE ? `<button type="button" class="danger" id="mod-remove">Remove</button>` : ""}
         <span class="grow"></span>
-        ${action(x)}
+        ${MOVE ? `<a class="btn primary" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener">Open in Schwung Manager ↗</a>` : action(x)}
       </div>
       <p class="err" id="mod-sheet-msg" role="alert" hidden></p>`;
     $("mod-sheet").classList.toggle("wide", !!shotsOf(x));
@@ -691,7 +699,8 @@
     try { localStorage.setItem("pung.view", view); } catch (e) { /* remembered for this visit only */ }
     ["devices", "rack", "library", "stacks", "modules", "setup"].forEach((v) => { const el = $(v + "-view"); if (el) el.hidden = v !== view; });
     if (view !== "devices" && window.PungDrawer) PungDrawer.close();
-    document.title = { devices: "Pung", rack: "Rack · Pung", library: "Presets · Pung", stacks: "Stacks · Pung", modules: "Instruments · Pung", setup: "Setup · Pung" }[view] || "Pung";
+    const P = MOVE ? "Pung Sync" : "Pung";
+    document.title = { devices: P, rack: "Rack · " + P, library: "Presets · " + P, stacks: "Stacks · " + P, modules: "Instruments · " + P, setup: "Setup · " + P }[view] || P;
     document.querySelectorAll(".views button").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"));
     const want = view === "devices" ? "" : "#" + view;
     if (!(want && location.hash.startsWith(want)) && !(!want && !location.hash)) history.replaceState(null, "", want || location.pathname);
@@ -702,12 +711,15 @@
   function route() {
     const h = location.hash.match(/^#modules(?:\/(.+))?$/);
     if (h && h[1]) { m.wantOpen = decodeURIComponent(h[1]); if (m.data && m.data.modules.some((x) => x.id === m.wantOpen)) { const id = m.wantOpen; m.wantOpen = null; openSheet(id); } }
-    show(h ? "modules"
+    let v = h ? "modules"
       : location.hash.startsWith("#rack") ? "rack"
       : location.hash.startsWith("#presets") || location.hash.startsWith("#library") ? "library"
       : location.hash.startsWith("#stacks") ? "stacks"
       : location.hash.startsWith("#network") || location.hash.startsWith("#setup") ? "setup"
-      : "devices");
+      : "devices";
+    // a Move plays no device and holds no stack here: its first section is its instruments
+    if (MOVE && ["devices", "rack", "stacks"].includes(v)) v = "modules";
+    show(v);
     return h;
   }
 

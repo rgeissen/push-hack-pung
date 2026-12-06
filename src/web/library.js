@@ -14,6 +14,7 @@
   const KIND = { sound_generator: ["Sound", ""], audio_fx: ["Audio FX", "afx"], midi_fx: ["MIDI FX", "midi"] };
 
   let mods = [], devices = [], q = "", show = "mine", ask = "", renaming = "";
+  const MOVE_LIB = document.documentElement.dataset.kind === "move"; // (a Move: Schwung's My Presets are these)
   let rowsByKey = {}; // what each row's buttons act on
 
   async function load() {
@@ -55,7 +56,7 @@
       html += `<section class="lib-mod ${cls}" data-module="${esc(m.id)}"><header><h3>${esc(m.name)}</h3><span class="sub">${esc(kind)} · ${esc(sub)}</span>` +
         `<span class="acts">${m.user.length ? `<a class="tool" href="/api/sounds/${encodeURIComponent(m.id)}/export" download>Export</a>` : ""}` +
         `<label class="tool file">Import…<input type="file" data-import="${esc(m.id)}" accept=".zip,.json,application/zip,application/json" multiple></label></span></header>`;
-      if (!rows.length) { html += `<p class="sub">No presets of yours yet: Save As in the device's Preset section, or on the Push, keeps one.</p></section>`; return; }
+      if (!rows.length) { html += `<p class="sub">No presets of yours yet: ${MOVE_LIB ? "one saved in Schwung on this Move, or on another of your Pungs, appears here." : "Save As in the device's Preset section, or on the Push, keeps one."}</p></section>`; return; }
       html += `<ul class="lib-sounds">`;
       rows.forEach((r) => {
         const k = key(m.id, r.ref.source === "user" ? r.name : `f:${r.ref.bank}:${r.ref.index}`);
@@ -76,7 +77,7 @@
       });
       html += `</ul></section>`;
     });
-    if (!shown) html = `<div class="lib-empty">${needle ? "Nothing matches." : "No presets of yours yet. Save As on a device keeps one; Import brings them from a Move or another Push."}</div>`;
+    if (!shown) html = `<div class="lib-empty">${needle ? "Nothing matches." : (MOVE_LIB ? "No presets of yours yet. One saved in Schwung on this Move, or on another of your Pungs, appears here." : "No presets of yours yet. Save As on a device keeps one; Import brings them from a Move or another Push.")}</div>`;
     list.innerHTML = html;
     const inp = list.querySelector("input.rename");
     if (inp) { inp.focus(); inp.select(); }

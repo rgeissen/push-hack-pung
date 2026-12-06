@@ -16,6 +16,11 @@
   // HERE: the computer's name in a sentence ("this Mac", "this PC"), and in the page's .here-name
   const HERE = ON === "pc" ? "PC" : "Mac";
   document.querySelectorAll(".here-name").forEach((e) => (e.textContent = HERE));
+  // WHAT: this deployment in a sentence ("this Push", "this Move", "this Mac")
+  const WHAT = MAC ? HERE : ON === "move" ? "Move" : "Push";
+  // a Move: Schwung's own pages, by their place in Schwung Manager on this Move (port 7700). They open in a
+  // tab of their own: Schwung's pages refuse to be shown inside another page, and they are Schwung's
+  if (ON === "move") document.querySelectorAll("[data-schwung]").forEach((a) => (a.href = "http://" + location.hostname + ":7700" + a.dataset.schwung));
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // the three types of instrument (modules.js has the words)
@@ -84,7 +89,7 @@
     state.status = st;
     // a newer release (newest.go): said beside the version, with the way to the Pung Installer on pung.live
     const rv = $("rail-version");
-    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/install.html" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${MAC ? HERE : "Push"}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
+    if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/install.html" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${WHAT}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
     else rv.textContent = st.version ? "v" + st.version : "";
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }
@@ -93,8 +98,8 @@
     const e = st.engine || {};
     const load = e.budget_us ? Math.round((e.avg_us / e.budget_us) * 100) : 0;
     $("health").innerHTML =
-      `<span class="row"><i class="led on"></i>Pung running</span>` +
-      `<span class="row"><i class="led ${n ? "on" : ""}"></i>${n ? n + " device" + (n > 1 ? "s" : "") + " in Live" : "No device in Live"}</span>` +
+      `<span class="row"><i class="led on"></i>${ON === "move" ? "Pung Sync running" : "Pung running"}</span>` +
+      (ON === "move" ? "" : `<span class="row"><i class="led ${n ? "on" : ""}"></i>${n ? n + " device" + (n > 1 ? "s" : "") + " in Live" : "No device in Live"}</span>`) +
       (load ? `<span class="row"><i class="led ${load > 80 ? "warn" : "on"}"></i>Engine ${load}%</span>` : "");
     // the section is named after the host this Pung plays in, and a green
     // dot says the stack has something in it (the owner, 2026-11-30). Live
@@ -138,12 +143,15 @@
       api("/api/system").then((s) => { sysAddrs = (s && s.addresses) || []; if (sysAddrs.length) renderSystem(st); }).catch(() => {});
     }
     const e = st.engine || {};
-    const rows = [
-      ["Version", st.version || "?"],
-      ["Devices in Live", String(state.devices.length)],
-      ["Audio", e.rate ? `${e.rate} Hz, ${e.period} frames a block` : "?"],
-      ["Web page", location.host],
-    ];
+    const rows = ON === "move"
+      // a Move: Pung Sync plays nothing, so no devices and no audio of its own to name
+      ? [["Version", st.version || "?"], ["Plays the instruments", "Schwung"], ["Web page", location.host]]
+      : [
+          ["Version", st.version || "?"],
+          ["Devices in Live", String(state.devices.length)],
+          ["Audio", e.rate ? `${e.rate} Hz, ${e.period} frames a block` : "?"],
+          ["Web page", location.host],
+        ];
     // the address a player types elsewhere (pung.live's Connect, another computer): read here, not off a router
     if (sysAddrs && sysAddrs.length) rows.push(["Address", sysAddrs.map((a) => `${a}:${location.port || 80}`).join(" · ")]);
     el.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
@@ -245,7 +253,7 @@
   function numberViews() {
     let n = 0;
     document.querySelectorAll(".views button[data-view]").forEach((b) => {
-      if (b.hidden) return;
+      if (b.hidden || getComputedStyle(b).display === "none") return; // (a section this kind has not: a Move's Live)
       n++;
       const head = document.querySelector(`[data-view-of="${b.dataset.view}"] .kicker[data-num], #${b.dataset.view}-view .kicker[data-num]`);
       if (!head) return;
@@ -1043,8 +1051,8 @@
     box.hidden = !w;
     if (!w) return;
     const who = w.nick || (w.account || "").slice(0, 8) || "an account";
-    box.innerHTML = `<p><b>pung.live wants to add this ${MAC ? HERE : "Push"} to the account ${esc(who)}.</b>
-        Its deployments would then keep your Pung instruments' firmware, samples and presets in step.
+    box.innerHTML = `<p><b>pung.live wants to add this ${WHAT} to the account ${esc(who)}.</b>
+        Its deployments would then keep your instruments' firmware, samples and presets in step.
         Nothing of yours has gone anywhere yet.</p>` +
       (c.press_here
         ? `<p class="peers-acts"><button type="button" class="btn primary" id="claim-yes">Yes, add it</button>
@@ -1057,7 +1065,7 @@
       // (the account this box shows: a yes is for it, not for a claim that landed since)
       try { r = await post("/api/peers/claim", { allow, account: w.account || "" }); } catch (e) { /* said below */ }
       if (!r.ok) { toast(r.error || "That did not work.", true); return; }
-      toast(allow ? `This ${MAC ? HERE : "Push"} is in that account now.` : "Not added.");
+      toast(allow ? `This ${WHAT} is in that account now.` : "Not added.");
       loadPeers();
     };
     if ($("claim-yes")) $("claim-yes").onclick = () => say(true);

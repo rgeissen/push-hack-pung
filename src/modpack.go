@@ -242,7 +242,7 @@ func (mm *modMgr) catalogPack(force bool) {
 	// pung.live's
 	var served *catalogDoc
 	servedErr := ""
-	if !mm.h.settings.get().OwnPackOnly {
+	if !mm.h.settings.get().OwnPackOnly && packURL != "" { // (none for a Move: it installs no instrument, place_move.go)
 		var err error
 		if served, err = mm.servedPack(); err != nil {
 			servedErr = err.Error()
@@ -260,6 +260,11 @@ func (mm *modMgr) catalogPack(force bool) {
 	}
 	mm.mu.Lock()
 	defer mm.mu.Unlock()
+	if doc == nil && packURL == "" {
+		// a deployment with no pack at all (a Move: Schwung installs its instruments): nothing is missing
+		mm.catOffline, mm.catErr = false, ""
+		return
+	}
 	if doc == nil {
 		mm.catOffline = true
 		mm.catErr = strings.TrimSpace(ownErr + " " + servedErr)
