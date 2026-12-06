@@ -141,6 +141,7 @@ func main() {
 		cLockDir(real + "/")
 	}
 	h := newHost(*modules, *data, audiobus.SocketPath(audiobus.DefaultDir))
+	h.vst3Dir = *vst3
 	if *probeModule == "" && *scoutJobPath == "" && !*survey {
 		// from the start: a module may hang while Pung starts (watchdog.go)
 		go h.watchdog(nil, func(x hung) { h.restartAfterHang(x, exe, leaveSurface.Load()) })

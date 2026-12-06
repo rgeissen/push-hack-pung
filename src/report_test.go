@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
 
 // log lines in the shapes Pung writes them (peers.go, peernet.go, peersync.go,
@@ -226,5 +228,32 @@ func TestAnEmptySetIsNoAlarm(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no device with VST3 scanning off is not called out")
+	}
+}
+
+// TestAJustStartedPungFindsItsPlugin: Pung writes its classes once its modules are probed, minutes
+// after a start; a report saved before that (right after an install: when a player asks for help)
+// named the plugin and the class file Live was using as missing (the owner's Push, 2026-12-07)
+func TestAJustStartedPungFindsItsPlugin(t *testing.T) {
+	root := t.TempDir()
+	data := filepath.Join(root, "data")
+	os.MkdirAll(data, 0o755)
+	h := &Host{dataDir: data, vst3Dir: filepath.Join(root, "vst3")}
+	classes := livedevice.ClassesPath(h.vst3Dir, "Pung")
+	os.MkdirAll(filepath.Dir(classes), 0o755)
+	doc, _ := json.Marshal(map[string]any{"version": 1, "classes": []map[string]any{
+		{"name": "Braids", "params": []map[string]any{{"name": "Timbre", "type": "float"}}}}})
+	os.WriteFile(classes, doc, 0o644)
+
+	p := h.reportPlacesHere() // (h.contract.file: not yet)
+	if p.ClassFile != classes || p.Bundle != filepath.Join(root, "vst3", "Pung.vst3") {
+		t.Fatalf("before the classes are written the report looks at %q and %q", p.ClassFile, p.Bundle)
+	}
+	p.Kind, p.PushManager, p.RemoteScript = "push", "127.0.0.1:1", "127.0.0.1:1"
+	out := h.report(localReader{live: func() (time.Time, bool) { return time.Now(), true }}, p)
+	for _, wrong := range []string{"not where Live looks", "class file, which Live builds Pung's devices from, is missing"} {
+		if strings.Contains(out, wrong) {
+			t.Errorf("a present plugin is reported as %q:\n%s", wrong, out)
+		}
 	}
 }

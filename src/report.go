@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
 
 // devStats: the devices Live holds, as GET /api/devices says them (main.go
@@ -147,6 +149,12 @@ func (h *Host) reportPlacesHere() reportPlaces {
 	h.contract.mu.Lock()
 	p.ClassFile = h.contract.file
 	h.contract.mu.Unlock()
+	if p.ClassFile == "" && h.vst3Dir != "" {
+		// Pung writes its classes once its modules are probed, minutes after a start: until then
+		// the file Live reads is the one in the plugin folder (a report saved right after an
+		// install named a present plugin and class file as missing, 2026-12-07)
+		p.ClassFile = livedevice.ClassesPath(h.vst3Dir, "Pung")
+	}
 	if p.ClassFile != "" {
 		p.Bundle = filepath.Dir(filepath.Dir(filepath.Dir(p.ClassFile))) // (<Pung.vst3>/Contents/Resources/classes.json)
 	}
