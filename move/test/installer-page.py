@@ -35,7 +35,7 @@ with sync_playwright() as p:
     ok(pg.is_visible("text=Schwung"), "the check names Schwung on the Move")
     txt = pg.inner_text("#panel")
     ok("1.9.5" in txt, "Schwung's version is read (1.9.5): %s" % ("yes" if "1.9.5" in txt else txt[:200]))
-    ok("Pung" in txt and ("again" in txt or "Update" in txt or "Install Pung" in txt), "the button says what Pung will be done")
+    ok("Pung Sync" in txt and ("again" in txt or "Update" in txt or "Install Pung" in txt), "the button says what will be done with Pung Sync")
     pg.screenshot(path=out + "/move-3-ready.png", full_page=True)
     if not install:
         b.close(); print("ALL OK (stopped before installing)" if not fails else "FAILED %d" % fails); sys.exit(1 if fails else 0)
