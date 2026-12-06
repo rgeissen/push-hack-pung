@@ -99,6 +99,7 @@ func newDep(t *testing.T, name string, listens bool) *dep {
 	// folder watcher reads them from its start, and netSounds making them
 	// afterwards was a race of the tests' own (found by -race, 2026-12-06)
 	netSounds(&dep{h: h})
+	h.colls = newCollStore(h, filepath.Join(data, "collections"))
 	ctx, cancel := context.WithCancel(context.Background())
 	var ln net.Listener
 	port := 0

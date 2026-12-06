@@ -189,6 +189,7 @@ const (
 	ownPresets = "presets"
 	ownStacks  = "stacks"
 	ownRacks   = "racks"
+	// (collections.go's own: ownCollections, "collections")
 )
 
 // ownFolders: the player's own presets (one folder per module, as the sound
@@ -228,6 +229,11 @@ func (s *syncer) ownFolders(out map[string]shareFolder) {
 	if s.h.dataDir != "" && !onMove {
 		out[ownStacks+"/files"] = shareFolder{Module: ownStacks, Path: "files", Dir: filepath.Join(s.h.dataDir, "stacks"), Ext: []string{".json"}, Own: true}
 		out[ownRacks+"/files"] = shareFolder{Module: ownRacks, Path: "files", Dir: filepath.Join(s.h.dataDir, rackStackDir), Ext: []string{".json"}, Own: true}
+	}
+	// the player's collections (collections.go), on every kind of deployment that keeps presets: a
+	// deleted one is a mark, so its deletion travels too
+	if s.h.dataDir != "" {
+		out[ownCollections+"/files"] = shareFolder{Module: ownCollections, Path: "files", Dir: filepath.Join(s.h.dataDir, "collections"), Ext: []string{".json"}, Own: true}
 	}
 }
 

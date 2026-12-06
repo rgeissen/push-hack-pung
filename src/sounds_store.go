@@ -61,6 +61,11 @@ type pungMeta struct {
 }
 
 type soundStore struct {
+	// onRenamed, onDeleted: a preset of the player's got another name or went
+	// (the collections follow: collections.go)
+	onRenamed func(module, from, to string)
+	onDeleted func(module, name string)
+
 	root string // .../presets
 	mu   sync.Mutex
 
@@ -278,7 +283,13 @@ func (st *soundStore) Delete(module, name string) error {
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	if st.onDeleted != nil {
+		st.onDeleted(module, name)
+	}
+	return nil
 }
 
 // Rename gives a sound another name (and file); returns the name it got.
@@ -318,6 +329,9 @@ func (st *soundStore) Rename(module, name, to string) (string, error) {
 	st.wrote(path, to)
 	if path != old {
 		os.Remove(old)
+	}
+	if st.onRenamed != nil && to != name {
+		st.onRenamed(module, name, to)
 	}
 	return to, nil
 }

@@ -155,6 +155,8 @@ func main() {
 	// presets.json from Pung's overrides, the data folder's winning
 	h.sounds = newSoundLib(h, presetsDir(soundsBase(base)), filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
 	h.files = newFileLib(*data)
+	h.colls = newCollStore(h, filepath.Join(*data, "collections"))
+	h.sounds.store.onRenamed, h.sounds.store.onDeleted = h.colls.renamed, h.colls.deleted // (a preset's collections follow it)
 	if *probeModule != "" {
 		probeModuleMain(h, *probeModule, *probeOut)
 		return
@@ -199,6 +201,7 @@ func main() {
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)
 	h.sounds.tagRoutes(mux)
+	h.collRoutes(mux)
 	registerRide(mux, *data, buildVersion)
 	h.contractRoutes(mux)
 	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
