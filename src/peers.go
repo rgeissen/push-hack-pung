@@ -295,12 +295,20 @@ func (p peer) says() string {
 // newer: entry a is kept over entry b of the same deployment. The higher
 // version; of two of one version the one that is gone; of two alike the one
 // that says more by an order that is the same on every deployment.
+//
+// Of two of one version that differ in kind, the one that names a kind is kept over "push": a Pung that did
+// not know a kind (0.10.1 a Move, 0.10.0 a PC) filed it as a Push at the same version, and "push" sorted
+// above "move" and "pc". With each deployment putting its own kind right (ownKindLocked), that made a loop:
+// a new version, the old Pung's echo of it as a Push, a new version... 11,000 rounds in a morning on the
+// owner's deployments (2026-12-06).
 func newer(a, b peer) bool {
 	switch {
 	case a.Ver != b.Ver:
 		return a.Ver > b.Ver
 	case a.Gone != b.Gone:
 		return a.Gone
+	case a.Kind != b.Kind && (a.Kind == "push" || b.Kind == "push"):
+		return b.Kind == "push"
 	}
 	return a.says() > b.says()
 }
@@ -471,6 +479,9 @@ func (ps *peerSet) self() peer {
 	ps.mu.Unlock()
 	return p
 }
+
+// withKind: the entry with another kind
+func withKind(p peer, kind string) peer { p.Kind = kind; return p }
 
 // ownKindLocked: this deployment's own entry says what it runs on. The entry is made where it is registered,
 // from what pung.live's page knew of it, and passed on by Pungs that did not know every kind: a Move went round
@@ -948,6 +959,11 @@ func (ps *peerSet) mergeLocked(in []peer) bool {
 		if err != nil {
 			continue
 		}
+		if q.ID == ps.id.Fingerprint {
+			if _, known := knownKinds[here.Kind]; known {
+				q.Kind = here.Kind // (what this deployment runs on is its own word: never taken from an echo of it)
+			}
+		}
 		cur, ok := ps.list[q.ID]
 		if ok && !newer(q, cur) {
 			continue
@@ -1030,16 +1046,24 @@ func (ps *peerSet) register(in []peer, sg signedGrant) error {
 	}
 	ps.learnHomeLocked() // (its player registers it from where it stands: that is home)
 	for _, q := range list {
+		if _, known := knownKinds[here.Kind]; known && q.ID == ps.id.Fingerprint {
+			q.Kind = here.Kind // (its own kind is its own word, whatever the page knew)
+		}
 		cur, ok := ps.list[q.ID]
 		switch {
 		case !ok:
 			q.Ver, q.Gone = 1, false
-		case cur.Gone || cur.says() != q.says():
-			q.Ver, q.Gone = cur.Ver+1, false
+		case cur.Gone || cur.says() != withKind(q, cur.Kind).says():
+			// (a page names a deployment's kind from what its account knew, which may be older than the
+			// deployment's own word: an entry here keeps its kind, and a deployment's own is its own)
+			q.Ver, q.Gone, q.Kind = cur.Ver+1, false, cur.Kind
 		default:
 			continue
 		}
 		ps.list[q.ID] = q
+		changed = true
+	}
+	if ps.ownKindLocked() {
 		changed = true
 	}
 	if changed {

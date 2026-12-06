@@ -884,7 +884,7 @@ func TestAPCIsAPCInTheRoster(t *testing.T) {
 
 // A deployment's own entry says what it runs on, whatever the page that registered it or an older Pung said
 // (the owner's deployments, 2026-12-06: the Move and the PC went round every roster as Pushes, and pung.live
-// drew them so). Its own correction is a new version, which every peer takes; another's entry is left alone.
+// drew them so). Every peer takes its word; another's entry is left alone.
 func TestADeploymentPutsItsOwnKindRight(t *testing.T) {
 	peerWorld(t)
 	was := here
@@ -901,8 +901,10 @@ func TestADeploymentPutsItsOwnKindRight(t *testing.T) {
 	d.pl.ps.mu.Lock()
 	mine, theirs := d.pl.ps.list[me.ID], d.pl.ps.list[other.ID]
 	d.pl.ps.mu.Unlock()
-	if mine.Kind != "move" || mine.Ver != 6 {
-		t.Errorf("its own entry: kind %q, version %d; want move, 6", mine.Kind, mine.Ver)
+	// (its kind is its own word at the version it had: no new version is spent on it, and a peer that holds
+	// the wrong one takes this one by the rule of one version: TestAnOldPungsEchoOfAKindCostsNothing)
+	if mine.Kind != "move" || mine.Ver != 5 {
+		t.Errorf("its own entry: kind %q, version %d; want move, 5", mine.Kind, mine.Ver)
 	}
 	if theirs.Kind != "push" || theirs.Ver != 3 {
 		t.Errorf("another's entry was changed: %+v", theirs)
@@ -914,5 +916,46 @@ func TestADeploymentPutsItsOwnKindRight(t *testing.T) {
 	// and a peer that holds the wrong one takes the corrected one
 	if p, _ := cleanPeer(mine); !newer(p, wrongMe) || p.Kind != "move" {
 		t.Errorf("the corrected entry is not the newer: %+v", p)
+	}
+}
+
+// The loop of 2026-12-06: an older Pung that does not know a kind files it as a Push at the same version, and
+// "push" sorted above "move" and "pc"; with each deployment putting its own kind right, every echo cost a new
+// version (11,337 on the owner's Move in a morning). Now an echo changes nothing and costs nothing: of two of
+// one version the one that names a kind is kept, a deployment's own kind is never taken from an echo, and a
+// page's registration never changes an entry's kind.
+func TestAnOldPungsEchoOfAKindCostsNothing(t *testing.T) {
+	peerWorld(t)
+	was := here
+	t.Cleanup(func() { here = was })
+	here = kindMove
+	d := newDep(t, "Move", true)
+	me := d.pl.ps.self()
+	me.Kind, me.Ver = "move", 7
+	pc := peer{ID: strings.Repeat("cd", 32), Name: "Win Mini", Kind: "pc", Ver: 9}
+	d.pl.ps.merge([]peer{me, pc})
+	verOf := func(id string) (int64, string) {
+		d.pl.ps.mu.Lock()
+		defer d.pl.ps.mu.Unlock()
+		p := d.pl.ps.list[id]
+		return p.Ver, p.Kind
+	}
+	v0, _ := verOf(me.ID)
+	for i := 0; i < 20; i++ { // the old Pung's echoes, as often as it likes
+		echoMe, echoPC := me, pc
+		echoMe.Kind, echoMe.Ver = "push", v0
+		echoPC.Kind = "push"
+		d.pl.ps.merge([]peer{echoMe, echoPC})
+	}
+	if v, k := verOf(me.ID); v != v0 || k != "move" {
+		t.Errorf("its own entry after the echoes: version %d (was %d), kind %q", v, v0, k)
+	}
+	if v, k := verOf(pc.ID); v != 9 || k != "pc" {
+		t.Errorf("the PC's entry after the echoes: version %d, kind %q", v, k)
+	}
+	// of two of one version, the one that names a kind is the newer, whichever way round
+	a, b := peer{ID: pc.ID, Kind: "pc", Ver: 3}, peer{ID: pc.ID, Kind: "push", Ver: 3}
+	if !newer(a, b) || newer(b, a) {
+		t.Errorf("of two of one version, \"push\" is kept over a kind")
 	}
 }
