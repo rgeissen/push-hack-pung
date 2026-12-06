@@ -1,6 +1,6 @@
 {
     "id": "pung",
-    "name": "Pung",
+    "name": "Pung Sync",
     "abbrev": "PUNG",
     "version": "0.1.0",
     "description": "Pung keeps your instruments' firmware and your presets in step between this Move, your Push and your Mac. This screen says how that stands and takes your Yes when an account asks for this Move.",

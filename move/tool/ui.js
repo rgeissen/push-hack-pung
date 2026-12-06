@@ -136,7 +136,7 @@ function drawQuestion(w) {
 }
 
 function drawStanding() {
-    header("Pung");
+    header("Pung Sync");
     if (!pungUp) {
         paragraph(13, "Pung is not running here. Restart the Move.", 4);
     } else if (!ident.in) {
@@ -165,7 +165,7 @@ function drawStanding() {
 }
 
 function drawSent() {
-    header("Pung");
+    header("Pung Sync");
     let text;
     if (!sent.ok) text = "The answer was not written. Try again.";
     else if (sent.yes) text = "Yes. This Move is in the account now.";

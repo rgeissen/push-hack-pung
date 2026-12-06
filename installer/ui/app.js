@@ -116,7 +116,7 @@
           <div class="choice">
             <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
             ${S.on_computer ? `<button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>` : ""}
-            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">experimental</span></b><span>With Schwung on it. Pung runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs. It plays nothing itself: Schwung does.</span></button>` : ""}
+            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">experimental</span></b><span>With Schwung on it. Pung Sync runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs. It plays nothing itself: Schwung does.</span></button>` : ""}
           </div>`;
       case "find":
       case "finding": {
@@ -273,14 +273,14 @@
     const rows = [];
     rows.push(`<div><span class="dot ok">✓</span><span><b>Schwung</b> <span class="sub">plays the instruments on this Move</span></span><span class="v">${esc(m.schwung)}</span></div>`);
     rows.push(!m.pung
-      ? `<div><span class="dot add">+</span><span><b>Pung</b> <span class="sub">the sync, beside Schwung: not installed yet</span></span><span class="v">${esc(v)}</span></div>`
+      ? `<div><span class="dot add">+</span><span><b>Pung Sync</b> <span class="sub">the sync, beside Schwung: not installed yet</span></span><span class="v">${esc(v)}</span></div>`
       : act === "update"
-        ? `<div><span class="dot up">↑</span><span><b>Pung</b> <span class="sub">${esc(m.pung)} installed, a newer one is out</span></span><span class="v">${esc(m.pung)} → ${esc(v)}</span></div>`
-        : `<div><span class="dot ok">✓</span><span><b>Pung</b> <span class="sub">${m.pung_running ? "running" : "installed, not running"}</span></span><span class="v">${esc(m.pung)}</span></div>`);
+        ? `<div><span class="dot up">↑</span><span><b>Pung Sync</b> <span class="sub">${esc(m.pung)} installed, a newer one is out</span></span><span class="v">${esc(m.pung)} → ${esc(v)}</span></div>`
+        : `<div><span class="dot ok">✓</span><span><b>Pung Sync</b> <span class="sub">${m.pung_running ? "running" : "installed, not running"}</span></span><span class="v">${esc(m.pung)}</span></div>`);
     rows.push(m.synced
       ? `<div><span class="dot ok">✓</span><span><b>Starts with the Move</b> <span class="sub">the boot target "Schwung + Pung sync"</span></span><span class="v">on</span></div>`
       : `<div><span class="dot add">+</span><span><b>Starts with the Move</b> <span class="sub">a boot target of its own, "Schwung + Pung sync", that hands over to Schwung</span></span><span class="v">${m.boot_default ? "now: " + esc(m.boot_default) : "added"}</span></div>`);
-    const label = act === "install" ? `Install Pung ${esc(v)}` : act === "update" ? `Update Pung to ${esc(v)}` : `Install Pung ${esc(v)} again`;
+    const label = act === "install" ? `Install Pung Sync ${esc(v)}` : act === "update" ? `Update Pung Sync to ${esc(v)}` : `Install Pung Sync ${esc(v)} again`;
     return `<p class="kicker">Step 3</p><h1>Your Move</h1>
       <p class="lead">Found at <b>${esc(m.addr)}</b>${m.firmware ? ` <span class="sub">· system ${esc(m.firmware)}</span>` : ""}. Nothing of Schwung's is changed, and nothing needs root. This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
@@ -298,8 +298,8 @@
       <div class="row"><a class="btn primary" href="https://pung.live/deployments.html#add=${encodeURIComponent(here)}" target="_blank" rel="noopener">Connect it on pung.live ↗</a></div></div></div>`);
     items.push(`<div class="item"><span class="n">2</span><div><p><b>That is all.</b> From then on your instruments' firmware, samples and presets stay in step between this Move and your other Pungs, by themselves.</p>
       <p class="sub">Only a Move that belongs to another account already asks first: in Schwung's menu, under Tools, open <b>Pung</b>, and press the green pads for Yes.</p></div></div>`);
-    return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on your Move</h1>${steps()}
-      <div class="alert ok"><p>Pung runs beside Schwung ${esc(m.schwung)} and starts with the Move. You can close the installer, or keep it for the steps below.</p></div>
+    return `<p class="kicker">Done</p><h1>Pung Sync ${esc(m.pung)} is on your Move</h1>${steps()}
+      <div class="alert ok"><p>Pung Sync runs beside Schwung ${esc(m.schwung)} and starts with the Move. Schwung plays the instruments and keeps its own store; Pung Sync keeps their files and your presets in step. You can close the installer, or keep it for the steps below.</p></div>
       <div class="next">${items.join("")}</div>
       <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
   }

@@ -41,7 +41,7 @@ with sync_playwright() as p:
     pg.wait_for_selector("h1:text-is('Your Move')", timeout=90000)
     txt = pg.inner_text("#panel")
     ok("1.9.5" in txt, "the check reads Schwung 1.9.5")
-    ok("Install Pung" in txt, "the button installs Pung")
+    ok("Install Pung Sync" in txt, "the button installs Pung Sync")
     pg.screenshot(path=out + "/3-ready.png", full_page=True)
     pg.click("#install")
     try:

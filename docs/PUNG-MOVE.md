@@ -10,6 +10,17 @@ The scope, the owner's words of 2026-12-02: "prepare ableton move (where schwung
 participant for synchronizing the assets (at this time module distribution is excluded for now but the
 architecture should allow it later)".
 
+## Pung Sync, not Pung
+
+On a Move it is **Pung Sync**, and every word a player reads says so (the owner, 2026-12-06: "Pung is not
+running on move via Schwung - it's pung sync that is running on move via Schwung - as e.g., the marketplace is
+still owned and served through Schwung"). Schwung plays the instruments and owns their store, installing and
+updating; Pung Sync keeps files in step. Its page is a deployment's page like any other (Instruments, Presets,
+Setup; "Sync" beside the logo), and wherever an instrument is shown it leads to that instrument's page in
+Schwung Manager. Schwung's pages are linked, never shown inside Pung's: they send `X-Frame-Options: DENY`, and
+they are Schwung's. pung.live names a Move "Ableton Move · Pung Sync beside Schwung", draws it as a Move, and
+its panel opens Pung Sync and Schwung Manager (`site/tests/move-kind-test.py`).
+
 ## What it is
 
 A Pung that runs on the Move beside Schwung and does one thing: it is **one more of the player's deployments in

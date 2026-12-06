@@ -414,7 +414,7 @@ func installMove() {
 		fail("download", "Pung for the Move could not be downloaded: "+err.Error())
 		return
 	}
-	st.say("Putting Pung on your Move")
+	st.say("Putting Pung Sync on your Move")
 	files := []struct{ name, mode string }{{"pung", "755"}, {"module.json", "644"}, {"ui.js", "644"}, {"boot-entry.sh", "755"}}
 	for _, f := range files {
 		data, err := os.ReadFile(filepath.Join(fresh, f.name))
@@ -483,7 +483,7 @@ func installMove() {
 	}
 	defer again.Close()
 	in = inspectMove(again, addr)
-	st.say("Pung " + in.Pung + " runs on your Move, beside Schwung " + in.Schwung)
+	st.say("Pung Sync " + in.Pung + " runs on your Move, beside Schwung " + in.Schwung)
 	st.set(func() {
 		for i := range st.Steps {
 			st.Steps[i].State = "done"
