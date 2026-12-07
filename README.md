@@ -76,7 +76,7 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 
 ## Develop
 
-Pung is open, and every module on it is somebody's work. [pung.live/develop.html](https://pung.live/develop.html)
+Pung is open, and every module on it is somebody's work. [pung.live/make.html](https://pung.live/make.html)
 is the way in.
 
 - **An instrument comes from a source**: a catalogue, a module format, or both. A module from a source Pung
