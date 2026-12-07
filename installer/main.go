@@ -367,7 +367,7 @@ func installOnMac() {
 // ---- the page and its calls -----------------------------------------------------------------
 
 var token string
-var lastSeen atomic.Int64 // the page's last word; the installer ends a minute after the page is gone
+var lastSeen atomic.Int64 // the page's last word; the installer ends three minutes after the page is gone
 
 func api(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Pung-Key") != token {
@@ -640,9 +640,12 @@ func main() {
 		openBrowser(u)
 	}
 	lastSeen.Store(time.Now().Unix())
-	go func() { // the page gone for a minute, and nothing running: done
+	// the page gone for three minutes, and nothing running: done. Not one minute: a browser wakes a tab that is
+	// in the background as seldom as once a minute (Chrome, after five minutes hidden), and an installer that
+	// ended under a page still open met the player with "The installer has stopped" when they came back
+	go func() {
 		for range time.Tick(5 * time.Second) {
-			if time.Now().Unix()-lastSeen.Load() > 60 && st.phase() != "installing" && !*noBrowser {
+			if time.Now().Unix()-lastSeen.Load() > 180 && st.phase() != "installing" && !*noBrowser {
 				os.Exit(0)
 			}
 		}

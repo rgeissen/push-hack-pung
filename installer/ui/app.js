@@ -12,12 +12,32 @@
     if (!r.ok) throw new Error("the installer answered " + r.status);
     return r.json();
   }
+  let closed = false; // the installer was closed from its page (Close the installer), or ended after its work was done
   async function tick() {
+    if (closed) return;
     try { S = await call("state"); render(); showRide(); } catch (e) { gone(); }
-    setTimeout(tick, S && (/ing$/.test(S.phase) || S.scanning) ? 400 : 1000);
+    if (!closed) setTimeout(tick, S && (/ing$/.test(S.phase) || S.scanning) ? 400 : 1000);
   }
+  // the installer is no longer there. After a finished install that is the end of it, not a fault: the page
+  // says what is installed and that the tab can go (the owner, 2026-12-07: "The installer has stopped, start
+  // it again to go on" after a good install read as if something had failed). Only an installer gone in the
+  // middle of its work asks to be started again.
   function gone() {
+    if (S && S.phase === "done") return finished();
     $("panel").innerHTML = `<p class="kicker">Installer</p><h1>The installer has stopped</h1><p class="lead">Start Pung Installer again to go on.</p>`;
+  }
+  function finished() {
+    closed = true;
+    const m = S.target === "mac" ? S.mac || {} : S.target === "move" ? S.move || {} : S.push || {};
+    const what = S.target === "move" ? "Pung Sync" : "Pung";
+    const where = S.target === "mac" ? "this " + (S.computer || "Mac") : S.target === "move" ? "your Move" : "your Push";
+    const port = (S.target === "mac" ? m.port : m.pung_port) || 7720;
+    const host = S.target === "mac" ? "127.0.0.1" : S.target === "move" ? m.ip4 || m.addr : m.addr;
+    const link = host ? `<div class="row"><a class="btn" href="http://${esc(host)}:${port}/" target="_blank" rel="noopener">Pung on ${where} ↗</a></div>` : "";
+    $("panel").innerHTML = `<p class="kicker">Done</p><h1>${what}${m.pung ? " " + esc(m.pung) : ""} is on ${where}</h1>
+      <p class="lead">The installer has closed. ${what} runs by itself; nothing more to do here, and this tab can be closed.</p>${link}`;
+    const r = $("report"); if (r) r.hidden = true; // a report is the installer's to write, and it is gone
+    try { window.close(); } catch (e) {} // only a tab a script opened closes this way; the others stay, saying the above
   }
   const act = (path, body) => call(path, body).then((s) => { S = s; render(); showRide(); }).catch(gone);
 
@@ -463,7 +483,7 @@
     on("remove-mac", () => {
       if (confirm("Remove Pung from this " + here() + "? Its devices in your Sets stay silent until Pung is installed again. Your sounds and settings are kept.")) act("remove-mac");
     });
-    on("quit", () => { call("quit").catch(() => {}); setTimeout(gone, 400); });
+    on("quit", () => { closed = true; call("quit").catch(() => {}); setTimeout(finished, 400); });
     // the key step waits by itself
     if (S.phase === "key") call("wait-key").catch(() => {});
   }
