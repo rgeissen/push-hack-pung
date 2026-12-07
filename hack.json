@@ -1,7 +1,7 @@
 {
   "id": "pung",
   "name": "Pung",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "description": "Pung, the open instrument network: open instruments, audio effects and MIDI generators on Push 3 as devices in Live, in Push's browser and device view, each with a designed interface on the Push screen. It distributes and runs instruments in the Open Instrument format (a module from a source Pung knows is played as it is), on Push Hack's Live device layer (core/livedevice). Needs Push Manager's VST3 scan switched on.",
   "author": "rgeissen",
   "homepage": "https://pung.live",
