@@ -174,7 +174,7 @@
   // ---- playing ---------------------------------------------------------------------------------
   function halt() {
     if (P.node) { P.node.onended = null; try { P.node.stop(); } catch (e) { /* not started */ } P.node = null; }
-    clearTimeout(P.timer); cancelAnimationFrame(P.raf);
+    clearTimeout(P.timer); clearTimeout(P.watch); cancelAnimationFrame(P.raf);
     P.on = false; P.loading = false;
   }
   async function putBack() {
@@ -220,8 +220,10 @@
     }
     if (!it.clip) { P.loading = false; say(it.why || "There is no recording of it yet"); draw(); tell(); return; }
     try {
-      P.ctx = P.ctx || new (window.AudioContext || window.webkitAudioContext)();
-      if (P.ctx.state === "suspended") await P.ctx.resume();
+      kick();
+      // not running: suspended (a browser's rule) or, on an iPad or iPhone, "interrupted" (a call, the screen
+      // locked, another app's sound). Asked again here; kick() asked in the press itself
+      if (P.ctx.state !== "running") { try { await P.ctx.resume(); } catch (e) { /* the watch below sees it */ } }
       let b = bufs.get(it.clip);
       if (!b) {
         const r = await fetch(it.clip);
@@ -239,6 +241,18 @@
       n.start(0, at); P.t0 = P.ctx.currentTime - at;
       P.loading = false; P.on = true;
       draw(); tell(); run();
+      // a context that does not move plays nothing and never ends: the button would stand on "pause" for good
+      // (the owner's iPad, 2026-12-07: "the play button becomes stale after the first play"). Then this one is
+      // let go, the button is "play" again, and the next press makes a new one in the press itself.
+      const ctx = P.ctx, t0 = ctx.currentTime;
+      clearTimeout(P.watch);
+      P.watch = setTimeout(() => {
+        if (gen !== P.gen || P.node !== n || ctx.currentTime > t0) return;
+        halt(); P.gen++; P.at = 0;
+        try { ctx.close(); } catch (e) { /* gone already */ }
+        if (P.ctx === ctx) { P.ctx = null; bufs.clear(); }
+        draw(); tell();
+      }, 900);
       const i = P.queue.findIndex((q) => q.key === it.key), nx = P.queue[i + 1];   // the next one, ready before it is asked for
       if (nx && nx.clip && !nx.device && !bufs.has(nx.clip)) fetch(nx.clip).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => ab && P.ctx.decodeAudioData(ab, (bb) => bufs.set(nx.clip, bb), () => {})).catch(() => {});
     } catch (e) {
@@ -248,14 +262,22 @@
       draw(); tell();
     }
   }
+  // kick: the page's sound made, or woken, IN the press: an iPad or iPhone lets it start or come back only there,
+  // not a moment later when the recording has been fetched
+  function kick() {
+    try {
+      if (!P.ctx) P.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (P.ctx.state !== "running") { const r = P.ctx.resume(); if (r && r.catch) r.catch(() => {}); }
+    } catch (e) { /* no sound in this browser: start() says so */ }
+  }
   function toggle() {
     if (!P.item) return;
     if (P.on || P.loading) { P.at = P.tried ? 0 : pos(); halt(); P.gen++; draw(); tell(); }
-    else start(P.item, P.at >= (P.dur || 0) - 0.1 ? 0 : P.at);
+    else { if (P.item.clip && !P.item.device) kick(); start(P.item, P.at >= (P.dur || 0) - 0.1 ? 0 : P.at); }
   }
   function step(d) {
     const i = P.queue.findIndex((q) => P.item && q.key === P.item.key), nx = P.queue[i + d];
-    if (nx) start(nx, 0);
+    if (nx) { if (nx.clip && !nx.device) kick(); start(nx, 0); }
   }
   async function stop(close) {
     halt(); P.gen++;
@@ -276,7 +298,7 @@
 
   window.PungPlayer = {
     // play: this sound, standing among these (the row it is in: previous, next, Keep playing)
-    play(item, queue) { if (queue) P.queue = queue; else if (!P.queue.some((q) => q.key === item.key)) P.queue = [item]; start(item, 0); },
+    play(item, queue) { if (queue) P.queue = queue; else if (!P.queue.some((q) => q.key === item.key)) P.queue = [item]; if (item.clip && !item.device) kick(); start(item, 0); },
     toggle, step, stop,
     key: () => (P.item ? P.item.key : ""),
     active: () => P.on || P.loading,

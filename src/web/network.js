@@ -231,6 +231,7 @@
     B.total = v.total || 0;
     B.kinds = v.kinds || {};
     B.mods = v.modules || [];
+    if (v.names) B.names = v.names; // (pung.live: the catalog's names, netpublic.js)
     B.makers = v.makers || [];
     B.tags = v.tags || [];
     if (v.asked !== undefined) { B.asked = v.asked; B.answered = v.answered; }
@@ -334,7 +335,7 @@
     const base = String((S.n && S.n.index_url) || "").replace(/\/+$/, "");
     return base ? `${base}/v1/index/clip/${encodeURIComponent(o.id)}.aac` : "";
   }
-  const modName = (id) => ((B.mods || []).find((m) => m.id === id) || {}).name || id || "";
+  const modName = (id) => (B.names && B.names[id]) || ((B.mods || []).find((m) => m.id === id) || {}).name || id || "";
   // on pung.live nothing is taken: the place switcher goes to the deployment that will hold it
   function openPlaces() {
     const b = document.querySelector("[data-places] .pls-btn");
@@ -685,20 +686,35 @@
     const dlg = $("nb-sheet"), body = $("nb-sheet-body");
     const mods = (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean);
     const cls = o.kind === "module" ? "" : o.kind; // its own page wears its row's colour (app.css)
+    const names = mods.map(modName);               // (an instrument by its name: the index knows it by its id alone)
+    const hears = hearable(o), leaf = (PL && PL.leaf(o.tags)) || "";
+    // a preset's own page opens on its sound: the waveform in the colour of what it is, and the press that plays it
+    const stage = o.kind !== "preset" ? "" : hears
+      ? `<div class="nb-sheet-stage lx-stage"><button type="button" class="nb-sheet-play nb-play-big" data-play aria-label="Hear it" title="Hear it">${PL.PLAY}</button>
+          <canvas class="nb-sheet-wf" aria-hidden="true"></canvas><span class="nb-sheet-len">${esc(leaf || "Hear it")}</span></div>`
+      : `<div class="nb-sheet-stage lx-stage mute"><span class="nb-sheet-none">No recording of it yet. Its sharer's Pung makes one when it is idle.</span></div>`;
+    // a stack's own page opens on what it holds: its tracks where this page knows them (pung.live's stack in the
+    // spotlight, drawn by the site's build), else its instruments by name
+    const spot = o.kind === "stack" ? document.getElementById("pub-stack-spot") : null;
+    const lines = spot && spot.dataset.name === o.name && spot.querySelector(".lx-lines");
+    const holds = o.kind !== "stack" || !names.length ? ""
+      : lines ? `<div class="nb-sheet-lines lx-stage">${lines.outerHTML}</div>`
+      : `<div class="nb-sheet-devs lx-stage">${names.map((n) => `<span class="nb-sheet-dev"><b>${esc(n)}</b></span>`).join('<i></i>')}</div>`;
     body.innerHTML = `
       <header class="sheet-head ${cls}">
         <p class="kind"><span>${esc(KINDS[o.kind] || o.kind)}</span>${o.here ? '<span class="nb-here">here</span>' : ""}${o.flags ? `<span class="nb-flagged">⚑ ${o.flags} flagged</span>` : ""}</p>
         <h2 id="nb-sheet-title">${esc(o.name || o.id.slice(0, 8))}</h2>
-        <p class="by">${o.by ? "from " + esc(o.by) : "maker unknown"}</p>
+        <p class="by">${[o.by ? "from <b>" + esc(o.by) + "</b>" : "", o.kind === "preset" && names[0] ? "for " + esc(names[0]) : ""].filter(Boolean).join(" · ")}</p>
       </header>
+      ${stage}${holds}
       <div class="nb-sheet-facts">
         <div><dt>Certified</dt><dd>${o.certified
-          ? `Yes${o.certified_at ? ", " + esc(String(o.certified_at).slice(0, 10)) : ""} — pung.live has looked at this and signed it`
-          : "Not yet: nobody at pung.live has looked at this"}</dd></div>
-        <div><dt>What the players say</dt><dd>${o.ratings ? `${(o.stars || 0).toFixed(1)} of 5, ${o.ratings} vote${o.ratings === 1 ? "" : "s"}` : "not rated yet"}</dd></div>
+          ? `By pung.live${o.certified_at ? `<small>${esc(String(o.certified_at).slice(0, 10))}</small>` : ""}`
+          : "Not yet"}</dd></div>
         ${o.kind === "module" ? "" : `<div><dt>Held by</dt><dd>${o.offers || 0} member${o.offers === 1 ? "" : "s"}</dd></div>`}
         ${o.kind === "collection" && o.count ? `<div><dt>Presets</dt><dd>${o.count}</dd></div>` : ""}
-        ${mods.length ? `<div><dt>${o.kind === "preset" ? "For" : "Instruments"}</dt><dd>${mods.map(esc).join(", ")}</dd></div>` : ""}
+        ${names.length && !holds ? `<div><dt>${o.kind === "preset" ? "For" : "Instruments"}</dt><dd>${names.map(esc).join(", ")}</dd></div>` : ""}
+        ${holds ? `<div><dt>Instruments</dt><dd>${names.length}</dd></div>` : ""}
         ${o.size ? `<div><dt>Size</dt><dd>${esc(bytes(o.size))}</dd></div>` : ""}
         ${o.made ? `<div><dt>Made</dt><dd>${esc(ago(o.made))}</dd></div>` : ""}
       </div>
@@ -710,12 +726,12 @@
         <span class="g">${esc(t.tag.split("|")[0])}</span><span class="w">${esc(t.why || "")}</span></li>`).join("")}</ul>
       <p class="note">Tags are Live's own, so they mean the same here, in Live's browser and on the Push. A tag its maker gave it is their word; the others are worked out from the name and the instrument, and say so.</p>` : ""}
       <p class="kicker">${PUBLIC ? "What the players say" : "Your vote"}</p>
-      ${stars(o, true)}
+      <p class="nb-sheet-rate">${stars(o, true)}<span>${o.ratings ? `${(o.stars || 0).toFixed(1)} of 5, ${o.ratings} vote${o.ratings === 1 ? "" : "s"}` : "not rated yet"}</span></p>
       <p class="note">${PUBLIC
         ? "One account, one vote. The stars are cast on the players' own deployments and travel the network signed; this page only reads them."
         : "One account, one vote. Your stars travel the network signed with your deployment's own key, and the order everyone sees is worked out on their own machine from what they have heard."}</p>
       <div class="sheet-actions">
-        ${playBig(o)}
+        ${stage ? "" : playBig(o)}
         ${PUBLIC
           ? `<p class="note nb-where">This page shows what the network holds. ${o.kind === "module"
               ? `Install it on one of your deployments, on its own page.`
@@ -731,6 +747,8 @@
     body.querySelectorAll(".nb-stars [data-rate]").forEach((b) => (b.onclick = () => rate(`${o.kind}/${o.id}`, +b.dataset.rate)));
     const pb = body.querySelector("[data-play]");
     if (pb) pb.onclick = () => { hear(o); dlg.close(); };
+    const wf = body.querySelector(".nb-sheet-wf");
+    const drawWf = () => { if (wf && PL) { const c = PL.css(PL.hueVar(o.tags)) || "#8b929b"; PL.wave(wf, o.wave || "", 1, c, c); } };
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
     if (body.querySelector("[data-sheet-flag]")) body.querySelector("[data-sheet-flag]").onclick = async () => {
@@ -744,6 +762,7 @@
       draw();
     };
     if (!dlg.open) dlg.showModal();
+    drawWf(); // (once it is shown: a canvas in a closed dialog has no size)
   }
 
   // ---- the bar, the rail and the keys ----------------------------------------
@@ -827,7 +846,12 @@
       if (!PUBLIC && !S.n) await read();
       const v = await SRC.find(`kind=preset&module=${encodeURIComponent(id)}&certified=1&sort=rank&offset=0&limit=60` + (PUBLIC ? "" : "&ask=0"));
       if (name && !(B.mods || []).some((x) => x.id === id)) B.mods = (B.mods || []).concat([{ id, name, count: 0 }]);
-      const rows = ((v && v.objects) || []).filter(hearable);
+      // what opens an instrument is a sound that carries on any speaker: keys, a pad or a lead before a rhythm, and
+      // a bass last (a bass alone, on a tablet's speakers, was the first thing heard of Vivace: the owner, 2026-12-07,
+      // "the hear it sound for vivace is ugly"). Within each, the order the players' stars give.
+      const FIRST = ["--t-keys", "--t-pad", "--t-lead", "--t-rhy", "--t-perc", "--t-none", "--t-bass"];
+      const place = (o) => { const i = FIRST.indexOf(PL.hueVar(o.tags || [])); return i < 0 ? FIRST.length : i; };
+      const rows = ((v && v.objects) || []).filter(hearable).map((o, i) => [place(o), i, o]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
       if (!rows.length) { toast(`No presets for ${name || id} can be heard yet`, true); return 0; }
       const devs = await devicesHere();
       const q = rows.map((o) => itemOf(o, devs));
