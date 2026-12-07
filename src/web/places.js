@@ -88,6 +88,35 @@
     kept.list = clean(kept.list);
     kept.from = sitePage(kept.from);
   } else if (!PP && /^#add=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); // (a page that connects nothing: the hand-off's mark goes)
+  // unique: one entry per deployment. By its certificate where an entry names it, else by its kind and its
+  // address (a computer's own 127.0.0.1 is that computer: one Pung answers there). The first entry stays, and
+  // learns what a twin knew (its certificate, an address). Before, an entry this browser connected before it
+  // knew the deployment's certificate came again from the account's list, and a deployment's own page listed
+  // itself under its other address (the owner's Push, 2026-12-07: Push, Mac Air and Move twice each).
+  function unique(list) {
+    const out = [], byFp = new Map(), byAddr = new Map();
+    const at = (d) => (d.addr ? d.kind + "|" + String(d.addr).toLowerCase().replace(/:7720$/, "") : "");
+    for (const d of list) {
+      const a = at(d), twin = (d.fp && byFp.get(d.fp)) || (a && byAddr.get(a)) || null;
+      if (twin) {
+        if (!twin.fp && d.fp) { twin.fp = d.fp; byFp.set(d.fp, twin); }
+        if (!twin.addr && d.addr) { twin.addr = d.addr; byAddr.set(at(twin), twin); }
+        continue;
+      }
+      out.push(d);
+      if (d.fp) byFp.set(d.fp, d);
+      if (a) byAddr.set(a, d);
+    }
+    return out;
+  }
+  // this page's own Pung, by its certificate (peers.go: /api/peers/identity), so that it is never listed as
+  // another deployment under another address
+  let selfFp = "";
+  if (!onSite) {
+    fetch("/api/peers/identity").then((r) => r.json()).then((v) => {
+      if (v && /^[0-9a-f]{64}$/.test(v.id || "")) { selfFp = v.id; draw(); }
+    }).catch(() => { /* an older Pung: by address alone */ });
+  }
   function deployments() {
     if (onSite) {
       // its dot: what this page knows (it is connected: pushlink.js), else what the deployment answered when
@@ -96,12 +125,14 @@
       let mine;
       if (PP) mine = PP.devices.map((d) => ({ id: d.id, fp: ids[d.id] || "", name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
       else mine = clean(known("pung.devices", [])).map((d) => ({ ...d, fp: ids[d.id] || "", name: d.name || "Your " + kindInfo(d).short, state: reach[d.id] || "" }));
-      return [...mine, ...ofAccount(mine)];
+      return unique([...mine, ...ofAccount(mine)]);
     }
-    const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin);
+    const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin) ||
+      (selfFp && kept.list.find((d) => d.fp === selfFp));
     const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + HEREINFO.short, kind: HERE,
-      addr: location.host.replace(/:7720$/, ""), state: "on", self: true };
-    return [self, ...kept.list.filter((d) => d !== mine).map((d) => ({ ...d, name: d.name || "A " + kindInfo(d).short, state: reach[d.id] || "" }))];
+      addr: location.host.replace(/:7720$/, ""), state: "on", self: true, ...(selfFp || (mine && mine.fp) ? { fp: selfFp || mine.fp } : {}) };
+    return unique([self, ...kept.list.filter((d) => d !== mine && !(selfFp && d.fp === selfFp))
+      .map((d) => ({ ...d, name: d.name || "A " + kindInfo(d).short, state: reach[d.id] || "" }))]);
   }
 
   function known(key, none) {

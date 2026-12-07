@@ -232,7 +232,7 @@ func (n *network) findAnywhere(ctx context.Context, q netQuery, want browseWant)
 	// (pung.live's index holds no collections: they are asked of the members)
 	if n.reg != nil && n.reg.up() && q.Kind != kindCollection {
 		iq := netIndexQuery{Kind: q.Kind, Module: q.Module, Tag: q.Tag, Maker: want.Maker,
-			Q: q.Q, Stars: want.Stars, Newer: q.Newer, Factory: q.Factory, Limit: indexMaxRows}
+			Q: q.Q, Stars: want.Stars, Newer: q.Newer, Factory: q.Factory, Certified: want.Certified, Limit: indexMaxRows}
 		if a, err := n.reg.ask(ctx, iq); err == nil {
 			return "index", len(a.Objects)
 		}

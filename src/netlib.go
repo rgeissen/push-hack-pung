@@ -120,6 +120,7 @@ type libFact struct {
 	Name string   `json:"name"`
 	Mods []string `json:"mods,omitempty"` // a stack's modules
 	Tags []string `json:"tags,omitempty"` // what its player tagged it (never what was worked out)
+	By   string   `json:"by,omitempty"`   // who made it, where its file says so (pungMeta.Maker)
 	Bad  bool     `json:"bad,omitempty"`  // it is not an item for the network (and need not be read again)
 }
 
@@ -390,10 +391,11 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 			return libFact{}, errors.New("a preset of another instrument")
 		}
 		var mine []string
+		by := ""
 		if s.Pung != nil {
-			mine = s.Pung.Tags
+			mine, by = s.Pung.Tags, cleanNick(s.Pung.Maker)
 		}
-		return libFact{Name: s.Name, Tags: cleanTags(mine)}, nil
+		return libFact{Name: s.Name, Tags: cleanTags(mine), By: by}, nil
 	})
 	if err != nil {
 		return netItem{}, err
@@ -402,7 +404,7 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 	// tags travel; the rest is worked out here and by whoever receives it.
 	return netItem{
 		netLibraryItem: netLibraryItem{ID: f.ID, Kind: "preset", Name: cleanNick(f.Name),
-			Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick(), Tags: f.Tags},
+			Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: madeBy(f.By, n.nick()), Tags: f.Tags},
 		path: path,
 		tags: tagList(deriveSoundTags(f.Name, module, f.Tags)),
 	}, nil
@@ -969,4 +971,12 @@ func (n *network) dropIncoming(kind, id string) {
 	}
 	os.Remove(filepath.Join(n.incomingDir(), kind, id+".json"))  //nolint:errcheck
 	os.Remove(filepath.Join(n.incomingDir(), kind, id+".about")) //nolint:errcheck
+}
+
+// madeBy: whose name a sound carries: its maker's where its file names one, else its sharer's
+func madeBy(maker, nick string) string {
+	if maker != "" {
+		return maker
+	}
+	return nick
 }

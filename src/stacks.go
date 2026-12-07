@@ -52,6 +52,13 @@ type stackModule struct {
 	Version  string          `json:"version,omitempty"`
 	Bypassed json.RawMessage `json:"bypassed,omitempty"`
 	State    json.RawMessage `json:"state,omitempty"`
+	// Carried: the state WITH the sound it names, where the instrument's own
+	// state only names a file of its player's (Vivace; savedState in
+	// sounds_device.go). A device's state must stay small, so the state above
+	// is what the device is given, and this goes in behind it once
+	// (stackInto): the instrument files the sound and plays it. Without it a
+	// stack played another sound on every Pung that lacked the file.
+	Carried json.RawMessage `json:"carried,omitempty"`
 }
 
 // stackNeeds: what a device must have to play the stack, derived when it is taken.
@@ -271,8 +278,10 @@ func stackState(c *sclass, st *stackDoc) (string, error) {
 			chain[k] = v
 		}
 	}
-	doc := map[string]any{"pung_device": 1, "midi_fx": midiFX, "out_ch": st.OutCh, "chain": chain,
-		"sound": soundRef{Source: stackSoundKind, Name: st.Name}}
+	doc := map[string]any{"pung_device": 1, "midi_fx": midiFX, "out_ch": st.OutCh, "chain": chain}
+	if st.Name != "" { // (a part of a project that had no named sound has none here: partState)
+		doc["sound"] = soundRef{Source: stackSoundKind, Name: st.Name}
+	}
 	if len(st.Mod) > 0 && string(st.Mod) != "null" {
 		doc["pung_mod"] = st.Mod
 	}
@@ -572,7 +581,11 @@ func (h *Host) stackCheck(st *stackDoc) []stackUnmet {
 }
 
 // stackOf: the stack a Pung device is playing, with what it needs.
-func (h *Host) stackOf(d *device) (*stackDoc, error) {
+func (h *Host) stackOf(d *device) (*stackDoc, error) { return h.stackOfDevice(d, true) }
+
+// stackOfDevice: carry false leaves the sound itself out (a picture of the
+// project needs the names, not two hundred kilobytes for each device)
+func (h *Host) stackOfDevice(d *device, carry bool) (*stackDoc, error) {
 	state, err := d.currentState()
 	if err != nil {
 		return nil, err
@@ -588,8 +601,101 @@ func (h *Host) stackOf(d *device) (*stackDoc, error) {
 	host, _ := os.Hostname()
 	st.MadeOn = map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host}
 	st.Taken = time.Now().UTC().Format(time.RFC3339)
+	// the instrument's sound itself, where its state only names it
+	if carry && d.c.Kind == livedevice.Instrument {
+		for i := range st.Modules {
+			if m := &st.Modules[i]; m.Role == "synth" {
+				if v, ok := d.s.Get(d.c.component() + ":preset_state"); ok {
+					if t := strings.TrimSpace(v); strings.HasPrefix(t, "{") && json.Valid([]byte(t)) && !sameJSON([]byte(t), m.State) {
+						m.Carried = json.RawMessage(t)
+					}
+				}
+			}
+		}
+	}
 	h.stackFill(st)
 	return st, nil
+}
+
+// sameJSON: two documents that say the same, however they are written
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	p, _ := json.Marshal(x)
+	q, _ := json.Marshal(y)
+	return string(p) == string(q)
+}
+
+// carried: the sound a stack's instrument carries, or ""
+func (st *stackDoc) carried() string {
+	for _, m := range st.Modules {
+		if m.Role == "synth" && len(m.Carried) > 0 && string(m.Carried) != "null" {
+			return string(m.Carried)
+		}
+	}
+	return ""
+}
+
+// partState: the state of a device that is one PART of a project's stack (a
+// track's device in a Set, a chain's in a rack). A stack of one device is
+// called by the stack's name while it plays as it came (stackState); a part
+// is called by the sound it was kept with, and by none where it had none.
+// Brought into Live on the owner's Push, 2026-12-07, a drum machine and three
+// effects that had no named sound each came back with their own name as one.
+func partState(c *sclass, st *stackDoc) (string, error) {
+	part := *st
+	part.Name = st.Sound
+	return stackState(c, &part)
+}
+
+// stackInto: the stack into this device, now: its state, and behind it the
+// sound it carries (the state loads on a thread of its own: the sound waits
+// for it, or the state would load over it). part: it is one device of a
+// project's stack (partState).
+func stackInto(d *device, st *stackDoc, part bool) error {
+	state, err := stackState(d.c, st)
+	if part {
+		state, err = partState(d.c, st)
+	}
+	if err != nil {
+		return err
+	}
+	if err := d.adopt(state, false); err != nil {
+		return err
+	}
+	d.touch() // kept with the other states (keptstate.go)
+	if c := st.carried(); c != "" {
+		go d.carry(c)
+	}
+	return nil
+}
+
+// carry: a sound that came with a stack or a rack, given to the instrument
+// once its state has loaded. The instrument files it and its own state is
+// the small one from then on.
+func (d *device) carry(sound string) {
+	for i := 0; i < 600 && d.loading.Load(); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	d.repMu.Lock()
+	closed := d.closed
+	d.repMu.Unlock()
+	if closed {
+		return
+	}
+	comp := d.c.component()
+	d.SetOutside(comp+":state", sound)
+	time.Sleep(500 * time.Millisecond) // (an instrument loads a sound on a thread of its own)
+	if v, ok := d.s.Get(comp + ":state"); ok {
+		d.snd.mu.Lock()
+		if d.snd.current != nil {
+			d.snd.hash = stateHash(v) // as it came: a later change shows as edited
+		}
+		d.snd.mu.Unlock()
+	}
+	d.touch()
 }
 
 // stackFill: each module's name and version as this deployment has it, and
@@ -805,13 +911,5 @@ func (h *Host) stackLoad(n int, st *stackDoc) error {
 	if d == nil {
 		return fmt.Errorf("no Pung device %d", n)
 	}
-	state, err := stackState(d.c, st)
-	if err != nil {
-		return err
-	}
-	if err := d.adopt(state, false); err != nil {
-		return err
-	}
-	d.touch() // kept with the other states (keptstate.go)
-	return nil
+	return stackInto(d, st, false)
 }

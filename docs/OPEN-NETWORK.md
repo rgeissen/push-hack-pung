@@ -495,3 +495,59 @@ rule with the list set.
 or publish the pack, and fill at least one seeder's store from `dist/seed/` - without a seeder the
 modules are in the catalog and nowhere else. The word is "earned", never "gift": a module from any
 source is given freely by its maker, and these are no more a gift than the others.
+
+## Hearing a preset before taking it (2026-12-07)
+
+The owner: "We need a play button to hear the sounds"; he chose to have it on both pages, with the clip made
+by the sharer's Pung.
+
+- **On a deployment's page** (`src/web/network.js`, "hearing it"): Play tries the preset on a device of its
+  instrument in the Set (`POST /api/devices/{n}/sounds/try` with `"source":"network"`, the path the Push's
+  NETWORK source has always taken) and plays a phrase through it (`POST /api/devices/{n}/phrase`). A bar
+  offers *Keep it* (the sound becomes the player's own, as on the Push) and *Put back*; leaving the page puts
+  it back. Without such a device, the index's clip.
+- **The clip** (`src/clips.go`, `src/netclips.go`): a few seconds of the preset, made by the Pung that offers
+  it, in a child process (`pung -render-job`), at the lowest priority there is (SCHED_IDLE on Linux, threads
+  included: an instrument asks for realtime priority for its engine, and a Push's Pung is root). Rendered in
+  real time, as a host asks: Vivace and the emulators render on a thread of their own into a ring, and a host
+  that asks faster gets holes. The phrase is chosen by the preset's tag (a bass a riff, a pad a held chord,
+  ...), levelled to -1 dB, silence at the end left out. Kept as `<data>/network/clips/<id>.pcm.gz`; one that
+  could not be made is marked `<id>.none` and not tried for a month; none is made while the machine is more
+  than half busy, for an instrument that is not installed, for one whose files are its player's own, or on
+  a Move.
+- **The index** (`site/index/clip.go`): its answer to an announcement names the member's presets it has no
+  clip of (`want_clips`); the member sends each as plain samples (`POST /v1/index/clip`, signed as every
+  member's call, of a preset it holds), and the index makes AAC of them with ffmpeg, told what the bytes are,
+  so it parses no file a stranger made. `GET /v1/index/clip/{id}.aac` serves it to any page; a row says
+  `"clip": true`; a clip of something taken down is not served. pung.live's seeder cannot run instruments
+  (the DiskStation's processor), so the clips of what it seeds are rendered elsewhere and put in its
+  `network/clips/` folder; it sends them the same way.
+- **Certifications reach the deployments from the index** (found the same day: the finder's "certified by
+  pung.live" showed none of the 468 presets certified at the desk): a member's query asks the index for the
+  certified ones when the filter is on, and takes the signed certifications its answer carries (`certs`),
+  checking each signature as from anyone. Before, a desk certification was in the index alone: deployments
+  learn certifications from each other's gossip, and nobody had them to pass on.
+- **A clip's gaps are the instrument's own word** (`underrunsOf`, its `debug_info`): the first rule looked for short
+  silences in the sound and refused two of Lucy Blake's presets for good, which have them by design; and the x86
+  engine under emulation on an ARM Mac really does fall behind on heavy presets (a third of the first batch). The
+  468 seeded clips were rendered natively on the Mac, each with no underrun.
+- **A waveform with every clip** (`clipWave`, the same rule in the index's `clip.go`): 120 loudnesses as one
+  character each; the index names it in every row beside `clip`, a deployment works it out for its own.
+- **A player's own presets are heard on their own Pung** (`clipstore.go`): the page asks for the presets it shows
+  (`POST /api/clips/want`), what is not made yet is made in the background, one at a time, while the machine is not
+  busy; `GET /api/clips/{id}.wav` plays it. Never for an instrument that needs its player's files.
+- **Who made a sound** (`pungMeta.Maker`, `madeBy`, the record's `credit`): a preset's file may name its maker, and
+  the network shows the sound as theirs, not its sharer's. pung.live's seeder names Lucy Blake on the banks it seeds
+  (`scripts/vital-bank-to-pung.py --maker`). It is the sharer's word.
+- **A whole library announced** waits 75 s (`indexAnnWait`), and the index finishes an announcement it has begun
+  whether or not its caller still waits: a Pung up to 0.11.2 gave up after 8 s, the index threw the work away, and
+  468 new presets never got in but by luck.
+- **The dock** (`web/player.js`) is what plays, on both pages; the rows, the hero, the stacks' tiles and the columns
+  are the library's new look (the site's `docs/LIBRARY-UX.md`). Held by `scripts/library-check.py <a Pung's page>`
+  (21 checks on a stand-in) and the site's `tests/finder-play-test.py`. **A stand-in must answer in the real call's
+  shape**: `GET /api/devices/{n}/sounds` answers `{"ok":true,"sounds":{…}}`, and a stand-in that put the view at the
+  top hid for an afternoon that the dock waited 18 s on every real device.
+- Tests: `clips_test.go` (levelled, trimmed, every phrase inside its clip, the index gets what it asks for
+  and nothing is made twice, a real instrument with no hole), `netcert_test.go`
+  (`TestADeskCertificationReachesTheFinder`), the index's `clip_test.go`, and the pages with a pointer: the
+  site's `tests/finder-play-test.py`.

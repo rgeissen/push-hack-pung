@@ -64,6 +64,7 @@ type Host struct {
 	surf       atomic.Pointer[surface] // the Push view, once it exists (governor.go)
 	modulesDir string
 	dataDir    string
+	clipsAt    clipDesk      // the clips this deployment's own page asks for (clipstore.go)
 	vst3Dir    string        // where Pung.vst3 goes (the -vst3-dir flag): known from the start, before its classes are written
 	secure     *secureLink   // https, where this deployment has a certificate (secure.go)
 	contract   contractState // the Set contract on this installation (contractold.go)
@@ -90,6 +91,7 @@ type Host struct {
 	colls    *collStore     // the player's collections (collections.go)
 	rack     *rack          // the rack: Pung played without a DAW (rack.go); nil where it is not offered
 	stacks   *stackKeep     // the stacks this device was sent (stacks.go)
+	bring    bringDesk      // a kept project on its way into Live (setbring.go)
 	fresh    []*sclass      // the devices as built afresh at this start (layouts.go)
 	files    *fileLib       // the files modules ask for: samples, wavetables (files.go)
 	hangs    *hangLog       // modules that hung lately (watchdog.go)

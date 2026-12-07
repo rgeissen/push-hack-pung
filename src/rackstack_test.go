@@ -241,9 +241,10 @@ func TestRackRefusesAStackThatIsNotARack(t *testing.T) {
 	if _, err := r.takeStack(&setStack{Format: 1, Rack: &rackLayout{}}); err == nil {
 		t.Fatal("it took a patch as a project's stack")
 	}
-	// a Set's stack: the same format, but it names no chains
+	// a Set's stack with no device in it: nothing to make chains of (one that has devices opens, each
+	// track a chain: setkeep_test.go)
 	if _, err := r.takeStack(&setStack{Format: setStackFormat, Host: map[string]string{"kind": "live"}}); err == nil {
-		t.Fatal("it took a Set's stack as a rack")
+		t.Fatal("it took an empty Set's stack as a rack")
 	}
 	// more chains than a rack holds
 	many := &setStack{Format: setStackFormat, Rack: &rackLayout{}}

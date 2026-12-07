@@ -13,13 +13,17 @@ package main
 //	THE FILTER SAYS WHAT IT HIDES     the count it keeps out is exact
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -364,4 +368,55 @@ func certNames(list []netObject) []string {
 		out = append(out, o.Name)
 	}
 	return out
+}
+
+// A certification made at pung.live's desk goes to the index alone. A
+// deployment learns it from the index's answer, signature and all, and the
+// finder's "certified by pung.live" shows it; a query with that filter asks
+// the index for the certified ones. Found on the owner's Push, 2026-12-07: 468
+// presets certified on pung.live, and the filter on his Push showed none.
+func TestADeskCertificationReachesTheFinder(t *testing.T) {
+	netWorld(t)
+	id := strings.Repeat("ab", 32)
+	var asked netIndexQuery
+	var mu sync.Mutex
+	idx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var call struct {
+			Body json.RawMessage `json:"body"`
+		}
+		json.NewDecoder(r.Body).Decode(&call) //nolint:errcheck
+		if r.URL.Path != "/v1/index/query" {
+			w.Write([]byte(`{"ok":true}`)) //nolint:errcheck
+			return
+		}
+		mu.Lock()
+		json.Unmarshal(call.Body, &asked) //nolint:errcheck
+		mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"ok": true, "total": 1, //nolint:errcheck
+			"objects": []map[string]any{{"id": id, "kind": "preset", "name": "Glass Bells", "module": "free", "size": 900, "certified": true}},
+			"certs":   []signedCert{certify(t, peerWorldKey, "preset", id, time.Now())}})
+	}))
+	t.Cleanup(idx.Close)
+	netIndexAddress = idx.URL // (set and left: a deployment's loops read it while they wind down, as network_test.go says)
+
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	want := browseWant{Kind: "preset", Certified: true, Limit: 50}
+	if got := a.h.netw.browse(want); got.Total != 0 {
+		t.Fatalf("certified before anything was asked: %d", got.Total)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if where, _ := a.h.netw.findAnywhere(ctx, netQuery{Kind: "preset"}, want); where != "index" {
+		t.Fatalf("the query went to %q, not the index", where)
+	}
+	mu.Lock()
+	if !asked.Certified {
+		t.Fatalf("the index was not asked for the certified ones: %+v", asked)
+	}
+	mu.Unlock()
+	got := a.h.netw.browse(want)
+	if got.Total != 1 || !got.Objects[0].Certified {
+		t.Fatalf("the finder's certified filter shows %d (%+v)", got.Total, got.Objects)
+	}
 }

@@ -1,8 +1,8 @@
 # Pung
 
-*Community-made instruments, at home wherever you play.*
+*Where players and makers become one.*
 
-**Open · Instrument · Network.** Pung distributes open instruments, audio effects and MIDI generators, keeps
+**Open · Instrument · Network.** Community-made instruments, at home wherever you play. Pung distributes open instruments, audio effects and MIDI generators, keeps
 them in step across your machines, and gives each one a designed interface wherever it plays: on the hardware
 under your hands, in your DAW, or standalone.
 

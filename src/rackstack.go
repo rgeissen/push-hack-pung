@@ -144,6 +144,12 @@ func (r *rack) patchOf(rd *rackDevice) *stackDoc {
 	if len(rd.State) > 0 {
 		if p, err := stackFromState(string(rd.State)); err == nil {
 			st = p
+			// a sound a stack brought for it, which it was never played with: still its sound
+			for i := range st.Modules {
+				if st.Modules[i].Role == "synth" && len(rd.Carried) > 0 {
+					st.Modules[i].Carried = rd.Carried
+				}
+			}
 		}
 	}
 	if st == nil { // never played and nothing kept: the module as it comes
@@ -227,7 +233,11 @@ func (r *rack) takeStack(st *setStack) (*rackTaken, error) {
 		return nil, fmt.Errorf("not the stack of a project (pung_stack %d)", st.Format)
 	}
 	if st.Rack == nil {
-		return nil, errors.New("that stack was not made by a rack: it names no chains")
+		// a project of another host (a Live Set): each of its tracks a chain
+		var err error
+		if st, err = st.asRack(); err != nil {
+			return nil, err
+		}
 	}
 	if len(st.Rack.Chains) > rackMaxChains {
 		return nil, fmt.Errorf("that rack has %d chains; a rack holds %d", len(st.Rack.Chains), rackMaxChains)
@@ -286,6 +296,9 @@ func (r *rack) takeStack(st *setStack) (*rackTaken, error) {
 			rd.Sound = e.Patch.Sound
 			if s, err := r.stateForLocked(e.Module, kind, e.Patch); err == nil {
 				rd.State = json.RawMessage(s)
+				if c := e.Patch.carried(); c != "" {
+					rd.Carried = json.RawMessage(c)
+				}
 			} else {
 				out.Missing = append(out.Missing, e.Module)
 			}
@@ -445,7 +458,7 @@ func (r *rack) stateForLocked(module, kind string, patch *stackDoc) (string, err
 	if sc == nil {
 		return "", fmt.Errorf("%s is not installed as a %s", module, kind)
 	}
-	return stackState(sc, patch)
+	return partState(sc, patch)
 }
 
 // clear: an empty rack, with no name. The audio device stays.

@@ -43,10 +43,14 @@ func main() {
 	scoutJobPath := flag.String("scout-job", "", "walk one module's sound list and exit (scout.go)")
 	survey := flag.Bool("sounds-survey", false, "print how every module's sound list is named, and exit (scout.go)")
 	scoutOut := flag.String("scout-out", "", "with -scout-job: write the names here")
+	renderJob := flag.String("render-job", "", "play one preset through its instrument for a clip and exit (clips.go)")
+	renderOut := flag.String("render-out", "", "with -render-job: write the clip here")
 	socket := flag.String("socket", "", "the device control socket (default: devices.sock in the data folder)")
 	agent := flag.String("agent", "", "install | remove | status | restart of what keeps Pung running on a Mac or a PC (agent_darwin.go, agent_windows.go)")
 	logFile := flag.String("log", "", "write the log to this file, appending (a PC's Pung started at sign-in: agent_windows.go)")
 	flag.Parse()
+	// a child of Pung's own: one module probed, a sound list walked, a clip rendered (no port, no supervisor)
+	child := *probeModule != "" || *scoutJobPath != "" || *survey || *renderJob != ""
 	if *agent != "" {
 		var keep []string // the agent's Pung is started with the flags given here, but this one
 		flag.Visit(func(f *flag.Flag) {
@@ -76,7 +80,7 @@ func main() {
 		logTo(*logFile)
 	}
 	// the service's Pung: this process only looks after the one that does the work (supervisor.go)
-	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" && supervise(exe, *data) {
+	if !child && *writeClassesTo == "" && supervise(exe, *data) {
 		return
 	}
 	startedAgain := os.Getenv(supervisedEnv) == "again"
@@ -101,11 +105,11 @@ func main() {
 	// still stopping holds it, and the service's restart starts this one
 	// the moment it has sent the old one kill -9 (2026-11-22: the new Pung
 	// found the port taken, gave up, and Pung was down until started again)
-	if *probeModule == "" && *scoutJobPath == "" && !*survey && *writeClassesTo == "" {
+	if !child && *writeClassesTo == "" {
 		startsCalm(*data) // (a Mac: a Pung that cannot stay up does not start thirty times a minute; agent_darwin.go)
 	}
 	var ln net.Listener
-	if *probeModule == "" && *scoutJobPath == "" && !*survey {
+	if !child {
 		ln = listenWaiting(listenAddr(cfg.Port), 15*time.Second)
 	}
 	if *nslots < 0 || *nslots > 16 {
@@ -116,7 +120,7 @@ func main() {
 	}
 	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
 
-	if *probeModule == "" && *scoutJobPath == "" && !*survey {
+	if !child {
 		if pushLinks { // (not on Windows, not on a Move: place_windows.go, place_move.go)
 			ensureMovePungLink(base)
 			ensureMoveUserLibrary()
@@ -142,7 +146,7 @@ func main() {
 	}
 	h := newHost(*modules, *data, audiobus.SocketPath(audiobus.DefaultDir))
 	h.vst3Dir = *vst3
-	if *probeModule == "" && *scoutJobPath == "" && !*survey {
+	if !child {
 		// from the start: a module may hang while Pung starts (watchdog.go)
 		go h.watchdog(nil, func(x hung) { h.restartAfterHang(x, exe, leaveSurface.Load()) })
 	}
@@ -159,6 +163,10 @@ func main() {
 	}
 	if *scoutJobPath != "" {
 		scoutMain(h, *scoutJobPath, *scoutOut)
+		return
+	}
+	if *renderJob != "" {
+		renderMain(*renderJob, *renderOut)
 		return
 	}
 	if *survey {
@@ -196,6 +204,7 @@ func main() {
 	h.sounds.routes(mux)
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)
+	h.clipRoutes(mux) // (the player's own presets, heard and drawn on this deployment's page: clipstore.go)
 	h.sounds.tagRoutes(mux)
 	h.collRoutes(mux)
 	registerRide(mux, *data, buildVersion)

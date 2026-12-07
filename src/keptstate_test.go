@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestKeptStatesComeBackOnceForTheSameLive(t *testing.T) {
 	}
 
 	// two devices of one module that Live holds the same state for: one each
-	if err := writeKeptStates(dir, "1@1", []keptEntry{{stateKey(held), "minijv", "a"}, {stateKey(held), "minijv", "b"}}); err != nil {
+	if err := writeKeptStates(dir, "1@1", []keptEntry{{Key: stateKey(held), Module: "minijv", State: "a"}, {Key: stateKey(held), Module: "minijv", State: "b"}}); err != nil {
 		t.Fatal(err)
 	}
 	k = loadKeptStates(dir, "1@1", now)
@@ -86,7 +87,7 @@ func TestUntakenKeptStatesAreKeptAgain(t *testing.T) {
 		t.Fatal("minijv's kept state not given")
 	}
 	got := k.untaken("920@4711")
-	if len(got) != 1 || got[0] != left {
+	if len(got) != 1 || !sameKept(got[0], left) {
 		t.Fatalf("untaken %v, want only ostirus's", got)
 	}
 	if k.untaken("1500@9000") != nil {
@@ -145,7 +146,7 @@ func TestKeptStatesFiledWhileRunning(t *testing.T) {
 	at := func(s float64) time.Time { return t0.Add(time.Duration(s * float64(time.Second))) }
 
 	p.keepTick(k, at(10))
-	if f := read(); len(f.Entries) != 1 || f.Entries[0] != old {
+	if f := read(); len(f.Entries) != 1 || !sameKept(f.Entries[0], old) {
 		t.Fatalf("inside the kept window the file of the Pung before must stay: %+v", f)
 	}
 	p.keepTick(k, at(46))
@@ -281,4 +282,106 @@ func TestHostValuesBehindAStateAreHeldOff(t *testing.T) {
 	if d2.hostHeld() {
 		t.Error("a state that is not the host's holds the host's values off")
 	}
+}
+
+// Several devices of one module can hold the same state in Live's plugin
+// (each loaded from the module's own rack, in a Set not saved since). Each
+// gets ITS kept state, whatever order their plugins come back in: the one
+// whose values are the values its plugin sends it. Five Vivaces on the
+// owner's Push had each other's sounds after a restart of Pung, 2026-12-07.
+func TestDevicesOfOneModuleGetTheirOwnKeptState(t *testing.T) {
+	now := time.Now()
+	entry := func(v float32, state string) keptEntry {
+		return keptEntry{Key: stateKey("the rack's"), Module: "zz", State: state, Vals: []float32{v, 0.5}}
+	}
+	k := &keptStates{entries: []keptEntry{entry(0.1, "bass"), entry(0.5, "organ"), entry(0.9, "pad"),
+		{Key: stateKey("the rack's"), Module: "other", State: "x"}, {Key: stateKey("saved"), Module: "zz", State: "alone"}}, until: now.Add(time.Minute)}
+	if !k.contested("the rack's", "zz", now) || k.contested("saved", "zz", now) || k.contested("the rack's", "other", now) {
+		t.Fatal("which states are contested is not told right")
+	}
+	if st, ok := k.takeNearest("the rack's", "zz", now, []float32{0.88, 0.5}); !ok || st != "pad" {
+		t.Fatalf("the device whose values are the pad's got %q", st)
+	}
+	if st, ok := k.takeNearest("the rack's", "zz", now, []float32{0.1, 0.5}); !ok || st != "bass" {
+		t.Fatalf("the device whose values are the bass's got %q", st)
+	}
+	if k.contested("the rack's", "zz", now) {
+		t.Fatal("one left, and still contested")
+	}
+	if st, ok := k.take("the rack's", "zz", now); !ok || st != "organ" {
+		t.Fatalf("the last one got %q", st)
+	}
+	if st, ok := k.take("saved", "zz", now); !ok || st != "alone" {
+		t.Fatalf("a state nobody contests: %q", st)
+	}
+	// states kept by a Pung from before (no values), or a plugin that says none: the first, as it was
+	old := &keptStates{entries: []keptEntry{{Key: stateKey("r"), Module: "zz", State: "first"}, {Key: stateKey("r"), Module: "zz", State: "second"}}, until: now.Add(time.Minute)}
+	if st, _ := old.takeNearest("r", "zz", now, []float32{0.3}); st != "first" {
+		t.Fatalf("with no values kept: %q", st)
+	}
+}
+
+// The same through the devices: each is given its state by the host, answers
+// at once, and loads the kept state its plugin's values name, which come only
+// after that answer and in another order than the states were kept in. A
+// device whose plugin says nothing goes on with what is left.
+func TestADeviceWaitsForItsValuesBeforeItTakesAContestedState(t *testing.T) {
+	defer func(f func(*device, uint64, json.RawMessage), w time.Duration) { stateLoader, hostValuesWait = f, w }(stateLoader, hostValuesWait)
+	hostValuesWait = 400 * time.Millisecond
+	var mu sync.Mutex
+	loaded := map[*device]string{}
+	stateLoader = func(d *device, seq uint64, chain json.RawMessage) {
+		mu.Lock()
+		loaded[d] = string(chain)
+		mu.Unlock()
+	}
+	held := `{"chain":{"synth":{"module":"zz"}}}`
+	kept := func(v float32, name string) keptEntry {
+		return keptEntry{Key: stateKey(held), Module: "zz", Vals: []float32{v},
+			State: `{"chain":{"synth":{"module":"zz","config":{"state":"` + name + `"}}}}`}
+	}
+	p := &provider{h: &Host{dataDir: t.TempDir()}, devs: map[int]*device{},
+		kept: &keptStates{entries: []keptEntry{kept(0.1, "bass"), kept(0.5, "organ"), kept(0.9, "pad"), kept(0.3, "keys")}, until: time.Now().Add(time.Minute)}}
+	class := &sclass{module: "zz", Class: &livedevice.Class{Name: "ZZ", Kind: livedevice.Instrument,
+		Params: []livedevice.Param{{Name: "Attack", Key: "synth:attack", Type: "float", Max: 1}}},
+		meta: []*paramMeta{{Key: "attack", Name: "Attack", Type: "float", Max: 1}}, role: []string{""}, gateIdx: []int{0}}
+	var devs []*device
+	for i := 0; i < 4; i++ {
+		d := &device{p: p, s: &Slot{Index: i}, c: class, norms: make([]atomic.Uint64, 1)}
+		devs = append(devs, d)
+		if err := d.adopt(held, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	early := len(loaded)
+	mu.Unlock()
+	if early != 0 {
+		t.Fatal("a contested state was loaded before the device's values were known")
+	}
+	for i, v := range []float64{0.9, 0.1, 0.5} { // the plugins come back in another order; the fourth says nothing
+		devs[i].applyParam(0, v)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		mu.Lock()
+		n := len(loaded)
+		mu.Unlock()
+		if n == 4 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for i, want := range []string{"pad", "bass", "organ", "keys"} {
+		if !strings.Contains(loaded[devs[i]], `"`+want+`"`) {
+			t.Errorf("device %d loaded %s, want the %s", i, loaded[devs[i]], want)
+		}
+	}
+}
+
+// sameKept: two kept entries that say the same (their values apart: a slice is not compared with ==)
+func sameKept(a, b keptEntry) bool {
+	return a.Key == b.Key && a.Module == b.Module && a.State == b.State
 }

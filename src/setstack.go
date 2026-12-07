@@ -158,7 +158,11 @@ func placeDevices(devs []*device, plugs []livePlug, cost func(d *device, p liveP
 }
 
 // setStackNow: the stack of the open project
-func (h *Host) setStackNow() (*setStack, error) {
+func (h *Host) setStackNow() (*setStack, error) { return h.setStackOf(true) }
+
+// setStackOf: carry false: without the sounds the instruments carry (to draw
+// the project, not to keep or hand it over)
+func (h *Host) setStackOf(carry bool) (*setStack, error) {
 	host, _ := os.Hostname()
 	st := &setStack{Format: setStackFormat, Host: map[string]string{"kind": "live"},
 		MadeOn: map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host},
@@ -188,7 +192,7 @@ func (h *Host) setStackNow() (*setStack, error) {
 	needs := &stackNeeds{}
 	fw := map[string]bool{}
 	for _, d := range devs {
-		patch, err := h.stackOf(d)
+		patch, err := h.stackOfDevice(d, carry)
 		if err != nil {
 			return nil, err
 		}
@@ -412,4 +416,14 @@ func (h *Host) setStackRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "stack": st})
 	})
+	// the open project as a page draws it: its lines (a track each, in Live), no state of any device
+	mux.HandleFunc("GET /api/stack/lines", func(w http.ResponseWriter, r *http.Request) {
+		st, err := h.setStackOf(false)
+		if err != nil {
+			fail(w, 500, "%v", err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "host": st.Host, "lines": st.lines(), "devices": len(st.Entries), "unplaced": st.Unplaced})
+	})
+	h.setKeepRoutes(mux)
 }

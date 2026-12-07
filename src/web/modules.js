@@ -181,6 +181,8 @@
     }
     if ($("mod-count-face")) $("mod-count-face").textContent = all.filter((x) => customOf(x)).length || "";
     $("mod-search").placeholder = `Search ${all.length} instruments`;
+    askCounts();
+    if (d) renderHero(all);
     const grid = $("mod-grid");
     // (on pung.live the grid's cards stand in the page before this runs - a crawler's grid, site/build.py - and stay until the catalog is read)
     if (!d) { if (!(PUBLIC && grid.querySelector(".mod"))) grid.innerHTML = `<div class="empty">${PUBLIC && m.tried ? "The catalog could not be read." : "Reading the catalog…"}</div>`; return; }
@@ -381,6 +383,84 @@
   const EARN_WHY = "Pung's own instruments come through the open instrument network, to players who share their presets and stacks. Switch both on in Setup and it is yours; switch one off and it sleeps until both are back.";
 
   // the category's name, as the catalogues and Pung's site name it
+  // who made it, and who brought it over (the catalog keeps both in one line: "X (port: Y)", "X (Pung module: Y)")
+  function makers(by) {
+    by = String(by || "");
+    let k = /^(.*?)\s*\(Pung module:\s*([^)]+)\)\s*$/.exec(by);
+    if (k) return { maker: k[1], port: k[2], pung: true };
+    k = /^(.*?)\s*\(port:\s*([^)]+)\)\s*$/.exec(by) || /^(.*?)\s*·\s*port:\s*(.+)$/.exec(by);
+    if (k) return { maker: k[1], port: k[2] };
+    k = /^(\S+) \(Pung module\),? ?(.*)$/.exec(by);
+    if (k) return { maker: k[1], port: "", note: k[2] };
+    return { maker: by, port: "" };
+  }
+  function byLine(x) {
+    const k = makers(x.author);
+    if (!k.maker) return "";
+    return `by <b>${esc(k.maker)}</b>${k.note ? ", " + esc(k.note) : ""}${k.port ? (k.pung ? ` · a Pung instrument by ${esc(k.port)}` : ` · brought over by ${esc(k.port)}`) : ""}`;
+  }
+
+  // ---- hearing an instrument, and the hero (site/docs/LIBRARY-UX.md) -------------------------------------------
+  // The network's presets for an instrument are what it sounds like: a card says how many there are and plays
+  // them (the dock, player.js). The page opens on one of Pung's own instruments, its screen large: on pung.live
+  // the site's own picture and film of it, with a sound in it (data-hero), on a deployment its front panel.
+  const FINDER = () => window.PungFinder || null;
+  // (a deployment has the five pictures itself, src/web/hero/; the films are pung.live's alone)
+  const HEROFILMS = String(document.body.dataset.hero || "");
+  const HEROPICS = HEROFILMS || (PUBLIC ? "" : "/hero/");
+  const H = { at: "", counts: null, asked: false };
+  function askCounts() {
+    if (H.asked || !FINDER() || !FINDER().presetCounts) return;
+    H.asked = true;
+    FINDER().presetCounts().then((c) => { H.counts = c || {}; render(); }).catch(() => { H.counts = {}; });
+  }
+  const presetsOf = (x) => (H.counts && H.counts[x.id]) || 0;
+  const hearBtn = (x, cls) => (presetsOf(x) ? `<button type="button" class="${cls}" data-hear="${esc(x.id)}" aria-label="Hear ${esc(x.name)}: ${presetsOf(x)} presets"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>${cls === "lx-hear" ? presetsOf(x) + " presets" : "Hear it"}</button>` : "");
+  function hear(id) { const x = (m.data && m.data.modules || []).find((r) => r.id === id); if (x && FINDER()) FINDER().hearModule(x.id, x.name); }
+  function renderHero(all) {
+    const tb = $("mod-search") && $("mod-search").closest(".toolbar");
+    let box = $("mod-hero");
+    const own = all.filter((x) => native(x) && customOf(x));
+    const plain = !m.q.trim() && m.filter === "all" && m.show === "all" && m.source === "all" && m.runs === "all";
+    if (!tb || !own.length || !plain || MOVE) { if (box) box.hidden = true; return; }
+    if (!box) {
+      box = document.createElement("section");
+      box.id = "mod-hero"; box.className = "lx-hero lx-stage";
+      tb.parentNode.insertBefore(box, tb);
+      box.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-hero],[data-hear],[data-open]");
+        if (!b) return;
+        if (b.dataset.hero) { H.at = b.dataset.hero; box.dataset.sig = ""; render(); }
+        else if (b.dataset.hear) hear(b.dataset.hear);
+        else if (b.dataset.open) openSheet(b.dataset.open);
+      });
+    }
+    box.hidden = false;
+    const x = own.find((r) => r.id === H.at) || own.find((r) => r.id === "vivace") || own[0];
+    H.at = x.id;
+    const sig = [x.id, own.map((r) => r.id).join(","), presetsOf(x), shotsV].join("|");
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    const k = makers(x.author), t = TYPE[x.component_type] || { label: "" };
+    const pic = (r) => (HEROPICS ? `${HEROPICS}${encodeURIComponent(r.id)}.png` : shotURL(r, shotsOf(r).panel));
+    const first = String(x.description || "").split(":")[0].split(" (")[0];
+    box.innerHTML = `<div class="lx-hero-top">
+        <div class="lx-hero-copy">
+          <p class="kicker">Pung native · ${esc(t.label)}</p>
+          <h2>${esc(x.name)}</h2>
+          <p class="lede">${esc(first)}.</p>
+          <p class="mk">${k.note ? `<b>${esc(k.maker)}</b>, ${esc(k.note)}` : `<b>${esc(k.maker)}</b>${k.port ? ` · a Pung instrument by ${esc(k.port)}` : ""}`}</p>
+          <div class="lx-hero-act">${hearBtn(x, "btn primary")}<button type="button" class="btn on-stage" data-open="${esc(x.id)}">Open ${esc(x.name)}</button>
+            <span class="has">${presetsOf(x) ? `${presetsOf(x)} presets in the network` : needsFiles(x) ? "its sounds are your own firmware's" : ""}</span></div>
+        </div>
+        <div class="lx-hero-pick" role="group" aria-label="Pung's own instruments"><p class="kicker">Written for Pung</p>
+          ${own.map((r) => `<button type="button" data-hero="${esc(r.id)}" aria-pressed="${r.id === x.id}"><img src="${pic(r)}" alt="" onerror="this.src='${shotURL(r, shotsOf(r).panel)}'; this.onerror=null">${esc(r.name)}</button>`).join("")}
+        </div>
+      </div>
+      <div><div class="lx-screen"><img src="${pic(x)}" alt="${esc(x.name)} on the Push's screen" onerror="this.src='${shotURL(x, shotsOf(x).panel)}'; this.onerror=null">${HEROFILMS ? `<video src="${HEROFILMS}${encodeURIComponent(x.id)}.mp4" muted loop playsinline autoplay aria-hidden="true" onerror="this.remove()"></video>` : ""}</div>
+        <div class="lx-encoders" aria-hidden="true">${"<i></i>".repeat(8)}</div></div>`;
+  }
+
   function catLabel(x) {
     const tax = (m.data && m.data.catalog && m.data.catalog.taxonomy) || {};
     const f = ((tax.subcategories || {})[x.component_type] || []).find((c) => c.id === x.subcategory);
@@ -395,15 +475,16 @@
     const sh = shotsOf(x);
     // its own interface on the Push, edge to edge: what it looks like is the first thing told
     const pic = sh && (sh.panel || sh.default);
-    const face = pic ? `<figure class="face"><img src="${shotURL(x, pic)}" alt="${esc(x.name)} on the Push: ${sh.panel ? "its front panel" : "its first page"}" width="960" height="160" loading="lazy" decoding="async"></figure>` : "";
+    const second = pic && ((sh.pages || []).map((pg) => pg.file).find((f) => f !== pic));
+    const face = pic ? `<figure class="face"><img src="${shotURL(x, pic)}" alt="${esc(x.name)} on the Push: ${sh.panel ? "its front panel" : "its first page"}" width="960" height="160" loading="lazy" decoding="async">${second ? `<img class="f2" src="${shotURL(x, second)}" alt="" width="960" height="160" loading="lazy" decoding="async">` : ""}</figure>` : "";
     return `<article class="mod ${t.cls}${native(x) ? " native" : ""}${pic ? " has-face" : ""}" data-id="${esc(x.id)}" tabindex="0" aria-label="${esc(x.name)}, ${esc(t.label)}${native(x) ? ", Pung native" : ""}${sh && sh.panel ? ", custom interface" : ""}">
       ${face}<div class="top"><h3>${PUBLIC ? `<a class="mod-link" href="${encodeURIComponent(x.id)}/">${esc(x.name)}</a>` : esc(x.name)}</h3><span class="chips">${surfaceChip(x)}${originChip(x)}</span></div>
       <span class="badges"><span class="badge kind">${esc(t.label)}</span>${cat ? `<span class="badge cat">${esc(cat)}</span>` : ""}</span>
+      <p class="by"><span title="${esc(x.author || "")}">${byLine(x)}</span><span class="ver">v${esc(String(x.installed && x.status !== "update" ? x.installed : x.version).replace(/^v/, ""))}</span></p>
       <p class="desc" title="${esc(x.description || "")}">${esc(x.description || "")}</p>
       ${tags.length ? `<div class="pills">${tags.map((g) => `<span class="pill">${esc(g)}</span>`).join("")}</div>` : ""}
-      <p class="by"><span>${x.author ? "by " + esc(x.author) : ""}</span><span class="ver">v${esc(String(x.installed && x.status !== "update" ? x.installed : x.version).replace(/^v/, ""))}</span></p>
       <div class="tags">${badges(x)}</div>${err}
-      <footer>${x.updated ? `<span class="date">Updated ${esc(fmtDate(x.updated))}</span>` : ""}${PUBLIC ? runsMarks(x) : ""}${action(x)}</footer>
+      <footer>${hearBtn(x, "lx-hear") || (x.updated ? `<span class="date">Updated ${esc(fmtDate(x.updated))}</span>` : "")}${PUBLIC ? runsMarks(x) : ""}${action(x)}</footer>
     </article>`;
   }
   function fmtDate(s) {
@@ -413,6 +494,8 @@
 
   function wireCard(el, x) {
     el.addEventListener("click", (e) => {
+      const hb = e.target.closest("button[data-hear]");
+      if (hb) { e.stopPropagation(); hear(x.id); return; }
       const b = e.target.closest("button[data-act]");
       if (b) { e.stopPropagation(); if (b.dataset.act === "earn") earn(x); else install(x.id); return; }
       // on pung.live the name is a link to the instrument's own page (for a crawler, and for "open in a new
@@ -467,7 +550,8 @@
       <header class="sheet-head ${t.cls}">
         <span class="kind">${esc(t.label)} ${originChip(x)} ${surfaceChip(x)}</span>
         <h2 id="mod-sheet-title">${esc(x.name)}</h2>
-        <p class="by">${esc(x.author || "")}</p>
+        <p class="by" title="${esc(x.author || "")}">${byLine(x)}</p>
+        ${hearBtn(x, "btn primary lx-sheet-hear")}
       </header>
       ${facesSection(x)}
       <p class="desc">${esc(x.description || "")}</p>
@@ -490,6 +574,8 @@
     if (body.querySelector(".face-strip")) body.querySelector(".face-strip").scrollLeft = stripAt;
     wireFaces(x);
     body.querySelectorAll("button[data-act]").forEach((b) => (b.onclick = () => (b.dataset.act === "earn" ? earn(x) : install(x.id))));
+    const hb = body.querySelector("button[data-hear]");
+    if (hb) hb.onclick = () => hear(x.id);
     if ($("mod-remove")) $("mod-remove").onclick = () => remove(x);
     body.querySelectorAll(".drop").forEach((z) => wireDrop(z, x));
     body.querySelectorAll("button[data-del]").forEach((b) => (b.onclick = () => delAsset(x, b.dataset.path, b.dataset.del)));

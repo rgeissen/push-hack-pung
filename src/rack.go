@@ -45,6 +45,9 @@ type rackDevice struct {
 	d     *device         // nil while the rack is off
 	State json.RawMessage `json:"state,omitempty"` // what it was, for the next start
 	Sound string          `json:"sound,omitempty"`
+	// Carried: the sound a stack brought for it (stacks.go, stackModule):
+	// given once, behind the state, when the device is made
+	Carried json.RawMessage `json:"carried,omitempty"`
 }
 
 type rackChain struct {
@@ -460,13 +463,18 @@ func (r *rack) makeLocked(rd *rackDevice) error {
 	rd.d = d
 	rd.Name = d.c.Class.Name
 	if len(rd.State) > 0 {
-		st := string(rd.State)
+		st, carried := string(rd.State), string(rd.Carried)
+		rd.Carried = nil
 		go func() { // a state is a module load: never on the caller's way
 			// adopt, not SetState: no host gave this state, so the values a
 			// host would send a moment later are not held off and the states
 			// kept for Live's devices are not looked in (devices.go, adopt)
 			if err := d.adopt(st, false); err != nil {
 				log.Printf("rack: %s did not take its state: %v", rd.Module, err)
+				return
+			}
+			if carried != "" {
+				d.carry(carried)
 			}
 		}()
 	}

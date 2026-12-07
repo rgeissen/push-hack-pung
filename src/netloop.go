@@ -106,7 +106,7 @@ func (n *network) round(ctx context.Context) {
 	// root has moved, and now and then anyway, so an index that lost
 	// everything fills again by itself (netregistry.go)
 	if n.shares().any() || n.h.settings.get().ShareFactory {
-		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+		c, cancel := context.WithTimeout(ctx, indexAnnWait)
 		if err := n.reg.announceLibrary(c, false); err != nil && err != errNoIndex {
 			log.Printf("network: the index: %v", err)
 		}
@@ -668,7 +668,7 @@ func (n *network) status() map[string]any {
 		"seeder": seeder, "shares": shares, "port": n.port,
 		"public": n.public, "mapped": n.mapped, "listens": n.port > 0,
 		"packages": held, "bytes": bytes, "stats": n.stats,
-		"directory": netDirAddress, "recent": append([]netTransfer{}, n.recent...),
+		"directory": netDirAddress, "index_url": indexAddress(), "recent": append([]netTransfer{}, n.recent...),
 	}
 	if !n.lastDir.IsZero() {
 		out["announced"] = n.lastDir.UTC()

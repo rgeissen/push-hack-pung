@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """scripts/vital-bank-to-pung.py <bank .vitalbank or .zip> <out data dir> --bank "<name>" --collection "<name>"
-   [--colour violet] [--credit "<words>"]
+   [--colour violet] [--maker "<name>"] [--credit "<words>"]
 
 Turns a bank of .vital presets (the format of the synth Vivace's engine comes from) into presets of Pung's own
 store for Vivace, as a Pung with the bank would have saved them, and one collection that holds them:
@@ -10,6 +10,7 @@ store for Vivace, as a Pung with the bank would have saved them, and one collect
 Tags are the maker's own word, the category each preset names (preset_style), in Live's words where one fits:
 Bass, Keys, Pad, Lead, Percussion (Percussive), Sequence (Rhythmic); Template, Experiment and SFX get none.
 Nothing is guessed from a name: that is Pung's suggestion on a player's Pung, for its player to confirm.
+--maker names who made the bank in each preset (pung.maker): the network shows the sounds as theirs, not as the sharer's.
 
 Made for pung.live's seeder (2026-12-07: Lucy Blake's free banks, shared with her words "experiment, modify,
 share"). A bank goes onto the network only where its maker allows sharing: say where in --credit."""
@@ -33,6 +34,7 @@ def main():
     ap.add_argument("--bank", dest="bank_name", required=True, help="the bank's folder: where a carried sound is filed")
     ap.add_argument("--collection", required=True)
     ap.add_argument("--colour", default="violet", choices=COLOURS)
+    ap.add_argument("--maker", default="", help="who made the bank: written into each preset (pung.maker), its \"by\" on the network")
     ap.add_argument("--credit", default="")
     a = ap.parse_args()
 
@@ -60,6 +62,8 @@ def main():
                  "gain": 100, "edits": {}, "sound": sound}
         tag = STYLE.get(str(sound.get("preset_style", "")).strip())
         meta = {"created": now}
+        if a.maker:
+            meta["maker"] = a.maker.strip()[:40]
         if tag:
             meta["tags"] = [tag]
             tagged[tag] = tagged.get(tag, 0) + 1

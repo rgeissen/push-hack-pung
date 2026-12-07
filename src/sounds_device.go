@@ -881,8 +881,11 @@ func (lib *soundLib) routes(mux *http.ServeMux) {
 			return
 		}
 		var ref soundRef
-		if body(r, &ref) != nil || (ref.Source != "factory" && ref.Source != "user") {
-			fail(w, 400, `body must be a sound: {"source":"factory","index":5} or {"source":"user","name":"..."}`)
+		// a sound of the network is heard the same way, by its id, before anything
+		// is decided about it (a deployment's page, network.js: Play)
+		if body(r, &ref) != nil || (ref.Source != "factory" && ref.Source != "user" && ref.Source != "network") ||
+			(ref.Source == "network" && !validSHA(ref.Name)) {
+			fail(w, 400, `body must be a sound: {"source":"factory","index":5}, {"source":"user","name":"..."} or {"source":"network","name":"<id>"}`)
 			return
 		}
 		d.snd.mu.Lock()

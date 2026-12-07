@@ -765,6 +765,42 @@ type netObject struct {
 	// not a recommendation, and the finder's default filter.
 	Certified   bool      `json:"certified,omitempty"`
 	CertifiedAt time.Time `json:"certified_at,omitempty"`
+
+	// the index has a clip of it, which a page plays (netclips.go; the index
+	// says so in every answer that names it)
+	Clip bool   `json:"clip,omitempty"`
+	Wave string `json:"wave,omitempty"` // how the clip looks: its loudness over its length (clips.go, clipWave)
+}
+
+// markClips: what the index said it has a clip of, by kind/id, each with its
+// waveform where the index has one
+func (ix *netIndex) markClips(has map[string]string) {
+	if len(has) == 0 {
+		return
+	}
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	for k, wave := range has {
+		if o := ix.objs[k]; o != nil {
+			o.Clip = true
+			if wave != "" {
+				o.Wave = wave
+			}
+		}
+	}
+}
+
+// cleanWave: a waveform as a page may draw it: waveN characters 0-9a-z, or none
+func cleanWave(w string) string {
+	if len(w) != waveN {
+		return ""
+	}
+	for i := 0; i < len(w); i++ {
+		if c := w[i]; !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'z') {
+			return ""
+		}
+	}
+	return w
 }
 
 // remember: what a member answered, into the cache of things seen. Returns

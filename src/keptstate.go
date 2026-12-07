@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -48,6 +49,16 @@ type keptEntry struct {
 	Key    string `json:"key"`    // stateKey of what Live's plugin holds
 	Module string `json:"module"` // the device's module: a state never crosses modules
 	State  string `json:"state"`  // the device's state when Pung stopped
+	// Vals: the values of the device's parameters as the host had them (0..1,
+	// by the class's order). Several devices of one module can hold the SAME
+	// state in Live's plugin: every one loaded from the module's own rack and
+	// not asked for its state since (a Set that was not saved). Their kept
+	// states were then handed out in the order the plugins happened to come
+	// back, and five Vivaces on the owner's Push had each other's sounds
+	// after a restart of Pung (2026-12-07). The plugin sends each device the
+	// values it remembers when it reconnects (core's proxy.cpp, resend_), and
+	// those are that device's own: the kept state nearest to them is its.
+	Vals []float32 `json:"vals,omitempty"`
 }
 
 type keptFile struct {
@@ -88,6 +99,51 @@ func loadKeptStates(dir, live string, now time.Time) *keptStates {
 
 // take: the state kept for a device of module whose plugin holds held, once.
 func (k *keptStates) take(held, module string, now time.Time) (string, bool) {
+	return k.takeNearest(held, module, now, nil)
+}
+
+// contested: more than one kept state waits for a device of module whose
+// plugin holds held: which of them a device gets is decided by its values
+// (takeNearest), once the plugin has said them.
+func (k *keptStates) contested(held, module string, now time.Time) bool {
+	if k == nil {
+		return false
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if now.After(k.until) {
+		return false
+	}
+	key, n := stateKey(held), 0
+	for _, e := range k.entries {
+		if e.Key == key && e.Module == module {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// valsApart: how far two devices' values are from each other (no values on
+// one side: as far as can be, so an entry that has them is preferred)
+func valsApart(a, b []float32) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return math.MaxFloat64 / 4
+	}
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	sum := 0.0
+	for i := 0; i < n; i++ {
+		sum += math.Abs(float64(a[i]) - float64(b[i]))
+	}
+	return sum
+}
+
+// takeNearest: as take; where several kept states fit, the one whose values
+// are nearest to vals (the device's own, as its plugin sent them); with no
+// values to go by, the first.
+func (k *keptStates) takeNearest(held, module string, now time.Time, vals []float32) (string, bool) {
 	if k == nil {
 		return "", false
 	}
@@ -98,14 +154,22 @@ func (k *keptStates) take(held, module string, now time.Time) (string, bool) {
 	}
 	key := stateKey(held)
 	var others []string
+	at, best := -1, 0.0
 	for i, e := range k.entries {
 		if e.Key == key && e.Module == module {
-			k.entries = append(k.entries[:i], k.entries[i+1:]...)
-			return e.State, true
+			if d := valsApart(e.Vals, vals); at < 0 || d < best {
+				at, best = i, d
+			}
+			continue
 		}
 		if e.Module == module {
 			others = append(others, e.Key)
 		}
+	}
+	if at >= 0 {
+		e := k.entries[at]
+		k.entries = append(k.entries[:at], k.entries[at+1:]...)
+		return e.State, true
 	}
 	if len(others) > 0 {
 		log.Printf("kept states: %s's held state %s (%d bytes) is none of the kept %v", module, key, len(held), others)
@@ -204,7 +268,7 @@ func (p *provider) keptEntries(devs []*device, states map[*device]string) (entri
 		if key == "" {
 			key = stateKey("") // Live's plugin holds no state for it (adoptKept)
 		}
-		entries = append(entries, keptEntry{Key: key, Module: d.c.module, State: st})
+		entries = append(entries, keptEntry{Key: key, Module: d.c.module, State: st, Vals: d.valsNow()})
 	}
 	devices := len(entries)
 	for _, e := range p.kept.untaken(runningLive()) {
@@ -376,4 +440,40 @@ func liveIdentity() string {
 		}
 	}
 	return ""
+}
+
+// valsNow: the device's parameter values as the host has them (keptEntry.Vals)
+func (d *device) valsNow() []float32 {
+	out := make([]float32, len(d.norms))
+	for i := range d.norms {
+		out[i] = float32(math.Float64frombits(d.norms[i].Load()))
+	}
+	return out
+}
+
+// hostValues: the values the plugin sends a device that has just come back,
+// waited for: they arrive with the first block after its state was given
+// (never before: the plugin sends the state first), all in one block. Until
+// one has come, and a moment more; given up on after two seconds (a host
+// that processes no blocks), and then there is nothing to go by.
+func (d *device) hostValues() []float32 {
+	for waited := time.Duration(0); waited < hostValuesWait && d.hostSets.Load() == 0; waited += 50 * time.Millisecond {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if d.hostSets.Load() == 0 {
+		return nil
+	}
+	time.Sleep(150 * time.Millisecond)
+	return d.valsNow()
+}
+
+// hostValuesWait: how long a device waits for its plugin's values before it goes on without them
+var hostValuesWait = 2 * time.Second
+
+// valsIfSaid: the device's values if its plugin has said any, else nothing to go by
+func (d *device) valsIfSaid() []float32 {
+	if d.hostSets.Load() == 0 {
+		return nil
+	}
+	return d.valsNow()
 }

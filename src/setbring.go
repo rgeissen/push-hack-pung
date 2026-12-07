@@ -1,0 +1,334 @@
+package main
+
+// setbring.go: a kept project brought into Live (the owner, 2026-12-07:
+// "Keeping a whole Set as one stack").
+//
+//	POST /api/stack/bring {"name"}   starts it; one at a time
+//	GET  /api/stack/bring            how far it is
+//
+// Where Live answers through the Remote Script (a Push), Pung makes a NEW
+// MIDI track for every line of the stack, loads each device's own rack onto
+// it and gives the device the stack's patch. Nothing in the Set is replaced:
+// only tracks are added, at the end.
+//
+// The one thing that can go badly wrong is a load that lands on the wrong
+// track (`browser load` goes onto whatever track is selected: it replaced
+// the owner's Dexed once, 2026-11-27). So the track is selected, Live is
+// ASKED which one is selected, and only then is anything loaded; a line
+// whose track cannot be made or selected is left out whole and named.
+//
+// Live holds one instrument on a track: a line with two (a rack's chain
+// never has, a Set's track with an instrument rack may) is brought in as two
+// tracks.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
+)
+
+// bringLive: Live, asked through the Remote Script (a test stands in for it)
+var bringLive = liveCall
+
+// bringHost: what bringing a stack in needs of a deployment (a test has its own)
+type bringHost interface {
+	// rackOf: the browser's name of the device that plays this patch here, or why there is none
+	rackOf(patch *stackDoc) (string, error)
+	// devices: every Pung device there is now, by slot, with its browser name
+	devices() map[int]string
+	// load: the patch into the device at this slot
+	load(slot int, patch *stackDoc) error
+}
+
+var (
+	bringArrive = 45 * time.Second       // a device loaded in Live becomes a Pung device within this
+	bringPoll   = 250 * time.Millisecond // how often that is looked for
+)
+
+// bringState: how far a bring is, as the page reads it
+type bringState struct {
+	Name   string   `json:"name"`
+	State  string   `json:"state"` // running | done | failed
+	Step   string   `json:"step,omitempty"`
+	Done   int      `json:"done"`
+	Total  int      `json:"total"`
+	Tracks []string `json:"tracks,omitempty"` // the tracks it made
+	Left   []string `json:"left,omitempty"`   // what did not come, each with why
+	Error  string   `json:"error,omitempty"`
+}
+
+type bringDesk struct {
+	mu  sync.Mutex
+	now *bringState
+}
+
+func (h *Host) bringNow() *bringState {
+	h.bring.mu.Lock()
+	defer h.bring.mu.Unlock()
+	if h.bring.now == nil {
+		return nil
+	}
+	c := *h.bring.now
+	c.Tracks, c.Left = append([]string{}, c.Tracks...), append([]string{}, c.Left...)
+	return &c
+}
+
+// bringSplit: the lines as Live can hold them: one instrument or MIDI device
+// on a track, its effects behind it
+func bringSplit(lines []stackLine) []stackLine {
+	var out []stackLine
+	for _, l := range lines {
+		cur := stackLine{Name: l.Name}
+		leads, n := 0, 1
+		for _, d := range l.Devices {
+			if d.Kind != livedevice.Effect {
+				if leads > 0 {
+					out = append(out, cur)
+					n++
+					cur = stackLine{Name: fmt.Sprintf("%s %d", l.Name, n)}
+				}
+				leads++
+			}
+			cur.Devices = append(cur.Devices, d)
+		}
+		if len(cur.Devices) > 0 {
+			out = append(out, cur)
+		}
+	}
+	// the instrument first on its track (an effect loaded onto an empty MIDI track stays; an instrument
+	// loaded after it goes in front by itself, but the order is said, not hoped for)
+	for i := range out {
+		ds := out[i].Devices
+		for j, d := range ds {
+			if d.Kind != livedevice.Effect && j > 0 {
+				copy(ds[1:j+1], ds[:j])
+				ds[0] = d
+				break
+			}
+		}
+	}
+	return out
+}
+
+// bringSet brings the stack into Live, line by line, and says how far it is.
+func bringSet(bh bringHost, st *setStack, say func(func(*bringState))) error {
+	lines := bringSplit(st.lines())
+	total := 0
+	for _, l := range lines {
+		total += len(l.Devices)
+	}
+	say(func(b *bringState) { b.Total = total })
+	if total == 0 {
+		return errors.New("that stack holds no device")
+	}
+	// everything it needs is asked before anything is made: a stack that cannot come whole says so first
+	for _, l := range lines {
+		for _, d := range l.Devices {
+			if _, err := bh.rackOf(st.Entries[d.Entry].Patch); err != nil {
+				return err
+			}
+		}
+	}
+	type trackList struct {
+		Tracks []struct {
+			Ref  json.RawMessage `json:"ref"`
+			Kind string          `json:"kind"`
+		} `json:"tracks"`
+		Selected json.RawMessage `json:"selected"`
+	}
+	list := func() (*trackList, error) {
+		data, err := bringLive("track", "list", nil)
+		if err != nil {
+			return nil, err
+		}
+		var tl trackList
+		if err := json.Unmarshal(data, &tl); err != nil {
+			return nil, err
+		}
+		return &tl, nil
+	}
+	left := func(what, why string) {
+		say(func(b *bringState) { b.Left = append(b.Left, what+": "+why) })
+	}
+	for _, l := range lines {
+		say(func(b *bringState) { b.Step = "a track for " + l.Name })
+		before, err := list()
+		if err != nil {
+			return fmt.Errorf("Live does not answer: %v", err)
+		}
+		if _, err := bringLive("track", "create", map[string]any{"kind": "midi", "index": -1}); err != nil {
+			return fmt.Errorf("Live made no track for %s: %v", l.Name, err)
+		}
+		after, err := list()
+		if err != nil || len(after.Tracks) != len(before.Tracks)+1 || after.Tracks[len(after.Tracks)-1].Kind != "midi" {
+			return fmt.Errorf("Live made no track for %s", l.Name)
+		}
+		ref := after.Tracks[len(after.Tracks)-1].Ref
+		bringLive("track", "set", map[string]any{"track": ref, "name": l.Name}) //nolint:errcheck (a track without its name still plays)
+		say(func(b *bringState) { b.Tracks = append(b.Tracks, l.Name) })
+		for _, d := range l.Devices {
+			patch := st.Entries[d.Entry].Patch
+			what := l.Name + " › " + patch.Name
+			rack, _ := bh.rackOf(patch)
+			say(func(b *bringState) { b.Step = what })
+			// select, and ask: nothing is loaded onto a track Live did not confirm
+			if _, err := bringLive("track", "select", map[string]any{"track": ref}); err != nil {
+				left(what, "Live did not select its track")
+				say(func(b *bringState) { b.Done++ })
+				continue
+			}
+			if now, err := list(); err != nil || string(now.Selected) != string(ref) {
+				left(what, "another track was selected in Live")
+				say(func(b *bringState) { b.Done++ })
+				continue
+			}
+			had := bh.devices()
+			if _, err := bringLive("browser", "load", map[string]any{"name": rack + ".adg"}); err != nil {
+				left(what, "Live's browser does not have "+rack)
+				say(func(b *bringState) { b.Done++ })
+				continue
+			}
+			slot := -1
+			for wait := time.Duration(0); wait < bringArrive && slot < 0; wait += bringPoll {
+				time.Sleep(bringPoll)
+				for n, name := range bh.devices() {
+					if _, old := had[n]; !old && name == rack {
+						slot = n
+					}
+				}
+			}
+			if slot < 0 {
+				left(what, "it did not become a Pung device")
+				say(func(b *bringState) { b.Done++ })
+				continue
+			}
+			if err := bh.load(slot, patch); err != nil {
+				left(what, err.Error())
+			}
+			say(func(b *bringState) { b.Done++ })
+		}
+	}
+	return nil
+}
+
+// ---- this deployment as a bringHost ----------------------------------------------
+
+type hostBring struct{ h *Host }
+
+func (hb hostBring) rackOf(patch *stackDoc) (string, error) {
+	if patch == nil {
+		return "", errors.New("the stack names a device this Pung cannot read")
+	}
+	if unmet := hb.h.stackCheck(patch); len(unmet) > 0 {
+		return "", errors.New(stackWhy(unmet[0]))
+	}
+	c := hb.h.stackClass(patch)
+	if c == nil {
+		lead, _ := patch.lead()
+		return "", fmt.Errorf("%s is not a device in Live here yet", lead.ID)
+	}
+	if _, err := stackState(c, patch); err != nil {
+		return "", err
+	}
+	return rackName(c.Name), nil
+}
+
+func (hb hostBring) devices() map[int]string {
+	out := map[int]string{}
+	if hb.h.prov != nil {
+		for _, d := range hb.h.prov.list() {
+			out[d.s.Index] = rackName(d.c.Name)
+		}
+	}
+	return out
+}
+
+func (hb hostBring) load(slot int, patch *stackDoc) error {
+	d := hb.h.prov.device(slot)
+	if d == nil {
+		return errors.New("the device went away again")
+	}
+	// the device's own rack gives it a state first (the class's as it comes), and for a second after a
+	// state the host's values are held off (adopt): the patch goes in behind both, or the rack's state
+	// would load over it
+	for i := 0; i < 30 && d.stateSeq.Load() == 0; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	for i := 0; i < 300 && d.loading.Load(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return stackInto(d, patch, true)
+}
+
+func (h *Host) setBringRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/stack/bring", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name string `json:"name"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&b) != nil {
+			fail(w, 400, "which stack?")
+			return
+		}
+		st, path, err := h.readKept(b.Name)
+		if err != nil {
+			fail(w, 404, "%v", err)
+			return
+		}
+		if h.sleepingFile(path) {
+			fail(w, 409, "%s. Rejoin it on Pung's page and this plays again", whySleeping)
+			return
+		}
+		if _, err := bringLive("track", "list", nil); err != nil {
+			fail(w, 409, "Live does not answer here: bring it in from Live's own browser, device by device")
+			return
+		}
+		h.bring.mu.Lock()
+		if h.bring.now != nil && h.bring.now.State == "running" {
+			other := h.bring.now.Name
+			h.bring.mu.Unlock()
+			fail(w, 409, "“%s” is still being brought in", other)
+			return
+		}
+		now := &bringState{Name: st.Name, State: "running"}
+		h.bring.now = now
+		h.bring.mu.Unlock()
+		say := func(f func(*bringState)) {
+			h.bring.mu.Lock()
+			f(now)
+			h.bring.mu.Unlock()
+		}
+		go func() {
+			err := bringSet(hostBring{h}, st, say)
+			say(func(b *bringState) {
+				b.Step = ""
+				if err != nil {
+					b.State, b.Error = "failed", err.Error()
+				} else {
+					b.State = "done"
+				}
+			})
+			got := h.bringNow()
+			log.Printf("stacks: brought %q into Live: %d of %d devices on %d tracks%s%s", st.Name, got.Done-len(got.Left), got.Total,
+				len(got.Tracks), listing(" (left out: ", got.Left, ")"), errText(err))
+		}()
+		writeJSON(w, 200, map[string]any{"ok": true, "bringing": h.bringNow()})
+	})
+	mux.HandleFunc("GET /api/stack/bring", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"ok": true, "bringing": h.bringNow()})
+	})
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return ": " + strings.TrimSpace(err.Error())
+}

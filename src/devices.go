@@ -580,9 +580,9 @@ func (d *device) adoptKept() {
 	if d.stateSeq.Load() != 0 {
 		return // the plugin gave it a state
 	}
-	if kept, ok := d.p.kept.take("", d.c.module, time.Now()); ok {
+	if kept, ok := d.p.kept.takeNearest("", d.c.module, time.Now(), d.valsIfSaid()); ok {
 		d.liveMu.Lock()
-		d.keptGiven = &keptEntry{Key: stateKey(""), Module: d.c.module, State: kept}
+		d.keptGiven = &keptEntry{Key: stateKey(""), Module: d.c.module, State: kept, Vals: d.valsIfSaid()}
 		d.liveMu.Unlock()
 		if err := d.adopt(kept, false); err != nil {
 			log.Printf("%s: its state from before the restart: %v", d.c.Name, err)
@@ -713,6 +713,7 @@ type device struct {
 	loadMu   sync.Mutex
 	loading  atomic.Bool
 	stateSeq atomic.Uint64
+	hostSets atomic.Uint32 // how many values the host has set (keptstate.go, hostValues)
 }
 
 // heldMidi: the notes of blocks that could not run (Process), kept for the
@@ -985,6 +986,7 @@ func (d *device) applyParam(idx int, norm float64) {
 	if idx < len(d.norms) {
 		d.norms[idx].Store(math.Float64bits(norm))
 	}
+	d.hostSets.Add(1) // (hostValues: the plugin has said what it remembers)
 	if d.hostHeld() {
 		return // older than the state just given (adopt)
 	}
@@ -1297,6 +1299,12 @@ func (d *device) SetState(state string) error { return d.adopt(state, true) }
 // adopt loads a state: one Live's plugin gave (fromLive), or the one kept
 // for a device whose plugin holds none (adoptKept).
 func (d *device) adopt(state string, fromLive bool) error {
+	return d.adoptWith(state, fromLive, false, "", false)
+}
+
+// adoptWith: chosen: the kept state for it was already picked (given, has):
+// the second half of a state whose kept one had to wait for the device's values.
+func (d *device) adoptWith(state string, fromLive, chosen bool, given string, has bool) error {
 	var st struct {
 		MidiFX    int             `json:"midi_fx"`
 		OutCh     int             `json:"out_ch"`
@@ -1325,10 +1333,37 @@ func (d *device) adopt(state string, fromLive bool) error {
 		d.liveMu.Lock()
 		d.liveKey = stateKey(state)
 		d.liveMu.Unlock()
-		kept, ok = d.p.kept.take(state, d.c.module, time.Now())
+		if !chosen && d.p.kept.contested(state, d.c.module, time.Now()) {
+			// several devices of this module hold this same state in Live: which kept state is this
+			// device's is told by the values its plugin sends it, which come once this call has
+			// answered (keptstate.go, keptEntry.Vals). The state loads then; the device says so meanwhile.
+			if m := patchModule(st.Chain, d.c.Kind); m != d.c.module {
+				log.Printf("%s: refused a state for module %q (this device is %s)", d.c.Name, m, d.c.module)
+				return fmt.Errorf("a state for %q, not %s", m, d.c.module)
+			}
+			d.keptHold.Store(time.Now().Add(4 * time.Second).UnixNano())
+			seq := d.stateSeq.Add(1)
+			d.loading.Store(true)
+			go func() {
+				vals := d.hostValues()
+				if seq != d.stateSeq.Load() {
+					return // a newer state came meanwhile
+				}
+				k, got := d.p.kept.takeNearest(state, d.c.module, time.Now(), vals)
+				if err := d.adoptWith(state, true, true, k, got); err != nil {
+					log.Printf("%s: its state from before the restart: %v", d.c.Name, err)
+				}
+			}()
+			return nil
+		}
+		if chosen {
+			kept, ok = given, has
+		} else {
+			kept, ok = d.p.kept.take(state, d.c.module, time.Now())
+		}
 		if ok {
 			d.liveMu.Lock()
-			d.keptGiven = &keptEntry{Key: stateKey(state), Module: d.c.module, State: kept}
+			d.keptGiven = &keptEntry{Key: stateKey(state), Module: d.c.module, State: kept, Vals: d.valsIfSaid()}
 			d.liveMu.Unlock()
 			// (what the host sends behind the state is held off above: here
 			// it would be the recovered Set's values against the kept state's)
@@ -1365,9 +1400,12 @@ func (d *device) adopt(state string, fromLive bool) error {
 	d.snd.mu.Unlock()
 	seq := d.stateSeq.Add(1)
 	d.loading.Store(true)
-	go d.loadState(seq, st.Chain)
+	go stateLoader(d, seq, st.Chain)
 	return nil
 }
+
+// stateLoader: how a state a device adopted is loaded (a test that has no module looks at what would be)
+var stateLoader = (*device).loadState
 
 // loadState loads a state SetState was given, unless a newer one came or
 // the device closed.

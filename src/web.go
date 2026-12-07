@@ -456,6 +456,25 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 		d.s.Note(b.Note, max(0, min(127, b.Velocity)))
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
+	// the phrase a clip plays (clips.go), played through a device in Live: how a
+	// deployment's page lets a player hear a sound of the network (network.js)
+	mux.HandleFunc("POST /api/devices/{n}/phrase", func(w http.ResponseWriter, r *http.Request) {
+		d, ok := h.deviceFromPath(w, r)
+		if !ok {
+			return
+		}
+		var b struct {
+			Tags []string `json:"tags"`
+		}
+		json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&b) //nolint:errcheck
+		ph := clipPhrase(b.Tags)
+		end := 0.0
+		for _, n := range ph {
+			end = max(end, n.At+n.Len)
+		}
+		go playPhrase(d.s, ph)
+		writeJSON(w, 200, map[string]any{"ok": true, "seconds": end})
+	})
 	mux.HandleFunc("GET /api/devices/{n}/param", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)
 		if !ok {

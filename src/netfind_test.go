@@ -443,3 +443,37 @@ func TestTheNetworkSourceSaysWhyItIsEmpty(t *testing.T) {
 		t.Fatalf("an emulator has a network source: %+v", list)
 	}
 }
+
+// A preset this deployment knows of only because pung.live's index named it is fetched from a member that holds it.
+// The index's answers are remembered as heard from "pung.live"; taken for the preset's holder, no member was asked
+// and "nobody within reach offers it" was the answer for every preset found that way: a deployment's page could not
+// play or take one (the owner's Push with a Vivace in Live, 2026-12-07; the Push's own NETWORK source asks the members
+// and was not hit).
+func TestWhatTheIndexNamedIsFetchedFromItsHolder(t *testing.T) {
+	netWorld(t)
+	a, b := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, a, "Alex", netShares{Presets: true})
+	joinNetwork(t, b, "Bo", netShares{Presets: true})
+	givePreset(t, a, "free", "Fat Brass")
+	meet(t, a, b)
+	meet(t, b, a)
+	greetBoth(t, a, b)
+	var it netLibraryItem
+	for _, x := range a.h.netw.library().items("preset") {
+		it = x.netLibraryItem
+	}
+	if it.ID == "" {
+		t.Fatal("A offers nothing")
+	}
+	// B has heard of it from the index alone
+	b.h.netw.index.remember([]netLibraryItem{it}, netIndexName, "", netIndexName, time.Now())
+	if who := b.h.netw.whoHas("preset", it.ID); len(who) != 1 || who[0] != netIndexName {
+		t.Fatalf("B knows it as held by %v", who)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	state, name, err := b.h.netw.netSoundState(ctx, "free", it.ID)
+	if err != nil || name != "Fat Brass" || state == "" {
+		t.Fatalf("hearing what the index named: %q %q %v", name, state, err)
+	}
+}

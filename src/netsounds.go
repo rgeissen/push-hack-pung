@@ -161,17 +161,28 @@ func (n *network) fetchItemFrom(ctx context.Context, kind, id string, also []str
 	}
 	want := map[string]bool{}
 	for _, by := range n.whoHas(kind, id) {
-		want[by] = true
+		// (what the index answered is remembered as heard from "pung.live", which holds nothing: taken for a
+		// holder, it was the only one "wanted", no member was ever asked, and a preset found through the index
+		// could not be heard or taken at all - every certified one on a deployment's page. Found on the
+		// owner's Push with a real device, 2026-12-07.)
+		if by != netIndexName {
+			want[by] = true
+		}
 	}
 	for _, by := range also {
 		want[by] = true
 	}
 	ask := n.askable()
-	// nobody this deployment knows holds it: the index says who does, and
-	// each one is taken as a member only because its grant holds
-	// (netregistry.go). This is how a thing whose holders it has never met
-	// is fetched at all.
-	if len(want) == 0 && n.reg != nil {
+	within := false // a holder this deployment knows of is within reach
+	for _, m := range ask {
+		within = within || want[m.ID]
+	}
+	// nobody this deployment knows and can reach holds it: the index says
+	// who does, and each one is taken as a member only because its grant
+	// holds (netregistry.go). This is how a thing whose holders it has
+	// never met is fetched at all.
+	if !within && n.reg != nil {
+		want = map[string]bool{}
 		if more, err := n.reg.holders(ctx, kind, id); err == nil && len(more) > 0 {
 			for _, m := range more {
 				want[m.ID] = true

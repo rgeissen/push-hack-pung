@@ -72,12 +72,13 @@ func indexAddress() string {
 // index at the account's host, as before: netWorld in the tests sets both)
 
 var (
-	indexWait    = 8 * time.Second // one call to the index
-	indexAnnEver = 6 * time.Hour   // the whole library announced again, even unchanged
-	indexQuiet   = 2 * time.Minute // the index is left alone this long after it failed
-	indexMaxRows = 500             // objects one answer carries
-	indexMaxAnn  = 2000            // records one announcement carries
-	indexBodyMax = int64(8 << 20)  //
+	indexWait    = 8 * time.Second  // one call to the index
+	indexAnnWait = 75 * time.Second // a whole library announced to it
+	indexAnnEver = 6 * time.Hour    // the whole library announced again, even unchanged
+	indexQuiet   = 2 * time.Minute  // the index is left alone this long after it failed
+	indexMaxRows = 500              // objects one answer carries
+	indexMaxAnn  = 2000             // records one announcement carries
+	indexBodyMax = int64(8 << 20)   //
 	errNoIndex   = errors.New("the index did not answer")
 )
 
@@ -94,6 +95,9 @@ type netIndexRecord struct {
 	Tags    []string  `json:"tags,omitempty"`
 	Size    int64     `json:"size,omitempty"`
 	Made    time.Time `json:"made,omitempty"`
+	// Credit: who made it, where that is not the member announcing it (a sound whose file names its maker:
+	// pungMeta.Maker). The index shows it as the sound's "by".
+	Credit string `json:"credit,omitempty"`
 }
 
 type netIndexAnnounce struct {
@@ -120,8 +124,12 @@ type netIndexQuery struct {
 	Stars   float64   `json:"stars,omitempty"`
 	Newer   time.Time `json:"newer,omitempty"`
 	Factory bool      `json:"factory,omitempty"`
-	Offset  int       `json:"offset,omitempty"`
-	Limit   int       `json:"limit,omitempty"`
+	// Certified: only what pung.live has signed (the finder's default filter).
+	// Without it the index answered its best 500 of everything, and a filter
+	// for the certified found none among them it had a signature for.
+	Certified bool `json:"certified,omitempty"`
+	Offset    int  `json:"offset,omitempty"`
+	Limit     int  `json:"limit,omitempty"`
 }
 
 type netIndexObject struct {
@@ -133,6 +141,8 @@ type netIndexObject struct {
 	Flags   int      `json:"flags,omitempty"`
 	By      string   `json:"by,omitempty"`
 	Also    []string `json:"also,omitempty"` // the same sound under other names
+	Clip    bool     `json:"clip,omitempty"` // the index has a clip of it to play (netclips.go)
+	Wave    string   `json:"wave,omitempty"` // and this is how it looks (clips.go, clipWave)
 }
 
 type netIndexAnswer struct {
@@ -144,6 +154,10 @@ type netIndexAnswer struct {
 	Modules []browseFacet    `json:"modules,omitempty"`
 	Tags    []browseFacet    `json:"tags,omitempty"`
 	Makers  []browseFacet    `json:"makers,omitempty"`
+	// the certifications of what it found, as pung.live signed them: how a
+	// deployment learns of a certification made at pung.live's desk at all
+	// (it goes to the index; the members pass it on from there: netcert.go)
+	Certs []signedCert `json:"certs,omitempty"`
 }
 
 type netIndexHolders struct {
@@ -158,16 +172,19 @@ type netIndexHolders struct {
 type netRegistry struct {
 	n    *network
 	http *http.Client
+	slow *http.Client // a clip on its way (netclips.go): a megabyte, maybe over a slow line
 
 	mu     sync.Mutex
 	quiet  time.Time // it failed: left alone until then
 	root   string    // the library root last announced
 	said   time.Time
 	lastNo string
+	// clipping: a round of clips is on its way (netclips.go)
+	clipping bool
 }
 
 func newNetRegistry(n *network) *netRegistry {
-	return &netRegistry{n: n, http: &http.Client{Timeout: indexWait}}
+	return &netRegistry{n: n, http: &http.Client{Timeout: indexWait}, slow: &http.Client{Timeout: clipSendWait}}
 }
 
 // up: the index is worth asking just now
@@ -199,6 +216,10 @@ func (r *netRegistry) why() string {
 // call: one of the three, signed so that a Push can speak for itself with
 // no browser (the same proof the directory takes: netdir.go)
 func (r *netRegistry) call(ctx context.Context, path string, in, out any) error {
+	return r.callVia(ctx, r.http, path, in, out)
+}
+
+func (r *netRegistry) callVia(ctx context.Context, client *http.Client, path string, in, out any) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
@@ -226,7 +247,7 @@ func (r *netRegistry) call(ctx context.Context, path string, in, out any) error 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Pung/"+buildVersion)
-	res, err := r.http.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		r.failed(err)
 		return err
@@ -297,12 +318,21 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 	var out struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error,omitempty"`
+		// the presets of this member's the index has no clip of yet: they
+		// are made here and sent (netclips.go). An index before clips says
+		// nothing, and nothing is made.
+		WantClips []string `json:"want_clips,omitempty"`
 	}
-	if err := r.call(ctx, "/v1/index/announce", ann, &out); err != nil {
+	// (with the patient client: a library of hundreds of new sounds takes a small server longer than a question does.
+	// pung.live's seeder, 468 presets, ran into the 8 s of a question at every first announcement, 2026-12-07)
+	if err := r.callVia(ctx, r.slow, "/v1/index/announce", ann, &out); err != nil {
 		return err
 	}
 	if !out.OK {
 		return errors.New(out.Error)
+	}
+	if len(out.WantClips) > 0 {
+		go r.sendClips(out.WantClips)
 	}
 	r.mu.Lock()
 	r.root, r.said = ix.Root, time.Now()
@@ -318,8 +348,12 @@ func recordOf(it netLibraryItem, account, nick string) netIndexRecord {
 	if bank == "" {
 		bank = account
 	}
-	return netIndexRecord{ID: it.ID, Kind: it.Kind, Name: it.Name, Module: it.Module,
+	rec := netIndexRecord{ID: it.ID, Kind: it.Kind, Name: it.Name, Module: it.Module,
 		Modules: it.Modules, Bank: bank, Tags: it.Tags, Size: it.Size, Made: it.Made}
+	if it.By != "" && it.By != nick {
+		rec.Credit = it.By
+	}
+	return rec
 }
 
 // ---- query ------------------------------------------------------------------
@@ -341,6 +375,17 @@ func (r *netRegistry) ask(ctx context.Context, q netIndexQuery) (*netIndexAnswer
 		return nil, errors.New(out.Error)
 	}
 	now := time.Now()
+	// pung.live's word on what was found, checked here as from anyone: a
+	// signature that does not hold is nothing (netcert.go, readCert)
+	learned := 0
+	for _, sc := range out.Certs {
+		if r.n.certs != nil && r.n.certs.learn(sc) {
+			learned++
+		}
+	}
+	if learned > 0 {
+		r.n.certs.save()
+	}
 	items := make([]netLibraryItem, 0, len(out.Objects))
 	for _, o := range out.Objects {
 		it, err := cleanFound(netLibraryItem{ID: o.ID, Kind: o.Kind, Name: o.Name, Module: o.Module,
@@ -355,6 +400,13 @@ func (r *netRegistry) ask(ctx context.Context, q netIndexQuery) (*netIndexAnswer
 	}
 	if len(items) > 0 {
 		r.n.index.remember(items, netIndexName, "", netIndexName, now)
+		clips := map[string]string{}
+		for _, o := range out.Objects {
+			if o.Clip {
+				clips[o.Kind+"/"+o.ID] = cleanWave(o.Wave)
+			}
+		}
+		r.n.index.markClips(clips)
 		r.n.index.save()
 	}
 	return &out, nil

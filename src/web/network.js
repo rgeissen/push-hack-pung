@@ -183,7 +183,7 @@
   //
   // What is shown is what this deployment has been shown by the members it
   // asked. The foot says so rather than pretending to be the whole world.
-  const ROWH = 44;       // one row, border included (app.css)
+  const ROWH = 56;       // one row, border included (app.css)
   const PAGE = 100;      // rows asked for at a time
   const OVER = 6;        // rows drawn above and below the view
 
@@ -203,6 +203,7 @@
     p.set("sort", B.sort);
     if (B.module) p.set("module", B.module);
     if (B.tag) p.set("tag", B.tag);
+    if (B.maker) p.set("maker", B.maker);
     if (B.plays) p.set("plays", "1");
     if (B.cert) p.set("certified", "1");
     if (B.stars) p.set("stars", String(B.stars));
@@ -308,6 +309,95 @@
       : "";
   }
 
+  // ---- hearing it ----------------------------------------------------------------
+  //
+  // A preset is heard before it is taken (the owner, 2026-12-07: "We need a
+  // play button to hear the sounds"): the dock plays it (player.js). On a
+  // deployment through a device of its instrument in the Set, as the Push
+  // plays a sound of the network: nothing is saved until Keep it, and Put
+  // back gives the device its sound of before. Where the Set has none, and on
+  // pung.live, the clip the index has (a few seconds the sharer's Pung made:
+  // clips.go), drawn by the waveform the index keeps with it.
+  const PL = window.PungPlayer || null;
+  const D = { list: [], at: 0 };
+  async function devicesHere() {
+    if (PUBLIC) return [];
+    if (Date.now() - D.at < 5000) return D.list;
+    const v = await api("/api/pung-devices").catch(() => ({}));
+    D.list = (v && v.devices) || [];
+    D.at = Date.now();
+    return D.list;
+  }
+  function clipURL(o) {
+    if (!o || !o.clip) return "";
+    if (PUBLIC) return SRC.clip ? SRC.clip(o.id) : "";
+    const base = String((S.n && S.n.index_url) || "").replace(/\/+$/, "");
+    return base ? `${base}/v1/index/clip/${encodeURIComponent(o.id)}.aac` : "";
+  }
+  const modName = (id) => ((B.mods || []).find((m) => m.id === id) || {}).name || id || "";
+  // on pung.live nothing is taken: the place switcher goes to the deployment that will hold it
+  function openPlaces() {
+    const b = document.querySelector("[data-places] .pls-btn");
+    if (b) setTimeout(() => { b.scrollIntoView({ block: "nearest" }); b.click(); }, 0);
+  }
+  // hearable: there is a way to hear it here (on pung.live only a clip is one)
+  const hearable = (o) => !!(PL && o && o.kind === "preset" && (!PUBLIC || o.clip));
+  function itemOf(o, devs) {
+    const it = { key: `preset/${o.id}`, name: o.name || o.id.slice(0, 8), tags: o.tags || [], wave: o.wave || "", seconds: 6, kept: !!o.here,
+      sub: [modName(o.module), o.by ? "from " + o.by : "", PL.leaf(o.tags)].filter(Boolean).join(" · ") };
+    const url = clipURL(o);
+    if (url) it.clip = url;
+    if (PUBLIC) { it.link = { label: "Open on your Pung", go: openPlaces }; return it; }
+    const d = (devs || []).find((x) => x.module === o.module);
+    if (d) it.device = { n: d.n, name: d.name || d.module, track: d.track || "", ref: { source: "network", name: o.id, label: o.name || "" } };
+    else if (!url) it.why = `Put ${modName(o.module) || "its instrument"} in your Set to hear it here: there is no recording of it yet`;
+    if (!o.here && canTake(o)) it.keep = async (item, tried) => {
+      const v = tried ? await post(`/api/devices/${tried.n}/sounds/keep`, {}) : await post("/api/network/take", { kind: "preset", id: o.id });
+      if (v.ok === false) { toast(v.error, true); return false; }
+      toast(`“${o.name}” is yours now`);
+      await read();
+      B.pages.clear();
+      await page(pageOf(B.first), { ask: "0" });
+      draw();
+      return true;
+    };
+    return it;
+  }
+  // hear: this one, standing among the rows held around it (previous, next, Keep playing)
+  async function hear(o, i) {
+    const key = `preset/${o.id}`;
+    if (PL.key() === key) { PL.toggle(); return; }
+    const devs = await devicesHere();
+    const q = [];
+    const at = i === undefined ? Math.max(0, B.at) : i;
+    for (let k = Math.max(0, at - 20); k < Math.min(B.total, at + 80); k++) { const x = rowAt(k); if (hearable(x)) q.push(itemOf(x, devs)); }
+    PL.play(q.find((x) => x.key === key) || itemOf(o, devs), q.length ? q : null);
+  }
+  function playBig(o) {
+    if (!hearable(o)) return "";
+    const on = PL.key() === `preset/${o.id}` && PL.active();
+    return `<button type="button" class="btn nb-play-big${on ? " on" : ""}" data-play>${on ? "Pause" : "Hear it"}</button>`;
+  }
+  // waves: the rows in view, each drawn by its sound; the one playing shows how far it is
+  function waves() {
+    if (!PL) return;
+    document.querySelectorAll("#nb-list canvas[data-wf]").forEach((cv) => {
+      const o = rowAt(+cv.dataset.wf);
+      if (!o) return;
+      const c = PL.css(PL.hueVar(o.tags)) || "#888", on = PL.key() === `preset/${o.id}`;
+      PL.wave(cv, o.wave || "", on ? PL.frac() : 1, on ? PL.css("--amber") : c, on ? c + "66" : c);
+    });
+  }
+  if (PL) {
+    PL.on(() => { if ($("nb-list")) draw(); });
+    PL.frame(() => {
+      const cv = document.querySelector("#nb-list .nb-row.on canvas[data-wf]");
+      if (!cv) return;
+      const o = rowAt(+cv.dataset.wf);
+      if (o) PL.wave(cv, o.wave || "", PL.frac(), PL.css("--amber"), (PL.css(PL.hueVar(o.tags)) || "#888") + "66");
+    });
+  }
+
   function canTake(o) {
     const sh = (S.n && S.n.shares) || {};
     // (a collection is its presets: it is taken where presets are)
@@ -335,21 +425,30 @@
   }
 
   function rowHTML(o, i) {
-    if (!o) return `<article class="nb-row" data-i="${i}"><span class="nb-kind"> </span><span class="nb-name" style="opacity:.35">…</span></article>`;
+    if (!o) return `<article class="nb-row" data-i="${i}"><span class="nb-kind"> </span><span class="nb-name"><b style="opacity:.35">…</b></span></article>`;
+    const key = `${o.kind}/${o.id}`, on = !!PL && PL.key() === key;
     let what = o.kind === "module"
       ? (o.by ? esc(o.by) : "")
-      : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map(esc).join(", ");
+      : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map((m) => esc(modName(m))).join(", ");
     if (o.kind === "collection" && o.count) what = `${esc(plural(o.count, "preset"))} · ${what}`;
-    return `<article class="nb-row${i === B.at ? " at" : ""}" data-i="${i}" data-id="${esc(o.kind)}/${esc(o.id)}" role="option" aria-selected="${i === B.at}">
-      <span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}</span>
-      <span class="nb-name">${cert(o)}${esc(o.name || o.id.slice(0, 8))}${chip(o)}</span>
-      <span class="nb-what">${what}</span>
-      ${stars(o)}
-      <span class="nb-n">${o.ratings ? `${(o.stars || 0).toFixed(1)} · ${o.ratings}` : "—"}</span>
-      <span class="nb-offers">${o.kind === "module" ? "" : `held by ${o.offers || 0}`}</span>
-      <span class="nb-by">${o.kind === "module" ? "" : o.by ? "from " + esc(o.by) : ""}</span>
+    if (o.kind !== "module" && o.by) what += ` · from ${esc(o.by)}`;
+    const name = o.name || o.id.slice(0, 8), leaf = PL ? PL.leaf(o.tags) : "";
+    const first = hearable(o)
+      ? `<button type="button" class="nb-pp" data-play aria-label="Hear ${esc(name)}">${on && PL.active() ? PL.PAUSE : PL.PLAY}</button><canvas class="nb-wf" data-wf="${i}" aria-hidden="true"></canvas>`
+      : `<span class="nb-kind ${esc(o.kind)}">${esc(KINDS[o.kind] || o.kind)}${o.kind === "preset" ? "<small>no recording yet</small>" : ""}</span>`;
+    // what the players said, each in a column of its own (the owner, 2026-12-07: "the terms are all over the place
+    // ... we should have columns for that"): the stars and how many voted, how many players have it
+    const rate = o.ratings ? `<b>★ ${(o.stars || 0).toFixed(1)}</b><small>${o.ratings}</small>` : "";
+    const have = o.kind === "module" ? "" : String(o.offers || 0);
+    if (o.flags) what += ` · <span class="nb-flagged" title="Members flagged this">⚑ ${o.flags}</span>`;
+    return `<article class="nb-row${i === B.at ? " at" : ""}${on ? " on" : ""}" data-i="${i}" data-id="${esc(key)}" role="option" aria-selected="${i === B.at}">
+      ${first}
+      <span class="nb-name"><b>${cert(o)}${esc(name)}</b><small>${what}</small></span>
+      <span class="nb-tagc">${leaf ? `<i style="background:var(${PL.hueVar(o.tags)})"></i>${esc(leaf)}` : ""}</span>
+      <span class="nb-rate" title="${o.ratings ? esc(`${(o.stars || 0).toFixed(1)} of 5 from ${plural(o.ratings, "vote")}`) : "not rated yet"}">${rate}</span>
+      <span class="nb-have" title="${have ? esc(plural(+have, "player") + (have === "1" ? " has it" : " have it")) : ""}">${have}</span>
       ${act(o)}
-      ${o.flags ? `<span class="nb-flagged" title="Members flagged this">⚑ ${o.flags}</span>` : `<span></span>`}
+      <button type="button" class="nb-more" data-more aria-label="About ${esc(name)}">›</button>
     </article>`;
   }
 
@@ -366,9 +465,8 @@
     };
     set("module", B.kinds.module); set("preset", B.kinds.preset); set("stack", B.kinds.stack);
     set("collection", B.kinds.collection);
-    $("nb-count").textContent = B.total
-      ? `${B.total.toLocaleString()} ${B.total === 1 ? "thing" : "things"}`
-      : "nothing to show";
+    const word = { preset: "preset", stack: "stack", module: "instrument", collection: "collection" }[B.kind] || "thing";
+    $("nb-count").textContent = B.total ? `${B.total.toLocaleString()} ${word}${B.total === 1 ? "" : "s"}` : "nothing to show";
     tall.style.height = `${Math.max(0, B.total) * ROWH}px`;
     if (!B.total) {
       box.style.transform = "translateY(0)";
@@ -392,6 +490,7 @@
     }
     box.innerHTML = html;
     wireRows();
+    waves();
     foot();
     both();
     certLine();
@@ -510,7 +609,7 @@
     const mods = $("nb-mods"), makers = $("nb-makers"), tags = $("nb-tags");
     if (!mods) return;
     tags.innerHTML = B.tags.slice(0, 40).map((m) => `<li><button type="button" data-tag="${esc(m.id)}" aria-pressed="${B.tag === m.id}">
-      <span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
+      ${PL ? `<i class="hue" style="background:var(${PL.hueVar([m.id])})"></i>` : ""}<span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
       || `<li><span class="n" style="padding:4px 6px">nothing tagged yet</span></li>`;
     tags.querySelectorAll("[data-tag]").forEach((b) => (b.onclick = () => {
       B.tag = B.tag === b.dataset.tag ? "" : b.dataset.tag;
@@ -538,15 +637,14 @@
   function wireRows() {
     document.querySelectorAll("#nb-list .nb-row").forEach((el) => {
       el.onclick = (e) => {
-        if (e.target.closest("button, a")) return;
-        const o = rowAt(+el.dataset.i);
-        if (o) sheet(o);
+        const i = +el.dataset.i, o = rowAt(i);
+        if (!o) return;
+        if (e.target.closest("[data-more]")) { sheet(o); return; }
+        if (e.target.closest("button, a") && !e.target.closest("[data-play]")) return;
+        if (hearable(o)) { B.at = i; hear(o, i); } else sheet(o);
       };
     });
-    document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = () => take(b, b.dataset.take)));
-    document.querySelectorAll("#nb-list .nb-stars").forEach((row) => {
-      row.querySelectorAll("[data-rate]").forEach((b) => (b.onclick = () => rate(row.dataset.for, +b.dataset.rate)));
-    });
+    document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); take(b, b.dataset.take); }));
   }
 
   async function take(b, what) {
@@ -617,6 +715,7 @@
         ? "One account, one vote. The stars are cast on the players' own deployments and travel the network signed; this page only reads them."
         : "One account, one vote. Your stars travel the network signed with your deployment's own key, and the order everyone sees is worked out on their own machine from what they have heard."}</p>
       <div class="sheet-actions">
+        ${playBig(o)}
         ${PUBLIC
           ? `<p class="note nb-where">This page shows what the network holds. ${o.kind === "module"
               ? `Install it on one of your deployments, on its own page.`
@@ -630,6 +729,8 @@
         <button type="button" class="btn" data-sheet-flag="${esc(o.kind)}/${esc(o.id)}">Report it</button>`}
       </div>`;
     body.querySelectorAll(".nb-stars [data-rate]").forEach((b) => (b.onclick = () => rate(`${o.kind}/${o.id}`, +b.dataset.rate)));
+    const pb = body.querySelector("[data-play]");
+    if (pb) pb.onclick = () => { hear(o); dlg.close(); };
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
     if (body.querySelector("[data-sheet-flag]")) body.querySelector("[data-sheet-flag]").onclick = async () => {
@@ -678,8 +779,13 @@
       if (top < sc.scrollTop) sc.scrollTop = top;
       else if (bot > sc.scrollTop + sc.clientHeight) sc.scrollTop = bot - sc.clientHeight;
       draw();
+      // where the hand rests is heard, as in the Push's own browser (150 ms: a run through the list plays nothing)
+      clearTimeout(restT);
+      const at = B.at;
+      restT = setTimeout(() => { const o = rowAt(at); if (at === B.at && hearable(o) && PL.key() !== `preset/${o.id}`) hear(o, at); }, 150);
     };
   }
+  let restT = 0;
   let wired = false;
   function wireBarOnce() {
     if (wired || !$("nb-q")) return;
@@ -693,6 +799,41 @@
   // fixed by that section (scopes.js). The Network section no longer browses:
   // the things are where the things are.
   window.PungFinder = {
+    // narrow: the finder narrowed to one maker's sounds and, where asked, the first of them heard (pung.live's
+    // spotlight on a maker: site/netpublic.js)
+    async narrow(by) {
+      B.maker = (by && by.maker) || ""; B.tag = ""; B.q = (by && by.q) || ""; // (q: one thing by its name: the stack in the spotlight)
+      const q = $("nb-q");
+      if (q) q.value = B.q;
+      await fresh(true);
+      const sc = $("nb-scroll");
+      if (sc) sc.scrollIntoView({ block: "center", behavior: "smooth" });
+      const o = rowAt(0);
+      if (by && by.play && hearable(o)) { B.at = 0; draw(); hear(o, 0); }
+    },
+    // presetCounts: how many certified presets the network has for each instrument (the Instruments page says so
+    // on a card and offers to play them)
+    async presetCounts() {
+      if (!PUBLIC && !S.n) await read();
+      if (!PUBLIC && !(S.n && S.n.member)) return {};
+      const v = await SRC.find("kind=preset&certified=1&sort=rank&offset=0&limit=1" + (PUBLIC ? "" : "&ask=0"));
+      const out = {};
+      ((v && v.modules) || []).forEach((x) => (out[x.id] = x.count));
+      return out;
+    },
+    // hearModule: the network's presets for one instrument, played through the dock, best first
+    async hearModule(id, name) {
+      if (!PL) return 0;
+      if (!PUBLIC && !S.n) await read();
+      const v = await SRC.find(`kind=preset&module=${encodeURIComponent(id)}&certified=1&sort=rank&offset=0&limit=60` + (PUBLIC ? "" : "&ask=0"));
+      if (name && !(B.mods || []).some((x) => x.id === id)) B.mods = (B.mods || []).concat([{ id, name, count: 0 }]);
+      const rows = ((v && v.objects) || []).filter(hearable);
+      if (!rows.length) { toast(`No presets for ${name || id} can be heard yet`, true); return 0; }
+      const devs = await devicesHere();
+      const q = rows.map((o) => itemOf(o, devs));
+      PL.play(q[0], q);
+      return q.length;
+    },
     mount(kind) {
       wireBarOnce();
       if (PUBLIC) B.plays = false; // nothing plays "here": there is no deployment

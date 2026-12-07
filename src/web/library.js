@@ -39,7 +39,88 @@
   const MOVE_LIB = document.documentElement.dataset.kind === "move"; // (a Move: Schwung's My Presets are these)
   let rowsByKey = {}; // what each row's buttons act on
 
+  // ---- hearing one's own presets (player.js; site/docs/LIBRARY-UX.md) ---------------------------------------
+  // A preset of the player's is heard from its row: through a device of its instrument where the Set has one
+  // (the device tries it; Load it keeps it there, Put back gives the device its own again), else by the
+  // recording this Pung made of it (clipstore.go). Its waveform is its face. The page asks for the clips of
+  // the presets it shows; what is not made yet arrives a little later.
+  const PL = window.PungPlayer || null;
+  let clipBy = {};           // row key -> { id, state, wave, seconds, why }
+  let clipT = 0, clipTries = 0, shots = null;
+  async function askClips() {
+    if (!PL) return;
+    clearTimeout(clipT);
+    const items = [], keys = [];
+    Object.keys(rowsByKey).forEach((k) => { const it = rowsByKey[k]; if (it.row.kind === "user" && items.length < 200) { items.push({ module: it.module, name: it.row.name }); keys.push(k); } });
+    if (!items.length) return;
+    let v;
+    try { v = await post("/api/clips/want", { items }); } catch (e) { return; }
+    if (!v || !v.clips) return;
+    let making = 0;
+    v.clips.forEach((c, i) => { clipBy[keys[i]] = c; if (c.state === "making") making++; });
+    paintWaves();
+    if (making && clipTries++ < 40 && !$("library-view").hidden) clipT = setTimeout(askClips, 5000);
+  }
+  const tagsOf = (r) => (r.u && (r.u.tags || [])) || [];
+  function paintWaves() {
+    if (!PL) return;
+    document.querySelectorAll("#lib-list canvas.lib-wf").forEach((cv) => {
+      const k = cv.dataset.k, it = rowsByKey[k], c = clipBy[k] || {};
+      if (!it) return;
+      const hue = PL.css(PL.hueVar(tagsOf(it.row))) || "#888", on = PL.key() === "lib/" + k;
+      cv.classList.toggle("none", !c.wave);
+      PL.wave(cv, c.wave || "", on ? PL.frac() : 1, on ? PL.css("--amber") : hue, on ? hue + "66" : c.wave ? hue : PL.css("--line2"));
+    });
+  }
+  function itemOfRow(k) {
+    const it = rowsByKey[k];
+    if (!it) return null;
+    const m = mods.find((x) => x.id === it.module) || { name: it.module, devices: [] }, r = it.row, c = clipBy[k] || {};
+    const d = devices.find((x) => m.devices.includes(x.n));
+    const out = { key: "lib/" + k, name: r.name, tags: tagsOf(r), wave: c.wave || "", seconds: c.seconds || 6,
+      sub: [m.name, r.kind === "factory" ? "a factory sound" : "yours", PL.leaf(tagsOf(r))].filter(Boolean).join(" · ") };
+    if (c.state === "kept" && c.id) out.clip = `/api/clips/${c.id}.wav`;
+    if (d) {
+      out.device = { n: d.n, name: d.name || m.name, track: d.track || "", ref: r.ref };
+      out.keepLabel = "Load it"; out.keptLabel = `✓ Loaded on ${d.track || d.name || m.name}`;
+      out.keep = async (item, tried) => {
+        const res = await post(`/api/devices/${(tried || d).n}/sounds/keep`, tried ? {} : r.ref);
+        if (!res.ok) { $("lib-status").textContent = res.error || "Could not load it"; return false; }
+        $("lib-status").textContent = `Loaded ${r.name}`;
+        return true;
+      };
+    } else if (!out.clip) out.why = c.state === "making" ? "Its recording is being made: a moment, and press again" : `Put ${m.name} in your Set to hear it: this Pung has no recording of it`;
+    return out;
+  }
+  function hearRow(k) {
+    if (!PL) return;
+    if (PL.key() === "lib/" + k) { PL.toggle(); return; }
+    const it = rowsByKey[k];
+    const q2 = Object.keys(rowsByKey).filter((x) => rowsByKey[x].module === it.module).map(itemOfRow).filter(Boolean);
+    PL.play(q2.find((x) => x.key === "lib/" + k) || itemOfRow(k), q2);
+  }
+  function markPlaying() {
+    if (!PL) return;
+    document.querySelectorAll("#lib-list li[data-k]").forEach((li) => {
+      const on = PL.key() === "lib/" + li.dataset.k;
+      li.classList.toggle("on", on);
+      const b = li.querySelector(".lib-pp");
+      if (b) b.innerHTML = on && PL.active() ? PL.PAUSE : PL.PLAY;
+    });
+    paintWaves();
+  }
+  if (PL) {
+    PL.on(markPlaying);
+    PL.frame(() => {
+      const cv = document.querySelector("#lib-list li.on canvas.lib-wf");
+      if (!cv) return;
+      const k = cv.dataset.k, it = rowsByKey[k], c = clipBy[k] || {};
+      if (it) PL.wave(cv, c.wave || "", PL.frac(), PL.css("--amber"), (PL.css(PL.hueVar(tagsOf(it.row))) || "#888") + "66");
+    });
+  }
+
   async function load() {
+    if (!shots) fetch("/screens/index.json").then((r) => (r.ok ? r.json() : {})).then((j) => { shots = j || {}; if (!$("library-view").hidden) render(); }).catch(() => { shots = {}; });
     try {
       const [l, d, v, cl] = await Promise.all([api("/api/library"), api("/api/pung-devices").catch(() => ({ devices: [] })),
         vocab.length ? Promise.resolve(null) : api("/api/library/tags").catch(() => null),
@@ -156,29 +237,36 @@
       const devs = devices.filter((d) => m.devices.includes(d.n));
       const sub = [`${m.user.length} of yours`, m.favourites.length ? `${m.favourites.length} favourites` : "",
         m.named ? `${m.named} names known` : "", m.installed ? "" : "not installed"].filter(Boolean).join(" · ");
-      html += `<section class="lib-mod ${cls}" data-module="${esc(m.id)}"><header><h3>${esc(m.name)}</h3><span class="sub">${esc(kind)} · ${esc(sub)}</span>` +
+      const shot = shots && shots[m.id] && (shots[m.id].panel || shots[m.id].default);
+      html += `<section class="lib-mod ${cls}" data-module="${esc(m.id)}"><header>${shot ? `<img class="lib-shot" src="/screens/${encodeURIComponent(m.id)}/${encodeURIComponent(shot)}" alt="">` : ""}<h3>${esc(m.name)}</h3><span class="sub">${esc(kind)} · ${esc(sub)}</span>` +
         `<span class="acts">${m.user.length ? `<a class="tool" href="/api/sounds/${encodeURIComponent(m.id)}/export" download>Export</a>` : ""}` +
         `<label class="tool file">Import…<input type="file" data-import="${esc(m.id)}" accept=".zip,.json,application/zip,application/json" multiple></label></span></header>`;
       if (!rows.length) { html += `<p class="sub">No presets of yours yet: ${MOVE_LIB ? "one saved in Schwung on this Move, or on another of your Pungs, appears here." : "Save As in the device's Preset section, or on the Push, keeps one."}</p></section>`; return; }
-      html += `<ul class="lib-sounds">`;
+      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span></span><span></span></div><ul class="lib-sounds">`;
       rows.forEach((r) => {
         const k = key(m.id, r.ref.source === "user" ? r.name : `f:${r.ref.bank}:${r.ref.index}`);
         const loadBtns = devs.map((d) => `<button type="button" class="tool small" data-act="load" data-dev="${d.n}" data-k="${esc(k)}" title="Load on ${esc(d.track || d.name)}">Load on ${esc(d.track || d.name)}</button>`).join("");
-        let line;
+        let line, cols = false;
         if (renaming === k) {
           line = `<input class="rename" data-k="${esc(k)}" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}"><button type="button" class="tool small" data-act="rename-ok" data-k="${esc(k)}">Rename</button><button type="button" class="tool small" data-act="rename-no">Cancel</button>`;
         } else if (ask === k) {
           line = `<span class="nm">${esc(r.name)}</span><span class="ask">Delete for good?</span><button type="button" class="ico" data-act="delete-no" id="lib-no">No</button><button type="button" class="ico yes" data-act="delete-yes" data-k="${esc(k)}">Yes</button>`;
         } else {
           const cs = r.kind === "user" ? collsOf(m.id, r.name) : [];
-          line = `<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>${r.u ? tagChips(m.id, r.u, k) : ""}${loadBtns}` +
-            (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Collections">Coll</button>` : "") +
-            (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Ren</button>` +
-                                 `<button type="button" class="ico" data-act="delete" data-k="${esc(k)}" title="Delete" aria-label="Delete ${esc(r.name)}">Del</button>` : "") +
-            `<button type="button" class="ico star" data-act="fav" data-k="${esc(k)}" aria-pressed="${r.fav}" aria-label="Favourite ${esc(r.name)}">${r.fav ? "★" : "☆"}</button>`;
+          const hear = PL && (r.kind === "user" || devs.length)
+            ? `<button type="button" class="nb-pp lib-pp" data-act="play" data-k="${esc(k)}" aria-label="Hear ${esc(r.name)}">${PL.key() === "lib/" + k && PL.active() ? PL.PAUSE : PL.PLAY}</button>` +
+              (r.kind === "user" ? `<canvas class="lib-wf" data-k="${esc(k)}" aria-hidden="true"></canvas>` : `<span class="lib-wf"></span>`) : "";
+          // a row in columns: play, waveform, name, its tags, what can be done, the star
+          line = `${hear || '<span></span><span></span>'}<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>` +
+            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}<span class="lib-acts">${loadBtns}` +
+            (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Its collections">Collect</button>` : "") +
+            (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Rename</button>` +
+                                 `<button type="button" class="ico" data-act="delete" data-k="${esc(k)}" title="Delete" aria-label="Delete ${esc(r.name)}">Delete</button>` : "") +
+            `</span><button type="button" class="ico star" data-act="fav" data-k="${esc(k)}" aria-pressed="${r.fav}" aria-label="Favourite ${esc(r.name)}">${r.fav ? "★" : "☆"}</button>`;
+          cols = true;
         }
         if (collPanel === k && r.kind === "user") line += collPanelHTML(m.id, r.name, k);
-        html += `<li>${line}</li>`;
+        html += `<li data-k="${esc(k)}" class="${cols ? "cols" : ""}${PL && PL.key() === "lib/" + k ? " on" : ""}">${line}</li>`;
         rowsByKey[k] = { module: m.id, row: r };
       });
       html += `</ul></section>`;
@@ -198,6 +286,9 @@
     if (inp) { inp.focus(); inp.select(); }
     const no = $("lib-no");
     if (no) no.focus();
+    paintWaves();
+    clipTries = 0;
+    askClips();
   }
   async function act(path, body, msg) {
     const r = await post(path, body);
@@ -213,6 +304,7 @@
     const k = b.dataset.k, it = rowsByKey[k];
     const m = it && it.module, r = it && it.row;
     switch (b.dataset.act) {
+      case "play": return hearRow(k);
       case "fav": return act(`/api/library/${encodeURIComponent(m)}/fav`, r.ref);
       case "rename": renaming = k; ask = ""; return render();
       case "rename-no": renaming = ""; return render();

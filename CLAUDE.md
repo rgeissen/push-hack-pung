@@ -965,6 +965,85 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   added again unasked ("Bring it back" is the asking). A Pung that was installed again is not that case: it
   is in no account at all, and the page asks which it is.
 
+## A whole Set as one stack (0.12.0, 2026-12-07)
+
+The owner: "Keeping a whole Set as one stack / Also seed a sample stack for house music based on vivaci
+instrunents / So that we have something to show in the stacks department". `src/setkeep.go` and
+`src/setbring.go` say the whole; what they do not:
+
+- **A project's stack is kept in `<data>/racks`** (`POST /api/stack/keep {"name"}`), where a rack's saved
+  stacks and what the network hands over already were: so it is the player's other deployments' at once
+  and, where they share stacks, the network's, with nothing built for either. **The owner's Mac shares
+  stacks**: what is kept on his Push is public from his Mac within a minute (House Starter was, before the
+  seeder had it). Keep a test Set under a name that may be seen, or on a stand-in.
+- **A project is drawn and brought in by its LINES** (`setStack.lines()`): a track in Live, a chain in a
+  rack. So a Set's stack opens in the Rack (`asRack`: each track a chain that listens to everything) and a
+  rack's is brought into Live. `GET /api/stack/lines` is the open project without any state (a page draws
+  it); `GET /api/stack` carries the sounds and is for keeping and handing over.
+- **Bring into Live** (`POST /api/stack/bring`, a Push: it needs the Remote Script): a NEW MIDI track per
+  line, at the end; the device's own rack loaded onto it; the patch given once the rack's own state is
+  through. **Nothing is loaded onto a track Live did not confirm as selected** (`track list`'s `selected`
+  after every `track select`): `TestNothingIsLoadedOntoATrackLiveDidNotSelect` fails without that line.
+  About six seconds a device (the waits in `hostBring.load` are generous on purpose). The Remote Script
+  cannot delete a track: a test leaves its tracks in the Set (say so).
+- **A stack carries the sound an instrument's state only names** (`stackModule.Carried`, the instrument's
+  `preset_state`; Vivace): the device is given the small state, and the sound goes in behind it once
+  (`stackInto`, `device.carry`; a rack device the same, `rackDevice.Carried`). Factory sounds are named,
+  never carried. A stack's rack in Live's browser (`syncRacks`, one-device stacks) still has the small state
+  alone: where the file is missing it plays the bank and number, else Init. **Not seen with a sound of the
+  player's own on a real machine** (the house stack is factory sounds only).
+- **A part of a project is called by its own sound or by none** (`partState`): brought in on the owner's
+  Push, a drum machine and three effects came back with their own name as their sound.
+- **Devices of one instrument had each other's sounds after a restart of Pung** (found with the house Set,
+  2026-12-07; older than this work). A kept state is filed under the state Live's plugin holds
+  (`keptstate.go`), and every device loaded from the instrument's own rack and not asked for its state since
+  (a Set not saved) holds the SAME one: five Vivaces got the five kept states in the order their plugins
+  happened to come back. Now a kept state carries the device's parameter values as the host had them
+  (`keptEntry.Vals`); the plugin sends each device the values it remembers when it reconnects (core's
+  `proxy.cpp`, `resend_`: after `set_state` has answered, with the first block), and where several kept
+  states fit, a device waits for those values (`hostValues`, two seconds at most) and takes the nearest
+  (`takeNearest`). `TestDevicesOfOneModuleGetTheirOwnKeptState`,
+  `TestADeviceWaitsForItsValuesBeforeItTakesAContestedState`. On the owner's Push: three restarts, the
+  plugins back in another order each time, five of five right each time (`/tmp/where.py` there plays each
+  device and reads which track's meter moves: the way to tell a swap from a wrong picture). **The restart
+  INTO the fixed Pung still swaps** (the Pung before filed no values). A host that processes no blocks says
+  no values: then it is the first that fits, as before.
+- **House Starter** (`site/stacks/House Starter.json`, sha abb5b92c…): made on the owner's Push as a
+  player makes it (six MIDI tracks through the Remote Script: 9W9; Vivace Deep Sub; Drawbar Organ into
+  Junologue Chorus; Pulse Keys into MVerb; Bright Pluck into TapeDelay 1/8d; Glass Pad), kept by the one
+  press, brought in again beside itself in 57 s with all nine devices the same. Levels by Live's meter
+  (0.64 to 0.81), with everything sounding 173 of 400 percent busy and no late block. **By the numbers, not
+  by ear.** On the seeder (`data/racks/`, `share_stacks`), certified, and pung.live's Stacks page shows it
+  from the site's own copy (`stack-spotlight.json`, `build.py` `stack_spot_in`, `tests/stack-spot-test.py`).
+- The page: `scripts/library-check.py` keeps and drops a Set on a stand-in whose devices are made through
+  `devices.sock` (four of them, three lines), with Live's side of bringing it in stood in for.
+
+## The library's pages: Instruments, Presets, Stacks (new look, 0.12.0, 2026-12-07)
+
+The owner: the three pages "look outdated in regard to form and function - I expect a world-class experience"; he
+approved a working mockup the same day. The design, its decisions and its build notes are the site's
+(`site/docs/LIBRARY-UX.md`); what core holds:
+
+- **`src/web/player.js` is the dock**: what is heard, at the foot of every section, on a deployment's page and on
+  pung.live (the site's build copies it; it loads before `library.js`, `network.js` and `modules.js`). A section hands
+  it an item and the row it stands in. A sound is heard as a recording (a clip: `clips.go`, `clipstore.go`,
+  `netclips.go`) or through a device of its instrument in the Set (`sounds/try`, `POST /api/devices/{n}/phrase`),
+  with Keep it and Put back.
+- **A row is columns** (the owner, the same night: "the terms are all over the place ... we should have columns"):
+  `--nb-cols` in app.css is the one template for the finder's rows and the line that names them; your own presets
+  have theirs (`.lib-cols`). A new fact about a preset gets a column and a heading, never a loose word in the row.
+- **A stage is dark in both themes** (`--stage*`), a sound has the colour of what it is (`--t-*`, `hueVar`). The new
+  form is scoped to the three sections (`:is(.view.modules, .view.library, .view.presets, .view.stacks)`): the Live
+  view, the Rack and Setup keep theirs.
+- **The hero's five pictures are in core** (`src/web/hero/`, copies of the site's): after the site's `hero/*.png`
+  change, copy them again.
+- **Check after any change to these pages**: `scripts/library-check.py http://127.0.0.1:7734` against a stand-in
+  (the release tree with the new binary in the builder image, a preset or two in its `presets/<module>/`), the
+  site's `tests/finder-play-test.py`, `tests/runs-test.py <built site>`, and `scripts/places-check.py`.
+- **A clip is rendered in real time, in a child, at the lowest priority** (`pung -render-job`): an instrument that
+  renders into a ring of its own has holes for a host that asks faster. On a Mac it is rendered natively; Docker's
+  emulated x86 engine falls behind on heavy presets.
+
 ## Peers: a player's deployments, synchronizing directly (built and released 2026-11-29, Pung 0.7.0)
 
 `src/peers.go` has the design at its head. What it does not say, and what was learned:
@@ -1375,9 +1454,14 @@ this network by letting pung core participate as a client."*
   today (`site/pushlink.js` `KINDS`); what Pung runs on is "hardware" or its kind. **Device** is Live's word
   and only that: what a module becomes on a track ("a device in Live", "Pung device"). The site's code and
   the browser's keys still say device (`PungPush.devices`, `pung.devices`); the pages, the manual and the docs
-  never do for a deployment. The front page's and the Vision's headline, which said "at home on every device", is
-  **"Community-made instruments, at home wherever you play."** since 2026-12-02 (the owner's choice), in the
-  README's first line, the two pages' search descriptions and the server's welcome on Discord as well.
+  never do for a deployment. The front page's and the Vision's headline is
+  **"Where players and makers become one."** since 2026-12-07 (the owner's choice: "we must make sure it's reflected
+  everywhere"), in the README's first line, the front page's search description and the link preview picture as well;
+  the server's welcome and description on Discord since the same evening ("Also change discord"); the LinkedIn page
+  is the owner's own to change. The line
+  before it, "Community-made instruments, at home wherever you play." (2026-12-02, in place of "at home on every
+  device"), still opens the paragraph under the headline and the README's second paragraph: the hero must say
+  instruments. **The people are makers, never builders** (the same day); "build" is the verb and the buttons' word.
 
 ## The module pack
 
