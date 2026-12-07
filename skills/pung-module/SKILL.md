@@ -5,7 +5,7 @@ description: Make, port, review or package the engine of an instrument, audio ef
 
 # A module for Pung
 
-Pung runs instruments as devices in Ableton Live on a Push 3 Standalone, and distributes them. An instrument is built in the
+Pung runs instruments as devices in Ableton Live on a Push 3, and as a VST3 on a Mac or a PC, and distributes them. An instrument is built in the
 **Open Instrument format**: an **engine**, which is the same wherever Pung runs, and two interfaces on
 it, a hardware interface and a web interface. Pung gives every engine both interfaces for nothing. This
 skill is about the engine.

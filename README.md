@@ -6,7 +6,7 @@
 them in step across your machines, and gives each one a designed interface wherever it plays: on the hardware
 under your hands, in your DAW, or standalone.
 
-Today it runs on **Ableton Push 3 Standalone**, in Ableton Live: more than 130 instruments, each a device in Live
+Today it runs on **Ableton Push 3**, in Ableton Live: more than 130 instruments, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
 **Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
 VST3 host, a device's window showing what the Push shows, played with the pointer. And, from 0.10.0, on a

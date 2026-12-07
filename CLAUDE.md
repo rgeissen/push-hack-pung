@@ -1462,6 +1462,14 @@ this network by letting pung core participate as a client."*
 - **The host's section is named after the host** (the owner, 2026-11-30): Pung's own page calls its first
   section **Live**, with a green dot while the Set holds Pung devices. Live is the only host there is today;
   the day Pung learns another host's name it comes in `/api/status` as `host` and the tab follows.
+- **"Ableton Push 3", never "Push 3 Standalone", for where Pung runs** (the owner, 2026-12-07: "remove any occurrence
+  of Ableton push standalone, as now all Ableton push is supported regardless if standalone or not"): since the Max
+  for Live devices (0.9.0) a Push 3 connected to a computer in Control mode shows Pung's screen too. Public text names
+  the Push without its mode. **Kept on purpose**: the steps that put Pung ON a Push (the installer's cards, Get Pung
+  for a Push) still say "in Standalone mode", because the installer reaches only a Push that runs by itself; and a
+  fact about that unit says "a Push 3 playing on its own" (the Performance page's four cores and battery). The "3"
+  stays: no other Push has been seen with it. The sweep: `grep -rIn "Standalone"` over README, `skills/`,
+  `installer/ui`, and the site's pages and `build.py` must find only those steps.
 - **Deployment** (the owner's word, 2026-11-27, in place of "device"): a Pung that runs somewhere, a Push 3
   today (`site/pushlink.js` `KINDS`); what Pung runs on is "hardware" or its kind. **Device** is Live's word
   and only that: what a module becomes on a track ("a device in Live", "Pung device"). The site's code and
