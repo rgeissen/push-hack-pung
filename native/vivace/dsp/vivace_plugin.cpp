@@ -810,6 +810,15 @@ void loaded(Instance *in, int bank, int preset, const std::string &name, const s
     if (!err.empty()) plog("%s: %s", file.c_str(), err.c_str());
 }
 
+// a sound by its path, where it is in no bank (carried/): the bank and place are none
+bool load_file(Instance *in, const std::string &file, const json *edits) {
+    std::string err;
+    json j;
+    if (read_preset(file, j, err)) load_json(in, j, err, edits);
+    loaded(in, -1, -1, stem(file), file, err);
+    return err.empty();
+}
+
 bool load_preset(Instance *in, int bank, int preset, const json *edits = nullptr) {
     std::string file, name;
     {
@@ -1001,6 +1010,129 @@ void state_mods(Instance *in, const json &s); // (below: the routes a state name
 // preset file the sound came from (its place in the module's folder) and
 // holds every control that differs from it. A file that is gone: its bank
 // and number, else the Init sound, with the edits.
+// ---- a sound that travels with its preset ----------------------------------------------
+//
+// A state names its sound by its file (rel_path) and keeps only the edits on top, so that a device's state
+// stays small: Live keeps it in the Set, and the chain host restores it through a patch with room for 16 KB.
+// A preset that goes to another Pung needs the sound itself, which that Pung may not have (the player's own
+// files in presets/). So Pung saves a preset with preset_state: the state and, where it names a file of the
+// player's, that file's sound ("sound"). Where such a state arrives and the file is not here, load_state files
+// the sound where the state says (under presets/, else presets/Shared/), and the device's state is the small
+// one again from then on. Factory sounds come with Vivace and are never carried. (The owner, 2026-12-07: a
+// Vivace preset shared on the network named a file only its maker had, and played another sound elsewhere.)
+
+int state_text(Instance *in, char *buf, int len);
+void rescan(Instance *in);
+
+void make_dirs(const std::string &dir) {
+    for (size_t i = 1; i <= dir.size(); i++)
+        if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
+}
+
+// a name fit for a file: no folders, nothing a file system refuses, not hidden
+std::string file_part(std::string n) {
+    for (char &c : n)
+        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || (unsigned char)c < 32) c = '_';
+    while (!n.empty() && (n[0] == '.' || n[0] == ' ')) n.erase(0, 1);
+    while (!n.empty() && (n.back() == ' ' || n.back() == '.')) n.pop_back();
+    if (n.size() > 120) n.resize(120);
+    return n.empty() ? std::string("Sound") : n;
+}
+
+// where a carried sound goes, relative to the module's folder: carried/, never presets/. A sound heard from the
+// network before it is taken is not the player's (Pung's word: nothing is written to the library by hearing it),
+// and a taken one is the player's as a preset in Pung's store, not as a bank of Vivace's: carried/ is no bank,
+// is not offered to the player's other Pungs (their presets bring the sound themselves), and is where a Set
+// finds the sound again. The state's own place is kept below it (carried/<its folders>/<its name>.vital) where
+// it was under presets/ or carried/, else carried/Shared/<its name>.vital.
+std::string sound_place(const std::string &rel, const std::string &name) {
+    for (const char *root : {"presets/", "carried/"}) {
+        const size_t rl = strlen(root);
+        if (rel.compare(0, rl, root) != 0 || !ends_with(rel, ".vital")) continue;
+        std::string out = "carried", part;
+        bool ok = true;
+        size_t a = rl;
+        while (a <= rel.size()) {
+            size_t e = rel.find('/', a);
+            if (e == std::string::npos) e = rel.size();
+            part = rel.substr(a, e - a);
+            if (part.empty() || part == "." || part == "..") {
+                ok = false;
+                break;
+            }
+            out += "/" + file_part(e == rel.size() ? stem(part) : part);
+            a = e + 1;
+        }
+        if (ok && std::count(out.begin(), out.end(), '/') <= 4) return out + ".vital";
+    }
+    return "carried/Shared/" + file_part(name.empty() ? stem(rel) : name) + ".vital";
+}
+
+// files the sound and answers its full path ("" where it could not be written). A file already there with the
+// same sound is the one; one with another sound is left alone and the new one gets the next free name.
+std::string file_sound(Instance *in, const std::string &rel, const std::string &name, const json &sound) {
+    const std::string place = sound_place(rel, name);
+    const std::string base = in->dir + "/" + place.substr(0, place.size() - 6); // (without ".vital")
+    for (int k = 1; k < 100; k++) {
+        const std::string full = k == 1 ? base + ".vital" : base + " " + std::to_string(k) + ".vital";
+        json have;
+        std::string err;
+        struct stat st;
+        if (stat(full.c_str(), &st) == 0) {
+            if (read_preset(full, have, err) && have == sound) return full;
+            continue;
+        }
+        make_dirs(full.substr(0, full.rfind('/')));
+        const std::string tmp = full + ".part";
+        FILE *f = fopen(tmp.c_str(), "wb");
+        if (!f) {
+            plog("%s: cannot write a carried sound there", full.c_str());
+            return "";
+        }
+        const std::string text = sound.dump();
+        const bool ok = fwrite(text.data(), 1, text.size(), f) == text.size();
+        if (fclose(f) != 0 || !ok || rename(tmp.c_str(), full.c_str()) != 0) {
+            remove(tmp.c_str());
+            plog("%s: cannot write a carried sound there", full.c_str());
+            return "";
+        }
+        plog("filed a carried sound: %s", rel_path(in, full).c_str());
+        return full;
+    }
+    return "";
+}
+
+// preset_state: the state, with the sound it names where that is a file of the player's (presets/). A buffer too
+// small for it is answered with its own length, which makes Pung ask again with a bigger one (engine.go, cGet).
+int preset_state_text(Instance *in, char *buf, int len) {
+    std::vector<char> tmp(65536);
+    const int n = state_text(in, tmp.data(), int(tmp.size()));
+    if (n < 0) return -1;
+    std::string out(tmp.data(), size_t(n));
+    std::string file;
+    {
+        std::lock_guard<std::mutex> l(in->infoMu);
+        file = in->file;
+    }
+    if ((file.compare(0, 8, "presets/") == 0 || file.compare(0, 8, "carried/") == 0) && !out.empty() && out.back() == '}') {
+        std::string text;
+        if (read_text(in->dir + "/" + file, text)) {
+            try {
+                const json j = json::parse(text);
+                if (j.is_object()) {
+                    out.pop_back();
+                    out += ",\"sound\":" + j.dump() + "}";
+                }
+            } catch (...) {
+            }
+        }
+    }
+    if (int(out.size()) + 1 > len) return len;
+    memcpy(buf, out.data(), out.size());
+    buf[out.size()] = 0;
+    return int(out.size());
+}
+
 void load_state(Instance *in, const std::string &text) {
     json s;
     try {
@@ -1012,8 +1144,16 @@ void load_state(Instance *in, const std::string &text) {
     if (s.count("gain") && s["gain"].is_number()) in->gain = std::max(0.01f, std::min(2.0f, s["gain"].get<float>() / 100.0f));
     int bank = s.value("bank", 0), preset = s.value("preset", 0);
     const json edits = s.count("edits") ? s["edits"] : json::object();
-    std::string rel = s.value("file", std::string());
-    if (!rel.empty()) { // the file, wherever the library has it now
+    const std::string rel = s.value("file", std::string());
+    const bool carried = s.count("sound") && s["sound"].is_object();
+    // the file named, unless the state carries a sound and the file here is another one (a carried sound wins)
+    bool local = !rel.empty();
+    if (local && carried) {
+        json have;
+        std::string err;
+        local = read_preset(rel[0] == '/' ? rel : in->dir + "/" + rel, have, err) && have == s["sound"];
+    }
+    if (local) { // the file, wherever the library has it now
         const std::string full = rel[0] == '/' ? rel : in->dir + "/" + rel;
         int fb = -1, fp = -1;
         {
@@ -1026,13 +1166,23 @@ void load_state(Instance *in, const std::string &text) {
                         break;
                     }
         }
-        if (fb >= 0) {
-            load_preset(in, fb, fp, &edits);
+        struct stat st;
+        if (fb >= 0 || stat(full.c_str(), &st) == 0) { // (in no bank: a carried sound, by its path)
+            if (fb >= 0) load_preset(in, fb, fp, &edits);
+            else load_file(in, full, &edits);
             state_tables(in, s);
             state_mods(in, s);
             return;
         }
-        plog("the state's preset %s is gone: its bank and number, else Init", rel.c_str());
+        if (!carried) plog("the state's preset %s is gone: its bank and number, else Init", rel.c_str());
+    }
+    if (carried) { // the sound itself, carried by a shared preset (preset_state)
+        const std::string got = file_sound(in, rel, s.value("name", std::string()), s["sound"]);
+        if (!got.empty() && load_file(in, got, &edits)) {
+            state_tables(in, s);
+            state_mods(in, s);
+            return;
+        }
     }
     if (load_preset(in, bank, preset, &edits)) {
         state_tables(in, s);
@@ -1891,6 +2041,7 @@ int v2_get_param(void *instance, const char *key, char *buf, int len) {
     if (!strcmp(key, "ui_hierarchy")) return ui_hierarchy(buf, len);
     if (!strcmp(key, "gain")) return snprintf(buf, size_t(len), "%d", int(std::lround(in->gain.load() * 100)));
     if (!strcmp(key, "state")) return in->ready.load() ? state_text(in, buf, len) : -1;
+    if (!strcmp(key, "preset_state")) return in->ready.load() ? preset_state_text(in, buf, len) : -1;
     if (!strcmp(key, "wave_play")) {
         std::lock_guard<std::mutex> l(in->playMu);
         return snprintf(buf, size_t(len), "%s", in->wavePlay.c_str());

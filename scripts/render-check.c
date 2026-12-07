@@ -128,7 +128,7 @@ int main(int argc, char **argv) {
         if (!eq) continue;
         *eq = 0;
         const char *value = eq + 1;
-        static char file[262144];
+        static char file[8 << 20]; // (a state that carries its sound: Vivace's preset_state, up to 4 MB)
         if (value[0] == '@') { // key=@file: the value is that file's contents (a state: spaces, quotes)
             FILE *vf = fopen(value + 1, "rb");
             size_t n = vf ? fread(file, 1, sizeof(file) - 1, vf) : 0;
@@ -238,9 +238,10 @@ int main(int argc, char **argv) {
     // ?key again, after: what the module took a while to find out
     for (int i = 3; i < argc; i++) {
         if (argv[i][0] != '?') continue;
-        static char val[65536];
+        static char val[8 << 20]; // (a state that carries its sound: up to 4 MB)
         val[0] = 0;
-        api->get_param(in, argv[i] + 1, val, sizeof(val));
+        const int n = api->get_param(in, argv[i] + 1, val, sizeof(val));
+        if (n >= (int)sizeof(val) - 1) val[0] = 0; // (the module asked for more room)
         printf("after %s = %s\n", argv[i] + 1, val);
     }
     char out[1100];

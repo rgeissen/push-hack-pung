@@ -506,9 +506,28 @@ func (lib *soundLib) Cancel(d *device) {
 	}
 }
 
+// savedState: what a preset of the player's keeps. An instrument whose state only names its sound (Vivace: a
+// .vital file and the edits on top, so that the state Live keeps stays small) may give a state that carries the
+// sound itself (preset_state): that is what a preset keeps, so that it plays the same on a Pung that does not
+// have the file, the player's other Pungs and the network's. Any other answer is the plain state (an instrument
+// that does not know the key). The owner, 2026-12-07: a Vivace preset on the network named a file only its
+// maker had, and played another sound everywhere else.
+func savedState(get func(string) (string, bool), comp string) (string, error) {
+	if v, ok := get(comp + ":preset_state"); ok {
+		if t := strings.TrimSpace(v); strings.HasPrefix(t, "{") && json.Valid([]byte(t)) {
+			return t, nil
+		}
+	}
+	v, ok := get(comp + ":state")
+	if !ok {
+		return "", errors.New("the instrument did not give its state")
+	}
+	return v, nil
+}
+
 // SaveAs keeps the device's sound as a new user sound.
 func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
-	st, err := lib.state(d)
+	st, err := savedState(d.s.Get, d.c.component())
 	if err != nil {
 		return "", err
 	}
@@ -552,7 +571,7 @@ func (lib *soundLib) Save(d *device) error {
 	if cur == nil || cur.Source != "user" {
 		return errors.New("only a preset of yours can be saved over; use Save As")
 	}
-	st, err := lib.state(d)
+	st, err := savedState(d.s.Get, d.c.component())
 	if err != nil {
 		return err
 	}

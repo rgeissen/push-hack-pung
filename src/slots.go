@@ -292,7 +292,7 @@ func (s *Slot) Get(key string) (string, bool) {
 	if v, ok := pm.rootOf(key); ok {
 		return v, true
 	}
-	if strings.HasSuffix(key, ":state") {
+	if strings.HasSuffix(key, ":state") || strings.HasSuffix(key, ":preset_state") { // (savedState)
 		return pm.rootedGet(key)
 	}
 	if comp, found := strings.CutSuffix(key, ":live_mod"); found {

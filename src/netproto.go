@@ -34,7 +34,7 @@ const (
 	netGrantHeader = "Pung-Net-Grant"
 	netHelloMax    = 64 << 10
 	netListMax     = 4 << 20
-	netItemMax     = 2 << 20 // a stack or a preset
+	netItemMax     = 6 << 20 // a stack or a preset; a preset that carries its sound (Vivace's preset_state) up to 4 MB
 	netServeAtOnce = 4       // packages given out at the same time
 	netTakeAtOnce  = 2       // packages taken at the same time
 )
