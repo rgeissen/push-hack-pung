@@ -1008,6 +1008,18 @@ instrunents / So that we have something to show in the stacks department". `src/
   device and reads which track's meter moves: the way to tell a swap from a wrong picture). **The restart
   INTO the fixed Pung still swaps** (the Pung before filed no values). A host that processes no blocks says
   no values: then it is the first that fits, as before.
+- **An effect heard other devices' input, and holes** (the owner, playing the house Set, 2026-12-07: "all vivace
+  tracks that have an additional audio fx on the track have drop outs"; older than this work, and every Set with
+  Pung effects on more than one track had it). `bridge.c` wrote a slot's input for a block into the chain host's ONE
+  mailbox and copied it out again for the chain; every device renders on a thread of its own and Live runs its tracks
+  side by side, so between the two another device wrote ITS input there: an instrument's silence (a hole) or another
+  effect's sound. The input is the slot's own block now (`s->inject`, never the mailbox on its way to the chain).
+  `TestAnEffectHearsItsOwnInputWhateverElseRenders` (against the bridge before: 3038 holes and 2338 blocks of another
+  device's sound in 60000). On the Push before the fix, playing Chords alone put sound out of the delay on Pluck; after
+  it, twelve plays, each instrument through its own effect only. **What found it**: `late`, `skipped` and Vivace's
+  underruns all stood still, and a held chord looked whole; `/tmp/cross.py` there plays ONE instrument and lists every
+  device that puts out sound (`GET /api/devices/{n}/capture.wav`). Counters that stand still do not mean the sound is
+  whole: listen to what each device puts out. A module that reads the line input ITSELF still shares the mailbox.
 - **House Starter** (`site/stacks/House Starter.json`, sha abb5b92c…): made on the owner's Push as a
   player makes it (six MIDI tracks through the Remote Script: 9W9; Vivace Deep Sub; Drawbar Organ into
   Junologue Chorus; Pulse Keys into MVerb; Bright Pluck into TapeDelay 1/8d; Glass Pad), kept by the one

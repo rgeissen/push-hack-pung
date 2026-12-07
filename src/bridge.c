@@ -572,21 +572,31 @@ float sb_render_nolock(int slot, float *out, const float *in, int frames) {
     int done = 0;
     while (done < frames) {
         if (s->carry_pos >= s->carry_len) {
-            int16_t *mb_in = (int16_t *)(g_mailbox + MB_AUDIO_IN);
+            /* The slot's input for this block, in the slot's OWN buffer. It was written
+             * into the one mailbox first and copied out of it for the chain: but every
+             * device renders on a thread of its own (rtloop.c), a host runs its tracks
+             * side by side, and between the writing and the copying another device wrote
+             * ITS input there - an instrument's silence, or another effect's sound. An
+             * effect then played a hole, or what belonged to another track (found on the
+             * owner's Push, 2026-12-07: "all vivace tracks that have an additional audio
+             * fx on the track have drop outs"; playing one track alone, the delay on
+             * another put out sound). */
+            int16_t *blk = s->inject;
             for (int i = 0; i < SB_BLOCK; i++) {
                 if (s->in_w != s->in_r) {
                     unsigned r = s->in_r & (IN_FIFO - 1);
-                    mb_in[i * 2] = s->in_fifo[r * 2];
-                    mb_in[i * 2 + 1] = s->in_fifo[r * 2 + 1];
+                    blk[i * 2] = s->in_fifo[r * 2];
+                    blk[i * 2 + 1] = s->in_fifo[r * 2 + 1];
                     s->in_r++;
                 } else {
-                    mb_in[i * 2] = mb_in[i * 2 + 1] = 0;
+                    blk[i * 2] = blk[i * 2 + 1] = 0;
                 }
             }
-            if (s->has_input && g_inject) {
-                memcpy(s->inject, mb_in, sizeof s->inject);
-                g_inject(s->inst, s->inject, SB_BLOCK);
-            }
+            if (s->has_input && g_inject) g_inject(s->inst, s->inject, SB_BLOCK);
+            /* The mailbox is where a module that reads the line input ITSELF looks (few
+             * do; a chain's effects are given the block above). It is one for all slots,
+             * so for such a module it is still whoever wrote last: as it was. */
+            memcpy(g_mailbox + MB_AUDIO_IN, s->inject, sizeof s->inject);
             t_slot = slot;
             long long c0 = now_ns();
             atomic_store_explicit(&g_call_op[slot], SB_CALL_RENDER, memory_order_relaxed);
