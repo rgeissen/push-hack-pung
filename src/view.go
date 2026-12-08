@@ -23,6 +23,20 @@ func rgb(r, g, b uint8) color.NRGBA { return color.NRGBA{r, g, b, 255} }
 func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 	sc := slotColor(u.slot)
 	p, cm, b := u.currentBank()
+	// A device its host asked for that the governor makes wait (devices.go, heldBack): Live has it on the
+	// track and Pung has no device behind it yet. The screen says so and why, before anything else is drawn:
+	// an instrument's own panel is drawn from what the instrument says of itself, device or not, and showed
+	// OsTIrus's knobs at rest for a device that was not there (seen on the owner's Push, 2026-12-08).
+	if d, _ := u.pungDevice(); d == nil && u.h != nil && u.h.prov != nil && p.Kind != "add" {
+		if first, why, ok := heldHint(p.Name, u.h.prov.heldNow()); ok {
+			rect(img, 0, 0, scrW, scrH, cBlack)
+			rect(img, 0, 0, scrW, 2, sc)
+			label(img, scrW/2, 62, fitLabel(first, 900), cFg, 0)
+			label(img, scrW/2, 84, fitLabel("PUNG'S GOVERNOR STARTS AN EMULATOR ONLY WHILE THERE IS ROOM TO PLAY IT CLEANLY", 900), cDim, 0)
+			label(img, scrW/2, 104, fitLabel(why, 900), cDim, 0)
+			return
+		}
+	}
 	// the sound as it is now, for the live pictures (livehub.go)
 	ls := u.liveSess()
 	u.liveOut, u.liveDrew = liveOut{}, false
@@ -113,21 +127,8 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 	hd.right = hdRight
 	drawHeader(img, nb*colW+4, hd, sc)
 
-	// a device its host asked for that the governor makes wait (devices.go, heldBack): Live has it on the
-	// track, Pung has no device behind it yet, and the screen says so and why, instead of "is not a Pung
-	// device" or "has no parameters"
-	var heldNow []heldBack
-	if u.h != nil && u.h.prov != nil && p.Kind != "add" && (p.Kind == "other" || cm == nil || b == nil) {
-		heldNow = u.h.prov.heldNow()
-	}
-	held1, held2, isHeld := heldHint(p.Name, heldNow)
-
 	// cells
 	switch {
-	case isHeld:
-		label(img, scrW/2, 70, fitLabel(held1, 900), cFg, 0)
-		label(img, scrW/2, 90, fitLabel("PUNG'S GOVERNOR STARTS AN EMULATOR ONLY WHILE THERE IS ROOM TO PLAY IT CLEANLY", 900), cDim, 0)
-		label(img, scrW/2, 110, fitLabel(held2, 900), cDim, 0)
 	case p.Kind == "other":
 		label(img, scrW/2, 76, fitLabel(strings.ToUpper(p.Name)+" IS NOT A PUNG DEVICE", 900), cDim, 0)
 		label(img, scrW/2, 96, "PUSH'S OWN DEVICE VIEW SHOWS IT: PRESS DEVICE VIEW", cDim, 0)
