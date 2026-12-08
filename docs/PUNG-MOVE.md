@@ -156,8 +156,16 @@ changed and no instrument is touched (`src/schwungslots.go` has the whole of it 
   seconds. **Not tried**: Bring into Live of a Move's Set on the Push (it adds tracks to the owner's Set).
 - **The place switcher** names each deployment by its own Pung's roster (`/api/peers`): a Move called itself
   "Your Push" and a PC was an Ableton Push 3 (`scripts/places-check.py`).
+- Vivace's page in Schwung asks the same calls of Pung on the same Move (CORS for the manager's origin, `guard.go`,
+  `sitecors.go`: `schwungOrigin`, `schwungCall`) for a **Network** bank of Vivace's sounds alone.
 
 ### Later: modules
+
+**One instrument is ready for it: Vivace** (2026-12-08; `docs/NATIVE-MODULES.md`, "Vivace on a Move"):
+`move/build-vivace.sh` builds it for the Move's processor in Schwung's module format, within the Move's
+means, and all 468 presets of the library play on the owner's Move under the test host. It is installed
+nowhere and offered nowhere; a Move's own presets for it already arrive through Pung Sync
+(`/data/UserData/schwung/presets/vivace`).
 
 Not now: a signed pack for `move-aarch64`, `assetSources` pointing at Schwung's own store or at peers, and an
 install that writes into Schwung's tree, which is Schwung's. The platform name, the directory's per-platform asking

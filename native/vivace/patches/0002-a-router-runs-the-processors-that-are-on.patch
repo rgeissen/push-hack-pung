@@ -1,0 +1,120 @@
+Pung: a router runs a kept list of its processors that are switched on, for a build that sets
+VIVACE_ACTIVE_ORDER (native/vivace/CMakeLists.txt; today a Move's). Nine of ten processors a sound's routers
+visit are switched off, and asking each one costs two waits for memory: an eighth of the engine's time on a
+Move. The list is made again when any processor was switched or the order changed, and a block in which that
+happens is finished the engine's own way, so every sample is the same as without it (compared with
+VIVACE_SYNC over twelve sounds). Without the definition nothing changes.
+
+--- a/src/synthesis/framework/processor.h	2026-12-08 13:24:05
++++ b/src/synthesis/framework/processor.h	2026-12-08 13:24:05
+@@ -17,6 +17,9 @@
+ #pragma once
+ 
+ #include "common.h"
++#if VIVACE_ACTIVE_ORDER
++#include <atomic>
++#endif
+ #include "poly_utils.h"
+ 
+ #include <cstring>
+@@ -177,9 +180,19 @@
+       }
+ 
+       virtual void enable(bool enable) {
++#if VIVACE_ACTIVE_ORDER
++        if (state_->enabled != enable)
++          enable_epoch_.fetch_add(1, std::memory_order_relaxed);
++#endif
+         state_->enabled = enable;
+       }
+ 
++#if VIVACE_ACTIVE_ORDER
++      // Pung: counts every processor switched on or off, anywhere. A router keeps the list of its
++      // processors that are on and makes it again when this has moved (ProcessorRouter::process).
++      static inline std::atomic<unsigned int> enable_epoch_ { 0 };
++#endif
++
+       force_inline int getSampleRate() const {
+         return state_->sample_rate;
+       }
+--- a/src/synthesis/framework/processor_router.h	2026-12-08 13:24:05
++++ b/src/synthesis/framework/processor_router.h	2026-12-08 13:24:05
+@@ -93,6 +93,15 @@
+       std::shared_ptr<CircularQueue<Processor*>> global_order_;
+       std::shared_ptr<CircularQueue<Processor*>> global_reorder_;
+       CircularQueue<Processor*> local_order_;
++#if VIVACE_ACTIVE_ORDER
++      // Pung: the processors of local_order_ that are switched on, with their places in it, as of
++      // active_epoch_ and active_changes_ (ProcessorRouter::process)
++      std::vector<Processor*> active_order_;
++      std::vector<int> active_index_;
++      unsigned int active_epoch_ = 0;
++      int active_changes_ = 0;
++      bool active_valid_ = false;
++#endif
+       std::map<const Processor*, std::pair<int, std::unique_ptr<Processor>>> processors_;
+       std::map<const Processor*, std::unique_ptr<Processor>> idle_processors_;
+ 
+--- a/src/synthesis/framework/processor_router.cpp	2026-12-08 13:24:05
++++ b/src/synthesis/framework/processor_router.cpp	2026-12-08 13:24:05
+@@ -74,6 +74,52 @@
+ 
+     // Run all the main processors.
+     int normal_samples = std::max(1, num_samples / getOversampleAmount());
++#if VIVACE_ACTIVE_ORDER
++    // Pung: most processors of a sound are switched off (measured: nine of ten the loop below visits), and
++    // to learn that of one the loop waits for two places in memory, which on a small machine is an eighth
++    // of the engine's time. So the ones that are on are kept as a list, made again when any processor
++    // anywhere was switched or this router's order changed. When that happens while one of them runs, the
++    // rest of the block goes the engine's own way from there: each is asked at its turn, as before.
++    unsigned int epoch = Processor::enable_epoch_.load(std::memory_order_relaxed);
++    if (!active_valid_ || active_epoch_ != epoch || active_changes_ != local_changes_) {
++      int num_processors = local_order_.size();
++      active_order_.clear();
++      active_index_.clear();
++      if (static_cast<int>(active_order_.capacity()) < num_processors) {
++        active_order_.reserve(std::max<int>(num_processors, local_order_.capacity()));
++        active_index_.reserve(std::max<int>(num_processors, local_order_.capacity()));
++      }
++      for (int i = 0; i < num_processors; ++i) {
++        Processor* processor = local_order_[i];
++        if (processor->enabled()) {
++          active_order_.push_back(processor);
++          active_index_.push_back(i);
++        }
++      }
++      active_epoch_ = epoch;
++      active_changes_ = local_changes_;
++      active_valid_ = true;
++    }
++
++    int resume = -1;
++    int num_active = static_cast<int>(active_order_.size());
++    for (int a = 0; a < num_active; ++a) {
++      Processor* processor = active_order_[a];
++      processor->process(normal_samples * processor->getOversampleAmount());
++      if (Processor::enable_epoch_.load(std::memory_order_relaxed) != epoch || local_changes_ != active_changes_) {
++        resume = active_index_[a] + 1;
++        break;
++      }
++    }
++    if (resume >= 0) {
++      int num_processors = local_order_.size();
++      for (int i = resume; i < num_processors; ++i) {
++        Processor* processor = local_order_[i];
++        if (processor->enabled())
++          processor->process(normal_samples * processor->getOversampleAmount());
++      }
++    }
++#else
+     for (Processor* processor : local_order_) {
+       if (processor->enabled()) {
+         int processor_samples = normal_samples * processor->getOversampleAmount();
+@@ -83,6 +129,7 @@
+         VITAL_ASSERT(utils::isFinite(processor->output()->buffer, processor->isControlRate() ? 0 : processor_samples));
+       }
+     }
++#endif
+ 
+     // Store the outputs into the Feedback objects for next time.
+     for (int i = 0; i < num_feedbacks; ++i) {

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vivace</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="mark" aria-label="Vivace">VIVACE</div>
+  <div class="sound">
+    <button class="step" id="prev" aria-label="The sound before">&#9664;</button>
+    <button class="name" id="sound" aria-label="Choose a sound">
+      <span class="n" id="sound-name">&nbsp;</span>
+      <span class="s" id="sound-sub">&nbsp;</span>
+    </button>
+    <button class="step" id="next" aria-label="The next sound">&#9654;</button>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+</header>
+<nav class="tabs" id="tabs" role="tablist" aria-label="Sections"></nav>
+<main id="main"></main>
+<footer class="foot">Vivace, a Pung instrument &middot; pung.live &middot; its sounds are their makers'</footer>
+<script src="/static/schwung-remote-api.js"></script>
+<script src="assets/params.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

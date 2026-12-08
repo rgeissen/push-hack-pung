@@ -37,6 +37,22 @@ add_compile_definitions(NDEBUG=1 HEADLESS=1 NO_AUTH=1 JUCE_HEADLESS=1
     JucePlugin_Build_VST=0 JucePlugin_Build_VST3=0 JucePlugin_Build_AU=0 JucePlugin_Build_AUv3=0
     JucePlugin_Build_RTAS=0 JucePlugin_Build_AAX=0 JucePlugin_Build_Standalone=0 JucePlugin_Build_Unity=0)
 
+# A build for an Ableton Move (-DVIVACE_MOVE=ON, move/build-vivace.sh): the same instrument within a small
+# machine's means (docs/NATIVE-MODULES.md, Vivace on a Move). Three things, each a switch of its own so one
+# can be measured without the others, and none of them on in any other build:
+#   VIVACE_MOVE          the machine's means in dsp/vivace_plugin.cpp (MEANS): the engine's own 1x in blocks of 128
+#   VIVACE_PFFFT         a vectorised FFT in place of JUCE's plain one (dsp/pffft, patches/0001)
+#   VIVACE_ACTIVE_ORDER  a router runs a kept list of its processors that are on (patches/0002)
+option(VIVACE_MOVE "build for an Ableton Move" OFF)
+option(VIVACE_PFFFT "the vectorised FFT (pffft)" ${VIVACE_MOVE})
+option(VIVACE_ACTIVE_ORDER "a router runs a kept list of its processors that are on" ${VIVACE_MOVE})
+if(VIVACE_MOVE)
+    add_compile_definitions(VIVACE_MOVE=1)
+endif()
+if(VIVACE_ACTIVE_ORDER)
+    add_compile_definitions(VIVACE_ACTIVE_ORDER=1)
+endif()
+
 add_library(vivace-engine STATIC
     ${S}/unity_build/common.cpp
     ${S}/unity_build/synthesis.cpp
@@ -57,6 +73,11 @@ target_include_directories(vivace-engine PUBLIC
     ${S}/synthesis/lookups ${S}/synthesis/modulators ${S}/synthesis/modules ${S}/synthesis/producers
     ${S}/synthesis/utilities
     ${S}/interface/look_and_feel)
+if(VIVACE_PFFFT)
+    target_sources(vivace-engine PRIVATE dsp/pffft/pffft.c)
+    target_include_directories(vivace-engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/dsp/pffft)
+    target_compile_definitions(vivace-engine PUBLIC VIVACE_PFFFT=1)
+endif()
 if(APPLE)
     # JUCE's own files for a Mac are Objective-C++, and ask for the system's frameworks
     set_source_files_properties(
@@ -86,3 +107,8 @@ target_link_options(vivace-dsp PRIVATE -Wl,--exclude-libs,ALL -static-libstdc++ 
 add_executable(vivace-export dsp/vivace_export.cpp dsp/vivace_wavetables.cpp dsp/vivace_wtbuild.cpp)
 target_link_libraries(vivace-export PRIVATE vivace-engine)
 target_link_options(vivace-export PRIVATE -static-libstdc++ -static-libgcc)
+
+# The engine's FFT against JUCE's own (dsp/vivace_ffttest.cpp): run after a build with VIVACE_PFFFT.
+add_executable(vivace-ffttest EXCLUDE_FROM_ALL dsp/vivace_ffttest.cpp)
+target_link_libraries(vivace-ffttest PRIVATE vivace-engine)
+target_link_options(vivace-ffttest PRIVATE -static-libstdc++ -static-libgcc)

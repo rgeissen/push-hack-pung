@@ -641,7 +641,8 @@ appears nowhere (its licence forbids naming a build after it); the source is cre
 `licenses/NOTICE.txt` only. Its factory presets may not be shipped either: the 12 factory sounds are
 Vivace's own, written by the engine at build time (`vivace-export factory`, `dsp/vivace_factory.cpp`).
 
-- **Built for the Push only**: `-march=x86-64-v3` (AVX2), fast math. The `dsp.so` unloads cleanly
+- **The Push's build**: `-march=x86-64-v3` (AVX2), fast math (a Mac's and a PC's by their own builders, a
+  Move's below). The `dsp.so` unloads cleanly
   (`-fno-gnu-unique`, `--exclude-libs`, static libstdc++).
 - **The engine pattern without an emulator.** The engine renders on its own thread (`vivace`, FIFO 45)
   into a ring, 64 frames at a time, 256 kept ready, 1024 for 3 s after a miss; 6 dB of headroom and a soft
@@ -670,6 +671,124 @@ Vivace's own, written by the engine at build time (`vivace-export factory`, `dsp
   underruns; an edited sound returned intact after a restart of Pung.
 - **Heard without Live**: `scripts/render-check.sh vivace <empty dir> 3 preset=2` (Sync Lead: peak
   -16.3 dB); all 12 factory sounds pass (peaks -3.4 to -20 dB).
+
+### Vivace on a Move (built 2026-12-08, not released, not announced)
+
+The same instrument and the same sounds on an Ableton Move (a Cortex-A72 at 1.5 GHz, four cores, about a sixth
+of a Push's core for this engine), in the module format Schwung loads there. Unchanged, it built for the Move
+without a line touched and played only its light sounds: of Lucy Blake's 468 presets most needed more than a
+whole core. A light version was not made, on purpose: presets and stacks belong to an instrument, and a second
+instrument would have none of them. Instead the one Vivace renders **within the machine's means** (`MEANS` in
+`dsp/vivace_plugin.cpp`, chosen by the build: `-DVIVACE_MOVE=ON`, `move/build-vivace.sh`). **Nothing of this
+is on in the Push's, the Mac's or the PC's build**; each part is a switch of its own.
+
+Where the time went, measured on the Move with `perf` (it is installed there; `perf record -e cpu-clock -g`
+around the test host, `perf script` counted by function: `perf report`'s own percentages were wrong with a
+thread filter): no single culprit. Oscillators 20 to 50%, the engine's walk through its processors and its
+control-rate work 13 to 35%, modulation sums 10 to 16%, the reverb up to 20%, and an FFT for every oscillator
+of every voice on every block 8 to 21%.
+
+- **The engine's own 1x, in blocks of 128** (a Push renders at 2x in blocks of 64). 1x is the quality setting
+  the original offers as its lightest; 128 frames is the most the engine takes at once. Half the samples and
+  half the blocks, which is what its work is counted in. A state crosses machines untouched: the sound's own
+  oversampling is its file's, the machine's limit is applied when it loads (`fit_sound`) and is no edit.
+- **A vectorised FFT** (`patches/0001`, `dsp/pffft/`: PFFFT, NEON) in place of JUCE's plain one, which is all
+  JUCE has outside a Mac. An inverse transform of 2048 takes a tenth of the time and gives the same wave to
+  4e-7 (`dsp/vivace_ffttest.cpp`, run by the build, which stops when it fails).
+- **A router runs the processors that are on** (`patches/0002`). Nine of ten processors a sound's routers
+  visit are switched off (a bare sound: 1.7 million skipped against 189,000 run in six seconds), and to learn
+  that of one the loop waits for two places in memory: an eighth of the engine's time on a Move, on one
+  instruction. Each router keeps the list of its processors that are on; a count of every switch anywhere
+  tells it to make the list again (73 to 204 times in six seconds of playing), and a block in which a switch
+  happens is finished the engine's own way. **Every sample is the same as without it**: `move/check-vivace.sh`
+  plays the 12 factory sounds with it and without it and compares the files (asking for the processors ahead
+  of time, tried first, gained nothing).
+- **The rest.** A silent Vivace still works through its effects and modulation: a quarter of a core on a
+  Move, on a battery, for as long as it is loaded. After two seconds with no voice and every sample given to
+  the host zero, the engine is left alone until a note, a knob or a sound comes; its clock goes on, so a free
+  LFO is where it would have been. Dry sounds rest 3 s after the last voice, long reverb tails within 20 s.
+- **Voices held to what fits** (`keep_within`). A sound whose blocks take more than 97% of real time is held
+  to two voices fewer (the engine computes voices in pairs: one fewer saves nothing), never under two, for
+  that sound until it changes, and gets them back when the sound at its limit shows room for two more. The
+  number the player set, the screen and a state keep the player's own; `debug_info` says `held=`.
+
+**Measured on a Move, 2026-12-08** (the owner's, firmware 2.2.0b1, beside its own running program;
+`move/measure-vivace.sh`: each sound loaded, three seconds to come in, a chord of four held notes for six
+seconds from a realtime thread, the engine's thread at its FIFO 45): of the 468 presets **466 played with no
+dropout**, 453 as the sound asks and 15 held to two voices (two of those dropped out on their first chord, one
+block and five, before the hold took). The engine's share of one core while a voice sounds: median 39%, 385 sounds under
+60%, none over 87%. Five heavy sounds of the first dozen profiled, before and after: more than a core each
+(dropouts throughout) to 40 to 47% of a core's time by `perf`. A sound loads in 0.4 s (median) to 2.2 s there (75 to 220 ms on a Push), and
+the first block after a load is long (up to 17 ms): measure only after the sound is in.
+
+**A test's exact run: `VIVACE_SYNC=1`.** No render thread: the engine renders inside the host's call, once a
+sound was asked for and when it is in, so the same calls give the same samples and two builds can be compared
+byte for byte (with the render thread a note falls into whichever block the machine's timing gives it).
+Never a player's setting. `scripts/render-check.c` plays from a realtime thread with `RENDER_RT=<priority>`.
+
+**Not done**: it has run under the test host only, never inside Schwung on a Move (its thread asks FIFO 45
+inside Move's own process there; Move's audio threads are FIFO 70); nobody has heard it. How it reaches a
+Move (Schwung's store is Schwung's; `docs/PUNG-MOVE.md`, "Later: modules") is not decided. The rest and the
+kept list would save a Push, a Mac and a PC work too: not switched on there, not measured there.
+
+### Vivace's page in Schwung (built 2026-12-08 with the Move's build; not on a Move yet)
+
+The owner: "please also create a web interface for schwung", "world-class in regard to form and function".
+Schwung's manager on a Move shows a module's own page (`web_ui.html` beside `module.json`, its files under
+`assets/`) in its Remote UI, `http://move.local:7700/remote-ui`, when the module is in a slot; a page talks to the
+engine through the manager's bridge (`schwungRemote`: `setParam`, `onParamChange`; Schwung's `docs/MODULES.md`).
+`native/vivace/remote/` is that page; `move/build-vivace.sh` puts it into the build with Pung's two typefaces.
+
+**What the manager gives a page decides the design** (read in its source, `schwung-manager/remote_ui.go`): the
+plain fields of the module's `state`, once and a quarter of a second after the last write of a gesture; single keys
+when a knob moves on the Move; any file under the module's folder. It answers no question of the page's and never
+polls. And Schwung's own parameter path carries 64 KB, its chain host 16 KB of state. So, in the Move's build
+(`MEANS.remote`):
+
+- **The state carries every control's value as one field** (`ui`: 444 numbers in `vv::kParams`' order, a
+  hundredth exact, 1.7 KB), with `ui_rev`, `ui_file`, `ui_busy`, `ui_held`. A state that is loaded ignores them.
+- **What only a load changes is a file of the instance's own** (`remote/live-<pid>-<n>.json`, written by the io
+  thread when it changed, removed with the instance): the sound's info and macro names, 17 frames of each
+  oscillator's table, the LFO shapes, the routes, the wavetable library, every bank with its sounds. The page
+  fetches it when `ui_rev` moves.
+- **The Library.** A player's presets reach a Move as files (`<schwung>/presets/vivace/*.json`, Pung Sync), each
+  with its whole sound, one to three megabytes: Schwung itself cannot load one. So that folder is a bank of
+  Vivace's own, "Library", read by Vivace (`rescan`, `load_preset`): on the Move's own screen as on the page.
+  A sound loaded from it is filed under `carried/` once, as a shared preset's is, so the slot's saved state
+  finds it again. `load=<bank>:<sound>` is the page's one write a sound; `ui_poke` does nothing and is how a
+  page has the manager read the state again while a sound is on its way in (0.4 to 2 s on a Move).
+- **The page**: SOUNDS (every bank, one search across all, kept sounds, before and next in the head), then the
+  nine sections of the Push's pages, all 444 controls, each page a card: a knob, a switch or a list by the
+  control's kind, its value in the synth's own words (`assets/params.js`, generated from `dsp/vivace_params.h`
+  by `tools/gen_remote.py`, so page and engine cannot disagree; the build checks it). Pictures from the values:
+  each oscillator's table with the frame it plays, a filter's curve where the type has one, the envelopes with
+  their curves and times, an LFO's shape where it has a name, the routes with their amounts. The head says when a
+  sound is held to fewer voices. A wide screen shows cards side by side, a phone one column; nothing is asked of
+  another host (the two typefaces travel with it). It never calls `resubscribe` (the manager would build the
+  frame anew: the JE-8086 page's lesson, `../schwung-je8086/docs/REMOTE_UI.md`).
+- **No live motion.** The manager does not poll, so nothing of the sounding engine reaches a page: no playhead,
+  no level, no modulated value. The pictures follow the controls, not the sound. What would give it: a way for
+  a slot's page to pull a small key often (Schwung's tools have one, `rui_poll`), which is Schwung's to offer.
+
+**Held by a test with a real pointer and the real engine, no Move**: `tools/remote_test.py <built module> <a
+folder of presets>` is a stand-in for the manager (the same fields, the same quarter second, the module's files)
+with the Move's engine behind it in its container (`remote/dev/console.c`), and WebKit pressing the page: the page
+builds (59 cards, 428 controls and the routes), a knob dragged is the engine's value, a switch and a list are, a
+Library sound loads with what it carries and the head follows, the pictures draw, a phone has nothing sticking
+out, no script error. `tools/remote_preview.py` makes a folder to look at with no engine at all.
+**In Schwung on the owner's Move, 2026-12-08**: installed on his word, loaded into a slot without a restart, the
+page in the manager's frame (Slot 4: the Remote UI opens on Slot 1). Two faults found there and fixed, neither of
+which any test before had: **dropouts**, with only 256 frames kept ready while the Move's own audio threads stand
+ahead of the engine's (512 on a Move, `MEANS.ahead`); and **clicks at every sound change**: Schwung answers a
+module's parameter requests inside the Move's audio callback, one a frame (`shadow_inprocess_handle_param_request`),
+and Vivace built `chain_params`, `ui_hierarchy` and `value_lists` when asked (0.3 to 2 ms on a fast machine, several
+times that on a Move: the frame overran). In the Move's build those are made once and the state is prepared by the
+io thread (`prepare_answers`); every answer is a copy of 3 to 48 us. **A rule for any module on a Move: answer
+`get_param` in microseconds, never build an answer when asked.** The owner, after both: "it works". Ruled out on the
+way, by measurement: the ring (no underrun counted), Schwung's frame budget (its `/system/cpu` page), realtime
+throttling (`rt_time` per core), the transport clock (`render-check` `RENDER_CLOCK=<bpm>`), Schwung's idle gate.
+`ui_dbg` in the state says how Vivace runs there, and the page's head shows any dropout.
+**Not seen yet**: a second browser beside it, a knob turned on the Move while the page is open.
 
 ### Its wavetable library (Vivace 0.1.1, 2026-11-24)
 

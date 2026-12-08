@@ -1,7 +1,10 @@
 Vivace: a Pung module (https://github.com/rgeissen/push-hack-pung, native/vivace)
 
-Vivace's synthesis engine is built, unchanged, from the source code of an
-open-source spectral warping wavetable synthesizer:
+Vivace's synthesis engine is built from the source code of an open-source
+spectral warping wavetable synthesizer, with Pung's changes to it in patches/
+(2026-12-08; each file says what it changes and why). They act only in a
+build for an Ableton Move; in every other build the engine computes what the
+original does:
 
     https://github.com/mtytel/vital  (commit 636ca0ef517a4db087a6a08a6a8a5e704e21f836)
     Copyright 2013-2022 Matt Tytel
@@ -34,3 +37,5 @@ Linked in:
     Copyright (c) 2020 Raw Material Software Limited.
   moodycamel ConcurrentQueue (concurrentqueue-BSD.txt).
   JSON for Modern C++, Niels Lohmann (nlohmann-json-MIT.txt).
+  In a build for an Ableton Move only: PFFFT, a pretty fast FFT, by Julien
+    Pommier, on FFTPACK by Paul Swarztrauber, NCAR (pffft-FFTPACK.txt).

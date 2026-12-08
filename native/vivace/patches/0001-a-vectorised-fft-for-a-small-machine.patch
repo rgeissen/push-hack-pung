@@ -1,0 +1,81 @@
+Pung: a vectorised FFT (pffft: SSE, NEON) where the engine otherwise has JUCE's plain one, for a build that
+sets VIVACE_PFFFT (native/vivace/CMakeLists.txt; today a Move's). The oscillators turn a spectrum into a wave for
+every voice on every block: measured on a Move, an eighth of the engine's time, and a tenth of that with this.
+The same numbers as JUCE's (dsp/vivace_ffttest.cpp). Without the definition nothing changes.
+
+--- a/src/common/fourier_transform.h	2026-12-08 13:24:05
++++ b/src/common/fourier_transform.h	2026-12-08 13:24:05
+@@ -18,9 +18,72 @@
+ 
+ #include "JuceHeader.h"
+ 
++#if VIVACE_PFFFT
++extern "C" {
++#include "pffft.h"
++}
++#include <cstring>
++#endif
++
+ namespace vital {
+-  #if INTEL_IPP
++  #if VIVACE_PFFFT
+ 
++  // Pung: a vectorised FFT (pffft: SSE, NEON) where the only other choice is JUCE's plain one. The oscillators
++  // turn a spectrum into a wave for every voice on every block, so this is on the audio path. The same numbers
++  // as the JUCE variant below: forward unscaled into bins 0..N/2 as interleaved complex numbers, inverse
++  // scaled by 1/N from those bins, the buffer 2N floats long.
++  class FourierTransform {
++    public:
++      FourierTransform(int bits) : size_(1 << bits), scale_(1.0f / (1 << bits)) {
++        setup_ = pffft_new_setup(size_, PFFFT_REAL);
++        a_ = (float*)pffft_aligned_malloc(size_ * sizeof(float));
++        b_ = (float*)pffft_aligned_malloc(size_ * sizeof(float));
++        work_ = (float*)pffft_aligned_malloc(size_ * sizeof(float));
++      }
++
++      ~FourierTransform() {
++        pffft_aligned_free(work_);
++        pffft_aligned_free(b_);
++        pffft_aligned_free(a_);
++        pffft_destroy_setup(setup_);
++      }
++
++      FourierTransform(const FourierTransform&) = delete;
++      FourierTransform& operator=(const FourierTransform&) = delete;
++
++      void transformRealForward(float* data) {
++        memcpy(a_, data, size_ * sizeof(float));
++        pffft_transform_ordered(setup_, a_, b_, work_, PFFFT_FORWARD);
++        // pffft's first pair is F(0) and F(N/2), both real
++        data[0] = b_[0];
++        data[1] = 0.0f;
++        memcpy(data + 2, b_ + 2, (size_ - 2) * sizeof(float));
++        data[size_] = b_[1];
++        data[size_ + 1] = 0.0f;
++        memset(data + size_ + 2, 0, (size_ - 2) * sizeof(float));
++      }
++
++      void transformRealInverse(float* data) {
++        a_[0] = data[0];
++        a_[1] = data[size_];
++        memcpy(a_ + 2, data + 2, (size_ - 2) * sizeof(float));
++        pffft_transform_ordered(setup_, a_, b_, work_, PFFFT_BACKWARD);
++        for (int i = 0; i < size_; ++i)
++          data[i] = b_[i] * scale_;
++        memset(data + size_, 0, size_ * sizeof(float));
++      }
++
++    private:
++      int size_;
++      float scale_;
++      PFFFT_Setup* setup_;
++      float* a_;
++      float* b_;
++      float* work_;
++  };
++
++  #elif INTEL_IPP
++
+   #include "ipps.h"
+ 
+   class FourierTransform {

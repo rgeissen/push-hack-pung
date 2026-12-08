@@ -31,12 +31,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -138,6 +140,7 @@ class Engine : public SynthBase {
         else cs_.exit();
     }
     bool tryLock() { return cs_.tryEnter(); }
+    void lock() { cs_.enter(); }
     void unlock() { cs_.exit(); }
     bool load(const json &j) { return loadFromJson(j); }
     json save() { return saveToJson(); }
@@ -243,9 +246,16 @@ void add_tree(std::vector<Bank> &out, const std::string &dir, const std::string 
 }
 
 // what the library is made of now: a change in any folder's time is a rescan
-std::string library_stamp(const std::string &dir) {
+// Where the host keeps this module's presets as files of their own (Schwung on a Move:
+// <schwung>/presets/vivace/*.json, which Pung Sync fills from a player's other Pungs). A preset there carries its
+// whole sound, one to three megabytes, and Schwung's own preset path takes 64 KB: so the folder is a bank of
+// Vivace's own, "Library", read by Vivace itself (MEANS.remote; rescan, load_preset).
+std::string library_dir(const std::string &dir) { return dir + "/../../../presets/vivace"; }
+
+std::string library_stamp(const std::string &dir, bool host_presets) {
     std::string s;
     std::vector<std::string> todo = {dir + "/factory", dir + "/presets"};
+    if (host_presets) todo.push_back(library_dir(dir));
     while (!todo.empty() && todo.size() < 400) {
         const std::string d = todo.back();
         todo.pop_back();
@@ -268,9 +278,51 @@ std::string library_stamp(const std::string &dir) {
 // ---- the instance -------------------------------------------------------------------
 
 const int RING = 4096;      // stereo frames, a power of two
-const int BLOCK = 64;       // frames the engine renders at a time
-const int AHEAD = 256;      // frames kept ready for the host (5.8 ms)
-const int AHEAD_DEEP = 1024; // after a miss, for MISS_DEEP_US (23 ms)
+
+// What the machine can carry (docs/NATIVE-MODULES.md, Vivace): the same instrument and the same sounds
+// everywhere, rendered within the machine's means. A Push, a Mac and a PC render at twice the rate in blocks
+// of 64 frames. A Move (VIVACE_MOVE, set by its build: a Cortex-A72 at 1.5 GHz) renders at the rate itself,
+// the engine's own "1x" setting, in blocks of 128: half the samples and half the blocks, which is what the
+// engine's fixed work per block and per sample is measured in. The environment overrides each for a
+// measurement (VIVACE_BLOCK 32..128, VIVACE_OVERSAMPLING 0 or 1, VIVACE_VOICES 1..16, VIVACE_REST and
+// VIVACE_KEEP 0 or 1).
+struct Means {
+    int block;        // frames the engine renders at a time; times the oversampling at most 128, the engine's own limit
+    int oversampling; // the highest setting a sound may ask for: 0 is 1x, 1 is 2x
+    int voices;       // the most voices a sound may ask for
+    bool rest;        // with no voice and nothing to hear for two seconds the engine is left alone (render_one)
+    bool keep;        // a sound that needs more than real time is held to the voices that fit (keep_within)
+    int ahead;        // frames kept ready for the host; four times as many for a while after a miss
+    bool remote;      // a page of its own in the host's browser view (Schwung's Remote UI: web_ui.html; remote_*)
+};
+Means means_here() {
+#ifdef VIVACE_MOVE
+    Means m{128, 0, vv::kMaxVoices, true, true, 512, true};
+#else
+    Means m{64, 1, vv::kMaxVoices, false, false, 256, false};
+#endif
+    if (const char *e = getenv("VIVACE_OVERSAMPLING")) m.oversampling = atoi(e) > 0 ? 1 : 0;
+    if (const char *e = getenv("VIVACE_BLOCK")) m.block = std::max(32, std::min(128, atoi(e)));
+    if (const char *e = getenv("VIVACE_REST")) m.rest = atoi(e) > 0;
+    if (const char *e = getenv("VIVACE_KEEP")) m.keep = atoi(e) > 0;
+    if (const char *e = getenv("VIVACE_REMOTE")) m.remote = atoi(e) > 0;
+    if (const char *e = getenv("VIVACE_AHEAD")) m.ahead = std::max(128, std::min(1024, atoi(e)));
+    if (const char *e = getenv("VIVACE_VOICES")) m.voices = std::max(1, std::min(vv::kMaxVoices, atoi(e)));
+    m.block = std::min(m.block, 128 >> m.oversampling) & ~3;
+    return m;
+}
+const Means MEANS = means_here();
+// VIVACE_SYNC (a test's, never a player's): no render thread. The engine renders inside the host's call,
+// once a sound was asked for and when it is in, so the same calls give the same samples every time and two
+// builds can be compared sample for sample (the render thread's blocks fall where the machine's timing puts them).
+const bool SYNC = getenv("VIVACE_SYNC") != nullptr;
+const int BLOCK = MEANS.block; // frames the engine renders at a time
+// Frames kept ready for the host: 256 (5.8 ms) where the engine renders 64 at a time. A Move's engine renders 128
+// at a time and its host takes 128 at a time, so 256 would leave one block's time to spare, with the host's own
+// audio threads ahead of the engine's on all four cores: there it is 512 (in Schwung on a Move, 2026-12-08: "a lot
+// of dropouts" with 256, which the test host, alone on the machine, never showed).
+const int AHEAD = MEANS.ahead;
+const int AHEAD_DEEP = MEANS.ahead * 4; // after a miss, for MISS_DEEP_US
 const int64_t MISS_DEEP_US = 3000000;
 const uint32_t FADE = 32;   // a short block fades out, the next one in
 const int MIDIQ = 1024;     // MIDI events waiting for the render thread
@@ -281,7 +333,7 @@ struct MidiEv {
 };
 
 struct Request {
-    enum Kind { kNone, kPreset, kState } kind = kNone;
+    enum Kind { kNone, kPreset, kState, kLibrary } kind = kNone; // kLibrary: a sound of the host's presets by its name (state)
     int bank = 0, preset = 0;
     std::string state;
 };
@@ -317,6 +369,39 @@ struct Instance {
     std::atomic<int64_t> missAt{0};
     bool hole = false;
     std::atomic<uint32_t> blockUs{0}, blockMaxUs{0};
+    // while a voice sounds: the time the engine took and the frames it made in it (a share of real time, exactly)
+    std::atomic<uint64_t> busyUs{0}, busyFrames{0};
+    // VIVACE_SYNC: the requests posted and the ones the io thread is through with; whether one came at all
+    std::atomic<uint32_t> asked{0}, done{0};
+    std::atomic<bool> syncGo{false};
+    // the rest (MEANS.rest): the blocks in a row with no voice and nothing to hear (the render thread's own),
+    // a change from the host since the last block, and whether the engine is resting now
+    uint32_t quiet = 0;
+    std::atomic<bool> touched{false}, resting{false};
+    // within real time (MEANS.keep, keep_within): the voices the player asked for, the engine's time for a
+    // block as a share of the block's own (smoothed; the render thread's), the voices this sound is held to
+    // (0: as asked), when that was last lowered, since when there has been room for more, and a new sound or
+    // a new wish (the count starts again)
+    std::atomic<int> askedVoices{8}, heldVoices{0};
+    float load = 0.0f;
+    bool sounding = false;
+    int64_t loweredAt = 0, roomSince = 0;
+    std::atomic<bool> keepAnew{false};
+    // the page (MEANS.remote): what only a load changes is written to a file of this instance's under remote/
+    // (remote_write) when it changed, and the state says which and how often (ui_file, ui_rev)
+    // what the host found when it came for its frames: the fewest that were ready since the state was last read,
+    // and how many it takes at a time (the page's diagnosis, ui_dbg)
+    std::atomic<uint32_t> minFill{0xffffffffu}, hostFrames{0};
+    std::atomic<bool> remoteDirty{true};
+    // answers prepared on the io thread (MEANS.remote, prepare_answers): what the host asks often or on a sound
+    // change, served as a copy, because a host may ask from its audio callback (Schwung does: one request a frame)
+    std::shared_ptr<const std::string> ansState;
+    std::atomic<bool> stateDirty{true};
+    int64_t ansStateAt = 0;
+    std::atomic<uint32_t> remoteRev{0};
+    std::string remoteFile; // relative to the module's folder; the io thread's
+    std::unique_ptr<AudioSampleBuffer> syncBuf;
+    MidiBuffer syncMidi;
     std::atomic<uint32_t> loadMs{0};
     std::atomic<int> voices{0};
     std::atomic<float> gain{1.0f};
@@ -517,11 +602,15 @@ void param_set(Instance *in, int i, const char *val) {
         in->ctl[i][1]->set(vv::kFilterTypeStyle[t]);
         return;
     }
-    const float v = to_engine(p, x);
-    if (!strcmp(p.key, "polyphony")) {
+    float v = to_engine(p, x);
+    if (!strcmp(p.key, "polyphony")) { // within the machine's means, as a loaded sound is (fit_sound)
+        v = std::max(1.0f, std::min(float(MEANS.voices), v));
         std::lock_guard<std::mutex> l(in->infoMu);
         in->userPolyphony = int(v);
+        in->askedVoices = int(v);
+        in->keepAnew = true;
     }
+    if (!strcmp(p.key, "oversampling")) v = std::min(v, float(MEANS.oversampling));
     a->set(v);
     if (!strcmp(p.key, "oversampling")) in->oversampleCheck = true;
 }
@@ -685,19 +774,22 @@ void refresh_heavy(Instance *in) {
 
     std::lock_guard<std::mutex> lk(in->infoMu);
     in->heavy = h;
+    in->remoteDirty = true;
 }
 
 // A loaded sound within what a Push can play (docs/NATIVE-MODULES.md, Vivace):
-// the voices to the measured top, the oversampling to 2x.
+// the voices and the oversampling to the machine's means (MEANS).
 void fit_sound(Instance *in) {
     vital::control_map &c = in->synth->getControls();
     const int poly = int(std::lround(c["polyphony"]->value()));
     {
         std::lock_guard<std::mutex> l(in->infoMu);
-        in->userPolyphony = std::max(1, std::min(vv::kMaxVoices, poly));
+        in->userPolyphony = std::max(1, std::min(MEANS.voices, poly));
+        in->askedVoices = in->userPolyphony;
+        in->keepAnew = true;
     }
-    c["polyphony"]->set(float(std::max(1, std::min(vv::kMaxVoices, poly))));
-    if (c["oversampling"]->value() > 1.0f) c["oversampling"]->set(1.0f);
+    c["polyphony"]->set(float(std::max(1, std::min(MEANS.voices, poly))));
+    if (c["oversampling"]->value() > float(MEANS.oversampling)) c["oversampling"]->set(float(MEANS.oversampling));
     in->synth->checkOversampling();
 }
 
@@ -758,7 +850,8 @@ bool load_json(Instance *in, const json &j, std::string &err, const json *edits 
         fit_sound(in);
         if (c.count("polyphony") && edits->count("polyphony")) {
             std::lock_guard<std::mutex> l(in->infoMu);
-            in->userPolyphony = std::max(1, std::min(vv::kMaxVoices, int(std::lround((*edits)["polyphony"].get<float>()))));
+            in->userPolyphony = std::max(1, std::min(MEANS.voices, int(std::lround((*edits)["polyphony"].get<float>()))));
+            in->askedVoices = in->userPolyphony;
         }
     }
     refresh_heavy(in);
@@ -800,8 +893,16 @@ void loaded(Instance *in, int bank, int preset, const std::string &name, const s
         h->info = h->info.substr(1, h->info.size() - 2);
         std::lock_guard<std::mutex> l(in->infoMu);
         in->heavy = h;
+        in->remoteDirty = true;
     }
     std::lock_guard<std::mutex> l(in->infoMu);
+    // A sound from outside the banks (a carried one) is in no place. On a Move the host's own preset list steps
+    // through the bank Vivace says it is in, and "no bank" left it nothing to step through (the owner,
+    // 2026-12-08: "why can't I change the presets for Vivace on the Move?"): there the bank it was in stays.
+    if (bank < 0 && MEANS.remote) {
+        bank = in->bank >= 0 && in->bank < int(in->banks.size()) ? in->bank : 0;
+        preset = -1;
+    }
     in->bank = bank;
     in->preset = preset;
     in->presetName = name;
@@ -819,6 +920,8 @@ bool load_file(Instance *in, const std::string &file, const json *edits) {
     return err.empty();
 }
 
+void load_state(Instance *in, const std::string &text);
+
 bool load_preset(Instance *in, int bank, int preset, const json *edits = nullptr) {
     std::string file, name;
     {
@@ -828,6 +931,35 @@ bool load_preset(Instance *in, int bank, int preset, const json *edits = nullptr
         if (preset < 0 || preset >= int(b.files.size())) return false;
         file = b.files[size_t(preset)];
         name = b.names[size_t(preset)];
+    }
+    if (ends_with(file, ".json")) { // the Library: a preset file of the host's, its state with the sound it carries
+        std::string text;
+        json d;
+        if (!read_text(file, text)) return false;
+        try {
+            d = json::parse(text);
+        } catch (...) {
+            plog("%s: not a preset file", file.c_str());
+            return false;
+        }
+        json st = d.count("state") ? d["state"] : json();
+        if (st.is_string()) {
+            try {
+                st = json::parse(st.get<std::string>());
+            } catch (...) {
+                st = json();
+            }
+        }
+        if (!st.is_object()) return false;
+        st["bank"] = -1; // (the maker's places mean nothing here: the file, the sound carried, else Init)
+        st["preset"] = -1;
+        if (!st.count("name") || !st["name"].is_string() || st["name"].get<std::string>().empty()) st["name"] = name;
+        load_state(in, st.dump());
+        std::lock_guard<std::mutex> l(in->infoMu);
+        in->bank = bank;
+        in->preset = preset;
+        in->remoteDirty = true;
+        return true;
     }
     std::string err;
     json j;
@@ -1141,6 +1273,52 @@ void load_state(Instance *in, const std::string &text) {
         plog("a state that is not JSON: ignored");
         return;
     }
+    // {"preset_file": <a preset file of the host's>}: Pung loading one of the host's presets into this slot whose state
+    // is too big for the host's parameter path (schwungslots.go); the file is read here, as the Library bank reads it
+    if (s.count("preset_file") && s["preset_file"].is_string()) {
+        const std::string f = s["preset_file"].get<std::string>();
+        std::string text;
+        json d;
+        if (ends_with(f, ".json") && f.find("/../") == std::string::npos && read_text(f, text)) {
+            try {
+                d = json::parse(text);
+            } catch (...) {
+                d = json();
+            }
+        }
+        json st = d.is_object() && d.count("state") ? d["state"] : json();
+        if (st.is_string()) {
+            try {
+                st = json::parse(st.get<std::string>());
+            } catch (...) {
+                st = json();
+            }
+        }
+        if (!st.is_object() || st.count("preset_file")) {
+            plog("%s: not a preset file of Vivace's", f.c_str());
+            return;
+        }
+        st["bank"] = -1;
+        st["preset"] = -1;
+        if ((!st.count("name") || !st["name"].is_string()) && d.count("name") && d["name"].is_string()) st["name"] = d["name"];
+        load_state(in, st.dump());
+        // a file of the host's presets: its place in the Library bank, where the host's list steps from it
+        rescan(in);
+        auto real = [](const std::string &x) { // (the Library is reached through "..": compared as the paths they are)
+            char r[PATH_MAX];
+            return realpath(x.c_str(), r) ? std::string(r) : x;
+        };
+        const std::string rf = real(f);
+        std::lock_guard<std::mutex> l(in->infoMu);
+        for (size_t b = 0; b < in->banks.size(); b++)
+            for (size_t k = 0; k < in->banks[b].files.size(); k++)
+                if (in->banks[b].name == "Library" && real(in->banks[b].files[k]) == rf) {
+                    in->bank = int(b);
+                    in->preset = int(k);
+                    in->remoteDirty = true;
+                }
+        return;
+    }
     if (s.count("gain") && s["gain"].is_number()) in->gain = std::max(0.01f, std::min(2.0f, s["gain"].get<float>() / 100.0f));
     int bank = s.value("bank", 0), preset = s.value("preset", 0);
     const json edits = s.count("edits") ? s["edits"] : json::object();
@@ -1211,6 +1389,25 @@ void rescan(Instance *in) {
     std::vector<Bank> user;
     add_tree(user, in->dir + "/presets", "Presets", 0);
     banks.insert(banks.end(), user.begin(), user.end());
+    if (MEANS.remote) { // the host's preset files for Vivace, by their file names
+        Bank lib;
+        lib.name = "Library";
+        lib.dir = library_dir(in->dir);
+        std::vector<std::string> fs;
+        if (DIR *d = opendir(lib.dir.c_str())) {
+            while (dirent *e = readdir(d)) {
+                const std::string n = e->d_name;
+                if (n[0] != '.' && ends_with(n, ".json")) fs.push_back(n);
+            }
+            closedir(d);
+        }
+        std::sort(fs.begin(), fs.end(), [](const std::string &a, const std::string &c) { return strcasecmp(a.c_str(), c.c_str()) < 0; });
+        for (const std::string &f : fs) {
+            lib.files.push_back(lib.dir + "/" + f);
+            lib.names.push_back(f.substr(0, f.size() - 5));
+        }
+        if (!lib.files.empty()) banks.push_back(lib);
+    }
     std::lock_guard<std::mutex> l(in->infoMu);
     // the sound keeps its place when the list around it changes
     std::string cur;
@@ -1218,9 +1415,158 @@ void rescan(Instance *in) {
     in->banks = banks;
     for (size_t i = 0; i < banks.size(); i++)
         if (banks[i].name == cur) in->bank = int(i);
+    in->remoteDirty = true;
 }
 
 // ---- the threads ----------------------------------------------------------------------
+
+void remote_write(Instance *in);
+
+// The engine within real time (MEANS.keep). A sound that asks for more than the machine has would drop out for
+// as long as it is played. Instead its voices are held to what fits: two fewer at a time (the engine computes
+// voices in pairs, so one fewer saves nothing), never under two, for this sound until it changes. They are given
+// back, two at a time, when the sound at its limit shows room for two more. What the player set, what the
+// screen says and what a state keeps are the player's own number (userPolyphony): only the engine's control
+// is lowered. us: what the block just rendered took.
+void keep_within(Instance *in, uint32_t us) {
+    vital::control_map &c = in->synth->getControls();
+    const auto pc = c.find("polyphony");
+    if (pc == c.end()) return;
+    const int asked = in->askedVoices.load(std::memory_order_relaxed);
+    if (in->keepAnew.exchange(false)) { // a new sound, or the player's own number: as asked again
+        in->heldVoices.store(0, std::memory_order_relaxed);
+        in->load = 0.0f;
+        in->sounding = false;
+        in->loweredAt = in->roomSince = 0;
+        return;
+    }
+    const int nv = in->voices.load(std::memory_order_relaxed);
+    if (nv <= 0) {
+        in->sounding = false;
+        in->roomSince = 0;
+        return;
+    }
+    const float x = float(us) / (float(BLOCK) * 1e6f / 44100.0f);
+    // a note's first block is long by itself (new voices): it starts the average, held to what one block may say
+    if (!in->sounding) in->load = std::min(x, 0.8f);
+    else in->load += (x - in->load) * 0.1f;
+    in->sounding = true;
+    const int64_t now = now_us();
+    const int held = in->heldVoices.load(std::memory_order_relaxed);
+    const int limit = held > 0 ? std::min(held, asked) : asked;
+    if (in->load > 0.97f && nv > 2 && now - in->loweredAt > 60000) {
+        const int next = std::max(2, (std::min(nv, limit) - 1) & ~1);
+        if (next < limit) {
+            in->heldVoices.store(next, std::memory_order_relaxed);
+            pc->second->set(float(next));
+            in->loweredAt = now;
+            in->roomSince = 0;
+            in->load *= float(next) / float(nv); // what is expected of it, until the blocks say
+            plog("held to %d voices: %d took %.0f%% of real time", next, nv, double(x * 100.0f));
+        }
+        return;
+    }
+    if (held > 0 && held < asked && nv >= held && in->load * float(held + 2) / float(held) < 0.8f) {
+        if (!in->roomSince) in->roomSince = now;
+        if (now - in->roomSince > 2000000 && now - in->loweredAt > 5000000) {
+            const int next = held + 2 >= asked ? 0 : held + 2;
+            in->heldVoices.store(next, std::memory_order_relaxed);
+            pc->second->set(float(next > 0 ? next : asked));
+            in->roomSince = 0;
+            plog("room again: %d voices", next > 0 ? next : asked);
+        }
+    } else {
+        in->roomSince = 0;
+    }
+}
+
+// One block of the engine into the ring (the render thread's, or the host's call with VIVACE_SYNC).
+void render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
+    const double dt = double(BLOCK) / 44100.0;
+    const int64_t t0 = now_us();
+    bool heard = false;
+    // The rest: a silent engine still works through its effects and its modulation, a quarter of a core on a
+    // Move for nothing, on a battery. After two seconds with no voice and nothing to hear it is left alone
+    // and silence is written, until a note, a knob or a sound comes. Its clock goes on (in->secs), so an LFO
+    // that runs free is where it would have been.
+    if (in->touched.exchange(false) || in->mqR.load(std::memory_order_relaxed) != in->mqW.load(std::memory_order_acquire) ||
+        in->oversampleCheck.load() || in->panic.load() || in->soundLoads.load() > 0)
+        in->quiet = 0;
+    const bool rest = MEANS.rest && in->quiet >= uint32_t(2 * 44100 / BLOCK);
+    in->resting.store(rest, std::memory_order_relaxed);
+    if (rest) {
+        buf.clear();
+        heard = true; // (silence, and meant)
+    } else if (SYNC ? (in->synth->lock(), true) : in->synth->tryLock()) {
+        if (in->oversampleCheck.exchange(false)) in->synth->notifyOversamplingChanged();
+        if (in->panic.exchange(false)) in->synth->eng()->allNotesOff(0);
+        midi.clear();
+        for (uint32_t r = in->mqR.load(std::memory_order_relaxed); r != in->mqW.load(std::memory_order_acquire); r++) {
+            const MidiEv &e = in->mq[r & (MIDIQ - 1)];
+            midi.addEvent(e.b, e.len, 0);
+            in->mqR.store(r + 1, std::memory_order_release);
+        }
+        // Live's tempo, and its beat when it plays (a synced LFO
+        // or delay follows the song); else the engine's own clock
+        if (g_host && g_host->get_bpm) {
+            const float bpm = g_host->get_bpm();
+            if (bpm > 20 && bpm < 999) in->synth->eng()->setBpm(bpm);
+            if (g_host->get_clock_status && g_host->get_beat_position &&
+                g_host->get_clock_status() == MOVE_CLOCK_STATUS_RUNNING && bpm > 20)
+                in->secs = g_host->get_beat_position() * 60.0 / bpm;
+        }
+        in->synth->block(buf, midi, BLOCK, in->secs);
+        const int nv = in->synth->eng()->getNumActiveVoices();
+        in->voices.store(nv, std::memory_order_relaxed);
+        // where each oscillator is in its table: the frame with its
+        // modulations, as the engine's readouts hold it after the block
+        for (int o = 0; o < vital::kNumOscillators; o++) {
+            if (!in->frameMono[o] || !in->oscOn[o] || in->oscOn[o]->value() < 0.5f) {
+                in->wavePos[o].store(2.0f, std::memory_order_relaxed);
+                continue;
+            }
+            const float f = total(in->frameMono[o], in->framePoly[o], in->ov[o].frame, nv);
+            in->wavePos[o].store(std::max(0.0f, std::min(1.0f, f / float(vital::kNumOscillatorWaveFrames - 1))), std::memory_order_relaxed);
+        }
+        // every modulated control where the sound has it now, in the knob's units
+        if (nv > 0)
+            for (int t = 0; t < in->ntaps; t++) {
+                const Instance::Tap &tp = in->taps[t];
+                const float f = total(tp.mono, tp.poly, in->ctl[tp.param][0], nv);
+                const vv::Param &pp = vv::kParams[tp.param]; // past its range the engine holds it at the end
+                in->modVal[t].store(std::max(pp.pmin, std::min(pp.pmax, from_engine(pp, f))), std::memory_order_relaxed);
+            }
+        in->modSounding.store(nv > 0, std::memory_order_relaxed);
+        in->synth->unlock();
+        heard = true;
+        if (nv > 0) in->quiet = 0;
+    } else {
+        in->quiet = 0;
+    }
+    in->secs += dt;
+    const float g = in->gain.load(std::memory_order_relaxed) * 0.5f * 32767.0f; // 6 dB of headroom
+    const uint32_t w = in->wr.load(std::memory_order_relaxed);
+    const float *l = buf.getReadPointer(0), *r = buf.getReadPointer(1);
+    int any = 0;
+    for (int i = 0; i < BLOCK; i++) {
+        const uint32_t k = (w + uint32_t(i)) & (RING - 1);
+        in->ring[k * 2] = heard ? int16_t(lrintf(soft_limit(l[i] * g))) : 0;
+        in->ring[k * 2 + 1] = heard ? int16_t(lrintf(soft_limit(r[i] * g))) : 0;
+        any |= in->ring[k * 2] | in->ring[k * 2 + 1];
+    }
+    // nothing to hear: every sample given to the host was zero (what is left of a tail is under what the
+    // host's 16 bits carry)
+    in->quiet = any ? 0 : in->quiet + 1;
+    in->wr.store(w + BLOCK, std::memory_order_release);
+    const uint32_t us = uint32_t(now_us() - t0);
+    in->blockUs.store(us, std::memory_order_relaxed);
+    if (heard && in->voices.load(std::memory_order_relaxed) > 0) {
+        in->busyUs.fetch_add(us, std::memory_order_relaxed);
+        in->busyFrames.fetch_add(uint64_t(BLOCK), std::memory_order_relaxed);
+    }
+    if (us > in->blockMaxUs.load(std::memory_order_relaxed)) in->blockMaxUs.store(us, std::memory_order_relaxed);
+    if (MEANS.keep && !SYNC && heard && !rest) keep_within(in, us); // (not in a test's exact run: it goes by the clock)
+}
 
 void render_main(Instance *in) {
     pthread_setname_np(pthread_self(), "vivace");
@@ -1234,70 +1580,12 @@ void render_main(Instance *in) {
     AudioSampleBuffer buf(2, BLOCK);
     MidiBuffer midi;
     midi.ensureSize(MIDIQ * 4);
-    const double dt = double(BLOCK) / 44100.0;
     while (!in->quit.load(std::memory_order_relaxed)) {
         uint32_t fill = in->wr.load(std::memory_order_relaxed) - in->rd.load(std::memory_order_acquire);
         const int64_t tnow = now_us(), miss = in->missAt.load(std::memory_order_relaxed);
         const uint32_t target = (miss && tnow - miss < MISS_DEEP_US) ? uint32_t(AHEAD_DEEP) : uint32_t(AHEAD);
         while (fill < target && !in->quit.load(std::memory_order_relaxed)) {
-            const int64_t t0 = now_us();
-            bool heard = false;
-            if (in->synth->tryLock()) {
-                if (in->oversampleCheck.exchange(false)) in->synth->notifyOversamplingChanged();
-                if (in->panic.exchange(false)) in->synth->eng()->allNotesOff(0);
-                midi.clear();
-                for (uint32_t r = in->mqR.load(std::memory_order_relaxed); r != in->mqW.load(std::memory_order_acquire); r++) {
-                    const MidiEv &e = in->mq[r & (MIDIQ - 1)];
-                    midi.addEvent(e.b, e.len, 0);
-                    in->mqR.store(r + 1, std::memory_order_release);
-                }
-                // Live's tempo, and its beat when it plays (a synced LFO
-                // or delay follows the song); else the engine's own clock
-                if (g_host && g_host->get_bpm) {
-                    const float bpm = g_host->get_bpm();
-                    if (bpm > 20 && bpm < 999) in->synth->eng()->setBpm(bpm);
-                    if (g_host->get_clock_status && g_host->get_beat_position &&
-                        g_host->get_clock_status() == MOVE_CLOCK_STATUS_RUNNING && bpm > 20)
-                        in->secs = g_host->get_beat_position() * 60.0 / bpm;
-                }
-                in->synth->block(buf, midi, BLOCK, in->secs);
-                const int nv = in->synth->eng()->getNumActiveVoices();
-                in->voices.store(nv, std::memory_order_relaxed);
-                // where each oscillator is in its table: the frame with its
-                // modulations, as the engine's readouts hold it after the block
-                for (int o = 0; o < vital::kNumOscillators; o++) {
-                    if (!in->frameMono[o] || !in->oscOn[o] || in->oscOn[o]->value() < 0.5f) {
-                        in->wavePos[o].store(2.0f, std::memory_order_relaxed);
-                        continue;
-                    }
-                    const float f = total(in->frameMono[o], in->framePoly[o], in->ov[o].frame, nv);
-                    in->wavePos[o].store(std::max(0.0f, std::min(1.0f, f / float(vital::kNumOscillatorWaveFrames - 1))), std::memory_order_relaxed);
-                }
-                // every modulated control where the sound has it now, in the knob's units
-                if (nv > 0)
-                    for (int t = 0; t < in->ntaps; t++) {
-                        const Instance::Tap &tp = in->taps[t];
-                        const float f = total(tp.mono, tp.poly, in->ctl[tp.param][0], nv);
-                        const vv::Param &pp = vv::kParams[tp.param]; // past its range the engine holds it at the end
-                        in->modVal[t].store(std::max(pp.pmin, std::min(pp.pmax, from_engine(pp, f))), std::memory_order_relaxed);
-                    }
-                in->modSounding.store(nv > 0, std::memory_order_relaxed);
-                in->synth->unlock();
-                heard = true;
-            }
-            in->secs += dt;
-            const float g = in->gain.load(std::memory_order_relaxed) * 0.5f * 32767.0f; // 6 dB of headroom
-            const uint32_t w = in->wr.load(std::memory_order_relaxed);
-            const float *l = buf.getReadPointer(0), *r = buf.getReadPointer(1);
-            for (int i = 0; i < BLOCK; i++) {
-                const uint32_t k = (w + uint32_t(i)) & (RING - 1);
-                in->ring[k * 2] = heard ? int16_t(lrintf(soft_limit(l[i] * g))) : 0;
-                in->ring[k * 2 + 1] = heard ? int16_t(lrintf(soft_limit(r[i] * g))) : 0;
-            }
-            in->wr.store(w + BLOCK, std::memory_order_release);
-            const uint32_t us = uint32_t(now_us() - t0);
-            in->blockUs.store(us, std::memory_order_relaxed);
-            if (us > in->blockMaxUs.load(std::memory_order_relaxed)) in->blockMaxUs.store(us, std::memory_order_relaxed);
+            render_one(in, buf, midi);
             fill = in->wr.load(std::memory_order_relaxed) - in->rd.load(std::memory_order_acquire);
         }
         timespec ts;
@@ -1579,6 +1867,37 @@ void update_play(Instance *in) {
     in->wavePlay = w;
 }
 
+// ---- answers prepared ahead (MEANS.remote) ----------------------------------------------
+// Schwung serves a parameter request inside the Move's audio callback, one a frame, so an answer that is built
+// when asked costs that frame its time: chain_params, ui_hierarchy and value_lists took 0.3 to 2 ms on a fast
+// machine and several times that on a Move, the state a fifth of a millisecond, and a sound change asks for them
+// (on the owner's Move, 2026-12-08: "clicks whenever I change a sound"). So these are made once, or on the io
+// thread when they change, and an answer is a copy.
+std::string text_of(const std::function<int(char *, int)> &f) {
+    std::string out(size_t(65536), '\0');
+    const int n = f(&out[0], int(out.size()));
+    out.resize(n > 0 ? size_t(n) : 0);
+    return out;
+}
+int answer_copy(const std::shared_ptr<const std::string> &a, char *buf, int len) {
+    if (!a) return -1;
+    if (int(a->size()) >= len) return -1;
+    memcpy(buf, a->data(), a->size());
+    buf[a->size()] = 0;
+    return int(a->size());
+}
+const std::string &constant_answer(int which, const std::string &dir); // chain_params 0, ui_hierarchy 1, value_lists 2
+void prepare_answers(Instance *in) {
+    if (!MEANS.remote || !in->ready.load()) return;
+    const int64_t now = now_us();
+    if (in->stateDirty.exchange(false) || now - in->ansStateAt > 250000) {
+        auto st = std::make_shared<const std::string>(text_of([in](char *b, int l) { return state_text(in, b, l); }));
+        std::atomic_store(&in->ansState, st);
+        in->ansStateAt = now;
+    }
+    // (mod_map is not prepared: it carries the routes' amounts as they are, and only Pung's own view asks for it)
+}
+
 void io_main(Instance *in) {
     pthread_setname_np(pthread_self(), "vivace-io");
     set_status(in, "Starting the engine");
@@ -1599,7 +1918,7 @@ void io_main(Instance *in) {
         update_names(in);
     }
     rescan(in);
-    std::string stamp = library_stamp(in->dir);
+    std::string stamp = library_stamp(in->dir, MEANS.remote);
     Request first;
     {
         std::lock_guard<std::mutex> l(in->reqMu);
@@ -1622,16 +1941,28 @@ void io_main(Instance *in) {
     }
     in->wr = 0;
     in->rd = 0;
-    in->render = std::thread(render_main, in);
+    if (SYNC) {
+        in->syncBuf = std::make_unique<AudioSampleBuffer>(2, BLOCK);
+        in->syncMidi.ensureSize(MIDIQ * 4);
+    } else {
+        in->render = std::thread(render_main, in);
+    }
     in->ready = true;
     in->loading = 0;
     set_status(in, "Vivace");
     harvest(in); // (after the sound: the player hears it first)
+    if (MEANS.remote) { // (the answers that never change, made before anybody asks)
+        constant_answer(0, in->dir);
+        constant_answer(1, in->dir);
+        constant_answer(2, in->dir);
+        prepare_answers(in);
+    }
     plog("running: %d banks", int(in->banks.size()));
 
     int64_t lastScan = now_us();
     while (!in->quit.load()) {
         Request r;
+        uint32_t taken = 0;
         {
             std::unique_lock<std::mutex> l(in->reqMu);
             in->reqCv.wait_for(l, std::chrono::milliseconds(40), [&] { // (40 ms: the tables as they play, update_play)
@@ -1642,17 +1973,39 @@ void io_main(Instance *in) {
             });
             r = std::move(in->req);
             in->req = Request();
+            taken = in->asked.load();
         }
         if (in->quit.load()) break;
         if (r.kind == Request::kPreset) load_preset(in, r.bank, r.preset);
         else if (r.kind == Request::kState) load_state(in, r.state);
+        else if (r.kind == Request::kLibrary) {
+            rescan(in);
+            int b = -1, n = -1;
+            {
+                std::lock_guard<std::mutex> l(in->infoMu);
+                for (size_t k = 0; k < in->banks.size() && b < 0; k++)
+                    if (in->banks[k].name == "Library")
+                        for (size_t j = 0; j < in->banks[k].names.size(); j++)
+                            if (in->banks[k].names[j] == r.state) {
+                                b = int(k);
+                                n = int(j);
+                                break;
+                            }
+            }
+            if (b >= 0) load_preset(in, b, n);
+            else plog("no sound \"%s\" in the Library", r.state.c_str());
+        }
+        if (r.kind != Request::kNone) in->stateDirty = true; // (a new sound: the prepared state follows at once)
         for (int o = 0; o < vital::kNumOscillators; o++) // a table chosen meanwhile
             if (in->wtDirty[o].exchange(false)) apply_table(in, o);
         apply_mod_sets(in);
+        remote_write(in);
+        prepare_answers(in);
+        in->done.store(taken);
         update_play(in);
         if (now_us() - lastScan > 2000000) { // the library, when a folder changed
             lastScan = now_us();
-            std::string s = library_stamp(in->dir);
+            std::string s = library_stamp(in->dir, MEANS.remote);
             if (s != stamp) {
                 stamp = s;
                 rescan(in);
@@ -1666,7 +2019,9 @@ void post(Instance *in, Request r) {
     {
         std::lock_guard<std::mutex> l(in->reqMu);
         in->req = std::move(r); // the latest wins: a turn through ten sounds loads the last
+        in->asked.fetch_add(1);
     }
+    in->syncGo = true;
     in->reqCv.notify_one();
 }
 
@@ -1689,6 +2044,7 @@ void v2_destroy(void *instance) {
     sem_post(&in->wake);
     if (in->io.joinable()) in->io.join();
     if (in->render.joinable()) in->render.join();
+    if (!in->remoteFile.empty()) unlink((in->dir + "/" + in->remoteFile).c_str());
     in->synth.reset();
     sem_destroy(&in->wake);
     delete in;
@@ -1737,6 +2093,8 @@ const wtlib::Library &library_of(const std::string &dir) {
 void v2_set_param(void *instance, const char *key, const char *val) {
     Instance *in = static_cast<Instance *>(instance);
     if (!in || !key || !val) return;
+    in->touched.store(true, std::memory_order_relaxed); // (a resting engine looks again: render_one)
+    in->stateDirty.store(true, std::memory_order_relaxed);
     int i = -1;
     if (find_param(key, &i)) {
         if (in->ready.load()) param_set(in, i, val);
@@ -1746,6 +2104,29 @@ void v2_set_param(void *instance, const char *key, const char *val) {
         Request r;
         r.kind = Request::kState;
         r.state = val;
+        post(in, std::move(r));
+    } else if (!strcmp(key, "load_library")) { // a sound of the host's presets by its name (the page, after a take)
+        if (!MEANS.remote || !*val || strlen(val) > 200) return;
+        Request r;
+        r.kind = Request::kLibrary;
+        r.state = val;
+        post(in, std::move(r));
+    } else if (!strcmp(key, "ui_poke")) {
+        // (the page's: a write makes a host read the state again; nothing to do here)
+    } else if (!strcmp(key, "load")) { // "<bank>:<sound>", both by number: the page's browser, one write a sound
+        int b = -1, n = -1;
+        if (sscanf(val, "%d:%d", &b, &n) != 2) return;
+        Request r;
+        r.kind = Request::kPreset;
+        {
+            std::lock_guard<std::mutex> l(in->infoMu);
+            if (b < 0 || b >= int(in->banks.size()) || n < 0 || n >= int(in->banks[size_t(b)].names.size())) return;
+            in->bank = b;
+            in->preset = n;
+            in->presetName = in->banks[size_t(b)].names[size_t(n)];
+        }
+        r.bank = b;
+        r.preset = n;
         post(in, std::move(r));
     } else if (!strcmp(key, "preset")) {
         char *end = nullptr;
@@ -1933,6 +2314,27 @@ int ui_hierarchy(char *buf, int len) {
     return off < len ? off : -1;
 }
 
+const std::string &constant_answer(int which, const std::string &dir) {
+    static std::mutex mu;
+    static std::string made[3];
+    static bool have[3] = {false, false, false};
+    std::lock_guard<std::mutex> l(mu);
+    if (!have[which]) {
+        if (which == 0) made[0] = text_of([&dir](char *b, int n) { return chain_params(dir, b, n); });
+        else if (which == 1) made[1] = text_of([](char *b, int n) { return ui_hierarchy(b, n); });
+        else made[2] = text_of([](char *b, int n) { return value_lists(b, n); });
+        have[which] = true;
+    }
+    return made[which];
+}
+int constant_copy(int which, const std::string &dir, char *buf, int len) {
+    const std::string &a = constant_answer(which, dir);
+    if (a.empty() || int(a.size()) >= len) return -1;
+    memcpy(buf, a.data(), a.size());
+    buf[a.size()] = 0;
+    return int(a.size());
+}
+
 // The state: the preset file the sound came from and every control that
 // differs from it (load_state: at most 16 KB, the chain host's limit).
 int state_text(Instance *in, char *buf, int len) {
@@ -1952,7 +2354,7 @@ int state_text(Instance *in, char *buf, int len) {
     AP("{\"v\":2,\"file\":\"%s\",\"bank\":%d,\"preset\":%d,\"name\":\"%s\",\"gain\":%d,\"edits\":{", jesc(file).c_str(), bank, preset,
        jesc(name).c_str(), int(std::lround(in->gain.load() * 100)));
     bool first = true;
-    for (size_t i = 0; i < in->allControls.size() && off < 15000; i++) {
+    for (size_t i = 0; i < in->allControls.size() && off < (MEANS.remote ? 11000 : 15000); i++) {
         const auto &c = in->allControls[i];
         const float v = c.first == "polyphony" ? float(poly) : c.second->value();
         if (i < base.size() && std::fabs(v - base[i]) <= 1e-6f * std::max(1.0f, std::fabs(v))) continue;
@@ -1997,8 +2399,88 @@ int state_text(Instance *in, char *buf, int len) {
             AP("]");
         }
     }
+    if (MEANS.remote) {
+        // The page's part (remote_write): a host's browser view is handed this state's plain fields and nothing
+        // else, so every control's value is here as one field, in vv::kParams' order, with which file holds what
+        // only a load changes, how often that was written, and whether a sound is on its way in.
+        // ui_dbg: how it runs here, for the page's head and for whoever looks into a complaint: the dropouts so far,
+        // the longest block since the last reading (us), the engine's share of real time while a voice sounds (%),
+        // the frames the host takes at a time, the fewest it found ready since the last reading, and how many are kept
+        const uint64_t bf = in->busyFrames.load(), bu = in->busyUs.load();
+        const uint32_t mf = in->minFill.exchange(0xffffffffu);
+        AP(",\"ui_rev\":%u,\"ui_busy\":%d,\"ui_held\":%d,\"ui_file\":\"%s\",\"ui_dbg\":\"%u,%u,%d,%u,%d,%d\",\"ui\":\"", in->remoteRev.load(),
+           in->loading.load() || in->soundLoads.load() > 0 || in->done.load() != in->asked.load() ? 1 : 0, in->heldVoices.load(),
+           jesc(in->remoteFile).c_str(), in->underruns.load(), in->blockMaxUs.exchange(0),
+           bf ? int(100.0 * double(bu) / (double(bf) * 1e6 / 44100.0)) : 0, in->hostFrames.load(), mf == 0xffffffffu ? -1 : int(mf), AHEAD);
+        char one[32];
+        for (int i = 0; i < vv::kNumParams; i++) {
+            if (param_text(in, i, one, sizeof(one)) < 0) one[0] = 0;
+            // (a position reads as 12.0000: the page needs no more than a hundredth)
+            if (char *dot = strchr(one, '.')) {
+                char *end = dot + strlen(dot) - 1;
+                if (end > dot + 2) end = dot + 2, end[1] = 0;
+                while (end > dot && *end == '0') *end-- = 0;
+                if (end == dot) *end = 0;
+            }
+            AP("%s%s", i ? "," : "", one);
+        }
+        AP("\"");
+    }
     AP("}");
     return off < len ? off : -1;
+}
+
+// What only a load changes, for the page (MEANS.remote): the sound's info, the wavetables' frames, the LFO shapes,
+// the routes, the tables' names, and every bank with its sounds, as one file of this instance's under remote/
+// (the host serves a module's files to its page; it answers no question of the page's). Written by the io
+// thread when one of them changed, under a temporary name first.
+void remote_write(Instance *in) {
+    if (!MEANS.remote || !in->remoteDirty.exchange(false)) return;
+    const std::shared_ptr<const Heavy> h = heavy_of(in);
+    std::string o = "{\"info\":{" + h->info + "},\"wave\":" + (h->waveView.empty() ? "null" : h->waveView) +
+                    ",\"lfos\":" + (h->lfoShapes.empty() ? "null" : h->lfoShapes) + ",\"routes\":" + (h->routes.empty() ? "null" : h->routes) +
+                    ",\"tables\":" + (h->tables.empty() ? "null" : h->tables);
+    {
+        std::lock_guard<std::mutex> l(in->infoMu);
+        o += ",\"wt_lib\":" + (in->libNames.empty() ? std::string("null") : in->libNames);
+        o += ",\"bank\":" + std::to_string(in->bank) + ",\"preset\":" + std::to_string(in->preset) + ",\"banks\":[";
+        for (size_t b = 0; b < in->banks.size(); b++) {
+            o += std::string(b ? "," : "") + "{\"name\":\"" + jesc(in->banks[b].name) + "\",\"sounds\":[";
+            for (size_t k = 0; k < in->banks[b].names.size(); k++) o += std::string(k ? "," : "") + "\"" + jesc(in->banks[b].names[k]) + "\"";
+            o += "]}";
+        }
+        o += "]";
+    }
+    const uint32_t rev = in->remoteRev.load() + 1;
+    o += ",\"rev\":" + std::to_string(rev) + "}";
+    if (in->remoteFile.empty()) {
+        static std::atomic<int> made{0};
+        char n[64];
+        snprintf(n, sizeof(n), "remote/live-%d-%d.json", int(getpid()), made.fetch_add(1));
+        in->remoteFile = n;
+        mkdir((in->dir + "/remote").c_str(), 0755);
+        // what an earlier run of the host left: no instance of this one writes them
+        if (DIR *d = opendir((in->dir + "/remote").c_str())) {
+            char mine[32];
+            snprintf(mine, sizeof(mine), "live-%d-", int(getpid()));
+            while (dirent *e = readdir(d)) {
+                const std::string f = e->d_name;
+                if (f.compare(0, 5, "live-") == 0 && f.compare(0, strlen(mine), mine) != 0) unlink((in->dir + "/remote/" + f).c_str());
+            }
+            closedir(d);
+        }
+    }
+    const std::string full = in->dir + "/" + in->remoteFile, tmp = full + ".tmp";
+    if (FILE *f = fopen(tmp.c_str(), "wb")) {
+        const bool ok = fwrite(o.data(), 1, o.size(), f) == o.size();
+        fclose(f);
+        if (ok && rename(tmp.c_str(), full.c_str()) == 0) {
+            in->remoteRev.store(rev);
+            return;
+        }
+    }
+    unlink(tmp.c_str());
+    plog("%s: cannot write the page's file there", full.c_str());
 }
 
 int v2_get_param(void *instance, const char *key, char *buf, int len) {
@@ -2007,11 +2489,12 @@ int v2_get_param(void *instance, const char *key, char *buf, int len) {
     int i = -1;
     if (find_param(key, &i)) return in->ready.load() ? param_text(in, i, buf, len) : -1;
     if (!strcmp(key, "debug_info"))
-        return snprintf(buf, size_t(len), "underruns=%u block_us=%u block_max_us=%u fill=%u voices=%d load_ms=%u", in->underruns.load(),
-                        in->blockUs.load(), in->blockMaxUs.exchange(0), in->wr.load() - in->rd.load(), in->voices.load(),
-                        in->loadMs.load());
+        return snprintf(buf, size_t(len), "underruns=%u block_us=%u block_max_us=%u fill=%u voices=%d load_ms=%u busy_us=%llu busy_frames=%llu rest=%d held=%d",
+                        in->underruns.load(), in->blockUs.load(), in->blockMaxUs.exchange(0), in->wr.load() - in->rd.load(),
+                        in->voices.load(), in->loadMs.load(), (unsigned long long)in->busyUs.load(),
+                        (unsigned long long)in->busyFrames.load(), in->resting.load() ? 1 : 0, in->heldVoices.load());
     if (!strcmp(key, "live_voices")) return snprintf(buf, size_t(len), "%d", in->voices.load());
-    if (!strcmp(key, "chain_params")) return chain_params(in->dir, buf, len);
+    if (!strcmp(key, "chain_params")) return MEANS.remote ? constant_copy(0, in->dir, buf, len) : chain_params(in->dir, buf, len);
     if (int o = wt_key(key); o >= 0) {
         std::lock_guard<std::mutex> l(in->infoMu);
         return snprintf(buf, size_t(len), "%d", strstr(key, "_wt_class") ? in->wtClass[o] : in->wtTable[o]);
@@ -2037,10 +2520,17 @@ int v2_get_param(void *instance, const char *key, char *buf, int len) {
         return off < len ? off : -1;
     }
     if (!strcmp(key, "mod_map")) return in->ready.load() ? mod_map(in, buf, len) : -1; // (its tables come with the engine)
-    if (!strcmp(key, "value_lists")) return value_lists(buf, len);
-    if (!strcmp(key, "ui_hierarchy")) return ui_hierarchy(buf, len);
+    if (!strcmp(key, "value_lists")) return MEANS.remote ? constant_copy(2, in->dir, buf, len) : value_lists(buf, len);
+    if (!strcmp(key, "ui_hierarchy")) return MEANS.remote ? constant_copy(1, in->dir, buf, len) : ui_hierarchy(buf, len);
     if (!strcmp(key, "gain")) return snprintf(buf, size_t(len), "%d", int(std::lround(in->gain.load() * 100)));
-    if (!strcmp(key, "state")) return in->ready.load() ? state_text(in, buf, len) : -1;
+    if (!strcmp(key, "state")) {
+        if (!in->ready.load()) return -1;
+        if (MEANS.remote && !SYNC) {
+            const auto a = std::atomic_load(&in->ansState);
+            if (a) return answer_copy(a, buf, len);
+        }
+        return state_text(in, buf, len);
+    }
     if (!strcmp(key, "preset_state")) return in->ready.load() ? preset_state_text(in, buf, len) : -1;
     if (!strcmp(key, "wave_play")) {
         std::lock_guard<std::mutex> l(in->playMu);
@@ -2108,9 +2598,15 @@ void v2_render(void *instance, int16_t *out, int frames) {
         memset(out, 0, size_t(frames) * 2 * sizeof(int16_t));
         return;
     }
+    if (SYNC && in->syncGo.load()) { // (a test) the engine's blocks now, when the sound asked for is in
+        while (in->done.load() != in->asked.load() || in->soundLoads.load() > 0) usleep(500);
+        while (in->wr.load() - in->rd.load() < uint32_t(frames)) render_one(in, *in->syncBuf, in->syncMidi);
+    }
     const uint32_t r = in->rd.load(std::memory_order_relaxed);
     const uint32_t have = in->wr.load(std::memory_order_acquire) - r;
     const uint32_t n = std::min<uint32_t>(have, uint32_t(frames));
+    if (have < in->minFill.load(std::memory_order_relaxed)) in->minFill.store(have, std::memory_order_relaxed);
+    in->hostFrames.store(uint32_t(frames), std::memory_order_relaxed);
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t k = (r + i) & (RING - 1);
         out[i * 2] = in->ring[k * 2];
