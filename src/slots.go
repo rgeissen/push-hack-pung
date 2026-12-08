@@ -61,17 +61,19 @@ type Slot struct {
 
 // Host owns the slots and the transport.
 type Host struct {
-	surf         atomic.Pointer[surface] // the Push view, once it exists (governor.go)
-	modulesDir   string
-	dataDir      string
-	clipsAt      clipDesk  // the clips this deployment's own page asks for (clipstore.go)
-	peerClipOnce sync.Once // recordings asked of the player's other Pungs (peerclips.go)
-	peerClipsAt  *peerClips
-	vst3Dir      string        // where Pung.vst3 goes (the -vst3-dir flag): known from the start, before its classes are written
-	secure       *secureLink   // https, where this deployment has a certificate (secure.go)
-	contract     contractState // the Set contract on this installation (contractold.go)
-	liveWrap     liveWrapState // every instrument as a Max for Live device, on a computer (livewrap.go)
-	busSocket    string
+	surf           atomic.Pointer[surface] // the Push view, once it exists (governor.go)
+	modulesDir     string
+	dataDir        string
+	clipsAt        clipDesk  // the clips this deployment's own page asks for (clipstore.go)
+	peerClipOnce   sync.Once // recordings asked of the player's other Pungs (peerclips.go)
+	peerClipsAt    *peerClips
+	modPresetsOnce sync.Once // presets their modules wrote themselves (modpresets.go)
+	modPresets     *modulePresets
+	vst3Dir        string        // where Pung.vst3 goes (the -vst3-dir flag): known from the start, before its classes are written
+	secure         *secureLink   // https, where this deployment has a certificate (secure.go)
+	contract       contractState // the Set contract on this installation (contractold.go)
+	liveWrap       liveWrapState // every instrument as a Max for Live device, on a computer (livewrap.go)
+	busSocket      string
 
 	mu     sync.Mutex
 	slots  [maxSlots]*Slot

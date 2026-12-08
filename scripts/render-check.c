@@ -175,11 +175,14 @@ int main(int argc, char **argv) {
     const int settle = frames;
     // RENDER_RT=<priority>: from here on this thread is a realtime one (SCHED_FIFO), as a host's audio thread
     // is; the module and its threads were made before, as ordinary ones. Needs the right to (root, or a limit).
+    // (Linux only: a Mac has no such call, and this check compiles for a Mac as it is)
+#ifdef __linux__
     if (getenv("RENDER_RT")) {
         struct sched_param sp = {0};
         sp.sched_priority = atoi(getenv("RENDER_RT"));
         if (sched_setscheduler(0, SCHED_FIFO, &sp) != 0) perror("RENDER_RT");
     }
+#endif
     uint8_t notes[16] = {48, 55, 60, 64};
     int nnotes = 4;
     const char *notes_env = getenv("RENDER_NOTES");

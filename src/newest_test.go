@@ -70,4 +70,14 @@ func TestNewestPung(t *testing.T) {
 	if hits.Load() != n {
 		t.Error("own pack only, yet pung.live was asked")
 	}
+	// and its page is told that it does not look (said beside the version), as it is not while it asks
+	if !h.newestUnasked() {
+		t.Error("own pack only, and the page is not told that no newer Pung is looked for")
+	}
+	if _, err := h.settings.update([]byte(`{"own_pack_only":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if h.newestUnasked() {
+		t.Error("asking pung.live, yet the page is told nothing is looked for")
+	}
 }

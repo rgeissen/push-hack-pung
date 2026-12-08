@@ -80,11 +80,12 @@ func (h *Host) routes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "version": buildVersion, "slots": slots,
-			"newest":       h.newestPung(),     // a newer release, if pung.live names one (newest.go)
-			"set_contract": h.contractStatus(), // the Set contract here, and the devices from before it (contractold.go)
-			"secure":       h.secure.status(),  // its https address, where it has a certificate (secure.go)
-			"vst3_scan":    vst3Scan(),         // Live's VST3 scanning on a Push: off, and Live loads no Pung device (vst3scan.go)
-			"vst3":         v3.status(),        // and its turning on: under way, or why it did not come on
+			"newest":         h.newestPung(),     // a newer release, if pung.live names one (newest.go)
+			"newest_unasked": h.newestUnasked(),  // and whether it is asked at all
+			"set_contract":   h.contractStatus(), // the Set contract here, and the devices from before it (contractold.go)
+			"secure":         h.secure.status(),  // its https address, where it has a certificate (secure.go)
+			"vst3_scan":      vst3Scan(),         // Live's VST3 scanning on a Push: off, and Live loads no Pung device (vst3scan.go)
+			"vst3":           v3.status(),        // and its turning on: under way, or why it did not come on
 			"engine": map[string]any{"period": period, "rate": rate, "periods": p,
 				"avg_us": avg, "worst_us": h.stats.worstUS.Load(), "budget_us": h.stats.budgetUS.Load(),
 				"overruns": h.stats.overruns.Load()},

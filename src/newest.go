@@ -108,3 +108,10 @@ func newestIn(raw []byte, kind string) string {
 	}
 	return own.Version
 }
+
+// newestUnasked: this Pung does not look for a newer one (own_pack_only), and its page says so beside the version -
+// a player who switched that on long ago otherwise never learns that a newer Pung is out (the owner's Mac Mini,
+// 2026-12-08: "why is the mac mini not showing that an update is available?")
+func (h *Host) newestUnasked() bool {
+	return h.settings != nil && h.settings.get().OwnPackOnly
+}

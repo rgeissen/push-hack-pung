@@ -339,6 +339,12 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   module's source. `scripts/render-check.c` compiles for the Mac as it is and plays a chord through an
   instrument there. **The debugger on this Mac waits for a permission nobody can give** (`lldb` hangs):
   find a crash another way.
+- **Nothing of the player's may live in the program's folder on a computer**: the Pung Installer REPLACES
+  `app/` at every update. The sound store was `app/presets` until 0.13.1, so every update on a Mac or a PC
+  deleted the player's presets, and the first tier counted them as taken away (found 2026-12-09: 128 of the
+  owner's gone from his Air). From 0.13.2 they are in `<data>/presets`, `app/presets` a link (a junction on a
+  PC) (`src/presetkeep.go`; `docs/PUNG-MACOS.md`, "The player's presets outlive an update"). A new thing Pung
+  keeps goes into the data folder; test an update with the real installer on a staged home (same section of that document).
 - **Before stopping or rebuilding Pung on this Mac, look whether Live runs** (`pgrep -f "MacOS/Live"`) and
   whether a device is open (`/api/devices` on 7733). On 2026-11-28 the owner's Live was open with a Pung
   device in its Set while Pung was stopped, rebuilt and started (two minutes of silence for that device;

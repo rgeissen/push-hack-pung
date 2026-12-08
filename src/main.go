@@ -123,6 +123,16 @@ func main() {
 		log.Fatalf("data dir: %v", err)
 	}
 	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
+	// the player's presets: on a computer in the data folder, which an update leaves (presetkeep.go); moved there
+	// by the Pung that does the work, before a module is loaded and before Pung answers anybody
+	presetsAt := presetsDir(soundsBase(base))
+	if presetsOutside {
+		if !child && *writeClassesTo == "" {
+			presetsAt = keepPresets(base, *data, linkPresets)
+		} else {
+			presetsAt = presetsWhere(base, *data)
+		}
+	}
 
 	if !child {
 		if pushLinks { // (not on Windows, not on a Move: place_windows.go, place_move.go)
@@ -157,7 +167,7 @@ func main() {
 	forkingModulesDir = *modules // engine.go: a forking module's processes are loaded realtime
 	// sounds: Schwung's presets folder (Pung's own, through the link above);
 	// presets.json from Pung's overrides, the data folder's winning
-	h.sounds = newSoundLib(h, presetsDir(soundsBase(base)), filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
+	h.sounds = newSoundLib(h, presetsAt, filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
 	h.files = newFileLib(*data)
 	h.colls = newCollStore(h, filepath.Join(*data, "collections"))
 	h.sounds.store.onRenamed, h.sounds.store.onDeleted = h.colls.renamed, h.colls.deleted // (a preset's collections follow it)

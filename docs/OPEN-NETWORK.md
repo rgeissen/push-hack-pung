@@ -227,6 +227,15 @@ Three rules, in the code, with a test each:
    without meaning that pung.live signs; a nickname is the player's choice and may be empty. No mail
    address, no file name of theirs, no address outside what they publish to the directory.
 
+**And a module's own presets are not the player's** (0.13.2, `src/modpresets.go`). Some modules write their
+factory presets into the player's preset folder on first use (Tablor, TinyHouse: `presets/<module>/*.json` and a
+note `.installed` beside them). Read as the player's, they were offered under the player's account with no maker,
+one object for each version of the module (Tablor's eight, twice, on 2026-12-09). A preset written with its
+module's note, within two minutes of it, and unchanged since is the module's: never offered, never fetched by the
+first tier, and said so to the player's other Pungs (`shareFile.Theirs`), which remember its bytes
+(`<data>/network/module-presets.json`), so a copy that came before is known too. A module's preset the player
+changes is theirs. A module's factory presets are references in the network, never files (netfactory.go).
+
 ## Membership: the network grant
 
 The account service signs a second kind of grant (`site/account/`, the same Ed25519 key, a context of

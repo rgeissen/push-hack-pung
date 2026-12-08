@@ -108,6 +108,7 @@
     // a newer release (newest.go): said beside the version, with the way to the Pung Installer on pung.live
     const rv = $("rail-version");
     if (st.newest) rv.innerHTML = `v${esc(st.version)} · <a href="https://pung.live/install.html" target="_blank" rel="noopener" title="Pung ${esc(st.newest)} is out. The Pung Installer updates this ${WHAT}; your instruments, presets and settings stay.">${esc(st.newest)} is out ↗</a>`;
+    else if (st.newest_unasked && st.version) rv.innerHTML = `v${esc(st.version)} · <a href="#setup" class="ver-quiet" title="“Only the instruments that came with this Pung” is on (Setup): Pung asks pung.live nothing, so it does not see a newer Pung either. Switch it off to be told.">not looking for updates</a>`;
     else rv.textContent = st.version ? "v" + st.version : "";
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }

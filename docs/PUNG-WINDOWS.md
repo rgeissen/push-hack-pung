@@ -90,6 +90,11 @@ holds edits the patch does not):
   does not follow one since Go 1.23, and a junction needs no privilege to make; one in the User Library
   pointing into Pung's folder would otherwise have let the door read ROMs (`TestWebFilePathsStayInTheLibraries`
   makes a junction on Windows).
+- **The player's presets live in the data folder, and the program's `presets` is a junction to it** (from
+  0.13.2, `src/presetkeep.go`, `presetlink_windows.go`; `docs/PUNG-MACOS.md`, "The player's presets outlive an
+  update"): the installer replaces the program's folder, and every update had deleted them. A junction needs no
+  privilege (`mklink /J`); Go's `os.Stat` follows it, and `RemoveAll` of the folder the installer put aside takes
+  the junction and never what it leads to (checked on the PC's NTFS, 2026-12-09).
 - **A port still held by a stopping Pung is waited for** on Windows too: Windows says `WSAEADDRINUSE`, which
   Go does not take for `EADDRINUSE` (`addrInUse`; it ended the test program at the first run, and would have
   ended a restarted Pung at once).

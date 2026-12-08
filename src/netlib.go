@@ -465,6 +465,12 @@ func (n *network) scanDir(kind, module, dir string, old map[string]*libDir) *lib
 		if err != nil {
 			continue
 		}
+		// a preset its module wrote itself is the module's, not the player's (modpresets.go)
+		if kind == "preset" {
+			if fi, err := f.Info(); err == nil && n.h.presetIsModules(p, it.ID, fi.ModTime()) {
+				continue
+			}
+		}
 		// What came from the network and is as it came is not this player's to
 		// pass on: its maker offers it, and the original's bytes are held here
 		// for them (heldItems). A copy says so in its own file, on every Pung

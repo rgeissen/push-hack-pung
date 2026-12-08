@@ -91,10 +91,36 @@ All of it in the player's own folders: nothing asks for an administrator.
 | The plugin | `~/Library/Audio/Plug-Ins/VST3/Pung.vst3`, and `Pung.classes.json` beside it (Pung puts both there at its start) |
 | Pung itself, as its package carries it | `~/Library/Application Support/Pung/app/` (the Pung Installer's) |
 | Its data: states, sounds, installed modules, the socket | `~/Library/Application Support/Pung/` |
+| The player's presets | `~/Library/Application Support/Pung/presets/`, with `app/presets` a link to it (from 0.13.2: below) |
 | What stands for the Push's `/data/UserData` | `~/Library/Application Support/Pung/UserData/` ("The Push's folders on a Mac") |
 | What keeps it running | `~/Library/LaunchAgents/live.pung.plist` ("Kept running") |
 | Its log | `~/Library/Logs/Pung/pung.log` (turned over by Pung at 8 MB) |
 | The page | `http://127.0.0.1:7720`, as on the Push, but for that Mac alone |
+
+### The player's presets outlive an update (0.13.2)
+
+Until 0.13.1 the sound store was the program's folder's `presets/` (`app/presets`), because modules look for
+their presets where a Move has them, `/data/UserData/schwung/presets`, and that is the program's folder on a
+Mac as on a Push. A Push's update writes over its program's folder; **the Pung Installer on a computer replaces
+it** (the new one unpacked, the running one put aside as `.app-old` and removed once the new Pung answers). So
+every update deleted every preset saved on a Mac or a PC, and the first tier then counted them as taken away by
+the player and never fetched them back from their other Pungs (found 2026-12-09: 108 of the owner's Vivace
+presets and 20 of Braids' gone from his Air after 0.13.1, while his Push still held them).
+
+From 0.13.2 the store is the data folder's `presets/` (`src/presetkeep.go`). At its start, before a module is
+loaded and before it answers anybody, the Pung that does the work brings over what an earlier Pung kept in the
+program's folder (its own `app/presets` and the installer's `.app-old/presets`: hard links, else copies with their
+time; nothing in the store is replaced, a file of another content under the same name comes as "Name (2)"),
+turns `app/presets` into a link to the store (a junction on a PC), renames the old paths in its own records
+(the first tier's checksums, the network's sums, taken and held items), and forgets, once, what the first tier
+remembered as taken away from presets that are not there: the player's other Pungs send it again. Where no link
+can be made the store stays where it was and what the installer put aside is copied into it. The installer's
+Remove leaves the presets now, as it always said it did.
+
+Held by `TestAnUpdateKeepsThePlayersPresetsOnAComputer` and `TestPresetsStayWhereTheyWereWhenNoLinkCanBeMade`
+(run on Linux, on this Mac's APFS and on the PC's NTFS, the junction removed by Go's `RemoveAll` as the installer
+removes `.app-old`), and by the real installer on a staged home: 0.13.1 installed, presets and a favourite put in
+its program's folder, updated to 0.13.2 and once more, every file the same bytes and time, the favourites kept.
 
 ## Ambition 1: the same Set on both
 

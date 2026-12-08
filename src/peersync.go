@@ -104,6 +104,9 @@ type shareFile struct {
 	// clock only breaks a tie - two edits of the same version are edits
 	// nobody saw the other of.
 	Ver uint64 `json:"v,omitempty"`
+	// Theirs: a preset its module wrote itself into the player's folder (modpresets.go): never fetched, and its
+	// bytes are remembered as the module's on every Pung that hears it (0.13.2; a Pung before says nothing)
+	Theirs bool `json:"o,omitempty"`
 }
 
 func (f shareFile) folder() string { return f.Module + "/" + f.Path }
@@ -545,7 +548,11 @@ func (s *syncer) scan() {
 				s.hashes[p] = he
 				hashed = true
 			}
-			files = append(files, shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver})
+			sf := shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver}
+			if fo.Module == ownPresets && s.h != nil {
+				sf.Theirs = s.h.presetIsModules(p, he.Sha, fi.ModTime())
+			}
+			files = append(files, sf)
 		}
 	}
 	for p := range s.hashes {
@@ -566,7 +573,11 @@ func (s *syncer) scan() {
 	fmt.Fprintf(d, "on=%v\n", s.enabled())
 	fmt.Fprintf(d, "roster=%s\n", s.ps.digest())
 	for _, f := range files {
-		fmt.Fprintf(d, "%s\x00%s\x00%s\x00%s\n", f.Module, f.Path, f.Name, f.Sha)
+		theirs := ""
+		if f.Theirs {
+			theirs = "\x00module's"
+		}
+		fmt.Fprintf(d, "%s\x00%s\x00%s\x00%s%s\n", f.Module, f.Path, f.Name, f.Sha, theirs)
 	}
 	fkeys := make([]string, 0, len(folders))
 	for k := range folders {
@@ -786,6 +797,14 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 	for _, f := range remote {
 		fo, ok := s.folderOf(f)
 		if !ok || !fo.fits(f.Name) || !validSha(f.Sha) || f.Size <= 0 || f.Size > fo.largest() {
+			continue
+		}
+		if f.Theirs && fo.Module == ownPresets {
+			// its module's preset, not the player's: never fetched (a Pung with the module has it from the
+			// module), and its bytes are the module's here too, wherever a copy of it came before
+			if s.h != nil {
+				s.h.modulePresets().add(f.Sha)
+			}
 			continue
 		}
 		if fo.Deep && strings.Contains(f.Name, "/") {
