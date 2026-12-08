@@ -36,6 +36,8 @@
 #include "include/dlfcn.h"
 #include "include/dirent.h"
 #include "include/sys/mman.h"
+#include "include/spawn.h"
+#include <time.h>
 char *pung_realpath(const char *path, char *resolved);
 int pung_sched_setscheduler(int pid, int policy, const struct sched_param *p);
 
@@ -772,4 +774,466 @@ int __wrap_nanosleep64(const struct timespec *req, struct timespec *rem) {
         return 0;
     }
     return __real_nanosleep64(req, rem);
+}
+
+/* ---- getenv: what Pung set after it started ---------------------------------------------------------------
+ * The C runtime keeps its own copy of the environment from when the program started, and its getenv reads
+ * that. Pung is a Go program: what it sets for its modules as it starts (how many of one emulator may run,
+ * PUNG_EMULATORS_EACH; its folders) it sets through Windows, where the runtime's copy never hears of it. So a
+ * module's getenv asks Windows first. The answer must stay valid as getenv's does: each name's value is kept,
+ * and a changed value is kept beside the old one (a few bytes, as often as a value changes). */
+char *__real_getenv(const char *name);
+char *__wrap_getenv(const char *name) {
+    static struct kept { struct kept *next; char *name, *value; } *volatile all;
+    static volatile LONG lock;
+    if (!name || !*name) return NULL;
+    char buf[4096];
+    DWORD n = GetEnvironmentVariableA(name, buf, sizeof buf);
+    if (n == 0) return GetLastError() == ERROR_ENVVAR_NOT_FOUND ? NULL : (char *)""; /* (set, and empty) */
+    if (n >= sizeof buf) return __real_getenv(name); /* (longer than anything a module asks for) */
+    while (InterlockedCompareExchange(&lock, 1, 0) != 0) Sleep(0);
+    char *out = NULL;
+    for (struct kept *k = all; k; k = k->next)
+        if (!strcmp(k->name, name) && !strcmp(k->value, buf)) { out = k->value; break; }
+    if (!out) {
+        struct kept *k = malloc(sizeof *k);
+        if (k && (k->name = _strdup(name)) && (k->value = _strdup(buf))) { k->next = all; all = k; out = k->value; }
+    }
+    InterlockedExchange(&lock, 0);
+    return out ? out : __real_getenv(name);
+}
+
+/* ---- processes of a module's own, and what they share (2026-12-08: Pung's emulators on a PC) -----------
+ *
+ * An emulator's plugin makes memory with a descriptor (memfd_create), starts its engine as a process of its
+ * own (posix_spawn) with that descriptor handed over as number 3, and the two meet in the memory: a ring of
+ * sound, queues, and a semaphore in it that each wakes the other with. The plugin watches the engine
+ * (waitpid), ends it (kill), and the engine ends by itself when the plugin's process is gone.
+ *
+ * Here: the memory is a file of Windows' temporary kind (kept in memory where there is room, gone with its
+ * last holder), so every file call works on it and mmap shares it as it shares any file. posix_spawn starts
+ * the program with CreateProcess, inherits it exactly the handles given and names them in its environment
+ * (PUNG_FD_<n>=<handle>); in the started program this file's constructor opens each one under its number
+ * before main runs. Every started process is put into a job that is closed with this process: Windows ends
+ * it then, whatever ended us. */
+
+int memfd_create(const char *name, unsigned int flags) {
+    (void)flags;
+    static volatile LONG seq;
+    wchar_t dir[PUNG_WPATH], path[PUNG_WPATH + 96], wname[64];
+    DWORD n = GetTempPathW(PUNG_WPATH, dir);
+    if (!n || n >= PUNG_WPATH) { errno = ENOENT; return -1; }
+    int i = 0;
+    for (; name && name[i] && i < 40; i++) wname[i] = (name[i] > 32 && name[i] < 127 && !strchr("\\/:*?\"<>|", name[i])) ? (wchar_t)name[i] : L'_';
+    wname[i] = 0;
+    swprintf(path, PUNG_WPATH + 96, L"%ls%ls-%lu-%ld.pungmem", dir, wname, (unsigned long)GetCurrentProcessId(), (long)InterlockedIncrement(&seq));
+    HANDLE h = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE) { errno = EACCES; return -1; }
+    int fd = _open_osfhandle((intptr_t)h, _O_RDWR | _O_BINARY | _O_NOINHERIT);
+    if (fd < 0) { CloseHandle(h); errno = EMFILE; return -1; }
+    return fd;
+}
+
+/* (in a program posix_spawn started: the handles it was given, each under the number its starter chose) */
+__attribute__((constructor)) static void pung_take_fds(void) {
+    int took = 0;
+    for (int n = 3; n < 3 + 16; n++) {
+        wchar_t key[24], val[32];
+        swprintf(key, 24, L"PUNG_FD_%d", n);
+        DWORD got = GetEnvironmentVariableW(key, val, 32);
+        if (!got || got >= 32) continue;
+        SetEnvironmentVariableW(key, NULL); /* (ours alone: not what a process we start in turn should read) */
+        HANDLE h = (HANDLE)(uintptr_t)_wcstoui64(val, NULL, 16);
+        DWORD fl;
+        if (!h || !GetHandleInformation(h, &fl)) continue;
+        SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+        int fd = _open_osfhandle((intptr_t)h, _O_RDWR | _O_BINARY | _O_NOINHERIT);
+        if (fd < 0) continue;
+        if (fd != n) { _dup2(fd, n); _close(fd); }
+        took = 1;
+    }
+    /* PUNG_SPAWN_WAIT_MS=<n>: a started process stands still that long before its main runs, for a debugger
+     * to be attached to it (lldb -p): a process a module starts cannot be started under one */
+    wchar_t ms[16];
+    if (took && GetEnvironmentVariableW(L"PUNG_SPAWN_WAIT_MS", ms, 16)) Sleep((DWORD)_wtoi(ms));
+}
+
+int posix_spawn_file_actions_init(posix_spawn_file_actions_t *fa) { fa->n = 0; return 0; }
+int posix_spawn_file_actions_destroy(posix_spawn_file_actions_t *fa) { (void)fa; return 0; }
+int posix_spawn_file_actions_adddup2(posix_spawn_file_actions_t *fa, int fd, int newfd) {
+    if (fa->n >= PUNG_SPAWN_FDS || newfd < 3 || newfd >= 3 + 16) return EINVAL;
+    fa->from[fa->n] = fd; fa->to[fa->n] = newfd; fa->n++;
+    return 0;
+}
+
+/* the processes we started, by their number: waitpid and kill ask by it */
+#define PUNG_KIDS 32
+static struct { DWORD pid; HANDLE h; } g_kids[PUNG_KIDS];
+static CRITICAL_SECTION g_kids_cs;
+static volatile LONG g_kids_ready;
+static HANDLE g_job;
+static void kids_lock(void) {
+    if (InterlockedCompareExchange(&g_kids_ready, 1, 0) == 0) { InitializeCriticalSection(&g_kids_cs); InterlockedExchange(&g_kids_ready, 2); }
+    while (g_kids_ready != 2) Sleep(0);
+    EnterCriticalSection(&g_kids_cs);
+}
+static void kids_unlock(void) { LeaveCriticalSection(&g_kids_cs); }
+
+static HANDLE spawn_log(int inherit) {
+    wchar_t path[PUNG_WPATH];
+    DWORD n = GetEnvironmentVariableW(L"PUNG_SPAWN_LOG", path, PUNG_WPATH);
+    if (!n || n >= PUNG_WPATH) return NULL;
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, inherit ? TRUE : FALSE};
+    HANDLE h = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    return h == INVALID_HANDLE_VALUE ? NULL : h;
+}
+
+/* one argument as CreateProcess's command line wants it (the rules CommandLineToArgvW reads by) */
+static size_t quote_arg(wchar_t *out, size_t room, const wchar_t *a) {
+    size_t o = 0;
+#define PUT(c) do { if (o + 1 < room) out[o] = (c); o++; } while (0)
+    PUT(L'"');
+    for (const wchar_t *p = a;; p++) {
+        size_t bs = 0;
+        while (*p == L'\\') { p++; bs++; }
+        if (!*p) { for (size_t i = 0; i < bs * 2; i++) PUT(L'\\'); break; }
+        if (*p == L'"') { for (size_t i = 0; i < bs * 2 + 1; i++) PUT(L'\\'); PUT(L'"'); }
+        else { for (size_t i = 0; i < bs; i++) PUT(L'\\'); PUT(*p); }
+    }
+    PUT(L'"');
+#undef PUT
+    if (o < room) out[o] = 0;
+    return o;
+}
+
+int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa, const posix_spawnattr_t *attr,
+                char *const argv[], char *const envp[]) {
+    (void)attr;
+    wchar_t app[PUNG_WPATH + 8];
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, app, PUNG_WPATH)) return ENOENT;
+    for (wchar_t *p = app; *p; p++) if (*p == L'/') *p = L'\\';
+    DWORD at = GetFileAttributesW(app);
+    if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) {
+        wcscat(app, L".exe");
+        at = GetFileAttributesW(app);
+        if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) return ENOENT;
+    }
+    /* the command line */
+    size_t room = 32768, o = 0;
+    wchar_t *cmd = malloc(room * sizeof(wchar_t)), *one = malloc(PUNG_WPATH * 4 * sizeof(wchar_t));
+    wchar_t *env = NULL;
+    HANDLE give[PUNG_SPAWN_FDS];
+    int ngive = 0, err = 0;
+    LPPROC_THREAD_ATTRIBUTE_LIST al = NULL;
+    if (!cmd || !one) { err = ENOMEM; goto out; }
+    for (int i = 0; argv && argv[i]; i++) {
+        if (!MultiByteToWideChar(CP_UTF8, 0, argv[i], -1, one, PUNG_WPATH * 4)) { err = E2BIG; goto out; }
+        if (i) { if (o + 1 < room) cmd[o] = L' '; o++; }
+        o += quote_arg(cmd + (o < room ? o : room - 1), o < room ? room - o : 1, one);
+        if (o + 2 >= room) { err = E2BIG; goto out; }
+    }
+    cmd[o] = 0;
+    /* the handles handed over: a copy of each that a started process may inherit, and its name for it */
+    wchar_t names[PUNG_SPAWN_FDS][48];
+    for (int i = 0; fa && i < fa->n; i++) {
+        HANDLE src = (HANDLE)_get_osfhandle(fa->from[i]), dup;
+        if (src == INVALID_HANDLE_VALUE || !DuplicateHandle(GetCurrentProcess(), src, GetCurrentProcess(), &dup, 0, TRUE, DUPLICATE_SAME_ACCESS)) { err = EBADF; goto out; }
+        swprintf(names[ngive], 48, L"PUNG_FD_%d=%llx", fa->to[i], (unsigned long long)(uintptr_t)dup);
+        give[ngive++] = dup;
+    }
+    /* the environment: the one given (or ours), and those names */
+    {
+        size_t need = 2;
+        for (int i = 0; envp && envp[i]; i++) need += (size_t)MultiByteToWideChar(CP_UTF8, 0, envp[i], -1, NULL, 0);
+        for (int i = 0; i < ngive; i++) need += wcslen(names[i]) + 1;
+        env = malloc(need * sizeof(wchar_t));
+        if (!env) { err = ENOMEM; goto out; }
+        size_t e = 0;
+        for (int i = 0; envp && envp[i]; i++) {
+            if (!strncmp(envp[i], "PUNG_FD_", 8)) continue;
+            e += (size_t)MultiByteToWideChar(CP_UTF8, 0, envp[i], -1, env + e, (int)(need - e));
+        }
+        for (int i = 0; i < ngive; i++) { wcscpy(env + e, names[i]); e += wcslen(names[i]) + 1; }
+        env[e] = 0;
+    }
+    STARTUPINFOEXW si;
+    memset(&si, 0, sizeof si);
+    si.StartupInfo.cb = sizeof si;
+    DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_SUSPENDED;
+    /* PUNG_SPAWN_LOG=<file>: what a started process prints goes there, and how it ended (waitpid). A started
+     * process has no console and nobody to read it otherwise: this is how its last words are found. */
+    HANDLE logh = spawn_log(1);
+    if (logh && ngive < PUNG_SPAWN_FDS) {
+        give[ngive++] = logh;
+        si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdOutput = si.StartupInfo.hStdError = logh;
+    }
+    if (ngive) { /* (exactly these handles: not whatever else in this process may be inherited) */
+        SIZE_T sz = 0;
+        InitializeProcThreadAttributeList(NULL, 1, 0, &sz);
+        al = malloc(sz);
+        if (!al || !InitializeProcThreadAttributeList(al, 1, 0, &sz) ||
+            !UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, give, (SIZE_T)ngive * sizeof(HANDLE), NULL, NULL)) { err = ENOMEM; goto out; }
+        si.lpAttributeList = al;
+        flags |= EXTENDED_STARTUPINFO_PRESENT;
+    }
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessW(app, cmd, NULL, NULL, ngive ? TRUE : FALSE, flags, envp ? env : (ngive ? env : NULL), NULL, &si.StartupInfo, &pi)) {
+        DWORD e = GetLastError();
+        err = (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) ? ENOENT : (e == ERROR_ACCESS_DENIED) ? EACCES : (e == ERROR_BAD_EXE_FORMAT) ? ENOEXEC : EAGAIN;
+        goto out;
+    }
+    kids_lock();
+    if (!g_job) { /* ended with us: the job is closed when this process is gone, however it went */
+        g_job = CreateJobObjectW(NULL, NULL);
+        if (g_job) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION li;
+            memset(&li, 0, sizeof li);
+            li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &li, sizeof li);
+        }
+    }
+    if (g_job) AssignProcessToJobObject(g_job, pi.hProcess);
+    int slot = -1;
+    for (int i = 0; i < PUNG_KIDS; i++) if (!g_kids[i].h) { slot = i; break; }
+    if (slot >= 0) { g_kids[slot].pid = pi.dwProcessId; g_kids[slot].h = pi.hProcess; }
+    kids_unlock();
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    if (slot < 0) { TerminateProcess(pi.hProcess, 137); CloseHandle(pi.hProcess); err = EAGAIN; goto out; }
+    if (pid) *pid = (pid_t)pi.dwProcessId;
+out:
+    for (int i = 0; i < ngive; i++) CloseHandle(give[i]); /* (the started process has its own now) */
+    if (al) { DeleteProcThreadAttributeList(al); free(al); }
+    free(env); free(cmd); free(one);
+    return err;
+}
+
+static HANDLE kid_handle(pid_t pid, int forget) {
+    HANDLE h = NULL;
+    kids_lock();
+    for (int i = 0; i < PUNG_KIDS; i++)
+        if (g_kids[i].h && g_kids[i].pid == (DWORD)pid) {
+            h = g_kids[i].h;
+            if (forget) { g_kids[i].h = NULL; g_kids[i].pid = 0; }
+            break;
+        }
+    kids_unlock();
+    return h;
+}
+
+pid_t waitpid(pid_t pid, int *status, int options) {
+    HANDLE h = kid_handle(pid, 0);
+    if (!h) { errno = ECHILD; return -1; }
+    DWORD w = WaitForSingleObject(h, (options & 1 /* WNOHANG */) ? 0 : INFINITE);
+    if (w == WAIT_TIMEOUT) return 0;
+    if (w != WAIT_OBJECT_0) { errno = ECHILD; return -1; }
+    DWORD code = 0;
+    GetExitCodeProcess(h, &code);
+    if (kid_handle(pid, 1)) CloseHandle(h);
+    {
+        HANDLE lg = spawn_log(0);
+        if (lg) {
+            char line[96];
+            DWORD wrote, len = (DWORD)snprintf(line, sizeof line, "[process %lu ended with code 0x%08lx]\r\n", (unsigned long)pid, (unsigned long)code);
+            WriteFile(lg, line, len, &wrote, NULL);
+            CloseHandle(lg);
+        }
+    }
+    /* ended by kill (137) or by Windows (an exception's code: 0xC...): as a signal; else its own exit code */
+    if (status) *status = (code == 137 || code >= 0x80000000u) ? 9 : (int)((code & 0xff) << 8);
+    return pid;
+}
+
+int kill(pid_t pid, int sig) {
+    HANDLE h = kid_handle(pid, 0);
+    if (!h) { errno = ESRCH; return -1; }
+    if (sig == 0) return WaitForSingleObject(h, 0) == WAIT_TIMEOUT ? 0 : (errno = ESRCH, -1);
+    return TerminateProcess(h, 137) || WaitForSingleObject(h, 0) == WAIT_OBJECT_0 ? 0 : (errno = EPERM, -1);
+}
+
+/* getppid: the process that started this one, and 1 once it is gone (Linux hands an orphan to process 1) */
+pid_t getppid(void) {
+    static volatile LONG state; /* 0 not asked, 1 asking, 2 known */
+    static DWORD parent;
+    static HANDLE ph;
+    if (InterlockedCompareExchange(&state, 1, 0) == 0) {
+        typedef LONG(WINAPI *query_t)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+        query_t q = (query_t)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+        struct { PVOID r1; PVOID peb; PVOID r2[2]; ULONG_PTR pid; ULONG_PTR parent; } bi;
+        memset(&bi, 0, sizeof bi);
+        if (q && q(GetCurrentProcess(), 0 /* ProcessBasicInformation */, &bi, sizeof bi, NULL) >= 0) {
+            parent = (DWORD)bi.parent;
+            ph = OpenProcess(SYNCHRONIZE, FALSE, parent);
+        }
+        InterlockedExchange(&state, 2);
+    }
+    while (state != 2) Sleep(0);
+    if (!parent) return 1;
+    if (!ph || WaitForSingleObject(ph, 0) != WAIT_TIMEOUT) return 1;
+    return (pid_t)parent;
+}
+
+int prctl(int option, ...) {
+    if (option == 15 /* PR_SET_NAME */) {
+        va_list ap;
+        va_start(ap, option);
+        const char *name = va_arg(ap, const char *);
+        va_end(ap);
+        wchar_t w[64];
+        if (name && MultiByteToWideChar(CP_UTF8, 0, name, -1, w, 64)) {
+            typedef HRESULT(WINAPI *describe_t)(HANDLE, PCWSTR);
+            describe_t d = (describe_t)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription");
+            if (d) d(GetCurrentThread(), w);
+        }
+    }
+    return 0; /* (PR_SET_PDEATHSIG: posix_spawn's job has seen to it) */
+}
+
+/* fcntl: record locks over the whole file, held by the handle that asked. (POSIX holds them by process: a
+ * module that locks keeps one descriptor for it, as the emulators do, and then the two are the same.) */
+int fcntl(int fd, int cmd, ...) {
+    va_list ap;
+    va_start(ap, cmd);
+    void *arg = va_arg(ap, void *);
+    va_end(ap);
+    if (cmd == 6 /* F_SETLK */ || cmd == 7 /* F_SETLKW */) {
+        struct { short l_type; short l_whence; long long l_start; long long l_len; int l_pid; } *fl = arg;
+        HANDLE h = (HANDLE)_get_osfhandle(fd);
+        if (h == INVALID_HANDLE_VALUE || !fl) { errno = EBADF; return -1; }
+        OVERLAPPED ov;
+        memset(&ov, 0, sizeof ov);
+        if (fl->l_type == 2 /* F_UNLCK */) { UnlockFileEx(h, 0, MAXDWORD, MAXDWORD, &ov); return 0; }
+        DWORD how = (fl->l_type == 1 /* F_WRLCK */ ? LOCKFILE_EXCLUSIVE_LOCK : 0) | (cmd == 6 ? LOCKFILE_FAIL_IMMEDIATELY : 0);
+        if (LockFileEx(h, how, 0, MAXDWORD, MAXDWORD, &ov)) return 0;
+        errno = EAGAIN;
+        return -1;
+    }
+    if (cmd == 5 /* F_GETLK */) { errno = ENOSYS; return -1; }
+    return 0; /* (descriptor and status flags: none a module here needs kept) */
+}
+
+/* ---- semaphores that reach across processes (pung-windows-compat.h, PUNG_SHARED_SEM) --------------------
+ * A Windows semaphore named after a number that stands in the shared memory. Each process that uses it
+ * opens it by that name once and keeps its handle in a place of its own in the same memory (found by its
+ * process number, taken without a lock; a place whose process is gone is taken over). Waiting with a time
+ * limit uses a timer of Windows' fine kind beside the semaphore: an ordinary wait rounds a limit of 2 ms up
+ * to the system's tick, 15 ms. */
+typedef struct pung_xsem {
+    volatile long long id;
+    struct { volatile long pid; volatile long pad; void *volatile handle; } who[6];
+} pung_xsem_t;
+
+static HANDLE sem_named(long long id, unsigned value) {
+    wchar_t name[64];
+    swprintf(name, 64, L"Local\\pung-sem-%016llx", (unsigned long long)id);
+    return CreateSemaphoreW(NULL, (LONG)value, 0x7fffffff, name);
+}
+
+static int process_gone(DWORD pid) {
+    HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, pid);
+    if (!p) return GetLastError() != ERROR_ACCESS_DENIED;
+    int gone = WaitForSingleObject(p, 0) != WAIT_TIMEOUT;
+    CloseHandle(p);
+    return gone;
+}
+
+static HANDLE sem_mine(pung_xsem_t *s) {
+    const long me = (long)GetCurrentProcessId();
+    for (int i = 0; i < 6; i++)
+        if (s->who[i].pid == me) {
+            HANDLE h;
+            while (!(h = s->who[i].handle)) Sleep(0); /* (another thread of ours is opening it) */
+            return h;
+        }
+    if (!s->id) return NULL;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < 6; i++) {
+            long was = s->who[i].pid;
+            if (was == me) return sem_mine(s);
+            if (was != 0 && !(pass == 1 && process_gone((DWORD)was))) continue;
+            if (InterlockedCompareExchange(&s->who[i].pid, me, was) != was) continue;
+            InterlockedExchangePointer((void *volatile *)&s->who[i].handle, NULL);
+            /* (two threads of ours at once: the one that found the place first keeps it) */
+            for (int j = 0; j < i; j++)
+                if (s->who[j].pid == me) { InterlockedExchange(&s->who[i].pid, 0); return sem_mine(s); }
+            HANDLE h = sem_named(s->id, 0);
+            if (!h) { InterlockedExchange(&s->who[i].pid, 0); return NULL; }
+            InterlockedExchangePointer((void *volatile *)&s->who[i].handle, h);
+            return h;
+        }
+    return NULL;
+}
+
+int pung_xsem_init(pung_xsem_t *s, int pshared, unsigned value) {
+    (void)pshared;
+    static volatile LONG seq;
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    memset(s, 0, sizeof *s);
+    long long id = ((long long)GetCurrentProcessId() << 40) ^ ((long long)InterlockedIncrement(&seq) << 28) ^ (t.QuadPart & 0xfffffff) ^ ((long long)(uintptr_t)s << 12);
+    if (!id) id = 1;
+    HANDLE h = sem_named(id, value);
+    if (!h) { errno = ENOSPC; return -1; }
+    s->who[0].handle = h;
+    s->who[0].pid = (long)GetCurrentProcessId();
+    s->id = id;
+    return 0;
+}
+
+int pung_xsem_destroy(pung_xsem_t *s) {
+    const long me = (long)GetCurrentProcessId();
+    for (int i = 0; i < 6; i++)
+        if (s->who[i].pid == me) {
+            HANDLE h = InterlockedExchangePointer((void *volatile *)&s->who[i].handle, NULL);
+            InterlockedExchange(&s->who[i].pid, 0);
+            if (h) CloseHandle(h);
+        }
+    return 0;
+}
+
+int pung_xsem_post(pung_xsem_t *s) {
+    HANDLE h = sem_mine(s);
+    if (!h) { errno = EINVAL; return -1; }
+    return ReleaseSemaphore(h, 1, NULL) ? 0 : (errno = EOVERFLOW, -1);
+}
+
+int pung_xsem_wait(pung_xsem_t *s) {
+    HANDLE h = sem_mine(s);
+    if (!h) { errno = EINVAL; return -1; }
+    return WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0 ? 0 : (errno = EINVAL, -1);
+}
+
+int pung_xsem_trywait(pung_xsem_t *s) {
+    HANDLE h = sem_mine(s);
+    if (!h) { errno = EINVAL; return -1; }
+    return WaitForSingleObject(h, 0) == WAIT_OBJECT_0 ? 0 : (errno = EAGAIN, -1);
+}
+
+int pung_xsem_timedwait(pung_xsem_t *s, const struct timespec *abs) {
+    HANDLE h = sem_mine(s);
+    if (!h || !abs) { errno = EINVAL; return -1; }
+    /* the limit is a time of day (CLOCK_REALTIME): how far off it is, in 100 ns */
+    FILETIME ft;
+    GetSystemTimePreciseAsFileTime(&ft);
+    long long now = (((long long)ft.dwHighDateTime << 32) | ft.dwLowDateTime) - 116444736000000000LL;
+    long long left = ((long long)abs->tv_sec * 10000000LL + abs->tv_nsec / 100) - now;
+    if (left <= 0) return WaitForSingleObject(h, 0) == WAIT_OBJECT_0 ? 0 : (errno = ETIMEDOUT, -1);
+    static __thread HANDLE timer;
+    if (!timer) {
+        timer = CreateWaitableTimerExW(NULL, NULL, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+        if (!timer) timer = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS); /* (a Windows before 10 1803) */
+    }
+    LARGE_INTEGER due;
+    due.QuadPart = -left;
+    if (!timer || !SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
+        DWORD ms = (DWORD)((left + 9999) / 10000);
+        return WaitForSingleObject(h, ms) == WAIT_OBJECT_0 ? 0 : (errno = ETIMEDOUT, -1);
+    }
+    HANDLE both[2] = {h, timer};
+    DWORD w = WaitForMultipleObjects(2, both, FALSE, INFINITE);
+    if (w == WAIT_OBJECT_0) { CancelWaitableTimer(timer); return 0; }
+    errno = ETIMEDOUT;
+    return -1;
 }

@@ -340,7 +340,10 @@
     const rest = l.rests ? " In silence it rests and takes none, and wakes with the next note, on time."
       : l.host_rests ? " In silence it rests and takes next to none, and wakes with the next note, on time." : "";
     const count = { 2: "Two", 3: "Three", 4: "Four" }[n] || n;
-    const many = n ? ` ${count} emulators run at once on a ${d.name}, and only while it has room for them: another waits, silent, and starts by itself when there is.` : "";
+    // a Push carries a count; a Mac and a PC run as many as they have room for, of one kind too (deployment.go,
+    // govcost.go: what one takes is read on the machine itself)
+    const many = n ? ` ${count} emulators run at once on a ${d.name}, and only while it has room for them: another waits, silent, and starts by itself when there is.`
+      : !push ? ` As many run at once as this ${d.name} has room for, several of this one too: one more waits, silent, and starts by itself when there is room.` : "";
     return cost + rest + many;
   }
 

@@ -21,13 +21,29 @@ type deploymentKind struct {
 	// (limits.go, in percent of one core of a Push 3). false: those numbers
 	// are not this kind's, and no room is asked for until it has its own.
 	EmulatorCosts bool
+	// EachEmulator: how many of ONE emulator run together. One on a Push (two
+	// Nodal Reds took its four logical cores, 2026-11-18). 0: no count of its
+	// own: two of one emulator share nothing, so a computer runs as many as it
+	// has room for (the owner, 2026-12-08: "I think we can remove the lock that
+	// we have on the push for PC and Mac"). The module is told through its
+	// environment (emulatorsEach; native/<id>/dsp/emu_permit.h).
+	EachEmulator int
+	// RoomLearned: the governor keeps room for an emulator by what one was
+	// seen to take on this very machine (govcost.go): a computer is any
+	// computer, and what a Push measured says nothing of it.
+	RoomLearned bool
+	// FreeShare: what stays free with every emulator playing, in percent of
+	// one core (govRoom). Half a core beside Live on a Push, by measurement;
+	// a whole one on a computer, where a DAW and its other plugins run beside.
+	FreeShare float64
 }
 
 var (
-	kindPush = deploymentKind{Kind: "push", Name: "Push", MaxEmulators: 2, EmulatorCosts: true}
-	kindMac  = deploymentKind{Kind: "mac", Name: "Mac"}
-	// A Windows PC: no count measured there either (docs/PUNG-WINDOWS.md).
-	kindPC = deploymentKind{Kind: "pc", Name: "PC"}
+	kindPush = deploymentKind{Kind: "push", Name: "Push", MaxEmulators: 2, EmulatorCosts: true, EachEmulator: 1, FreeShare: govFreeShare}
+	kindMac  = deploymentKind{Kind: "mac", Name: "Mac", RoomLearned: true, FreeShare: 100}
+	// A Windows PC: no count either; what it carries it shows (docs/PUNG-WINDOWS.md: an Intel N95 is at its
+	// end with one OsTIrus, where a Mac carries several).
+	kindPC = deploymentKind{Kind: "pc", Name: "PC", RoomLearned: true, FreeShare: 100}
 	// kindMove: an Ableton Move beside Schwung, which synchronizes and plays nothing (place_move.go):
 	// no engine, so nothing to limit. Chosen by the build (deployment_move.go), not by the system.
 	kindMove = deploymentKind{Kind: "move", Name: "Move"}
@@ -63,5 +79,24 @@ func (k deploymentKind) limits() map[string]any {
 	if k.MaxEmulators > 0 {
 		m["emulators"] = k.MaxEmulators
 	}
+	if k.EachEmulator > 0 {
+		m["each_emulator"] = k.EachEmulator
+	}
 	return m
 }
+
+// emulatorsEachMost: the places an emulator's module has at most (emu_permit.h, MAX): what "no count of its
+// own" comes to. Far beyond what any machine carries; the governor's room is what decides.
+const emulatorsEachMost = 16
+
+// emulatorsEach: how many of one emulator this deployment lets run together.
+func (k deploymentKind) emulatorsEach() int {
+	if k.EachEmulator > 0 {
+		return k.EachEmulator
+	}
+	return emulatorsEachMost
+}
+
+// emulatorsEachEnv: what tells a module (PUNG_EMULATORS_EACH in the environment of Pung and of every process
+// it starts: a probe, a clip). A module from before this, and one in a Pung from before this, run one.
+const emulatorsEachEnv = "PUNG_EMULATORS_EACH"

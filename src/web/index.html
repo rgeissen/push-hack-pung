@@ -24,8 +24,8 @@
     <button type="button" class="not-move" data-view="devices" aria-current="page"><span class="lb" id="view-devices-lb">Live</span><i class="led" id="view-devices-led" aria-hidden="true"></i><span class="vis" id="view-devices-says"></span></button>
     <button type="button" class="not-move" data-view="rack" aria-current="false" hidden><span class="lb">Rack</span><span class="count" id="view-rack-count" hidden></span></button>
     <button type="button" data-view="modules" aria-current="false"><span class="lb">Instruments</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
-    <button type="button" class="not-move" data-view="stacks" aria-current="false"><span class="lb">Stacks</span></button>
     <button type="button" data-view="library" aria-current="false"><span class="lb">Presets</span></button>
+    <button type="button" class="not-move" data-view="stacks" aria-current="false"><span class="lb">Stacks</span></button>
     <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span><span class="count" id="view-network-count" hidden title="Waiting for you in the network"></span></button>
   </nav>
   <!-- a Move: Schwung's own pages are Schwung's (they refuse to be shown inside another page, and its
@@ -56,6 +56,8 @@
         <span class="sub" id="vst3-say">A Pung device then says "has no parameters" and stays silent. Turning it on saves your Set first, then restarts Live, which reopens the Set. It takes about a minute.</span></div>
       <button type="button" class="btn primary" id="vst3-on">Turn on VST3 scanning (Live restarts)</button>
     </div>
+    <!-- a device the governor makes wait (devices.go, heldBack): never a silent riddle -->
+    <div class="mod-banner gov-waits" id="gov-waits" role="status" aria-live="polite" hidden></div>
     <nav class="rack slots" id="slots" aria-label="Pung devices"></nav>
 
     <div class="empty-state" id="no-devices" hidden>
@@ -444,7 +446,7 @@
     <div id="net-browser" hidden>
       <div class="nb-head">
         <p class="kicker">The network</p>
-        <h2>Instruments, stacks and presets, from every player who shares them</h2>
+        <h2>Instruments, presets and stacks, from every player who shares them</h2>
       </div>
       <div class="nb-bar">
         <input type="search" id="nb-q" placeholder="Look for a preset, a stack, an instrument, a maker" spellcheck="false" aria-label="Look in the network">

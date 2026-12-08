@@ -8,3 +8,9 @@
 - `0004-xt-device-getxt.patch`: `xt::Device::getXt()`, so the engine can read the DSP's wave memory
   (Y:0x24000, the sound's table as the synth plays it): the tables the XT computes (28..51, 64..95)
   cannot be asked for over MIDI. Found 2026-11-22. Not sent upstream.
+- `0005-jit-win64-abi-by-system.patch`: the DSP's code generator chose its registers (which ones carry a call's arguments, which a
+  callee keeps, the shadow space) by the compiler (`_MSC_VER`), not by the system. Built for Windows with clang
+  (Pung's PC pack, `windows/build-pack.py`) it generated code for Linux's calling convention inside a Windows
+  program: the DSP thread called address 0 the moment the emulator started. The three places now ask for
+  `_WIN32` too. Nothing changes on a Push or a Mac. Found 2026-12-08 with a debugger attached to the engine
+  (`PUNG_SPAWN_WAIT_MS`, `docs/PUNG-WINDOWS.md`). Not sent upstream.

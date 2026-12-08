@@ -18,6 +18,11 @@ endif()
 find_package(Threads REQUIRED)
 # keep dsp.so unloadable: no STB_GNU_UNIQUE symbols from inline statics
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-gnu-unique>)
+if(WIN32)
+    # On a PC (windows/build-pack.py): the plugin and its engine share a semaphore across two processes, which
+    # Pung's layer for Windows gives where a build says so (windows/compat/pung-windows-compat.h)
+    add_compile_definitions(PUNG_SHARED_SEM=1)
+endif()
 
 set(ASMJIT_STATIC TRUE)
 set(ASMJIT_NO_INSTALL TRUE)
@@ -41,6 +46,11 @@ target_link_options(vavra-dsp PRIVATE -Wl,--exclude-libs,ALL -static-libstdc++ -
 
 # the emulator, in a process of its own (waldorf_emu.cpp): the plugin starts it
 add_executable(vavra-engine dsp/waldorf_emu.cpp)
+if(WIN32)
+    # (its name as on a Push, with no ".exe": the package's files are the same on every machine, and the
+    # plugin starts it by that name)
+    set_target_properties(vavra-engine PROPERTIES SUFFIX "")
+endif()
 target_compile_definitions(vavra-engine PRIVATE WALDORF_MQ=1)
 target_link_libraries(vavra-engine PRIVATE mqLib synthLib Threads::Threads)
 target_link_options(vavra-engine PRIVATE -static-libstdc++ -static-libgcc)

@@ -291,8 +291,22 @@
   const Q = new URLSearchParams(location.search);
   const say = (t) => { const el = document.getElementById("say"); if (el) el.textContent = t || ""; };
   (async () => {
-    const dev = await find({ id: Q.get("device") || "", n: Q.get("n") });
-    if (!dev) { say("This device is not known to Pung."); return; }
+    // A device its host asked for that Pung's governor makes wait is not a device yet: the window says so,
+    // and why, and goes on looking (it starts by itself when there is room: devices.go, heldBack).
+    let dev = null, saidHeld = false;
+    for (let round = 0; ; round++) {
+      dev = await find({ id: Q.get("device") || "", n: Q.get("n"), tries: 8 });
+      if (dev) break;
+      let held = [], where = "";
+      try { const dv = await api("/api/pung-devices"); held = dv.waiting || []; where = dv.deployment || ""; } catch (e) { /* Pung is starting */ }
+      if (held.length) {
+        saidHeld = true;
+        const names = held.map((w) => w.name).join(", ");
+        say(`${names} ${held.length > 1 ? "are" : "is"} waiting: Pung's governor starts an emulator only while ${where ? "this " + where : "the machine"} has the room to play it cleanly. ` +
+            held[0].why.charAt(0).toUpperCase() + held[0].why.slice(1) + ".");
+      } else if (round >= 7) { say("This device is not known to Pung."); return; }   // (15 s, as before)
+      else if (saidHeld) say("");
+    }
     document.title = dev.name || "Pung";
     mount({ canvas, device: dev, faces: await faces(), say, page: true, sounds: Q.get("sounds") === "1" });
   })().catch((e) => say("This window could not start: " + ((e && e.message) || e)));

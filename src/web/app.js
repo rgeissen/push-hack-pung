@@ -75,6 +75,24 @@
   }
 
   // ---- status: Pung, Live, the devices ------------------------------------------
+  // A device the governor makes wait (devices.go, heldBack). Said here, plainly: a device that is silent
+  // in the Set with nothing saying why is a riddle (the owner, 2026-12-08: "just to be transparent").
+  let govSaid = "";
+  function govWaits(list, where) {
+    const box = $("gov-waits");
+    if (!box) return;
+    const key = JSON.stringify(list.map((w) => [w.name, w.why]));
+    if (key === govSaid) return;
+    govSaid = key;
+    box.hidden = !list.length;
+    if (!list.length) { box.innerHTML = ""; return; }
+    const names = list.map((w) => `<b>${esc(w.name)}</b>`);
+    const who = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+    box.innerHTML = `<div>${who} ${list.length > 1 ? "are" : "is"} waiting, silent, and ${list.length > 1 ? "start" : "starts"} by ${list.length > 1 ? "themselves" : "itself"}.<br>
+      <span class="sub">Pung's governor starts an emulator only while ${where ? "this " + esc(where) : "the machine"} has the room to play it cleanly, so that what already sounds keeps sounding without gaps.
+      ${esc(list[0].why.charAt(0).toUpperCase() + list[0].why.slice(1))}.</span></div>`;
+  }
+
   async function refreshStatus() {
     let st;
     try { st = await api("/api/status"); } catch (e) {
@@ -94,6 +112,7 @@
     let dv = { devices: [], selected: -1 };
     try { dv = await api("/api/pung-devices"); } catch (e) { /* an older Pung */ }
     state.devices = dv.devices || [];
+    govWaits(dv.waiting || [], dv.deployment || "");
     const n = state.devices.length;
     const e = st.engine || {};
     const load = e.budget_us ? Math.round((e.avg_us / e.budget_us) * 100) : 0;

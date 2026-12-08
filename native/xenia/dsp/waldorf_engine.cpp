@@ -56,6 +56,7 @@
 #include "synthLib/midiTypes.h"
 
 #include "emu_host.h"
+#include "emu_permit.h"
 #include "waldorf_family.h"
 
 #include <unordered_map>
@@ -121,7 +122,7 @@ struct Instance {
     // One emulator of a kind at a time: an instance that finds it taken
     // waits, silent, and says so.
     std::atomic<int> waiting{0};
-    bool hasLock = false; // holds the one-at-a-time lock (emu_try_lock)
+    int place = -1; // the place it holds among the instances that may run (emu_permit.h)
     std::atomic<uint32_t> underruns{0};
     // notes held and the last let go: the sound sounds (live_mod)
     std::atomic<int> held{0};
@@ -457,48 +458,13 @@ std::vector<Instance::Bank> read_sets(const std::string &dir) {
 #define EMU_LOCK_PATH "/dev/shm/pung-" SYNTH_ID ".lock"
 #define EMU_LOCK_PATH_TMP "/tmp/pung-" SYNTH_ID ".lock"
 
-// The one-at-a-time lock. A POSIX record lock, not flock: a process the host
-// forks without exec (the JE-8086 module forks its emulator) inherits an
-// flock with the open file and holds it as long as it lives, so after a
-// restart that loaded this module first a second instance waited forever
-// (2026-11-22). A record lock belongs to the process and is not inherited;
-// between the instances of one process the flag decides, and the file stays
-// open once (closing any descriptor of it drops the process's record locks).
-// Between Pung and a probing process the file lock still holds.
-static std::mutex g_emuLockMu;
-static int g_emuLockFd = -1;
-static bool g_emuLockHeld = false;
-
-static bool emu_try_lock() {
-    std::lock_guard<std::mutex> l(g_emuLockMu);
-    if (g_emuLockHeld) return false;
-    if (g_emuLockFd < 0) g_emuLockFd = open(EMU_LOCK_PATH, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (g_emuLockFd < 0) g_emuLockFd = open(EMU_LOCK_PATH_TMP, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (g_emuLockFd >= 0) {
-        struct flock fl {};
-        fl.l_type = F_WRLCK;
-        fl.l_whence = SEEK_SET;
-        if (fcntl(g_emuLockFd, F_SETLK, &fl) != 0) return false;
-    }
-    g_emuLockHeld = true; // (no lock file at all: run, as before)
-    return true;
-}
-
-static void emu_unlock() {
-    std::lock_guard<std::mutex> l(g_emuLockMu);
-    if (!g_emuLockHeld) return;
-    if (g_emuLockFd >= 0) {
-        struct flock fl {};
-        fl.l_type = F_UNLCK;
-        fl.l_whence = SEEK_SET;
-        fcntl(g_emuLockFd, F_SETLK, &fl);
-    }
-    g_emuLockHeld = false;
-}
+// The places this emulator's instances take (emu_permit.h): as many as the
+// Pung we run in lets run at once, one on a Push.
+static epermit::Places g_places;
 
 void run_main(Instance *in) {
     pthread_setname_np(pthread_self(), SYNTH_ID "-run");
-    while (!in->hasLock && !(in->hasLock = emu_try_lock())) {
+    while (in->place < 0 && (in->place = epermit::take(g_places, EMU_LOCK_PATH, EMU_LOCK_PATH_TMP)) < 0) {
         if (!in->waiting.exchange(1)) plog("another instance has the emulator; waiting for it");
         if (in->quit.load()) return;
         usleep(300000);
@@ -620,7 +586,7 @@ void texts(Instance *in, char *st, size_t ns, char *err, size_t ne) {
     {
         std::lock_guard<std::mutex> l(in->mu);
         if (in->waiting.load()) {
-            snprintf(st, ns, "Waiting: another " SYNTH_NAME " is running, one at a time");
+            epermit::waiting(st, ns, SYNTH_NAME);
             snprintf(err, ne, "%s", "");
             return;
         }
@@ -813,7 +779,10 @@ void v2_destroy(void *instance) {
     sem_post(&in->runWake);
     if (in->run.joinable()) in->run.join(); // (it waits 2 ms at a time)
     if (in->host.end()) plog("engine stopped");
-    if (in->hasLock) emu_unlock(); // the emulator is gone: the next instance may start
+    if (in->place >= 0) { // the emulator is gone: the next instance may start
+        epermit::give(g_places, in->place);
+        in->place = -1;
+    }
     in->host.free();
     sem_destroy(&in->runWake);
     delete in;

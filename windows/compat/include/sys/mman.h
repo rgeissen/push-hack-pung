@@ -50,6 +50,12 @@ int pung_mprotect(void *addr, size_t len, int prot);
 int pung_msync(void *addr, size_t len, int flags);
 int pung_shm_open(const char *name, int flags, int mode);
 int pung_shm_unlink(const char *name);
+/* memfd_create: memory with a descriptor and no name, which a module hands to a process it starts (Pung's
+ * emulators: the ring between plugin and engine). Here a file of Windows' own temporary kind that is gone with
+ * its last holder; ftruncate, mmap and close work on it as on any file, and posix_spawn hands it over. */
+#define MFD_CLOEXEC 1
+#define MFD_ALLOW_SEALING 2
+int memfd_create(const char *name, unsigned int flags);
 #define mmap(a, l, p, f, d, o) pung_mmap((a), (l), (p), (f), (d), (long long)(o))
 #define mmap64 mmap
 #define munmap pung_munmap

@@ -300,7 +300,13 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 		h.selMu.Lock()
 		why := map[string]any{"key": h.selKey, "name": h.selName}
 		h.selMu.Unlock()
-		writeJSON(w, 200, map[string]any{"ok": true, "devices": out, "selected": sel, "resolved": why})
+		// the devices the governor makes wait now (devices.go, heldBack): the page says so, and why
+		waiting := []heldBack{}
+		if h.prov != nil {
+			waiting = h.prov.heldNow()
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "devices": out, "selected": sel, "resolved": why,
+			"waiting": waiting, "deployment": here.Name})
 	})
 	mux.HandleFunc("GET /api/devices/{n}/component/{comp}", func(w http.ResponseWriter, r *http.Request) {
 		if d, ok := h.deviceFromPath(w, r); ok {

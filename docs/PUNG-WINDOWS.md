@@ -311,10 +311,49 @@ pack's modules from the Push's own recipes, `windows/check-pack.py` plays each o
 | | |
 |---|---|
 | In the Push's pack | 136 |
-| Pung's own instruments (emulators and Vivace: no Windows recipe yet) | 5 |
+| Pung's own instruments (built for a PC since 2026-12-08, Pung 0.13.0: below) | 5 |
 | Built for Windows, and loaded by Pung's probe | 113 of 131 |
 | Played by the check (`checked.json`) | 98 |
 | **In the PC's pack** (`build/windows/catalog`, 58 MB) | **98** |
+
+**Pung's own five instruments are in the PC's pack from Pung 0.13.0** (2026-12-08): Vivace and the four emulators
+(Nodal Red 2X, OsTIrus, Vavra, Xenia), 116 instruments in all. Each passed `check-pack.py` with its player's firmware
+(peaks 0.180, 0.158, 0.247, 0.023, 0.080; a Mac's are 0.180, 0.159, 0.257, 0.023, 0.125). The emulators' engines run as
+processes of their own, as on a Push: what Windows lacked for that is in `windows/compat` ("A process of a module's
+own", below). **Several of one emulator at once** (`scripts/emulators-at-once.py`, on the Intel N95, four small cores):
+two Vavra, two Xenia and four Vavra ran and sounded, each with its own engine, with none or one underrun each; two
+OsTIrus ran with four underruns each in 70 s (one OsTIrus alone has two to four a minute there: that machine's end).
+The governor read Vavra at 0.5 of a core, Xenia at 0.6 to 0.75, OsTIrus at 1.2, held the second device back for
+about ten seconds while the first was read, and said so. **A module's `getenv` asks Windows** (`--wrap=getenv`): the
+C runtime's copy of the environment never hears what Pung, a Go program, sets after it started, and the emulators
+ran one of each on a PC until that was found (the second said "one is all this Pung runs at once").
+
+**Vivace first** (the same day). `windows/build-pack.py`
+builds the ones named in its `OWN` from `native/<id>` and what `native/catalog.json` names beside it (put together in
+Python as `scripts/sync-native.sh` does for the Push; `fetch` gets the deps at their commits). Vivace needed two
+things, both in its own `CMakeLists.txt` under `WIN32`: no `LINUX` define (JUCE reads Windows itself, and the engine's
+own files would look for a player's folders the Linux way), `<type_traits>` in front of every C++ file (llvm-mingw's C++
+library gives a header only what it names; JUCE's buffers use `std::alignment_of` without naming it), and Windows'
+system libraries at the link. Its export tool runs on the PC and writes the same 11 factory sounds and 187 wavetables.
+The four emulators run their engines as processes of their own (`fork`, shared memory): not built for a PC yet.
+
+**How its sounds were compared** (`scripts/clip-check.py`, `scripts/clip-compare.py`): a preset is recorded as Pung
+records a clip for a listener, through a Pung of its own, and the file is named by the preset's checksum, so the PC's
+recording lies beside the one the seeder (the Push's build) or a Mac made of the same preset. Fifteen of Lucy Blake's
+presets: the same lengths, no gap in any, their colour alike by 0.95 to 1.00, fourteen alike in how their loudness runs.
+**They are never the same samples**, and that is not the PC: Vivace's engine runs ahead on its own thread, and how
+many blocks it has rendered when the first note comes depends on how long the preset took to load, counted in the
+host's blocks (traced: the engine's random seeds are the same on a Mac and a PC, the first note falls on engine block
+681 on the Mac and 649 on the PC, and on the PC not on the same block every time). Whatever runs free in a sound (an
+LFO, a random source) is somewhere else then. A Mac's recording equalled the seeder's sample for sample in two of
+three; that is two machines loading equally fast, not a rule. One preset that is all slow random modulation
+("Autechre is Love") differs audibly in level between the PC and the seeder for that reason.
+
+**What it costs on this PC** (an Intel N95, four small cores, Windows' Balanced plan): the first sound with five
+voices takes 0.14 to 0.5 ms for a block of 1.45 ms; a heavy preset ("Autechre is Love", chords played into it for a
+minute through the host test) 0.4 to 0.8 ms, at worst 2.5 to 4.2 ms, and its engine fell behind three times in that
+minute (a short gap each). No block of Pung's was late. Not measured: the same minute on a Push, and on a PC with
+faster cores.
 
 **Seen end to end** (the pack signed with a staging key, `PUNG_PACK_KEY`, served from this PC, a Pung of its own
 pointed at it with `PUNG_PACK_URL`): the pack taken, Plaits, Surge XT and 6W6 installed from it, the classes
@@ -350,6 +389,26 @@ gone to the trash. `TestAnInstalledModuleIsLinkedWithNoPrivilege` fails on Windo
   `RTLD_NOLOAD`/`RTLD_NODELETE`, the `O_*` flags, Windows 10's own headers
   (`_WIN32_WINNT`; gearmulator's `VirtualAlloc2`). Each is held by `compat/test/run.sh`, which builds a DLL
   the way a module is built and fails without the piece it tests.
+- **A process of a module's own** (2026-12-08, for Pung's emulators, whose engines run so: `emu_host.h`): `posix_spawn`
+  with descriptors handed over under a number (`include/spawn.h`: CreateProcess, exactly those handles inherited,
+  named in the started program's environment and opened under their numbers before its `main` runs), `waitpid` and
+  `kill` for what was started (`include/sys/wait.h`), `memfd_create` (a file of Windows' temporary kind, gone with its
+  last holder: every file call and `mmap` work on it), `getppid` (1 once the starter is gone), `prctl` (the death
+  signal is a job that closes with the starter: Windows ends the started process, whatever ended its starter),
+  record locks (`fcntl F_SETLK`, by handle) and **semaphores that reach across processes**: winpthreads' `sem_t` is
+  a pointer into one process's heap, so a module that puts one into shared memory says `PUNG_SHARED_SEM` in its
+  build and gets a Windows semaphore found by a name that stands in that memory, with a timed wait that is not
+  rounded up to Windows' 15 ms tick (a timer of the fine kind beside it). `compat/test/proc.c` holds all of it
+  (16 checks: a wake there and back takes 0.016 ms, a wait of 2 ms 2.6 ms, the ninth engine after eight killed
+  ones wakes its plugin, a killed starter takes its engine along). **A started process has no console**: with
+  `PUNG_SPAWN_LOG=<file>` in Pung's environment what it prints and how it ended are written there, and
+  `PUNG_SPAWN_WAIT_MS=<n>` holds it before its `main` for a debugger (`lldb -p`). That is how the next one was found.
+- **gearmulator's code generator followed the compiler, not the system**: built with clang for Windows it emitted
+  Linux's calling convention (`_MSC_VER` asked where `_WIN32` was meant), and the emulated DSP called address 0 at
+  its first block. A patch in each emulator's `patches/` (`…-jit-win64-abi-by-system.patch`, three lines).
+- **A program a recipe copies under its Linux name** (`<id>-engine`): Git's `cp` gives it ".exe"; the builder takes
+  that off again, since a package's files have the Push's names on every machine, and `posix_spawn` runs a program
+  whatever its name ends in.
 - **A process ending on Windows is not one ending on Linux**: `ExitProcess` has ended every other thread
   before a library's destructors run, and a module that joins its worker there (Crest) or sleeps until its
   workers say they are done (Clementine XT) waits forever, or winpthreads aborts. `pthread_join`, `nanosleep`

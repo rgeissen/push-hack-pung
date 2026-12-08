@@ -190,6 +190,15 @@ __declspec(dllexport) int c_calls(char *why, int n) {
     /* what glibc has and mingw does not: setenv, lstat, open's flags */
     CHECK(setenv("PUNG_COMPAT_X", "1", 1) == 0 && strcmp(getenv("PUNG_COMPAT_X"), "1") == 0);
     CHECK(setenv("PUNG_COMPAT_X", "2", 0) == 0 && strcmp(getenv("PUNG_COMPAT_X"), "1") == 0);
+    /* what its host set through Windows after the program started (Pung, a Go program, tells a module so):
+     * the C runtime's own copy of the environment never hears of it, getenv must */
+    {
+        extern int __stdcall SetEnvironmentVariableA(const char *, const char *);
+        CHECK(SetEnvironmentVariableA("PUNG_COMPAT_LATE", "7") && getenv("PUNG_COMPAT_LATE") && strcmp(getenv("PUNG_COMPAT_LATE"), "7") == 0);
+        const char *first = getenv("PUNG_COMPAT_LATE");
+        CHECK(SetEnvironmentVariableA("PUNG_COMPAT_LATE", "16") && strcmp(getenv("PUNG_COMPAT_LATE"), "16") == 0 && strcmp(first, "7") == 0);
+        CHECK(SetEnvironmentVariableA("PUNG_COMPAT_LATE", NULL) && getenv("PUNG_COMPAT_LATE") == NULL);
+    }
     fd = open("/data/UserData/schwung/flags.txt", O_CREAT | O_WRONLY | O_NONBLOCK | O_CLOEXEC, 0644);
     CHECK(fd >= 0);
     close(fd);

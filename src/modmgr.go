@@ -1452,7 +1452,7 @@ func (mm *modMgr) view() map[string]any {
 	seen := map[string]bool{}
 	for _, e := range cat.Modules {
 		_, sup := installSubdirs[e.ComponentType]
-		r := moduleRow{catalogEntry: e, InCatalog: true, Supported: sup, Status: "available", InUse: inUse[e.ID], Job: jobs[e.ID], Limits: limitsOf(e.ID)}
+		r := moduleRow{catalogEntry: e, InCatalog: true, Supported: sup, Status: "available", InUse: inUse[e.ID], Job: jobs[e.ID], Limits: limitsHere(e.ID)}
 		r.Earned = mm.earned(e)
 		if i, ok := inst[e.ID]; ok {
 			r.Installed, r.Managed, r.Status = i.Version, i.Managed, "installed"
@@ -1498,7 +1498,7 @@ func (mm *modMgr) view() map[string]any {
 		if seen[id] {
 			continue
 		}
-		r := moduleRow{Supported: true, Installed: i.Version, Managed: i.Managed, Status: "builtin", InUse: inUse[id], AssetState: assetStates(i.Dir), Limits: limitsOf(id)}
+		r := moduleRow{Supported: true, Installed: i.Version, Managed: i.Managed, Status: "builtin", InUse: inUse[id], AssetState: assetStates(i.Dir), Limits: limitsHere(id)}
 		if i.Managed {
 			r.Status = "installed"
 		}

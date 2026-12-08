@@ -1519,6 +1519,31 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
 
 ## Native instruments (gearmulator)
 
+- **One of each emulator is the Push's limit only** (0.13.0, 2026-12-08, the owner: "I think we can remove the lock that we
+  have on the push for PC and Mac"). The modules' lock is places now (`dsp/emu_permit.h`,
+  identical in all four: edit one, copy; `TestAnEmulatorTakesAsManyPlacesAsItsPungSays` compares them and runs the
+  header as two processes), as many as `PUNG_EMULATORS_EACH` says, which Pung sets for itself and everything it
+  starts (`deployment.go`: 1 on a Push; 16, "no count", on a Mac and a PC). On a computer the governor decides by
+  room, with costs read on the machine itself (`govcost.go`, `<data>/emulator-costs.json`; `findingOut` holds the
+  next emulator until the first of a kind has a number). **`scripts/emulators-at-once.py <firmware folder> <id>
+  <n>`** asks for n at once in a Pung of its own (a launch agent on a Mac) and reports each: the check for this
+  rule on a real machine. An older test said "a Mac never asks for room": it does now, by its own numbers only.
+- **A device the governor holds back says so** (0.13.0; the owner: "just to be transparent"): `provider.hold`,
+  `heldNow` (`devices.go`), answered in `/api/pung-devices` as `waiting`; shown on Pung's page (`#gov-waits`), in the
+  device's own window (`window.js`: a window whose device Pung does not have asks what waits) and on the Push's
+  screen (`view.go`, `heldHint`). Only while it happens. The refusal's own sentence names the core kept free, so
+  its numbers add up for a reader.
+- **Every certified thing is held by pung.live's seeder** (the owner, 2026-12-08). Not enforced yet: it holds because
+  what was certified was put on the seeder first. `site/seeder/certified-check.py` compares the index's certified
+  list with what the seeder says it holds: run it before and after a release and after certifying. Owed: certifying
+  refuses what the seeder lacks, and the seeder fetches a certified thing from its player by itself.
+- **Pung's own five instruments are built for a PC** (2026-12-08, released with 0.13.0): `windows/build-pack.py`
+  `OWN`; what was missing is in `windows/compat` (a module's own process: `docs/PUNG-WINDOWS.md`) and in one
+  gearmulator patch per emulator (`…-jit-win64-abi-by-system.patch`). `scripts/clip-check.py` and
+  `scripts/clip-compare.py` compare an instrument's presets between machines by the clips Pung records.
+  **A job started over ssh on the PC dies with the connection** (keep the ssh open, or run it from a background
+  task here), and macOS's tar adds `._*` files unless `COPYFILE_DISABLE=1`.
+
 - Engine pattern (Nodal Red first, then the others): the emulator on its own thread at FIFO 45 rendering
   into a ring; `render_block` only reads the ring; one instance at a time through
   `/dev/shm/pung-<id>.lock` (a second device says "Waiting"); a warm-up chord after boot so the first

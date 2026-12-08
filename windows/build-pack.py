@@ -22,8 +22,12 @@ find every symbol when it is linked (Linux looks when it is loaded), so the link
 
 Needs: Git Bash (the recipes are bash), the tools of windows/tools.sh, Schwung's source with Pung's patches
 (build/windows/schwung: windows/build-modules.sh makes it), and for the load test Pung for Windows with its
-chain host (windows/build.sh, windows/build-modules.sh). Pung's own native instruments (native/) are not
-built here yet.
+chain host (windows/build.sh, windows/build-modules.sh).
+
+Pung's own instruments (native/): the ones named in OWN are built here too, from native/<id> and what
+native/catalog.json names beside it at its commit, put together in build/modsrc as scripts/sync-native.sh
+does for the Push (in Python: Git's bash has no rsync). Vivace is the first (2026-12-08); the four
+emulators run their engines as processes of their own and are not built for a PC yet.
 """
 import concurrent.futures, json, os, re, shutil, stat, subprocess, sys, tarfile, time, urllib.request
 
@@ -64,6 +68,8 @@ def git_usr_bin():
         os.makedirs(PACK, exist_ok=True)
         subprocess.run(["cmd", "/c", "mklink", "/J", j, git], capture_output=True)
     return os.path.join(j, "usr", "bin") if os.path.isdir(os.path.join(j, "usr", "bin")) else os.path.join(git, "usr", "bin")
+# Pung's own instruments (native/catalog.json) that are built for a PC
+OWN = ("vivace", "nodalred", "ostirus", "vavra", "xenia")
 # modules that reach for the network as soon as they exist: built, but not loaded here
 NETWORK = {"airplay", "radiogarden", "webstream", "streamrtsp"}
 
@@ -184,6 +190,66 @@ def fetch_one(repo, commit, archive):
         return name, "NOT fetched: %s" % e
 
 
+def own_sources():
+    """Pung's own instruments that are built here: native/<id> into build/modsrc/<its folder>, and each thing it
+    names beside it (native/catalog.json, deps) at its commit, only the paths it uses where it says so. What
+    scripts/sync-native.sh does for the Push. A dep that is there at its commit is left alone."""
+    bad = 0
+    for m in json.load(open(os.path.join(ROOT, "native/catalog.json")))["modules"]:
+        if m["id"] not in OWN:
+            continue
+        dst = os.path.join(MODSRC, m["modsrc"])
+        os.makedirs(dst, exist_ok=True)
+        for n in os.listdir(dst):  # (the module's own files as they are now; what stands beside them stays)
+            if n != "libs":
+                p = os.path.join(dst, n)
+                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        src = os.path.join(ROOT, "native", m["id"])
+        for n in os.listdir(src):
+            if n == "libs":
+                continue
+            p = os.path.join(src, n)
+            shutil.copytree(p, os.path.join(dst, n)) if os.path.isdir(p) else shutil.copy2(p, os.path.join(dst, n))
+        shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(dst, "LICENSE.pung"))
+        for dep, d in (m.get("deps") or {}).items():
+            t = os.path.join(dst, *dep.split("/"))
+            stamp = d["commit"] + (" " + ",".join(d["paths"]) if d.get("paths") else "")
+            if os.path.isdir(t) and os.path.isfile(t + ".COMMIT") and open(t + ".COMMIT").read().strip() == stamp:
+                continue
+            shutil.rmtree(t, ignore_errors=True)
+            os.makedirs(t)
+            ok = (git("init", "-q", cwd=t).returncode == 0 and git("remote", "add", "origin", d["repo"], cwd=t).returncode == 0
+                  and git("fetch", "-q", "--depth", "1", "origin", d["commit"], cwd=t).returncode == 0
+                  and git("checkout", "-q", "FETCH_HEAD", cwd=t).returncode == 0)
+            if ok:
+                git("submodule", "update", "-q", "--init", "--recursive", "--depth", "1", cwd=t)
+                for at, dirs, _ in os.walk(t):  # (as the Push's copy: no repository inside it)
+                    for g in [x for x in dirs if x == ".git"]:
+                        shutil.rmtree(os.path.join(at, g), onerror=lambda f, p, e: (os.chmod(p, stat.S_IWRITE), f(p)))
+                        dirs.remove(g)
+                for at, _, files in os.walk(t):
+                    for g in [x for x in files if x == ".git"]:
+                        os.remove(os.path.join(at, g))
+                missing = [p for p in d.get("paths", []) if not os.path.exists(os.path.join(t, p))]
+                if missing:
+                    ok = False
+                    print("  %-28s NOT fetched: %s has no %s at %s" % (m["id"], dep, ", ".join(missing), d["commit"][:8]), flush=True)
+                elif d.get("paths"):
+                    for n in os.listdir(t):
+                        if n not in d["paths"]:
+                            p = os.path.join(t, n)
+                            shutil.rmtree(p, onerror=lambda f, q, e: (os.chmod(q, stat.S_IWRITE), f(q))) if os.path.isdir(p) else os.remove(p)
+            else:
+                print("  %-28s NOT fetched: %s at %s from %s" % (m["id"], dep, d["commit"][:8], d["repo"]), flush=True)
+            if not ok:
+                shutil.rmtree(t, ignore_errors=True)
+                bad += 1
+                continue
+            open(t + ".COMMIT", "w", newline="\n").write(stamp + "\n")
+            print("  %-28s %s fetched" % (m["id"], dep), flush=True)
+    return bad
+
+
 def fetch(cat):
     os.makedirs(MODSRC, exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
@@ -201,6 +267,7 @@ def fetch(cat):
                 bad += 1
             if how != "there":
                 print("  %-28s %s" % (name, how), flush=True)
+    bad += own_sources()
     print("%d not fetched" % bad)
 
 
@@ -270,6 +337,12 @@ def build(mid):
         code = -1
     r["seconds"] = round(time.time() - t0)
     d = os.path.join(OUT, r["type"], mid)
+    # a program the recipe copies under its Linux name (an emulator's engine, "<id>-engine"): Git's cp gives a
+    # Windows program ".exe" on the way. The package's files have the Push's names on every machine, and the
+    # module starts the program by that name (posix_spawn in windows/compat runs it without the ending).
+    for f in (os.listdir(d) if os.path.isdir(d) else []):
+        if f.endswith(".exe") and re.search(r"/%s[\"\s]" % re.escape(f[:-4]), src) and is_pe(os.path.join(d, f)):
+            os.replace(os.path.join(d, f), os.path.join(d, f[:-4]))
     libs = [f for f in (os.listdir(d) if os.path.isdir(d) else []) if f.endswith(".so")]
     whole = [f for f in libs if is_pe(os.path.join(d, f))]
     r["built"] = code == 0 and bool(whole)
@@ -339,7 +412,9 @@ def main():
     if do_fetch:
         fetch(cat)
     recipes(cat)
-    pack = [m["id"] for m in cat["modules"] if m.get("origin") != "pung"]
+    pack = [m["id"] for m in cat["modules"] if m.get("origin") != "pung" or m["id"] in OWN]
+    if not do_fetch and any(i in OWN for i in (ids or pack)):
+        own_sources()  # (Pung's own instruments are built from this checkout as it stands: no network where their deps are there)
     ids = ids or pack
     shims()
     print("%d modules, %d at a time; logs in build/windows/pack/logs" % (len(ids), jobs), flush=True)

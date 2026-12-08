@@ -74,7 +74,7 @@ def main():
     for m in cat["modules"]:
         mid = m["id"]
         r = summary.get(mid) or {}
-        if m.get("origin") == "pung":
+        if m.get("origin") == "pung" and not r:   # (the ones windows/build-pack.py builds, OWN, are in its summary)
             left.append((mid, m["name"], "Pung's own instrument: built for Windows by its own recipe, not yet"))
             continue
         if not r.get("built"):

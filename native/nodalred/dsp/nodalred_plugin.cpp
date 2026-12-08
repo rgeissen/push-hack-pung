@@ -51,6 +51,7 @@
 #include "synthLib/midiTypes.h"
 
 #include "emu_host.h"
+#include "emu_permit.h"
 #include "nodalred_live.h"
 
 extern "C" {
@@ -404,12 +405,13 @@ struct Instance {
     // realtime priority and take a core and a half; two of them took all four
     // logical cores of a Push and it stood still until it was switched off
     // (2026-11-18: Live's recovery had brought back a Set with two of these).
-    // An instance that finds the emulator taken waits for it, silent, and
-    // says so; it starts when the other is gone. The lock is the system's (a
-    // record lock, emu_try_lock), so it also holds between Pung and the
-    // processes that probe a module, and is gone with whoever held it.
+    // An instance that finds no place free (emu_permit.h: one on a Push, as
+    // many as the Pung it runs in says elsewhere) waits for one, silent, and
+    // says so; it starts when another is gone. A place is the system's (a
+    // record lock), so it also holds between Pung and the processes that
+    // probe a module, and is gone with whoever held it.
     std::atomic<int> waiting{0};
-    bool hasLock = false; // holds the one-at-a-time lock (emu_try_lock)
+    int place = -1; // the place it holds among the instances that may run (emu_permit.h)
     std::atomic<uint32_t> underruns{0};
     bool hole = false; // render_block's: the block before ended short
 
@@ -625,44 +627,9 @@ void set_status(Instance *in, const char *s) {
 #define EMU_LOCK_PATH "/dev/shm/pung-nodalred.lock"
 #define EMU_LOCK_PATH_TMP "/tmp/pung-nodalred.lock"
 
-// The one-at-a-time lock. A POSIX record lock, not flock: a process the host
-// forks without exec (the JE-8086 module forks its emulator) inherits an
-// flock with the open file and holds it as long as it lives, so after a
-// restart that loaded this module first a second instance waited forever
-// (2026-11-22). A record lock belongs to the process and is not inherited;
-// between the instances of one process the flag decides, and the file stays
-// open once (closing any descriptor of it drops the process's record locks).
-// Between Pung and a probing process the file lock still holds.
-static std::mutex g_emuLockMu;
-static int g_emuLockFd = -1;
-static bool g_emuLockHeld = false;
-
-static bool emu_try_lock() {
-    std::lock_guard<std::mutex> l(g_emuLockMu);
-    if (g_emuLockHeld) return false;
-    if (g_emuLockFd < 0) g_emuLockFd = open(EMU_LOCK_PATH, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (g_emuLockFd < 0) g_emuLockFd = open(EMU_LOCK_PATH_TMP, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (g_emuLockFd >= 0) {
-        struct flock fl {};
-        fl.l_type = F_WRLCK;
-        fl.l_whence = SEEK_SET;
-        if (fcntl(g_emuLockFd, F_SETLK, &fl) != 0) return false;
-    }
-    g_emuLockHeld = true; // (no lock file at all: run, as before)
-    return true;
-}
-
-static void emu_unlock() {
-    std::lock_guard<std::mutex> l(g_emuLockMu);
-    if (!g_emuLockHeld) return;
-    if (g_emuLockFd >= 0) {
-        struct flock fl {};
-        fl.l_type = F_UNLCK;
-        fl.l_whence = SEEK_SET;
-        fcntl(g_emuLockFd, F_SETLK, &fl);
-    }
-    g_emuLockHeld = false;
-}
+// The places this emulator's instances take (emu_permit.h): as many as the
+// Pung we run in lets run at once, one on a Push.
+static epermit::Places g_places;
 
 // What the engine sent: an answer to a firmware dump request (rr), or kept
 // for debug_midi_out.
@@ -742,7 +709,7 @@ void run_main(Instance *in) {
         snprintf(in->status, sizeof(in->status), "ROM missing");
         return;
     }
-    while (!in->hasLock && !(in->hasLock = emu_try_lock())) {
+    while (in->place < 0 && (in->place = epermit::take(g_places, EMU_LOCK_PATH, EMU_LOCK_PATH_TMP)) < 0) {
         if (!in->waiting.exchange(1)) plog("another instance has the emulator; waiting for it");
         if (in->quit.load()) return;
         usleep(300000);
@@ -842,7 +809,7 @@ void texts(Instance *in, char *st, size_t ns, char *err, size_t ne) {
     {
         std::lock_guard<std::mutex> l(in->mu);
         if (in->waiting.load()) {
-            snprintf(st, ns, "Waiting: another Nodal Red 2X is running, and one is all a Push can run");
+            epermit::waiting(st, ns, "Nodal Red 2X");
             snprintf(err, ne, "%s", "");
             return;
         }
@@ -900,7 +867,10 @@ void v2_destroy(void *instance) {
     sem_post(&in->runWake);
     if (in->run.joinable()) in->run.join(); // (it waits 2 ms at a time)
     if (in->host.end()) plog("engine stopped");
-    if (in->hasLock) emu_unlock(); // the emulator is gone: the next instance may start
+    if (in->place >= 0) { // the emulator is gone: the next instance may start
+        epermit::give(g_places, in->place);
+        in->place = -1;
+    }
     in->host.free();
     sem_destroy(&in->runWake);
     delete in;

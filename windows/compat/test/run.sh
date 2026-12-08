@@ -26,5 +26,13 @@ ok=1
 [ -z "$(ls -A "$T/schwung")" ] || { echo "FAIL the module's removals left: $(ls -A "$T/schwung")"; ok=0; }
 after=$(ls -d /c/data /c/dev /c/tmp 2>/dev/null || true)
 [ "$before" = "$after" ] || { echo "FAIL something was made at the drive's root: $after"; ok=0; }
+# a module's own process (Pung's emulators): memory with a descriptor handed to a started process, a semaphore
+# across the two, the one-at-a-time lock, waitpid and kill, and a started process gone with its starter (proc.c)
+x86_64-w64-mingw32-clang -O2 -Wall -Wno-inconsistent-dllimport -DPUNG_SHARED_SEM=1 -c -include $C/pung-windows-compat.h -I$C/include $C/test/proc.c -o "$T/proc.o"
+x86_64-w64-mingw32-clang -o "$T/proc.exe" "$T/proc.o" "$T/pungcompat.o" -static -lpthread -lavrt $(cat $C/wrap.flags)
+"$T/proc.exe" > "$T/proc.out" 2>&1 || ok=0
+grep -v "^ok " "$T/proc.out" | grep -v "^     (" || true
+[ "$(grep -c "^ok " "$T/proc.out")" -ge 16 ] || { echo "FAIL a module's own process: only $(grep -c "^ok " "$T/proc.out") of its checks passed"; ok=0; }
+taskkill //F //IM proc.exe > /dev/null 2>&1 || true
 rm -rf "$T"
 [ $ok = 1 ] && echo "PASS: windows/compat"

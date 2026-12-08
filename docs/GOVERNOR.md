@@ -145,6 +145,14 @@ in Pung's log, and starts by itself (Live's plugin asks every second). In doubt 
 reading) it starts. A side effect that is wanted: when Pung starts with two emulators in the Set, the
 second can wait until the first has booted.
 
+**On a Mac and a PC** (2026-12-08): the same question, with numbers of the machine's own. A computer is any
+computer, so nothing measured on a Push is used there: the governor reads each emulator's own process while it
+runs and keeps the most one of its kind was seen to take (`govcost.go`, `<data>/emulator-costs.json`), every device
+counts (several of one kind run there: `docs/NATIVE-MODULES.md`, "One emulator at a time"), and a whole core stays
+free beside a DAW and its other plugins. Until a kind has a number here, the next emulator waits for it
+(`findingOut`). On an M3 one OsTIrus was read at 1.0 to 1.1 of a core and one Nodal Red 2X at 0.7; of eight
+OsTIrus asked for at once, five ran.
+
 ### 4. The view reads and draws only when there is something to show (`surface.go`, `frames`)
 
 The view was the largest cost of Pung's own code: more than the instruments it showed. Found and

@@ -113,8 +113,21 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 	hd.right = hdRight
 	drawHeader(img, nb*colW+4, hd, sc)
 
+	// a device its host asked for that the governor makes wait (devices.go, heldBack): Live has it on the
+	// track, Pung has no device behind it yet, and the screen says so and why, instead of "is not a Pung
+	// device" or "has no parameters"
+	var heldNow []heldBack
+	if u.h != nil && u.h.prov != nil && p.Kind != "add" && (p.Kind == "other" || cm == nil || b == nil) {
+		heldNow = u.h.prov.heldNow()
+	}
+	held1, held2, isHeld := heldHint(p.Name, heldNow)
+
 	// cells
 	switch {
+	case isHeld:
+		label(img, scrW/2, 70, fitLabel(held1, 900), cFg, 0)
+		label(img, scrW/2, 90, fitLabel("PUNG'S GOVERNOR STARTS AN EMULATOR ONLY WHILE THERE IS ROOM TO PLAY IT CLEANLY", 900), cDim, 0)
+		label(img, scrW/2, 110, fitLabel(held2, 900), cDim, 0)
 	case p.Kind == "other":
 		label(img, scrW/2, 76, fitLabel(strings.ToUpper(p.Name)+" IS NOT A PUNG DEVICE", 900), cDim, 0)
 		label(img, scrW/2, 96, "PUSH'S OWN DEVICE VIEW SHOWS IT: PRESS DEVICE VIEW", cDim, 0)

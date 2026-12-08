@@ -275,6 +275,22 @@ the moment the first closed.
 Rule 8 for a native module: **what cannot run twice must refuse to run twice by itself.** A Set, Live's
 recovery or a duplicated track can always ask for a second one.
 
+**One of each is the Push's limit, not the emulator's** (2026-12-08; the owner: "I think we can remove the lock that
+we have on the push for PC and Mac"). Two of one emulator share nothing: each has its engine in a process of its own
+and its own memory. So the lock became places (`dsp/emu_permit.h`, the same file in all four): as many as the Pung
+the module runs in says (`PUNG_EMULATORS_EACH` in its environment, `deployment.go`: one on a Push, and one where
+nothing is said, a Pung from before this), each place a record lock as the one lock was, the first of them the
+very file it had. On a Mac and a PC there is no count: the governor lets an emulator start while the machine has
+room for it (`govrest.go`), by what one of its kind was seen to take on that very machine (`govcost.go`:
+`<data>/emulator-costs.json`; the least of three readings in a row, an engine's start counted, never lowered),
+with a whole core kept free. A machine's first emulator of a kind has no number yet: the next one waits about ten
+seconds for it. `scripts/emulators-at-once.py <firmware folder> <id> <n>` asks for n at once and reports each.
+On an M3 (8 cores), 2026-12-08: four OsTIrus at once and three Nodal Reds at once sounded, each with its own
+engine, with one underrun among them while the others started; of eight OsTIrus asked for, five ran (one was read
+at 1.0 of a core) and three waited, "the Mac is too busy for it now … it starts when there is room".
+`TestOneOfEachIsThePushsLimit`, `TestAComputerKeepsRoomByWhatItSawItself`,
+`TestAnEmulatorTakesAsManyPlacesAsItsPungSays` (the header itself, as two processes).
+
 ### A knob and the screen
 
 Reported 2026-11-18: a turn showed on the screen with a long lag. Measured on the Push, from the turn

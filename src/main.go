@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -28,6 +29,9 @@ func main() {
 	unniceThreads() // the service starts Pung at nice 19 (lockboost_linux.go)
 	setProcs()      // before any device thread starts (procs.go)
 	setGC()
+	// how many of one emulator this deployment runs together: read by the emulators' own modules, here and in
+	// every process Pung starts (deployment.go, native/<id>/dsp/emu_permit.h)
+	os.Setenv(emulatorsEachEnv, strconv.Itoa(here.emulatorsEach()))
 	exe, _ := os.Executable()
 	base := filepath.Dir(exe)
 	modules := flag.String("modules", filepath.Join(base, "modules"), "the module tree")

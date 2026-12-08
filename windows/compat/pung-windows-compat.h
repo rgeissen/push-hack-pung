@@ -150,6 +150,65 @@ static inline struct tm *pung_gmtime_r_t(const time_t *t, struct tm *r) { return
 #define gmtime_r(t, r) _Generic((t), long *: pung_gmtime_r_l, const long *: pung_gmtime_r_l, default: pung_gmtime_r_t)((t), (r))
 #endif
 
+/* Processes of a module's own (Pung's emulators run their engines so; include/spawn.h, sys/wait.h and
+ * sys/prctl.h beside this): the signals Linux ends one with, kill for a process posix_spawn started, and the
+ * process that started this one (1 once that one is gone, as on Linux). */
+#ifndef SIGKILL
+#define SIGKILL 9
+#endif
+#ifndef SIGTERM
+#define SIGTERM 15
+#endif
+int kill(pid_t pid, int sig);
+pid_t getppid(void);
+
+/* Record locks (fcntl F_SETLK), as a module keeps a second one of itself from running (the emulators'
+ * one-at-a-time lock): the whole file, for the handle that asks (pungcompat.c). The other commands answer as
+ * a file with no flags of its own. */
+#ifndef F_SETLK
+#define F_DUPFD 0
+#define F_GETFD 1
+#define F_SETFD 2
+#define F_GETFL 3
+#define F_SETFL 4
+#define F_GETLK 5
+#define F_SETLK 6
+#define F_SETLKW 7
+#define FD_CLOEXEC 1
+#define F_RDLCK 0
+#define F_WRLCK 1
+#define F_UNLCK 2
+struct flock { short l_type; short l_whence; long long l_start; long long l_len; int l_pid; };
+int fcntl(int fd, int cmd, ...);
+#endif
+
+/* Semaphores that reach across processes. winpthreads' sem_t is a pointer into the heap of the process that
+ * made it: put into memory two processes share (the emulators' ring: sem_init with pshared), it means
+ * nothing in the other one. A module that shares one says so (PUNG_SHARED_SEM, its build's Windows branch)
+ * and gets these in its place, in every file alike: a semaphore of Windows' own, found by a name that stands
+ * in the shared memory, each process holding its own handle to it (pungcompat.c). */
+#ifdef PUNG_SHARED_SEM
+#include <semaphore.h>
+#define PUNG_SEM_SLOTS 6
+typedef struct pung_xsem {
+    volatile long long id; /* 0: not made */
+    struct { volatile long pid; volatile long pad; void *volatile handle; } who[PUNG_SEM_SLOTS];
+} pung_xsem_t;
+int pung_xsem_init(pung_xsem_t *s, int pshared, unsigned value);
+int pung_xsem_destroy(pung_xsem_t *s);
+int pung_xsem_post(pung_xsem_t *s);
+int pung_xsem_wait(pung_xsem_t *s);
+int pung_xsem_trywait(pung_xsem_t *s);
+int pung_xsem_timedwait(pung_xsem_t *s, const struct timespec *abs);
+#define sem_t pung_xsem_t
+#define sem_init pung_xsem_init
+#define sem_destroy pung_xsem_destroy
+#define sem_post pung_xsem_post
+#define sem_wait pung_xsem_wait
+#define sem_trywait pung_xsem_trywait
+#define sem_timedwait pung_xsem_timedwait
+#endif
+
 /* realpath: Windows' is _fullpath (through the same mapping of Move's paths: pungcompat.c) */
 char *pung_realpath(const char *path, char *resolved);
 #define realpath pung_realpath

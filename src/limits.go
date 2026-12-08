@@ -62,6 +62,26 @@ func limitsOf(id string) *moduleLimit {
 	return nil
 }
 
+// oneAtATime: the module runs one instance here. "refuses" is the module's
+// own, everywhere (JE-8086). "waits" is Pung's emulators', whose places are as
+// many as the deployment says (deployment.go, EachEmulator): one on a Push.
+func oneAtATime(l *moduleLimit) bool {
+	if l == nil || l.One == "" {
+		return false
+	}
+	return l.One != "waits" || here.emulatorsEach() == 1
+}
+
+// limitsHere: a module's limits as they hold on this deployment (what the
+// Instruments page says of it): "one at a time" only where that is so.
+func limitsHere(id string) *moduleLimit {
+	l := limitsOf(id)
+	if l != nil && l.One != "" && !oneAtATime(l) {
+		l.One = ""
+	}
+	return l
+}
+
 // emulatorsRunning: the emulators that run for these modules (one a device):
 // a kind that runs one at a time counts once however many devices it has
 // (the others wait, silent, and cost nothing); any other emulator once a
@@ -74,7 +94,7 @@ func emulatorsRunning(modules []string) []string {
 		if l == nil || !l.Emulator {
 			continue
 		}
-		if l.One != "" {
+		if oneAtATime(l) {
 			if seen[m] {
 				continue
 			}

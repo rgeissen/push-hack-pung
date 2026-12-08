@@ -49,27 +49,27 @@
   "why": "2026-11-17: the libresample and asmjit licence texts were left out"
  },
  "nodalred": {
-  "rev": 5,
-  "why": "2026-11-21: its screens' filter and LFOs move with the sound (the spectrum, a synced LFO's playhead), and its mod envelope runs each note"
+  "rev": 6,
+  "why": "2026-12-08: as many of it run at once as the Pung it runs in says (one on a Push, as before; several on a Mac and a PC, where there is room), and it is built for a PC too. On a Push it plays as it did."
  },
  "ostirus": {
-  "rev": 2,
-  "why": "2026-11-21: its screens' filters and LFOs move with the sound (the spectrum, a clocked LFO's playhead, a key-triggered restart); its envelopes show the slope"
+  "rev": 3,
+  "why": "2026-12-08: as many of it run at once as the Pung it runs in says (one on a Push, as before; several on a Mac and a PC, where there is room), and it is built for a PC too. On a Push it plays as it did."
  },
  "sfz": {
   "rev": 2,
   "why": "2026-11-28: removing a Multisampler device ended Pung (its log thread reached the host through an interface that is freed with the instance); the thread keeps the host's log function, and the library is never unloaded"
  },
  "vavra": {
-  "rev": 2,
-  "why": "2026-11-29: built again from a source that clang reads too (the Mac's build): one line of the Waldorf engine spelled another way. The Push's code is the same."
+  "rev": 3,
+  "why": "2026-12-08: as many of it run at once as the Pung it runs in says (one on a Push, as before; several on a Mac and a PC, where there is room), and it is built for a PC too. On a Push it plays as it did."
  },
  "xenia": {
-  "rev": 2,
-  "why": "2026-11-29: built again from a source that clang reads too (the Mac's build): one line of the Waldorf engine spelled another way. The Push's code is the same."
+  "rev": 3,
+  "why": "2026-12-08: as many of it run at once as the Pung it runs in says (one on a Push, as before; several on a Mac and a PC, where there is room), and it is built for a PC too. On a Push it plays as it did."
  },
  "vivace": {
-  "rev": 2,
-  "why": "2026-11-29: built again from a source that clang reads too (the Mac's build): a Mac branch in its build file. The Push's code is the same."
+  "rev": 3,
+  "why": "2026-12-08: built for a PC too (a Windows branch in its build file). The Push's and the Mac's code is the same."
  }
 }

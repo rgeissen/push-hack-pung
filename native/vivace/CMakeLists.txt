@@ -23,9 +23,15 @@ set(S ${ENGINE_SOURCE}/src)
 # dsp.so unloadable (no STB_GNU_UNIQUE symbols from inline statics).
 add_compile_options(-O3 -ffast-math -ftree-vectorize -funroll-loops -fvisibility=hidden
                     $<$<COMPILE_LANGUAGE:CXX>:-fno-gnu-unique> -Wno-deprecated-declarations)
-# (On a Mac, macos/build-pack.py, JUCE reads the system itself: its Linux half is for the Push alone.)
-if(NOT APPLE)
+# (On a Mac, macos/build-pack.py, and on a PC, windows/build-pack.py, JUCE reads the system itself: its Linux
+# half is for the Push alone.)
+if(NOT APPLE AND NOT WIN32)
     add_compile_definitions(LINUX=1)
+endif()
+if(WIN32)
+    # llvm-mingw's C++ library gives a header only what it names: JUCE's buffers use std::alignment_of without
+    # naming <type_traits> (GNU's and Apple's headers bring it along)
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include type_traits>")
 endif()
 add_compile_definitions(NDEBUG=1 HEADLESS=1 NO_AUTH=1 JUCE_HEADLESS=1
     JucePlugin_Build_VST=0 JucePlugin_Build_VST3=0 JucePlugin_Build_AU=0 JucePlugin_Build_AUv3=0
@@ -61,6 +67,10 @@ if(APPLE)
     target_link_libraries(vivace-engine PUBLIC Threads::Threads dl "-framework Foundation" "-framework Cocoa"
         "-framework IOKit" "-framework Security" "-framework CoreAudio" "-framework CoreMIDI"
         "-framework AudioToolbox" "-framework Accelerate" "-framework CoreFoundation")
+elseif(WIN32)
+    # what JUCE's own files for Windows ask of the system
+    target_link_libraries(vivace-engine PUBLIC Threads::Threads winmm ws2_32 wsock32 wininet version shlwapi
+        ole32 oleaut32 uuid rpcrt4 imm32 comdlg32)
 else()
     target_link_libraries(vivace-engine PUBLIC Threads::Threads rt dl)
 endif()

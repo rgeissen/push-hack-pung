@@ -44,6 +44,123 @@ func TestGovernorKeepsRoom(t *testing.T) {
 	}
 }
 
+// On a computer the room is kept by what an emulator was seen to take on that
+// very machine (govcost.go), each device of a kind counting: a machine that
+// carries several runs several, one that is full with one refuses the second,
+// and one nobody has seen play there yet is not refused for a number that is
+// another machine's.
+func TestAComputerKeepsRoomByWhatItSawItself(t *testing.T) {
+	was := here
+	defer func() { here = was }()
+	here = kindMac
+	// an eight-core Mac on which OsTIrus was seen to take 45 % of a core
+	seen := map[string]float64{"ostirus": 45, "nodalred": 80}
+	var running []string
+	engines := map[string]float64{}
+	started := 0
+	for i := 0; i < 40; i++ {
+		busy := 60.0 // (the DAW and its other plugins)
+		for _, c := range engines {
+			busy += c
+		}
+		if why := govRoomWith("ostirus", busy, engines, running, 8, seen); why != "" {
+			if !strings.Contains(why, "the Mac is too busy") || !strings.Contains(why, "starts when there is room") {
+				t.Errorf("the refusal does not say whose it is, or that it will start: %q", why)
+			}
+			break
+		}
+		running = append(running, "ostirus")
+		engines["ostirus"] += 45
+		started++
+	}
+	// 800 - 100 free - 60 busy = 640 of room: fourteen at 45 each
+	if started != 14 {
+		t.Errorf("an eight-core Mac started %d OsTIrus, want 14 (as many as there is room for)", started)
+	}
+	// at rest they take nothing now and keep their room all the same
+	if why := govRoomWith("ostirus", 60, map[string]float64{"ostirus": 0}, running, 8, seen); why == "" {
+		t.Error("fourteen OsTIrus at rest left room for a fifteenth")
+	}
+	// a four-core PC on which one OsTIrus takes a core and a half
+	here = kindPC
+	pc := map[string]float64{"ostirus": 150}
+	if why := govRoomWith("ostirus", 30, nil, nil, 4, pc); why != "" {
+		t.Errorf("a PC refused its first OsTIrus: %q", why)
+	}
+	if why := govRoomWith("ostirus", 180, map[string]float64{"ostirus": 150}, []string{"ostirus"}, 4, pc); why == "" || !strings.Contains(why, "the PC is too busy") {
+		t.Errorf("a four-core PC full with one OsTIrus took a second: %q", why)
+	}
+	// nobody has seen Xenia play on this PC: not refused beside an idle machine, refused on a full one
+	if why := govRoomWith("xenia", 40, nil, nil, 4, pc); why != "" {
+		t.Errorf("an emulator never seen here was refused for a number nobody has: %q", why)
+	}
+	if why := govRoomWith("xenia", 330, nil, nil, 4, pc); why == "" || strings.Contains(why, "it takes about") {
+		t.Errorf("a full PC took one more emulator, or named a cost nobody measured: %q", why)
+	}
+	if why := govRoomWith("xenia", 409, nil, nil, 4, pc); !strings.Contains(why, "(0.0 of the 4 cores are left") || !strings.Contains(why, "one core stays free") {
+		t.Errorf("a machine busier than it has cores is said to have less than nothing left, or the core kept free is not named: %q", why)
+	}
+	// what is left is what the next one could have: never more than it needs while it is refused
+	if why := govRoomWith("ostirus", 230, map[string]float64{"ostirus": 150}, []string{"ostirus"}, 4, pc); !strings.Contains(why, "it takes about 1.5 of a core") || !strings.Contains(why, "0.7 of the 4 cores are left") {
+		t.Errorf("a refusal's numbers do not add up for a reader: %q", why)
+	}
+	// a Push's numbers are a Push's: nothing learned changes them
+	here = kindPush
+	if a, b := govRoom("ostirus", 150, map[string]float64{"nodalred": 0}, []string{"nodalred"}, 4), govRoomWith("ostirus", 150, map[string]float64{"nodalred": 0}, []string{"nodalred"}, 4, map[string]float64{"nodalred": 1}); a == "" || a != b {
+		t.Errorf("a Push's room moved with what a computer learns: %q, %q", a, b)
+	}
+}
+
+// What a kind is known to take rises with readings in a row and never with
+// one burst (an emulator compiles its DSP's code as it starts).
+func TestACostIsLearnedFromReadingsInARow(t *testing.T) {
+	if got := learned(0, []float64{190, 60, 70}); got != 60 {
+		t.Errorf("a burst of 190 before readings of 60 and 70 was learned as %v", got)
+	}
+	if got := learned(60, []float64{95, 110, 99}); got != 95 {
+		t.Errorf("95, 110 and 99 in a row were learned as %v", got)
+	}
+	if got := learned(95, []float64{20, 30, 25}); got != 95 {
+		t.Errorf("a quiet minute lowered the cost to %v", got)
+	}
+	if got := learned(40, nil); got != 40 {
+		t.Errorf("no reading changed the cost to %v", got)
+	}
+}
+
+// A machine's first emulator of a kind has no cost yet: while its engine runs
+// unread, the next emulator waits for the number; an emulator that runs no
+// engine (no firmware, or waiting itself) holds nobody up.
+func TestTheNextEmulatorWaitsForTheFirstToBeRead(t *testing.T) {
+	if m := findingOut(map[string]float64{}, map[int]string{71: "ostirus"}); m != "ostirus" {
+		t.Errorf("an OsTIrus nobody has read here: %q", m)
+	}
+	if m := findingOut(map[string]float64{"ostirus": 108}, map[int]string{71: "ostirus", 72: "ostirus"}); m != "" {
+		t.Errorf("two OsTIrus of a known cost hold up the next: %q", m)
+	}
+	if m := findingOut(map[string]float64{"ostirus": 108}, map[int]string{}); m != "" {
+		t.Errorf("no engine runs, and something is being found out: %q", m)
+	}
+	if m := findingOut(map[string]float64{}, map[int]string{9: "helm"}); m != "" {
+		t.Errorf("a process that is no emulator's holds up an emulator: %q", m)
+	}
+}
+
+// An emulator's process is known by its program's name, on every system.
+func TestAnEnginesProgramIsKnownByItsName(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/data/push-hack/hacks/pung/modules/sound_generators/vavra/vavra-engine":                "vavra",
+		`C:\Users\x\AppData\Local\Pung\app\modules\sound_generators\nodalred\nodalred-engine`:   "nodalred",
+		`C:\Users\x\AppData\Local\Pung\app\modules\sound_generators\ostirus\ostirus-engine.exe`: "ostirus",
+		"/Users/x/Library/Application Support/Pung/app/pung":                                    "",
+		`C:\Program Files\Something\-engine.exe`:                                                "",
+	} {
+		if got, ok := engineOf(exe); got != want && !(want == "" && !ok) {
+			t.Errorf("%s: module %q, want %q", exe, got, want)
+		}
+	}
+}
+
 // Every emulator of Pung's own rests, and has a cost for the room it needs.
 func TestGovernorLimits(t *testing.T) {
 	for _, id := range []string{"nodalred", "ostirus", "vavra", "xenia"} {

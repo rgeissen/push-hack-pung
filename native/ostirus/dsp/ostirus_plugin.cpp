@@ -60,6 +60,7 @@
 #include "virusLib/romfile.h"
 
 #include "ostirus_shm.h"
+#include "emu_permit.h"
 #include "ti_params.h"
 
 extern char **environ;
@@ -176,7 +177,7 @@ struct Instance {
     // priority, and two of them leave a Push nothing. An instance that finds
     // the emulator taken waits for it, silent, and says so.
     std::atomic<int> waiting{0};
-    bool hasLock = false; // holds the one-at-a-time lock (emu_try_lock)
+    int place = -1; // the place it holds among the instances that may run (emu_permit.h)
 
     // the engine: its process, and the memory shared with it
     oshm::Layout *L = nullptr;
@@ -441,44 +442,9 @@ bool load_sound(Instance *in, int bank, int preset) {
 #define EMU_LOCK_PATH "/dev/shm/pung-ostirus.lock"
 #define EMU_LOCK_PATH_TMP "/tmp/pung-ostirus.lock"
 
-// The one-at-a-time lock. A POSIX record lock, not flock: a process the host
-// forks without exec (the JE-8086 module forks its emulator) inherits an
-// flock with the open file and holds it as long as it lives, so after a
-// restart that loaded this module first a second instance waited forever
-// (2026-11-22). A record lock belongs to the process and is not inherited;
-// between the instances of one process the flag decides, and the file stays
-// open once (closing any descriptor of it drops the process's record locks).
-// Between Pung and a probing process the file lock still holds.
-static std::mutex g_emuLockMu;
-static int g_emuLockFd = -1;
-static bool g_emuLockHeld = false;
-
-static bool emu_try_lock() {
-    std::lock_guard<std::mutex> l(g_emuLockMu);
-    if (g_emuLockHeld) return false;
-    if (g_emuLockFd < 0) g_emuLockFd = open(EMU_LOCK_PATH, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (g_emuLockFd < 0) g_emuLockFd = open(EMU_LOCK_PATH_TMP, O_CREAT | O_RDWR | O_CLOEXEC, 0644);
-    if (g_emuLockFd >= 0) {
-        struct flock fl {};
-        fl.l_type = F_WRLCK;
-        fl.l_whence = SEEK_SET;
-        if (fcntl(g_emuLockFd, F_SETLK, &fl) != 0) return false;
-    }
-    g_emuLockHeld = true; // (no lock file at all: run, as before)
-    return true;
-}
-
-static void emu_unlock() {
-    std::lock_guard<std::mutex> l(g_emuLockMu);
-    if (!g_emuLockHeld) return;
-    if (g_emuLockFd >= 0) {
-        struct flock fl {};
-        fl.l_type = F_UNLCK;
-        fl.l_whence = SEEK_SET;
-        fcntl(g_emuLockFd, F_SETLK, &fl);
-    }
-    g_emuLockHeld = false;
-}
+// The places this emulator's instances take (emu_permit.h): as many as the
+// Pung we run in lets run at once, one on a Push.
+static epermit::Places g_places;
 
 // A memory file for the engine, made once an instance: the engine's process
 // may come and go (a model switch, an engine that died), the memory stays.
@@ -584,7 +550,7 @@ void start_main(Instance *in) {
     }
     // (a model switch keeps the lock it had: a waiting OsTIrus must not take
     // the emulator in the moment between the two models)
-    while (!in->hasLock && !(in->hasLock = emu_try_lock())) {
+    while (in->place < 0 && (in->place = epermit::take(g_places, EMU_LOCK_PATH, EMU_LOCK_PATH_TMP)) < 0) {
         if (!in->waiting.exchange(1)) plog("another instance has the emulator; waiting for it");
         if (in->quit.load()) return;
         usleep(300000);
@@ -650,9 +616,9 @@ void stop(Instance *in, bool keepLock = false) {
     in->quit = true;
     if (in->starter.joinable()) in->starter.join(); // (it waits 0.1 s at a time, or reads a firmware)
     end_engine(in);
-    if (in->hasLock && !keepLock) {
-        emu_unlock(); // the emulator is gone: the next instance may start
-        in->hasLock = false;
+    if (in->place >= 0 && !keepLock) {
+        epermit::give(g_places, in->place); // the emulator is gone: the next instance may start
+        in->place = -1;
     }
 }
 
@@ -661,7 +627,7 @@ void texts(Instance *in, char *st, size_t ns, char *err, size_t ne) {
     {
         std::lock_guard<std::mutex> l(in->mu);
         if (in->waiting.load()) {
-            snprintf(st, ns, "Waiting: another OsTIrus is running, and one is all a Push can run");
+            epermit::waiting(st, ns, "OsTIrus");
             snprintf(err, ne, "%s", "");
             return;
         }

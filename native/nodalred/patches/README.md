@@ -7,3 +7,9 @@
   mapping in one step; with the patch, 12 of 12 shutdowns were clean. Found 2026-11-18. Not sent upstream.
 - `0002-n2x-device-gethardware.patch`: `n2x::Device::getHardware()`, so research can read the DSPs' memory
   (`tools/n2x_scan.cpp`, the words that follow a modulation). Added 2026-11-24.
+- `0003-jit-win64-abi-by-system.patch`: the DSP's code generator chose its registers (which ones carry a call's arguments, which a
+  callee keeps, the shadow space) by the compiler (`_MSC_VER`), not by the system. Built for Windows with clang
+  (Pung's PC pack, `windows/build-pack.py`) it generated code for Linux's calling convention inside a Windows
+  program: the DSP thread called address 0 the moment the emulator started. The three places now ask for
+  `_WIN32` too. Nothing changes on a Push or a Mac. Found 2026-12-08 with a debugger attached to the engine
+  (`PUNG_SPAWN_WAIT_MS`, `docs/PUNG-WINDOWS.md`). Not sent upstream.

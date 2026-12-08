@@ -50,6 +50,10 @@ type governor struct {
 	mu      sync.Mutex
 	keeping bool // the keeper runs
 	room    govRoomState
+	// what an emulator was seen to take on this machine (govcost.go)
+	costs    map[string]float64
+	costsAt  time.Time
+	learning bool
 }
 
 func newGovernor(h *Host) *governor {
@@ -93,6 +97,7 @@ func (g *governor) adopt(d *device) {
 	if start {
 		go g.keep()
 	}
+	g.learn(d.c.module)
 }
 
 // tell gives a device its rest time, where it does not have it.
@@ -246,11 +251,23 @@ func (g *governor) enginePIDs() map[int]string {
 		if p.pgid != self || p.pid == self {
 			continue
 		}
-		if m, ok := strings.CutSuffix(baseName(p.exe), engineSuffix); ok {
+		if m, ok := engineOf(p.exe); ok {
 			out[p.pid] = m
 		}
 	}
 	return out
+}
+
+// engineOf: the module whose emulator a program is ("…/vavra-engine": vavra;
+// on a PC the folders are parted by "\\", and a program may end in ".exe").
+func engineOf(exe string) (string, bool) {
+	name := exe
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	name = strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".EXE")
+	m, ok := strings.CutSuffix(name, engineSuffix)
+	return m, ok && m != ""
 }
 
 func baseName(path string) string {
@@ -260,32 +277,82 @@ func baseName(path string) string {
 	return path
 }
 
-// govRoom: why an emulator may not start now, or "". busy: the Push's load
-// in percent of one core; engines: what each running emulator's process
-// takes now; running: the modules of the devices there are; cores: the
-// Push's. An emulator at rest takes nothing now and its full cost at the
-// next key, so each running emulator counts at its playing cost at least.
+// govRoom: why an emulator may not start now, or "". busy: the machine's load
+// in percent of one core; engines: what the running emulators' processes take
+// now, by module (all of one module's together); running: the modules of the
+// devices there are; cores: the machine's. An emulator at rest takes nothing
+// now and its full cost at the next key, so each running emulator counts at
+// its playing cost at least.
+//
+// What one costs is the deployment's own (emulatorCost): measured on a Push
+// for a Push, and on a computer what this very machine was seen to give one
+// (govcost.go). One nobody has seen play here yet has no cost: it is not
+// refused for a number that is another machine's, only on a machine that is
+// too busy already.
 func govRoom(module string, busy float64, engines map[string]float64, running []string, cores int) string {
+	return govRoomWith(module, busy, engines, running, cores, nil)
+}
+
+func govRoomWith(module string, busy float64, engines map[string]float64, running []string, cores int, learned map[string]float64) string {
 	l := limitsOf(module)
-	if l == nil || !l.Emulator || !here.EmulatorCosts {
-		return "" // (no emulator; or a deployment whose costs nobody has measured: deployment.go)
+	if l == nil || !l.Emulator || !(here.EmulatorCosts || here.RoomLearned) {
+		return "" // (no emulator; or a deployment that keeps no room)
 	}
-	if l.One != "" {
+	cost := func(m string) float64 {
+		if here.EmulatorCosts {
+			if lm := limitsOf(m); lm != nil {
+				return lm.cost()
+			}
+			return 0
+		}
+		return learned[m]
+	}
+	if oneAtATime(l) {
 		for _, m := range running {
 			if m == module {
 				return "" // a second of a kind that runs one at a time: it waits, and costs nothing
 			}
 		}
 	}
-	need := busy + l.cost()
-	for _, m := range emulatorsRunning(running) {
-		if lm := limitsOf(m); lm != nil && lm.cost() > engines[m] {
-			need += lm.cost() - engines[m] // at rest, or still starting
+	mine := cost(module)
+	need := busy + mine
+	count := map[string]int{}
+	for _, m := range running {
+		if lm := limitsOf(m); lm != nil && lm.Emulator {
+			if oneAtATime(lm) && count[m] > 0 {
+				continue
+			}
+			count[m]++
 		}
 	}
-	if room := float64(cores)*100 - govFreeShare; need > room {
-		return fmt.Sprintf("the "+here.Name+" is too busy for it now (it takes about %.1f of a core while it plays, and %.1f of the %d are free beside what the emulators here need): it starts when there is room",
-			l.cost()/100, (float64(cores)*100-need+l.cost())/100, cores)
+	for m, n := range count {
+		if all := float64(n) * cost(m); all > engines[m] {
+			need += all - engines[m] // at rest, or still starting
+		}
+	}
+	free := here.FreeShare
+	if free <= 0 {
+		free = govFreeShare
+	}
+	if room := float64(cores)*100 - free; need > room {
+		takes := fmt.Sprintf("it takes about %.1f of a core while it plays, and ", mine/100)
+		if mine <= 0 {
+			takes = "" // (not seen to play here yet: the machine is full without it)
+		}
+		// what is left for it: the machine, less what the emulators here need and what stays free
+		left := (room - need + mine) / 100
+		if left < 0.05 {
+			left = 0 // (never "-0.1 of the 8 are left")
+		}
+		kept := fmt.Sprintf("%.1f cores", free/100)
+		switch free {
+		case 50:
+			kept = "half a core"
+		case 100:
+			kept = "one core"
+		}
+		return fmt.Sprintf("the "+here.Name+" is too busy for it now (%s%.1f of the %d cores are left once the emulators here have what they need and %s stays free for everything else): it starts when there is room",
+			takes, left, cores, kept)
 	}
 	return ""
 }
@@ -302,7 +369,13 @@ func (g *governor) roomRefused(module string, running []string) string {
 	if !ok {
 		return "" // no reading: it runs
 	}
-	return govRoom(module, busy, engines, running, runtime.NumCPU())
+	costs := g.learnedCosts()
+	if here.RoomLearned {
+		if m := findingOut(costs, g.enginePIDs()); m != "" {
+			return "the " + here.Name + " is finding out what " + m + " takes here, which it has not run before: this one starts in a moment, when there is room"
+		}
+	}
+	return govRoomWith(module, busy, engines, running, runtime.NumCPU(), costs)
 }
 
 func (h *Host) governRoutes(mux *http.ServeMux) {

@@ -207,7 +207,7 @@ on the home network, on a phone.
 
 ## What the player sees
 
-A **Rack** section in Pung's own page, beside Live, Instruments, Stacks, Presets and Setup. A head with
+A **Rack** section in Pung's own page, beside Live, Instruments, Presets, Stacks and Setup. A head with
 the audio device, the MIDI sources, the tempo and the load. **One row per chain, and the row never
 opens**: its name and what it is playing, what it listens to, the keys it answers drawn as a keyboard,
 its level and meter, and the three buttons that are reached for while playing (K for Pung's keyboard, M,

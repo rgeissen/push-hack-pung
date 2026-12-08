@@ -427,6 +427,7 @@ type provider struct {
 	kept     *keptStates // the devices' states from the Pung before this one
 
 	refusedAt   map[string]time.Time // under mu: when a class's refusal was last logged
+	held        map[string]heldBack  // under mu: the devices the governor makes wait now (held)
 	keepMu      sync.Mutex           // the kept-states file: the stop's write is the last
 	keepStopped bool                 // under keepMu
 }
@@ -469,6 +470,71 @@ func (p *provider) keepLiveInSync() {
 			}
 		}
 	}
+}
+
+// heldBack: a device a host asked for that the governor makes wait: said to
+// whoever looks (the page's Live section, the device's own window), so that a
+// silent device is never a riddle (the owner, 2026-12-08: "can we show a hint
+// on the instrument that the governor limits the execution for quality? Just
+// to be transparent").
+type heldBack struct {
+	Name   string    `json:"name"`
+	Module string    `json:"module"`
+	Why    string    `json:"why"`
+	Since  time.Time `json:"since"`
+	at     time.Time // when its host last asked (it asks again every second)
+}
+
+// heldFor: how long after a host's last asking a device still counts as
+// waiting. A device that was removed from its Set stops asking.
+const heldFor = 4 * time.Second
+
+func (p *provider) hold(name, module, why string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.held == nil {
+		p.held = map[string]heldBack{}
+	}
+	now := time.Now()
+	h, was := p.held[name]
+	if !was || now.Sub(h.at) > heldFor {
+		h = heldBack{Name: name, Module: module, Since: now}
+	}
+	h.Why, h.at = why, now
+	p.held[name] = h
+}
+
+// heldNow: the devices that wait for the governor at this moment, by name.
+func (p *provider) heldNow() []heldBack {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := []heldBack{}
+	for name, h := range p.held {
+		if time.Since(h.at) > heldFor {
+			delete(p.held, name)
+			continue
+		}
+		out = append(out, h)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// heldHint: what the Push's screen says of a device of this name that waits
+// (view.go): that it waits, and the reason in the screen's capitals, its
+// bracketed figures left out (the page has them). ok false: it does not wait.
+func heldHint(name string, held []heldBack) (first, why string, ok bool) {
+	for _, h := range held {
+		if !strings.EqualFold(strings.TrimSpace(h.Name), strings.TrimSpace(name)) {
+			continue
+		}
+		w := h.Why
+		if i, j := strings.Index(w, " ("), strings.Index(w, ")"); i >= 0 && j > i {
+			w = w[:i] + w[j+1:]
+		}
+		return strings.ToUpper(h.Name) + " IS WAITING, SILENT, AND STARTS BY ITSELF", strings.ToUpper(w), true
+	}
+	return "", "", false
 }
 
 // refusedLog: a refusal, said once a minute a class (Live asks again every second)
@@ -519,10 +585,12 @@ func (p *provider) New(c *livedevice.Class) (livedevice.Device, error) {
 	}
 	if why := emulatorRefused(sc.module, running); why != "" {
 		p.refusedLog(c.Name, why)
+		p.hold(c.Name, sc.module, why)
 		return nil, errors.New(why)
 	}
 	if why := p.h.gov.roomRefused(sc.module, running); why != "" {
 		p.refusedLog(c.Name, why)
+		p.hold(c.Name, sc.module, why)
 		return nil, errors.New(why)
 	}
 	p.mu.Lock()
