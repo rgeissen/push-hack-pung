@@ -401,11 +401,12 @@ func TestTheNetworkIsASourceInTheSoundBrowser(t *testing.T) {
 	if len(mine) != 1 || mine[0].Name != "Fat Brass" {
 		t.Fatalf("B's own sounds: %+v", mine)
 	}
-	// and it is not offered back to the network (it is not B's to pass on)
+	// and it is not offered back to the network as B's (it is not B's to
+	// pass on): only as itself, its maker's, under its own id
 	b.h.netw.scanLibrary()
 	for _, it := range b.h.netw.offer("preset").Items {
-		if it.Name == "Fat Brass" {
-			t.Fatal("a sound taken from the network is offered on again")
+		if it.Name == "Fat Brass" && (it.ID != list[0].ID || it.By == b.h.netw.nick()) {
+			t.Fatalf("a sound taken from the network is offered on again, as %s by %q", it.ID[:12], it.By)
 		}
 	}
 }

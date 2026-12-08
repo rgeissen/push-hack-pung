@@ -62,6 +62,8 @@ type bringState struct {
 	Tracks []string `json:"tracks,omitempty"` // the tracks it made
 	Left   []string `json:"left,omitempty"`   // what did not come, each with why
 	Error  string   `json:"error,omitempty"`
+	Into   string   `json:"into,omitempty"` // "schwung": a Move's slots (schwungbring.go); else Live
+	Kept   string   `json:"kept,omitempty"` // the Set as it was, kept first under this name (a Move)
 }
 
 type bringDesk struct {
@@ -286,6 +288,10 @@ func (h *Host) setBringRoutes(mux *http.ServeMux) {
 			fail(w, 409, "%s. Rejoin it on Pung's page and this plays again", whySleeping)
 			return
 		}
+		if onMove { // (a Move: into Schwung's slots, schwungbring.go)
+			h.schwungBringRoute(w, st)
+			return
+		}
 		if _, err := bringLive("track", "list", nil); err != nil {
 			fail(w, 409, "Live does not answer here: bring it in from Live's own browser, device by device")
 			return
@@ -320,6 +326,37 @@ func (h *Host) setBringRoutes(mux *http.ServeMux) {
 				len(got.Tracks), listing(" (left out: ", got.Left, ")"), errText(err))
 		}()
 		writeJSON(w, 200, map[string]any{"ok": true, "bringing": h.bringNow()})
+	})
+	// a Move: what a stack would do to Schwung's slots, for the page to say before the press (schwungbring.go)
+	mux.HandleFunc("GET /api/stack/bring/plan", func(w http.ResponseWriter, r *http.Request) {
+		if !onMove {
+			fail(w, 404, "only a Move's slots are planned")
+			return
+		}
+		st, _, err := h.readKept(r.URL.Query().Get("name"))
+		if err != nil {
+			fail(w, 404, "%v", err)
+			return
+		}
+		plans, left := h.schwungBringPlan(schwungHomeDir, st)
+		now, set, _ := schwungSlotsIn(schwungHomeDir)
+		type replaced struct {
+			Slot int      `json:"slot"`
+			Now  []string `json:"now"` // what it holds now, by name
+			With string   `json:"with"`
+			Line string   `json:"line"`
+		}
+		var out []replaced
+		for _, p := range plans {
+			r := replaced{Slot: p.Slot, With: p.Synth, Line: p.Line, Now: []string{}}
+			if p.Slot-1 < len(now) {
+				for _, c := range now[p.Slot-1].Comps {
+					r.Now = append(r.Now, c.Name)
+				}
+			}
+			out = append(out, r)
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "set": set, "slots": out, "left": left})
 	})
 	mux.HandleFunc("GET /api/stack/bring", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "bringing": h.bringNow()})

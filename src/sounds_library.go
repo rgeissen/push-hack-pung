@@ -61,7 +61,7 @@ func (lib *soundLib) Library() []libModule {
 		for _, s := range list {
 			tagged := lib.userTags(m.ID, s.Name, ix)
 			m.User = append(m.User, userRow{Name: s.Name, Fav: ix.isFavourite(soundRef{Source: "user", Name: s.Name}),
-				Tags: tagsAll(tagged), Tagged: tagged})
+				Tags: tagsAll(tagged), Tagged: tagged, Made: lib.madeOf(m.ID, s.Name)})
 		}
 		m.Favourites = ix.Favourites
 		if m.Favourites == nil {

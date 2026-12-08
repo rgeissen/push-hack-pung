@@ -17,11 +17,13 @@ package main
 // stranger sends ever replaces or removes anything.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -56,9 +58,13 @@ const (
 // matched against (sndtags.go).
 type netItem struct {
 	netLibraryItem
-	path string
-	tags []string
-	raw  []byte // an object made here rather than read from a file (a collection: collnet.go)
+	path       string
+	tags       []string
+	held       bool   // the bytes of an object taken from the network, offered on as one more holder (heldItems)
+	copyOf     string // a copy of an object taken from the network (changed or not): its id
+	sound      string // a preset's sound (libFact.Sound)
+	takenSound string // a copy's sound as it was taken (libFact.TakenSound)
+	raw        []byte // an object made here rather than read from a file (a collection: collnet.go)
 }
 
 // ---- the offer index -------------------------------------------------------
@@ -81,6 +87,11 @@ type libDir struct {
 	Mod    time.Time // the folder's own time when it was last read
 	Read   time.Time // when it was read (this machine's clock)
 	Items  []netItem
+	Copies []string // the objects from the network that files here are copies of (heldItems)
+	Taken  []string // the sounds files here were taken as ("<sound>|<object id>"): scanLibrary
+	All    []netItem
+	// All: every item the folder holds as read; Items is what is offered of them (scanLibrary: never a sound the
+	// player took from the network, however it was saved), worked out again at every scan from All
 }
 
 // dirSettled: how long a folder's time must have stood before a reading of it
@@ -122,6 +133,16 @@ type libFact struct {
 	Tags []string `json:"tags,omitempty"` // what its player tagged it (never what was worked out)
 	By   string   `json:"by,omitempty"`   // who made it, where its file says so (pungMeta.Maker)
 	Bad  bool     `json:"bad,omitempty"`  // it is not an item for the network (and need not be read again)
+	// Copy: the id of the object taken from the network this file is a copy
+	// of (changed or not): while one is in the library, the original is held
+	// for its maker (heldItems)
+	Copy string `json:"copy,omitempty"`
+	// Sound: a preset's sound (stateHash of its state), whatever its file says
+	// besides; TakenSound: for a copy taken from the network, the sound it came
+	// as. A preset of the player's whose Sound is one they took is the maker's
+	// however it was saved (Save As, Schwung's own browser): scanLibrary
+	Sound      string `json:"sound,omitempty"`
+	TakenSound string `json:"taken_sound,omitempty"`
 }
 
 type sumCache struct {
@@ -136,11 +157,23 @@ func newSumCache(path string) *sumCache {
 	if raw, err := os.ReadFile(path); err == nil {
 		json.Unmarshal(raw, &c.m) //nolint:errcheck
 	}
+	for k := range c.m { // what an earlier reading decided is decided again (sumsVersion)
+		if !strings.HasPrefix(k, sumsVersion) {
+			delete(c.m, k)
+			c.dirt = true
+		}
+	}
 	return c
 }
 
+// sumsVersion: what the cache's readings were made by. A change to what a
+// reading decides (2: a copy taken from the network is not an item, on any
+// of its player's Pungs) changes it, or a file read before keeps the old
+// verdict for as long as it does not move.
+const sumsVersion = "v3|"
+
 func sumKey(path string, size int64, mod time.Time) string {
-	return fmt.Sprintf("%s|%d|%d", path, size, mod.UnixNano())
+	return fmt.Sprintf("%s%s|%d|%d", sumsVersion, path, size, mod.UnixNano())
 }
 
 // of: what this file is. read is called only where it is not known yet.
@@ -151,7 +184,7 @@ func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) 
 	c.mu.Unlock()
 	if ok {
 		if got.Bad {
-			return libFact{}, errors.New("not an item for the network")
+			return libFact{Copy: got.Copy, TakenSound: got.TakenSound}, errors.New("not an item for the network")
 		}
 		return got, nil
 	}
@@ -160,11 +193,14 @@ func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) 
 		return libFact{}, err
 	}
 	f, rerr := read(raw)
+	if rerr == nil && f.Bad {
+		rerr = errors.New("not an item for the network") // (a copy: Copy says of what)
+	}
 	if rerr == nil {
 		sum := sha256.Sum256(raw)
 		f.ID = hex.EncodeToString(sum[:])
 	} else {
-		f = libFact{Bad: true}
+		f = libFact{Bad: true, Copy: f.Copy, TakenSound: f.TakenSound}
 	}
 	// Kept only where the file's time had settled when it was read: a file
 	// written again within the clock's tick keeps its size and time, and a
@@ -179,7 +215,7 @@ func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) 
 		c.mu.Unlock()
 	}
 	if rerr != nil {
-		return libFact{}, rerr
+		return libFact{Copy: f.Copy, TakenSound: f.TakenSound}, rerr
 	}
 	return f, nil
 }
@@ -252,6 +288,7 @@ func (n *network) stackDirs() []string {
 // as it stood, so a library of tens of thousands costs one directory
 // listing a minute and nothing more.
 func (n *network) scanLibrary() {
+	n.letGoUnshared()
 	sh := n.shares()
 	n.libMu.Lock()
 	was := n.lib
@@ -295,6 +332,64 @@ func (n *network) scanLibrary() {
 				ix.Dirs["stack:"+ld.Dir] = ld
 				total += len(ld.Items)
 			}
+		}
+	}
+	// a preset whose sound is one the player took from the network is its
+	// maker's however it was saved - Save As under a new name, Schwung's own
+	// browser, a file copied by hand - and never offered as a second object
+	// (the owner, 2026-12-08). The sounds taken are what every copy says it
+	// came as, on any of the player's Pungs (the circle carries the copies)
+	tasted := n.heldSounds() // (the originals held here: a copy saved anew and the first copy removed is still theirs)
+	for _, d := range ix.Dirs {
+		for _, t := range d.Taken {
+			snd, id, _ := strings.Cut(t, "|")
+			if snd != "" && (tasted[snd] == "" || id != "") {
+				tasted[snd] = id
+			}
+		}
+	}
+	extra := map[string]bool{}
+	for _, d := range ix.Dirs {
+		if d.Kind != "preset" || d.All == nil {
+			continue
+		}
+		keep := d.Items[:0:0]
+		for _, it := range d.All {
+			if id, ok := tasted[it.sound]; ok && it.sound != "" && !it.held {
+				if id != "" {
+					extra[id] = true
+				}
+				continue // (the maker's sound: its maker offers it, and the original is held here: heldItems)
+			}
+			keep = append(keep, it)
+		}
+		d.Items = keep
+	}
+	n.tastedMu.Lock()
+	n.tasted = tasted
+	n.tastedMu.Unlock()
+	// what is held for its makers, where the player shares that kind: never
+	// a second offer of what is offered above (the same bytes are one object)
+	have, copies := map[string]bool{}, map[string]bool{}
+	for id := range extra {
+		copies[id] = true
+	}
+	for _, d := range ix.Dirs {
+		for _, it := range d.Items {
+			have[it.Kind+"/"+it.ID] = true
+		}
+		for _, id := range d.Copies {
+			copies[id] = true
+		}
+	}
+	for _, kind := range []string{"preset", "stack"} {
+		if (kind == "preset" && !sh.Presets) || (kind == "stack" && !sh.Stacks) || total >= maxLibItems {
+			continue
+		}
+		if items := n.heldItems(kind, have, copies); len(items) > 0 {
+			ld := &libDir{Kind: kind, Dir: filepath.Join(n.heldDir(), kind), Read: time.Now(), Items: items}
+			ix.Dirs[kind+":"+ld.Dir] = ld
+			total += len(items)
 		}
 	}
 	// the collections the player shares: made of the presets offered above,
@@ -352,9 +447,6 @@ func (n *network) scanDir(kind, module, dir string, old map[string]*libDir) *lib
 			continue
 		}
 		p := filepath.Join(dir, f.Name())
-		if n.came(p) {
-			continue // it came from the network: it is not this player's to pass on
-		}
 		if len(ld.Items) >= maxLibDirItems {
 			break
 		}
@@ -364,15 +456,37 @@ func (n *network) scanDir(kind, module, dir string, old map[string]*libDir) *lib
 		} else {
 			it, err = n.readStack(p)
 		}
+		if it.copyOf != "" {
+			ld.Copies = append(ld.Copies, it.copyOf)
+		}
+		if it.takenSound != "" {
+			ld.Taken = append(ld.Taken, it.takenSound+"|"+it.copyOf)
+		}
 		if err != nil {
+			continue
+		}
+		// What came from the network and is as it came is not this player's to
+		// pass on: its maker offers it, and the original's bytes are held here
+		// for them (heldItems). A copy says so in its own file, on every Pung
+		// of its player's (readPresetBy, readStack); this list of what was
+		// taken here is for a copy from before that, unmarked.
+		if it.copyOf == "" && n.came(p) && !n.changedSinceTaken(p) {
 			continue
 		}
 		ld.Items = append(ld.Items, it)
 	}
+	ld.All = ld.Items
 	return ld
 }
 
 func (n *network) readPreset(path, module string) (netItem, error) {
+	return n.readPresetBy(path, module, n.nick())
+}
+
+// readPresetBy: the same, with whose name it carries where its file names no
+// maker (its sharer's, or for an object held for the network its maker's as
+// the network knew it: heldItems)
+func (n *network) readPresetBy(path, module, sharer string) (netItem, error) {
 	fi, err := os.Stat(path)
 	if err != nil || fi.Size() > netItemMax {
 		return netItem{}, errors.New("not a preset")
@@ -390,23 +504,44 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 		if s.Module != "" && s.Module != module {
 			return libFact{}, errors.New("a preset of another instrument")
 		}
+		// a preset taken from the network, wherever it is now: the player's
+		// other Pungs receive the copy through their own circle, and offered
+		// there it was the same sound again under a new checksum and their
+		// player's name. Its maker offers it, and the Pung that took it holds
+		// the original bytes for them (heldItems).
+		// Changed since (its sound, not its name or tags), it is the player's
+		// own preset and offered as theirs. A copy from before the hash was
+		// kept has none and stays the maker's.
+		copyOf, sound, taken := "", stateHash(stateFromFile(s.State)), ""
+		if s.Pung != nil && s.Pung.From != nil && s.Pung.From.Source == "network" {
+			copyOf, taken = s.Pung.TakenID, s.Pung.TakenState
+			if s.Pung.TakenState == "" || s.Pung.TakenState == sound {
+				if taken == "" {
+					taken = sound
+				}
+				return libFact{Bad: true, Copy: copyOf, TakenSound: taken}, nil // (a copy of a preset from the network)
+			}
+		}
 		var mine []string
 		by := ""
 		if s.Pung != nil {
 			mine, by = s.Pung.Tags, cleanNick(s.Pung.Maker)
 		}
-		return libFact{Name: s.Name, Tags: cleanTags(mine), By: by}, nil
+		return libFact{Name: s.Name, Tags: cleanTags(mine), By: by, Copy: copyOf, Sound: sound, TakenSound: taken}, nil
 	})
 	if err != nil {
-		return netItem{}, err
+		return netItem{copyOf: f.Copy, takenSound: f.TakenSound}, err
 	}
 	// what the sound is, in Live's words (sndtags.go): its player's own
 	// tags travel; the rest is worked out here and by whoever receives it.
 	return netItem{
 		netLibraryItem: netLibraryItem{ID: f.ID, Kind: "preset", Name: cleanNick(f.Name),
-			Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: madeBy(f.By, n.nick()), Tags: f.Tags},
-		path: path,
-		tags: tagList(deriveSoundTags(f.Name, module, f.Tags)),
+			Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: madeBy(f.By, sharer), Tags: f.Tags},
+		path:       path,
+		tags:       tagList(deriveSoundTags(f.Name, module, f.Tags)),
+		copyOf:     f.Copy,
+		sound:      f.Sound,
+		takenSound: f.TakenSound,
 	}, nil
 }
 
@@ -422,13 +557,26 @@ func (n *network) readStack(path string) (netItem, error) {
 		if err != nil {
 			return libFact{}, err
 		}
+		// a copy of a stack taken from the network, wherever it is now (as a
+		// preset's: readPresetBy): the maker's while what it holds is as it
+		// came (its name aside), the player's once they changed it
+		var mark struct {
+			From string `json:"from_network"`
+			Sum  string `json:"taken_sum"`
+		}
+		if json.Unmarshal(raw, &mark) == nil && validSHA(mark.From) {
+			if mark.Sum == "" || mark.Sum == stackContentSum(raw) {
+				return libFact{Bad: true, Copy: mark.From}, nil
+			}
+			return libFact{Name: name, Mods: mods, Copy: mark.From}, nil
+		}
 		if name == "" {
 			name = strings.TrimSuffix(filepath.Base(path), ".json")
 		}
 		return libFact{Name: name, Mods: mods}, nil
 	})
 	if err != nil {
-		return netItem{}, err
+		return netItem{copyOf: f.Copy}, err
 	}
 	// a module whose files are its player's keeps the whole stack off the
 	// network (and is not cached: a module installed later changes this)
@@ -442,7 +590,8 @@ func (n *network) readStack(path string) (netItem, error) {
 		lead = f.Mods[0]
 	}
 	return netItem{netLibraryItem: netLibraryItem{ID: f.ID, Kind: "stack", Name: cleanNick(f.Name),
-		Module: lead, Modules: f.Mods, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick()}, path: path}, nil
+		Module: lead, Modules: f.Mods, Size: fi.Size(), Made: fi.ModTime().UTC(), By: n.nick()}, path: path,
+		copyOf: f.Copy}, nil
 }
 
 // allModules: every instrument an item names (a sound: the one it is for)
@@ -602,6 +751,27 @@ func (n *network) markAdopted(path string) {
 
 func (n *network) came(path string) bool { return n.adopted()[path] }
 
+// changedSinceTaken: the file taken in at path is no longer what it was
+// then (the player saved over it). Not known as taken: not changed.
+func (n *network) changedSinceTaken(path string) bool {
+	n.takenMap()
+	n.adMu.Lock()
+	var t takenFile
+	found := false
+	for _, e := range n.taken {
+		if e.Path == path {
+			t, found = e, true
+			break
+		}
+	}
+	n.adMu.Unlock()
+	if !found {
+		return false
+	}
+	_, err := os.Stat(path)
+	return err == nil && !t.still()
+}
+
 // ---- what a taken object became here ----------------------------------------
 //
 // A taken preset goes into the library through the sound store, which
@@ -681,7 +851,7 @@ func (n *network) takenHere(kind, id string) (string, bool) {
 }
 
 // takenIDs: every object taken here whose file is still what it was, as
-// kind/id. An entry whose file is gone or changed is dropped.
+// kind/id. An entry whose file is gone is dropped.
 func (n *network) takenIDs() map[string]bool {
 	n.takenMap()
 	n.adMu.Lock()
@@ -695,8 +865,8 @@ func (n *network) takenIDs() map[string]bool {
 	for k, t := range all { // (no lock held while the disk is asked)
 		if t.still() {
 			out[k] = true
-		} else {
-			stale = append(stale, k)
+		} else if _, err := os.Stat(t.Path); err != nil {
+			stale = append(stale, k) // (a file that changed keeps its entry: changedSinceTaken reads it)
 		}
 	}
 	if len(stale) > 0 {
@@ -715,6 +885,12 @@ func (n *network) takenIDs() map[string]bool {
 // keepIncoming: an item from a member, checked and kept where it waits for
 // its player. It is never written into the library by itself.
 func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLibraryItem, error) {
+	return n.keepIncomingBy(kind, raw, from, "")
+}
+
+// keepIncomingBy: the same, with who made it in the word of the member that
+// handed it over (callItemBy): a member may be holding it for its maker
+func (n *network) keepIncomingBy(kind string, raw []byte, from *netMember, madeBy string) (netLibraryItem, error) {
 	if len(raw) == 0 || len(raw) > netItemMax {
 		return netLibraryItem{}, errors.New("that is not an item")
 	}
@@ -765,7 +941,16 @@ func (n *network) keepIncoming(kind string, raw []byte, from *netMember) (netLib
 		return item, errors.New("a stack, a preset or a collection")
 	}
 	item.Made = time.Now().UTC()
+	// who made it: the holder's word, else the network's as this Pung heard
+	// it, else the holder (who, for a Pung that says nothing, is its maker
+	// as far as anyone can tell)
 	item.By = who(from)
+	if by := n.objectBy(kind, id); by != "" {
+		item.By = by
+	}
+	if madeBy != "" {
+		item.By = madeBy
+	}
 	dir := filepath.Join(n.incomingDir(), kind)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return item, err
@@ -893,18 +1078,29 @@ func (n *network) adopt(kind, id string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		// the sound as it was taken, so that a change to it later makes it the
+		// player's own (readPresetBy): read back as the store wrote it
+		if st, meta, err := n.h.sounds.store.Read(s.Module, name); err == nil && meta != nil {
+			meta.TakenState, meta.TakenID = stateHash(st), id
+			if by := n.incomingBy(kind, id); by != "the network" {
+				meta.TakenMaker = by
+			}
+			n.h.sounds.store.Save(s.Module, name, st, meta) //nolint:errcheck
+		}
+		copyAt := ""
 		if _, p, err := n.h.sounds.store.find(s.Module, name); err == nil {
 			n.markAdopted(p)
 			n.markTaken(kind, id, p, name)
+			copyAt = p
 		}
-		os.Remove(path)                                              //nolint:errcheck
-		os.Remove(filepath.Join(n.incomingDir(), kind, id+".about")) //nolint:errcheck
+		n.hold(kind, id, copyAt)
 		return name, nil
 	case "stack":
 		var st stackDoc
 		if json.Unmarshal(raw, &st) != nil {
 			return "", errors.New("that is not a stack")
 		}
+		copyAt := ""
 		if st.Format == stackFormat {
 			if err := st.valid(); err != nil {
 				return "", err
@@ -916,8 +1112,10 @@ func (n *network) adopt(kind, id string) (string, error) {
 				return "", err
 			}
 			at := n.h.stacks.find(st.ID, st.Name)
+			markNetCopy(at, id)
 			n.markAdopted(at)
 			n.markTaken(kind, id, at, st.Name)
+			copyAt = at
 		} else {
 			// a whole project's stack: kept as a file of its own, where the
 			// page and the rack look for them
@@ -930,18 +1128,224 @@ func (n *network) adopt(kind, id string) (string, error) {
 				return "", err
 			}
 			file := freeName(dir, cleanNick(name))
-			if err := writeWhole(filepath.Join(dir, file+".json"), raw, 0o644); err != nil {
+			at := filepath.Join(dir, file+".json")
+			if err := writeWhole(at, raw, 0o644); err != nil {
 				return "", err
 			}
-			n.markAdopted(filepath.Join(dir, file+".json"))
-			n.markTaken(kind, id, filepath.Join(dir, file+".json"), file)
+			markNetCopy(at, id)
+			n.markAdopted(at)
+			n.markTaken(kind, id, at, file)
+			copyAt = at
 			st.Name = file
 		}
-		os.Remove(path)                                              //nolint:errcheck
-		os.Remove(filepath.Join(n.incomingDir(), kind, id+".about")) //nolint:errcheck
+		n.hold(kind, id, copyAt)
 		return st.Name, nil
 	}
 	return "", errors.New("stack or preset")
+}
+
+// markNetCopy: a stack taken from the network says so in its own file, the
+// original's id beside it, so that none of its player's Pungs offers the copy
+// as theirs (readStack): the circle carries the file to all of them, and the
+// list of what was taken stays on the Pung that took it. A rack saved over it
+// is written anew without the mark, and is the player's.
+func markNetCopy(path, id string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(raw, &doc) != nil {
+		return
+	}
+	doc["from_network"], _ = json.Marshal(id)
+	doc["taken_sum"], _ = json.Marshal(stackContentSum(raw))
+	if out, err := json.MarshalIndent(doc, "", "  "); err == nil {
+		writeWhole(path, out, 0o644) //nolint:errcheck
+	}
+}
+
+// stackContentSum: what a stack holds, without its name and its mark: the
+// same after a rename or a save that changed nothing, another after any
+// change to what it holds. Read with its numbers as written (UseNumber) and
+// written back with its keys in order, so neither spacing nor key order
+// counts.
+func stackContentSum(raw []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var doc map[string]any
+	if dec.Decode(&doc) != nil {
+		return ""
+	}
+	delete(doc, "name")
+	delete(doc, "from_network")
+	delete(doc, "taken_sum")
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(out)
+	return hex.EncodeToString(sum[:])
+}
+
+// ---- what is held for its maker ---------------------------------------------
+//
+// A player who takes something also holds it for the network, as one more
+// holder of the SAME object: the bytes as they came, under the id they came
+// as, credited to whoever made it. The copy in the player's library is never
+// that (it is written anew, and changed it is theirs); without the original
+// a taken object lived on its maker's Pungs alone, and a maker who went quiet
+// took it out of the network with them (the owner, 2026-12-08: "isn't the
+// Move also seeding?"; "we must of course avoid that duplicates are
+// reseeded"). So: one object however many hold it (the index counts holders
+// by account), the copy never offered as a second one, and what is held goes
+// when the player removes the copy (the player decides what their Pung
+// holds) or stops sharing that kind.
+
+func (n *network) heldDir() string { return filepath.Join(n.h.dataDir, "network", "held") }
+
+// heldNote: what is kept beside a held object's bytes
+type heldNote struct {
+	Item netLibraryItem `json:"item"`
+	Copy string         `json:"copy"` // the file it became in the library here
+}
+
+// hold: the object kind/id, just taken in as the file at copyAt, is held for
+// the network from now on. Its bytes move from where they waited.
+func (n *network) hold(kind, id, copyAt string) {
+	from := filepath.Join(n.incomingDir(), kind, id+".json")
+	about := filepath.Join(n.incomingDir(), kind, id+".about")
+	defer os.Remove(from)  //nolint:errcheck
+	defer os.Remove(about) //nolint:errcheck
+	if copyAt == "" || !validSHA(id) {
+		return
+	}
+	var it netLibraryItem
+	if raw, err := os.ReadFile(about); err == nil {
+		json.Unmarshal(raw, &it) //nolint:errcheck
+	}
+	it.ID, it.Kind = id, kind
+	// its maker, as the network knows the object: the member that handed it
+	// over may itself be holding it for somebody
+	if by := n.objectBy(kind, id); by != "" {
+		it.By = by
+	}
+	dir := filepath.Join(n.heldDir(), kind)
+	if os.MkdirAll(dir, 0o755) != nil {
+		return
+	}
+	if os.Rename(from, filepath.Join(dir, id+".json")) != nil {
+		return
+	}
+	note, _ := json.Marshal(heldNote{Item: it, Copy: copyAt})
+	writeWhole(filepath.Join(dir, id+".about"), note, 0o644) //nolint:errcheck
+}
+
+// letGoUnshared: a kind its player stopped sharing, or the network left by
+// their word, is gone from this deployment's side of the network: what it held
+// for makers is deleted, and what it received and had not taken in (the owner,
+// 2026-12-08: "If I opt-out on any of the deployment I expect that the
+// received seed list is emptied and the original presets ... are deleted from
+// the device"). The player's own library is not touched: a copy they took is
+// theirs, and stays marked as its maker's, so it never becomes a second object.
+// Nothing comes back by itself when they share again: a take holds again.
+//
+// Only the player's word counts here (the switches, network_off): a moment in
+// which this Pung does not yet know its account (a start, a slow pung.live)
+// throws nothing away.
+func (n *network) letGoUnshared() {
+	if n == nil || n.h == nil || n.h.settings == nil {
+		return
+	}
+	s := n.h.settings.get()
+	for _, kind := range []string{"preset", "stack", kindCollection} {
+		shared := s.SharePresets
+		if kind == "stack" {
+			shared = s.ShareStacks
+		}
+		if shared && !s.NetworkOff {
+			continue
+		}
+		for _, base := range []string{n.heldDir(), n.incomingDir()} {
+			dir := filepath.Join(base, kind)
+			if _, err := os.Stat(dir); err != nil {
+				continue
+			}
+			if err := os.RemoveAll(dir); err == nil {
+				log.Printf("network: %s no longer shared here: %s let go", kind, filepath.Base(base))
+			}
+		}
+	}
+}
+
+// objectBy: who made an object, as this deployment's index heard it
+func (n *network) objectBy(kind, id string) string {
+	if n.index == nil {
+		return ""
+	}
+	n.index.mu.Lock()
+	defer n.index.mu.Unlock()
+	if o := n.index.objs[kind+"/"+id]; o != nil && o.By != netIndexName {
+		return o.By
+	}
+	return ""
+}
+
+// heldItems: what this deployment holds of kind for its makers, as offered
+// items. An object whose copy is gone from the library is let go.
+func (n *network) heldItems(kind string, have, copies map[string]bool) []netItem {
+	dir := filepath.Join(n.heldDir(), kind)
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []netItem
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".about")
+		if !ok || !validSHA(id) {
+			continue
+		}
+		p := filepath.Join(dir, id+".json")
+		raw, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		var note heldNote
+		if err != nil || json.Unmarshal(raw, &note) != nil {
+			continue
+		}
+		// held while a copy of it is anywhere in the library, changed or
+		// renamed; the player removing it lets the original go too
+		if !copies[id] {
+			if _, err := os.Stat(note.Copy); note.Copy == "" || err != nil {
+				os.Remove(p)                            //nolint:errcheck
+				os.Remove(filepath.Join(dir, f.Name())) //nolint:errcheck
+			}
+			continue
+		}
+		if have[kind+"/"+id] {
+			continue // (the same bytes are offered already: one object, one offer)
+		}
+		var it netItem
+		if kind == "preset" {
+			if note.Item.Module == "" || notModule(note.Item.Module) || n.excluded(note.Item.Module) {
+				continue
+			}
+			it, err = n.readPresetBy(p, note.Item.Module, note.Item.By)
+		} else {
+			it, err = n.readStack(p)
+			if err == nil && note.Item.By != "" {
+				it.By = note.Item.By
+			}
+		}
+		if err != nil || it.ID != id {
+			continue // (bytes that are not the object's are not offered as it)
+		}
+		if it.By == "" || it.By == n.nick() && note.Item.By != n.nick() {
+			it.By = note.Item.By // (never this player's name for what they took)
+		}
+		it.held = true
+		have[kind+"/"+id] = true
+		out = append(out, it)
+	}
+	return out
 }
 
 // freeName: a name in dir that is not taken (" 2", " 3", as Save As does)
@@ -979,4 +1383,42 @@ func madeBy(maker, nick string) string {
 		return maker
 	}
 	return nick
+}
+
+// soundTaken: the object a sound was taken as from the network, where the player took one with that sound (the
+// last library scan's word: scanLibrary); "" and false for a sound of the player's own
+func (n *network) soundTaken(sound string) (string, bool) {
+	if n == nil || sound == "" {
+		return "", false
+	}
+	n.tastedMu.Lock()
+	defer n.tastedMu.Unlock()
+	id, ok := n.tasted[sound]
+	return id, ok
+}
+
+// heldSounds: the sounds of the presets held here for their makers, by sound -> object (read through the sums
+// cache: a held file never changes)
+func (n *network) heldSounds() map[string]string {
+	out := map[string]string{}
+	dir := filepath.Join(n.heldDir(), "preset")
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".about")
+		if !ok || !validSHA(id) {
+			continue
+		}
+		var note heldNote
+		raw, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		if err != nil || json.Unmarshal(raw, &note) != nil || note.Item.Module == "" || notModule(note.Item.Module) {
+			continue
+		}
+		if it, err := n.readPresetBy(filepath.Join(dir, id+".json"), note.Item.Module, note.Item.By); err == nil && it.sound != "" {
+			out[it.sound] = id
+		}
+	}
+	return out
 }

@@ -13,11 +13,7 @@ the browser (page.route): a device in Live, a membership in the network and what
   Instruments        the page opens on one of Pung's own with its screen, the others to pick; a card names who made it
                      first and shows two screens; "n presets" is on the instrument the network has presets for and
                      plays them; a card opens its sheet.
-  Stacks             each Pung device in the Set is shown with Keep its stack, which takes the device's stack and
-                     keeps it; a kept stack shows its chain, and what it lacks where it lacks something. The whole Set
-                     is drawn as its tracks and kept as one stack by one press (the stand-in's own devices, the real
-                     Pung); a taken name is asked about; Bring into Live (Live stood in for) says first that it only
-                     adds tracks, how far it is, and what came; a kept Set is dropped again.
+  Stacks             scripts/stacks-check.py (the spotlight, the list in columns, a press on a row, bringing it in).
 Exits 1 on any failed check (site/docs/LIBRARY-UX.md says what the pages are meant to be)."""
 import json
 import os
@@ -130,89 +126,8 @@ def main():
         pg.route("https://index.pung.live/**", index)
         pg.route(re.compile(re.escape(base) + r"/api/(network|pung-devices|devices/7|stacks)"), api)
 
-        pg.goto(base + "/#stacks")
-        pg.reload()
-        pg.wait_for_selector(".lx-stack", timeout=15000)
-        pg.wait_for_timeout(800)
-        now = pg.locator(".lx-stack.now")
-        check("stacks: the device in the Set is shown with its sound", now.count() == 1 and "Demo Swarm Pad" in now.inner_text() and now.locator(".lx-dev").count() >= 1)
-        now.locator("[data-keep]").click()
-        pg.wait_for_timeout(700)
-        check("stacks: Keep its stack takes the device's stack and keeps it", any(c.startswith("/api/stacks ") and "Demo Swarm Pad" in c for c in calls))
-        kept = pg.locator(".lx-stack:not(.now):not(.lx-set)")
-        check("stacks: a kept stack shows its chain and what it lacks",
-              kept.count() == 1 and kept.locator(".lx-dev").count() == 2 and kept.locator(".lx-dev.missing").count() == 1 and "1 of 2" in kept.inner_text() and "not installed here" in kept.inner_text())
-
-        # the whole Set as one stack: the stand-in's own devices (made without Live: a line each, an effect behind its
-        # instrument), kept and read by the real Pung; only Live's side of bringing it in is stood in for, below
-        import urllib.request
-        real = json.loads(urllib.request.urlopen(base + "/api/stack/lines", timeout=10).read())
-        nlines, ndevs = len(real.get("lines") or []), real.get("devices", 0)
-        if not nlines:
-            check("stacks: the stand-in has Pung devices (make some: devices.sock, see CLAUDE.md)", False)
-        else:
-            name = "Check Set %d" % int(time.time())
-            card = pg.locator(".lx-set.now")
-            check("stacks: the Set is drawn as its tracks, a line each", card.locator(".lx-line").count() == nlines and card.locator(".lx-dev").count() >= ndevs
-                  and ("%d Pung device" % ndevs) in card.inner_text())
-            pg.fill("#stk-set-name", name)
-            pg.click("#stk-keep-set")
-            mine = pg.locator('.lx-set[data-set="%s"]' % name)
-            mine.wait_for(timeout=8000)
-            check("stacks: Keep the whole Set keeps it, and it is drawn as it was", mine.locator(".lx-line").count() == nlines and mine.locator(".lx-dev").count() >= ndevs)
-            whole = json.loads(urllib.request.urlopen(base + "/api/stack/kept/" + urllib.request.quote(name), timeout=10).read())["stack"]
-            check("stacks: what was kept is the project's stack, every device with its patch", whole.get("pung_stack") == 2 and len(whole.get("modules") or []) == ndevs
-                  and all(m.get("patch", {}).get("modules") for m in whole["modules"]))
-            pg.fill("#stk-set-name", name)
-            pg.click("#stk-keep-set")
-            pg.wait_for_selector("#confirm[open]", timeout=4000)
-            check("stacks: a name that is taken is asked about, never written over", "already" in pg.locator("#confirm-text").inner_text())
-            pg.click("#confirm-no")
-            pg.wait_for_timeout(300)
-            # bringing it into Live, with Live stood in for: the page asks, starts it, says how far it is and what came
-            state = {"n": 0}
-
-            def live(route):
-                path = re.sub(r"^https?://[^/]+", "", route.request.url).split("?")[0]
-                if path == "/api/stack/kept":
-                    j = json.loads(urllib.request.urlopen(base + "/api/stack/kept", timeout=10).read())
-                    j["bring"] = {"live": True, "rack": False}
-                    for k in j["kept"]:
-                        if k["name"] == name:
-                            k["ready"] = True
-                            for m in k.get("modules") or []:
-                                m["state"] = "ready"
-                    if state["n"]:
-                        j["bringing"] = {"name": name, "state": "done", "done": ndevs, "total": ndevs, "tracks": ["A"] * nlines, "left": ["Pad › MVerb: it did not become a Pung device"]}
-                elif route.request.method == "POST":
-                    calls.append(path + " " + (route.request.post_data or ""))
-                    j = {"ok": True, "bringing": {"name": name, "state": "running", "done": 0, "total": ndevs, "step": "a track for Bass"}}
-                else:
-                    state["n"] += 1
-                    j = {"ok": True, "bringing": {"name": name, "state": "running" if state["n"] < 2 else "done", "done": min(state["n"], ndevs), "total": ndevs,
-                                                  "step": "Bass › Deep Sub", "tracks": ["A"] * nlines, "left": ["Pad › MVerb: it did not become a Pung device"]}}
-                route.fulfill(status=200, content_type="application/json", body=json.dumps(j))
-            pg.route(re.compile(re.escape(base) + r"/api/stack/(kept|bring)$"), live)
-            pg.reload()
-            mine.wait_for(timeout=8000)
-            mine.locator("[data-bring]").click()
-            pg.wait_for_selector("#confirm[open]", timeout=4000)
-            check("stacks: Bring into Live says first that it only adds tracks", "Nothing in the Set is replaced" in pg.locator("#confirm-text").inner_text())
-            pg.click("#confirm-yes")
-            pg.wait_for_selector(".lx-prog", timeout=4000)
-            check("stacks: while it comes the card says how far it is", "Bringing it into Live" in mine.inner_text() and ("of %d" % ndevs) in mine.inner_text()
-                  and any(c.startswith("/api/stack/bring ") and name in c for c in calls))
-            pg.wait_for_selector(".lx-came", timeout=8000)
-            check("stacks: when it is in, the card says what came and what was left out", ("%d new track" % nlines) in mine.inner_text() and "did not become a Pung device" in mine.inner_text())
-            pg.unroute(re.compile(re.escape(base) + r"/api/stack/(kept|bring)$"))
-            pg.reload()
-            mine.wait_for(timeout=8000)
-            mine.locator("[data-drop-set]").click()
-            pg.wait_for_selector("#confirm[open]", timeout=4000)
-            pg.click("#confirm-yes")
-            pg.wait_for_timeout(900)
-            check("stacks: a kept Set is dropped by its ✕ and is gone", pg.locator('.lx-set[data-set="%s"]' % name).count() == 0
-                  and name not in urllib.request.urlopen(base + "/api/stack/kept", timeout=10).read().decode())
+        # Stacks: scripts/stacks-check.py presses the Local view (the spotlight and the list, every call stood in for),
+        # since the view became pung.live's Stacks page for one deployment (2026-12-08)
 
         pg.goto(base + "/#modules")
         pg.reload()

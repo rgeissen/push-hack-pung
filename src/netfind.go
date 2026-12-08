@@ -481,8 +481,12 @@ func (n *network) browse(w browseWant) browseResult {
 				}
 				continue
 			}
+			by := me
+			if it.held { // (held for its maker: theirs, not this player's)
+				by = it.By
+			}
 			all = append(all, netObject{ID: it.ID, Kind: kind, Name: it.Name, Module: it.Module,
-				Modules: it.Modules, Size: it.Size, By: me, Here: true, Made: it.Made, Count: it.Count})
+				Modules: it.Modules, Size: it.Size, By: by, Here: true, Made: it.Made, Count: it.Count})
 			have[k] = true
 		}
 	}
@@ -492,6 +496,24 @@ func (n *network) browse(w browseWant) browseResult {
 		for i := range all {
 			if taken[all[i].Kind+"/"+all[i].ID] {
 				all[i].Here = true
+			}
+		}
+	}
+	// a collection taken here is here while it stands among the player's,
+	// renamed or not, and says how many of its presets are still out: the
+	// next press brings them (nettake.go)
+	for i := range all {
+		if all[i].Kind != kindCollection {
+			continue
+		}
+		if col, ok := n.takenCollection(all[i].ID); ok {
+			all[i].Here = true
+			if raw, _ := n.keptCollectionDoc(all[i].ID); raw != nil {
+				all[i].Missing = n.collectionMissing(all[i].ID)
+			} else if all[i].Count > len(col.Items) {
+				// taken by a Pung that kept no copy of its document: what it
+				// says it holds, against what came (Bank 3: 125 and 102)
+				all[i].Missing = all[i].Count - len(col.Items)
 			}
 		}
 	}

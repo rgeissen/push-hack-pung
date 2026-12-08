@@ -31,6 +31,14 @@ rm -rf "$pkg" && mkdir -p "$pkg/stage/pung"
 cp "$out/pung" "$here/move/tool/module.json" "$here/move/tool/ui.js" "$here/move/tool/boot-entry.sh" "$pkg/stage/pung/"
 chmod 755 "$pkg/stage/pung/pung" "$pkg/stage/pung/boot-entry.sh"
 chmod 644 "$pkg/stage/pung/module.json" "$pkg/stage/pung/ui.js"
+# the instruments' pictures (make screens), beside the program as every Pung has them (catalogui.go, shippedDir):
+# without them a Move's page drew every instrument as a black box (the owner, 2026-12-08)
+if [ -f "$here/build/screens/index.json" ]; then
+  cp -R "$here/build/screens" "$pkg/stage/pung/screens"
+  find "$pkg/stage/pung/screens" -type d -exec chmod 755 {} + ; find "$pkg/stage/pung/screens" -type f -exec chmod 644 {} +
+else
+  echo "move/build.sh: no build/screens (make screens): the package goes without the instruments' pictures" >&2
+fi
 # (no owner of this machine in the archive, and on a Mac none of its own metadata: macOS's tar adds a "._"
 # file for each file with extended attributes, which the installer rightly refuses as not Pung's)
 if tar --version 2>/dev/null | grep -q bsdtar; then

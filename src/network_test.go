@@ -606,13 +606,18 @@ func TestWhatComesInWaitsForItsPlayer(t *testing.T) {
 	if !found {
 		t.Fatalf("it is not in the library after it was taken in: %+v", list)
 	}
-	// and it is NOT offered on: a player shares what they made, not what
-	// they were given (without this an item bounces between two members,
-	// under a new checksum each time)
+	// and the copy is NOT offered on: a player shares what they made, not
+	// what they were given (without this an item bounces between two
+	// members, under a new checksum each time). What is offered is the
+	// object itself, as it came, under its own id: one more holder of it
+	// (nethold_test.go has the whole of that).
 	a.h.netw.scanLibrary()
 	for _, o := range a.h.netw.offer("preset").Items {
-		if o.Name == "Keeper" {
-			t.Fatal("what came from the network is offered on")
+		if o.Name == "Keeper" && o.ID != it.ID {
+			t.Fatalf("the copy of what came from the network is offered on, as %s", o.ID[:12])
+		}
+		if o.Name == "Keeper" && o.By == "Alex" {
+			t.Fatal("what was taken is offered under its taker's name")
 		}
 	}
 	// a second one of the same name takes another, and the first stands

@@ -65,6 +65,9 @@ func guarded(r *http.Request, loopback bool) (int, string) {
 		if siteOrigins[r.Header.Get("Origin")] && siteCall(r.Method, r.URL.Path) {
 			return 0, ""
 		}
+		if schwungOrigin(r) && schwungCall(r.Method, r.URL.Path) {
+			return 0, ""
+		}
 		return http.StatusForbidden, "this page may not change anything in Pung"
 	}
 	return 0, ""

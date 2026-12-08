@@ -12,7 +12,10 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const api = async (path, opts) => {
-    const r = await fetch(path, opts);
+    // (a request that never came back - the page reloaded, the deployment restarted - is an answer like any
+    // other, never a failure nobody catches: the list's search waits for the members, often across a reload)
+    const r = await fetch(path, opts).catch(() => null);
+    if (!r) return { ok: false, error: "the deployment did not answer" };
     const j = await r.json().catch(() => ({ ok: false, error: r.statusText }));
     if (!r.ok && j.ok !== false) j.ok = false;
     return j;
@@ -141,6 +144,15 @@
 
   // seeding: the last, quiet line of the circle (for a machine that is always on)
   function seeding(n) {
+    // a Move holds no catalog: Schwung installs its instruments, and Pung
+    // there gives none (the owner, 2026-12-08: "this option is not valid -
+    // we should grey it out on the move")
+    if (document.documentElement.dataset.kind === "move") {
+      return `<div class="quiet dimmed">
+      <label class="switch"><input type="checkbox" role="switch" id="net-seed" disabled><span class="track" aria-hidden="true"></span><span class="vis">Hold the whole catalog</span></label>
+      <span><b>Not on a Move.</b> Schwung installs the instruments here, so there is no catalog for this Move to hold and give: a seeder is a computer that is always on and has the room; pung.live runs one.</span>
+    </div>`;
+    }
     return `<div class="quiet">
       <label class="switch"><input type="checkbox" role="switch" id="net-seed"${n.seeder ? " checked" : ""}><span class="track" aria-hidden="true"></span><span class="vis">Hold the whole catalog</span></label>
       <span>${n.seeder ? "<b>Gives every instrument of the catalog.</b>" : "<b>Gives the instruments installed here.</b>"} Hold the whole catalog${n.pack_count ? ` (${n.pack_count} instruments, ${bytes(n.pack_bytes || 0)})` : ""}, so anyone can get any instrument here: a seeder, the machine the network can always ask. For a computer that is always on and has the room; pung.live runs one.</span>
@@ -247,6 +259,7 @@
 
   // fresh: the filters moved. Everything held is of the old question.
   async function fresh(wait) {
+    watchTakes(); // (a collection still coming in from before the page was opened shows its bar)
     B.pages.clear(); B.at = -1;
     const sc = $("nb-scroll");
     if (sc) sc.scrollTop = 0;
@@ -399,6 +412,99 @@
     });
   }
 
+  // ---- on a Move: the network in your slots (schwungslots.go) -----------------------------------------------
+  // Schwung's four slots and what is in each (its own saved files), as a bar over the list: a press narrows the
+  // list to exactly that instrument's sounds, and a sound can then go straight into that slot, as Schwung's own
+  // preset browser loads one. Whatever is taken is in that instrument's My Presets on the Move as well.
+  const MOVE = !PUBLIC && document.documentElement.dataset.kind === "move";
+  const SL = { slots: [], set: "", ctx: null, at: 0, err: "", chose: false }; // chose: the player picked (or cleared) a slot
+  const KINDWORD = { sound: "", audio_fx: "audio fx", midi_fx: "midi fx" };
+  async function slotsRead() {
+    if (!MOVE || Date.now() - SL.at < 4000) return;
+    SL.at = Date.now();
+    const v = await api("/api/schwung/slots").catch(() => ({ ok: false }));
+    SL.err = v.ok === false ? (v.error || "Schwung's slots cannot be read") : "";
+    SL.slots = v.slots || [];
+    SL.set = v.set || "";
+    // an instrument's name from Schwung's module.json (a Move has no catalog of its own to name them by)
+    B.names = B.names || {};
+    for (const x of SL.slots) for (const c of x.comps || []) if (c.name && c.name !== c.module) B.names[c.module] = c.name;
+    // the list opens on what is in your slots (the owner, 2026-12-08): the first slot's instrument, until the player
+    // picks another or Every instrument
+    if (!SL.chose && !SL.ctx) {
+      const x = SL.slots.find((y) => (y.comps || []).length);
+      if (x) {
+        const c = x.comps.find((y) => y.comp === "synth") || x.comps[0];
+        SL.ctx = { slot: x.slot, comp: c.comp, module: c.module, name: c.name };
+        B.module = c.module;
+        if (document.querySelector("#net-browser .nb-bar [data-kind=preset]")) {
+          B.kind = "preset";
+          document.querySelectorAll("#net-browser .nb-bar [data-kind]").forEach((y) => y.setAttribute("aria-pressed", String(y.dataset.kind === "preset")));
+        }
+        fresh(true);
+      }
+    }
+    // a slot that no longer holds the chosen instrument there: nothing chosen
+    if (SL.ctx && !SL.slots.some((x) => x.slot === SL.ctx.slot && (x.comps || []).some((c) => c.comp === SL.ctx.comp && c.module === SL.ctx.module))) {
+      SL.ctx = null;
+      if (B.module) { B.module = ""; fresh(true); }
+    }
+    slotsDraw();
+  }
+  function slotsDraw() {
+    if (!MOVE) return;
+    const nb = $("net-browser"), bar = nb && nb.querySelector(".nb-bar");
+    if (!bar) return;
+    let el = $("nb-slots");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "nb-slots";
+      el.className = "nb-slots";
+      bar.parentNode.insertBefore(el, bar);
+    }
+    const chips = [];
+    for (const x of SL.slots) for (const c of x.comps || []) chips.push({ slot: x.slot, ...c });
+    el.innerHTML = `<p class="kicker">In your slots${SL.set ? ` · ${esc(SL.set)}` : ""}</p>` + (chips.length
+      ? `<div class="nb-kinds" role="group" aria-label="Sounds for what is in a slot">${chips.map((c) => {
+          const on = SL.ctx && SL.ctx.slot === c.slot && SL.ctx.comp === c.comp;
+          return `<button type="button" data-slot="${c.slot}" data-comp="${esc(c.comp)}" data-mod="${esc(c.module)}" data-name="${esc(c.name)}" aria-pressed="${!!on}">
+            Slot ${c.slot} · ${esc(c.name)}${KINDWORD[c.kind] ? ` <i>${KINDWORD[c.kind]}</i>` : ""}</button>`;
+        }).join("")}<button type="button" data-every aria-pressed="${!SL.ctx}">Every instrument</button></div>`
+      : `<p class="note">${esc(SL.err || "Nothing in Schwung's slots yet. Put an instrument in a slot on the Move and it appears here.")}</p>`);
+    const every = el.querySelector("[data-every]");
+    if (every) every.onclick = () => { SL.chose = true; if (!SL.ctx) return; SL.ctx = null; B.module = ""; slotsDraw(); fresh(true); };
+    el.querySelectorAll("[data-slot]").forEach((b) => (b.onclick = () => {
+      SL.chose = true;
+      const same = SL.ctx && SL.ctx.slot === +b.dataset.slot && SL.ctx.comp === b.dataset.comp;
+      SL.ctx = same ? null : { slot: +b.dataset.slot, comp: b.dataset.comp, module: b.dataset.mod, name: b.dataset.name };
+      B.module = SL.ctx ? SL.ctx.module : "";
+      if (SL.ctx && B.kind !== "preset" && document.querySelector('#net-browser [data-kind="preset"]') && !document.querySelector("#net-browser .nb-kinds[hidden]")) {
+        B.kind = "preset";
+        document.querySelectorAll("#net-browser .nb-bar [data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.kind === "preset")));
+      }
+      slotsDraw();
+      fresh(true);
+    }));
+  }
+  const loadable = (o) => MOVE && SL.ctx && o && o.kind === "preset" && o.module === SL.ctx.module && (o.here || canTake(o));
+  const loadWord = () => `Load into Slot ${SL.ctx.slot}`;
+  async function loadIt(b, o) {
+    const c = SL.ctx;
+    if (!c) return;
+    if (b) { b.disabled = true; b.textContent = o.here ? "loading…" : "taking…"; }
+    const v = await post("/api/schwung/load", { slot: c.slot, comp: c.comp, module: c.module, id: o.id });
+    if (b) { b.disabled = false; b.textContent = loadWord(); }
+    if (v.ok === false) { toast(v.error, true); return; }
+    toast(`“${v.name}” is in Slot ${c.slot} now${o.here ? "" : `, and in ${c.name}'s My Presets on the Move`}`);
+    if (!o.here) {
+      await read();
+      B.pages.clear();
+      await page(pageOf(B.first), { ask: "0" });
+      draw();
+    }
+  }
+  if (MOVE) setInterval(() => { if ($("nb-slots") && document.visibilityState === "visible") slotsRead(); }, 5000);
+
   function canTake(o) {
     const sh = (S.n && S.n.shares) || {};
     // (a collection is its presets: it is taken where presets are)
@@ -407,6 +513,9 @@
 
   function act(o) {
     if (PUBLIC) return `<span class="nb-look" aria-hidden="true"></span>`;
+    if (loadable(o)) return `<button type="button" class="btn primary" data-load="${esc(o.id)}">${loadWord()}</button>`;
+    if (o.kind === "collection" && TAKES.has(o.id)) return takingHTML(o.id);
+    if (o.kind === "collection" && o.here && o.missing > 0) return `<button type="button" class="btn" data-take="collection/${esc(o.id)}" title="${esc(plural(o.missing, "preset"))} of it could not be had when it was taken">${missingWord(o.missing)}</button>`;
     if (o.here) return `<span class="nb-here">here</span>`;
     if (o.kind === "module") return `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`;
     if (!canTake(o)) return `<span class="nb-locked" title="Sharing is both ways: share yours and you can take others'">share yours</span>`;
@@ -414,6 +523,43 @@
   }
 
   const takeWord = (kind) => (kind === "collection" ? "Take the collection" : "Take it in");
+  const missingWord = (n) => (n === 1 ? "Get the 1 missing" : `Get the ${n} missing`);
+
+  // ---- a collection coming in: its bar (nettake.go) ---------------------------
+  // The job runs on the deployment whether or not this page stays open; the
+  // page asks how far it is twice a second while one runs, and draws the
+  // count where the row's button was.
+  const TAKES = new Map(); // collection id -> its job, while it runs
+  let takesTimer = null;
+  function takingHTML(id) {
+    const j = TAKES.get(id) || { state: "fetching" };
+    const pct = j.total ? Math.round((100 * j.done) / j.total) : null;
+    let say = "asking for it…";
+    if (j.state === "waiting") {
+      const s = Math.max(0, Math.ceil((new Date(j.until) - Date.now()) / 1000));
+      say = `${j.done} of ${j.total} · a holder asks for a pause, ${s} s`;
+    } else if (j.total) say = `${j.done} of ${j.total}${j.missed && j.missed.length ? ` · ${j.missed.length} not had` : ""}`;
+    return `<span class="nb-taking" data-taking="${esc(id)}">
+      <span class="progress" role="progressbar" aria-label="Taking the collection in"${pct !== null ? ` aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"` : ""}><i style="width:${pct !== null ? pct : 100}%" class="${pct === null ? "indet" : ""}${j.state === "waiting" ? " paused" : ""}"></i></span>
+      <span class="pstate">${esc(say)}</span></span>`;
+  }
+  async function watchTakes() {
+    if (PUBLIC || takesTimer) return;
+    const tick = async () => {
+      try {
+        const v = await api("/api/network/take/progress").catch(() => ({}));
+        const running = (v.jobs || []).filter((j) => j.state !== "done" && j.state !== "failed");
+        const was = new Set(TAKES.keys());
+        TAKES.clear();
+        running.forEach((j) => TAKES.set(j.id, j));
+        TAKES.forEach((_, id) => document.querySelectorAll(`[data-taking="${CSS.escape(id)}"]`).forEach((el) => (el.outerHTML = takingHTML(id))));
+        // a job that ended while this page watched: the row is drawn again
+        if ([...was].some((id) => !TAKES.has(id))) { B.pages.clear(); await page(pageOf(B.first), { ask: "0" }); draw(); }
+      } catch (e) { /* (a request a reload cut off: the next page asks again) */ }
+      takesTimer = TAKES.size ? setTimeout(tick, 500) : null;
+    };
+    takesTimer = setTimeout(tick, 0);
+  }
 
   // chip: what a thing is, in one word - the leaf of its most specific
   // Sounds tag, which is what a player looks for first (sndtags.go)
@@ -646,20 +792,35 @@
       };
     });
     document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); take(b, b.dataset.take); }));
+    document.querySelectorAll("#nb-list [data-load]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const o = rowAt(+b.closest(".nb-row").dataset.i);
+      if (o) loadIt(b, o);
+    }));
   }
 
   async function take(b, what) {
     const [kind, id] = what.split("/");
-    if (b) { b.disabled = true; b.textContent = "taking…"; }
+    if (kind === "collection") {
+      // its bar where the button was, for as long as it comes in
+      TAKES.set(id, { id, state: "fetching" });
+      if (b) b.outerHTML = takingHTML(id);
+      watchTakes();
+    } else if (b) { b.disabled = true; b.textContent = "taking…"; }
     const v = await post("/api/network/take", { kind, id });
     if (v.ok === false) {
       toast(v.error, true);
-      if (b) { b.disabled = false; b.textContent = takeWord(kind); }
+      TAKES.delete(id);
+      if (b && b.isConnected) { b.disabled = false; b.textContent = takeWord(kind); }
+      B.pages.clear(); await page(pageOf(B.first), { ask: "0" }); draw();
       return;
     }
     const missed = v.missed || [];
+    const few = missed.length > 5 ? `${missed.slice(0, 5).join(", ")} and ${missed.length - 5} more` : missed.join(", ");
     toast(kind === "collection"
-      ? `“${v.name}” is among your collections${missed.length ? `; ${plural(missed.length, "preset")} could not be had: ${missed.join(", ")}` : ""}`
+      ? (missed.length
+        ? `“${v.name}”: ${v.done} of ${v.total} presets are here; ${plural(missed.length, "preset")} could not be had (${few}). “${missingWord(missed.length)}” brings them when a holder can give them.`
+        : `“${v.name}” is among your collections, all ${plural(v.total || 0, "preset")} of it`)
       : `Taken in as “${v.name}”`, missed.length > 0);
     await read();
     B.pages.clear();
@@ -736,7 +897,10 @@
           ? `<p class="note nb-where">This page shows what the network holds. ${o.kind === "module"
               ? `Install it on one of your deployments, on its own page.`
               : `Take it in on the deployment that is to hold it, on its own page.`}</p>`
-          : `${o.here ? '<span class="nb-here">in your library</span>'
+          : `${loadable(o) ? `<button type="button" class="btn primary" data-sheet-load>${loadWord()}</button>` : ""}${o.kind === "collection" && o.here && o.missing > 0
+          ? `<button type="button" class="btn primary" data-sheet-take="collection/${esc(o.id)}">${missingWord(o.missing)}</button><span class="note">${esc(plural(o.missing, "preset"))} of it could not be had when it was taken.</span>`
+          : o.here ? '<span class="nb-here">in your library</span>'
+          : loadable(o) ? ""
           : o.kind === "module" ? `<a class="btn primary" href="#modules/${encodeURIComponent(o.id)}">Install it</a>`
           : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">${takeWord(o.kind)}</button>`
           : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "presets"} and you can take others'</span>`}
@@ -749,6 +913,8 @@
     if (pb) pb.onclick = () => { hear(o); dlg.close(); };
     const wf = body.querySelector(".nb-sheet-wf");
     const drawWf = () => { if (wf && PL) { const c = PL.css(PL.hueVar(o.tags)) || "#8b929b"; PL.wave(wf, o.wave || "", 1, c, c); } };
+    const ld = body.querySelector("[data-sheet-load]");
+    if (ld) ld.onclick = async () => { await loadIt(ld, o); dlg.close(); };
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
     if (body.querySelector("[data-sheet-flag]")) body.querySelector("[data-sheet-flag]").onclick = async () => {
@@ -810,6 +976,7 @@
     if (wired || !$("nb-q")) return;
     wired = true;
     wireBar();
+    if (MOVE) { slotsDraw(); slotsRead(); }
     const close = $("nb-sheet-close");
     if (close) close.onclick = () => $("nb-sheet").close();
   }

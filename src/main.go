@@ -205,6 +205,9 @@ func main() {
 	h.mods.routes(mux)
 	h.peerRoutes(mux)
 	h.networkRoutes(mux)
+	if onMove {
+		h.schwungRoutes(mux, schwungHomeDir) // (what is in Schwung's slots, and a preset loaded into one: schwungslots.go)
+	}
 	h.sounds.routes(mux)
 	h.fileRoutes(mux)
 	h.sounds.libraryRoutes(mux)

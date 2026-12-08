@@ -27,7 +27,7 @@
   // not know (a newer Pung's, or one pung.live knows of) is never taken for a Push: it keeps its own word, and
   // is called what pung.live handed over with it ("label"), or a "deployment".
   const KINDS = { push: { label: "Ableton Push 3", short: "Push", port: "7720" }, mac: { label: "Mac", short: "Mac", port: "7720", ticket: true },
-    pc: { label: "PC", short: "PC", port: "7720", ticket: true } };
+    pc: { label: "PC", short: "PC", port: "7720", ticket: true }, move: { label: "Ableton Move", short: "Move", port: "7720" } };
   // a computer's page, from another machine: only with pung.live's ticket (on the computer itself: as it is)
   const loop = (a) => /^(127\.|localhost|\[::1\])/i.test(String(a || ""));
   const ticketed = (d) => !!(KINDS[d.kind] && KINDS[d.kind].ticket) && !loop(d.addr);
@@ -112,11 +112,35 @@
   // this page's own Pung, by its certificate (peers.go: /api/peers/identity), so that it is never listed as
   // another deployment under another address
   let selfFp = "";
+  // and what this Pung knows of its player's deployments, in their own words: each one's kind and name as it says
+  // them (the roster: peers.go), which beats what a browser was handed. Without it a Move called itself "Your Push"
+  // and a PC was listed as an Ableton Push 3 (the owner, 2026-12-08), from names and kinds a browser had guessed
+  // before those kinds existed.
+  const roster = new Map(); // fingerprint -> {name, kind}
+  let selfName = "";
   if (!onSite) {
     fetch("/api/peers/identity").then((r) => r.json()).then((v) => {
       if (v && /^[0-9a-f]{64}$/.test(v.id || "")) { selfFp = v.id; draw(); }
     }).catch(() => { /* an older Pung: by address alone */ });
+    fetch("/api/peers").then((r) => r.json()).then((v) => {
+      const me = (v && v.self) || {};
+      if (typeof me.name === "string") selfName = me.name.slice(0, 60);
+      if (!selfFp && /^[0-9a-f]{64}$/.test(me.id || "")) selfFp = me.id;
+      for (const p of (v && v.peers) || []) {
+        if (/^[0-9a-f]{64}$/.test(p.id || "")) roster.set(p.id, { name: String(p.name || "").slice(0, 60), kind: /^[a-z]{1,16}$/.test(p.kind || "") ? p.kind : "" });
+      }
+      draw();
+    }).catch(() => { /* an older Pung, or one in no account: what the browser was handed */ });
   }
+  // an entry as its own Pung's roster has it (by its certificate), where it does
+  const fromRoster = (d) => {
+    const r = d.fp && roster.get(d.fp);
+    if (!r) return d;
+    const o = { ...d, kind: r.kind || d.kind };
+    if (r.name) o.name = r.name;
+    if (r.kind && r.kind !== d.kind) delete o.label; // (a label was the old kind's word)
+    return o;
+  };
   function deployments() {
     if (onSite) {
       // its dot: what this page knows (it is connected: pushlink.js), else what the deployment answered when
@@ -129,9 +153,9 @@
     }
     const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin) ||
       (selfFp && kept.list.find((d) => d.fp === selfFp));
-    const self = { id: mine ? mine.id : "self", name: (mine && mine.name) || "This " + HEREINFO.short, kind: HERE,
+    const self = { id: mine ? mine.id : "self", name: selfName || (mine && mine.name) || "This " + HEREINFO.short, kind: HERE,
       addr: location.host.replace(/:7720$/, ""), state: "on", self: true, ...(selfFp || (mine && mine.fp) ? { fp: selfFp || mine.fp } : {}) };
-    return unique([self, ...kept.list.filter((d) => d !== mine && !(selfFp && d.fp === selfFp))
+    return unique([self, ...kept.list.filter((d) => d !== mine && !(selfFp && d.fp === selfFp)).map(fromRoster)
       .map((d) => ({ ...d, name: d.name || "A " + kindInfo(d).short, state: reach[d.id] || "" }))]);
   }
 

@@ -299,6 +299,12 @@ type network struct {
 	limOnce sync.Once
 	lim     *netLimiter
 
+	takeOnce sync.Once // collections coming in (nettake.go)
+	takeJobs *takeJobs
+
+	tastedMu sync.Mutex
+	tasted   map[string]string // the sounds the player took from the network -> the object (scanLibrary)
+
 	givenOnce sync.Once
 	gave      *netGiven // what the network gave this deployment (netdormant.go)
 
@@ -447,7 +453,9 @@ func (n *network) shares() netShares {
 	return netShares{Stacks: s.ShareStacks, Presets: s.SharePresets}
 }
 
-func (n *network) seeder() bool { return n.h.settings.get().NetSeed }
+// seeder: never on a Move, which holds no catalog (Schwung installs its
+// instruments there): a setting that says so from elsewhere is not believed
+func (n *network) seeder() bool { return !onMove && n.h.settings.get().NetSeed }
 
 // ---- Pung's own instruments: earned by sharing ----------
 //

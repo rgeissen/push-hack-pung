@@ -61,6 +61,12 @@ type pungMeta struct {
 	Maker string `json:"maker,omitempty"`
 	// NotTags: what Pung suggested and the player took off: never suggested again
 	NotTags []string `json:"not_tags,omitempty"`
+	// TakenState: for a sound taken from the network, its state's hash as it
+	// came (stateHash). While the sound still hashes to it, it is the maker's
+	// sound and never offered as this player's; changed, it is theirs (netlib.go)
+	TakenState string `json:"taken_state,omitempty"`
+	TakenID    string `json:"taken_id,omitempty"`    // and the object it was on the network (heldItems)
+	TakenMaker string `json:"taken_maker,omitempty"` // and who made it, as the network named them (the list's "Made by")
 }
 
 type soundStore struct {

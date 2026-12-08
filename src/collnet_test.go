@@ -174,8 +174,10 @@ func TestACollectionCrossesWithItsPresets(t *testing.T) {
 		t.Fatal("a collection taken is not marked as here")
 	}
 
-	// and B offers none of it on: not the collection, not its presets, even
-	// with the switch on the taken collection turned on by hand
+	// and B offers none of it on as its own: not the collection, even with
+	// the switch on the taken collection turned on by hand, and its presets
+	// only as themselves - Alex's, under the ids Alex offers them by, one
+	// more holder of each (nethold_test.go), never B's copies
 	if _, err := b.h.colls.edit(tc.ID, func(c *collection) error { c.Shared = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +185,15 @@ func TestACollectionCrossesWithItsPresets(t *testing.T) {
 	if got := b.h.netw.offer(kindCollection).Items; len(got) != 0 {
 		t.Fatalf("B offers what it was given: %+v", got)
 	}
-	if got := b.h.netw.offer("preset").Items; len(got) != 0 {
-		t.Fatalf("B offers the presets it was given: %+v", got)
+	alexs := map[string]bool{}
+	a.h.netw.scanLibrary()
+	for _, it := range a.h.netw.offer("preset").Items {
+		alexs[it.ID] = true
+	}
+	for _, it := range b.h.netw.offer("preset").Items {
+		if !alexs[it.ID] || it.By != "Alex" {
+			t.Fatalf("B offers a preset it was given as a new object, or as its own: %+v", it)
+		}
 	}
 }
 

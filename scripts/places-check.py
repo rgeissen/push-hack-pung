@@ -52,6 +52,63 @@ def main():
             print("FAIL: the switcher lists %s (here: %s), want each of %s once" % (names, here, want))
             sys.exit(1)
         print("ok: each deployment once, this one marked here")
+        roster_case()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+# A Move's page handed what a browser guessed long ago: itself as "Your Push", a PC as a Push (the owner's Move,
+# 2026-12-08). Its own Pung's roster says each one's kind and name, and that is what the switcher shows.
+PC = "dd" * 32
+
+
+def roster_case():
+    d = tempfile.mkdtemp(prefix="places-")
+    try:
+        shutil.copy(os.path.join(ROOT, "src", "web", "places.js"), d)
+        open(os.path.join(d, "index.html"), "w").write('<!doctype html><html data-kind="move"><head><meta charset="utf-8"></head>'
+                                                      '<body><div data-places="deployment"></div><script src="places.js"></script></body></html>')
+        os.makedirs(os.path.join(d, "api", "peers"))
+        open(os.path.join(d, "api", "peers", "identity"), "w").write(json.dumps({"ok": True, "id": MOVE}))
+        open(os.path.join(d, "api", "peers", "index.html"), "w").write(json.dumps({"ok": True,
+            "self": {"id": MOVE, "name": "Move", "kind": "move"},
+            "peers": [{"id": AIR, "name": "Mac Air", "kind": "mac"}, {"id": PC, "name": "Win Mini", "kind": "pc"},
+                      {"id": PUSH, "name": "Push", "kind": "push"}]}))
+
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path.split("?")[0] == "/api/peers":
+                    self.path = "/api/peers/index.html"
+                return super().do_GET()
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=d))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        port = srv.server_address[1]
+        lst = [
+            {"id": "acct-" + MOVE, "fp": MOVE, "name": "Your Push", "kind": "push", "addr": "127.0.0.1:%d" % port},
+            {"id": "acct-" + AIR, "fp": AIR, "name": "Mac Air", "kind": "mac", "addr": "127.0.0.1"},
+            {"id": "acct-" + PC, "fp": PC, "name": "Win Mini", "kind": "push", "addr": "192.168.0.130:7720"},
+            {"id": "acct-" + PUSH, "fp": PUSH, "name": "Push", "kind": "push", "addr": "push.d.pung.live:7721"},
+        ]
+        enc = base64.urlsafe_b64encode(json.dumps({"list": lst, "at": "acct-" + MOVE}).encode()).decode().rstrip("=")
+        with sync_playwright() as p:
+            b = p.webkit.launch()
+            pg = b.new_page()
+            pg.goto(f"http://127.0.0.1:{port}/index.html?places={enc}")
+            pg.wait_for_timeout(600)
+            pg.click(".pls-btn")
+            pg.wait_for_timeout(300)
+            rows = pg.eval_on_selector_all(".pls-item[data-go]", "els => els.map(e => [e.querySelector('b').textContent, e.querySelector('small').textContent.split(' · ')[0], e.getAttribute('aria-current')])")
+            b.close()
+        srv.shutdown()
+        got = {r[0]: (r[1], r[2]) for r in rows}
+        want = {"Move": ("Ableton Move", "true"), "Win Mini": ("PC", "false"), "Mac Air": ("Mac", "false"), "Push": ("Ableton Push 3", "false")}
+        if got != want:
+            print("FAIL: the switcher shows %s, want %s" % (got, want))
+            sys.exit(1)
+        print("ok: each deployment by its own Pung's word: the Move is the Move, the PC a PC")
     finally:
         shutil.rmtree(d, ignore_errors=True)
 

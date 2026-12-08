@@ -39,6 +39,40 @@
   const MOVE_LIB = document.documentElement.dataset.kind === "move"; // (a Move: Schwung's My Presets are these)
   let rowsByKey = {}; // what each row's buttons act on
 
+  // ---- on a Move: what is in Schwung's slots (schwungslots.go) ---------------------------------------------
+  // A Move has no device to hear a preset through and makes no recordings: a preset is heard by putting it into
+  // the slot that holds its instrument, as Schwung's own preset browser does. So the list opens on the instruments
+  // in your slots (the owner, 2026-12-08: "show only those instruments that are actively loaded into schwung - or
+  // have a switch"), and Play is off, with the reason, for one in no slot.
+  let slots = [], slotsAt = 0;
+  const slotNow = {}; // slot -> the row last put there from this page
+  const slotOf = (id) => { for (const x of slots) for (const c of x.comps || []) if (c.module === id) return { slot: x.slot, comp: c.comp }; return null; };
+  // every slot that holds the instrument (two Vivaces in two slots: the player chooses which)
+  const slotsOf = (id) => { const out = []; for (const x of slots) for (const c of x.comps || []) if (c.module === id) out.push({ slot: x.slot, comp: c.comp }); return out; };
+  async function readSlots(force) {
+    if (!MOVE_LIB || (!force && Date.now() - slotsAt < 4000)) return;
+    slotsAt = Date.now();
+    const v = await api("/api/schwung/slots").catch(() => null);
+    const was = JSON.stringify(slots);
+    slots = (v && v.slots) || [];
+    if (JSON.stringify(slots) !== was && !$("library-view").hidden) render();
+  }
+  if (MOVE_LIB) {
+    show = "slots";
+    setInterval(() => { if (!$("library-view").hidden && document.visibilityState === "visible") readSlots(); }, 5000);
+  }
+  async function slotPlay(k, b, to) {
+    const it = rowsByKey[k];
+    const at = to || (it && slotOf(it.module));
+    if (!at || it.row.kind !== "user") return;
+    if (b) b.disabled = true;
+    const v = await post("/api/schwung/load", { slot: at.slot, comp: at.comp, module: it.module, name: it.row.name }).catch(() => ({ ok: false }));
+    if (b) b.disabled = false;
+    $("lib-status").textContent = v.ok ? `“${it.row.name}” is in Slot ${at.slot}: play it on the Move` : (v.error || "Schwung did not take it");
+    if (v.ok) { slotNow[at.slot] = k; render(); }
+  }
+
+
   // ---- hearing one's own presets (player.js; site/docs/LIBRARY-UX.md) ---------------------------------------
   // A preset of the player's is heard from its row: through a device of its instrument where the Set has one
   // (the device tries it; Load it keeps it there, Put back gives the device its own again), else by the
@@ -59,9 +93,45 @@
     let making = 0;
     v.clips.forEach((c, i) => { clipBy[keys[i]] = c; if (c.state === "making") making++; });
     paintWaves();
+    if (MOVE_LIB) {
+      // a recording that came after the list was drawn makes its row's press one that plays it
+      document.querySelectorAll("#lib-list [data-mute-k]").forEach((b) => {
+        const k = b.dataset.muteK;
+        if (!moveRec(k)) { const it = rowsByKey[k]; if (it) b.title = noRecWhy(k, { id: it.module }, slotOf(it.module)); return; }
+        b.disabled = false; b.removeAttribute("data-mute-k"); b.dataset.act = "play"; b.dataset.k = k; b.title = "Its recording";
+      });
+    }
     if (making && clipTries++ < 40 && !$("library-view").hidden) clipT = setTimeout(askClips, 5000);
   }
   const tagsOf = (r) => (r.u && (r.u.tags || [])) || [];
+  // loadControl: putting a preset on the instrument that plays it - a device in Live, or on a Move a slot that holds
+  // its instrument (the play button is for hearing it, in the player at the foot). One place: its button. Several
+  // (two Vivaces on two tracks, in two slots): one menu of them, so the row never grows past its column.
+  function loadControl(k, r, devs, inSlots) {
+    const to = devs.map((d) => ({ v: `dev:${d.n}`, say: `Load on ${d.track || d.name}`, name: d.track || d.name }))
+      .concat(inSlots.map((a) => ({ v: `slot:${a.slot}:${a.comp}`, say: `Load into Slot ${a.slot}`, name: `Slot ${a.slot}` })));
+    if (!to.length) return "";
+    if (to.length === 1) {
+      const [kind, n, comp] = to[0].v.split(":");
+      return kind === "dev"
+        ? `<button type="button" class="tool small" data-act="load" data-dev="${n}" data-k="${esc(k)}" title="${esc(to[0].say)}">${esc(to[0].say)}</button>`
+        : `<button type="button" class="tool small" data-act="slotplay" data-slot="${n}" data-comp="${esc(comp)}" data-k="${esc(k)}" title="${esc(to[0].say)}, to play it on the Move">${esc(to[0].say)}</button>`;
+    }
+    return `<select class="tool small lib-load" data-k="${esc(k)}" aria-label="Load ${esc(r.name)} into">
+      <option value="">${MOVE_LIB ? "Load into…" : "Load on…"}</option>${to.map((t) => `<option value="${esc(t.v)}">${esc(t.name)}</option>`).join("")}</select>`;
+  }
+  const moveRec = (k) => { const c = clipBy[k]; return !!(PL && c && c.state === "kept" && (c.url || c.id)); };
+  const noRecWhy = (k, m, at) => { const c = clipBy[k] || {};
+    return (c.why || "No recording of it here yet") + (at ? `. Load it into Slot ${at.slot} to play it on the Move` : ""); };
+  // madeBy: who made a preset, in a column of its own (the owner, 2026-12-08: "should we mark original unchanged
+  // presets taken from the global network"): its maker and the network's mark for one taken as it came, "you" for
+  // the player's own and for one they changed, the factory for an instrument's own
+  function madeBy(r) {
+    if (r.kind === "factory") return `<span class="lib-made fac">factory</span>`;
+    const md = r.u && r.u.made;
+    if (!md) return `<span class="lib-made you">you</span>`;
+    return `<span class="lib-made net" title="Taken from the network as it came: ${esc(md.by ? md.by + "'s" : "its maker's")} sound. Change it and it is yours"><i class="net-mark" aria-label="from the network"></i>${esc(md.by || "the network")}</span>`;
+  }
   function paintWaves() {
     if (!PL) return;
     document.querySelectorAll("#lib-list canvas.lib-wf").forEach((cv) => {
@@ -79,7 +149,8 @@
     const d = devices.find((x) => m.devices.includes(x.n));
     const out = { key: "lib/" + k, name: r.name, tags: tagsOf(r), wave: c.wave || "", seconds: c.seconds || 6,
       sub: [m.name, r.kind === "factory" ? "a factory sound" : "yours", PL.leaf(tagsOf(r))].filter(Boolean).join(" · ") };
-    if (c.state === "kept" && c.id) out.clip = `/api/clips/${c.id}.wav`;
+    if (c.state === "kept" && c.id) out.clip = c.url || `/api/clips/${c.id}.wav`; // (url: its maker's, from the index)
+    if (c.from === "maker" && r.u && r.u.made && r.u.made.by) out.sub = [m.name, `${r.u.made.by}'s recording`, PL.leaf(tagsOf(r))].filter(Boolean).join(" · ");
     if (d) {
       out.device = { n: d.n, name: d.name || m.name, track: d.track || "", ref: r.ref };
       out.keepLabel = "Load it"; out.keptLabel = `✓ Loaded on ${d.track || d.name || m.name}`;
@@ -130,6 +201,7 @@
       devices = d.devices || [];
       if (v && v.groups) vocab = v.groups;
     } catch (e) { $("lib-status").textContent = "Pung is not answering"; return; }
+    await readSlots(true);
     render();
   }
 
@@ -152,7 +224,7 @@
     const box = $("lib-filter");
     if (!box) return;
     const all = [];
-    mods.forEach((m) => m.user.forEach((u) => all.push([m, u])));
+    mods.filter((m) => show !== "slots" || slotOf(m.id)).forEach((m) => m.user.forEach((u) => all.push([m, u]))); // (what is listed: on a Move, what is in your slots)
     if (!all.length) { box.innerHTML = ""; return; }
     let html = "";
     // tags that fit the letters typed, offered first
@@ -232,20 +304,22 @@
       if (filtering) rows = rows.filter((r) => r.kind === "user");
       else if (needle) rows = rows.filter((r) => r.kind === "user" || r.name.toLowerCase().includes(needle) || m.name.toLowerCase().includes(needle));
       if (!rows.length && (needle || filtering || show === "mine")) return;
+      if (show === "slots" && !slotOf(m.id)) return;
       shown++;
       const [kind, cls] = KIND[m.type] || ["Instrument", ""];
       const devs = devices.filter((d) => m.devices.includes(d.n));
       const sub = [`${m.user.length} of yours`, m.favourites.length ? `${m.favourites.length} favourites` : "",
         m.named ? `${m.named} names known` : "", m.installed ? "" : "not installed"].filter(Boolean).join(" · ");
       const shot = shots && shots[m.id] && (shots[m.id].panel || shots[m.id].default);
-      html += `<section class="lib-mod ${cls}" data-module="${esc(m.id)}"><header>${shot ? `<img class="lib-shot" src="/screens/${encodeURIComponent(m.id)}/${encodeURIComponent(shot)}" alt="">` : ""}<h3>${esc(m.name)}</h3><span class="sub">${esc(kind)} · ${esc(sub)}</span>` +
+      const loads = devs.length > 0 || (MOVE_LIB && slotsOf(m.id).length > 0); // (a wider last column: loadControl)
+      html += `<section class="lib-mod ${cls}${loads ? " has-load" : ""}" data-module="${esc(m.id)}"><header>${shot ? `<img class="lib-shot" src="/screens/${encodeURIComponent(m.id)}/${encodeURIComponent(shot)}" alt="">` : ""}<h3>${esc(m.name)}</h3><span class="sub">${esc(kind)} · ${esc(sub)}</span>` +
         `<span class="acts">${m.user.length ? `<a class="tool" href="/api/sounds/${encodeURIComponent(m.id)}/export" download>Export</a>` : ""}` +
         `<label class="tool file">Import…<input type="file" data-import="${esc(m.id)}" accept=".zip,.json,application/zip,application/json" multiple></label></span></header>`;
       if (!rows.length) { html += `<p class="sub">No presets of yours yet: ${MOVE_LIB ? "one saved in Schwung on this Move, or on another of your Pungs, appears here." : "Save As in the device's Preset section, or on the Push, keeps one."}</p></section>`; return; }
-      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span></span><span></span></div><ul class="lib-sounds">`;
+      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span>Made by</span><span></span><span></span></div><ul class="lib-sounds">`;
       rows.forEach((r) => {
         const k = key(m.id, r.ref.source === "user" ? r.name : `f:${r.ref.bank}:${r.ref.index}`);
-        const loadBtns = devs.map((d) => `<button type="button" class="tool small" data-act="load" data-dev="${d.n}" data-k="${esc(k)}" title="Load on ${esc(d.track || d.name)}">Load on ${esc(d.track || d.name)}</button>`).join("");
+        const loadBtns = loadControl(k, r, devs, MOVE_LIB && r.kind === "user" ? slotsOf(m.id) : []);
         let line, cols = false;
         if (renaming === k) {
           line = `<input class="rename" data-k="${esc(k)}" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}"><button type="button" class="tool small" data-act="rename-ok" data-k="${esc(k)}">Rename</button><button type="button" class="tool small" data-act="rename-no">Cancel</button>`;
@@ -253,12 +327,21 @@
           line = `<span class="nm">${esc(r.name)}</span><span class="ask">Delete for good?</span><button type="button" class="ico" data-act="delete-no" id="lib-no">No</button><button type="button" class="ico yes" data-act="delete-yes" data-k="${esc(k)}">Yes</button>`;
         } else {
           const cs = r.kind === "user" ? collsOf(m.id, r.name) : [];
-          const hear = PL && (r.kind === "user" || devs.length)
+          const at = MOVE_LIB ? slotOf(m.id) : null;
+          // a Move: the press plays its recording in the player at the foot, as on every Pung (its maker's, for a
+          // preset taken as it came: clipstore.go, makersClip; one of the player's other Pungs made, for their own:
+          // peerclips.go); where there is none yet, the press waits for one. Load into Slot n is beside it.
+          const wf = PL ? `<canvas class="lib-wf" data-k="${esc(k)}" aria-hidden="true"></canvas>` : `<span class="lib-wf"></span>`;
+          const hear = MOVE_LIB ? (r.kind === "user"
+            ? (moveRec(k) ? `<button type="button" class="nb-pp lib-pp" data-act="play" data-k="${esc(k)}" aria-label="Hear ${esc(r.name)}" title="Its recording">${PL.key() === "lib/" + k && PL.active() ? PL.PAUSE : PL.PLAY}</button>${wf}`
+                  : `<button type="button" class="nb-pp lib-pp" data-mute-k="${esc(k)}" disabled aria-label="No recording of ${esc(r.name)} here yet" title="${esc(noRecWhy(k, m, at))}">${PL ? PL.PLAY : "▶"}</button>${wf}`)
+            : '<span></span><span></span>')
+            : PL && (r.kind === "user" || devs.length)
             ? `<button type="button" class="nb-pp lib-pp" data-act="play" data-k="${esc(k)}" aria-label="Hear ${esc(r.name)}">${PL.key() === "lib/" + k && PL.active() ? PL.PAUSE : PL.PLAY}</button>` +
               (r.kind === "user" ? `<canvas class="lib-wf" data-k="${esc(k)}" aria-hidden="true"></canvas>` : `<span class="lib-wf"></span>`) : "";
           // a row in columns: play, waveform, name, its tags, what can be done, the star
           line = `${hear || '<span></span><span></span>'}<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>` +
-            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}<span class="lib-acts">${loadBtns}` +
+            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}${madeBy(r)}<span class="lib-acts">${loadBtns}` +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Its collections">Collect</button>` : "") +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Rename</button>` +
                                  `<button type="button" class="ico" data-act="delete" data-k="${esc(k)}" title="Delete" aria-label="Delete ${esc(r.name)}">Delete</button>` : "") +
@@ -266,7 +349,8 @@
           cols = true;
         }
         if (collPanel === k && r.kind === "user") line += collPanelHTML(m.id, r.name, k);
-        html += `<li data-k="${esc(k)}" class="${cols ? "cols" : ""}${PL && PL.key() === "lib/" + k ? " on" : ""}">${line}</li>`;
+        const inSlot = MOVE_LIB && slotOf(m.id) && slotNow[slotOf(m.id).slot] === k; // (on a Move: the one now in its slot, marked as a playing row is)
+        html += `<li data-k="${esc(k)}" class="${cols ? "cols" : ""}${(PL && PL.key() === "lib/" + k) || inSlot ? " on" : ""}">${line}</li>`;
         rowsByKey[k] = { module: m.id, row: r };
       });
       html += `</ul></section>`;
@@ -280,7 +364,10 @@
       wbox.innerHTML = waiting ? `<span><span class="stag sugg">${waiting}</span> tag${waiting === 1 ? " is" : "s are"} suggested on the presets shown. Confirm what is right, remove what is not.</span><button type="button" class="btn" data-act="confirm-all">Confirm all shown</button>` : "";
     }
     renderFilter(needle);
-    if (!shown) html = `<div class="lib-empty">${needle || Object.keys(picks).length ? "Nothing matches." : (MOVE_LIB ? "No presets of yours yet. One saved in Schwung on this Move, or on another of your Pungs, appears here." : "No presets of yours yet. Save As on a device keeps one; Import brings them from a Move or another Push.")}</div>`;
+    if (!shown && MOVE_LIB && show === "slots" && !needle && !Object.keys(picks).length) html = `<div class="lib-empty">${slots.some((x) => (x.comps || []).length)
+      ? "No presets of yours for what is in your slots yet. Take one from the network (Global), or see every instrument."
+      : "Nothing is in Schwung's slots yet. Put an instrument in a slot on the Move and its presets appear here."}</div>`;
+    else if (!shown) html = `<div class="lib-empty">${needle || Object.keys(picks).length ? "Nothing matches." : (MOVE_LIB ? "No presets of yours yet. One saved in Schwung on this Move, or on another of your Pungs, appears here." : "No presets of yours yet. Save As on a device keeps one; Import brings them from a Move or another Push.")}</div>`;
     list.innerHTML = html;
     const inp = list.querySelector("input.rename");
     if (inp) { inp.focus(); inp.select(); }
@@ -305,6 +392,7 @@
     const m = it && it.module, r = it && it.row;
     switch (b.dataset.act) {
       case "play": return hearRow(k);
+      case "slotplay": return slotPlay(k, b, b.dataset.slot ? { slot: +b.dataset.slot, comp: b.dataset.comp } : null);
       case "fav": return act(`/api/library/${encodeURIComponent(m)}/fav`, r.ref);
       case "rename": renaming = k; ask = ""; return render();
       case "rename-no": renaming = ""; return render();
@@ -462,8 +550,18 @@
         if (e.key === "Escape") { e.preventDefault(); renaming = ""; render(); }
       }
     });
-    $("lib-list").addEventListener("change", (e) => {
+    $("lib-list").addEventListener("change", async (e) => {
       const t = e.target;
+      if (t.matches("select.lib-load") && t.value) {
+        // the menu of where to load it: a device in Live, or a slot on a Move (loadControl)
+        const [kind, n, comp] = t.value.split(":"), k = t.dataset.k, it = rowsByKey[k];
+        t.value = "";
+        if (!it) return;
+        if (kind === "slot") { await slotPlay(k, null, { slot: +n, comp }); return; }
+        const res = await post(`/api/devices/${n}/sounds/keep`, it.row.ref);
+        $("lib-status").textContent = res.ok ? `Loaded ${it.row.name}` : res.error || "Could not load it";
+        return;
+      }
       if (t.matches("select.tag-add") && t.value) {
         const it = rowsByKey[t.dataset.k];
         if (it) tagEdit(it.module, it.row, { add: [t.value] });
@@ -512,6 +610,12 @@
     }
     const wbox = $("lib-waiting");
     if (wbox) wbox.addEventListener("click", (e) => { if (e.target.closest("[data-act=confirm-all]")) confirmAll(); });
+    if (MOVE_LIB && $("lib-shows") && !$("lib-shows").querySelector('[data-show="slots"]')) {
+      const sb = document.createElement("button");
+      sb.type = "button"; sb.dataset.show = "slots"; sb.textContent = "In your slots";
+      $("lib-shows").insertBefore(sb, $("lib-shows").firstChild);
+      $("lib-shows").querySelectorAll("button").forEach((o) => o.setAttribute("aria-pressed", String(o === sb)));
+    }
     document.querySelectorAll("#lib-shows button").forEach((b) => (b.onclick = () => {
       show = b.dataset.show;
       document.querySelectorAll("#lib-shows button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));

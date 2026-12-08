@@ -181,35 +181,88 @@ type fileTags struct {
 	size              int64
 	mod               time.Time
 	yours, maker, not []string
+	// taken from the network with its sound as it came: the object's id and its maker, where the file says them
+	net          bool
+	netID, netBy string
+	sound        string // its sound (stateHash): a sound the player took is its maker's however it was saved
 }
 
 // metaTags: a preset's tags from its file, read again only when the file
 // changed (a list of hundreds of presets is drawn many times a second)
 func (lib *soundLib) metaTags(module, name string) (yours, maker, not []string) {
+	c := lib.metaOf(module, name)
+	return c.yours, c.maker, c.not
+}
+
+// metaOf: what a preset's own file says beyond its sound - its tags, and where it came from - read once while the
+// file does not move (a list of a thousand reads none of them again)
+func (lib *soundLib) metaOf(module, name string) fileTags {
 	_, path, err := lib.store.find(module, name)
 	if err != nil {
-		return nil, nil, nil
+		return fileTags{}
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
-		return nil, nil, nil
+		return fileTags{}
 	}
 	lib.tagsMu.Lock()
 	c, ok := lib.tagsRead[path]
 	lib.tagsMu.Unlock()
 	if ok && c.size == fi.Size() && c.mod.Equal(fi.ModTime()) {
-		return c.yours, c.maker, c.not
+		return c
 	}
-	if _, meta, err := lib.store.Read(module, name); err == nil && meta != nil {
-		yours, maker, not = meta.Tags, meta.MakerTags, meta.NotTags
+	c = fileTags{size: fi.Size(), mod: fi.ModTime()}
+	if state, meta, err := lib.store.Read(module, name); err == nil {
+		c.sound = stateHash(state)
+		if meta != nil {
+			c.yours, c.maker, c.not = meta.Tags, meta.MakerTags, meta.NotTags
+			// taken from the network, and its sound as it came: its maker's still (netlib.go, readPresetBy)
+			if meta.From != nil && meta.From.Source == "network" && (meta.TakenState == "" || meta.TakenState == c.sound) {
+				c.net, c.netID, c.netBy = true, meta.TakenID, meta.TakenMaker
+			}
+		}
 	}
 	lib.tagsMu.Lock()
 	if lib.tagsRead == nil || len(lib.tagsRead) > 20000 {
 		lib.tagsRead = map[string]fileTags{}
 	}
-	lib.tagsRead[path] = fileTags{size: fi.Size(), mod: fi.ModTime(), yours: yours, maker: maker, not: not}
+	lib.tagsRead[path] = c
 	lib.tagsMu.Unlock()
-	return yours, maker, not
+	return c
+}
+
+// madeOf: the list's "Made by" for a preset of the player's: nothing for their own (or one they changed), its maker
+// for one taken from the network as it came - from its own note, else from what this Pung holds or heard of the
+// object, else (a copy taken before the note was kept) the one preset of that name and instrument the network knows
+func (lib *soundLib) madeOf(module, name string) *userMade {
+	c := lib.metaOf(module, name)
+	if !c.net {
+		// saved anew with a sound the player took (Save As, Schwung's own browser): still its maker's
+		n := lib.netw()
+		id, ok := n.soundTaken(c.sound)
+		if !ok {
+			return nil
+		}
+		c.netID = id
+	}
+	m := &userMade{Net: true, By: c.netBy, ID: c.netID}
+	if n := lib.netw(); n != nil && m.By == "" {
+		if m.ID != "" {
+			if m.By = n.heldBy("preset", m.ID); m.By == "" {
+				m.By = n.objectBy("preset", m.ID)
+			}
+		} else {
+			m.By, m.ID = n.presetByName(module, name)
+		}
+	}
+	return m
+}
+
+func (lib *soundLib) netw() *network {
+	if lib.h == nil {
+		return nil
+	}
+	return lib.h.netw
 }
 
 // userTags: a preset's tags, from its file (and from the index, where an

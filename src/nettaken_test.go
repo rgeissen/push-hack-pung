@@ -103,8 +103,8 @@ func TestWhatWasTakenIsHere(t *testing.T) {
 	if find("Fat Brass").Here {
 		t.Error("a preset of the player's own under the taken one's name is called the taken one")
 	}
-	if _, ok := b.h.netw.takenMap()["preset/"+o.ID]; ok {
-		t.Error("the entry of a file that changed stayed")
+	if _, ok := b.h.netw.takenHere("preset", o.ID); ok {
+		t.Error("a file that changed is still called the taken object")
 	}
 	if name, err := b.h.netw.takeObject(ctx, "preset", o.ID); err != nil || name == "Fat Brass" {
 		t.Fatalf("taking it again over the player's own: %q, %v (want a name of its own)", name, err)
@@ -123,11 +123,12 @@ func TestWhatWasTakenIsHere(t *testing.T) {
 	if !find("Fat Brass").Here {
 		t.Error("taken again, and not called here")
 	}
-	// and what was taken is still not offered on
+	// and what was taken is offered on only as itself: its maker's object,
+	// under its own id and its maker's name, never the copy as a second one
 	b.h.netw.scanLibrary()
 	for _, it := range b.h.netw.library().items("preset") {
-		if it.Name == "Fat Brass" {
-			t.Error("B offers on what it took")
+		if it.Name == "Fat Brass" && (it.ID != o.ID || it.By != "Alex") {
+			t.Errorf("B offers what it took as %s by %q (want %s by Alex)", it.ID[:12], it.By, o.ID[:12])
 		}
 	}
 }

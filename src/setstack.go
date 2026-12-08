@@ -163,6 +163,9 @@ func (h *Host) setStackNow() (*setStack, error) { return h.setStackOf(true) }
 // setStackOf: carry false: without the sounds the instruments carry (to draw
 // the project, not to keep or hand it over)
 func (h *Host) setStackOf(carry bool) (*setStack, error) {
+	if onMove { // (a Move's project is Schwung's Set: schwungslots.go)
+		return h.schwungSetStack(schwungHomeDir, carry)
+	}
 	host, _ := os.Hostname()
 	st := &setStack{Format: setStackFormat, Host: map[string]string{"kind": "live"},
 		MadeOn: map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host},
@@ -334,7 +337,9 @@ func (h *Host) setStackCheck(st *setStack) map[string]any {
 		}
 		lead, _ := e.Patch.lead()
 		leads = append(leads, lead.ID)
-		if !inHost[lead.ID] && h.stackClass(e.Patch) != nil {
+		if onMove { // (the host is Schwung: an instrument in its modules plays in a slot, no device class needed)
+			inHost[lead.ID] = inHost[lead.ID] || schwungModuleDir(schwungHomeDir, lead.ID) != ""
+		} else if !inHost[lead.ID] && h.stackClass(e.Patch) != nil {
 			inHost[lead.ID] = true
 		}
 	}
@@ -423,7 +428,7 @@ func (h *Host) setStackRoutes(mux *http.ServeMux) {
 			fail(w, 500, "%v", err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "host": st.Host, "lines": st.lines(), "devices": len(st.Entries), "unplaced": st.Unplaced})
+		writeJSON(w, 200, map[string]any{"ok": true, "name": st.Name, "host": st.Host, "lines": st.lines(), "devices": len(st.Entries), "unplaced": st.Unplaced})
 	})
 	h.setKeepRoutes(mux)
 }

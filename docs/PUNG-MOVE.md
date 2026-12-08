@@ -121,6 +121,42 @@ being there: without `/data/UserData/schwung/schwung-entry.sh` it names Schwung'
    own `restart-move.sh`, and a NEW Move program with Schwung's manager and a Pung started since waited for.
    The done page hands the address to pung.live (`#add=<ip>:7720`). Run again, the same target updates a Move.
 
+### The network in your slots, and a Move's Set as a stack (built 2026-12-08, unreleased)
+
+The owner: the network's sounds in Schwung, "for all modules without touching the modules", "synth context
+specific", "only those instruments that are actively loaded into schwung - or a switch", "save a stack through our
+pung move page ... and in our pung move plugin", "travel through the network if opt-in". Nothing of Schwung is
+changed and no instrument is touched (`src/schwungslots.go` has the whole of it at its head):
+
+- **What is in a slot** is read from the files Schwung saves for the active Set (`active_set.txt`,
+  `set_state/<set>/slot_<n>.json`, about ten seconds behind), never by asking Schwung's manager: that makes it read
+  the instruments' descriptions inside the Move's audio callback (today's lesson: clicks).
+  `GET /api/schwung/slots`.
+- **A preset into a slot** goes the way Schwung's own preset browser loads one: `set_param("<comp>:state")` through
+  the manager's Remote UI socket (a WebSocket client of Pung's own, a text frame each way). Over 60 KB (Schwung's
+  path carries 64): a reference to the file for an instrument that says it reads one (`"preset_file": true` in
+  module.json: Vivace), else said plainly. `POST /api/schwung/load {slot, comp, module, id|name}` (a network preset
+  is taken first).
+- **Schwung's User Presets are Pung's sound store on a Move** (`presets/<instrument>/<name>.json`, the same format):
+  a preset taken from the network is in that instrument's My Presets on the Move's own screen at once, and in no
+  other's. Schwung lists only that folder, flat: a subfolder would hide presets from the Move's screen (why folders
+  by tag were not made; the owner asked, 2026-12-08, and was told).
+- **Pung's page on a Move**: Presets opens on the instruments in your slots (Local: "In your slots" beside "With
+  presets" and "All instruments"; Global: "In your slots" chips over the network, the first slot's instrument
+  chosen, "Every instrument" to see all). Local's Play puts the preset into its slot (a Move has no device and
+  makes no recordings), off with the reason for an instrument in no slot; Global's Play is the sharer's recording,
+  and "Load into Slot N" takes and loads.
+- **A Move's Set as a stack**: the four slots in the rack's form of a project's stack (a chain a slot: MIDI effects,
+  instrument, audio effects, states, the User Preset names as sounds, a sound a Vivace state only names carried
+  with it). The Stacks section shows on a Move ("In Schwung right now", Keep the whole Set); the tool on the
+  Move's screen keeps it with the lit top row of pads (a file it writes, `<data>/schwung/keep`; the result
+  `kept.json`). It is shared with the player's other Pungs (`ownFolders`: a Move shares the projects' folder now)
+  and with the network where "My stacks" is on (now offered on a Move too). On a Push, Bring into Live opens it a
+  track a chain; on a Mac, the Rack. **Seen**: kept from the Move's page, on the Push and on the owner's Mac within
+  seconds. **Not tried**: Bring into Live of a Move's Set on the Push (it adds tracks to the owner's Set).
+- **The place switcher** names each deployment by its own Pung's roster (`/api/peers`): a Move called itself
+  "Your Push" and a PC was an Ableton Push 3 (`scripts/places-check.py`).
+
 ### Later: modules
 
 Not now: a signed pack for `move-aarch64`, `assetSources` pointing at Schwung's own store or at peers, and an
@@ -132,6 +168,40 @@ and the store are in place.
 A service hook (so the boot target can go: a `services/` folder or a module flag), a summon for a tool's screen (so
 the question comes up by itself), whether the `pung` tool belongs in Schwung's catalogue, and the standing fact that
 Schwung's preset files are the exchange format and stay Schwung's. Nothing here changes a byte of Schwung.
+
+## Live on a Move: Schwung's Set (2026-12-08)
+
+The owner: a section for the Move "like the one we have for the other deployments - that shows the status that we
+can derive from the schwung tracks represented as pung device chains - and wherever appropriate links to the
+appropriate schwung remote UI topic (Slot1, Slot2, ... MasterFX, Tool) for further editing"; "don't overdo it -
+consistency is key"; "we should call it live everywhere" ("live is a synonym what's live in the daw (regardless which
+daw)"); and "by no means degrade the performance of any module loaded with this approach".
+
+- **It is the Live section**, first in the bar as on every deployment, with its light on while Schwung's slots hold
+  something and the foot's "n devices in Live". Its heading is Live's; the Set's name stands beside it.
+- **A line a slot** (`src/web/movelive.js`): its strip (channel, level, pan, Muted, Solo) and its chain drawn as
+  the Push's Live section draws devices, in the order they play (MIDI effects, the instrument, the audio effects),
+  each with its preset or the sound its state names, a bypassed one said so. Master FX (its preset's name) and Tool
+  close the list. A press on a device shows it in the Push's device panel: slot and kind, name, version and maker,
+  its preset.
+- **Editing is Schwung's**: every line and the panel open Schwung's Remote UI on their own tab (`#slot1`..`#slot4`,
+  `#master-fx`, `#tool`, the addresses its page reads as it opens; a query of each tab's own makes a second press in
+  the same Schwung window load that tab too).
+- **Nothing is asked of Schwung or a module.** Everything comes from the files Schwung saves for the active Set
+  (`slot_<n>.json`, the Set's `shadow_chain_config.json` for the strips, `shadow_config.json` for the Master FX
+  preset): its Remote UI socket would have Schwung ask the modules inside the Move's audio callback, the path that
+  once gave Vivace its clicks. What no file says (which effects Master FX holds, which tool is loaded) is Schwung's
+  to show, one press away. The page reads every five seconds while Live is shown and not at all otherwise, and draws
+  again only when a file changed. Schwung saves its files every few seconds, so the section is that far behind.
+- Tested: `TestSchwungsSlotsAreReadFromItsOwnFiles` (the strips, the sounds, a bypass, the Master FX preset) and
+  `scripts/movelive-check.py` with a real pointer on the Move's page (24 checks: the lines, the panel, the handover to
+  the right Remote UI tab twice, the light, the foot, no socket and the five-second reads, a phone).
+
+**The instruments' pictures go with a Move's Pung too** (2026-12-08): `move/build.sh` puts `build/screens` (make
+screens) beside the program, where every Pung keeps them (`catalogui.go`, `shippedDir`); before, every faceplate on a
+Move's page was a black box. The package is 14 MB with them, 7 without. **A stack says where it was MADE**, not
+where it is kept (it is kept on every Pung of its player's within seconds): "here", or the kind of Pung (Push, Mac,
+PC, Move), from its `made_on` and `made_here` (`setkeep.go`, `madeHere`); "Kept on push" on the Move was wrong.
 
 ## The release
 

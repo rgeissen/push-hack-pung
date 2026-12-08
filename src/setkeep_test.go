@@ -469,10 +469,11 @@ func TestASetTakenFromTheNetworkIsKeptHereWithItsTracks(t *testing.T) {
 	if st, _, err := a.h.readKept("House Starter"); err != nil || len(st.Entries) != 2 {
 		t.Fatalf("it cannot be read for bringing in: %v", err)
 	}
+	// offered on only as itself: the same id, never the kept copy as Alex's
 	a.h.netw.scanLibrary()
 	for _, o := range a.h.netw.offer("stack").Items {
-		if o.Name == "House Starter" {
-			t.Fatal("a Set taken from the network is offered on")
+		if o.Name == "House Starter" && (o.ID != it.ID || o.By == "Alex") {
+			t.Fatalf("a Set taken from the network is offered on as %s by %q", o.ID[:12], o.By)
 		}
 	}
 }

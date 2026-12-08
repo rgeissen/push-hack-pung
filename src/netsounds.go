@@ -200,15 +200,9 @@ func (n *network) fetchItemFrom(ctx context.Context, kind, id string, also []str
 		if len(want) > 0 && !want[m.ID] {
 			continue
 		}
-		raw, err := n.callItem(ctx, m, kind, id)
-		// the holder refuses a caller it has not heard a hello from - which
-		// is every caller once the holder restarted (its members live in
-		// memory): one greeting, and the ask again (review, 2026-12-01)
-		if ne, ok := err.(*netError); ok && ne.Code == 403 {
-			if _, gerr := n.greet(ctx, m); gerr == nil {
-				raw, err = n.callItem(ctx, m, kind, id)
-			}
-		}
+		// (a holder that has forgotten this one is greeted, one that says
+		// "later" is waited for: nettake.go)
+		raw, by, err := n.callItemPatient(ctx, m, kind, id)
 		if err != nil {
 			last = err
 			continue
@@ -222,7 +216,7 @@ func (n *network) fetchItemFrom(ctx context.Context, kind, id string, also []str
 			n.silent(m.ID)
 			continue
 		}
-		if _, err := n.keepIncoming(kind, raw, m); err != nil {
+		if _, err := n.keepIncomingBy(kind, raw, m, by); err != nil {
 			last = err
 			continue
 		}

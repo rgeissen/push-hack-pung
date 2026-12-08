@@ -118,13 +118,14 @@
     const load = e.budget_us ? Math.round((e.avg_us / e.budget_us) * 100) : 0;
     $("health").innerHTML =
       `<span class="row"><i class="led on"></i>${ON === "move" ? "Pung Sync running" : "Pung running"}</span>` +
-      (ON === "move" ? "" : `<span class="row"><i class="led ${n ? "on" : ""}"></i>${n ? n + " device" + (n > 1 ? "s" : "") + " in Live" : "No device in Live"}</span>`) +
+      (() => { const k = ON === "move" ? (window.PungLiveCount || 0) : n; // (a Move: Schwung's slots, movelive.js)
+        return `<span class="row"><i class="led ${k ? "on" : ""}"></i>${k ? k + " device" + (k > 1 ? "s" : "") + " in Live" : "No device in Live"}</span>`; })() +
       (load ? `<span class="row"><i class="led ${load > 80 ? "warn" : "on"}"></i>Engine ${load}%</span>` : "");
-    // the section is named after the host this Pung plays in, and a green
-    // dot says the stack has something in it (the owner, 2026-11-30). Live
-    // is the only host there is today, so that is what it says; the day
-    // Pung learns the host's own name (another DAW, the Pung Rack), it
-    // comes in `host` and the tab follows without another change here.
+    // the section is called Live everywhere, and a green dot says something
+    // is in it: Live is what is live in the host, whichever host it is (the
+    // owner, 2026-12-08: "we should call it live everywhere", "live is a
+    // synonym what's live in the daw (regardless which daw)"; on a Move it is
+    // Schwung's Set, movelive.js). `host` stays for a word of another kind.
     const host = st.host || "Live";
     $("view-devices-lb").textContent = host;
     // the section is named after the host as well: "Instruments in your
@@ -133,8 +134,11 @@
     if (eye) { eye.dataset.name = host; numberViews(); }
     if (h) h.textContent = `Instruments in your ${host} stack`;
     const led = $("view-devices-led");
-    led.className = "led" + (n ? " on" : "");
-    led.title = n ? `${n} Pung device${n > 1 ? "s" : ""} in ${host}` : `No Pung device in ${host}`;
+    // (a Move: what is live is Schwung's Set, counted by movelive.js from Schwung's own files)
+    const live = ON === "move" ? (window.PungLiveCount || 0) : n;
+    led.className = "led" + (live ? " on" : "");
+    led.title = ON === "move" ? (live ? `${live} device${live > 1 ? "s" : ""} live in Schwung` : "Nothing live in Schwung's slots")
+      : n ? `${n} Pung device${n > 1 ? "s" : ""} in ${host}` : `No Pung device in ${host}`;
     $("view-devices-says").textContent = led.title; // (said, for a reader that does not see a dot)
     renderSystem(st);
     showVst3(st);

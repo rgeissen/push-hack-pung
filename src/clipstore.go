@@ -279,10 +279,24 @@ func (h *Host) clipRoutes(mux *http.ServeMux) {
 		for _, it := range in.Items {
 			row := map[string]any{"module": it.Module, "name": it.Name, "state": "none"}
 			out = append(out, row)
-			if h.sounds == nil || h.mods == nil || onMove {
+			if h.sounds == nil {
 				continue
 			}
-			if m, ok := h.mods.installed()[it.Module]; !ok || shared(assetSpecs(m.Dir)) {
+			var inst installed
+			here := false
+			if h.mods != nil {
+				inst, here = h.mods.installed()[it.Module]
+			}
+			// where this Pung cannot record it (a Move plays nothing: Schwung does; an instrument not installed
+			// here), a preset taken from the network as it came has its maker's recording: the very same sound
+			if !recordsHere(here) {
+				h.makersClip(row, it.Module, it.Name)
+				if row["state"] == "none" {
+					h.siblingsClip(row, it.Module, it.Name) // (their own: from another of their Pungs, peerclips.go)
+				}
+				continue
+			}
+			if shared(assetSpecs(inst.Dir)) {
 				continue
 			}
 			_, path, err := h.sounds.store.find(it.Module, it.Name)
@@ -341,4 +355,58 @@ func (h *Host) clipRoutes(mux *http.ServeMux) {
 		w.Write(hdr) //nolint:errcheck
 		w.Write(pcm) //nolint:errcheck
 	})
+}
+
+// makersClip: the recording its maker's Pung made of a preset this player took from the network and kept as it
+// came (the list's "Made by": soundtags.go, madeOf), as the network's list plays it: from the index, by the
+// object's id, drawn by the waveform the index keeps with it. A preset of the player's own, or one they changed,
+// has none here: a recording of another sound would be a lie.
+func (h *Host) makersClip(row map[string]any, module, name string) {
+	if h.sounds == nil || h.netw == nil {
+		return
+	}
+	md := h.sounds.madeOf(module, name)
+	if md == nil || !validSHA(md.ID) {
+		return
+	}
+	wave, ok := h.netw.objectClip("preset", md.ID)
+	if !ok {
+		row["why"] = "No recording of it here: its maker's Pung has not made one yet"
+		return
+	}
+	if base := indexAddress(); base != "" {
+		row["state"], row["id"], row["wave"], row["seconds"] = "kept", md.ID, wave, 6.0
+		row["url"] = strings.TrimRight(base, "/") + "/v1/index/clip/" + md.ID + ".aac"
+		row["from"] = "maker"
+	}
+}
+
+// recordsHere: this Pung can record a preset of an instrument (installed: here). Never on a Move, whose Pung plays
+// nothing. A variable for the tests, which have their instruments installed
+var recordsHere = func(installedHere bool) bool { return !onMove && installedHere }
+
+// siblingsClip: the recording of a preset of the player's that this Pung cannot make, from another of their Pungs
+// (peerclips.go): kept here once one came, asked for while it has not
+func (h *Host) siblingsClip(row map[string]any, module, name string) {
+	_, path, err := h.sounds.store.find(module, name)
+	if err != nil {
+		return
+	}
+	id, err := h.clipSum(path)
+	if err != nil {
+		return
+	}
+	row["id"] = id
+	if l, ok := h.clipLookOf(id); ok {
+		row["state"], row["wave"], row["seconds"] = "kept", l.Wave, l.Seconds
+		delete(row, "why")
+		return
+	}
+	switch h.peerClipWant(module, name, id) {
+	case "asking", "making":
+		row["state"], row["why"] = "making", "Your other Pungs are recording it"
+	default:
+		delete(row, "id")
+		row["why"] = "None of your other Pungs has it with its instrument installed to record it"
+	}
 }

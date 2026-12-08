@@ -17,7 +17,9 @@ package main
 // pung.live may read these few answers.
 
 import (
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -103,10 +105,67 @@ func siteCall(method, path string) bool {
 	return false
 }
 
-// withSiteCORS: the answers pung.live may read, and its preflights
+// schwungOrigin: on a Move, a page of Schwung's manager on the same Move (its Remote UI, and an instrument's own
+// page in it): the same name as this Pung's, Schwung's port. Such a page may ask the network for its instrument's
+// sounds and load one into a slot (schwungslots.go), and nothing else.
+func schwungOrigin(r *http.Request) bool {
+	if !onMove {
+		return false
+	}
+	o := r.Header.Get("Origin")
+	if o == "" {
+		return false
+	}
+	u, err := url.Parse(o)
+	if err != nil || u.Scheme != "http" || u.Port() != "7700" {
+		return false
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.EqualFold(u.Hostname(), strings.Trim(host, "[]"))
+}
+
+// schwungCall: what such a page may ask
+func schwungCall(method, path string) bool {
+	switch {
+	case method == http.MethodGet:
+		return path == "/api/network" || path == "/api/network/find" || path == "/api/schwung/slots"
+	case method == http.MethodPost:
+		return path == "/api/network/take" || path == "/api/schwung/load"
+	}
+	return false
+}
+
+// withSiteCORS: the answers pung.live may read, and its preflights (and, on a Move, Schwung's pages: schwungOrigin)
 func withSiteCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
+		if !siteOrigins[origin] && schwungOrigin(r) {
+			method := r.Method
+			pre := method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
+			if pre {
+				method = r.Header.Get("Access-Control-Request-Method")
+			}
+			if schwungCall(method, r.URL.Path) {
+				h := w.Header()
+				h.Set("Access-Control-Allow-Origin", origin)
+				h.Add("Vary", "Origin")
+				if pre {
+					h.Set("Access-Control-Allow-Methods", "GET, POST")
+					h.Set("Access-Control-Allow-Headers", "Content-Type")
+					h.Set("Access-Control-Max-Age", "600")
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+			} else if pre {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if !siteOrigins[origin] {
 			next.ServeHTTP(w, r)
 			return

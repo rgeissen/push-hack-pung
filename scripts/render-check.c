@@ -10,10 +10,13 @@
 // 0 when the chord's peak is above -60 dB. scripts/render-check.sh runs it in
 // the modules' build image, against the x86-64 dsp.so that ships.
 //
+// RENDER_CLOCK=<bpm> runs the host's transport (tempo and beat). RENDER_RT=<priority> plays the chord from a realtime thread, as a host's audio thread is.
+//
 // The chord is 48,55,60,64. RENDER_NOTES=36,38,42 plays other notes (up to 16),
 // for a drum machine that only answers its pads' notes (Libpo32: 36..51).
 #include <dlfcn.h>
 #include <math.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +28,13 @@
 #include "host/plugin_api_v1.h"
 
 static void hlog(const char *m) { fprintf(stderr, "  [module] %s\n", m); }
+
+// RENDER_CLOCK=<bpm>: the host's transport runs, as Move's sequencer or Live does: the module is told the tempo and
+// the beat, and the beat moves once per block the host takes (Schwung derives it per audio frame), never between.
+static double clock_bpm, host_frames;
+static int clock_status(void) { return clock_bpm > 0 ? MOVE_CLOCK_STATUS_RUNNING : MOVE_CLOCK_STATUS_STOPPED; }
+static float clock_get_bpm(void) { return clock_bpm > 0 ? (float)clock_bpm : 120.0f; }
+static double clock_beat(void) { return clock_bpm > 0 ? host_frames / 44100.0 * clock_bpm / 60.0 : -1.0; }
 
 static double now_s(void) {
     struct timespec ts;
@@ -69,6 +79,12 @@ int main(int argc, char **argv) {
     host.sample_rate = 44100;
     host.frames_per_block = 128;
     host.log = hlog;
+    if (getenv("RENDER_CLOCK")) {
+        clock_bpm = atof(getenv("RENDER_CLOCK"));
+        host.get_clock_status = clock_status;
+        host.get_bpm = clock_get_bpm;
+        host.get_beat_position = clock_beat;
+    }
     plugin_api_v2_t *api = init(&host);
     void *in = api->create_instance(dir, NULL);
     if (!in) {
@@ -152,10 +168,18 @@ int main(int argc, char **argv) {
     const int settle_blocks = (settle_env ? atoi(settle_env) : 290) * 44100 / 128 / 1000;
     for (int b = 0; b < settle_blocks; b++) {
         api->render_block(in, pcm + frames * 2, 128);
+        host_frames += 128;
         frames += 128;
         usleep(2900);
     }
     const int settle = frames;
+    // RENDER_RT=<priority>: from here on this thread is a realtime one (SCHED_FIFO), as a host's audio thread
+    // is; the module and its threads were made before, as ordinary ones. Needs the right to (root, or a limit).
+    if (getenv("RENDER_RT")) {
+        struct sched_param sp = {0};
+        sp.sched_priority = atoi(getenv("RENDER_RT"));
+        if (sched_setscheduler(0, SCHED_FIFO, &sp) != 0) perror("RENDER_RT");
+    }
     uint8_t notes[16] = {48, 55, 60, 64};
     int nnotes = 4;
     const char *notes_env = getenv("RENDER_NOTES");
@@ -210,6 +234,7 @@ int main(int argc, char **argv) {
         // paced like the host: a block every 2.9 ms
         const double due = now_s() + 128.0 / 44100;
         api->render_block(in, pcm + frames * 2, 128);
+        host_frames += 128;
         for (int i = 0; i < 256; i++) {
             const double s = pcm[frames * 2 + i] / 32768.0;
             peak = fabs(s) > peak ? fabs(s) : peak;

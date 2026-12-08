@@ -85,6 +85,10 @@ type stackDoc struct {
 	OutCh   int               `json:"out_ch,omitempty"`
 	Chain   map[string]any    `json:"chain,omitempty"` // what else the chain holds (its knob mappings)
 	Needs   *stackNeeds       `json:"needs,omitempty"`
+	// FromNet, TakenSum: a stack taken from the network says so, and what it
+	// held then (netlib.go, markNetCopy): kept through a rename
+	FromNet  string `json:"from_network,omitempty"`
+	TakenSum string `json:"taken_sum,omitempty"`
 }
 
 // chainDoc: a device's chain, as Slot.patch writes it
@@ -764,6 +768,10 @@ func (h *Host) stackKept() []map[string]any {
 	}
 	for _, st := range h.stacks.list() {
 		e := map[string]any{"id": st.ID, "name": st.Name, "taken": st.Taken}
+		if st.MadeOn != nil {
+			e["made_on"] = st.MadeOn // (where it was made: the list's "Made on")
+			e["made_here"] = madeHere(st.MadeOn)
+		}
 		if h.sleepingFile(h.stacks.find(st.ID, st.Name)) {
 			e["asleep"] = true // the network gave it and its player left (netdormant.go)
 		}

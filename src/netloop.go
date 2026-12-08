@@ -54,6 +54,7 @@ func (n *network) run(ctx context.Context) {
 			default:
 			}
 		}
+		n.letGoUnshared() // (whatever changed the switches: a page, a settings import)
 		n.round(ctx)
 		t.Reset(netRound)
 	}

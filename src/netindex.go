@@ -758,7 +758,8 @@ type netObject struct {
 	Ratings int        `json:"ratings"`
 	Mine    int        `json:"mine,omitempty"`
 	Flags   int        `json:"flags,omitempty"`
-	Here    bool       `json:"here,omitempty"` // it is in this deployment's own library
+	Here    bool       `json:"here,omitempty"`    // it is in this deployment's own library
+	Missing int        `json:"missing,omitempty"` // a collection taken here partly: how many of its presets are not here (nettake.go)
 	Rank    float64    `json:"rank"`
 
 	// pung.live has looked at this one and signed it (netcert.go). A fact,
@@ -1092,4 +1093,45 @@ func (n *network) indexStatus() map[string]any {
 	n.index.mu.Unlock()
 	return map[string]any{"members": digests, "ratings": ratings, "flags": flags,
 		"seen": seen, "certified": n.certs.count(), "gen": n.index.generation()}
+}
+
+// presetByName: the maker of the preset of this instrument and name the network has shown this Pung, and its id -
+// counting only objects with a maker who is not this player (their own copies on the network have none, or theirs:
+// "Rain Call" is on it twice, once as a duplicate the player's older Pungs offered). "" where no such object, or
+// where two makers answer to the name: a name is no proof, and two are no answer. For a copy taken before a copy
+// kept its object's id (the library's "Made by": soundtags.go, madeOf)
+func (n *network) presetByName(module, name string) (by, id string) {
+	if n == nil || n.index == nil {
+		return "", ""
+	}
+	me := n.nick()
+	n.index.mu.Lock()
+	defer n.index.mu.Unlock()
+	for _, o := range n.index.objs {
+		if o.Kind != "preset" || o.Module != module || !strings.EqualFold(o.Name, name) {
+			continue
+		}
+		if o.By == "" || o.By == netIndexName || (me != "" && o.By == me) {
+			continue
+		}
+		if by != "" && o.By != by {
+			return "", ""
+		}
+		by, id = o.By, o.ID
+	}
+	return by, id
+}
+
+// objectClip: whether the network has a recording of an object (its index said so: markClips), and its waveform
+func (n *network) objectClip(kind, id string) (string, bool) {
+	if n == nil || n.index == nil {
+		return "", false
+	}
+	n.index.mu.Lock()
+	defer n.index.mu.Unlock()
+	o := n.index.objs[kind+"/"+id]
+	if o == nil || !o.Clip {
+		return "", false
+	}
+	return o.Wave, true
 }

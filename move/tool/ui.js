@@ -10,6 +10,10 @@
  * at the machine can make. The answer goes to Pung as a file it watches
  * (<data>/peer/answer), which is what a tool's script can write.
  *
+ * And it keeps this Set as a stack: the top row of pads, lit while nothing is asked. The press is a file Pung
+ * watches (<data>/schwung/keep); what came of it is a file it writes (<data>/schwung/kept.json): the stack's name,
+ * on the player's other Pungs within seconds, and on the network where they share stacks (src/schwungslots.go).
+ *
  * What a tool's script has (Schwung docs/API.md): the 128x64 display, the
  * pads' notes and LEDs, host_http_download, host_read_file, host_write_file.
  */
@@ -22,6 +26,8 @@ const PUNG = "http://127.0.0.1:7720";
 const DATA = "/data/UserData/pung";
 const TMP = DATA + "/tmp";
 const ANSWER = DATA + "/peer/answer";
+const KEEP = DATA + "/schwung/keep", KEPT = DATA + "/schwung/kept.json";
+const KEEP_ROW = 24;                 // the top row of pads (8 a row, bottom-left first): keep this Set
 
 const CC_BACK = 51;
 const PAD1 = 68, PADS = 32;          // the pads' notes, bottom-left first, 8 a row
@@ -35,6 +41,7 @@ let sent = null;                     // {yes, until}: what was just answered, sh
 let padLit = false;                  // the pads are lit for a question
 let padColors = new Array(PADS).fill(Black);
 let padInit = false;
+let keeping = null;                  // {at, until}: a keep asked for; then what came of it, shown for a moment
 
 /* ---- reading Pung ---- */
 
@@ -62,6 +69,33 @@ function answer(yes) {
     const ok = host_write_file(ANSWER, JSON.stringify({ account: w.account, yes: yes, t: Math.floor(Date.now() / 1000) }));
     sent = { yes: yes, ok: ok, until: frame + 4 * TICKS_PER_S };
     if (ident && ident.claim) ident.claim.waiting = null;   // (the question is answered here; Pung confirms within a second)
+}
+
+/* ---- keeping this Set ---- */
+
+function keepSet() {
+    if (keeping && !keeping.result) return;          // (one at a time)
+    host_ensure_dir(DATA + "/schwung");
+    try { host_write_file(KEPT, ""); } catch (e) { /* */ }
+    const ok = host_write_file(KEEP, JSON.stringify({ t: Math.floor(Date.now() / 1000) }));
+    keeping = { at: frame, until: frame + 8 * TICKS_PER_S, result: ok ? null : { ok: false, error: "The press was not written. Try again." } };
+}
+
+function readKept() {
+    if (!keeping || keeping.result) return;
+    let r = null;
+    try { r = JSON.parse(host_read_file(KEPT) || "null"); } catch (e) { r = null; }
+    if (r && typeof r.ok === "boolean") { keeping.result = r; keeping.until = frame + 5 * TICKS_PER_S; }
+    else if (frame > keeping.until) keeping.result = { ok: false, error: "Pung did not answer. Is it running?" };
+}
+
+function drawKept() {
+    header("Keep this Set");
+    const r = keeping.result;
+    let y = 16;
+    if (!r) { centered(26, "Keeping..."); return; }
+    const lines = r.ok ? wrap("Kept as " + (r.name || "a stack") + ". On your other Pungs in seconds.") : wrap(r.error || "It was not kept.");
+    for (const l of lines.slice(0, 4)) { centered(y, l); y += LINE; }
 }
 
 /* ---- drawing ----
@@ -161,7 +195,7 @@ function drawStanding() {
             }
         }
     }
-    foot("Back: leave", "");
+    foot(pungUp ? "Back" : "Back: leave", pungUp ? "Keep Set" : "");    // (Keep Set: the lit top row of pads)
 }
 
 function drawSent() {
@@ -181,9 +215,10 @@ function sendLed(note, color) {
     move_midi_internal_send([0x09, 0x90, note, color]);
 }
 
-function paintPads(question) {
+function paintPads(question, keep) {
     const target = new Array(PADS).fill(Black);
     if (question) for (let i = 0; i < PADS; i++) target[i] = (i % 8) < 4 ? BrightGreen : BrightRed;
+    else if (keep) for (let i = KEEP_ROW; i < KEEP_ROW + 8; i++) target[i] = BrightGreen;
     for (let i = 0; i < PADS; i++) {
         if (!padInit || target[i] !== padColors[i]) { sendLed(PAD1 + i, target[i]); padColors[i] = target[i]; }
     }
@@ -194,7 +229,7 @@ function paintPads(question) {
 /* ---- lifecycle ---- */
 
 globalThis.init = function () {
-    frame = 0; ident = null; peers = null; pungUp = false; sent = null;
+    frame = 0; ident = null; peers = null; pungUp = false; sent = null; keeping = null;
     padColors = new Array(PADS).fill(Black); padInit = false; padLit = false;
     refresh();
 };
@@ -204,8 +239,10 @@ globalThis.tick = function () {
     if ((frame % TICKS_PER_S) === 0) refresh();
     clear_screen();
     const w = waiting();
+    if (keeping && (frame % 11) === 0) readKept();
     if (sent && frame < sent.until) { drawSent(); paintPads(false); }
-    else { sent = null; if (w) drawQuestion(w); else drawStanding(); paintPads(!!w); }
+    else if (keeping && !w && (!keeping.result || frame < keeping.until)) { drawKept(); paintPads(false); }
+    else { sent = null; if (keeping && keeping.result) keeping = null; if (w) drawQuestion(w); else drawStanding(); paintPads(!!w, !w && pungUp); }
 };
 
 globalThis.onUnload = function () { paintPads(false); };
@@ -216,5 +253,7 @@ globalThis.onMidiMessageInternal = function (data) {
     if (status === 0xB0 && d1 === CC_BACK && d2 > 0) { host_exit_module(); return; }
     if (status === 0x90 && d2 > 0 && d1 >= PAD1 && d1 < PAD1 + PADS && padLit) {
         answer(((d1 - PAD1) % 8) < 4);
+        return;
     }
+    if (status === 0x90 && d2 > 0 && d1 >= PAD1 + KEEP_ROW && d1 < PAD1 + KEEP_ROW + 8 && !waiting() && pungUp) keepSet();
 };

@@ -266,6 +266,7 @@ func (h *Host) keptSets() []map[string]any {
 			"devices": len(st.Entries), "bytes": fi.Size()}
 		if st.MadeOn != nil {
 			e["made_on"] = st.MadeOn
+			e["made_here"] = madeHere(st.MadeOn)
 		}
 		if fi.Size() > netItemMax {
 			e["too_large"] = true // (the network carries a stack of up to netItemMax)
@@ -292,6 +293,10 @@ func (h *Host) keptSets() []map[string]any {
 // the Pung Rack opens it. Neither: the page says how it is done by hand.
 func (h *Host) bringWays() map[string]any {
 	out := map[string]any{"live": false, "rack": h.rack != nil && rackHasAudio} // (a rack plays only where it can have an audio device)
+	if onMove {
+		out["schwung"] = true // (a Move: into Schwung's slots, schwungbring.go)
+		return out
+	}
 	if _, err := bringLive("track", "list", nil); err == nil {
 		out["live"] = true
 	}
@@ -356,4 +361,12 @@ func (h *Host) setKeepRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	h.setBringRoutes(mux)
+}
+
+// madeHere: a stack was made on this very deployment (its kind and its machine's name), as against one that came
+// from the player's other Pungs or from the network (the owner, 2026-12-08: "it's saying kept on the push even though
+// I am on the move")
+func madeHere(m map[string]string) bool {
+	host, _ := os.Hostname()
+	return m != nil && m["kind"] == here.Kind && m["name"] != "" && m["name"] == host
 }

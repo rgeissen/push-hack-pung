@@ -794,6 +794,15 @@ type userRow struct {
 	// deployment has left. It is here, it is not deleted, and it plays
 	// again the moment its player rejoins (netdormant.go).
 	Asleep bool `json:"asleep,omitempty"`
+	// Made: who made it, where that is not this player: a preset taken from the network whose sound is as it
+	// came, its maker's (the list's "Made by"; the owner, 2026-12-08). Changed, or the player's own: nothing here.
+	Made *userMade `json:"made,omitempty"`
+}
+
+type userMade struct {
+	By  string `json:"by,omitempty"` // its maker, where known
+	Net bool   `json:"net"`          // taken from the network
+	ID  string `json:"id,omitempty"` // the object it is on the network (its recording: clipstore.go)
 }
 
 // userBankRow: one of the player's own banks, as a browser shows it

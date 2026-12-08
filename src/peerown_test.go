@@ -42,6 +42,9 @@ func readOwn(d *dep, rel string) string {
 }
 
 func TestAPlayersOwnPresetsAndStacksAreTheirOtherDeployments(t *testing.T) {
+	if onMove {
+		t.Skip("a stack kept from Live or a rack: on a Move the project is Schwung's Set (schwungslots_test.go)")
+	}
 	peerWorld(t)
 	a, b := newDep(t, "Push", true), newDep(t, "Mac", true)
 	// (newDep makes the preset library before anything runs: making it again here raced the folder watcher)

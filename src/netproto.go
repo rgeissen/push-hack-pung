@@ -24,6 +24,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -150,6 +151,36 @@ func (l *netLimiter) may(id string) bool {
 	return a.n <= netAskBurst
 }
 
+// retryIn: how long until this member's minute of asking ends
+func (l *netLimiter) retryIn(id string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.asks[id]
+	if a == nil {
+		return 0
+	}
+	return time.Until(a.since.Add(netAskEvery))
+}
+
+// hourIn: how long until this member's hour of bytes ends
+func (l *netLimiter) hourIn(id string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.asks[id]
+	if a == nil {
+		return 0
+	}
+	return time.Until(a.hour.Add(time.Hour))
+}
+
+func retrySeconds(d time.Duration) int {
+	s := int((d + time.Second - 1) / time.Second)
+	if s < 1 {
+		s = 1
+	}
+	return s
+}
+
 // took: bytes a member has had from here in this hour
 func (l *netLimiter) took(id string, n int64) bool {
 	now := time.Now()
@@ -213,6 +244,8 @@ func (n *network) routes(mux *http.ServeMux) {
 				return
 			}
 			if !n.limiter().may(c.id) {
+				// when its minute ends, so a taker waits for it and goes on (nettake.go)
+				w.Header().Set("Retry-After", strconv.Itoa(retrySeconds(n.limiter().retryIn(c.id))))
 				netFail(w, http.StatusTooManyRequests, "too many requests: try again in a minute")
 				return
 			}
@@ -388,6 +421,7 @@ func (n *network) answerPackage(w http.ResponseWriter, r *http.Request, c *netCa
 	}
 	defer f.Close()
 	if !n.limiter().took(c.id, size) {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySeconds(n.limiter().hourIn(c.id))))
 		netFail(w, 429, "that is enough for this hour")
 		return
 	}
@@ -429,10 +463,18 @@ func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCalle
 		return
 	}
 	if !n.limiter().took(c.id, int64(len(raw))) {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySeconds(n.limiter().hourIn(c.id))))
 		netFail(w, 429, "that is enough for this hour")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	// who made it, in the holder's word: a member holding an object for its
+	// maker (netlib.go, heldItems) hands on the maker's name with the bytes,
+	// or whoever takes it from them names the holder (found 2026-12-08 by
+	// TestThreeHoldersOneObject). A Pung before this reads no such header.
+	if by := cleanNick(item.By); by != "" {
+		w.Header().Set(netByHeader, url.QueryEscape(by))
+	}
 	w.Write(raw) //nolint:errcheck
 	n.note(netTransfer{Way: "out", Kind: kind, What: item.Name, Who: who(n.memberByID(c.id)), Size: int64(len(raw))})
 }
@@ -557,7 +599,11 @@ func (n *network) netCall(ctx context.Context, m *netMember, method, path string
 			if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 				e.Error = "it answered " + strconv.Itoa(res.StatusCode)
 			}
-			return nil, &netError{Code: res.StatusCode, Msg: e.Error}
+			ne := &netError{Code: res.StatusCode, Msg: e.Error}
+			if s, err := strconv.Atoi(strings.TrimSpace(res.Header.Get("Retry-After"))); err == nil && s >= 0 && s <= 86400 {
+				ne.Retry = time.Duration(s) * time.Second
+			}
+			return nil, ne
 		}
 		n.heard(m.ID)
 		return res, nil
@@ -567,8 +613,9 @@ func (n *network) netCall(ctx context.Context, m *netMember, method, path string
 }
 
 type netError struct {
-	Code int
-	Msg  string
+	Code  int
+	Msg   string
+	Retry time.Duration // a refusal for now: when the member said to ask again (Retry-After)
 }
 
 func (e *netError) Error() string { return e.Msg }
@@ -577,21 +624,35 @@ func (e *netError) Error() string { return e.Msg }
 // comes back is summed where it is kept (keepIncoming), never trusted for
 // what the member said it was.
 func (n *network) callItem(ctx context.Context, m *netMember, kind, id string) ([]byte, error) {
+	raw, _, err := n.callItemBy(ctx, m, kind, id)
+	return raw, err
+}
+
+// netByHeader: who made an item, as its holder says (answerItem)
+const netByHeader = "X-Pung-Made-By"
+
+// callItemBy: an item's bytes, and who made it in its holder's word ("" where
+// the holder says nothing: a Pung before 2026-12-08)
+func (n *network) callItemBy(ctx context.Context, m *netMember, kind, id string) ([]byte, string, error) {
 	c, cancel := context.WithTimeout(ctx, netCallWait)
 	defer cancel()
 	res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer res.Body.Close()
 	raw, rerr := io.ReadAll(io.LimitReader(res.Body, netItemMax+1))
 	if rerr != nil || len(raw) == 0 {
-		return nil, errors.New("it stopped halfway")
+		return nil, "", errors.New("it stopped halfway")
 	}
 	if testItemTamper != nil {
 		raw = testItemTamper(raw)
 	}
-	return raw, nil
+	by := ""
+	if v, err := url.QueryUnescape(res.Header.Get(netByHeader)); err == nil {
+		by = cleanNick(v)
+	}
+	return raw, by, nil
 }
 
 // testItemTamper: a test's hand on what a holder answered, as a hostile

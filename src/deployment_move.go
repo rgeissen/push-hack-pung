@@ -7,4 +7,7 @@ package main
 // before anything of Live, the plugin or the Push's surface is made.
 const onMove = true
 
+// schwungHomeDir: Schwung's folder (schwungslots.go)
+const schwungHomeDir = moveSchwungHome
+
 func init() { here = kindMove }

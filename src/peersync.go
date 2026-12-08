@@ -224,10 +224,13 @@ func (s *syncer) ownFolders(out map[string]shareFolder) {
 			out[ownPresets+"/"+id] = shareFolder{Module: ownPresets, Path: id, Dir: filepath.Join(root, id), Ext: []string{".json"}, Own: true}
 		}
 	}
-	// a stack names a host's devices and a rack plays Pung's chains: a deployment that plays nothing (a
-	// Move beside Schwung: place_move.go) holds neither
-	if s.h.dataDir != "" && !onMove {
-		out[ownStacks+"/files"] = shareFolder{Module: ownStacks, Path: "files", Dir: filepath.Join(s.h.dataDir, "stacks"), Ext: []string{".json"}, Own: true}
+	// a stack names a host's devices and a rack plays Pung's chains. A Move beside Schwung keeps its Set as a
+	// project's stack (schwungslots.go), so it shares the projects' folder; a stack of one device it neither
+	// makes nor plays
+	if s.h.dataDir != "" {
+		if !onMove {
+			out[ownStacks+"/files"] = shareFolder{Module: ownStacks, Path: "files", Dir: filepath.Join(s.h.dataDir, "stacks"), Ext: []string{".json"}, Own: true}
+		}
 		out[ownRacks+"/files"] = shareFolder{Module: ownRacks, Path: "files", Dir: filepath.Join(s.h.dataDir, rackStackDir), Ext: []string{".json"}, Own: true}
 	}
 	// the player's collections (collections.go), on every kind of deployment that keeps presets: a
@@ -1147,6 +1150,8 @@ func (s *syncer) routes() http.Handler {
 	mux.HandleFunc("GET "+peerProtocol+"/file", member(s.answerFile))
 	mux.HandleFunc("GET "+peerProtocol+"/part", member(s.answerPart))
 	mux.HandleFunc("PUT "+peerProtocol+"/file", member(s.answerPut))
+	// the recording of a preset of the player's, for a Pung of theirs that cannot make one (peerclips.go)
+	mux.HandleFunc("GET "+peerProtocol+"/clip", member(func(w http.ResponseWriter, r *http.Request, id string) { s.h.answerPeerClip(w, r, id) }))
 	return mux
 }
 

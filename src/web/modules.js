@@ -806,8 +806,8 @@
       : location.hash.startsWith("#stacks") ? "stacks"
       : location.hash.startsWith("#network") || location.hash.startsWith("#setup") ? "setup"
       : "devices";
-    // a Move plays no device and holds no stack here: its first section is its instruments
-    if (MOVE && ["devices", "rack", "stacks"].includes(v)) v = "modules";
+    // a Move has no Rack (Schwung plays its instruments); its Live is Schwung's Set (movelive.js)
+    if (MOVE && v === "rack") v = "devices";
     show(v);
     return h;
   }

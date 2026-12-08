@@ -138,17 +138,24 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			fail(w, 400, "what to take")
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		// (a holder that says "later" is waited for, up to netWaitMost)
+		ctx, cancel := context.WithTimeout(r.Context(), netWaitMost+time.Minute)
 		defer cancel()
 		if in.Kind == kindCollection {
 			// its presets come in one by one: what could not be had is named,
-			// and the rest stands in the collection all the same (collnet.go)
-			name, missed, err := n.takeCollection(ctx, strings.ToLower(in.ID))
+			// and the rest stands in the collection all the same (collnet.go).
+			// A job of its own, which runs to its end if the page goes away and
+			// whose count the page draws as a bar (nettake.go)
+			name, missed, err := n.takeCollectionJob(strings.ToLower(in.ID))
 			if err != nil {
 				fail(w, 400, "%v", err)
 				return
 			}
-			writeJSON(w, 200, map[string]any{"ok": true, "name": name, "missed": missed})
+			out := map[string]any{"ok": true, "name": name, "missed": missed}
+			for _, j := range n.takeProgress(strings.ToLower(in.ID)) {
+				out["total"], out["done"] = j.Total, j.Done
+			}
+			writeJSON(w, 200, out)
 			return
 		}
 		name, err := n.takeObject(ctx, in.Kind, in.ID)
@@ -157,6 +164,12 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "name": name})
+	}))
+
+	// how a collection coming in stands (the page's bar): every one that runs
+	// or ended within the minute, or the one asked for
+	mux.HandleFunc("GET /api/network/take/progress", own(func(w http.ResponseWriter, r *http.Request, n *network) {
+		writeJSON(w, 200, map[string]any{"ok": true, "jobs": n.takeProgress(strings.ToLower(r.URL.Query().Get("id")))})
 	}))
 
 	mux.HandleFunc("GET /api/network", need(func(w http.ResponseWriter, r *http.Request, n *network) {
@@ -183,6 +196,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			fail(w, 500, "%v", err)
 			return
 		}
+		n.letGoUnshared() // (out of the network by the player's word: nothing held, nothing waiting)
 		if !in.On {
 			n.leave()
 		} else {
@@ -244,6 +258,10 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			Seed bool `json:"seed"`
 		}
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) //nolint:errcheck
+		if in.Seed && onMove {
+			fail(w, 400, "a Move holds no catalog: Schwung installs its instruments")
+			return
+		}
 		if err := h.setNetSetting(map[string]any{"net_seed": in.Seed}); err != nil {
 			fail(w, 500, "%v", err)
 			return

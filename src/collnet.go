@@ -95,7 +95,7 @@ func (n *network) scanCollections(ix *netLibIndex) *libDir {
 func (n *network) collectionItem(col collection, offered map[string]netItem, files map[string]map[string]string) (netItem, bool) {
 	store := n.h.sounds.store
 	doc := collShare{V: 1, Name: col.Name, Colour: col.Colour}
-	var mods, maker, tags []string
+	var mods, maker, tags, bys []string
 	seenMod, seenID, seenTag, seenMaker := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, ci := range col.Items {
 		if ci.Kind != "preset" || notModule(ci.Module) {
@@ -117,6 +117,7 @@ func (n *network) collectionItem(col collection, offered map[string]netItem, fil
 			continue // not offered here: an emulator's, one that came from the network, one gone
 		}
 		seenID[p.ID] = true
+		bys = append(bys, p.By)
 		doc.Presets = append(doc.Presets, collSharePreset{Module: ci.Module, Name: ci.Name, ID: p.ID})
 		if !seenMod[ci.Module] {
 			seenMod[ci.Module] = true
@@ -154,9 +155,15 @@ func (n *network) collectionItem(col collection, offered map[string]netItem, fil
 	if len(mods) > 16 {
 		mods = mods[:16] // (what a receiver keeps of an item's instruments: cleanFound)
 	}
+	// who made it: its presets' one maker where they have one (a bank brought
+	// over for its maker: the seeder's banks are Lucy Blake's), else the player
+	by := makerOfAll(bys)
+	if by == "" {
+		by = n.nick()
+	}
 	return netItem{netLibraryItem: netLibraryItem{ID: hex.EncodeToString(sum[:]), Kind: kindCollection,
 		Name: cleanNick(col.Name), Module: mods[0], Modules: mods, Size: int64(len(raw)), Made: made,
-		By: n.nick(), Tags: cleanTags(maker), Count: len(doc.Presets)}, path: path, tags: tags, raw: raw}, true
+		By: by, Tags: cleanTags(maker), Count: len(doc.Presets)}, path: path, tags: tags, raw: raw}, true
 }
 
 // collectionBytes: an offered collection's document, by its id, while the
@@ -210,7 +217,9 @@ func readCollShare(raw []byte) (collShare, []string, error) {
 // takeCollection: the player's press on a collection in the network. Its
 // presets come in as single presets do; then it stands among the player's
 // collections, named for its maker. What could not be had is named in
-// missed, and the rest lands all the same.
+// missed, and the rest lands all the same. Pressed again, it completes the
+// collection taken before - the same one, never a second - with what was
+// missing (nettake.go: a holder's "later" cost Bank 3 23 presets of 125).
 func (n *network) takeCollection(ctx context.Context, id string) (name string, missed []string, err error) {
 	if !n.live() {
 		return "", nil, errors.New("this deployment is not in the network")
@@ -224,39 +233,101 @@ func (n *network) takeCollection(ctx context.Context, id string) (name string, m
 	if n.h.colls == nil || n.h.sounds == nil {
 		return "", nil, errors.New("this deployment keeps no collections")
 	}
-	// taken before, and still here: the same press again makes no copy
-	if name, ok := n.takenHere(kindCollection, id); ok {
-		return name, nil, nil
-	}
-	holders := n.whoHas(kindCollection, id)
-	if !n.hasIncoming(kindCollection, id) {
-		if _, err := n.fetchItem(ctx, kindCollection, id); err != nil { // (verified: the bytes are the id's)
-			return "", nil, err
+	job := jobOf(ctx)
+	prior, before := n.takenCollection(id)
+	if before {
+		n.update(job, func(j *takeJob) { j.Name = prior.Name })
+		if n.collectionMissing(id) == 0 {
+			if raw, _ := n.keptCollectionDoc(id); raw != nil {
+				n.update(job, func(j *takeJob) { j.Total, j.Done = len(prior.Items), len(prior.Items) })
+				return prior.Name, nil, nil // (all here: the same press again makes no copy)
+			}
 		}
 	}
-	defer n.dropCollectionIncoming(id)
-	raw, err := os.ReadFile(filepath.Join(n.incomingDir(), kindCollection, id+".json"))
-	if err != nil {
-		return "", nil, errors.New("that is not here")
+	// its document: kept from the first press, else from a member
+	holders := n.whoHas(kindCollection, id)
+	raw, by := n.keptCollectionDoc(id)
+	if raw == nil {
+		if !n.hasIncoming(kindCollection, id) {
+			if _, err := n.fetchItem(ctx, kindCollection, id); err != nil { // (verified: the bytes are the id's)
+				return "", nil, err
+			}
+		}
+		defer n.dropCollectionIncoming(id)
+		raw, err = os.ReadFile(filepath.Join(n.incomingDir(), kindCollection, id+".json"))
+		if err != nil {
+			return "", nil, errors.New("that is not here")
+		}
+		by = n.incomingBy(kindCollection, id)
 	}
 	doc, _, err := readCollShare(raw)
 	if err != nil {
 		return "", nil, err
 	}
-	by := n.incomingBy(kindCollection, id)
+	n.keepCollectionDoc(id, raw, by)
+	n.update(job, func(j *takeJob) {
+		j.State, j.Total = "taking", len(doc.Presets)
+		if j.Name == "" {
+			j.Name = doc.Name
+		}
+	})
 
 	var items []collItem
+	var makers []string
 	for _, p := range doc.Presets {
-		landed, own, err := n.collectionPreset(ctx, p, holders)
-		if err != nil {
+		if ctx.Err() != nil {
 			missed = append(missed, p.Name)
 			continue
 		}
+		landed, own, err := n.collectionPreset(ctx, p, holders)
+		if err != nil {
+			missed = append(missed, p.Name)
+			n.update(job, func(j *takeJob) { j.Missed = append(j.Missed, p.Name) })
+			continue
+		}
+		n.update(job, func(j *takeJob) { j.Done++ })
 		it := collItem{Kind: "preset", Module: p.Module, Name: landed}
 		if !own {
 			it.From = p.ID
 		}
 		items = append(items, it)
+		// who made each, as the network knows it: a collection whose presets
+		// are all one maker's is that maker's (the seeder's banks are Lucy
+		// Blake's, not the seeder's)
+		maker := n.objectBy("preset", p.ID)
+		if maker == "" {
+			maker = n.heldBy("preset", p.ID)
+		}
+		makers = append(makers, maker)
+	}
+	if one := makerOfAll(makers); one != "" && len(makers) == len(doc.Presets) {
+		by = one
+	}
+	if before {
+		// the same collection, completed: what it lacks is added, what the
+		// player did to it (a name, an order, a preset taken out) stays
+		col, err := n.h.colls.edit(prior.ID, func(c *collection) error {
+			have := map[string]bool{}
+			for _, ci := range c.Items {
+				have[ci.Module+"\x00"+ci.Name] = true
+			}
+			for _, it := range items {
+				if !have[it.Module+"\x00"+it.Name] {
+					c.Items = append(c.Items, it)
+				}
+			}
+			if by != "" && by != "the network" && (looksLikeAFingerprint(c.By) || c.By == "the network") {
+				c.By = by // (a holder's fingerprint stood for its maker before: nettake.go)
+			}
+			return nil
+		})
+		if err != nil {
+			return "", missed, err
+		}
+		n.markTaken(kindCollection, id, n.h.colls.path(col.ID), col.Name)
+		n.helloChanged()
+		n.wake()
+		return col.Name, missed, nil
 	}
 	if len(items) == 0 {
 		return "", missed, errors.New("none of its presets could be had from the members within reach")
@@ -272,17 +343,31 @@ func (n *network) takeCollection(ctx context.Context, id string) (name string, m
 	return col.Name, missed, nil
 }
 
+// looksLikeAFingerprint: a name that is the start of a member's fingerprint
+// (what stands for a member with no name of its own)
+func looksLikeAFingerprint(s string) bool {
+	if len(s) != 8 {
+		return false
+	}
+	for _, r := range s {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
+}
+
 // collectionPreset: one preset a collection names, here under the name it
 // has here - taken before, the player's own already, or taken now
 func (n *network) collectionPreset(ctx context.Context, p collSharePreset, holders []string) (name string, own bool, err error) {
 	if n.excluded(p.Module) {
 		return "", false, fmt.Errorf("%s needs files of its player's", p.Module)
 	}
-	if name, ok := n.takenHere("preset", p.ID); ok {
-		return name, false, nil
-	}
 	if name, ok := n.ownPreset(p.Module, p.ID); ok {
 		return name, true, nil // (the very same bytes, offered from this player's library)
+	}
+	if name, ok := n.presetHere(p); ok {
+		return name, false, nil // (taken before: its copy is here, changed or not)
 	}
 	if !n.hasIncoming("preset", p.ID) {
 		if _, err := n.fetchItemFrom(ctx, "preset", p.ID, holders); err != nil {

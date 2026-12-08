@@ -21,11 +21,11 @@
     <span class="ver" id="rail-version"></span>
   </div>
   <nav class="views" aria-label="Sections">
-    <button type="button" class="not-move" data-view="devices" aria-current="page"><span class="lb" id="view-devices-lb">Live</span><i class="led" id="view-devices-led" aria-hidden="true"></i><span class="vis" id="view-devices-says"></span></button>
+    <button type="button" data-view="devices" aria-current="page"><span class="lb" id="view-devices-lb">Live</span><i class="led" id="view-devices-led" aria-hidden="true"></i><span class="vis" id="view-devices-says"></span></button>
     <button type="button" class="not-move" data-view="rack" aria-current="false" hidden><span class="lb">Rack</span><span class="count" id="view-rack-count" hidden></span></button>
     <button type="button" data-view="modules" aria-current="false"><span class="lb">Instruments</span><span class="count" id="view-modules-badge" hidden title="Updates"></span></button>
     <button type="button" data-view="library" aria-current="false"><span class="lb">Presets</span></button>
-    <button type="button" class="not-move" data-view="stacks" aria-current="false"><span class="lb">Stacks</span></button>
+    <button type="button" data-view="stacks" aria-current="false"><span class="lb">Stacks</span></button>
     <button type="button" data-view="setup" aria-current="false"><span class="lb">Setup</span><span class="count" id="view-network-count" hidden title="Waiting for you in the network"></span></button>
   </nav>
   <!-- a Move: Schwung's own pages are Schwung's (they refuse to be shown inside another page, and its
@@ -59,8 +59,10 @@
     <!-- a device the governor makes wait (devices.go, heldBack): never a silent riddle -->
     <div class="mod-banner gov-waits" id="gov-waits" role="status" aria-live="polite" hidden></div>
     <nav class="rack slots" id="slots" aria-label="Pung devices"></nav>
+    <!-- a Move: what is live in Schwung's Set, from Schwung's own files, each part one press from its Remote UI (movelive.js) -->
+    <div class="mv-live only-move" id="mv-live"></div>
 
-    <div class="empty-state" id="no-devices" hidden>
+    <div class="empty-state not-move" id="no-devices" hidden>
       <p class="kicker">No device yet</p>
       <h2 class="on-push">Load a Pung device on the Push</h2>
       <ol class="steps on-push">
@@ -77,7 +79,7 @@
       <p class="hint">Instruments you have not installed yet are under <a href="#modules" data-goto="modules">Instruments</a>.</p>
     </div>
 
-    <article class="unit" id="unit" hidden>
+    <article class="unit not-move" id="unit" hidden>
       <header class="unit-head">
         <div class="unit-id">
           <p class="kicker" id="unit-kicker"></p>
@@ -230,6 +232,9 @@
       <span class="mod-status" id="stk-status" aria-live="polite"></span>
     </header>
     <p class="lede">A stack is what one project uses of Pung: its devices, their instruments and what each one holds.</p>
+    <!-- the stack in the spotlight: your Set as it plays now (or the one pressed in Local's list). Above the switch,
+         since it is neither list's: Local and Global are what is under it (the owner, 2026-12-08; stacks.js) -->
+    <section class="lx-spot lx-stage lx-spot-stack" id="stk-spot" aria-label="Stack in the spotlight" hidden></section>
     <div class="scope" role="group" aria-label="Where to look">
       <button type="button" data-scope="local" data-of="stk" aria-pressed="true">Local</button>
       <button type="button" data-scope="global" data-of="stk" aria-pressed="false">Global</button>
@@ -298,7 +303,7 @@
           <h2 id="peers-title">Among your deployments</h2>
           <p class="kicker">the inner circle</p>
         </header>
-        <p class="note under">Your instruments' firmware, samples and the other files they keep, and your own presets<span class="not-move">, stacks and racks</span>: in step between the Pungs in your account, directly on your home network. Nothing of this leaves them.</p>
+        <p class="note under">Your instruments' firmware, samples and the other files they keep, and your own presets, stacks and racks: in step between the Pungs in your account, directly on your home network. Nothing of this leaves them.</p>
         <!-- an account asking for this deployment: answered here on a Mac,
              and on the Push itself on a Push (src/peerclaim.go) -->
         <div class="peers-claim" id="peers-claim" hidden role="status"></div>
@@ -322,7 +327,7 @@
         <p class="note under">Instruments and their updates travel to and from the network from the moment this is on, from whoever has them. What you make travels too, if you say so:</p>
         <div class="subs" id="net-subs">
           <label><input type="checkbox" id="net-presets"> My presets</label>
-          <label class="not-move"><input type="checkbox" id="net-stacks"> My stacks</label>
+          <label><input type="checkbox" id="net-stacks"> My stacks</label>
           <span class="note">Off is off both ways: what you do not share, you do not receive. Nothing of an instrument that needs files of yours is ever shared, and what you took in is not passed on.</span>
         </div>
         <p class="rk-err" id="net-err" role="status" hidden></p>
@@ -521,6 +526,7 @@
 <script src="/player.js"></script>
 <script src="/sounds.js"></script>
 <script src="/stacks.js"></script>
+<script src="/movelive.js"></script>
 <script src="/scopes.js"></script>
 <script src="/library.js"></script>
 <script src="/network.js"></script>

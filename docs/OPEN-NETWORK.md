@@ -77,8 +77,11 @@ and not by a setting: see "What never travels".
 - **Nothing is fetched before a player asks for it.** They are listed in the browser; a press takes one
   in. (The first build fetched everything shared, which does not scale past a few members and filled an
   inbox nobody asked for.)
-- **What came from the network is never offered on.** You share what you made here. Without that rule
-  an item bounces between two members, under a new checksum at every hop - seen on the first live run.
+- **What came from the network is never offered on as yours, and is held as itself** (since
+  2026-12-08: "Held for its maker", below). You share what you made here. Without that rule an item
+  bounces between two members, under a new checksum at every hop - seen on the first live run. What a
+  player takes, they also hold for the network: the object's own bytes, under its own id, credited to
+  its maker. One object, one more holder, never a second object.
 - A **collection** (2026-12-06, `src/collnet.go`) is the fourth kind of object: one of the player's own
   collections (`src/collections.go`) whose "Share it on the network" switch is on, offered while they
   share presets. Its bytes are a short canonical document (`pung_collection_share` 1: its name, its colour,
@@ -339,6 +342,116 @@ where everything from the network waits (so coming back to it plays it at once),
 into the player's own presets under its own name - and it is not offered back to the network, because
 it is not theirs to pass on. An instrument whose files are its player's own has no network source at
 all, and the source says in the player's own words why it is empty when it is.
+
+## Held for its maker (2026-12-08)
+
+The owner, of a preset his Move took from Lucy Blake's bank: "isn't the Move also seeding?", then "we must
+of course avoid that duplicates are reseeded", "if I take an original item and adjust it and save it - it
+becomes a new item, correct?", "same for stacks", and "it must be hardened by rigid testing". Until then a
+taken object lived only on its maker's Pungs: a maker who went quiet took it out of the network with them,
+however many players had it.
+
+- **What is held.** Taking a preset or a stack (alone, in a collection, or as a whole Set) keeps the bytes
+  as they came in `<data>/network/held/<kind>/<id>.json`, with a note (`.about`: the item, its maker, the
+  copy it became). The library gets its copy as before. What is held is offered under the object's own id
+  and its maker's name, while the player shares that kind (`heldItems`, `scanLibrary`); the network counts
+  holders by account, so a player's holding is one more holder of the same object.
+- **The maker's name travels with the bytes.** A holder hands on who made an item in a header beside it
+  (`X-Pung-Made-By`, `answerItem`, `callItemBy`), so a player who takes it from a holder and never meets
+  the maker credits the maker, not the holder (found by `TestThreeHoldersOneObject`: before, the third
+  player saw the holder as the maker). A Pung before this says nothing; the taker then goes by what its
+  own index heard, then by the member.
+- **A copy is never a second object, on any of the player's Pungs.** The copy says what it is in its own
+  file: a preset's note (`pung.taken_id`, and `pung.taken_state`, the hash of its sound as it came), a
+  stack's (`from_network`, and `taken_sum`, a checksum of what it holds without its name, its spacing or
+  its key order: `stackContentSum`). The player's other Pungs receive the copy through their own circle
+  and read the same mark, so none of them offers it, and none holds anything it did not take.
+- **Changed, it is the player's own.** A preset whose sound was changed and saved over the copy, and a
+  stack whose content changed, is offered as a new object, as the player's. Tags, a new name, the same
+  sound saved again, other spacing: still the maker's. Save As under a name of the player's is theirs, as
+  it always was (a preset's Save As keeps no note of the network; a rack saved by name in the Rack is
+  written anew). The maker's original stays held beside it.
+- **The player decides.** The original is held while a copy of it is anywhere in the library, changed or
+  renamed; the copy removed, the original goes too.
+- **Opting out lets go** (the owner, the same evening: "If I opt-out on any of the deployment I expect
+  that the received seed list is emptied and the original presets ... are deleted from the device").
+  A kind switched off on a deployment, or the network left (`network_off`), deletes there what is held
+  for makers of that kind and what was received and not taken in (`letGoUnshared`: at the switch, at
+  every library scan, and every round, so a settings import counts too). The player's library is not
+  touched: their copies stay theirs, still marked as the maker's. Switched on again, nothing comes back
+  by itself; a take holds again. Only the player's word does this: a Pung that does not know its
+  account for a moment (a start, pung.live slow) throws nothing away.
+- **What was taken before** has no such mark: a preset with a network note and no hash stays the
+  maker's and is never offered; an unmarked stack in the list of what was taken here stays the maker's
+  while as it came; nothing is held for either (there are no original bytes to hold). The offer cache's
+  readings are filed under a version (`sumsVersion`), so a copy an older Pung summed as an item is read
+  again.
+- **Tests** (`src/nethold_test.go`, four deployments as members in one process): held as itself, with
+  its bytes and its maker; a third player getting it from the holder alone; one object with three
+  holders as a fourth sees it; a copy never a second object (tags, rename, the same sound saved, a
+  stack renamed and written out compactly, the files on the player's other Pung); taking twice holds
+  once, and the same bytes in the library are one offer; a changed preset and a changed stack are the
+  player's, back to the sound it came as is the maker's again; removing the copy lets the original go;
+  opting out of one kind and of the network lets go of what is held and received, keeps the library,
+  brings nothing back on opting in, and a Pung not knowing its account throws nothing away; copies from
+  before; the cache's version; the content checksum. The older tests
+  that said "nothing taken is ever offered" now say "only as itself" (`TestWhatComesInWaitsForItsPlayer`,
+  `TestWhatWasTakenIsHere`, `TestACollectionCrossesWithItsPresets`,
+  `TestTheNetworkIsASourceInTheSoundBrowser`, `TestASetTakenFromTheNetworkIsKeptHereWithItsTracks`).
+- **Not held**: a taken collection's own document (its presets are held; the collection is the
+  player's, naming its maker). A hostile holder could name another maker in the header, as it could in
+  its answers to a search already: the bytes are checked, a name is a member's word.
+
+## Made by, and the maker's recording (2026-12-08)
+
+The owner: "should we mark original unchanged presets taken from the global network", and why a Move's own
+presets show no waveforms. "Build both step by step and test thoroughly."
+
+- **Made by** is a column of the player's own list (Presets, Local): the maker, with the network's mark, of a
+  preset taken from the network whose sound is as it came; "you" for the player's own and for one they changed;
+  "factory" for an instrument's own. The copy keeps its maker's name when it is taken (`pung.taken_maker`); a copy
+  from before finds it in what this Pung holds or heard of the object, and a copy older still by its name, where one
+  maker (not this player) answers to it (`madeOf`, `presetByName`).
+- **A preset is heard by its maker's recording where this Pung cannot record it** (a Move, whose Pung plays
+  nothing; an instrument not installed here: `recordsHere`): only a preset taken as it came, since it IS the
+  maker's object, by its id, from the index as the network's list plays it (`makersClip`). The player's own and a
+  changed copy have none there: another sound's recording would be a lie. On a Move a preset whose instrument is in
+  a slot is still played on the Move; one in no slot now plays its maker's recording instead of standing greyed out.
+- **Tested**: `TestTheListSaysWhoMadeAPreset`, `TestATakenPresetIsHeardByItsMakersRecording`, and
+  `scripts/presets-check.py` with a real pointer (stood in: the column, its four words, its place, the waveform
+  drawn, the press fetching the recording, the dock naming whose it is, a narrow screen; `--real`: a Move's own
+  list). Seen on the owner's Move: 102 Vivace presets named for Lucy Blake, every one with her recording.
+
+## A collection coming in (2026-12-08)
+
+Lucy Blake's Bank 3 reached the owner's Move with 102 of its 125 presets: a holder answers a member at most
+`netAskBurst` requests a minute, the presets were asked for one after another, and the 121st and every one after it
+were counted as missed. Pressing again changed nothing (the collection was here), the page said "taking…" for a
+minute, and the bank was credited to the seeder's fingerprint. The owner: "go", "also show a progress bar for the
+intake". So (`src/nettake.go`):
+
+- **A refusal says when to come back.** The minute's refusal carries `Retry-After` (the rest of that member's
+  minute), the hour's bytes the rest of the hour. A taker waits for the minute and asks again (`callItemPatient`,
+  each wait at most `netWaitMost`, all of them inside the take's time); it does not wait an hour. A holder that sends
+  other bytes than asked is still not asked again: that is a liar, not a busy member.
+- **A collection comes in as a job** that runs to its end if the page goes away (`takeCollectionJob`); a second
+  press while it runs waits for the same job. `GET /api/network/take/progress` says how far each one is (the total,
+  how many are here, which could not be had, and "waiting" with the time a holder named); the page draws it as the
+  instrument install's bar where the row's button was, and a page opened while one runs shows it too.
+- **Pressed again, a collection taken partly is completed**: the same collection (renamed meanwhile or not, a
+  preset taken out of it or not), the presets that are missing and nothing twice. The collection's own document is
+  kept beside what is held for makers (`<data>/network/held/collection/`), so the next press asks nobody for a
+  complete one. A collection taken before the document was kept counts its missing presets by its count on the
+  network against what the player's collection holds, and the next press fetches the document. The list and the
+  collection's own page say "Get the n missing".
+- **A collection whose presets are all one maker's is that maker's**: offered so (`collectionItem`) and taken so,
+  and one credited to a holder's fingerprint before is credited right when the next press completes it.
+- **Tested**: `src/nettake_test.go` (a holder's "later" waited for with a tiny allowance, every preset comes; a
+  collection completed by the next press, renamed meanwhile, one collection, no preset twice, a third press asks
+  nobody; one taken before the document was kept; two presses at once are one take; a bank credited to its maker
+  and a mixed one to its player; the refusal's times), and `scripts/take-check.py` with a real pointer on a Pung's
+  page (the bar, its count and its pause, the toast, "Get the n missing" in the row and on the page, a reload during
+  a take). Seen on the owner's Move: Bank 3 said "Get the 23 missing" after the build.
 
 ## What is tested, and how
 

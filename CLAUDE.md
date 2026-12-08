@@ -1459,9 +1459,10 @@ this network by letting pung core participate as a client."*
   Units only (named as "next"), Pro Tools AAX. A host joins the list the day it is seen playing a device
   ("Pung on macOS" above says how Reaper and Bitwig were). The search titles keep "Ableton Push 3" (what
   people type) and say "VST3 hosts" beside it.
-- **The host's section is named after the host** (the owner, 2026-11-30): Pung's own page calls its first
-  section **Live**, with a green dot while the Set holds Pung devices. Live is the only host there is today;
-  the day Pung learns another host's name it comes in `/api/status` as `host` and the tab follows.
+- **The first section is called Live everywhere** (the owner, 2026-12-08, replacing "named after the host" of
+  2026-11-30: "we should call it live everywhere", "live is a synonym what's live in the daw (regardless which daw)"):
+  Live is what is live in the host, whichever host - Ableton Live, Schwung on a Move (its Set, `movelive.js`), Reaper.
+  The tab, its heading and the foot's "n devices in Live" never take a host's name; the content says which host.
 - **"Ableton Push 3", never "Push 3 Standalone", for where Pung runs** (the owner, 2026-12-07: "remove any occurrence
   of Ableton push standalone, as now all Ableton push is supported regardless if standalone or not"): since the Max
   for Live devices (0.9.0) a Push 3 connected to a computer in Control mode shows Pung's screen too. Public text names
@@ -1601,6 +1602,15 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   Xenia); slots 61..63 are fixed triangle/square/saw. The microQ (Vavra) has no wavetables: its Alt 1/2
   waves are neither in its ROM nor in DSP memory, so they are named, not drawn. OsTIrus reads the TI's
   tables from DSP memory after boot.
+
+- **Vivace on a Move** (built 2026-12-08, unreleased, unannounced; `docs/NATIVE-MODULES.md`, "Vivace on a Move"): the
+  same instrument within a small machine's means, by a build switch (`VIVACE_MOVE`; nothing of it on in any other
+  build): the engine's own 1x in blocks of 128, a vectorised FFT, a router that runs only the processors that are on
+  (the same samples, held by `move/check-vivace.sh`), a rest in silence, voices held to what fits.
+  `move/build-vivace.sh`, `move/measure-vivace.sh <root@move> <presets>`. **`VIVACE_SYNC=1` makes Vivace exactly
+  repeatable** (no render thread): the way to compare two builds byte for byte. On the Move `perf` is installed
+  (no `objdump`: map offsets with `addr2line` in the build container), root is `ssh -i ~/.ssh/id_ed25519 root@<move>`,
+  and a sound takes up to 2 s to load: a measurement starts after it.
 
 ## Writing screens (`push_ui.js`)
 

@@ -117,6 +117,9 @@ func short(account string) string { return account[:min(8, len(account))] }
 // stop. The devices, the host, the surface: none is made.
 func (h *Host) syncAlone(stop chan struct{}) {
 	go h.watchAnswers(stop)
+	if schwungHomeDir != "" {
+		go h.watchKeepRequests(schwungHomeDir, stop) // (the tool's "keep this Set": schwungslots.go)
+	}
 	time.AfterFunc(5*time.Second, backgroundThreads) // (the threads the sync made since the start give way too: lockboost_linux.go)
 	log.Printf("%s: the sync alone (no engine here); the press at the machine is the file peer/%s", here.Name, answerFile)
 	waitForStop()
