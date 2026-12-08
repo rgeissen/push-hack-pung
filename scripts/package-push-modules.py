@@ -103,8 +103,11 @@ def native_commit(mid):
     recipe), not this repository's HEAD. HEAD moves with every commit, so every native
     module looked changed in every release (build-catalog.py's revision check, and a
     new 171 MB source archive each time), while its files were the same."""
+    # (PUNG_GIT_DIR: where this checkout keeps its history when it is a worktree, whose .git names a folder
+    # that is elsewhere in a build container: scripts/build-push-modules.sh)
+    where = ["--git-dir", os.environ["PUNG_GIT_DIR"], "--work-tree", "."] if os.environ.get("PUNG_GIT_DIR") else []
     try:
-        return subprocess.run(["git", "-c", "safe.directory=*", "log", "-1", "--format=%H", "--",
+        return subprocess.run(["git", "-c", "safe.directory=*", *where, "log", "-1", "--format=%H", "--",
                                "native/" + mid, "scripts/recipes/%s.sh" % mid], capture_output=True, text=True).stdout.strip()
     except Exception:
         return ""

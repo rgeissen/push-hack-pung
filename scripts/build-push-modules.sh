@@ -68,5 +68,17 @@ docker run --rm --platform linux/amd64 --network none \
     -v "$PWD/build/recipes:/recipes:ro" -v "$PWD/scripts/recipes:/hand:ro" -v "$PWD/scripts:/s:ro" \
     -v "$PWD/$OUT/modules:/out" -v "$PWD/$OUT/logs:/logs" \
     "$IMAGE" bash /s/build-all.sh "$@"
-docker run --rm --platform linux/amd64 --network none -v "$PWD:/w" -v "$SCHWUNG:/schwung:ro" -w /w "$IMAGE" \
+# A checkout that is a worktree keeps its history in the repository it was made from: its .git is a file that
+# names a folder there. The packaging asks git for the last commit of each of Pung's own instruments
+# (native_commit), and in the container that folder was not there: every own instrument went out with no
+# commit and a "local" source archive (found 2026-12-08, before 0.13.0; until then the .git file was rewritten
+# by hand for each release). The repository's folder is mounted, and the packaging told where this checkout's
+# part of it is (PUNG_GIT_DIR: for this repository alone, the modules' own repositories answer for themselves).
+GITDIR=()
+if [ -f .git ]; then
+    common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+    mine=$(cd "$(git rev-parse --git-dir)" && pwd)
+    GITDIR=(-v "$common:/pung-git:ro" -e "PUNG_GIT_DIR=/pung-git${mine#"$common"}")
+fi
+docker run --rm --platform linux/amd64 --network none -v "$PWD:/w" "${GITDIR[@]}" -v "$SCHWUNG:/schwung:ro" -w /w "$IMAGE" \
     python3 scripts/package-push-modules.py build/catalog-merged.json build/modsrc "$OUT"
