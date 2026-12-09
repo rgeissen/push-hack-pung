@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/presets-check.py <a Pung's page, e.g. http://192.168.0.52:7720> [--real]: the player's own presets list
+"""scripts/presets-check.py <a Pung's page, e.g. http://192.168.0.52:7720> [--real] [--js=src/web/library.js]: the player's own presets list
 (Presets, Local), pressed with a real pointer (Playwright; WebKit). The owner, 2026-12-08: "should we mark original
 unchanged presets taken from the global network", and why a Move's list shows no waveforms.
 
@@ -12,6 +12,10 @@ so no instrument is in a slot), on any Pung's page:
   recordings    (a Move) a preset taken as it came is heard by its maker's recording from the index - its waveform
                 drawn, its press playing it - while the player's own has nothing to hear here and says why
 
+  instruments   every preset of yours counted, how many are shown and why fewer (a Move's "In your slots"), a row of
+                the instruments with presets, a press listing one alone (in a slot or not), a second press undoing it
+
+--js=<file> serves the page's library.js from this tree (a check before any Pung serving it is installed).
 With --real (a Move): the list as the Move has it - every preset that came from the network named for its maker, and
 the waveforms drawn from their makers' recordings.
 Exits 1 on any failed check."""
@@ -72,6 +76,11 @@ def main():
         errors, audio = [], []
         pg.on("pageerror", lambda e: errors.append(str(e)))
         pg.on("response", lambda r: "/v1/index/clip/" in r.url and audio.append(r.status))
+        # --js=<library.js>: the page's script from this tree, before a Pung that serves it is installed anywhere
+        js = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--js=")), "")
+        if js:
+            src = open(js, encoding="utf-8").read()
+            pg.route(re.compile(r".*/library\.js(\?.*)?$"), lambda r: r.fulfill(status=200, content_type="application/javascript", body=src))
         if not real:
             pg.route(re.compile(re.escape(base) + r"/api/library$"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(LIB)))
             pg.route(re.compile(re.escape(base) + r"/api/clips/want$"), clips)
@@ -167,6 +176,34 @@ def main():
                 pg.wait_for_timeout(800)
                 check("two slots: the one chosen is where it goes", len(loads) == n0 + 1 and loads[-1].get("slot") == 1 and loads[-1].get("name") == "Taken", str(loads[-1:]))
                 check("two slots: the menu stands ready again", sel.input_value() == "")
+            # the instruments (the owner, 2026-12-09: "Why does it say in 4 instruments and then i only see vivace presets
+            # and I also cannot filter by instrument as on the global page"): two instruments, on a Move none in a slot
+            two = {"ok": True, "modules": LIB["modules"] + [{"id": "tablor", "name": "Tablor", "type": "sound_generator", "installed": True,
+                   "named": 0, "devices": [], "favourites": [], "user": [{"name": "Tab One", "tags": [], "tagged": []}, {"name": "Tab Two", "tags": [], "tagged": []}]}]}
+            pg.unroute(re.compile(re.escape(base) + r"/api/library$"))
+            pg.route(re.compile(re.escape(base) + r"/api/library$"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(two)))
+            pg.unroute(re.compile(re.escape(base) + r"/api/schwung/slots(\?.*)?$"))
+            pg.route(re.compile(re.escape(base) + r"/api/schwung/slots(\?.*)?$"), lambda r: r.fulfill(status=200, content_type="application/json",
+                     body=json.dumps({"ok": True, "set": "Check", "slots": [{"slot": n, "channel": n, "comps": []} for n in range(1, 5)]})))
+            pg.reload()
+            pg.wait_for_selector("#lib-filter [data-instr]", timeout=20000)
+            pg.wait_for_timeout(2000)
+            status = lambda: pg.locator("#lib-status").inner_text()
+            listed = lambda: sorted(pg.evaluate("[...document.querySelectorAll('#lib-list li .nm')].map(e => e.textContent)"))
+            check("instruments: the count says every preset of yours", "5 presets of yours, in 2 instruments" in status(), status())
+            if move:
+                check("instruments: on a Move the count says how many are shown, and why fewer", "0 shown" in status() and "slots" in status(), status())
+            chips = pg.evaluate("[...document.querySelectorAll('#lib-filter [data-instr]')].map(e => e.textContent)")
+            check("instruments: a row of them, each with how many presets", chips == ["Vivace3", "Tablor2"], str(chips))
+            pg.locator('#lib-filter [data-instr="tablor"]').click()
+            pg.wait_for_timeout(600)
+            check("instruments: a press lists that one alone, in a slot or not", listed() == ["Tab One", "Tab Two"] and "2 shown (Tablor)" in status(), f"{listed()} | {status()}")
+            pg.locator('#lib-filter [data-instr="tablor"]').click()
+            pg.wait_for_timeout(600)
+            check("instruments: pressed again, the view is as it was", pg.locator('#lib-filter [data-instr][aria-pressed="true"]').count() == 0 and "Tab One" not in listed() or not move and "Tab One" in listed(), f"{listed()}")
+            if allb.count() and allb.is_visible():
+                allb.click()
+                pg.wait_for_timeout(800)
             pg.set_viewport_size({"width": 390, "height": 860})
             pg.wait_for_timeout(500)
             check("narrow: the maker is said, you is not", row(pg, "Taken").locator(".lib-made").is_visible() and not row(pg, "Mine").locator(".lib-made").is_visible())

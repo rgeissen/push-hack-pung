@@ -213,9 +213,12 @@
   const counted = (u) => (u.tagged || []).filter((t) => !(onlyPeople && SUGG[t.kind]));
   const hasTag = (u, tag) => counted(u).some((t) => t.tag === tag || t.tag.startsWith(tag + "|"));
   const inColl = (m, u, id) => colls.some((c) => c.id === id && c.items.some((it) => it.kind === "preset" && it.module === m && it.name === u.name));
+  // the picks that filter by tag or collection (an instrument picked is a choice of where to look, not a filter of tags)
+  const tagPicks = () => Object.keys(picks).filter((k) => k !== "Instrument").length;
   const fitsPicks = (u, except, m) => GROUPS.every((g) => g === except || !picks[g] || hasTag(u, picks[g])) &&
     (except === "Collection" || !picks.Collection || m === undefined || inColl(m, u, picks.Collection)) &&
-    (!onlyPeople || counted(u).length > 0 || !Object.keys(picks).length);
+    (except === "Instrument" || !picks.Instrument || m === undefined || m === picks.Instrument) &&
+    (!onlyPeople || counted(u).length > 0 || !tagPicks());
   const fitsQ = (m, u, needle) => !needle || u.name.toLowerCase().includes(needle) || m.name.toLowerCase().includes(needle) ||
     (u.tagged || []).some((t) => leaf(t.tag).toLowerCase().startsWith(needle));
 
@@ -224,9 +227,23 @@
     const box = $("lib-filter");
     if (!box) return;
     const all = [];
-    mods.filter((m) => show !== "slots" || slotOf(m.id)).forEach((m) => m.user.forEach((u) => all.push([m, u]))); // (what is listed: on a Move, what is in your slots)
-    if (!all.length) { box.innerHTML = ""; return; }
+    mods.filter((m) => picks.Instrument ? m.id === picks.Instrument : (show !== "slots" || slotOf(m.id)))
+      .forEach((m) => m.user.forEach((u) => all.push([m, u]))); // (what is listed: the instrument picked, else on a Move what is in your slots)
+    // the instruments, a row of their own (the owner, 2026-12-09: "I also cannot filter by instrument as on the global
+    // page"): every instrument with presets of yours, whatever the view shows, with how many each would list
+    const withPresets = mods.filter((m) => m.user.length);
+    if (!all.length && !withPresets.length) { box.innerHTML = ""; return; }
     let html = "";
+    if (withPresets.length > 1 || picks.Instrument) {
+      const chips = withPresets.map((m) => {
+        const on = picks.Instrument === m.id;
+        const n = m.user.filter((u) => fitsPicks(u, "Instrument", m.id) && fitsQ(m, u, needle)).length;
+        if (!n && !on) return "";
+        const here = MOVE_LIB && show === "slots" && !slotOf(m.id) ? ` title="Not in a slot now"` : "";
+        return `<button type="button" class="tagpick${on ? " on" : ""}" data-instr="${esc(m.id)}" aria-pressed="${on}"${here}>${esc(m.name)}<span class="n">${n}</span></button>`;
+      }).join("");
+      if (chips) html += `<div class="lib-frow" role="group" aria-label="Instrument"><span class="lb">Instrument</span>${chips}</div>`;
+    }
     // tags that fit the letters typed, offered first
     if (needle) {
       const offer = [];
@@ -289,23 +306,24 @@
     const needle = q.trim().toLowerCase();
     const total = mods.reduce((n, m) => n + m.user.length, 0);
     const nmods = mods.filter((m) => m.user.length).length;
-    $("lib-status").textContent = `${total} preset${total === 1 ? "" : "s"} of yours, in ${nmods} instrument${nmods === 1 ? "" : "s"}`;
     $("lib-export").hidden = !total;
     let html = "";
-    let shown = 0;
+    let shown = 0, shownPresets = 0;
     mods.forEach((m) => {
       // a module's rows: its own presets, then its favourite factory presets
       let rows = m.user.filter((u) => fitsPicks(u, "", m.id) && fitsQ(m, u, needle))
         .map((u) => ({ kind: "user", name: u.name, fav: u.fav, ref: { source: "user", name: u.name }, u: u }));
-      const filtering = Object.keys(picks).length > 0;
+      const filtering = tagPicks() > 0;
       m.favourites.filter((f) => f.source === "factory").forEach((f) => rows.push({
         kind: "factory", name: f.name || `#${f.index + 1}`, fav: true, ref: f, src: `Factory${f.bank ? " · " + f.bank : ""} · ${f.index + 1}`,
       }));
       if (filtering) rows = rows.filter((r) => r.kind === "user");
       else if (needle) rows = rows.filter((r) => r.kind === "user" || r.name.toLowerCase().includes(needle) || m.name.toLowerCase().includes(needle));
+      if (picks.Instrument && m.id !== picks.Instrument) return;
       if (!rows.length && (needle || filtering || show === "mine")) return;
-      if (show === "slots" && !slotOf(m.id)) return;
+      if (show === "slots" && !slotOf(m.id) && picks.Instrument !== m.id) return;
       shown++;
+      shownPresets += rows.filter((r) => r.kind === "user").length;
       const [kind, cls] = KIND[m.type] || ["Instrument", ""];
       const devs = devices.filter((d) => m.devices.includes(d.n));
       const sub = [`${m.user.length} of yours`, m.favourites.length ? `${m.favourites.length} favourites` : "",
@@ -364,6 +382,12 @@
       wbox.innerHTML = waiting ? `<span><span class="stag sugg">${waiting}</span> tag${waiting === 1 ? " is" : "s are"} suggested on the presets shown. Confirm what is right, remove what is not.</span><button type="button" class="btn" data-act="confirm-all">Confirm all shown</button>` : "";
     }
     renderFilter(needle);
+    // what the count says is what is listed: all of yours, and how many of them are shown and why fewer (the owner,
+    // 2026-12-09: "Why does it say in 4 instruments and then i only see vivace presets")
+    const allSaid = `${total} preset${total === 1 ? "" : "s"} of yours, in ${nmods} instrument${nmods === 1 ? "" : "s"}`;
+    const pickedName = picks.Instrument ? ((mods.find((m) => m.id === picks.Instrument) || {}).name || picks.Instrument) : "";
+    const why = pickedName ? ` (${pickedName})` : MOVE_LIB && show === "slots" ? " (what is in your slots; With presets lists every instrument)" : "";
+    $("lib-status").textContent = shownPresets < total ? `${allSaid} · ${shownPresets} shown${why}` : allSaid;
     if (!shown && MOVE_LIB && show === "slots" && !needle && !Object.keys(picks).length) html = `<div class="lib-empty">${slots.some((x) => (x.comps || []).length)
       ? "No presets of yours for what is in your slots yet. Take one from the network (Global), or see every instrument."
       : "Nothing is in Schwung's slots yet. Put an instrument in a slot on the Move and its presets appear here."}</div>`;
@@ -599,6 +623,7 @@
         if (!b) return;
         if (b.dataset.act === "clear-picks") { picks = {}; return render(); }
         if (b.dataset.coll) { if (picks.Collection === b.dataset.coll) delete picks.Collection; else picks.Collection = b.dataset.coll; return render(); }
+        if (b.dataset.instr) { if (picks.Instrument === b.dataset.instr) delete picks.Instrument; else picks.Instrument = b.dataset.instr; return render(); }
         const t = b.dataset.pick;
         if (!t) return;
         const g = groupOf(t);
