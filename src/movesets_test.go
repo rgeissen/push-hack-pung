@@ -268,8 +268,18 @@ func TestASetOpenedInLiveIsKnownForItsMoveSet(t *testing.T) {
 		t.Fatalf("a slot's track with other notes was taken as sure: %+v", m)
 	}
 	copyOf := comp("e3bffa69-e580-42df-ba8f-eeec0d40252e", "Set 2 Copy 1", set2Song(), 3)
-	if m := matchMove(p, "", []*moveCompanion{a, copyOf}); m.Sure || len(m.Others) != 1 {
-		t.Fatalf("a Set and its copy: %+v", m)
+	unnamed := *p
+	unnamed.Name = "Something else"
+	if m := matchMove(&unnamed, "", []*moveCompanion{a, copyOf}); m.Sure || len(m.Others) != 1 {
+		t.Fatalf("a Set and its copy, opened under another name: %+v", m)
+	}
+	// as alike as each other, the one of the same name is the Set (the Cloud keeps the Move's name)
+	if m := matchMove(p, "", []*moveCompanion{copyOf, a}); !m.Sure || m.Comp != a {
+		t.Fatalf("a Set and its copy, opened as \"Set 2\": %+v", m)
+	}
+	pc, _ := printSong(set2Song(), "Set 2 Copy 1")
+	if m := matchMove(pc, "", []*moveCompanion{a, copyOf}); !m.Sure || m.Comp != copyOf {
+		t.Fatalf("a Set and its copy, opened as \"Set 2 Copy 1\": %+v", m)
 	}
 }
 

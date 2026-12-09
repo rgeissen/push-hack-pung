@@ -249,6 +249,25 @@ func matchMove(p *movePrint, byID string, comps []*moveCompanion) moveMatch {
 		return moveMatch{}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].s > all[j].s })
+	// as alike as each other (two Sets of empty tracks, a Set and its copy): the one of the same name, where exactly one
+	// is (a Set from the Cloud keeps its Move name; found with the owner's "Set 1 Copy 1" and "Set 2")
+	if len(all) > 1 && all[0].s-all[1].s < 0.2 && strings.TrimSpace(p.Name) != "" {
+		var named []scored
+		for _, x := range all {
+			if all[0].s-x.s < 0.2 && strings.EqualFold(strings.TrimSpace(x.c.Print.Name), strings.TrimSpace(p.Name)) {
+				named = append(named, x)
+			}
+		}
+		if len(named) == 1 {
+			rest := []scored{named[0]}
+			for _, x := range all {
+				if x.c != named[0].c && named[0].s-x.s >= 0.2 {
+					rest = append(rest, x)
+				}
+			}
+			all = rest
+		}
+	}
 	best := all[0]
 	m := moveMatch{Comp: best.c, Score: best.s}
 	for _, x := range all[1:] {
