@@ -766,6 +766,23 @@ polls. And Schwung's own parameter path carries 64 KB, its chain host 16 KB of s
   sound is held to fewer voices. A wide screen shows cards side by side, a phone one column; nothing is asked of
   another host (the two typefaces travel with it). It never calls `resubscribe` (the manager would build the
   frame anew: the JE-8086 page's lesson, `../schwung-je8086/docs/REMOTE_UI.md`).
+- **The modulation matrix is edited on the page** (Vivace 0.1.5, the owner: "Hold the release and build it first
+  properly"). The Matrix tab lists every route of the sound (all 64 slots: the host's controls, and so a Push's
+  Matrix pages, reach the first 16, and 37 of the 102 Library sounds on the owner's Move use more), with its source
+  and knob as lists that move the route, its depth as a bar, its polarity (UNI, or BI with the depth read "±"), and a
+  remove; a row above makes a new one (From, To, Add, at +50% one way; the same route twice and a 65th are refused
+  and say why). The engine's side: `mod_set` as Pung's ASSIGN sends it (with `"make": true` a depth of 0 makes
+  the route instead of removing it), `mod_clear=<slot>` (whatever the slot holds, wherever it leads),
+  `mod_amount=<slot>,<-1..1>` and `mod_bipolar=<slot>,<0|1>`; the depths and polarities come with the state as
+  `ui_mod` (`<slot>:<depth>[:1];...`, the edits keep room for it under the chain host's 16 KB), what may start a
+  route and where it may lead with the page's file (`mod_sources`, `mod_dests`). **A slot made or emptied is left at
+  the synth's defaults** (`init_slot`: a straight curve, power, polarity, stereo and bypass at 0, as the original
+  editor does): the engine's own disconnect empties the names alone, so a route made in a slot used before took over
+  the old route's curve and switches, on the page and through Pung's ASSIGN alike (found building this).
+  Schwung's manager writes a page's values unchanged through a lossless ring (`shmwebring.go`, 256 bytes a value),
+  so a route as JSON arrives whole. Held by `tools/remote_test.py` (a sound of all 64 slots refuses a new route; a
+  route beyond slot 16 takes its depth; a route made, its depth dragged, its polarity, moved to another knob with
+  both, removed, made again in the freed slot at its defaults, the state keeping the routes).
 - **No live motion.** The manager does not poll, so nothing of the sounding engine reaches a page: no playhead,
   no level, no modulated value. The pictures follow the controls, not the sound. What would give it: a way for
   a slot's page to pull a small key often (Schwung's tools have one, `rui_poll`), which is Schwung's to offer.

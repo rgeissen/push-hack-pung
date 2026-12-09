@@ -55,6 +55,8 @@
     outTimer = null;
     for (var k in out) { R.setParam(pre + k, out[k]); }
     out = {};
+    for (var r in rtOut) { R.setParam(pre + r.slice(0, r.indexOf(":")), rtOut[r]); }
+    rtOut = {};
   }
   function send(key, x) {       // the page shows it at once; the engine hears it thirty times a second at most
     var i = IDX[key], p = P[i];
@@ -90,6 +92,7 @@
       } else st[k] = x;
     }
     if (all) for (var key in watchers) show(key);
+    takeUiMod();
     var rev = parseInt(st.ui_rev, 10);
     if (st.ui_file && rev >= 0 && rev !== liveRev && rev !== fetching) fetchLive(rev);
     if (String(st.ui_busy) === "1") askAgain([400, 900, 1600, 2600, 4000]);
@@ -579,39 +582,200 @@
   }
 
   // ---- the routes ----------------------------------------------------------------------------
+  // ---- the routes: the modulation matrix ---------------------------------------------------------
+  // The routes as the engine has them come with the page's file (live.routes: slot, source, knob, their names) and
+  // what may start one and where it may lead (live.mod_sources, live.mod_dests); every route's depth and polarity
+  // with the state (ui_mod, all 64 slots: the host's controls reach the first 16). A route is made with mod_set
+  // (its source, its knob, a depth), emptied by its slot with mod_clear, its depth and polarity set by slot with
+  // mod_amount and mod_bipolar. A new route, or one moved to another source or knob, is the engine's once the page's
+  // file says so: until then the page shows what was asked, and the engine's answer replaces it either way.
+  var MAXR = 64, rtv = {}, rtUiMod = null, rtPaint = [], rtOut = {}, rtHeld = {};
+  var rtAsk = null;             // {gone: {slot: 1}, adding: [[src, dst]], rev, until}: what was asked, until the file follows
+  function parseUiMod(x) {
+    rtv = {};
+    String(x || "").split(";").forEach(function (e) {
+      var f = e.split(":"); if (f.length < 2) return;
+      rtv[+f[0]] = { a: parseFloat(f[1]) || 0, b: f[2] === "1" };
+    });
+  }
+  function takeUiMod() {
+    if (st.ui_mod === rtUiMod) return;
+    var now = Date.now(), mine = {};
+    for (var k in rtHeld) if (rtHeld[k] > now && rtv[k]) mine[k] = rtv[k];
+    rtUiMod = st.ui_mod; parseUiMod(st.ui_mod);
+    for (var s in mine) rtv[s] = mine[s];        // (the page's own hand rules a moment after a drag)
+    rtPaint.forEach(function (f) { f(); });
+  }
+  function rtSend(slot, what, x) {               // depth and polarity: the newest of each slot, thirty times a second at most
+    rtOut[what + ":" + slot] = slot + "," + x;
+    rtHeld[slot] = Date.now() + 900;
+    if (!outTimer) outTimer = setTimeout(flush, 33);
+  }
+  function rtStructure(key, value) {             // a route made, moved or removed: sent at once and in order
+    if (outTimer) { clearTimeout(outTimer); flush(); }
+    R.setParam(pre + key, value);
+  }
+  function srcName(id) {
+    var m = /^macro_control_(\d)$/.exec(id), info = (live && live.info) || {};
+    if (m) { var nm = info["macro" + m[1]]; return nm && !/^MACRO \d$/i.test(nm) ? nm : "Macro " + m[1]; }
+    var l = (live && live.mod_sources) || [];
+    for (var i = 0; i < l.length; i++) if (l[i][0] === id) return l[i][1];
+    return id;
+  }
+  function dstName(key) { var i = IDX[key]; return i == null ? key : P[i][1]; }
+  var SRCGROUPS = [["LFOs", /^lfo_/], ["Envelopes", /^env_/], ["Macros", /^macro_control_/], ["Random", /^random(_\d)?$/],
+                   ["Playing", /./]];
+  function srcSelect(cur, curName) {
+    var sel = el("select"), l = (live && live.mod_sources) || [], had = false, placed = {};
+    sel.setAttribute("aria-label", "Modulation source");
+    var first = el("option", null, "From"); first.value = ""; first.disabled = true; sel.appendChild(first);
+    SRCGROUPS.forEach(function (g) {
+      var og = document.createElement("optgroup"); og.label = g[0];
+      l.forEach(function (s) {
+        if (placed[s[0]] || !g[1].test(s[0])) return;
+        var o = el("option", null, srcName(s[0])); o.value = s[0]; og.appendChild(o); placed[s[0]] = 1;
+        if (s[0] === cur) had = true;
+      });
+      if (og.children.length) sel.appendChild(og);
+    });
+    if (cur && !had) { var o = el("option", null, curName || cur); o.value = cur; sel.insertBefore(o, sel.children[1]); }
+    sel.value = cur || "";
+    return sel;
+  }
+  function dstSelect(cur, curName) {
+    var sel = el("select"), ok = {}, seen = {}, had = false;
+    sel.setAttribute("aria-label", "Modulation target");
+    ((live && live.mod_dests) || []).forEach(function (k) { ok[k] = 1; });
+    var first = el("option", null, "To"); first.value = ""; first.disabled = true; sel.appendChild(first);
+    function add(og, k) { var o = el("option", null, dstName(k)); o.value = k; og.appendChild(o); seen[k] = 1; if (k === cur) had = true; }
+    G.forEach(function (page) {
+      if (page[0] === "matrix") return;
+      var og = document.createElement("optgroup"); og.label = page[1];
+      page[2].forEach(function (k) { if (k && ok[k] && !seen[k]) add(og, k); });
+      if (og.children.length) sel.appendChild(og);
+    });
+    var rest = document.createElement("optgroup"); rest.label = "More";
+    Object.keys(ok).forEach(function (k) { if (!seen[k]) add(rest, k); });
+    if (rest.children.length) sel.appendChild(rest);
+    if (cur && !had) { var o = el("option", null, curName || cur); o.value = cur; sel.insertBefore(o, sel.children[1]); }
+    sel.value = cur || "";
+    return sel;
+  }
+  function selWrap(sel) { var w = el("div", "selw"); w.appendChild(sel); return w; }
+  function routeOf(src, dst) {
+    var r = ((live && live.routes) || []).filter(function (x) { return x.src === src && x.dst === dst && !(rtAsk && rtAsk.gone[x.i]); });
+    return r.length ? r[0] : null;
+  }
+  function asked(what) {                         // the file follows within a second or two; if it never does, show what is
+    var rev = liveRev;
+    rtAsk = rtAsk && rtAsk.rev === rev ? rtAsk : { gone: {}, adding: [], rev: rev };
+    what(rtAsk);
+    rtAsk.until = Date.now() + 5000;
+    var mine = rtAsk;
+    askAgain([300, 700, 1300, 2200, 3500]);
+    setTimeout(function () { if (rtAsk === mine) { rtAsk = null; drawRoutes(); } }, 5200);
+    drawRoutes();
+  }
+  function makeRoute(src, dst, amount, bip) {
+    var j = { src: src, dst: dst, amount: amount, make: true };
+    if (bip != null) j.bipolar = !!bip;
+    rtStructure("mod_set", JSON.stringify(j));
+  }
+  function bar(slot) {                           // a route's depth: drag across, the middle is none; a double press, none
+    var b = el("div", "bar"), fill = el("i");
+    b.appendChild(fill);
+    b.setAttribute("role", "slider"); b.setAttribute("aria-valuemin", "-100"); b.setAttribute("aria-valuemax", "100"); b.tabIndex = 0;
+    function set(x) { x = clamp(Math.round(x * 100) / 100, -1, 1); (rtv[slot] = rtv[slot] || { a: 0, b: false }).a = x; rtSend(slot, "mod_amount", x.toFixed(2)); rtPaint.forEach(function (f) { f(); }); }
+    function at(e) { var r = b.getBoundingClientRect(); return (clamp((e.clientX - r.left) / r.width, 0, 1) - 0.5) * 2; }
+    var down = false;
+    b.addEventListener("pointerdown", function (e) { down = true; b.setPointerCapture(e.pointerId); set(at(e)); });
+    b.addEventListener("pointermove", function (e) { if (down) set(at(e)); });
+    b.addEventListener("pointerup", function () { down = false; }); b.addEventListener("pointercancel", function () { down = false; });
+    b.addEventListener("dblclick", function () { set(0); });
+    b.addEventListener("keydown", function (e) {
+      var d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+      if (!d) return; e.preventDefault(); set(((rtv[slot] && rtv[slot].a) || 0) + d * (e.shiftKey ? 0.1 : 0.01));
+    });
+    b.paint = function () {
+      var t = ((rtv[slot] && rtv[slot].a) || 0) / 2 + 0.5;
+      fill.style.left = (Math.min(t, 0.5) * 100) + "%"; fill.style.width = (Math.abs(t - 0.5) * 100) + "%";
+      b.setAttribute("aria-valuenow", String(Math.round(((rtv[slot] && rtv[slot].a) || 0) * 100)));
+    };
+    return b;
+  }
+  function pct(a) { var n = Math.round(a * 100); return (n > 0 ? "+" : "") + n + "%"; }
   function drawRoutes() {
     var pane = panes.matrix; if (!pane) return;
+    rtPaint = [];
+    if (rtAsk && rtAsk.rev !== liveRev) rtAsk = null;   // (the engine's file has followed: it is the truth again)
+    var all = (live && live.routes) || [], gone = (rtAsk && rtAsk.gone) || {}, adding = (rtAsk && rtAsk.adding) || [];
+    var routes = all.filter(function (r) { return !gone[r.i]; });
+    var used = routes.length + adding.length, full = used >= MAXR;
     pane.textContent = "";
-    var box = el("div", "routes"), routes = (live && live.routes) || [];
+    var box = el("div", "routes");
+
+    // a new route
+    var nr = el("div", "rt new"), ns = srcSelect(store.get("rt.src", "lfo_1")), nd = dstSelect(store.get("rt.dst", ""));
+    var addb = el("button", "add", "Add"), why = el("div", "why");
+    nr.appendChild(el("div", "i", "+")); nr.appendChild(selWrap(ns)); nr.appendChild(el("div", "to", "→")); nr.appendChild(selWrap(nd));
+    var nc = el("div", "ctl"); nc.appendChild(addb);
+    nr.appendChild(why); nr.appendChild(nc);
+    function check() {
+      var had = ns.value && nd.value ? routeOf(ns.value, nd.value) : null;
+      addb.disabled = full || !ns.value || !nd.value || !!had;
+      why.textContent = full ? "All " + MAXR + " slots are in use" : had ? "Already routed, #" + had.i : !nd.value ? "Choose where it goes" : "";
+    }
+    ns.addEventListener("change", function () { store.set("rt.src", ns.value); check(); });
+    nd.addEventListener("change", function () { store.set("rt.dst", nd.value); check(); });
+    addb.addEventListener("click", function () {
+      if (addb.disabled) return;
+      var src = ns.value, dst = nd.value;
+      makeRoute(src, dst, 0.5, null);
+      asked(function (q) { q.adding.push([src, dst]); });
+    });
+    check();
+    box.appendChild(nr);
+
     var head = el("div", "rt h");
-    ["#", "From", "", "To", "Amount", ""].forEach(function (s, i) { head.appendChild(el("div", i === 4 ? "bar" : null, s)); });
-    head.children[4].className = "";
+    ["#", "From", "", "To", "Amount", used + " of " + MAXR].forEach(function (t) { head.appendChild(el("div", null, t)); });
+    head.children[4].className = "bar"; head.lastChild.className = "cnt";
     box.appendChild(head);
-    if (!routes.length) box.appendChild(el("div", "none", "This sound routes nothing"));
+    if (!routes.length && !adding.length) box.appendChild(el("div", "none", "This sound routes nothing yet: choose where from and where to above, then Add"));
+
     routes.forEach(function (r) {
-      var row = el("div", "rt"), key = "modulation_" + r.i + "_amount", i = IDX[key];
-      row.appendChild(el("div", "i", String(r.i))); row.appendChild(el("div", "src", r.source || r.src)); row.appendChild(el("div", "to", "→"));
-      row.appendChild(el("div", "dst", r.dest || r.dst));
-      var bar = el("div", "bar"), fill = el("i"), amt = el("div", "amt");
-      bar.appendChild(fill); row.appendChild(bar); row.appendChild(amt);
-      if (i == null) { bar.style.visibility = "hidden"; amt.textContent = "—"; }
-      else {
-        var p = P[i];
-        var paint = function () {
-          var t = (val[i] - p[4]) / (p[5] - p[4]);
-          fill.style.left = (Math.min(t, 0.5) * 100) + "%"; fill.style.width = (Math.abs(t - 0.5) * 100) + "%";
-          amt.textContent = textOf(i, val[i]);
-        };
-        var set = function (e) { var b = bar.getBoundingClientRect(); held[key] = Date.now() + 600; send(key, p[4] + clamp((e.clientX - b.left) / b.width, 0, 1) * (p[5] - p[4])); paint(); };
-        var down = false;
-        bar.addEventListener("pointerdown", function (e) { down = true; bar.setPointerCapture(e.pointerId); set(e); });
-        bar.addEventListener("pointermove", function (e) { if (down) set(e); });
-        bar.addEventListener("pointerup", function () { down = false; }); bar.addEventListener("pointercancel", function () { down = false; });
-        bar.addEventListener("dblclick", function () { send(key, 0); paint(); });
-        bar.setAttribute("role", "slider"); bar.setAttribute("aria-label", (r.source || "") + " to " + (r.dest || "") + ", amount");
-        (watchers[key] = (watchers[key] || []).filter(function (f) { return !f.route; })).push(Object.assign(paint, { route: true }));
-        paint();
+      var slot = r.i, row = el("div", "rt"), s = srcSelect(r.src, r.source), d = dstSelect(r.dst, r.dest);
+      var b = bar(slot), ctl = el("div", "ctl"), amt = el("div", "amt"), pol = el("button", "pol"), del = el("button", "del", "×");
+      b.setAttribute("aria-label", (r.source || r.src) + " to " + (r.dest || r.dst) + ", amount");
+      pol.setAttribute("aria-label", "Bipolar: both ways around the knob");
+      pol.title = "Unipolar: the source moves the knob one way. Bipolar: both ways around where it stands";
+      del.setAttribute("aria-label", "Remove " + (r.source || r.src) + " to " + (r.dest || r.dst)); del.title = "Remove this route";
+      row.appendChild(el("div", "i", String(slot))); row.appendChild(selWrap(s)); row.appendChild(el("div", "to", "→")); row.appendChild(selWrap(d));
+      ctl.appendChild(amt); ctl.appendChild(pol); ctl.appendChild(del);
+      row.appendChild(b); row.appendChild(ctl);
+      function paint() {
+        var v = rtv[slot] || { a: 0, b: false };
+        b.paint(); amt.textContent = v.b ? "±" + Math.abs(Math.round(v.a * 100)) + "%" : pct(v.a);
+        pol.textContent = v.b ? "BI" : "UNI"; pol.setAttribute("aria-pressed", v.b ? "true" : "false");
       }
+      rtPaint.push(paint); paint();
+      pol.addEventListener("click", function () { var v = rtv[slot] = rtv[slot] || { a: 0, b: false }; v.b = !v.b; rtSend(slot, "mod_bipolar", v.b ? 1 : 0); paint(); });
+      del.addEventListener("click", function () { rtStructure("mod_clear", String(slot)); asked(function (q) { q.gone[slot] = 1; }); });
+      function move() {                          // another source or knob: the route emptied and made again, as it was
+        if (!s.value || !d.value || (s.value === r.src && d.value === r.dst)) return;
+        if (routeOf(s.value, d.value)) { s.value = r.src; d.value = r.dst; amt.textContent = "Already routed"; setTimeout(paint, 1500); return; }
+        var v = rtv[slot] || { a: 0.5, b: false };
+        rtStructure("mod_clear", String(slot));
+        makeRoute(s.value, d.value, v.a, v.b ? 1 : 0);
+        var to = [s.value, d.value];
+        asked(function (q) { q.gone[slot] = 1; q.adding.push(to); });
+      }
+      s.addEventListener("change", move); d.addEventListener("change", move);
+      box.appendChild(row);
+    });
+    adding.forEach(function (x) {
+      var row = el("div", "rt asked");
+      row.appendChild(el("div", "i", "…")); row.appendChild(el("div", "src", srcName(x[0]))); row.appendChild(el("div", "to", "→"));
+      row.appendChild(el("div", "dst", dstName(x[1]))); row.appendChild(el("div", "wait", "Making the route…"));
       box.appendChild(row);
     });
     pane.appendChild(box);

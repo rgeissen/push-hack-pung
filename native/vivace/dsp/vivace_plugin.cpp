@@ -507,9 +507,21 @@ struct Instance {
     // or one removed: the engine held), the routes the sound's file brought
     vital::Value *modAmt[vital::kMaxModulationConnections] = {};
     vital::Value *modBip[vital::kMaxModulationConnections] = {}; // a route's polarity: both ways around the knob, or one
+    // the rest of a slot's settings: its curve's power, stereo and bypass (made as the synth's own editor makes a
+    // route: everything at its default, so a slot used before passes nothing of its old route on: init_slot)
+    vital::Value *modPow[vital::kMaxModulationConnections] = {};
+    vital::Value *modSt[vital::kMaxModulationConnections] = {};
+    vital::Value *modByp[vital::kMaxModulationConnections] = {};
     std::string destJson; // ["key", ...] (resolve_controls)
     std::mutex modMu;
-    std::vector<std::tuple<std::string, std::string, float, int>> modPending; // (modMu) bipolar: -1 as it is, 0, 1
+    struct ModOp {
+        std::string src, dst; // a route by its source and knob (mod_set) ...
+        float amount;         // ... its depth, 0 removing it
+        int bip;              // its polarity: -1 the default, 0, 1
+        int clear;            // or a slot emptied whatever it holds (mod_clear: 1..64), 0 for none
+        bool make;            // a depth of 0 makes the route (or keeps it) instead of removing it ("make": the page)
+    };
+    std::vector<ModOp> modPending; // (modMu) in the order they came
     std::string baseRoutes;                                              // (infoMu)
 };
 
@@ -1672,6 +1684,12 @@ void resolve_controls(Instance *in) {
         in->modAmt[i] = it == c.end() ? nullptr : it->second;
         auto bp = c.find("modulation_" + std::to_string(i + 1) + "_bipolar");
         in->modBip[i] = bp == c.end() ? nullptr : bp->second;
+        auto pw = c.find("modulation_" + std::to_string(i + 1) + "_power");
+        in->modPow[i] = pw == c.end() ? nullptr : pw->second;
+        auto st = c.find("modulation_" + std::to_string(i + 1) + "_stereo");
+        in->modSt[i] = st == c.end() ? nullptr : st->second;
+        auto by = c.find("modulation_" + std::to_string(i + 1) + "_bypass");
+        in->modByp[i] = by == c.end() ? nullptr : by->second;
     }
     vital::output_map &mono = in->synth->eng()->getMonoModulations(), &poly = in->synth->eng()->getPolyModulations();
     for (int o = 0; o < vital::kNumOscillators; o++) {
@@ -1758,13 +1776,14 @@ void mod_set(Instance *in, const char *val) {
     const std::string src = j.value("src", std::string()), dst = j.value("dst", std::string());
     const float a = std::max(-1.0f, std::min(1.0f, j.value("amount", 0.0f)));
     const int bip = j.count("bipolar") && j["bipolar"].is_boolean() ? (j["bipolar"].get<bool>() ? 1 : 0) : -1;
+    const bool make = j.count("make") && j["make"].is_boolean() && j["make"].get<bool>(); // (the page's: 0 is a depth, not a removal)
     if (!is_mod_source(src) || in->destJson.find("\"" + dst + "\"") == std::string::npos) return;
     bool queued = false; // a removal or a new route of it waiting for the io thread: this goes behind it, in order
     {
         std::lock_guard<std::mutex> l(in->modMu);
-        for (const auto &t : in->modPending) queued = queued || (std::get<0>(t) == src && std::get<1>(t) == dst);
+        for (const auto &t : in->modPending) queued = queued || t.clear > 0 || (t.src == src && t.dst == dst);
     }
-    if (a != 0.0f && !queued) {
+    if ((a != 0.0f || make) && !queued) {
         for (const auto &m : heavy_of(in)->mods) {
             const int i = std::get<0>(m) - 1;
             if (std::get<1>(m) == src && std::get<2>(m) == dst && i >= 0 && i < vital::kMaxModulationConnections && in->modAmt[i]) {
@@ -1776,14 +1795,25 @@ void mod_set(Instance *in, const char *val) {
     }
     {
         std::lock_guard<std::mutex> l(in->modMu);
-        in->modPending.emplace_back(src, dst, a, bip);
+        in->modPending.push_back({src, dst, a, bip, 0, make});
     }
     in->reqCv.notify_one();
 }
 
-// the io thread: the routes waiting, made or removed with the engine held
+// A slot as the synth's own editor leaves a route it makes or removes: a straight curve, and its depth, power,
+// polarity, stereo and bypass at their defaults (the engine's disconnect empties the names alone, so a route made
+// in a slot used before took over the old route's curve and switches). With the engine held.
+void init_slot(Instance *in, int i) {
+    if (i < 0 || i >= vital::kMaxModulationConnections) return;
+    if (vital::ModulationConnection *c = in->synth->getModulationBank().atIndex(i))
+        if (c->modulation_processor && c->modulation_processor->lineMapGenerator()) c->modulation_processor->lineMapGenerator()->initLinear();
+    for (vital::Value *v : {in->modAmt[i], in->modPow[i], in->modBip[i], in->modSt[i], in->modByp[i]})
+        if (v) v->set(0.0f);
+}
+
+// the io thread: the routes waiting, made or removed with the engine held, in the order they came
 void apply_mod_sets(Instance *in) {
-    std::vector<std::tuple<std::string, std::string, float, int>> todo;
+    std::vector<Instance::ModOp> todo;
     {
         std::lock_guard<std::mutex> l(in->modMu);
         todo.swap(in->modPending);
@@ -1791,26 +1821,34 @@ void apply_mod_sets(Instance *in) {
     if (todo.empty() || !in->synth) return;
     in->synth->pauseProcessing(true);
     for (const auto &t : todo) {
-        const std::string &src = std::get<0>(t), &dst = std::get<1>(t);
-        const float a = std::get<2>(t);
-        int i = in->synth->getConnectionIndex(src, dst);
-        if (a == 0.0f) {
+        if (t.clear > 0) { // a slot emptied (the page's remove): whatever route it holds, wherever that leads
+            const int i = t.clear - 1;
+            vital::ModulationConnection *c = in->synth->getModulationBank().atIndex(i);
+            if (c && !c->source_name.empty()) {
+                in->synth->disconnectModulation(c);
+                init_slot(in, i);
+            }
+            continue;
+        }
+        int i = in->synth->getConnectionIndex(t.src, t.dst);
+        if (t.amount == 0.0f && !t.make) {
             if (i >= 0) {
-                in->synth->disconnectModulation(src, dst);
-                if (in->modAmt[i]) in->modAmt[i]->set(0.0f);
+                in->synth->disconnectModulation(t.src, t.dst);
+                init_slot(in, i);
             }
             continue;
         }
         if (i < 0) {
-            in->synth->connectModulation(src, dst);
-            i = in->synth->getConnectionIndex(src, dst);
+            in->synth->connectModulation(t.src, t.dst);
+            i = in->synth->getConnectionIndex(t.src, t.dst);
+            if (i >= 0) init_slot(in, i); // (a new route: nothing of the slot's last one)
         }
         if (i < 0) {
-            plog("no free modulation slot for %s > %s", src.c_str(), dst.c_str());
+            plog("no free modulation slot for %s > %s", t.src.c_str(), t.dst.c_str());
             continue;
         }
-        if (in->modAmt[i]) in->modAmt[i]->set(a);
-        if (std::get<3>(t) >= 0 && in->modBip[i]) in->modBip[i]->set(float(std::get<3>(t))); // (else the source's own: the engine's default)
+        if (in->modAmt[i]) in->modAmt[i]->set(t.amount);
+        if (t.bip >= 0 && in->modBip[i]) in->modBip[i]->set(float(t.bip));
     }
     refresh_heavy(in);
     in->synth->pauseProcessing(false);
@@ -2268,6 +2306,24 @@ void v2_set_param(void *instance, const char *key, const char *val) {
         in->reqCv.notify_one();
     } else if (!strcmp(key, "mod_set")) {
         if (in->ready.load()) mod_set(in, val);
+    } else if (!strcmp(key, "mod_amount") || !strcmp(key, "mod_bipolar")) {
+        // a route's depth (-1..1) or polarity (0, 1) by its slot ("<slot>,<value>"; the page's matrix): every slot,
+        // where the controls the host lists reach the first 16, and whatever knob or control the route leads to
+        int slot = 0;
+        double x = 0;
+        if (in->ready.load() && sscanf(val, "%d,%lf", &slot, &x) == 2 && slot >= 1 && slot <= vital::kMaxModulationConnections) {
+            vital::Value *v = key[4] == 'a' ? in->modAmt[slot - 1] : in->modBip[slot - 1];
+            if (v) v->set(key[4] == 'a' ? float(std::max(-1.0, std::min(1.0, x))) : (x > 0.5 ? 1.0f : 0.0f));
+        }
+    } else if (!strcmp(key, "mod_clear")) { // a slot emptied (the page's matrix), by the io thread
+        const int slot = atoi(val);
+        if (in->ready.load() && slot >= 1 && slot <= vital::kMaxModulationConnections) {
+            {
+                std::lock_guard<std::mutex> l(in->modMu);
+                in->modPending.push_back({std::string(), std::string(), 0.0f, -1, slot, false});
+            }
+            in->reqCv.notify_one();
+        }
     } else if (!strcmp(key, "gain")) {
         in->gain = std::max(0.01f, std::min(2.0f, float(atof(val)) / 100.0f));
     } else if (!strcmp(key, "all_notes_off")) {
@@ -2422,7 +2478,7 @@ int state_text(Instance *in, char *buf, int len) {
     AP("{\"v\":2,\"file\":\"%s\",\"bank\":%d,\"preset\":%d,\"name\":\"%s\",\"gain\":%d,\"edits\":{", jesc(file).c_str(), bank, preset,
        jesc(name).c_str(), int(std::lround(in->gain.load() * 100)));
     bool first = true;
-    for (size_t i = 0; i < in->allControls.size() && off < (MEANS.remote ? 11000 : 15000); i++) {
+    for (size_t i = 0; i < in->allControls.size() && off < (MEANS.remote ? 10300 : 15000); i++) {
         const auto &c = in->allControls[i];
         const float v = c.first == "polyphony" ? float(poly) : c.second->value();
         if (i < base.size() && std::fabs(v - base[i]) <= 1e-6f * std::max(1.0f, std::fabs(v))) continue;
@@ -2493,6 +2549,21 @@ int state_text(Instance *in, char *buf, int len) {
             AP("%s%s", i ? "," : "", one);
         }
         AP("\"");
+        // every route's depth and polarity, by slot (the controls above reach the first 16 slots; a sound may fill all
+        // 64): "<slot>:<depth -1..1>[:1 where both ways];..." (at most 64 x 11 bytes: the edits above leave room for it)
+        AP(",\"ui_mod\":\"");
+        {
+            const std::shared_ptr<const Heavy> h = heavy_of(in);
+            bool first = true;
+            for (const auto &m : h->mods) {
+                const int i = std::get<0>(m) - 1;
+                if (i < 0 || i >= vital::kMaxModulationConnections) continue;
+                AP("%s%d:%.2f%s", first ? "" : ";", i + 1, in->modAmt[i] ? double(in->modAmt[i]->value()) : 0.0,
+                   in->modBip[i] && in->modBip[i]->value() > 0.5f ? ":1" : "");
+                first = false;
+            }
+        }
+        AP("\"");
     }
     AP("}");
     return off < len ? off : -1;
@@ -2508,6 +2579,12 @@ void remote_write(Instance *in) {
     std::string o = "{\"info\":{" + h->info + "},\"wave\":" + (h->waveView.empty() ? "null" : h->waveView) +
                     ",\"lfos\":" + (h->lfoShapes.empty() ? "null" : h->lfoShapes) + ",\"routes\":" + (h->routes.empty() ? "null" : h->routes) +
                     ",\"tables\":" + (h->tables.empty() ? "null" : h->tables);
+    { // what a route may start from (in the order the assign screen offers them) and the knobs it may reach
+        std::string ms = "[", tmp;
+        for (size_t i = 0; i < sizeof(kModSources) / sizeof(kModSources[0]); i++)
+            ms += std::string(i ? "," : "") + "[\"" + kModSources[i] + "\",\"" + jesc(source_name(kModSources[i], tmp)) + "\"]";
+        o += ",\"mod_sources\":" + ms + "],\"mod_dests\":" + (in->destJson.empty() ? std::string("[]") : in->destJson);
+    }
     {
         std::lock_guard<std::mutex> l(in->infoMu);
         o += ",\"wt_lib\":" + (in->libNames.empty() ? std::string("null") : in->libNames);

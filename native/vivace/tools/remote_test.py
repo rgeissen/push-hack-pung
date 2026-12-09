@@ -6,8 +6,9 @@ browser engine (WebKit): the stand-in hands the page the state's plain fields at
 after the last write of a gesture, as the manager does, serves the module's files, and takes the page's writes.
 Checked: the page builds from a real state, every control is there, a knob dragged is the engine's value in the
 engine's own words, a switch and a list are, a sound of the Library loads with what it carries and the page
-follows, the pictures draw, and nothing sticks out on a phone."""
-import functools, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+follows, the pictures draw, the modulation matrix makes, changes, moves and removes routes in the engine (every
+slot of 64, a reused slot at its defaults), and nothing sticks out on a phone."""
+import functools, http.server, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
 
 mod = os.path.abspath(sys.argv[1]); presets = os.path.abspath(sys.argv[2])
 shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
@@ -177,8 +178,114 @@ with sync_playwright() as p:
     pg.click('.tab[data-tab="osc"]'); pg.wait_for_timeout(400)
     inked = pg.evaluate("""Array.from(document.querySelectorAll('[data-pane=osc] canvas')).filter(c => { var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = 0; for (var i = 3; i < d.length; i += 4) if (d[i]) n++; return n > 200; }).length""")
     check(inked >= 3, "the oscillators' tables are drawn from the engine's file (%d pictures)" % inked)
-    pg.click('.tab[data-tab="matrix"]'); pg.wait_for_timeout(300)
-    routes = pg.locator(".rt:not(.h)").count(); check(routes == len(json.loads(get("mod_routes")) or []), "the routes are the engine's (%d)" % routes)
+    # the modulation matrix: every route the engine has, a new one made, its depth, its polarity, moved, removed
+    def eroutes(): return json.loads(get("mod_routes")) or []
+    def uimod():
+        out = {}
+        for e in (json.loads(get("state")).get("ui_mod") or "").split(";"):
+            f = e.split(":")
+            if len(f) >= 2: out[int(f[0])] = (float(f[1]), len(f) > 2 and f[2] == "1")
+        return out
+    def until(f, n=40):
+        for _ in range(n):
+            pg.wait_for_timeout(150)
+            if f(): return True
+        return False
+    ROW = ".rt:not(.h):not(.new):not(.asked)"
+    def rowof(slot):
+        r = pg.locator(ROW).filter(has=pg.locator(".i", has_text=re.compile("^%d$" % slot))).first
+        r.scroll_into_view_if_needed(); return r
+    # a sound of the Library with the most routes (most fill more than the 16 slots the host's controls reach)
+    def nroutes(f):
+        try: d = json.load(open(os.path.join(presets, f)))
+        except Exception: return 0
+        def find(o):
+            if isinstance(o, dict):
+                if isinstance(o.get("modulations"), list): return o["modulations"]
+                for v in o.values():
+                    r = find(v)
+                    if r: return r
+            elif isinstance(o, str) and o.startswith("{"):
+                try: return find(json.loads(o))
+                except Exception: return None
+            return None
+        return sum(1 for m in (find(d) or []) if isinstance(m, dict) and m.get("source"))
+    files = sorted((f for f in os.listdir(presets) if f.endswith(".json")), key=nroutes)
+    def load_named(name):
+        pg.click('.tab[data-tab="sounds"]'); pg.wait_for_timeout(300)
+        pg.locator(".bank", has_text="Library").click(); pg.wait_for_timeout(200)
+        pg.locator(".row .go", has_text=name).first.click()
+        check(until(lambda: json.loads(get("state"))["name"] == name and json.loads(get("state")).get("ui_busy") == 0 and pg.inner_text("#sound-name").strip() == name, 80),
+              "a Library sound loaded (%s, %d routes)" % (name, nroutes(name + ".json")))
+        pg.click('.tab[data-tab="matrix"]'); pg.wait_for_timeout(300)
+        until(lambda: pg.locator(ROW).count() == len(eroutes()))
+    full = [f for f in files if nroutes(f) >= 64]
+    if full:   # every slot in use: nothing more can be made, and the page says why
+        load_named(full[0][:-5])
+        check(pg.locator(".rt.new .add").is_disabled() and "All 64 slots" in pg.inner_text(".rt.new .why"), "a sound with all 64 slots routed offers no new route, and says why")
+    load_named(next(f for f in reversed(files) if 16 < nroutes(f) < 60)[:-5])
+    er = eroutes(); routes = pg.locator(ROW).count()
+    check(routes == len(er), "the routes are the engine's (%d)" % routes)
+    um = uimod()
+    check(set(um) == set(r["i"] for r in er), "every route's depth and polarity come with the state, all 64 slots (%d)" % len(um))
+    high = [r for r in er if r["i"] > 16]
+    if high:   # a route beyond the 16 the host's controls reach: its depth dragged on the page is the engine's
+        r = high[0]; bx = rowof(r["i"]).locator(".bar").bounding_box()
+        pg.mouse.click(bx["x"] + bx["width"] * 0.85, bx["y"] + bx["height"] / 2)
+        check(until(lambda: abs(uimod().get(r["i"], (9,))[0] - 0.7) < 0.03), "a route in slot %d (beyond 16) takes its depth from the page (%s)" % (r["i"], uimod().get(r["i"])))
+    else:
+        check(False, "the sound under test has a route beyond slot 16")
+    taken = set((x["src"], x["dst"]) for x in er)
+    src, dst, dst2 = "lfo_3", "filter_1_cutoff", "filter_2_cutoff"
+    for s_, d_ in (("lfo_3", "filter_1_cutoff"), ("lfo_4", "filter_1_resonance"), ("random_2", "osc_2_level")):
+        if (s_, d_) not in taken and (s_, dst2) not in taken: src, dst = s_, d_; break
+    n0 = len(er)
+    pg.select_option(".rt.new select[aria-label='Modulation source']", src)
+    pg.select_option(".rt.new select[aria-label='Modulation target']", dst)
+    pg.click(".rt.new .add")
+    check(until(lambda: any(x["src"] == src and x["dst"] == dst for x in eroutes())), "Add makes the route in the engine (%s -> %s)" % (src, dst))
+    check(until(lambda: pg.locator(ROW).count() == n0 + 1 and pg.locator(".rt.asked").count() == 0), "the page shows it as the engine's, nothing waiting (%d rows)" % pg.locator(ROW).count())
+    made = next(x for x in eroutes() if x["src"] == src and x["dst"] == dst); slot = made["i"]
+    check(abs(uimod().get(slot, (0,))[0] - 0.5) < 0.01 and not uimod()[slot][1], "a new route starts at +50%, one way")
+    pg.select_option(".rt.new select[aria-label='Modulation source']", src)
+    pg.select_option(".rt.new select[aria-label='Modulation target']", dst)
+    check(pg.locator(".rt.new .add").is_disabled() and "Already routed" in pg.inner_text(".rt.new .why"), "the same route twice is not offered")
+    row = rowof(slot)
+    row.scroll_into_view_if_needed(); bx = row.locator(".bar").bounding_box()
+    pg.mouse.move(bx["x"] + bx["width"] * 0.6, bx["y"] + bx["height"] / 2); pg.mouse.down()
+    pg.mouse.move(bx["x"] + bx["width"] * 0.25, bx["y"] + bx["height"] / 2, steps=6); pg.mouse.up()
+    check(until(lambda: abs(uimod()[slot][0] + 0.5) < 0.03), "its depth dragged to -50%% is the engine's (%s)" % (uimod()[slot],))
+    said = "%+d%%" % round(uimod()[slot][0] * 100)
+    check(row.locator(".amt").inner_text().strip() == said, "the page says what the engine has (%s)" % said)
+    row.locator(".pol").click()
+    check(until(lambda: uimod()[slot][1]), "the polarity pressed: both ways, in the engine")
+    pg.wait_for_timeout(1000)
+    check(row.locator(".pol").get_attribute("aria-pressed") == "true" and row.locator(".pol").inner_text().strip() == "BI" and row.locator(".amt").inner_text().strip() == "±%d%%" % abs(round(uimod()[slot][0] * 100)),
+          "the page keeps both after the engine's state came back (BI, %s)" % row.locator(".amt").inner_text().strip())
+    row.locator("select[aria-label='Modulation target']").select_option(dst2)
+    def moved_now():
+        m = next((x for x in eroutes() if x["src"] == src and x["dst"] == dst2), None)
+        return m if m and m["i"] in uimod() and not any(x["src"] == src and x["dst"] == dst for x in eroutes()) else None
+    ok = until(lambda: moved_now() is not None)
+    moved = moved_now()
+    check(ok and moved and abs(uimod()[moved["i"]][0] + 0.5) < 0.03 and uimod()[moved["i"]][1], "To changed: the route leads to %s with its depth and polarity, and no longer to %s" % (dst2, dst))
+    until(lambda: pg.locator(".rt.asked").count() == 0 and pg.locator(ROW).count() == n0 + 1)
+    slot = moved["i"]
+    rowof(slot).locator(".del").click()
+    check(until(lambda: not any(x["src"] == src for x in eroutes() if x["dst"] in (dst, dst2)) and len(eroutes()) == n0), "remove takes it out of the engine")
+    check(until(lambda: pg.locator(ROW).count() == n0), "and off the page")
+    # the slot it left, made anew: nothing of the old route's (its polarity was both ways)
+    pg.select_option(".rt.new select[aria-label='Modulation source']", src)
+    pg.select_option(".rt.new select[aria-label='Modulation target']", dst)
+    pg.click(".rt.new .add")
+    check(until(lambda: any(x["src"] == src and x["dst"] == dst for x in eroutes())), "a route made again")
+    again = next(x for x in eroutes() if x["src"] == src and x["dst"] == dst)
+    check(again["i"] == slot and not uimod()[again["i"]][1] and abs(uimod()[again["i"]][0] - 0.5) < 0.01,
+          "in the slot the removed one left (%d), at its defaults: +50%%, one way" % again["i"])
+    st_ = json.loads(get("state"))
+    check(any(m[0] == again["i"] and m[1] == src and m[2] == dst for m in st_.get("mods", [])), "the sound's state keeps the routes as they now are (a Set saved has them)")
+    rowof(again["i"]).locator(".del").click()
+    check(until(lambda: len(eroutes()) == n0), "and removed again, the sound routes as it did")
     if shots:
         os.makedirs(shots, exist_ok=True)
         for t in ("sounds", "play", "osc", "filter", "env", "lfo", "fx", "matrix", "voice"):
