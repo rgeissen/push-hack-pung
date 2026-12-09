@@ -28,6 +28,9 @@ int main(int argc, char **argv) {
     printf(" took");
     for (int i = 0; i < n + 1; i++) printf(" %d", got[i]);
     std::string other = std::string("\"") + argv[0] + "\" \"" + base + "\" \"" + tmp + "\" other";
+#ifdef _WIN32
+    other = "\"" + other + "\""; // (cmd.exe takes the outer quotes off a command that begins with one)
+#endif
     printf("; another process: ");
     fflush(stdout);
     if (system(other.c_str()) != 0) return 2;
@@ -55,6 +58,16 @@ func TestAnEmulatorTakesAsManyPlacesAsItsPungSays(t *testing.T) {
 			t.Skip("no C++ compiler here")
 		}
 	}
+	exe := ""
+	if onWindows {
+		// a PC's emulators are built with Pung's layer for Windows in front of them (windows/compat: fcntl's locks,
+		// O_CLOEXEC, open's paths), by the compilers windows/build-pack.py makes; the header is held as they build it
+		w, _ := filepath.Abs(filepath.Join("..", "build", "windows", "pack", "bin", "c++.exe"))
+		if _, err := os.Stat(w); err != nil {
+			t.Skip("the PC's compilers with Pung's layer for Windows are made by windows/build-pack.py")
+		}
+		cxx, exe = w, ".exe"
+	}
 	first, err := os.ReadFile(filepath.Join("..", "native", "nodalred", "dsp", "emu_permit.h"))
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +82,7 @@ func TestAnEmulatorTakesAsManyPlacesAsItsPungSays(t *testing.T) {
 	if err := os.WriteFile(src, []byte(emuPermitProbe), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(dir, "probe")
+	bin := filepath.Join(dir, "probe"+exe)
 	inc, _ := filepath.Abs(filepath.Join("..", "native", "nodalred", "dsp"))
 	if out, err := exec.Command(cxx, "-std=c++17", "-I", inc, "-o", bin, src, "-lpthread").CombinedOutput(); err != nil {
 		t.Fatalf("the header does not compile: %v\n%s", err, out)

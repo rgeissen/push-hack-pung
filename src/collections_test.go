@@ -198,21 +198,28 @@ func TestASampleIsCollectedInMovesWords(t *testing.T) {
 			t.Errorf("took %q", p)
 		}
 	}
-	// a path on this machine: in Move's words; Live's own folders: nothing
-	if it, ok := sampleItem("/data/Music/Ableton/User Library/Samples/Kick.wav", "mrsample"); !ok ||
+	// a path on this machine: in Move's words; Live's own folders: nothing. (On a PC the User Library is a folder of
+	// Windows', not a link to Move's: movepaths_windows.go; the fixture above is a Push's.)
+	userLib, core, sets := "/data/Music/Ableton/User Library", "/data/Music/Ableton/Live 12 Core Library", "/data/Music/Ableton/Sets"
+	if onWindows {
+		docs := `C:\Users\player\Documents\Ableton`
+		userLib, core, sets = docs+`\User Library`, docs+`\Live 12 Core Library`, docs+`\Sets`
+		moveUserLibrary, abletonDir = userLib, docs
+	}
+	if it, ok := sampleItem(filepath.Join(userLib, "Samples", "Kick.wav"), "mrsample"); !ok ||
 		it.Path != "/data/UserData/UserLibrary/Samples/Kick.wav" || it.Name != "Kick.wav" || it.Module != "mrsample" {
 		t.Fatalf("a file of the User Library as a collection keeps it: %+v %v", it, ok)
 	}
-	if _, ok := sampleItem("/data/Music/Ableton/Live 12 Core Library/Samples/Clap.aif", ""); ok {
+	if _, ok := sampleItem(filepath.Join(core, "Samples", "Clap.aif"), ""); ok {
 		t.Fatal("a file of the Core Library is collected: its path differs from machine to machine")
 	}
-	if collPathOf("/data/Music/Ableton/Sets/Take 1.wav") != "" {
+	if collPathOf(filepath.Join(sets, "Take 1.wav")) != "" {
 		t.Fatal("a Set's file has a collection's path")
 	}
 
 	_, c := testColls(t)
 	kits, _ := c.create("Kits", "")
-	onDisk := collItem{Kind: "sample", Module: "mrsample", Path: "/data/Music/Ableton/User Library/Samples/Kick.wav"}
+	onDisk := collItem{Kind: "sample", Module: "mrsample", Path: filepath.Join(userLib, "Samples", "Kick.wav")}
 	words := collItem{Kind: "sample", Path: "/data/UserData/UserLibrary/Samples/Kick.wav"}
 	if err := c.put(kits.ID, onDisk, true); err != nil {
 		t.Fatal(err)
