@@ -1435,7 +1435,10 @@ func (h *Host) moveSetRoutes(mux *http.ServeMux) {
 // moveModulesPrefix: where a Move keeps Schwung's instruments, as a slot's state names a file of one
 const moveModulesPrefix = "/data/UserData/schwung/modules/"
 
-var moveFileRe = regexp.MustCompile(`/data/UserData/[^"\\]+`)
+// (a path ends at the end of its JSON string, or where a module's own state goes on to its next setting: Tablor keeps
+// "<wavetable path>;wt1_pos=60;…" in one string, and the whole of it was said to the player as a file's name, seen in
+// Live 12 on 2026-12-09)
+var moveFileRe = regexp.MustCompile(`/data/UserData/[^"\\;|\x00-\x1f]+`)
 
 // localizeMovePaths: the companion with every path into the Move's instrument folders made this machine's (the sync puts
 // an instrument's own files into its folder here, under the same names), and a note for each file a slot names that is

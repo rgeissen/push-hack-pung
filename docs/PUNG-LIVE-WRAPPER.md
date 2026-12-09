@@ -37,6 +37,10 @@ for Live, use it as before.
 
 ## What it needs
 
+**Seen since in Live 12.4.16 Suite** (2026-12-09, the owner's Mac): the screen in Live's chain works there too; only
+the face on a Push in Control mode needs Live 13 (its view state API). A Move Set's slots come as these devices where
+Max for Live runs, and as plugins where it does not (docs/MOVE-SETS-IN-LIVE.md, "Live 12").
+
 **Ableton Live 13 with Max for Live** (the owner, 2026-12-04: both faces, the screen in Live's device chain
 and Pung's screen on a Push in Control mode, are offered for Live 13 only; the Push half needs Live's view
 state API, 13.0b29 or later, and the chain was only ever tried in Live 13). Max for Live is part of Live

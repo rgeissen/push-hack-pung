@@ -226,6 +226,13 @@ func TestASlotsFilesAreFoundHereOrSaid(t *testing.T) {
 	if string(c.Stack.Entries[0].Patch.Modules[0].State) != string(state) {
 		t.Fatal("the companion itself was changed")
 	}
+	// a state that goes on to its next setting after a path, as Tablor's does: the file's name alone is said
+	tab := json.RawMessage(`{"state":"/data/UserData/UserLibrary/Wavetables/Neu KatalYst/NK - AGE.wt2048;wt1_pos=60;wt1_uni=4;flt_freq=75;"}`)
+	c.Stack.Entries[0].Patch.Modules[0] = stackModule{ID: "tablor", State: tab}
+	_, notes = localizeMovePaths(c, mods)
+	if len(notes) != 1 || !strings.Contains(notes[0], "it plays NK - AGE.wt2048 from the Move's own library") || strings.Contains(notes[0], "wt1_pos") {
+		t.Fatalf("Tablor's note: %v", notes)
+	}
 }
 
 // L15: a Set that waited because Live did not answer Pung (the Control Surface not chosen yet) is completed as soon

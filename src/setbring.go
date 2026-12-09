@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -47,9 +48,42 @@ type bringHost interface {
 	load(slot int, patch *stackDoc) error
 }
 
+// faceHost: a bringHost that can offer an instrument's faceplate device: the Max for Live device of Pung's that shows
+// its screen in Live's chain (livewrap.go), where one was written here. The owner, 2026-12-09: on a computer where Max
+// for Live works, a Move Set's slot (and a stack brought in) gets the faceplate. Whether Max for Live works cannot be
+// told from outside (a Live without the licence still has Max in its bundle), so it is tried: a faceplate device that
+// does not become a Pung device in bringFaceArrive is taken off the track again and the plugin loaded in its place,
+// and every device after it is a plugin (faceDead) until Pung starts again.
+type faceHost interface {
+	face(rack string) (string, bool) // the browser's name of its faceplate device ("Tablor.amxd")
+	faceDead() bool
+	setFaceDead()
+}
+
+// faceLive: what is known of faceplate devices in the Live that runs now (liveIdentity): one did not come alive
+// (dead: plugins from then on), one did (seen: Max is running, the next is given the shorter wait). A Live started
+// anew (another version or edition, Max for Live switched on) is tried afresh.
+var faceLive struct {
+	mu         sync.Mutex
+	live       string
+	dead, seen bool
+}
+
+func faceNow(f func(dead, seen *bool)) {
+	id := liveIdentity()
+	faceLive.mu.Lock()
+	defer faceLive.mu.Unlock()
+	if id != faceLive.live {
+		faceLive.live, faceLive.dead, faceLive.seen = id, false, false
+	}
+	f(&faceLive.dead, &faceLive.seen)
+}
+
 var (
-	bringArrive = 45 * time.Second       // a device loaded in Live becomes a Pung device within this
-	bringPoll   = 250 * time.Millisecond // how often that is looked for
+	bringFaceArrive = 20 * time.Second       // a faceplate device that works becomes a Pung device within this
+	bringFaceFirst  = 45 * time.Second       // the first of a Live session (Max starts its engine with it)
+	bringArrive     = 45 * time.Second       // a device loaded in Live becomes a Pung device within this
+	bringPoll       = 250 * time.Millisecond // how often that is looked for
 )
 
 // bringState: how far a bring is, as the page reads it
@@ -64,6 +98,11 @@ type bringState struct {
 	Error  string   `json:"error,omitempty"`
 	Into   string   `json:"into,omitempty"` // "schwung": a Move's slots (schwungbring.go); else Live
 	Kept   string   `json:"kept,omitempty"` // the Set as it was, kept first under this name (a Move)
+	// how the devices came, on a computer (the page says it: the owner, 2026-12-09, "transparency is key"): as their
+	// faceplate device (Pung's screen in Live's chain, Max for Live) or as the plugin, and why a faceplate was not
+	Faces   int    `json:"faces,omitempty"`
+	Plugins int    `json:"plugins,omitempty"`
+	FaceWhy string `json:"face_why,omitempty"` // "nomax": Max for Live does not run in this Live; "none": no faceplate devices here
 }
 
 type bringDesk struct {
@@ -228,20 +267,49 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks
 				continue
 			}
 			had := bh.devices()
-			if _, err := bringLive("browser", "load", browserLoadArgs(rack)); err != nil {
-				left(what, "Live's browser does not have "+rack)
-				say(func(b *bringState) { b.Done++ })
-				missed++
-				continue
-			}
-			slot := -1
-			for wait := time.Duration(0); wait < bringArrive && slot < 0; wait += bringPoll {
-				time.Sleep(bringPoll)
-				for n, name := range bh.devices() {
-					if _, old := had[n]; !old && name == rack {
-						slot = n
+			arrived := func(within time.Duration) int {
+				for wait := time.Duration(0); wait < within; wait += bringPoll {
+					time.Sleep(bringPoll)
+					for n, name := range bh.devices() {
+						if _, old := had[n]; !old && name == rack {
+							return n
+						}
 					}
 				}
+				return -1
+			}
+			slot := -1
+			if fh, ok := bh.(faceHost); ok && !fh.faceDead() {
+				if face, ok := fh.face(rack); ok {
+					before := trackDevicesWithClass(ref)
+					if _, err := bringLive("browser", "load", map[string]any{"name": face}); err == nil {
+						within, first := bringFaceArrive, false
+						if faceNow(func(_, seen *bool) { first = !*seen }); first {
+							within = bringFaceFirst // (Max starts its engine with the first device of a Live session)
+						}
+						if slot = arrived(within); slot >= 0 {
+							faceNow(func(_, seen *bool) { *seen = true })
+						} else {
+							removeNewDevices(ref, before)
+							fh.setFaceDead()
+							// one that came alive after all, just as it was taken off, is not taken for the plugin: the
+							// devices counted afresh once it is gone
+							time.Sleep(bringPoll * 4)
+							had = bh.devices()
+							log.Printf("stacks: %s's faceplate device did not come alive in Live (no Max for Live here?): the plugin in its place, and for every device after it", rack)
+						}
+					}
+				}
+			}
+			viaFace := slot >= 0
+			if slot < 0 {
+				if _, err := bringLive("browser", "load", browserLoadArgs(rack)); err != nil {
+					left(what, "Live's browser does not have "+rack)
+					say(func(b *bringState) { b.Done++ })
+					missed++
+					continue
+				}
+				slot = arrived(bringArrive)
 			}
 			if slot < 0 {
 				left(what, "it did not become a Pung device")
@@ -250,6 +318,20 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks
 				continue
 			}
 			got = append(got, rack)
+			say(func(b *bringState) {
+				if viaFace {
+					b.Faces++
+					return
+				}
+				b.Plugins++
+				if fh, ok := bh.(faceHost); ok && onComputer {
+					if fh.faceDead() {
+						b.FaceWhy = "nomax"
+					} else if _, has := fh.face(rack); !has && b.FaceWhy == "" {
+						b.FaceWhy = "none"
+					}
+				}
+			})
 			if err := bh.load(slot, patch); err != nil {
 				left(what, err.Error())
 			}
@@ -262,6 +344,47 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks
 		}
 	}
 	return nil
+}
+
+// trackDevice: a device on a track, as the Remote Script lists it
+type trackDevice struct {
+	Name  string `json:"name"`
+	Class string `json:"class"`
+}
+
+// trackDevicesWithClass: the devices on a track now (nil where Live does not say)
+func trackDevicesWithClass(ref json.RawMessage) []trackDevice {
+	data, err := bringLive("device", "list", map[string]any{"track": ref})
+	if err != nil {
+		return nil
+	}
+	var out struct {
+		Devices []trackDevice `json:"devices"`
+	}
+	json.Unmarshal(data, &out) //nolint:errcheck
+	return out.Devices
+}
+
+// removeNewDevices: the Max for Live devices on a track that were not there before taken off again (a faceplate
+// device that did not come alive), the last first so the places of the others hold
+func removeNewDevices(ref json.RawMessage, before []trackDevice) {
+	left := map[trackDevice]int{}
+	for _, d := range before {
+		left[d]++
+	}
+	var gone []int
+	for i, d := range trackDevicesWithClass(ref) {
+		if left[d] > 0 {
+			left[d]--
+			continue
+		}
+		if strings.HasPrefix(d.Class, "Mx") {
+			gone = append(gone, i)
+		}
+	}
+	for k := len(gone) - 1; k >= 0; k-- {
+		bringLive("device", "delete", map[string]any{"track": ref, "device": gone[k]}) //nolint:errcheck
+	}
 }
 
 // ---- this deployment as a bringHost ----------------------------------------------
@@ -296,6 +419,31 @@ func (hb hostBring) emulatorRoom(planned []string, module string) string {
 	}
 	return emulatorRefused(module, running)
 }
+
+// face: the faceplate device written here for the instrument that rack names (livewrap.go), on a computer only
+func (hb hostBring) face(rack string) (string, bool) {
+	if !onComputer {
+		return "", false
+	}
+	h := hb.h
+	h.liveWrap.mu.Lock()
+	dir, classes := h.liveWrap.dir, h.liveWrap.classes
+	h.liveWrap.mu.Unlock()
+	if dir == "" {
+		return "", false
+	}
+	for _, c := range classes {
+		if rackName(c.Name) == rack {
+			if f := wrapFile(c.Name); exists(filepath.Join(dir, f)) {
+				return f, true
+			}
+		}
+	}
+	return "", false
+}
+
+func (hb hostBring) faceDead() (dead bool) { faceNow(func(d, _ *bool) { dead = *d }); return }
+func (hb hostBring) setFaceDead()          { faceNow(func(d, _ *bool) { *d = true }) }
 
 func (hb hostBring) devices() map[int]string {
 	out := map[int]string{}

@@ -15,6 +15,8 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -39,8 +41,10 @@ func shares(t *testing.T, d *dep, stacks, presets bool) {
 }
 
 // earnedOn: the signed pack names Pung's own source as earned
-// (catalogDoc.Earned). A test sets it after givePack; a release sets it in
-// scripts/catalog-policy.json.
+// (catalogDoc.Earned), written into the pack on disk and signed, as a release's
+// is (scripts/catalog-policy.json): set in memory alone, a reading of the pack by
+// the network's own round dropped it again, and the tests that rely on it failed
+// now and then under a loaded machine (2026-12-09).
 func earnedOn(t *testing.T, d *dep) {
 	t.Helper()
 	mm := d.h.mods
@@ -51,7 +55,16 @@ func earnedOn(t *testing.T, d *dep) {
 		mm.mu.Unlock()
 		t.Fatal("no pack to name an earned source in")
 	}
-	mm.cat.Earned = []string{"pung"}
+	doc := *mm.cat
+	doc.Earned = []string{"pung"}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		mm.mu.Unlock()
+		t.Fatal(err)
+	}
+	writeFileAtomic(mm.path("pack.json"), raw)
+	writeFileAtomic(mm.path("pack.json.sig"), []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw))))
+	mm.cat = &doc
 	mm.mu.Unlock()
 }
 

@@ -241,14 +241,19 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 		return json.RawMessage(`{}`), nil
 	case "device list":
 		type dv struct {
-			I    int    `json:"i"`
-			Name string `json:"name"`
+			I     int    `json:"i"`
+			Name  string `json:"name"`
+			Class string `json:"class"`
 		}
 		out := struct {
 			Devices []dv `json:"devices"`
 		}{Devices: []dv{}}
 		for i, n := range f.on[ref()] {
-			out.Devices = append(out.Devices, dv{i, n})
+			if face := strings.TrimSuffix(n, " [Max]"); face != n { // (a faceplate device: a Max for Live device)
+				out.Devices = append(out.Devices, dv{i, face, "MxDeviceInstrument"})
+			} else {
+				out.Devices = append(out.Devices, dv{i, n, "PluginDevice"})
+			}
 		}
 		b, _ := json.Marshal(out)
 		return b, nil
@@ -283,6 +288,9 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 		return json.RawMessage(`{}`), nil
 	case "browser load":
 		rack := strings.TrimSuffix(a["name"].(string), ".adg")
+		if face := strings.TrimSuffix(rack, ".amxd"); face != rack {
+			rack = face + " [Max]" // (its faceplate device, as Pung writes one beside Live: livewrap.go)
+		}
 		if rack == "Gone" {
 			return nil, &scriptError{Code: "not_found"}
 		}
@@ -296,11 +304,14 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 }
 
 type fakeBring struct {
-	mu      sync.Mutex
-	devs    map[int]string
-	patches map[int]string // slot -> the patch it was given
-	missing string         // a module that is not installed here
-	silent  string         // a rack that never becomes a Pung device
+	faces      map[string]bool // instruments whose faceplate device was written here
+	faceWorks  bool            // Max for Live runs in this Live: a faceplate device becomes a Pung device
+	faceIsDead bool
+	mu         sync.Mutex
+	devs       map[int]string
+	patches    map[int]string // slot -> the patch it was given
+	missing    string         // a module that is not installed here
+	silent     string         // a rack that never becomes a Pung device
 }
 
 func (b *fakeBring) rackOf(p *stackDoc) (string, error) {
@@ -325,7 +336,16 @@ func (b *fakeBring) load(slot int, p *stackDoc) error {
 	b.patches[slot] = p.Name
 	return nil
 }
+func (b *fakeBring) face(rack string) (string, bool) { return rack + ".amxd", b.faces[rack] }
+func (b *fakeBring) faceDead() bool                  { return b.faceIsDead }
+func (b *fakeBring) setFaceDead()                    { b.faceIsDead = true }
 func (b *fakeBring) arrive(track int, rack string) {
+	if face := strings.TrimSuffix(rack, " [Max]"); face != rack {
+		if !b.faceWorks {
+			return // (a Live without Max for Live: the device stands there, and nothing plays)
+		}
+		rack = face
+	}
 	if rack == b.silent {
 		return
 	}
@@ -339,9 +359,12 @@ func bringStage(t *testing.T) (*fakeLive, *fakeBring, func(*setStack) (*bringSta
 	t.Helper()
 	bh := &fakeBring{devs: map[int]string{3: "Vivace"}, patches: map[int]string{}} // (a Vivace plays in the Set already)
 	live := &fakeLive{tracks: []string{"1-MIDI", "Drums"}, on: map[int][]string{1: {"the owner's Dexed"}}, selected: 1, steal: -1, loaded: bh.arrive}
-	oldLive, oldArrive, oldPoll := bringLive, bringArrive, bringPoll
+	oldLive, oldArrive, oldPoll, oldFace, oldFirst := bringLive, bringArrive, bringPoll, bringFaceArrive, bringFaceFirst
 	bringLive, bringArrive, bringPoll = live.call, 2*time.Second, 5*time.Millisecond // (long enough for a loaded test machine: only the device that never comes waits it out)
-	t.Cleanup(func() { bringLive, bringArrive, bringPoll = oldLive, oldArrive, oldPoll })
+	bringFaceArrive, bringFaceFirst = 300*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() {
+		bringLive, bringArrive, bringPoll, bringFaceArrive, bringFaceFirst = oldLive, oldArrive, oldPoll, oldFace, oldFirst
+	})
 	return live, bh, func(st *setStack) (*bringState, error) {
 		now := &bringState{}
 		err := bringSet(bh, st, func(f func(*bringState)) { f(now) })
@@ -558,5 +581,48 @@ func TestASetTakenFromTheNetworkIsKeptHereWithItsTracks(t *testing.T) {
 		if o.Name == "House Starter" && (o.ID != it.ID || o.By == "Alex") {
 			t.Fatalf("a Set taken from the network is offered on as %s by %q", o.ID[:12], o.By)
 		}
+	}
+}
+
+// Where a faceplate device was written for an instrument and Max for Live runs, the instrument comes as its faceplate
+// device (the owner, 2026-12-09: "of course this approach"): its screen in Live's chain. Where Max for Live does not
+// run (Live Lite, Intro, Standard: the device stands there and plays nothing), the faceplate device is taken off again,
+// the plugin loaded in its place and given its patch, and every device after it is a plugin at once. An instrument
+// with no faceplate device is a plugin in any case.
+func TestAFaceplateWhereMaxForLiveRunsAndThePluginWhereItDoesNot(t *testing.T) {
+	live, bh, bring := bringStage(t)
+	bh.faces, bh.faceWorks = map[string]bool{"Vivace": true, "Braids": true}, true
+	got, err := bring(aLiveSet())
+	if err != nil || len(got.Left) != 0 {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if strings.Join(live.on[2], ",") != "Vivace [Max]" || strings.Join(live.on[3], ",") != "Vivace [Max],Mverb" || strings.Join(live.on[4], ",") != "Braids [Max]" {
+		t.Fatalf("with Max for Live the tracks hold %v", live.on)
+	}
+	if len(bh.patches) != 4 || got.Faces != 3 || got.Plugins != 1 { // (MVerb has no faceplate device here: a plugin)
+		t.Fatalf("the devices were given %v, and it says %+v", bh.patches, got)
+	}
+
+	live, bh, bring = bringStage(t)
+	bh.faces = map[string]bool{"Vivace": true, "Braids": true} // (and Max for Live does not run)
+	got, err = bring(aLiveSet())
+	if err != nil || len(got.Left) != 0 || got.Done != 4 {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if strings.Join(live.on[2], ",") != "Vivace" || strings.Join(live.on[3], ",") != "Vivace,Mverb" || strings.Join(live.on[4], ",") != "Braids" {
+		t.Fatalf("without Max for Live the tracks hold %v: a faceplate device that plays nothing was left, or no plugin came", live.on)
+	}
+	names := map[string]bool{}
+	for _, n := range bh.patches {
+		names[n] = true
+	}
+	if len(bh.patches) != 4 || !names["Deep Sub"] || !names["Glass Pad"] || !names["Braids"] {
+		t.Fatalf("the plugins were given %v", bh.patches)
+	}
+	if got.Faces != 0 || got.Plugins != 4 {
+		t.Fatalf("it says %d faceplates and %d plugins", got.Faces, got.Plugins)
+	}
+	if !bh.faceIsDead {
+		t.Fatal("a faceplate that did not come alive was not remembered: every device would wait for one again")
 	}
 }

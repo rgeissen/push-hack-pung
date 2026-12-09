@@ -120,3 +120,28 @@ tracks that feed each slot, a companion made from Schwung's files and written on
 same Set, an edited one, two alike, another Set), and completing a Set against a stand-in for Live (the slot tracks,
 their input and monitoring, the mixer, the devices' patches, nothing twice). On the machines: a companion made on the
 owner's Move and on his Mac within seconds, and a Move Set opened in Live completed by itself.
+
+## Live 12, and the faceplate where Max for Live runs (2026-12-09)
+
+The owner: "I assume the most of the users don't have Ableton 13 ... would the sync also work with Ableton 12?" Seen on
+the owner's Mac with **Live 12.4.16 Suite** beside Live 13 Beta: Live 12 names `.abl` and `.ablbundle` in its
+Info.plist as 13 does, keeps the Move's song file in its own `BaseFiles` (`Live 12.4.16/BaseFiles/BNYX Demo 1.abl`),
+runs Pung's Remote Script (every Live call it makes is of Live 11 and 12), and lists Pung's plugins under
+Plug-Ins › VST3 › Pung. "BNYX Demo 1" from Cloud was completed 7.6 s after it opened. Pung watches every installed
+Live's `BaseFiles` (the newest file wins), so Live 12 and 13 side by side are both served.
+
+**Which device a slot's instrument comes as** (the owner: "of course this approach", the faceplate where Max for Live
+works): on a computer, the instrument's faceplate device (livewrap.go: Pung's screen in Live's chain) where Pung wrote
+one, else the plugin. Whether Max for Live runs cannot be told from outside (a Live without the licence still has Max
+in its bundle), so it is tried (`setbring.go`, `faceHost`): a faceplate device that does not become a Pung device in
+20 s (45 s for the first of a Live session, while Max starts its engine) is taken off the track again, the plugin put
+in its place and given the same patch, and every device after it is a plugin at once, until Live is started anew
+(`faceLive`, by `liveIdentity`). The result says how each came (`faces`, `plugins`, `face_why`), and Pung's page says
+it in the Set's banner. Held by `TestAFaceplateWhereMaxForLiveRunsAndThePluginWhereItDoesNot`.
+
+The released 0.13.2 asked Live's browser for the name alone, and the Remote Script, searching the User Library before
+Plug-Ins, found the faceplate device first: in Live 12 Suite that happened to work (the faceplate in the chain was seen
+there, so it is not Live 13's alone); without Max for Live it would have left a device that plays nothing.
+
+What each Live shows is in the guide's questions and answers (`site/move-faq.src.html`, "Which Live do I need").
+Not seen yet: Live Lite, Intro and Standard (no Max for Live), and the faceplate's fallback in a real Live.

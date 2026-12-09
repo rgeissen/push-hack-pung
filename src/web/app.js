@@ -114,6 +114,15 @@
     if (!shown) { box.innerHTML = ""; return; }
     const set = `<b>${esc(st.move || st.set)}</b>`;
     const left = (st.left && st.left.length) ? `<br><span class="sub">Not brought: ${st.left.map(esc).join("; ")}.</span>` : "";
+    // how the slots came, on a computer (the owner, 2026-12-09: "transparency is key"): as faceplates, Pung's screen
+    // in Live's chain (Max for Live), or as plugins, with why
+    const mvsHow = (b) => {
+      if (!MAC || !b || !(b.faces || b.plugins)) return "";
+      if (!b.plugins) return `<br><span class="sub">As faceplates: each shows Pung's screen in Live's device chain (Max for Live).</span>`;
+      const why = b.face_why === "nomax" ? "As plugins, because Max for Live does not run in this Live (Lite, Intro and Standard have none)"
+        : b.face_why === "none" ? "As plugins" : "Some as faceplates, the others as plugins";
+      return `<br><span class="sub">${why}: each plugin shows Pung's screen in its own window (the wrench in its title bar).${b.face_why === "none" ? " With Max for Live (Live Suite) they come as faceplates in the device chain." : ""}</span>`;
+    };
     const btn = (label, id) => `<button type="button" class="btn" data-mvs="${esc(id)}" data-needs="live">${esc(label)}</button>`;
     let html = "", cls = "", act = "";
     switch (st.state) {
@@ -126,6 +135,7 @@
       }
       case "completed":
         cls = "ok";
+        left += mvsHow(st.bring);
         html = st.mode === "replace"
           ? `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each is in place of the Move's own instrument on the track that played it, as your Move is set to (its Setup). A slot that could not be put there has a track of its own.</span>${left}`
           : `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each is on a track of its own and takes its notes from the Move's track that played it (input set, monitoring In). To take one out again, delete its track in Live.</span>${left}`;
