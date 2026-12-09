@@ -332,6 +332,22 @@ type syncer struct {
 	metaMu sync.Mutex // the presets' own blocks (keepPungBlock)
 	blocks map[string]json.RawMessage
 	hashes map[string]hashEntry
+	// unsaved: a record holds() set since hashes.json was last written. A file taken from a peer is never hashed again
+	// (its record matches it), so without this its version and lineage lived in memory only, and a Pung that stopped
+	// before something else was hashed met the file as new at its next start: version 1 of a lineage of its own,
+	// which every later edit from its maker then took for another file ("Set 2.json" on every machine; the PC,
+	// 2026-12-09, restarted 24 s after taking a Move Set's companion)
+	unsaved bool
+	// looked: the first look at the folders since this Pung started is done. Where this Pung kept records before
+	// (hadRecords), a file that look finds with no record was here and not recorded: taken and its record lost (a
+	// Pung up to 0.13.2 wrote a taken file's record only when something else was hashed), or put there while Pung
+	// was stopped. Its lineage is not known, and it is not made up: it is judged by its version as before lineages,
+	// so a peer's later edit replaces it instead of landing beside it as "Name 2". Where no records were kept (a
+	// first start: Schwung's presets on a Move before Pung Sync came), every file is this machine's own and starts a
+	// lineage of its own, as does a file that comes to be while Pung runs: two "OB-Xd" of two Moves stay two.
+	looked     bool
+	hadRecords bool
+	before     map[string]bool // files the first look saw with no record and left for a later look (its budget): theirs too
 
 	mu      sync.Mutex
 	known   map[string]shareFile // folder/sha: a file that has been here
@@ -379,6 +395,7 @@ func newSyncer(h *Host, ps *peerSet, pn *peerNet) *syncer {
 		loops: map[string]context.CancelFunc{}}
 	if raw, err := os.ReadFile(filepath.Join(s.dir, "hashes.json")); err == nil {
 		json.Unmarshal(raw, &s.hashes) //nolint:errcheck
+		s.hadRecords = true
 	}
 	if raw, err := os.ReadFile(filepath.Join(s.dir, "known.json")); err == nil {
 		json.Unmarshal(raw, &s.known) //nolint:errcheck
@@ -552,6 +569,12 @@ func (s *syncer) scan() {
 			if !ok || he.Size != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
 				// a file that may still be being written (a copy over the
 				// network) is not offered half: it is looked at again shortly
+				if !ok && !s.looked && s.hadRecords {
+					if s.before == nil {
+						s.before = map[string]bool{}
+					}
+					s.before[p] = true // (whether it is hashed in this look or a later one)
+				}
 				if since := time.Since(fi.ModTime()); since >= 0 && since < peerFresh {
 					fresh = true
 					continue
@@ -581,6 +604,10 @@ func (s *syncer) scan() {
 				// more than it was; a file only touched keeps its version
 				old, had := s.hashes[p]
 				ver, born := uint64(1), sha // (a new file: its first version is its lineage)
+				if !had && s.hadRecords && (!s.looked || s.before[p]) {
+					born = "" // (here before this Pung knew it: its lineage is not known, see looked)
+				}
+				delete(s.before, p)
 				if had {
 					ver, born = old.Ver, old.Born
 					if ver == 0 {
@@ -612,9 +639,11 @@ func (s *syncer) scan() {
 			hashed = true
 		}
 	}
-	if hashed {
+	s.looked = true
+	if hashed || s.unsaved {
 		raw, _ := json.Marshal(s.hashes)
 		writeFileAtomic(filepath.Join(s.dir, "hashes.json"), raw)
+		s.unsaved = false
 	}
 	sort.Slice(files, func(i, k int) bool {
 		a, b := files[i], files[k]
@@ -764,6 +793,7 @@ func (s *syncer) holds(p, sha string, ver uint64, born ...string) {
 	}
 	s.scanMu.Lock()
 	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: b}
+	s.unsaved = true // (written by the next look, which every take makes at once)
 	s.scanMu.Unlock()
 }
 

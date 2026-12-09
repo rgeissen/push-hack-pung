@@ -68,6 +68,9 @@ type moveLive struct {
 	fwIDs    []string        // instruments installed for a Move Set whose firmware is still missing (watched: firmwareCame)
 	retried  map[string]bool // an opening whose failed loads were tried once more
 	pending  *movePending    // a Move Set that waits for Live's next start (its instruments were installed for it)
+	// said: what the log said of it last, said again only when it changes (a companion that arrives every few
+	// seconds while the player plays the Move looked the Set over again each time, and the log said it each time)
+	said string
 }
 
 // movePending: a Move Set whose slots wait for Live to start again. On a Push the Set is saved before Live is
@@ -397,7 +400,17 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 		log.Printf("movesets: Live opened %q, like %d of the Move's Sets: the player says which", name, len(st.Choices))
 		return
 	}
-	log.Printf("movesets: Live opened %q: the Move's %q, with %d slot(s)", name, m.Comp.Print.Name, len(m.Comp.Slots))
+	if line := fmt.Sprintf("movesets: Live opened %q: the Move's %q, with %d slot(s)", name, m.Comp.Print.Name, len(m.Comp.Slots)); func() bool {
+		ml.mu.Lock()
+		defer ml.mu.Unlock()
+		if ml.said == line {
+			return false
+		}
+		ml.said = line
+		return true
+	}() {
+		log.Print(line)
+	}
 	if h.settings != nil && h.settings.get().MoveSetsOff {
 		st.State = "off"
 		h.setMoveLive(st)

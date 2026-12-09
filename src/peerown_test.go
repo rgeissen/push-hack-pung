@@ -274,3 +274,72 @@ func TestASchwungSaveKeepsPungsOwnPart(t *testing.T) {
 		t.Fatalf("an old block came back over Pung's own empty one: %s", got)
 	}
 }
+
+// A file taken from a peer keeps its maker's version and lineage across a restart of the Pung that took it. The record
+// lived in memory only (a taken file is never hashed again, and the record was written only when something was), so
+// the PC's Pung, restarted 24 s after taking a Move Set's companion, met it as a new file: version 1 of a lineage of
+// its own, and every later edit from the Move landed beside it on every machine ("Set 2.json", "Set 2 2.json"; seen
+// 2026-12-09 while the owner played presets on the Move).
+func TestATakenFileKeepsItsLineageOverARestart(t *testing.T) {
+	peerWorld(t)
+	b := newDep(t, "PC", true)
+	os.MkdirAll(filepath.Join(b.h.dataDir, moveSetsDir), 0o755)
+	b.pl.sync.scan()
+	fo, ok := b.pl.sync.folderOf(shareFile{Module: ownMoveSets, Path: "files"})
+	if !ok {
+		t.Fatal("no Move Sets folder")
+	}
+	content := `{"pung_moveset":1,"id":"4f0c6c78-060f-4c71-bf22-8281ed700d06","state":"preset seven"}`
+	part := filepath.Join(fo.Dir, ".Set.json.part")
+	if err := os.WriteFile(part, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sha, _, _ := fileSha(part)
+	f := shareFile{Module: ownMoveSets, Path: "files", Name: "4f0c6c78-060f-4c71-bf22-8281ed700d06.json", Size: int64(len(content)),
+		Sha: sha, Mod: time.Now().Unix(), Ver: 34, Born: strings.Repeat("f7", 32)}
+	if _, ok, err := b.pl.sync.takeOwn(fo, f, part, "Move", "m"); !ok || err != nil {
+		t.Fatalf("not taken: %v", err)
+	}
+	// the next start reads the records from the disk, and looks at the folders (a while later: the file is not new)
+	old := time.Now().Add(-time.Minute)
+	os.Chtimes(filepath.Join(fo.Dir, f.Name), old, old)
+	again := newSyncer(b.h, b.pl.ps, b.pl.pn)
+	again.scan()
+	for _, got := range again.manifest() {
+		if got.Name == f.Name {
+			if got.Ver != f.Ver || got.Born != f.Born {
+				t.Fatalf("after a restart the taken file is version %d of lineage %.8s…; it was version %d of %.8s…", got.Ver, got.Born, f.Ver, f.Born)
+			}
+		}
+	}
+	// a Pung whose record of it is lost anyway (taken by 0.13.2, which wrote no such record; a crash): the file was
+	// here before this Pung knew it, so its lineage is not known, and the Move's next edit replaces it, as it did
+	// before lineages, instead of landing beside it
+	lost := newSyncer(b.h, b.pl.ps, b.pl.pn)
+	lost.hashes = map[string]hashEntry{} // (as read from a disk that has no record of it)
+	lost.scan()
+	found := false
+	for _, got := range lost.manifest() {
+		if got.Name == f.Name {
+			found = true
+			if got.Born != "" {
+				t.Fatalf("a file met with no record was given a lineage of its own (%.8s…)", got.Born)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the file is not in the manifest after its record was lost")
+	}
+	edit := f
+	edit.Sha, edit.Size, edit.Ver = strings.Repeat("ab", 32), 99, f.Ver+1
+	if w := lost.wants([]shareFile{edit}); len(w) != 1 {
+		t.Fatalf("the Move's next edit is not wanted: %v", w)
+	}
+	lost.mu.Lock()
+	_, beside := lost.asCopy[edit.key()]
+	replace := lost.replacing[edit.key()]
+	lost.mu.Unlock()
+	if beside || !replace {
+		t.Fatalf("the Move's next edit would land beside the file (beside %v, replacing %v)", beside, replace)
+	}
+}
