@@ -49,15 +49,18 @@ type moveLiveState struct {
 }
 
 type moveLive struct {
-	mu      sync.Mutex
-	st      moveLiveState
-	seen    string // the opened Set's file as last looked at (its path, size and time)
-	sum     string // its checksum
-	print   *movePrint
-	busy    bool
-	cloud   map[string][2]string // a Cloud copy's path -> [its stamp, its checksum]
-	donePth string
-	done    map[string]string // <companion id>|<opened Set's checksum> -> when it was completed
+	mu       sync.Mutex
+	st       moveLiveState
+	seen     string // the opened Set's file as last looked at (its path, size and time)
+	sum      string // its checksum
+	print    *movePrint
+	busy     bool
+	cloud    map[string][2]string // a Cloud copy's path -> [its stamp, its checksum]
+	openID   string               // the Move id of the Set open now, where the Cloud's copy names it
+	openPath string               // Live's copy of the Set open now
+	prefs    []string             // the preferences it was found in
+	donePth  string
+	done     map[string]string // <companion id>|<opened Set's checksum> -> when it was completed
 }
 
 var (
@@ -101,8 +104,8 @@ func liveCloudDirs() []string {
 	}
 }
 
-// liveOpenedSet: the Set Live opened last, as its crash recovery keeps it (the newest .abl in the newest version's
-// BaseFiles); "" when there is none in the song format
+// liveOpenedSet: the Set Live opened last, as its crash recovery keeps it (the newest file in any version's BaseFiles:
+// a Move's song, .abl, or a Live Set of Live's own, .als, which is no Move's); "" when there is none
 func liveOpenedSet(prefs []string) string {
 	best, at := "", time.Time{}
 	for _, d := range prefs {
@@ -111,7 +114,7 @@ func liveOpenedSet(prefs []string) string {
 			continue
 		}
 		for _, e := range ents {
-			if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".abl") {
+			if ext := strings.ToLower(filepath.Ext(e.Name())); e.IsDir() || (ext != ".abl" && ext != ".als") {
 				continue
 			}
 			if fi, err := e.Info(); err == nil && fi.ModTime().After(at) {
@@ -204,7 +207,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	ml := h.moveLiveDesk()
 	path := liveOpenedSet(prefs)
 	if path == "" {
-		return
+		return // (no Set open yet that Live keeps a copy of: what was said stands)
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -231,6 +234,9 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	ml.mu.Unlock()
 	raw, err := os.ReadFile(path)
 	if err != nil || !isSongDoc(raw) {
+		ml.mu.Lock()
+		ml.sum, ml.print, ml.openID, ml.openPath = "", nil, "", path
+		ml.mu.Unlock()
 		h.setMoveLive(moveLiveState{State: "none"})
 		return
 	}
@@ -243,7 +249,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	sum := songSum(raw)
 	ml.mu.Lock()
 	id := ml.cloudIDOf(sum, cloud)
-	ml.sum, ml.print = sum, print
+	ml.sum, ml.print, ml.openID, ml.openPath, ml.prefs = sum, print, id, path, prefs
 	ml.mu.Unlock()
 	m := matchMove(print, id, comps)
 	if m.Comp == nil {
@@ -327,6 +333,13 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 		ml.mu.Unlock()
 		return
 	}
+	if !ml.isOpen(c) {
+		// (another Set opened since: nothing is done to it - on 2026-12-09 a completion asked for one Set put its
+		// instrument onto the next one Live had open)
+		ml.mu.Unlock()
+		log.Printf("movesets: %q is not the Set Live has open: nothing done", c.Print.Name)
+		return
+	}
 	ml.busy = true
 	st := ml.st
 	ml.mu.Unlock()
@@ -371,6 +384,14 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 			// is a device Live lists at its next start; Live is left alone. Only after an install: never in a loop
 			time.AfterFunc(2*time.Second, func() { h.mods.apply() }) //nolint:errcheck
 		}
+		return
+	}
+	// once more, right before anything is changed: the Set open now is still this one, by Live's copy of it and by
+	// its tracks (a Set opened meanwhile is left alone)
+	if !h.stillOpen(c, sum) || !tracksAre(tracks, c) {
+		st.State, st.Why = "none", ""
+		h.setMoveLive(st)
+		log.Printf("movesets: %q: another Set is open in Live now: nothing done", c.Print.Name)
 		return
 	}
 	st.State, st.Left, st.Bring, st.Why = "completing", nil, &bringState{Name: c.Print.Name, State: "running", Into: "live"}, ""
@@ -481,6 +502,45 @@ func moduleName(h *Host, id string) string {
 func findModuleHere(h *Host, id string) bool {
 	_, ok := findModule(h.modulesDir, id)
 	return ok
+}
+
+// isOpen: the Set open in Live now (as last looked at) is this companion's Move Set (ml.mu held)
+func (ml *moveLive) isOpen(c *moveCompanion) bool {
+	if ml.print == nil {
+		return false
+	}
+	if ml.openID != "" {
+		return ml.openID == c.ID
+	}
+	m := matchMove(ml.print, "", []*moveCompanion{c})
+	return m.Comp == c && feedsAlike(ml.print, c)
+}
+
+// stillOpen: Live's copy of its open Set is still the one the completion was asked for (the newest in the same
+// preferences, with the same bytes)
+func (h *Host) stillOpen(c *moveCompanion, sum string) bool {
+	ml := h.moveLiveDesk()
+	ml.mu.Lock()
+	path, prefs := ml.openPath, ml.prefs
+	ml.mu.Unlock()
+	if path == "" || liveOpenedSet(prefs) != path {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	return err == nil && songSum(b) == sum
+}
+
+// tracksAre: Live's tracks are the Move Set's, as far as its slots need: every track that feeds a slot is there, of its
+// kind, at its place
+func tracksAre(tracks []liveTrackRow, c *moveCompanion) bool {
+	for _, s := range c.Slots {
+		for _, f := range s.Feeds {
+			if f >= len(tracks) || f >= len(c.Print.Tracks) || tracks[f].Kind != c.Print.Tracks[f].Kind {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func leftNote(left []string) string {
@@ -867,10 +927,14 @@ func (h *Host) moveSetRoutes(mux *http.ServeMux) {
 		}
 		ml := h.moveLiveDesk()
 		ml.mu.Lock()
-		sum, busy := ml.sum, ml.busy
+		sum, busy, open := ml.sum, ml.busy, ml.isOpen(c)
 		ml.mu.Unlock()
 		if busy {
 			fail(w, 409, "a Move Set is being completed now")
+			return
+		}
+		if !open {
+			fail(w, 409, "%s is not the Set Live has open: open it in Live first", c.Print.Name)
 			return
 		}
 		go h.completeMoveSet(c, sum, true)

@@ -553,3 +553,57 @@ func TestTheMovesSettingReachesEveryCompanion(t *testing.T) {
 		t.Fatalf("%d written after the setting changed; mode %q", n, h.moveCompanions()[0].Mode)
 	}
 }
+
+// Completing is done only to the Set Live has open: asked for another Move Set (a press on a page left open, a Set
+// opened meanwhile), nothing is done to Live's tracks; and a Live Set of Live's own opened since (.als) is no Move's,
+// so nothing is said of the one before (found on the owner's Mac, 2026-12-09: a completion asked for one Set put its
+// instrument onto the next one Live had open).
+func TestOnlyTheSetLiveHasOpenIsCompleted(t *testing.T) {
+	h, c, live, bh := moveStage(t)
+	moveBringHost = func(*Host) bringHost { return bh }
+	t.Cleanup(func() { moveBringHost = func(h *Host) bringHost { return hostBring{h} } })
+	oldLoaded := moveLiveLoaded
+	moveLiveLoaded = 2 * time.Second
+	t.Cleanup(func() { moveLiveLoaded = oldLoaded })
+	prefs := filepath.Join(t.TempDir(), "Live 13.0b29")
+	os.MkdirAll(filepath.Join(prefs, "BaseFiles"), 0o755) //nolint:errcheck
+	h.settings.update([]byte(`{"move_sets_off":true}`))   //nolint:errcheck
+	// Live opens a Set of its own: the Move's Set is not open, so nothing is done
+	os.WriteFile(filepath.Join(prefs, "BaseFiles", "DefaultLiveSet.als"), []byte{0x1f, 0x8b, 8, 0}, 0o644) //nolint:errcheck
+	h.lookAtLive([]string{prefs}, nil)
+	h.completeMoveSet(c, "", true)
+	if live.creates != 0 {
+		t.Fatalf("Live's own Set was completed with the Move's slots: tracks %v", live.tracks)
+	}
+	if st := h.moveLiveDesk().st; st.State != "none" {
+		t.Fatalf("with Live's own Set open: %+v", st)
+	}
+	// the Move's Set opened: recognized (the switch is off: only said)
+	os.WriteFile(filepath.Join(prefs, "BaseFiles", "Set 2.abl"), set2Song(), 0o644) //nolint:errcheck
+	future := time.Now().Add(time.Second)
+	os.Chtimes(filepath.Join(prefs, "BaseFiles", "Set 2.abl"), future, future) //nolint:errcheck
+	h.lookAtLive([]string{prefs}, nil)
+	if st := h.moveLiveDesk().st; st.State != "off" {
+		t.Fatalf("the Move's Set opened: %+v", st)
+	}
+	sum := h.moveLiveDesk().sum
+	// Live's own Set opened again before the press: the press does nothing, and the Move's Set is not spoken of
+	later := time.Now().Add(2 * time.Second)
+	os.Chtimes(filepath.Join(prefs, "BaseFiles", "DefaultLiveSet.als"), later, later) //nolint:errcheck
+	h.lookAtLive([]string{prefs}, nil)
+	h.completeMoveSet(c, sum, true)
+	if live.creates != 0 {
+		t.Fatalf("a press for the Move's Set completed Live's own: tracks %v", live.tracks)
+	}
+	if st := h.moveLiveDesk().st; st.State != "none" {
+		t.Fatalf("Live's own Set open again, it still says %+v", st)
+	}
+	// the Move's Set open once more: the press completes it
+	latest := time.Now().Add(3 * time.Second)
+	os.Chtimes(filepath.Join(prefs, "BaseFiles", "Set 2.abl"), latest, latest) //nolint:errcheck
+	h.lookAtLive([]string{prefs}, nil)
+	h.completeMoveSet(c, h.moveLiveDesk().sum, true)
+	if live.creates == 0 || h.moveLiveDesk().st.State != "completed" {
+		t.Fatalf("the Move's Set open, the press did nothing: %+v", h.moveLiveDesk().st)
+	}
+}
