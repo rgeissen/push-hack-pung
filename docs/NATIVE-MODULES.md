@@ -817,9 +817,17 @@ on through the frames the host was given as silence (`lostFrames`: a free LFO st
 64 samples. Measured after the fix: no hard cut at any sound change on the Move, the Push and this Mac, no underrun
 on the Move; the Push's and the Mac's builds give every factory sound and 40 of Lucy Blake's presets the same RMS
 as the released Vivace 0.1.3 (two runs each build). What is left is the load's own silence (0.3-0.7 s on a Move,
-75-220 ms on a Push), faded at both ends. **Found on the way**: the Mac's pack build compiles
-`build/modsrc/pung-vivace`, which only `scripts/sync-native.sh` (and the Push's and the Move's builds) refresh from
-`native/vivace`; a Mac build after an edit there needs that first.
+75-220 ms on a Push), faded at both ends. **Found on the way**: the Mac's and the PC's pack builds
+compiled `build/modsrc/pung-vivace` as they found it, and only the Push's and the Move's builds refreshed it from
+`native/vivace`: two builds tested here were the source before the edit. Both pack builds now bring a native
+instrument's source up to date first (`scripts/nativesync.py`).
+
+How Vivace 0.1.4 performs, measured 2026-12-09 night with the final builds (a 4-note chord, each sound loaded first):
+on the owner's Move beside Schwung, realtime priorities, all 102 of his presets: no dropout, 2 held to fewer voices,
+43 % of a core at the median, 84 % at most, loads 0.5 s at the median and 2 s at most; on his Push beside a running
+Live, 12 factory sounds and 40 of Lucy Blake's: 12 % of a core at the median, 35 % at most, one underrun in one run
+as with 0.1.3; on this Mac (M-series Air): 3.7 % and 8.5 %, none; on the PC, the pack check's factory sound: the
+hand-off 0.1 ms on average, 0.85 ms at worst in a block of 2.9.
 
 ### Its wavetable library (Vivace 0.1.1, 2026-11-24)
 
