@@ -137,6 +137,10 @@ python3 scripts/build-catalog.py --base-url "" # the catalog -> build/catalog
   the check itself crashes right after the boot, the old build as the new (2026-11-27). The args go through `sh -c $*`: a value with a space breaks (use a
   bank's number, not "Bank B"); in zsh quote `'?key'`.
 - Docker `go build` under amd64 emulation occasionally crashes at random: retry.
+- **The PC's Go suite** runs against the device layer with its Windows port, as `windows/build.sh` builds it: after
+  that build, `. windows/env.sh; cd src; GOFLAGS=-mod=mod go test -modfile="$PWD/../build/windows/pung.go.mod" .`
+  (a plain `go test` there takes the unpatched core and does not compile). Run it before a release: three tests that
+  never held on a PC were found only on 2026-12-09.
 - **core is upstream's** (`federico-pepe/ableton-push-hack`), at a commit on its `main`
   (`livedevice.Looper`, which `rtloop.go` needs, is merged there but in no core tag yet): move to
   `core/v0.6.1` or later once tagged (`go get .../core@core/v0.6.1`). To change core: clone it next to
