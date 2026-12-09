@@ -15,7 +15,9 @@ VST3 host, a device's window showing what the Push shows, played with the pointe
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every
 instrument's panel in a band under them. From 0.9.0, with Max for Live, every instrument is also a Max for Live
 device whose Pung screen stands in Live's device chain and, with a Push 3 connected to the computer in Control
-mode, on the Push.
+mode, on the Push. And beside Schwung on an **Ableton Move**, as **Pung Sync for Move** (a beta): it plays nothing
+itself (Schwung does), keeps the instruments' files and the player's presets in step with their other Pungs, and
+opens a Move Set in Live with its Schwung slots.
 
 Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
 ([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
