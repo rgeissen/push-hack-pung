@@ -374,12 +374,28 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 	}
 	// a module of its slots that is not here, and the catalog has: installed for it. Live lists a new module after
 	// Pung and Live start again, so the slots come then (the Set opened again is known again)
-	now, waiting := h.installForMoveSet(c, func(step string) {
+	now, waiting, nowIDs := h.installForMoveSet(c, func(step string) {
 		st.State, st.Why = "installing", step
 		h.setMoveLive(st)
 	})
+	// an instrument that needs its player's files (an emulator's firmware) gets them from the player's other Pungs
+	// (the free sync: a Move's Schwung folders too) once it is installed: waited for before Pung starts again
+	var noFirmware []string
+	if len(nowIDs) > 0 {
+		for end := time.Now().Add(moveFirmwareWait); ; time.Sleep(2 * time.Second) {
+			if noFirmware = h.firmwareMissing(nowIDs); len(noFirmware) == 0 || time.Now().After(end) {
+				break
+			}
+			st.State, st.Why = "installing", "waiting for the firmware of "+strings.Join(noFirmware, ", ")+" from your other Pungs"
+			h.setMoveLive(st)
+			h.peersKick()
+		}
+	}
 	if len(now)+len(waiting) > 0 {
 		st.State, st.Got, st.Why = "restart", append(now, waiting...), restartWhy(c.Print.Name)
+		if len(noFirmware) > 0 {
+			st.Why += ". " + strings.Join(noFirmware, ", ") + " has no firmware here yet: none of your Pungs has it, or they are not reachable; add it on " + map[bool]string{true: "this computer", false: "this Push"}[onComputer] + "'s page"
+		}
 		h.setMoveLive(st)
 		log.Printf("movesets: %q waits for Live's next start (installed now: %v; not listed by Live yet: %v)", c.Print.Name, now, waiting)
 		if len(now) > 0 && onComputer && h.mods != nil {
@@ -430,9 +446,9 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 // installForMoveSet: every module of the companion's slots that is not installed here and the catalog offers for this
 // machine, installed (now); and every one that is here but Live does not list yet (waiting: installed since Live
 // started, or not yet a device of Pung's). Live lists a new one only after it starts again.
-func (h *Host) installForMoveSet(c *moveCompanion, say func(string)) (now, waiting []string) {
+func (h *Host) installForMoveSet(c *moveCompanion, say func(string)) (now, waiting, nowIDs []string) {
 	if h.mods == nil || c.Stack == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	have := h.mods.installed()
 	seen := map[string]bool{}
@@ -461,9 +477,26 @@ func (h *Host) installForMoveSet(c *moveCompanion, say func(string)) (now, waiti
 				continue
 			}
 			now = append(now, entry.Name)
+			nowIDs = append(nowIDs, m.ID)
 		}
 	}
-	return now, waiting
+	return now, waiting, nowIDs
+}
+
+// moveFirmwareWait: how long a computer's Pung waits, after installing an instrument for a Move Set, for its firmware to
+// come from the player's other Pungs before it starts again (an emulator written as a device without its firmware has
+// no parameters in Live: NATIVE-MODULES.md, "Install a module's ROM before the Apply"); a test has its own
+var moveFirmwareWait = 90 * time.Second
+
+// firmwareMissing: of these installed modules, the names of those whose own files (firmware) are not all here yet
+func (h *Host) firmwareMissing(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if h.mods != nil && h.mods.assetsMissing(id) > 0 {
+			out = append(out, moduleName(h, id))
+		}
+	}
+	return out
 }
 
 // liveListsModule: whether the Live running now lists a module's devices: one installed after Live started is not
