@@ -115,13 +115,7 @@ func newDep(t *testing.T, name string, listens bool) *dep {
 	}
 	t.Cleanup(func() {
 		cancel()
-		if h.peers.srv != nil {
-			h.peers.srv.Close()
-		}
-		h.peers.sync.run.Wait()
-		if h.netw != nil {
-			h.netw.wait() // (the network's own loop: network.go)
-		}
+		h.peers.stop() // (everything of it finished before its folders are removed: peerapi.go)
 	})
 	return &dep{t: t, name: name, h: h, pl: h.peers, root: root}
 }

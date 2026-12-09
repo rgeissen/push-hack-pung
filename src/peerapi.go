@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -34,6 +35,84 @@ type peerLayer struct {
 	srv    *http.Server // the peer port (nil: this Pung only calls)
 	claims *claimStore  // which accounts somebody at this machine let in (peerclaim.go)
 	stood  atomic.Bool  // pung.live has confirmed this deployment's standing since this start (peerstanding.go)
+	// bg: every goroutine of this layer that is not the syncer's own (the home gate, the standing and pairing checks,
+	// the router's port): counted, so that a layer stopped (stop) has nothing of its left writing into its folder.
+	// Uncounted, a deployment's background work outlived it in the tests and wrote into a folder being removed
+	// (TestPeerPortAnswersThePlayersDeploymentsOnly failed now and then, 2026-12-09)
+	bg   sync.WaitGroup
+	reqs reqCount // the requests the peer port is answering now (stop waits for them, and only for them)
+}
+
+// reqCount: requests being answered, and whether the layer has stopped (then a request is refused at once). A
+// WaitGroup would not do: a request accepted just before the port closed could add to it while stop already waits.
+type reqCount struct {
+	mu     sync.Mutex
+	cond   *sync.Cond
+	n      int
+	closed bool
+}
+
+// counted: h, each request counted while it is answered (served: refused once the layer has stopped)
+func (pl *peerLayer) counted(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := &pl.reqs
+		c.mu.Lock()
+		if c.closed {
+			c.mu.Unlock()
+			http.Error(w, "this deployment is stopping", http.StatusServiceUnavailable)
+			return
+		}
+		c.n++
+		c.mu.Unlock()
+		defer func() {
+			c.mu.Lock()
+			c.n--
+			if c.n == 0 && c.cond != nil {
+				c.cond.Broadcast()
+			}
+			c.mu.Unlock()
+		}()
+		h.ServeHTTP(w, r)
+	})
+}
+
+// waitRequests: no request taken from now on, and the ones being answered finished
+func (pl *peerLayer) waitRequests() {
+	c := &pl.reqs
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
+	if c.cond == nil {
+		c.cond = sync.NewCond(&c.mu)
+	}
+	for c.n > 0 {
+		c.cond.Wait()
+	}
+}
+
+// background: f run for this layer, counted (bg)
+func (pl *peerLayer) background(f func()) {
+	pl.bg.Add(1)
+	go func() {
+		defer pl.bg.Done()
+		f()
+	}()
+}
+
+// stop: everything of this layer finished, once its context has ended: the port's requests answered to their end
+// (a request still running wrote into the folder after the port was closed), the syncer, the network's loop and the
+// background work
+func (pl *peerLayer) stop() {
+	if pl.srv != nil {
+		pl.srv.Close() // (the port and its connections at once: a connection that has not asked anything yet kept
+		// Shutdown waiting five seconds, as Go waits on such a connection; the requests themselves are waited for below)
+	}
+	pl.waitRequests()
+	pl.sync.run.Wait()
+	if pl.h != nil && pl.h.netw != nil {
+		pl.h.netw.wait()
+	}
+	pl.bg.Wait()
 }
 
 // peersKick: the folders may have changed (see syncer.kick)
@@ -116,7 +195,7 @@ func (h *Host) startPeers(ctx context.Context, pagePort int, homeOnly bool, inCh
 		log.Printf("peers: on :%d for this player's other deployments", port)
 	}
 	if homeOnly && port > 0 {
-		go h.peers.homeGate(ctx, port, inChildren)
+		h.peers.background(func() { h.peers.homeGate(ctx, port, inChildren) })
 	}
 }
 
@@ -145,11 +224,11 @@ func (pl *peerLayer) homeGate(ctx context.Context, port int, inChildren func(net
 			if inChildren != nil {
 				inChildren(ln)
 			}
-			srv = pl.pn.serve(&homeListener{Listener: ln, ps: pl.ps}, pl.h.peerHandler())
+			srv = pl.pn.serve(ctx, &homeListener{Listener: ln, ps: pl.ps}, pl.counted(pl.h.peerHandler()))
 			log.Printf("peers: at home: on :%d for this player's other deployments", port)
 			pl.ps.keepSelf()
 		case !want && srv != nil:
-			srv.Close()
+			srv.Close() // (its requests end with the layer's: serve)
 			srv = nil
 			switch {
 			case ctx.Err() != nil:
@@ -233,15 +312,15 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 	// (network.go). One identity, one certificate, two tiers.
 	h.netw = newNetwork(h, ps.id, pn, port)
 	if ln != nil {
-		h.peers.srv = pn.serve(ln, h.peerHandler())
+		h.peers.srv = pn.serve(ctx, ln, h.peers.counted(h.peerHandler()))
 	}
 	s.start(ctx)
 	// being taken out of an account is a fact this deployment establishes
 	// for itself, not a message it has to receive (peerstanding.go)
-	go h.peers.watchStanding(ctx)
-	go h.peers.watchPair(ctx) // (the code on the screen, said to pung.live: pair.go)
+	h.peers.background(func() { h.peers.watchStanding(ctx) })
+	h.peers.background(func() { h.peers.watchPair(ctx) }) // (the code on the screen, said to pung.live: pair.go)
 	go h.netw.run(ctx)
-	go h.netw.keepReachable(ctx) // a port from the router, where it gives one (portmap.go)
+	h.peers.background(func() { h.netw.keepReachable(ctx) }) // a port from the router, where it gives one (portmap.go)
 	return nil
 }
 

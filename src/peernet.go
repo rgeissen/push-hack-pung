@@ -70,8 +70,9 @@ func (pn *peerNet) serverTLS() *tls.Config {
 	}
 }
 
-// serve: the peer port, answered by h
-func (pn *peerNet) serve(ln net.Listener, h http.Handler) *http.Server {
+// serve: the peer port, answered by h. Its requests live within ctx (the layer's): a long wait (/wait) ends when the
+// layer does, and a layer stopping does not sit out each caller's wait (it took the tests' every stop five seconds)
+func (pn *peerNet) serve(ctx context.Context, ln net.Listener, h http.Handler) *http.Server {
 	// ReadTimeout bounds the request, body included: the largest thing a
 	// caller sends here is a list of sayings (netproto.go, netListMax), and
 	// files move the other way, by GET. Without it a caller could hold a
@@ -79,7 +80,7 @@ func (pn *peerNet) serve(ln net.Listener, h http.Handler) *http.Server {
 	// package of hundreds of megabytes goes out on a Push's uplink at the
 	// speed it has.
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second,
-		IdleTimeout: 2 * time.Minute, ErrorLog: log.New(discard{}, "", 0)}
+		IdleTimeout: 2 * time.Minute, ErrorLog: log.New(discard{}, "", 0), BaseContext: func(net.Listener) context.Context { return ctx }}
 	go func() { _ = srv.Serve(tls.NewListener(ln, pn.serverTLS())) }()
 	return srv
 }
