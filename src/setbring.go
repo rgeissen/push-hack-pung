@@ -121,6 +121,12 @@ func bringSplit(lines []stackLine) []stackLine {
 
 // bringSet brings the stack into Live, line by line, and says how far it is.
 func bringSet(bh bringHost, st *setStack, say func(func(*bringState))) error {
+	return bringSetWith(bh, st, say, nil)
+}
+
+// bringSetWith: bringSet, and for each track it made, once the track is named, onTrack (a Move Set's slot takes its
+// notes from a Move track and its strip from the slot: moveinlive.go); what onTrack could not do is said as left
+func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), onTrack func(line stackLine, ref json.RawMessage) []string) error {
 	lines := bringSplit(st.lines())
 	total := 0
 	for _, l := range lines {
@@ -175,6 +181,11 @@ func bringSet(bh bringHost, st *setStack, say func(func(*bringState))) error {
 		ref := after.Tracks[len(after.Tracks)-1].Ref
 		bringLive("track", "set", map[string]any{"track": ref, "name": l.Name}) //nolint:errcheck (a track without its name still plays)
 		say(func(b *bringState) { b.Tracks = append(b.Tracks, l.Name) })
+		if onTrack != nil {
+			for _, why := range onTrack(l, ref) {
+				left(l.Name, why)
+			}
+		}
 		for _, d := range l.Devices {
 			patch := st.Entries[d.Entry].Patch
 			what := l.Name + " › " + patch.Name

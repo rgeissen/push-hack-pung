@@ -58,6 +58,8 @@
     </div>
     <!-- a device the governor makes wait (devices.go, heldBack): never a silent riddle -->
     <div class="mod-banner gov-waits" id="gov-waits" role="status" aria-live="polite" hidden></div>
+    <!-- a Move's Set open in Live, completed with its Schwung slots (moveinlive.go) -->
+    <div class="mod-banner move-set not-move" id="move-set" role="status" aria-live="polite" hidden></div>
     <nav class="rack slots" id="slots" aria-label="Pung devices"></nav>
     <!-- a Move: what is live in Schwung's Set, from Schwung's own files, each part one press from its Remote UI (movelive.js) -->
     <div class="mv-live only-move" id="mv-live"></div>
@@ -371,6 +373,16 @@
           <span class="lb">Only the instruments that came with this Pung</span>
         </label>
         <p class="note">Off: when <span class="on-push">the Push</span><span class="on-computer">this <span class="here-name">Mac</span></span> is online, Pung asks pung.live's <a href="https://pung.live/instruments/" target="_blank" rel="noopener">instrument catalog</a> for newer and new instruments; what came with Pung still installs from <span class="on-push">the Push's</span><span class="on-computer">this <span class="here-name">Mac</span>'s</span> own disk. On: Pung never asks, and offers the instruments of its own release; it does not look for a newer Pung either, and says so beside its version.</p>
+      </section>
+      <section class="card not-move" aria-labelledby="mvs-title">
+        <p class="kicker">Ableton Move</p>
+        <h2 id="mvs-title">A Move's Set in Live</h2>
+        <label class="switch wide">
+          <input type="checkbox" role="switch" id="pref-move-sets">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">Bring a Move Set's Schwung slots into Live when the Set is opened</span>
+        </label>
+        <p class="note">A Set made on your Move reaches Live through Ableton's Cloud without what Schwung played on it. Pung knows it, and puts each Schwung slot on a MIDI track of its own as Pung devices with their sounds, taking its notes from the Move's track that played it. Your Move and this <span class="on-push">Push</span><span class="on-computer"><span class="here-name">Mac</span></span> must be in the same Pung account.<span class="on-computer"> Live answers Pung once you choose <b>Pung</b> as a Control Surface in Live's Settings, Link, Tempo &amp; MIDI.</span> Off: Pung says so, and brings them when you press.</p>
       </section>
       <section class="card on-computer" id="lw-card" aria-labelledby="lw-title">
         <p class="kicker">Ableton Live</p>

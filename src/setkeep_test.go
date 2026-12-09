@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,6 +155,17 @@ type fakeLive struct {
 	noSelect bool // Live refuses to select
 	creates  int
 	loaded   func(track int, rack string) // a device arrives in Pung
+	routing  map[int]map[string]any       // what each track was told of its routing (track set_routing)
+	set      map[int]map[string]any       // what each track was set to besides its name (track set)
+	volume   map[int]float64              // each track's volume (0..1), as Live's fader stands
+}
+
+// liveDB: a stand-in for Live's fader: its value (0..1) as the level Live shows (0.85 is 0 dB; any rising curve does)
+func liveDB(v float64) string {
+	if v <= 0 {
+		return "-inf dB"
+	}
+	return fmt.Sprintf("%.1f dB", 40*math.Log10(v/0.85))
 }
 
 func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, error) {
@@ -185,8 +197,50 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 		f.tracks = append(f.tracks, fmt.Sprintf("%d-MIDI", len(f.tracks)+1))
 		return json.RawMessage(`{}`), nil
 	case "track set":
-		f.tracks[ref()] = a["name"].(string)
+		n := ref()
+		if name, ok := a["name"].(string); ok {
+			f.tracks[n] = name
+		}
+		for k, v := range a {
+			if k == "track" || k == "name" {
+				continue
+			}
+			if f.set == nil {
+				f.set = map[int]map[string]any{}
+			}
+			if f.set[n] == nil {
+				f.set[n] = map[string]any{}
+			}
+			f.set[n][k] = v
+			if k == "volume" {
+				if f.volume == nil {
+					f.volume = map[int]float64{}
+				}
+				f.volume[n] = v.(float64)
+			}
+		}
 		return json.RawMessage(`{}`), nil
+	case "track set_routing":
+		n := ref()
+		if f.routing == nil {
+			f.routing = map[int]map[string]any{}
+		}
+		found := false
+		for _, t := range f.tracks {
+			found = found || t == a["input_type"]
+		}
+		if !found {
+			return nil, &scriptError{Code: "bad_routing"}
+		}
+		f.routing[n] = map[string]any{"input_type": a["input_type"], "input_channel": a["input_channel"]}
+		return json.RawMessage(`{}`), nil
+	case "track get":
+		v, ok := f.volume[ref()]
+		if !ok {
+			v = 0.85
+		}
+		b, _ := json.Marshal(map[string]any{"mixer": map[string]any{"volume": map[string]any{"v": v, "display": liveDB(v)}}})
+		return b, nil
 	case "track select":
 		if f.noSelect {
 			return nil, &scriptError{Code: "bad_track"}

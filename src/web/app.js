@@ -93,6 +93,75 @@
       ${esc(list[0].why.charAt(0).toUpperCase() + list[0].why.slice(1))}.</span></div>`;
   }
 
+  // ---- a Move's Set open in Live (moveinlive.go): what Pung did with its Schwung slots, or what it needs --------
+  let mvsSaid = "", mvsHidden = "";
+  function mvsList(xs) {
+    if (!xs || !xs.length) return "";
+    const b = xs.map((x) => `<b>${esc(x)}</b>`);
+    return b.length > 1 ? b.slice(0, -1).join(", ") + " and " + b[b.length - 1] : b[0];
+  }
+  async function refreshMoveSet() {
+    const box = $("move-set");
+    if (!box || document.hidden || document.body.dataset.view !== "devices") return;
+    let r;
+    try { r = await api("/api/movesets"); } catch (e) { return; }
+    const st = (r && r.live) || { state: "none" };
+    const key = JSON.stringify([st.state, st.id, st.set, st.bring && [st.bring.done, st.bring.total, st.bring.step], st.left, st.why]);
+    if (key === mvsSaid) return;
+    mvsSaid = key;
+    const shown = st.state !== "none" && st.state !== "not_here" && mvsHidden !== st.id + "|" + st.set + "|" + st.state;
+    box.hidden = !shown;
+    if (!shown) { box.innerHTML = ""; return; }
+    const set = `<b>${esc(st.move || st.set)}</b>`;
+    const left = (st.left && st.left.length) ? `<br><span class="sub">Not brought: ${st.left.map(esc).join("; ")}.</span>` : "";
+    const btn = (label, id) => `<button type="button" class="btn" data-mvs="${esc(id)}">${esc(label)}</button>`;
+    let html = "", cls = "", act = "";
+    switch (st.state) {
+      case "recognized":
+      case "completing": {
+        const b = st.bring || {};
+        cls = "busy";
+        html = `${set} from your Move is open in Live. Pung is putting its Schwung slots on tracks of their own${b.total ? ` (${b.done} of ${b.total}${b.step ? ": " + esc(b.step) : ""})` : ""}.`;
+        break;
+      }
+      case "completed":
+        cls = "ok";
+        html = `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each takes its notes from the Move's track that played it. Live's Undo takes them out again.</span>${left}`;
+        act = `<button type="button" class="btn" data-mvs-hide="1">OK</button>`;
+        break;
+      case "needs_live":
+        html = `${set} from your Move is open in Live, without what Schwung played on it.<br><span class="sub">${esc(st.why || "Live does not answer Pung yet.")}</span>`;
+        act = btn("Bring its slots", st.id);
+        break;
+      case "choose":
+        html = `This Set is like more than one of your Move Sets. Which is it?<br><span class="sub">Pung brings that one's Schwung slots onto tracks of their own.</span>`;
+        act = (st.choices || []).map((c) => btn(c.name, c.id)).join(" ");
+        break;
+      case "off":
+        html = `${set} from your Move is open in Live. Pung brings its Schwung slots when you press (Setup: <a href="#setup" data-goto="setup">A Move's Set in Live</a>).`;
+        act = btn("Bring its slots", st.id);
+        break;
+      case "failed":
+        cls = "bad";
+        html = `${set}'s Schwung slots did not come into Live.<br><span class="sub">${esc(st.why || "")}</span>${left}`;
+        act = btn("Try again", st.id);
+        break;
+      default:
+        box.hidden = true; return;
+    }
+    box.className = "mod-banner move-set not-move" + (cls ? " " + cls : "");
+    box.innerHTML = `<div>${html}</div><div class="acts">${act}</div>`;
+    box.querySelectorAll("[data-mvs]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      let res = { ok: false };
+      try { res = await post("/api/movesets/complete", { id: b.dataset.mvs }); } catch (e) { /* said below */ }
+      if (!res.ok) toast(res.error || "Pung could not start that.", true);
+      mvsSaid = ""; refreshMoveSet();
+    }));
+    const hide = box.querySelector("[data-mvs-hide]");
+    if (hide) hide.onclick = () => { mvsHidden = st.id + "|" + st.set + "|" + st.state; box.hidden = true; };
+  }
+
   async function refreshStatus() {
     let st;
     try { st = await api("/api/status"); } catch (e) {
@@ -1079,6 +1148,17 @@
       if (!r.ok) { box.checked = !box.checked; toast(r.error || "The setting could not be saved.", true); }
       else toast(box.checked ? "The detail card is on." : "The detail card is off.");
     };
+    // a Move's Set in Live (moveinlive.go)
+    const mvs = $("pref-move-sets");
+    if (mvs) {
+      try { mvs.checked = !(await api("/api/settings")).settings.move_sets_off; } catch (e) { /* stays as drawn */ }
+      mvs.onchange = async () => {
+        let r = { ok: false };
+        try { r = await post("/api/settings", { move_sets_off: !mvs.checked }); } catch (e) { /* said below */ }
+        if (!r.ok) { mvs.checked = !mvs.checked; toast(r.error || "The setting could not be saved.", true); return; }
+        toast(mvs.checked ? "A Move's Set opened in Live gets its Schwung slots by itself." : "Pung asks before it brings a Move Set's slots.");
+      };
+    }
     // where modules come from (modpack.go)
     const own = $("pref-own-pack");
     if (!own) return;
@@ -1292,6 +1372,7 @@
     await refreshStatus();
     setInterval(refreshStatus, 1000);
     setInterval(refreshValues, 350);
+    setInterval(refreshMoveSet, 2000);
     setInterval(refreshCompartment, 500);
   }
   boot();

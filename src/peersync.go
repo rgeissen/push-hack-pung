@@ -238,6 +238,10 @@ func (s *syncer) ownFolders(out map[string]shareFolder) {
 	}
 	// the player's collections (collections.go), on every kind of deployment that keeps presets: a
 	// deleted one is a mark, so its deletion travels too
+	// a Move Set's companion (movesets.go): made on a Move, completed beside Live on the player's other Pungs
+	if s.h.dataDir != "" {
+		out[ownMoveSets+"/files"] = shareFolder{Module: ownMoveSets, Path: "files", Dir: filepath.Join(s.h.dataDir, moveSetsDir), Ext: []string{".json"}, Own: true}
+	}
 	if s.h.dataDir != "" {
 		out[ownCollections+"/files"] = shareFolder{Module: ownCollections, Path: "files", Dir: filepath.Join(s.h.dataDir, "collections"), Ext: []string{".json"}, Own: true}
 	}

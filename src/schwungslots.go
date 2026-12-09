@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -81,6 +82,11 @@ func schwungSlotsIn(home string) ([]schwungSlot, string, error) {
 	if id == "" || strings.ContainsAny(id, "/\\") || strings.Contains(id, "..") {
 		return nil, set, errors.New("Schwung names no active Set")
 	}
+	return schwungSlotsFor(home, id), set, nil
+}
+
+// schwungSlotsFor: the slots Schwung keeps for one Set (by its id), active or not
+func schwungSlotsFor(home, id string) []schwungSlot {
 	var out []schwungSlot
 	strips := schwungStrips(filepath.Join(home, "set_state", id, "shadow_chain_config.json"))
 	for n := 0; n < 4; n++ {
@@ -103,7 +109,7 @@ func schwungSlotsIn(home string) ([]schwungSlot, string, error) {
 		}
 		out = append(out, s)
 	}
-	return out, set, nil
+	return out
 }
 
 // schwungStrip: one slot's strip in a Set's shadow_chain_config.json (Schwung's own file; nothing is asked of it)
@@ -216,6 +222,14 @@ func (h *Host) schwungSetStack(home string, carry bool) (*setStack, error) {
 	if err != nil {
 		return nil, err
 	}
+	st, _ := h.schwungStackOf(home, slots, set, carry)
+	return st, nil
+}
+
+// schwungStackOf: Schwung's slots as a project's stack (a chain a slot that holds something), and for each such
+// slot its chain's index
+func (h *Host) schwungStackOf(home string, slots []schwungSlot, set string, carry bool) (*setStack, map[int]int) {
+	chainOf := map[int]int{}
 	host, _ := os.Hostname()
 	st := &setStack{Format: setStackFormat, Name: set,
 		Host:   map[string]string{"kind": "rack", "app": "schwung", "pung": buildVersion},
@@ -227,6 +241,7 @@ func (h *Host) schwungSetStack(home string, carry bool) (*setStack, error) {
 			continue
 		}
 		ci := len(lay.Chains)
+		chainOf[x.Slot] = ci
 		cname := strings.TrimSpace(x.Name)
 		if cname == "" || cname == "Untitled" {
 			cname = fmt.Sprintf("Slot %d", x.Slot)
@@ -235,7 +250,14 @@ func (h *Host) schwungSetStack(home string, carry bool) (*setStack, error) {
 		if x.Channel >= 1 {
 			ch = x.Channel - 1
 		}
-		lay.Chains = append(lay.Chains, rackChainDoc{Name: cname, Source: -1, Channel: ch, KeyLo: 0, KeyHi: 127, VelLo: 1, VelHi: 127})
+		chain := rackChainDoc{Name: cname, Source: -1, Channel: ch, KeyLo: 0, KeyHi: 127, VelLo: 1, VelHi: 127, Mute: x.Muted}
+		if x.Volume != nil && *x.Volume > 0 { // (the slot's strip: what it sounded like on the Move)
+			chain.GainDB = math.Round(volumeDB(*x.Volume)*10) / 10
+		}
+		if x.Pan != nil {
+			chain.Pan = *x.Pan
+		}
+		lay.Chains = append(lay.Chains, chain)
 		for i, c := range x.Comps {
 			role, kind, dev := "synth", "instrument", livedevice.Instrument
 			switch c.Kind {
@@ -265,7 +287,7 @@ func (h *Host) schwungSetStack(home string, carry bool) (*setStack, error) {
 		}
 	}
 	st.Rack = lay
-	return st, nil
+	return st, chainOf
 }
 
 // stateName: the name a state gives its sound, where it gives one ({"name": ...})

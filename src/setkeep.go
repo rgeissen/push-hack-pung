@@ -361,6 +361,7 @@ func (h *Host) setKeepRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	h.setBringRoutes(mux)
+	h.moveSetRoutes(mux) // (a Move's Set in Live, with its Schwung slots: moveinlive.go)
 }
 
 // madeHere: a stack was made on this very deployment (its kind and its machine's name), as against one that came

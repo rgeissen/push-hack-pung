@@ -1,0 +1,661 @@
+package main
+
+// moveinlive.go: beside Live (a Push, a Mac, a PC), a Move's Set opened in Live completed with its Schwung slots
+// (docs/MOVE-SETS-IN-LIVE.md, "Beside Live" and "In Live").
+//
+// Which Set Live opened is read from Live's own copy of it, kept for its crash recovery (<Live's preferences>/
+// BaseFiles/<name>.abl: the file it opened, as it was). A Set that came from the Cloud is known by its Move id (the
+// Cloud keeps its copy under Cloud Manager/<id>/<name>/<name>.abl, the same bytes), any other by its print. Live is
+// asked nothing for this. Completing it is done through the Remote Script (Push Hack's on a Push, Pung's copy on a
+// computer): a new MIDI track per slot, the slot's chain on it as Pung devices with their states (bringSetWith),
+// its notes from the Move track that fed the slot, its strip from the slot. Once for each Set opened; never onto
+// tracks that are there already.
+//
+//	GET  /api/movesets            the Set Live has open, as far as it is a Move's, and the companions kept here
+//	POST /api/movesets/complete   {"id"}: complete the Set Live has open with that Move Set's slots, now
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// moveLiveState: what the page reads
+type moveLiveState struct {
+	State   string              `json:"state"`          // none | recognized | completing | completed | needs_live | choose | not_here | failed | off
+	Set     string              `json:"set,omitempty"`  // the Set Live has open
+	Move    string              `json:"move,omitempty"` // the Move Set it is
+	ID      string              `json:"id,omitempty"`
+	Slots   []string            `json:"slots,omitempty"` // the slot tracks it brings (or brought)
+	Left    []string            `json:"left,omitempty"`  // what could not come, each with why
+	Bring   *bringState         `json:"bring,omitempty"`
+	Choices []map[string]string `json:"choices,omitempty"` // Sets as alike as the one taken: the player says which
+	Why     string              `json:"why,omitempty"`
+	At      string              `json:"at,omitempty"`
+}
+
+type moveLive struct {
+	mu      sync.Mutex
+	st      moveLiveState
+	seen    string // the opened Set's file as last looked at (its path, size and time)
+	sum     string // its checksum
+	print   *movePrint
+	busy    bool
+	cloud   map[string][2]string // a Cloud copy's path -> [its stamp, its checksum]
+	donePth string
+	done    map[string]string // <companion id>|<opened Set's checksum> -> when it was completed
+}
+
+var (
+	moveLiveLook   = 2 * time.Second  // how often Live's copy of its open Set is looked at
+	moveLiveLoaded = 40 * time.Second // how long a Set may take to be open in Live before it is completed
+)
+
+// ---- where Live keeps things, per machine ----------------------------------------------------------------------
+
+// livePrefsDirs: every version's preferences folder of Live here (a Push, a Mac, a PC)
+func livePrefsDirs() []string {
+	var pats []string
+	switch runtime.GOOS {
+	case "darwin":
+		home, _ := os.UserHomeDir()
+		pats = []string{filepath.Join(home, "Library", "Preferences", "Ableton", "Live *")}
+	case "windows":
+		pats = []string{filepath.Join(os.Getenv("APPDATA"), "Ableton", "Live *", "Preferences")}
+	default:
+		pats = []string{filepath.Join(liveConfigDir, "Live *")}
+	}
+	var out []string
+	for _, p := range pats {
+		got, _ := filepath.Glob(p)
+		out = append(out, got...)
+	}
+	return out
+}
+
+// liveCloudDirs: where Live keeps its copies of the Cloud's Sets
+func liveCloudDirs() []string {
+	switch runtime.GOOS {
+	case "darwin":
+		home, _ := os.UserHomeDir()
+		return []string{filepath.Join(home, "Library", "Application Support", "Ableton", "Cloud Manager")}
+	case "windows":
+		return []string{filepath.Join(os.Getenv("APPDATA"), "Ableton", "Cloud Manager"),
+			filepath.Join(os.Getenv("LOCALAPPDATA"), "Ableton", "Cloud Manager")}
+	default:
+		return []string{filepath.Join(liveConfigDir, "Cloud Manager"), "/data/UserData/Cloud Manager"}
+	}
+}
+
+// liveOpenedSet: the Set Live opened last, as its crash recovery keeps it (the newest .abl in the newest version's
+// BaseFiles); "" when there is none in the song format
+func liveOpenedSet(prefs []string) string {
+	best, at := "", time.Time{}
+	for _, d := range prefs {
+		ents, err := os.ReadDir(filepath.Join(d, "BaseFiles"))
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".abl") {
+				continue
+			}
+			if fi, err := e.Info(); err == nil && fi.ModTime().After(at) {
+				best, at = filepath.Join(d, "BaseFiles", e.Name()), fi.ModTime()
+			}
+		}
+	}
+	return best
+}
+
+func songSum(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+// cloudIDOf: the Move id of the Cloud's copy with these bytes ("" where none is)
+func (ml *moveLive) cloudIDOf(sum string, dirs []string) string {
+	if ml.cloud == nil {
+		ml.cloud = map[string][2]string{}
+	}
+	found := ""
+	for _, root := range dirs {
+		ids, _ := os.ReadDir(root)
+		for _, idEnt := range ids {
+			id := idEnt.Name()
+			if !idEnt.IsDir() || !okMoveSetID(id) {
+				continue
+			}
+			sets, _ := os.ReadDir(filepath.Join(root, id))
+			for _, se := range sets {
+				if !se.IsDir() {
+					continue
+				}
+				p := filepath.Join(root, id, se.Name(), se.Name()+".abl")
+				fi, err := os.Stat(p)
+				if err != nil {
+					continue
+				}
+				stamp := fmt.Sprintf("%d:%d", fi.Size(), fi.ModTime().UnixNano())
+				c, ok := ml.cloud[p]
+				if !ok || c[0] != stamp {
+					b, err := os.ReadFile(p)
+					if err != nil {
+						continue
+					}
+					c = [2]string{stamp, songSum(b)}
+					ml.cloud[p] = c
+				}
+				if c[1] == sum {
+					found = id
+				}
+			}
+		}
+	}
+	return found
+}
+
+// ---- the loop ----------------------------------------------------------------------------------------------------
+
+func (h *Host) moveLiveDesk() *moveLive {
+	h.moveLiveOnce.Do(func() {
+		ml := &moveLive{st: moveLiveState{State: "none"}, done: map[string]string{}}
+		if h.dataDir != "" {
+			ml.donePth = filepath.Join(h.dataDir, "movesets-done.json")
+			if b, err := os.ReadFile(ml.donePth); err == nil {
+				json.Unmarshal(b, &ml.done) //nolint:errcheck
+			}
+		}
+		h.moveLive = ml
+	})
+	return h.moveLive
+}
+
+// watchMoveSetsInLive: Live's open Set looked at every two seconds, and completed where it is a Move's
+func (h *Host) watchMoveSetsInLive(stop <-chan struct{}) {
+	tick := time.NewTicker(moveLiveLook)
+	defer tick.Stop()
+	for {
+		h.lookAtLive(livePrefsDirs(), liveCloudDirs())
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// lookAtLive: once: which Set Live has open, which Move Set it is, and completing it where that is to be done
+func (h *Host) lookAtLive(prefs, cloud []string) {
+	ml := h.moveLiveDesk()
+	path := liveOpenedSet(prefs)
+	if path == "" {
+		return
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return
+	}
+	// looked at again when the Set changed, and when the companions did (one that arrives from the Move after the
+	// Set was opened makes it known then)
+	comps := h.moveCompanions()
+	key := fmt.Sprintf("%s:%d:%d", path, fi.Size(), fi.ModTime().UnixNano())
+	for _, c := range comps {
+		key += "|" + c.ID + ":" + c.Made
+	}
+	ml.mu.Lock()
+	if key == ml.seen || ml.busy {
+		ml.mu.Unlock()
+		return
+	}
+	ml.seen = key
+	ml.mu.Unlock()
+	raw, err := os.ReadFile(path)
+	if err != nil || !isSongDoc(raw) {
+		h.setMoveLive(moveLiveState{State: "none"})
+		return
+	}
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	print, err := printSong(raw, name)
+	if err != nil {
+		h.setMoveLive(moveLiveState{State: "none"})
+		return
+	}
+	sum := songSum(raw)
+	ml.mu.Lock()
+	id := ml.cloudIDOf(sum, cloud)
+	ml.sum, ml.print = sum, print
+	ml.mu.Unlock()
+	m := matchMove(print, id, comps)
+	if m.Comp == nil {
+		if id != "" {
+			log.Printf("movesets: Live opened %q from the Cloud (%s); no Schwung slots of it are known here", name, id)
+		}
+		h.setMoveLive(moveLiveState{State: "none", Set: name})
+		return
+	}
+	st := moveLiveState{State: "recognized", Set: name, Move: m.Comp.Print.Name, ID: m.Comp.ID}
+	for _, s := range m.Comp.Slots {
+		st.Slots = append(st.Slots, s.Track)
+	}
+	if !m.Sure {
+		st.State = "choose"
+		for _, c := range append([]*moveCompanion{m.Comp}, m.Others...) {
+			st.Choices = append(st.Choices, map[string]string{"id": c.ID, "name": c.Print.Name})
+		}
+		h.setMoveLive(st)
+		log.Printf("movesets: Live opened %q, like %d of the Move's Sets: the player says which", name, len(st.Choices))
+		return
+	}
+	log.Printf("movesets: Live opened %q: the Move's %q, with %d slot(s)", name, m.Comp.Print.Name, len(m.Comp.Slots))
+	if h.settings != nil && h.settings.get().MoveSetsOff {
+		st.State = "off"
+		h.setMoveLive(st)
+		return
+	}
+	ml.mu.Lock()
+	_, already := ml.done[m.Comp.ID+"|"+sum]
+	ml.mu.Unlock()
+	if already {
+		st.State = "completed"
+		h.setMoveLive(st)
+		return
+	}
+	h.setMoveLive(st)
+	go h.completeMoveSet(m.Comp, sum, false)
+}
+
+func (h *Host) setMoveLive(st moveLiveState) {
+	ml := h.moveLiveDesk()
+	st.At = time.Now().UTC().Format(time.RFC3339)
+	ml.mu.Lock()
+	ml.st = st
+	ml.mu.Unlock()
+}
+
+// ---- completing it -------------------------------------------------------------------------------------------------
+
+// liveTrackRow: a track as the Remote Script lists it
+type liveTrackRow struct {
+	Ref  json.RawMessage `json:"ref"`
+	Kind string          `json:"kind"`
+	Name string          `json:"name"`
+}
+
+func liveTrackRows() ([]liveTrackRow, error) {
+	data, err := bringLive("track", "list", nil)
+	if err != nil {
+		return nil, err
+	}
+	var tl struct {
+		Tracks []liveTrackRow `json:"tracks"`
+	}
+	if err := json.Unmarshal(data, &tl); err != nil {
+		return nil, err
+	}
+	return tl.Tracks, nil
+}
+
+// completeMoveSet: the Set Live has open completed with the companion's slots (asked: the player's press, which
+// also completes a Set done before). One at a time.
+func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
+	ml := h.moveLiveDesk()
+	ml.mu.Lock()
+	if ml.busy {
+		ml.mu.Unlock()
+		return
+	}
+	ml.busy = true
+	st := ml.st
+	ml.mu.Unlock()
+	defer func() {
+		ml.mu.Lock()
+		ml.busy = false
+		ml.mu.Unlock()
+	}()
+	st.ID, st.Move = c.ID, c.Print.Name
+	// Live answers through the Remote Script, and has the Set open: its tracks are there (a Set takes a moment to
+	// open, and Live answers nothing while it does)
+	var tracks []liveTrackRow
+	var err error
+	for end := time.Now().Add(moveLiveLoaded); ; time.Sleep(time.Second) {
+		tracks, err = liveTrackRows()
+		if err == nil && len(tracks) >= len(c.Print.Tracks) {
+			break
+		}
+		if time.Now().After(end) {
+			if err != nil {
+				st.State, st.Why = "needs_live", liveAnswersHow()
+			} else {
+				st.State, st.Why = "failed", fmt.Sprintf("Live has %d tracks open; the Move's Set has %d", len(tracks), len(c.Print.Tracks))
+			}
+			h.setMoveLive(st)
+			log.Printf("movesets: %q not completed: %s", c.Print.Name, st.Why)
+			return
+		}
+	}
+	st.State, st.Left, st.Bring = "completing", nil, &bringState{Name: c.Print.Name, State: "running", Into: "live"}
+	h.setMoveLive(st)
+	left, err := h.bringMoveSlots(c, tracks, func(f func(*bringState)) {
+		ml.mu.Lock()
+		f(ml.st.Bring)
+		ml.mu.Unlock()
+	})
+	ml.mu.Lock()
+	b := *ml.st.Bring
+	ml.mu.Unlock()
+	st.Bring, st.Left = &b, left
+	if err != nil {
+		st.State, st.Why, st.Bring.State, st.Bring.Error = "failed", err.Error(), "failed", err.Error()
+		h.setMoveLive(st)
+		log.Printf("movesets: %q not completed: %v", c.Print.Name, err)
+		return
+	}
+	st.State, st.Bring.State = "completed", "done"
+	h.setMoveLive(st)
+	ml.mu.Lock()
+	ml.done[c.ID+"|"+sum] = time.Now().UTC().Format(time.RFC3339)
+	if ml.donePth != "" {
+		if b, err := json.MarshalIndent(ml.done, "", " "); err == nil {
+			os.WriteFile(ml.donePth, b, 0o644) //nolint:errcheck
+		}
+	}
+	ml.mu.Unlock()
+	log.Printf("movesets: %q completed in Live: %s%s", c.Print.Name, strings.Join(b.Tracks, ", "), leftNote(left))
+}
+
+func leftNote(left []string) string {
+	if len(left) == 0 {
+		return ""
+	}
+	return " (not: " + strings.Join(left, "; ") + ")"
+}
+
+// liveAnswersHow: what lets Live answer here, in the player's words
+func liveAnswersHow() string {
+	if onComputer {
+		return "Live does not answer Pung yet: in Live's Settings, Link, Tempo & MIDI, choose Pung as a Control Surface (once)"
+	}
+	return "Live does not answer through the PushHack Remote Script"
+}
+
+// bringMoveSlots: the slots that are not in Live yet brought in, each on a track of its own; what could not come,
+// each with why. tracks: Live's tracks before (the Move's first, in the Move's order).
+func (h *Host) bringMoveSlots(c *moveCompanion, tracks []liveTrackRow, say func(func(*bringState))) ([]string, error) {
+	return bringMoveSlotsWith(moveBringHost(h), c, tracks, say)
+}
+
+// moveBringHost: this deployment as a bringHost (a test has its own)
+var moveBringHost = func(h *Host) bringHost { return hostBring{h} }
+
+// moveTrackPlan: one track a slot becomes in Live. A slot's MIDI effects each sit on a track of their own (a Pung MIDI
+// effect in Live plays on its own track and hands its notes on), the instrument and its audio effects on the last,
+// which carries the slot's strip; the first takes the Move track's notes, each other the notes of the one before.
+type moveTrackPlan struct {
+	Name     string
+	Slot     moveSlot
+	FromMove bool   // the first of its slot's: its notes from the Move track that fed the slot
+	From     string // else the track before it in the slot's chain, and its device
+	FromDev  string
+	Last     bool // the instrument's: the slot's strip
+}
+
+func bringMoveSlotsWith(bh bringHost, c *moveCompanion, tracks []liveTrackRow, say func(func(*bringState))) ([]string, error) {
+	if c.Stack == nil || c.Stack.Rack == nil {
+		return nil, errors.New("the Move's Set came without its slots")
+	}
+	var left []string
+	have := map[string]bool{}
+	for _, t := range tracks {
+		have[t.Name] = true
+	}
+	byChain := map[int][]stackEntry{}
+	for _, e := range c.Stack.Entries {
+		if e.Rack != nil && e.Patch != nil {
+			byChain[e.Rack.Chain] = append(byChain[e.Rack.Chain], e)
+		}
+	}
+	sub := *c.Stack
+	sub.Entries = nil
+	sub.Rack = &rackLayout{Chains: []rackChainDoc{}}
+	plans := map[string]moveTrackPlan{}
+	used := map[string]bool{}
+	for k := range have {
+		used[k] = true
+	}
+	for _, s := range c.Slots {
+		if have[s.Track] {
+			continue // (there already: brought before, or the player made it so)
+		}
+		ents := byChain[s.Chain]
+		sort.SliceStable(ents, func(i, j int) bool { return ents[i].Rack.Index < ents[j].Rack.Index })
+		var fx, inst []stackEntry
+		instOK := true
+		for _, e := range ents {
+			lead, _ := e.Patch.lead()
+			if _, err := bh.rackOf(e.Patch); err != nil {
+				if e.Rack.Kind == "instrument" {
+					instOK = false
+					left = append(left, s.Track+": "+err.Error())
+				} else {
+					left = append(left, s.Track+" › "+lead.Name+": "+err.Error())
+				}
+				continue
+			}
+			if e.Rack.Kind == "midi_fx" {
+				fx = append(fx, e)
+			} else {
+				inst = append(inst, e)
+			}
+		}
+		if !instOK || len(inst) == 0 {
+			continue // (a slot's effects with no instrument play nothing)
+		}
+		prev, prevDev := "", ""
+		add := func(name string, es []stackEntry, last bool) {
+			ci := len(sub.Rack.Chains)
+			sub.Rack.Chains = append(sub.Rack.Chains, rackChainDoc{Name: name, Source: -1, Channel: -1, KeyHi: 127, VelLo: 1, VelHi: 127})
+			for i, e := range es {
+				e2 := e
+				rp := *e.Rack
+				rp.Chain, rp.Index = ci, i
+				e2.Rack = &rp
+				sub.Entries = append(sub.Entries, e2)
+			}
+			pl := moveTrackPlan{Name: name, Slot: s, FromMove: prev == "", From: prev, FromDev: prevDev, Last: last}
+			plans[name] = pl
+			used[name] = true
+			prev = name
+			if r, err := bh.rackOf(es[0].Patch); err == nil {
+				prevDev = r
+			}
+		}
+		for _, e := range fx {
+			lead, _ := e.Patch.lead()
+			name := fmt.Sprintf("Slot %d · %s", s.Slot, lead.Name)
+			for n := 2; used[name]; n++ {
+				name = fmt.Sprintf("Slot %d · %s %d", s.Slot, lead.Name, n)
+			}
+			add(name, []stackEntry{e}, false)
+		}
+		add(s.Track, inst, true)
+	}
+	if len(plans) == 0 {
+		if len(left) > 0 {
+			return left, errors.New("nothing of the Move's slots can be played here" + leftNote(left))
+		}
+		return nil, nil
+	}
+	onTrack := func(l stackLine, ref json.RawMessage) []string {
+		pl, ok := plans[l.Name]
+		if !ok {
+			return nil
+		}
+		return moveTrackSetUp(pl, ref, tracks)
+	}
+	if err := bringSetWith(bh, &sub, say, onTrack); err != nil {
+		return left, err
+	}
+	return left, nil
+}
+
+// moveTrackSetUp: a slot's track takes its notes from the Move track that fed the slot, or from the track of the MIDI
+// effect before it (monitoring In: it plays what it is given, as the slot did beside the Move's track); the
+// instrument's track takes the slot's pan, mute and volume
+func moveTrackSetUp(pl moveTrackPlan, ref json.RawMessage, tracks []liveTrackRow) []string {
+	var why []string
+	s := pl.Slot
+	switch {
+	case !pl.FromMove:
+		if _, err := bringLive("track", "set_routing", map[string]any{"track": ref, "input_type": pl.From,
+			"input_channel": []string{pl.FromDev, pl.FromDev + " (Pung)", "Post FX", "Pre FX"}}); err != nil {
+			why = append(why, fmt.Sprintf("it could not take its notes from %s: %v", pl.From, err))
+		}
+	case len(s.Feeds) == 0:
+		why = append(why, "no Move track played it: it plays what you play into it")
+	default:
+		f := s.Feeds[0]
+		if f >= len(tracks) {
+			why = append(why, "its Move track is not in Live")
+			break
+		}
+		if _, err := bringLive("track", "set_routing", map[string]any{"track": ref, "input_type": tracks[f].Name,
+			"input_channel": []string{"Post FX", "Pre FX", "Post Mixer"}}); err != nil {
+			why = append(why, fmt.Sprintf("it could not take its notes from %s: %v", tracks[f].Name, err))
+		}
+		if len(s.Feeds) > 1 {
+			var also []string
+			for _, x := range s.Feeds[1:] {
+				if x < len(tracks) {
+					also = append(also, tracks[x].Name)
+				}
+			}
+			why = append(why, "it also played "+strings.Join(also, ", ")+": a track in Live takes its notes from one")
+		}
+	}
+	set := map[string]any{"track": ref, "monitoring": 0}
+	if pl.Last && s.Pan != 0 {
+		set["pan"] = math.Max(-1, math.Min(1, s.Pan))
+	}
+	if pl.Last && s.Muted {
+		set["mute"] = true
+	}
+	if _, err := bringLive("track", "set", set); err != nil {
+		why = append(why, "its monitoring and strip: "+err.Error())
+	}
+	if db := volumeDB(s.Volume); pl.Last && math.Abs(db) > 0.05 {
+		if err := setTrackDB(ref, db); err != nil {
+			why = append(why, "its volume: "+err.Error())
+		}
+	}
+	return why
+}
+
+// setTrackDB: a track's volume set to a level in dB, by Live's own display of it (Live's fader is not a formula
+// Pung knows: it is set and read back until Live says the level)
+func setTrackDB(ref json.RawMessage, db float64) error {
+	read := func() (float64, error) {
+		data, err := bringLive("track", "get", map[string]any{"track": ref})
+		if err != nil {
+			return 0, err
+		}
+		var t struct {
+			Mixer struct {
+				Volume struct {
+					Display string `json:"display"`
+				} `json:"volume"`
+			} `json:"mixer"`
+		}
+		if err := json.Unmarshal(data, &t); err != nil {
+			return 0, err
+		}
+		v, ok := dbOfDisplay(t.Mixer.Volume.Display)
+		if !ok {
+			return 0, fmt.Errorf("Live shows its volume as %q", t.Mixer.Volume.Display)
+		}
+		return v, nil
+	}
+	lo, hi := 0.0, 1.0
+	for i := 0; i < 14; i++ {
+		mid := (lo + hi) / 2
+		if _, err := bringLive("track", "set", map[string]any{"track": ref, "volume": mid}); err != nil {
+			return err
+		}
+		got, err := read()
+		if err != nil {
+			return err
+		}
+		if math.Abs(got-db) < 0.05 {
+			return nil
+		}
+		if got < db {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return nil
+}
+
+// ---- the page ------------------------------------------------------------------------------------------------------
+
+func (h *Host) moveSetRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/movesets", func(w http.ResponseWriter, r *http.Request) {
+		ml := h.moveLiveDesk()
+		ml.mu.Lock()
+		st := ml.st
+		ml.mu.Unlock()
+		var comps []map[string]any
+		for _, c := range h.moveCompanions() {
+			var slots []string
+			for _, s := range c.Slots {
+				slots = append(slots, s.Track)
+			}
+			comps = append(comps, map[string]any{"id": c.ID, "name": c.Print.Name, "slots": slots, "made": c.Made})
+		}
+		sort.Slice(comps, func(i, j int) bool { return comps[i]["name"].(string) < comps[j]["name"].(string) })
+		writeJSON(w, 200, map[string]any{"ok": true, "live": st, "companions": comps,
+			"auto": h.settings == nil || !h.settings.get().MoveSetsOff})
+	})
+	mux.HandleFunc("POST /api/movesets/complete", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID string `json:"id"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in) != nil || !okMoveSetID(in.ID) {
+			fail(w, 400, `body must be {"id": a Move Set's id}`)
+			return
+		}
+		var c *moveCompanion
+		for _, x := range h.moveCompanions() {
+			if x.ID == in.ID {
+				c = x
+			}
+		}
+		if c == nil {
+			fail(w, 404, "no Move Set of that id is known here")
+			return
+		}
+		ml := h.moveLiveDesk()
+		ml.mu.Lock()
+		sum, busy := ml.sum, ml.busy
+		ml.mu.Unlock()
+		if busy {
+			fail(w, 409, "a Move Set is being completed now")
+			return
+		}
+		go h.completeMoveSet(c, sum, true)
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
+}

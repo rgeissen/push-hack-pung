@@ -119,6 +119,7 @@ func (h *Host) syncAlone(stop chan struct{}) {
 	go h.watchAnswers(stop)
 	if schwungHomeDir != "" {
 		go h.watchKeepRequests(schwungHomeDir, stop) // (the tool's "keep this Set": schwungslots.go)
+		go h.watchMoveSets(schwungHomeDir, stop)     // (every Move Set's companion, for Live: movecompanion.go)
 	}
 	time.AfterFunc(5*time.Second, backgroundThreads) // (the threads the sync made since the start give way too: lockboost_linux.go)
 	log.Printf("%s: the sync alone (no engine here); the press at the machine is the file peer/%s", here.Name, answerFile)

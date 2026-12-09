@@ -67,6 +67,8 @@ type Host struct {
 	clipsAt        clipDesk  // the clips this deployment's own page asks for (clipstore.go)
 	peerClipOnce   sync.Once // recordings asked of the player's other Pungs (peerclips.go)
 	peerClipsAt    *peerClips
+	moveLiveOnce   sync.Once // a Move's Set opened in Live (moveinlive.go)
+	moveLive       *moveLive
 	modPresetsOnce sync.Once // presets their modules wrote themselves (modpresets.go)
 	modPresets     *modulePresets
 	vst3Dir        string        // where Pung.vst3 goes (the -vst3-dir flag): known from the start, before its classes are written

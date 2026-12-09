@@ -33,6 +33,9 @@ type settings struct {
 	// other deployments (peers.go), though it is registered with them. Off
 	// unless the player says so on Pung's own page; pung.live cannot change it.
 	NoPeerSync bool `json:"no_peer_sync,omitempty"`
+	// MoveSetsOff: a Move's Set opened in Live is not completed with its Schwung slots by itself
+	// (moveinlive.go); Pung's page still offers it. On unless the player says no.
+	MoveSetsOff bool `json:"move_sets_off,omitempty"`
 
 	// The open instrument network (network.go, docs/OPEN-NETWORK.md): the
 	// tier between the deployments of different players.

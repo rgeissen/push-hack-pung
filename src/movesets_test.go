@@ -1,0 +1,446 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// a Move Set's song, made up (no player's music in the repository): tracks of a kind, the channel their notes go out
+// on (-1: none set), and their clips' notes ([clip slot][note]: number, start)
+type testTrack struct {
+	kind  string
+	out   int
+	clips map[int][][2]float64
+}
+
+func songOf(tempo float64, tracks ...testTrack) []byte {
+	type note struct {
+		N   int     `json:"noteNumber"`
+		S   float64 `json:"startTime"`
+		D   float64 `json:"duration"`
+		V   float64 `json:"velocity"`
+		Off float64 `json:"offVelocity"`
+	}
+	type clip struct {
+		Notes []note `json:"notes"`
+	}
+	type slot struct {
+		HasStop bool  `json:"hasStop"`
+		Clip    *clip `json:"clip"`
+	}
+	type track struct {
+		Kind     string   `json:"kind"`
+		Name     string   `json:"name"`
+		Slots    []slot   `json:"clipSlots"`
+		Out      *int     `json:"midiOutputEndpoint"`
+		Devices  []string `json:"devices"`
+		Mixer    any      `json:"mixer"`
+		Selected bool     `json:"isSelected"`
+	}
+	doc := map[string]any{"$schema": "http://tech.ableton.com/schema/song/1.8.6/song.json", "tempo": tempo,
+		"returnTracks": []any{}, "scenes": []any{}, "metadata": map[string]any{}}
+	var ts []track
+	for _, t := range tracks {
+		tr := track{Kind: t.kind, Slots: make([]slot, 8), Devices: []string{}, Mixer: map[string]any{"volume": 0}}
+		if t.out >= 0 {
+			o := t.out
+			tr.Out = &o
+		}
+		for at, notes := range t.clips {
+			c := &clip{Notes: []note{}}
+			for _, n := range notes {
+				c.Notes = append(c.Notes, note{N: int(n[0]), S: n[1], D: 0.25, V: 100})
+			}
+			tr.Slots[at].Clip = c
+		}
+		ts = append(ts, tr)
+	}
+	doc["tracks"] = ts
+	b, _ := json.MarshalIndent(doc, "", "  ")
+	return b
+}
+
+// the Move Set of schwungHomeForTest's slots ("Set 2"): track 1 plays drums on its own channel, track 2 sends its
+// notes on channel 2 (Slot 2, Braids), track 3 is audio, track 4 sends on channel 4 (Slot 4, Vivace)
+func set2Song() []byte {
+	return songOf(120,
+		testTrack{"midi", -1, map[int][][2]float64{0: {{36, 0}, {38, 1}}}},
+		testTrack{"midi", 1, map[int][][2]float64{0: {{48, 0}, {50, 0.5}}, 2: {{55, 0}}}},
+		testTrack{"audio", -1, nil},
+		testTrack{"midi", 3, map[int][][2]float64{1: {{60, 0}, {64, 0}, {67, 0}}}})
+}
+
+const set2ID = "5bc80403-f7d5-416e-9907-31e3b0a5460a"
+
+func writeSong(t *testing.T, home, id, name string, song []byte) {
+	t.Helper()
+	p := filepath.Join(moveSetsRoot(home), id, name, "Song.abl")
+	os.MkdirAll(filepath.Dir(p), 0o755) //nolint:errcheck
+	if err := os.WriteFile(p, song, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A Move Set's print: each track's kind, the channel its notes go out on (its own when the Set names none), its clips
+// and a checksum of their notes, whatever order the notes are written in, and changed by any note that changes.
+func TestAMoveSetsPrintIsItsTracksAndTheirNotes(t *testing.T) {
+	p, err := printSong(set2Song(), "Set 2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Tracks) != 4 || p.Tempo != 120 || p.Name != "Set 2" {
+		t.Fatalf("print %+v", p)
+	}
+	want := []struct {
+		kind  string
+		ch    int
+		clips int
+	}{{"midi", 1, 1}, {"midi", 2, 2}, {"audio", 3, 0}, {"midi", 4, 1}}
+	for i, w := range want {
+		g := p.Tracks[i]
+		if g.Kind != w.kind || g.Channel != w.ch || g.Clips != w.clips || (w.clips > 0) != (g.Notes != "") {
+			t.Fatalf("track %d is %+v, want %+v", i+1, g, w)
+		}
+	}
+	turned := songOf(120,
+		testTrack{"midi", -1, map[int][][2]float64{0: {{38, 1}, {36, 0}}}}, // (the same notes, another order)
+		testTrack{"midi", 1, map[int][][2]float64{0: {{48, 0}, {50, 0.5}}, 2: {{55, 0}}}},
+		testTrack{"audio", -1, nil},
+		testTrack{"midi", 3, map[int][][2]float64{1: {{60, 0}, {64, 0}, {67, 0.25}}}}) // (one note moved)
+	q, _ := printSong(turned, "Set 2")
+	if q.Tracks[0].Notes != p.Tracks[0].Notes {
+		t.Fatal("the same notes in another order are another print")
+	}
+	if q.Tracks[3].Notes == p.Tracks[3].Notes {
+		t.Fatal("a note that moved left the print as it was")
+	}
+	if _, err := printSong([]byte(`{"$schema":"http://tech.ableton.com/schema/clip/1.0/clip.json"}`), "x"); err == nil {
+		t.Fatal("a document that is not a song gave a print")
+	}
+	if isSongDoc([]byte{0x1f, 0x8b, 0}) || !isSongDoc(set2Song()) {
+		t.Fatal("a Live Set of Live's own taken for a song, or a song not")
+	}
+}
+
+// A slot plays the Move tracks on its channel, as Schwung routes them; a slot on every channel hears every MIDI track.
+func TestASlotPlaysTheTracksOnItsChannel(t *testing.T) {
+	p, _ := printSong(set2Song(), "Set 2")
+	for ch, want := range map[int]string{1: "0", 2: "1", 3: "", 4: "3", 9: "", -1: "0,1,3"} {
+		var got []string
+		for _, i := range slotFeeds(p, ch) {
+			got = append(got, string(rune('0'+i)))
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("channel %d is played by tracks %v, want %s", ch, got, want)
+		}
+	}
+}
+
+// On a Move, every Set whose slots hold something has its companion: the slots as a stack, each slot's track name in
+// Live, channel, the Move tracks that feed it and its strip, and the Set's print; written once, and again only when
+// something it says changed. A Set whose slots hold nothing has none.
+func TestEveryMoveSetWithSlotsHasItsCompanion(t *testing.T) {
+	home := schwungHomeForTest(t)
+	writeSong(t, home, set2ID, "Set 2", set2Song())
+	empty := "e3bffa69-e580-42df-ba8f-eeec0d40252e"
+	os.MkdirAll(filepath.Join(home, "set_state", empty), 0o755) //nolint:errcheck
+	writeSong(t, home, empty, "Set 1", songOf(120, testTrack{"midi", -1, nil}))
+	h := &Host{dataDir: t.TempDir(), modulesDir: filepath.Join(home, "modules"), settings: loadSettings(t.TempDir())}
+	seen := map[string]string{}
+	if n := h.keepMoveCompanions(home, seen); n != 1 {
+		t.Fatalf("%d companions written, want 1", n)
+	}
+	cs := h.moveCompanions()
+	if len(cs) != 1 || cs[0].ID != set2ID || cs[0].Print.Name != "Set 2" {
+		t.Fatalf("companions %+v", cs)
+	}
+	c := cs[0]
+	if len(c.Slots) != 2 {
+		t.Fatalf("slots %+v", c.Slots)
+	}
+	b, v := c.Slots[0], c.Slots[1]
+	if b.Slot != 2 || b.Track != "Slot 2 · Braids" || b.Channel != 2 || len(b.Feeds) != 1 || b.Feeds[0] != 1 ||
+		b.Volume != 0.5 || b.Pan != -0.25 || !b.Muted {
+		t.Fatalf("slot 2 is %+v", b)
+	}
+	if v.Slot != 4 || v.Track != "Slot 4 · Vivace" || len(v.Feeds) != 1 || v.Feeds[0] != 3 || v.Volume != 0.8 || v.Pan != 0.5 {
+		t.Fatalf("slot 4 is %+v", v)
+	}
+	if c.Stack == nil || c.Stack.Rack == nil || c.Stack.Rack.Chains[b.Chain].Name != b.Track || c.Stack.Rack.Chains[v.Chain].Name != v.Track {
+		t.Fatal("the stack's chains are not named for their tracks")
+	}
+	if g := c.Stack.Rack.Chains[b.Chain]; g.GainDB != -6 || g.Pan != -0.25 || !g.Mute {
+		t.Fatalf("the slot's strip is not its chain's: %+v", g)
+	}
+	carried := false
+	for _, e := range c.Stack.Entries {
+		for _, m := range e.Patch.Modules {
+			carried = carried || len(m.Carried) > 0
+		}
+	}
+	if !carried {
+		t.Fatal("the sound Vivace's state only names is not carried with it")
+	}
+	// nothing changed: nothing is written, and its files are not read again
+	fi, _ := os.Stat(filepath.Join(h.moveSetsDir(), set2ID+".json"))
+	time.Sleep(20 * time.Millisecond)
+	if n := h.keepMoveCompanions(home, seen); n != 0 {
+		t.Fatalf("%d written with nothing changed", n)
+	}
+	if n := h.keepMoveCompanions(home, nil); n != 0 {
+		t.Fatalf("%d written when read again with nothing changed", n)
+	}
+	if fj, _ := os.Stat(filepath.Join(h.moveSetsDir(), set2ID+".json")); !fj.ModTime().Equal(fi.ModTime()) {
+		t.Fatal("the companion was written again with nothing changed")
+	}
+	// Schwung's autosave with only Vivace's page fields changed (on a Move they ride in its state and change at every
+	// reading): the same sound, not written again
+	slot3 := filepath.Join(home, "set_state", set2ID, "slot_3.json")
+	for i := 0; i < 2; i++ {
+		body := fmt.Sprintf(`{"chain":{"custom_name":"Untitled","receive_channel":4,
+			"synth":{"module":"vivace","config":{"state":{"v":2,"file":"carried/Lucy Blake 003/Rain Call.vital","name":"Rain Call","edits":{},
+			"ui_rev":%d,"ui_dbg":"0,%d,3,128,-1,512","ui":"0.5,1"}}},"audio_fx":[]}}`, i, 900+i)
+		if err := os.WriteFile(slot3, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		n := h.keepMoveCompanions(home, nil) // (read again whatever the files' times say)
+		if i == 0 && n != 1 {
+			t.Fatalf("%d written when the slot's state first carried page fields, want 1 (the test's state must be read)", n)
+		}
+		if i > 0 && n != 0 {
+			t.Fatalf("%d written when only Vivace's page fields changed", n)
+		}
+	}
+	// a slot changed on the Move: written again
+	os.WriteFile(filepath.Join(home, "set_state", set2ID, "shadow_chain_config.json"), []byte(`{"slots":[ //nolint:errcheck
+		{"channel":1},{"channel":2,"volume":1,"pan":0,"muted":0},{"channel":3},{"channel":4,"volume":0.8,"pan":0.5}]}`), 0o644)
+	if n := h.keepMoveCompanions(home, seen); n != 1 {
+		t.Fatalf("%d written after a slot's strip changed, want 1", n)
+	}
+	if c := h.moveCompanions()[0]; c.Slots[0].Muted || c.Slots[0].Volume != 1 {
+		t.Fatalf("the change is not in it: %+v", c.Slots[0])
+	}
+}
+
+// A Set opened in Live is a Move Set: by its id where the Cloud's copy names it (and then by nothing else), else by
+// its print. An edit away from the slots' tracks keeps it; a change on a track that feeds a slot does not (the slot
+// would play other notes); two Sets as alike (a copy, Sets without notes) are the player's to tell apart.
+func TestASetOpenedInLiveIsKnownForItsMoveSet(t *testing.T) {
+	p, _ := printSong(set2Song(), "Set 2")
+	comp := func(id, name string, song []byte, feeds ...int) *moveCompanion {
+		q, _ := printSong(song, name)
+		return &moveCompanion{ID: id, Print: *q, Slots: []moveSlot{{Slot: 4, Feeds: feeds}}}
+	}
+	other := "fcc70540-6cfa-4d3c-81c6-24562907ba8a"
+	a := comp(set2ID, "Set 2", set2Song(), 3)
+	b := comp(other, "Demo", songOf(100, testTrack{"midi", 0, map[int][][2]float64{0: {{40, 0}}}}), 0)
+	if m := matchMove(p, set2ID, []*moveCompanion{b, a}); m.Comp != a || !m.Sure {
+		t.Fatalf("by its id: %+v", m)
+	}
+	if m := matchMove(p, "aaaaaaaa-0000-0000-0000-000000000000", []*moveCompanion{a, b}); m.Comp != nil {
+		t.Fatal("a Cloud Set whose slots are not known here was taken for another")
+	}
+	if m := matchMove(p, "", []*moveCompanion{b, a}); m.Comp != a || !m.Sure {
+		t.Fatalf("by its print: %+v", m)
+	}
+	edited := songOf(120,
+		testTrack{"midi", -1, map[int][][2]float64{0: {{36, 0}, {38, 1}, {42, 2}}}}, // (the drums edited in Live)
+		testTrack{"midi", 1, map[int][][2]float64{0: {{48, 0}, {50, 0.5}}, 2: {{55, 0}}}},
+		testTrack{"audio", -1, nil},
+		testTrack{"midi", 3, map[int][][2]float64{1: {{60, 0}, {64, 0}, {67, 0}}}})
+	pe, _ := printSong(edited, "Set 2")
+	if m := matchMove(pe, "", []*moveCompanion{a, b}); m.Comp != a || !m.Sure {
+		t.Fatalf("an edit away from the slot's track: %+v", m)
+	}
+	fed := songOf(120,
+		testTrack{"midi", -1, map[int][][2]float64{0: {{36, 0}, {38, 1}}}},
+		testTrack{"midi", 1, map[int][][2]float64{0: {{48, 0}, {50, 0.5}}, 2: {{55, 0}}}},
+		testTrack{"audio", -1, nil},
+		testTrack{"midi", 3, map[int][][2]float64{1: {{61, 0}}}})
+	pf, _ := printSong(fed, "Set 2")
+	if m := matchMove(pf, "", []*moveCompanion{a, b}); m.Sure {
+		t.Fatalf("a slot's track with other notes was taken as sure: %+v", m)
+	}
+	copyOf := comp("e3bffa69-e580-42df-ba8f-eeec0d40252e", "Set 2 Copy 1", set2Song(), 3)
+	if m := matchMove(p, "", []*moveCompanion{a, copyOf}); m.Sure || len(m.Others) != 1 {
+		t.Fatalf("a Set and its copy: %+v", m)
+	}
+}
+
+// moveStage: a companion of Set 2 kept by a Pung beside Live, and Live with Set 2 open (its four tracks)
+func moveStage(t *testing.T) (*Host, *moveCompanion, *fakeLive, *fakeBring) {
+	t.Helper()
+	home := schwungHomeForTest(t)
+	writeSong(t, home, set2ID, "Set 2", set2Song())
+	h := &Host{dataDir: t.TempDir(), modulesDir: filepath.Join(home, "modules"), settings: loadSettings(t.TempDir())}
+	h.keepMoveCompanions(home, nil)
+	c := h.moveCompanions()[0]
+	live, bh, _ := bringStage(t)
+	live.tracks = []string{"1-MIDI", "2-MIDI", "3-Audio", "4-MIDI"}
+	live.on = map[int][]string{}
+	return h, c, live, bh
+}
+
+// Completing a Move Set in Live: a track per slot at the end, named for it, its chain on it with its patches, its notes
+// from the Move track that fed the slot (monitoring In), and the slot's strip; the Move's own tracks untouched, and a
+// slot whose track is there already not brought twice.
+func TestAMoveSetIsCompletedInLiveWithItsSlots(t *testing.T) {
+	_, c, live, bh := moveStage(t)
+	tracks, _ := liveTrackRows()
+	now := &bringState{}
+	left, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(live.tracks, ",") != "1-MIDI,2-MIDI,3-Audio,4-MIDI,Slot 2 · arp,Slot 2 · Braids,Slot 4 · Vivace" {
+		t.Fatalf("Live's tracks are %v", live.tracks)
+	}
+	for i := 0; i < 4; i++ {
+		if len(live.on[i]) != 0 || live.routing[i] != nil || live.set[i] != nil {
+			t.Fatalf("the Move's track %d was touched", i+1)
+		}
+	}
+	if strings.Join(live.on[4], ",") != "Arp" || strings.Join(live.on[5], ",") != "Braids,Freeverb,Tapedelay" || strings.Join(live.on[6], ",") != "Vivace" {
+		t.Fatalf("the slots' tracks hold %v / %v / %v", live.on[4], live.on[5], live.on[6])
+	}
+	// the MIDI effect ("arp": named by its id, the test.s Schwung has no module.json for it) takes the Move track.s notes, the instrument the effect.s; Slot 4 its own Move track.s
+	if r := live.routing[4]; r == nil || r["input_type"] != "2-MIDI" {
+		t.Fatalf("Slot 2's Arp takes its notes from %v, want 2-MIDI", r)
+	}
+	if r := live.routing[5]; r == nil || r["input_type"] != "Slot 2 · arp" {
+		t.Fatalf("Slot 2's Braids takes its notes from %v, want its Arp's track", r)
+	}
+	if r := live.routing[6]; r == nil || r["input_type"] != "4-MIDI" {
+		t.Fatalf("Slot 4 takes its notes from %v, want 4-MIDI", r)
+	}
+	if s := live.set[4]; s["monitoring"] != 0 || s["pan"] != nil || s["mute"] != nil {
+		t.Fatalf("Slot 2's Arp's track was set %v (the strip is the instrument's)", s)
+	}
+	if s := live.set[5]; s["monitoring"] != 0 || s["pan"] != -0.25 || s["mute"] != true {
+		t.Fatalf("Slot 2's track was set %v", s)
+	}
+	if db, _ := dbOfDisplay(liveDB(live.volume[5])); math.Abs(db-(-6.02)) > 0.06 {
+		t.Fatalf("Slot 2's track stands at %.2f dB, want -6.0 (Schwung's 0.5)", db)
+	}
+	if db, _ := dbOfDisplay(liveDB(live.volume[6])); math.Abs(db-(-1.94)) > 0.06 {
+		t.Fatalf("Slot 4's track stands at %.2f dB, want -1.9 (Schwung's 0.8)", db)
+	}
+	if len(left) != 0 || now.Done != now.Total || now.Total != 5 {
+		t.Fatalf("it says %+v, left %v", now, left)
+	}
+	if len(bh.patches) != 5 {
+		t.Fatalf("the devices were given %v", bh.patches)
+	}
+	// again: nothing is brought twice
+	tracks, _ = liveTrackRows()
+	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil || len(live.tracks) != 7 {
+		t.Fatalf("brought again: %v, tracks %v", err, live.tracks)
+	}
+}
+
+// A slot whose instrument this Pung cannot play is left out whole, and said; the others come.
+func TestASlotThatCannotComeIsLeftOutWhole(t *testing.T) {
+	_, c, live, bh := moveStage(t)
+	bh.missing = "braids"
+	tracks, _ := liveTrackRows()
+	now := &bringState{}
+	left, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(live.tracks, ",") != "1-MIDI,2-MIDI,3-Audio,4-MIDI,Slot 4 · Vivace" {
+		t.Fatalf("Live's tracks are %v", live.tracks)
+	}
+	if len(left) != 1 || !strings.Contains(left[0], "Slot 2 · Braids") || !strings.Contains(left[0], "braids") {
+		t.Fatalf("left %v", left)
+	}
+}
+
+// Beside Live: the Set Live opened is known by Live's own copy of it, its Move id by the Cloud's copy of the same bytes;
+// it is completed by itself once, and never again for the same opened Set; a Set Live opens that is not a Move's
+// changes nothing; with the switch off it is only said.
+func TestASetLiveOpensFromTheCloudIsCompletedOnce(t *testing.T) {
+	h, _, live, bh := moveStage(t)
+	oldLook, oldLoaded := moveLiveLook, moveLiveLoaded
+	moveLiveLoaded = 3 * time.Second
+	t.Cleanup(func() { moveLiveLook, moveLiveLoaded = oldLook, oldLoaded })
+	prefs := filepath.Join(t.TempDir(), "Live 13.0b29")
+	cloud := filepath.Join(t.TempDir(), "Cloud Manager")
+	os.MkdirAll(filepath.Join(prefs, "BaseFiles"), 0o755)                               //nolint:errcheck
+	os.MkdirAll(filepath.Join(cloud, set2ID, "Set 2"), 0o755)                           //nolint:errcheck
+	os.WriteFile(filepath.Join(cloud, set2ID, "Set 2", "Set 2.abl"), set2Song(), 0o644) //nolint:errcheck
+	// (the Pung's own bring: the stand-in's)
+	done := make(chan []string, 4)
+	complete := func() moveLiveState {
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			ml := h.moveLiveDesk()
+			ml.mu.Lock()
+			st, busy := ml.st, ml.busy
+			ml.mu.Unlock()
+			if !busy && st.State != "recognized" && st.State != "completing" {
+				return st
+			}
+		}
+		t.Fatal("it did not finish")
+		return moveLiveState{}
+	}
+	_ = done
+	moveBringHost = func(*Host) bringHost { return bh }
+	t.Cleanup(func() { moveBringHost = func(h *Host) bringHost { return hostBring{h} } })
+	// a Set that is not a Move's: nothing
+	os.WriteFile(filepath.Join(prefs, "BaseFiles", "Mine.abl"), songOf(90, testTrack{"midi", -1, nil}), 0o644) //nolint:errcheck
+	h.lookAtLive([]string{prefs}, []string{cloud})
+	if st := h.moveLiveDesk().st; st.State != "none" || live.creates != 0 {
+		t.Fatalf("a Set that is not a Move's: %+v", st)
+	}
+	// a Move Set Live opened before its companion arrived: known when it arrives
+	early := &Host{dataDir: t.TempDir(), modulesDir: h.modulesDir, settings: loadSettings(t.TempDir())}
+	early.settings.update([]byte(`{"move_sets_off":true}`))                         //nolint:errcheck
+	os.WriteFile(filepath.Join(prefs, "BaseFiles", "Set 2.abl"), set2Song(), 0o644) //nolint:errcheck
+	early.lookAtLive([]string{prefs}, []string{cloud})
+	if st := early.moveLiveDesk().st; st.State != "none" {
+		t.Fatalf("with no companion yet: %+v", st)
+	}
+	os.MkdirAll(early.moveSetsDir(), 0o755) //nolint:errcheck
+	cb, _ := os.ReadFile(filepath.Join(h.moveSetsDir(), set2ID+".json"))
+	os.WriteFile(filepath.Join(early.moveSetsDir(), set2ID+".json"), cb, 0o644) //nolint:errcheck
+	early.lookAtLive([]string{prefs}, []string{cloud})
+	if st := early.moveLiveDesk().st; st.State != "off" || st.ID != set2ID {
+		t.Fatalf("its companion came after the Set was opened, and it was not known: %+v", st)
+	}
+	os.Remove(filepath.Join(prefs, "BaseFiles", "Set 2.abl")) //nolint:errcheck
+	// the Move's Set, opened from the Cloud
+	time.Sleep(10 * time.Millisecond)
+	os.WriteFile(filepath.Join(prefs, "BaseFiles", "Set 2.abl"), set2Song(), 0o644) //nolint:errcheck
+	future := time.Now().Add(time.Second)
+	os.Chtimes(filepath.Join(prefs, "BaseFiles", "Set 2.abl"), future, future) //nolint:errcheck
+	h.lookAtLive([]string{prefs}, []string{cloud})
+	st := complete()
+	if st.State != "completed" || st.ID != set2ID || st.Move != "Set 2" || len(live.tracks) != 7 {
+		t.Fatalf("after the Cloud's Set was opened: %+v, tracks %v", st, live.tracks)
+	}
+	// looked at again, and the Pung started again: not twice
+	h.lookAtLive([]string{prefs}, []string{cloud})
+	h2 := &Host{dataDir: h.dataDir, modulesDir: h.modulesDir, settings: h.settings}
+	h2.lookAtLive([]string{prefs}, []string{cloud})
+	time.Sleep(200 * time.Millisecond)
+	if len(live.tracks) != 7 || h2.moveLiveDesk().st.State != "completed" {
+		t.Fatalf("completed again: tracks %v, %+v", live.tracks, h2.moveLiveDesk().st)
+	}
+	// with the switch off: only said
+	h3 := &Host{dataDir: t.TempDir(), modulesDir: h.modulesDir, settings: loadSettings(t.TempDir())}
+	os.MkdirAll(h3.moveSetsDir(), 0o755) //nolint:errcheck
+	b, _ := os.ReadFile(filepath.Join(h.moveSetsDir(), set2ID+".json"))
+	os.WriteFile(filepath.Join(h3.moveSetsDir(), set2ID+".json"), b, 0o644) //nolint:errcheck
+	h3.settings.update([]byte(`{"move_sets_off":true}`))                    //nolint:errcheck
+	h3.lookAtLive([]string{prefs}, []string{cloud})
+	if st := h3.moveLiveDesk().st; st.State != "off" || len(live.tracks) != 7 {
+		t.Fatalf("with the switch off: %+v, tracks %v", st, live.tracks)
+	}
+}

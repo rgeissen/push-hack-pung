@@ -451,6 +451,8 @@ func main() {
 	saved := make(chan struct{})
 	go func() { h.autosave(stop); close(saved) }()
 	go h.prov.keepWhileRunning(stop) // the devices' states, for a Pung that does not stop cleanly
+	go h.watchMoveSetsInLive(stop)   // a Move's Set opened in Live, completed with its Schwung slots (moveinlive.go)
+	go putRemoteScript()             // on a computer: Pung's Remote Script in Live's User Library (remotescript.go)
 	leave := func() {                // what a restart after a hang does with the surface (watchdog.go)
 		if surf.focused.Load() {
 			surf.pm.SurfaceLeave("live") //nolint:errcheck
