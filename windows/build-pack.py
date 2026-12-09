@@ -416,6 +416,10 @@ def main():
     if not do_fetch and any(i in OWN for i in (ids or pack)):
         own_sources()  # (Pung's own instruments are built from this checkout as it stands: no network where their deps are there)
     ids = ids or pack
+    # Pung's own instruments: their source as native/ has it now (scripts/nativesync.py)
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import nativesync
+    nativesync.sync(ROOT, ids)
     shims()
     print("%d modules, %d at a time; logs in build/windows/pack/logs" % (len(ids), jobs), flush=True)
     res = []

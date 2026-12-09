@@ -204,6 +204,10 @@ def main():
     cat = json.load(open(os.path.join(ROOT, "build/catalog/catalog.json")))
     pack = [m["id"] for m in cat["modules"]]
     ids = ids or pack
+    # Pung's own instruments: their source as native/ has it now (scripts/nativesync.py)
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    import nativesync
+    nativesync.sync(ROOT, ids)
     for d in (OUT, LOGS, TMP):
         os.makedirs(d, exist_ok=True)
     shims()
