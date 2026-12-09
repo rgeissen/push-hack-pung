@@ -64,6 +64,34 @@ a new instrument only after it starts again (and Pung writes it as a device when
 again by itself, once, after such an install), so the page says so and the slots come when the Set is opened again.
 An instrument installed after the running Live started counts as not listed (its link's time against Live's start).
 
+### The Move's choice: a track of its own, or in place of the Move track's instrument
+
+The owner, 2026-12-09: "instead of creating a new track overriding the device of the associated live track - this must
+be an option/setting on the pung for move deployment side", and of the other way "we should automatically set the midi
+input of this added track to the live track and make sure monitor is set to in". So the Move's Pung has a switch (its
+Setup, "This Move's Sets in Live": `move_sets_replace`), written into every companion (`mode`), and every Pung beside
+Live does it the Move's way:
+
+- **A track of its own** (off, the default: on the Move the slot plays beside the track's own instrument): a MIDI track
+  at the end, its input the Move track that played the slot (Post FX), monitoring In, the slot's strip.
+- **In place** (on): the Move track that played the slot has its devices taken off (the Move's instrument and what it
+  carried) and the slot's Pung instrument and audio effects loaded onto it; the clips stay, and so do the track's
+  input and mixer. Where that cannot be exact the slot gets a track of its own and the page says why: a slot with a
+  MIDI effect (a Pung MIDI effect plays on a track of its own in Live and hands its notes on), one more than one Move
+  track played, or a track whose devices Live would not take off. Done is a Move track holding the slot's instrument.
+
+Both were run on the owner's Mac from the Cloud, a fresh opening each: the Move's clip on track 1 played the slot's
+Tablor ("Dust Pad"), 0.62 on Live's meter, one Pung device.
+
+### Only the Set Live has open, once per opening
+
+A completion acts only while the Set Live has open is that Move Set: checked when it is asked for (a press on the page
+is refused otherwise) and again right before anything is changed, by Live's copy of the Set and by its tracks (found on
+the owner's Mac: a completion asked for one Set put its instrument onto Live's next, an empty Set). A Live Set of Live's
+own opened since (`.als`) clears what was said. What was done is kept per opening of the Set (Live's copy is made anew
+each time, though with the Cloud file's own time; the time the copy was made, and Live's start): the same Set opened
+again from the Cloud is a fresh Set and is completed again.
+
 ## Live's way in, per machine
 
 | Machine | How Pung asks Live | What the player does |
