@@ -285,6 +285,11 @@ var GRAB_EDIT = {};
 // Sets, while the old Set's devices are being taken apart; an observer of it in each of them was told so
 // about fifteen times a device, and every telling failed ("The Max function SendMessage returned with error
 // 2: Bad parameter value" in Live's log, 2026-12-04, at each Set opened on a PC with a Pung device).
+// isPush: a control surface that is a Push (Live's own Push, Push2, Push3 scripts), not any whose name begins so:
+// Pung's own Remote Script on a computer is Push Hack's, its class named PushHack, and taken for a Push it was
+// asked for a Push's view_device (Live's log: "'LocalControlSurfaceWrapper' object has no attribute
+// 'view_device'", the owner's PC, 2026-12-09)
+function isPush(c) { return /^Push\d*$/.test(String(c.type)); }
 function surfacesNow() {
 	var cs = new LiveAPI("live_app").get("control_surfaces"), ids = [];
 	for (var i = 0; cs && i < cs.length; i++) if (typeof cs[i] == "number") ids.push(cs[i]);
@@ -330,7 +335,7 @@ function pushPresent() {
 		for (var i = 0; cs && i < cs.length; i++) {
 			if (cs[i] == "id" && cs[i + 1] != 0) {
 				var c = new LiveAPI("id " + cs[i + 1]);
-				if (String(c.type).indexOf("Push") == 0) return true;
+				if (isPush(c)) return true;
 			}
 		}
 	} catch (e) {}
@@ -357,7 +362,7 @@ function findPush() {
 	for (var i = 0; i < cs.length; i++) {
 		if (cs[i] == "id" && cs[i + 1] != 0) {
 			var c = new LiveAPI("id " + cs[i + 1]);
-			if (String(c.type).indexOf("Push") == 0) { push = c; break; }
+			if (isPush(c)) { push = c; break; }
 		}
 	}
 	if (!push) {
