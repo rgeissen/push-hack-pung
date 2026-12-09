@@ -301,16 +301,20 @@ struct Means {
     bool rest;        // with no voice and nothing to hear for two seconds the engine is left alone (render_one)
     bool keep;        // a sound that needs more than real time is held to the voices that fit (keep_within)
     int ahead;        // frames kept ready for the host; four times as many for a while after a miss
-    bool remote;      // a page of its own in the host's browser view (Schwung's Remote UI: web_ui.html; remote_*)
+    bool remote;      // a host whose own answers are few and slow, with a page beside it (Schwung on a Move): every
+                      // answer prepared ahead (prepare_answers), and the host's preset files as a bank, "Library"
+    bool page;        // Vivace's page (web_ui.html) is fed: every control's value in the state, the routes' depths
+                      // (ui_mod), and what only a load changes as a file (remote_write). In Schwung's Remote UI on a
+                      // Move and in Pung's own page on a Push, a Mac and a PC alike: one page wherever Vivace runs
     bool warmLoad;    // every sound that goes in is warmed up (warm), as the first one is: a Move's first blocks of a
                       // new sound ran slow and dropped out; elsewhere they did not, and a warm-up leaves a free LFO
                       // at another phase, so a sound there starts exactly as it always has
 };
 Means means_here() {
 #ifdef VIVACE_MOVE
-    Means m{128, 0, vv::kMaxVoices, true, true, 512, true, true};
+    Means m{128, 0, vv::kMaxVoices, true, true, 512, true, true, true};
 #else
-    Means m{64, 1, vv::kMaxVoices, false, false, 256, false, false};
+    Means m{64, 1, vv::kMaxVoices, false, false, 256, false, true, false};
 #endif
     if (const char *e = getenv("VIVACE_WARM")) m.warmLoad = atoi(e) > 0;
     if (const char *e = getenv("VIVACE_OVERSAMPLING")) m.oversampling = atoi(e) > 0 ? 1 : 0;
@@ -318,6 +322,8 @@ Means means_here() {
     if (const char *e = getenv("VIVACE_REST")) m.rest = atoi(e) > 0;
     if (const char *e = getenv("VIVACE_KEEP")) m.keep = atoi(e) > 0;
     if (const char *e = getenv("VIVACE_REMOTE")) m.remote = atoi(e) > 0;
+    if (const char *e = getenv("VIVACE_PAGE")) m.page = atoi(e) > 0;
+    m.page = m.page || m.remote; // (a Move's page: the prepared answers carry its fields)
     if (const char *e = getenv("VIVACE_AHEAD")) m.ahead = std::max(128, std::min(1024, atoi(e)));
     if (const char *e = getenv("VIVACE_VOICES")) m.voices = std::max(1, std::min(vv::kMaxVoices, atoi(e)));
     m.block = std::min(m.block, 128 >> m.oversampling) & ~3;
@@ -406,7 +412,7 @@ struct Instance {
     bool sounding = false;
     int64_t loweredAt = 0, roomSince = 0;
     std::atomic<bool> keepAnew{false};
-    // the page (MEANS.remote): what only a load changes is written to a file of this instance's under remote/
+    // the page (MEANS.page): what only a load changes is written to a file of this instance's under remote/
     // (remote_write) when it changed, and the state says which and how often (ui_file, ui_rev)
     // what the host found when it came for its frames: the fewest that were ready since the state was last read,
     // and how many it takes at a time (the page's diagnosis, ui_dbg)
@@ -415,6 +421,7 @@ struct Instance {
     // answers prepared on the io thread (MEANS.remote, prepare_answers): what the host asks often or on a sound
     // change, served as a copy, because a host may ask from its audio callback (Schwung does: one request a frame)
     std::shared_ptr<const std::string> ansState;
+    std::shared_ptr<const std::string> ansUi; // ui_state (MEANS.page)
     std::atomic<bool> stateDirty{true};
     int64_t ansStateAt = 0;
     std::atomic<uint32_t> remoteRev{0};
@@ -1979,12 +1986,18 @@ int answer_copy(const std::shared_ptr<const std::string> &a, char *buf, int len)
     return int(a->size());
 }
 const std::string &constant_answer(int which, const std::string &dir); // chain_params 0, ui_hierarchy 1, value_lists 2
+int ui_state_text(Instance *in, char *buf, int len);
 void prepare_answers(Instance *in) {
-    if (!MEANS.remote || !in->ready.load()) return;
+    if (!MEANS.page || !in->ready.load()) return;
     const int64_t now = now_us();
     if (in->stateDirty.exchange(false) || now - in->ansStateAt > 250000) {
-        auto st = std::make_shared<const std::string>(text_of([in](char *b, int l) { return state_text(in, b, l); }));
-        std::atomic_store(&in->ansState, st);
+        if (MEANS.remote) {
+            auto st = std::make_shared<const std::string>(text_of([in](char *b, int l) { return state_text(in, b, l); }));
+            std::atomic_store(&in->ansState, st);
+        } else { // (the page's fields alone: a Move's are in the state above)
+            auto ui = std::make_shared<const std::string>(text_of([in](char *b, int l) { return ui_state_text(in, b, l); }));
+            std::atomic_store(&in->ansUi, ui);
+        }
         in->ansStateAt = now;
     }
     // (mod_map is not prepared: it carries the routes' amounts as they are, and only Pung's own view asks for it)
@@ -2459,6 +2472,61 @@ int constant_copy(int which, const std::string &dir, char *buf, int len) {
     return int(a.size());
 }
 
+// The page's fields (MEANS.page), after `off` in buf: every control's value as one field, in vv::kParams' order, with
+// which file holds what only a load changes (remote_write), how often that was written, whether a sound is on its
+// way in, and every route's depth. On a Move they are part of the state, since Schwung hands a page the state's
+// fields and nothing else; elsewhere they are answered as "ui_state" (Pung's page adds its fields to the state's),
+// never in the state a host saves: ui_dbg changes with every reading, and a state that did would make every sound
+// look edited and every preset saved from it another one.
+int page_fields(Instance *in, char *buf, int len, int off) {
+    // ui_dbg: how it runs here, for the page's head and for whoever looks into a complaint: the dropouts so far,
+    // the longest block since the last reading (us), the engine's share of real time while a voice sounds (%),
+    // the frames the host takes at a time, the fewest it found ready since the last reading, and how many are kept
+    const uint64_t bf = in->busyFrames.load(), bu = in->busyUs.load();
+    const uint32_t mf = in->minFill.exchange(0xffffffffu);
+    AP(",\"ui_rev\":%u,\"ui_busy\":%d,\"ui_held\":%d,\"ui_file\":\"%s\",\"ui_dbg\":\"%u,%u,%d,%u,%d,%d\",\"ui\":\"", in->remoteRev.load(),
+       in->loading.load() || in->soundLoads.load() > 0 || in->done.load() != in->asked.load() ? 1 : 0, in->heldVoices.load(),
+       jesc(in->remoteFile).c_str(), in->underruns.load(), in->blockMaxUs.exchange(0),
+       bf ? int(100.0 * double(bu) / (double(bf) * 1e6 / 44100.0)) : 0, in->hostFrames.load(), mf == 0xffffffffu ? -1 : int(mf), AHEAD);
+    char one[32];
+    for (int i = 0; i < vv::kNumParams; i++) {
+        if (param_text(in, i, one, sizeof(one)) < 0) one[0] = 0;
+        // (a position reads as 12.0000: the page needs no more than a hundredth)
+        if (char *dot = strchr(one, '.')) {
+            char *end = dot + strlen(dot) - 1;
+            if (end > dot + 2) end = dot + 2, end[1] = 0;
+            while (end > dot && *end == '0') *end-- = 0;
+            if (end == dot) *end = 0;
+        }
+        AP("%s%s", i ? "," : "", one);
+    }
+    AP("\"");
+    // every route's depth and polarity, by slot (the controls above reach the first 16 slots; a sound may fill all
+    // 64): "<slot>:<depth -1..1>[:1 where both ways];..." (at most 64 x 11 bytes: the edits above leave room for it)
+    AP(",\"ui_mod\":\"");
+    {
+        const std::shared_ptr<const Heavy> h = heavy_of(in);
+        bool first = true;
+        for (const auto &m : h->mods) {
+            const int i = std::get<0>(m) - 1;
+            if (i < 0 || i >= vital::kMaxModulationConnections) continue;
+            AP("%s%d:%.2f%s", first ? "" : ";", i + 1, in->modAmt[i] ? double(in->modAmt[i]->value()) : 0.0,
+               in->modBip[i] && in->modBip[i]->value() > 0.5f ? ":1" : "");
+            first = false;
+        }
+    }
+    AP("\"");
+    return off;
+}
+
+// The page's fields as an object of their own ("ui_state"): prepared by the io thread (prepare_answers)
+int ui_state_text(Instance *in, char *buf, int len) {
+    int off = snprintf(buf, size_t(len), "{\"page\":1");
+    off = page_fields(in, buf, len, off);
+    if (off < len) off += snprintf(buf + off, size_t(len - off), "}");
+    return off < len ? off : -1;
+}
+
 // The state: the preset file the sound came from and every control that
 // differs from it (load_state: at most 16 KB, the chain host's limit).
 int state_text(Instance *in, char *buf, int len) {
@@ -2523,58 +2591,17 @@ int state_text(Instance *in, char *buf, int len) {
             AP("]");
         }
     }
-    if (MEANS.remote) {
-        // The page's part (remote_write): a host's browser view is handed this state's plain fields and nothing
-        // else, so every control's value is here as one field, in vv::kParams' order, with which file holds what
-        // only a load changes, how often that was written, and whether a sound is on its way in.
-        // ui_dbg: how it runs here, for the page's head and for whoever looks into a complaint: the dropouts so far,
-        // the longest block since the last reading (us), the engine's share of real time while a voice sounds (%),
-        // the frames the host takes at a time, the fewest it found ready since the last reading, and how many are kept
-        const uint64_t bf = in->busyFrames.load(), bu = in->busyUs.load();
-        const uint32_t mf = in->minFill.exchange(0xffffffffu);
-        AP(",\"ui_rev\":%u,\"ui_busy\":%d,\"ui_held\":%d,\"ui_file\":\"%s\",\"ui_dbg\":\"%u,%u,%d,%u,%d,%d\",\"ui\":\"", in->remoteRev.load(),
-           in->loading.load() || in->soundLoads.load() > 0 || in->done.load() != in->asked.load() ? 1 : 0, in->heldVoices.load(),
-           jesc(in->remoteFile).c_str(), in->underruns.load(), in->blockMaxUs.exchange(0),
-           bf ? int(100.0 * double(bu) / (double(bf) * 1e6 / 44100.0)) : 0, in->hostFrames.load(), mf == 0xffffffffu ? -1 : int(mf), AHEAD);
-        char one[32];
-        for (int i = 0; i < vv::kNumParams; i++) {
-            if (param_text(in, i, one, sizeof(one)) < 0) one[0] = 0;
-            // (a position reads as 12.0000: the page needs no more than a hundredth)
-            if (char *dot = strchr(one, '.')) {
-                char *end = dot + strlen(dot) - 1;
-                if (end > dot + 2) end = dot + 2, end[1] = 0;
-                while (end > dot && *end == '0') *end-- = 0;
-                if (end == dot) *end = 0;
-            }
-            AP("%s%s", i ? "," : "", one);
-        }
-        AP("\"");
-        // every route's depth and polarity, by slot (the controls above reach the first 16 slots; a sound may fill all
-        // 64): "<slot>:<depth -1..1>[:1 where both ways];..." (at most 64 x 11 bytes: the edits above leave room for it)
-        AP(",\"ui_mod\":\"");
-        {
-            const std::shared_ptr<const Heavy> h = heavy_of(in);
-            bool first = true;
-            for (const auto &m : h->mods) {
-                const int i = std::get<0>(m) - 1;
-                if (i < 0 || i >= vital::kMaxModulationConnections) continue;
-                AP("%s%d:%.2f%s", first ? "" : ";", i + 1, in->modAmt[i] ? double(in->modAmt[i]->value()) : 0.0,
-                   in->modBip[i] && in->modBip[i]->value() > 0.5f ? ":1" : "");
-                first = false;
-            }
-        }
-        AP("\"");
-    }
+    if (MEANS.remote) off = page_fields(in, buf, len, off); // (Schwung hands a page the state's fields and nothing else)
     AP("}");
     return off < len ? off : -1;
 }
 
-// What only a load changes, for the page (MEANS.remote): the sound's info, the wavetables' frames, the LFO shapes,
+// What only a load changes, for the page (MEANS.page): the sound's info, the wavetables' frames, the LFO shapes,
 // the routes, the tables' names, and every bank with its sounds, as one file of this instance's under remote/
 // (the host serves a module's files to its page; it answers no question of the page's). Written by the io
 // thread when one of them changed, under a temporary name first.
 void remote_write(Instance *in) {
-    if (!MEANS.remote || !in->remoteDirty.exchange(false)) return;
+    if (!MEANS.page || !in->remoteDirty.exchange(false)) return;
     const std::shared_ptr<const Heavy> h = heavy_of(in);
     std::string o = "{\"info\":{" + h->info + "},\"wave\":" + (h->waveView.empty() ? "null" : h->waveView) +
                     ",\"lfos\":" + (h->lfoShapes.empty() ? "null" : h->lfoShapes) + ",\"routes\":" + (h->routes.empty() ? "null" : h->routes) +
@@ -2675,6 +2702,12 @@ int v2_get_param(void *instance, const char *key, char *buf, int len) {
             if (a) return answer_copy(a, buf, len);
         }
         return state_text(in, buf, len);
+    }
+    if (!strcmp(key, "ui_state")) { // the page's fields (Pung's page; a Move's are in the state)
+        if (!MEANS.page || !in->ready.load()) return -1;
+        if (MEANS.remote) return ui_state_text(in, buf, len);
+        const auto a = std::atomic_load(&in->ansUi);
+        return a ? answer_copy(a, buf, len) : -1;
     }
     if (!strcmp(key, "preset_state")) return in->ready.load() ? preset_state_text(in, buf, len) : -1;
     if (!strcmp(key, "wave_play")) {

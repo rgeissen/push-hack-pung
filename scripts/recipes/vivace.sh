@@ -20,6 +20,10 @@ cmake --build "$T/build" --target vivace-dsp vivace-export -j"${BUILD_JOBS:-4}"
 cp "$T/build/dsp.so" "$D/dsp.so"
 cp "$R/module.json" "$D/module.json"
 for f in push_ui.js help.json; do [ -f "$R/$f" ] && cp "$R/$f" "$D/$f"; done
+# its page (web_ui.html, the rest under assets/): in Schwung's Remote UI on a Move and in Pung's own page alike
+[ -f "$R/remote/assets/fonts/OFL.txt" ] || { echo "no typefaces beside the page: scripts/sync-native.sh" >&2; exit 1; }
+cp "$R/remote/web_ui.html" "$D/" && mkdir -p "$D/assets/fonts"
+cp "$R"/remote/assets/*.js "$R"/remote/assets/*.css "$D/assets/" && cp "$R"/remote/assets/fonts/* "$D/assets/fonts/"
 "$T/build/vivace-export" factory "$D/factory"
 # the wavetable library (dsp/vivace_wtbuild.cpp): AKWF's cycles (CC0) and Pung's own tables
 "$T/build/vivace-export" wavetables "$R/libs/akwf/AKWF" "$D/wavetables"

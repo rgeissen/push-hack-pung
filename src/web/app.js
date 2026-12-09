@@ -911,6 +911,20 @@
 
   // ---- the module page bridge (schwung-manager's protocol) ---------------------------
   function toFrame(msg) { if (frame && frame.contentWindow) frame.contentWindow.postMessage(msg, "*"); }
+  // A page's write of one of the module's parameters is a value: the newest wins (a dragged slider, setParam). Any
+  // other write is a command (a sound loaded, a route made or removed: Vivace's matrix), and Schwung's manager passes
+  // every one, in the order they came (a lossless ring): so here too, one after the other, none merged with another.
+  function declared(key) {
+    const cp = (state.info && state.info.chain_params) || [], i = key.indexOf(":");
+    const k = i >= 0 ? key.slice(i + 1) : key;
+    return Array.isArray(cp) && cp.some((p) => p && p.key === k);
+  }
+  let inOrder = Promise.resolve();
+  function sendInOrder(key, value) {
+    inOrder = inOrder.then(() => post(`${state.base}/param`, { key, value })
+      .then((r) => { if (r && r.ok === false) toast(r.error || "The device did not take that.", true); })
+      .catch(() => toast("Pung did not answer: that was not sent.", true)));
+  }
 
   window.addEventListener("message", (e) => {
     if (!frame || e.source !== frame.contentWindow) return;
@@ -932,7 +946,9 @@
         });
         break;
       case "setParam":
-        if (m.key) setParam(m.key, m.value);
+        if (!m.key) return;
+        if (declared(m.key)) setParam(m.key, m.value);
+        else sendInOrder(m.key, String(m.value));
         break;
       case "subscribe":
         frameSubscribed = true;

@@ -83,25 +83,20 @@ func (h *Host) componentInfo(s *Slot, comp string) map[string]any {
 
 // componentValues: what a module's page is sent, as Schwung Manager sends
 // it (schwung-manager/remote_ui.go): the fields of the component's state when
-// that is a JSON object (strings, numbers, booleans; JE-8086's panel is built
-// on its "temp" field, the emulator's whole patch image, and waited "for the
-// slot" forever without it), the values its widgets name (viz.extra_keys),
+// that is a JSON object, and of its ui_state where it answers one (strings,
+// numbers, booleans; JE-8086's panel is built on its "temp" field, the
+// emulator's whole patch image, and waited "for the slot" forever without
+// it), the values its widgets name (viz.extra_keys),
 // and every declared parameter, read last so they are the freshest.
 func (h *Host) componentValues(s *Slot, comp string, cp []map[string]any) map[string]any {
 	vals := map[string]any{}
-	if raw, ok := s.Get(comp + ":state"); ok && strings.HasPrefix(strings.TrimSpace(raw), "{") {
-		var st map[string]any
-		if json.Unmarshal([]byte(raw), &st) == nil {
-			for k, v := range st {
-				switch tv := v.(type) {
-				case string:
-					vals[comp+":"+k] = tv
-				case float64:
-					vals[comp+":"+k] = strconv.FormatFloat(tv, 'f', -1, 64)
-				case bool:
-					vals[comp+":"+k] = map[bool]string{true: "1", false: "0"}[tv]
-				}
-			}
+	// the state's plain fields, then a page's own ("ui_state": what a module gives its page beside the state a
+	// host saves, such as Vivace's every control and route depth with counters that change at every reading,
+	// which in its state would make every sound look edited; on a Move, where Schwung reads the state alone,
+	// the same fields are in the state)
+	for _, key := range []string{":state", ":ui_state"} {
+		if raw, ok := s.Get(comp + key); ok {
+			addPlainFields(vals, comp, raw)
 		}
 	}
 	declared := map[string]bool{}
@@ -551,6 +546,40 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
+		if pageDataFile(rel) {
+			// a module's page runs sandboxed (app.js: no same origin), so its own fetch of what its engine wrote
+			// for it is another origin's: allowed for those files alone, never for the rest of a module's
+			// folder (an emulator's firmware is there)
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
 		http.ServeFile(w, r, p)
 	})
+}
+
+// addPlainFields: a JSON object's strings, numbers and booleans as a page is handed them (by "<comp>:<field>",
+// a number as its shortest text, a boolean as 1 or 0); what is not an object, and arrays and objects in it, left out
+func addPlainFields(vals map[string]any, comp, raw string) {
+	if !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+		return
+	}
+	var st map[string]any
+	if json.Unmarshal([]byte(raw), &st) != nil {
+		return
+	}
+	for k, v := range st {
+		switch tv := v.(type) {
+		case string:
+			vals[comp+":"+k] = tv
+		case float64:
+			vals[comp+":"+k] = strconv.FormatFloat(tv, 'f', -1, 64)
+		case bool:
+			vals[comp+":"+k] = map[bool]string{true: "1", false: "0"}[tv]
+		}
+	}
+}
+
+// pageDataFile: a file a module's engine writes for its own page to fetch (Vivace's remote/live-<n>.json)
+func pageDataFile(rel string) bool {
+	rel = filepath.ToSlash(rel)
+	return strings.HasPrefix(rel, "remote/") && strings.HasSuffix(rel, ".json") && !strings.Contains(rel[len("remote/"):], "/")
 }

@@ -20,6 +20,12 @@ PY
         mkdir -p "build/modsrc/$dst"
         rsync -a --delete --exclude libs/ "native/$id/" "build/modsrc/$dst/"
         cp LICENSE "build/modsrc/$dst/LICENSE.pung" 2>/dev/null || true
+        # a page of its own (remote/web_ui.html, for a host's browser view and Pung's page) is set in Pung's typefaces
+        if [ -d "native/$id/remote/assets" ]; then
+            mkdir -p "build/modsrc/$dst/remote/assets/fonts"
+            cp src/web/fonts/archivo-400-900-latin.woff2 src/web/fonts/ibm-plex-mono-400-latin.woff2 src/web/fonts/ibm-plex-mono-600-latin.woff2 \
+               src/web/fonts/OFL.txt src/web/fonts/NOTICE.txt "build/modsrc/$dst/remote/assets/fonts/"
+        fi
         echo "native: $id -> build/modsrc/$dst"
         continue
     fi

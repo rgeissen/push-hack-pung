@@ -766,6 +766,25 @@ polls. And Schwung's own parameter path carries 64 KB, its chain host 16 KB of s
   sound is held to fewer voices. A wide screen shows cards side by side, a phone one column; nothing is asked of
   another host (the two typefaces travel with it). It never calls `resubscribe` (the manager would build the
   frame anew: the JE-8086 page's lesson, `../schwung-je8086/docs/REMOTE_UI.md`).
+- **One page wherever Vivace runs** (Vivace 0.1.5, the owner: "In all vivace web ux - regardless if Schwung or
+  pung"). The same `web_ui.html` ships in the Push's package (the recipe copies `remote/`, with Pung's typefaces that
+  `sync-native.sh` puts beside it), so the Mac's and the PC's have it too, and Pung's own page shows it for a Vivace
+  device as it shows any module's page (`app.js`, the bridge that answers as Schwung's manager does). The engine's
+  switch is split: `MEANS.page` (the page is fed: its fields, the routes' depths, the page's file) is on everywhere;
+  `MEANS.remote` (every answer prepared ahead, the host's presets as a "Library" bank) is a Move's alone: on a Pung
+  the player's presets are Pung's sound browser's. **The page's fields are never in the state a host saves on a
+  Pung**: `ui_dbg` changes at every reading, and Pung tells an edited sound by its state's hash and the network a
+  preset by its checksum, so there they are answered as `ui_state` (prepared by the io thread four times a second),
+  and Pung's bridge hands a page the fields of `ui_state` beside the state's (`componentValues`, `addPlainFields`;
+  any module may answer one). On a Move they stay in the state, the only thing Schwung reads. Two more things the
+  bridge does as Schwung's manager does since: **a page's command is never merged with another or reordered** (a
+  write of a key the module does not declare in `chain_params`: sent one after the other, `sendInOrder`; a
+  parameter's writes are still merged, the newest winning), and **a page may fetch what its engine wrote for it**
+  (`remote/*.json` answer any origin, the page being sandboxed; nothing else of a module's folder does:
+  `pageDataFile`, `TestOnlyAPagesOwnDataIsOpenToItsSandbox`). Inside Pung the page asks no Pung on 7720 for the
+  network: Pung's page has its own browser. Held by `tools/pung_page_test.py` on a Mac (a Pung of its own, a device
+  made by core's test host, Pung's page in WebKit: the page's fields beside a clean state, a sound of 58 routes, a
+  route beyond slot 16, made, its polarity, moved, two removed in quick succession).
 - **The modulation matrix is edited on the page** (Vivace 0.1.5, the owner: "Hold the release and build it first
   properly"). The Matrix tab lists every route of the sound (all 64 slots: the host's controls, and so a Push's
   Matrix pages, reach the first 16, and 37 of the 102 Library sounds on the owner's Move use more), with its source

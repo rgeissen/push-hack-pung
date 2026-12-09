@@ -20,6 +20,9 @@ def native_modules(root):
 
 
 KEEP = {"LICENSE.pung"}  # (sync-native.sh's: the repository's licence, beside the module's own)
+# (sync-native.sh's too: Pung's typefaces beside a module's own page, remote/web_ui.html)
+FONTS = os.path.join("remote", "assets", "fonts")
+FONT_FILES = ("archivo-400-900-latin.woff2", "ibm-plex-mono-400-latin.woff2", "ibm-plex-mono-600-latin.woff2", "OFL.txt", "NOTICE.txt")
 
 
 def mirror(src, dst):
@@ -49,7 +52,7 @@ def mirror(src, dst):
             dirs[:] = [x for x in dirs if x != "libs"]
         for name in files:
             r = os.path.normpath(os.path.join(rel, name))
-            if r not in want and r not in KEEP:
+            if r not in want and r not in KEEP and not r.startswith(FONTS + os.sep):
                 os.remove(os.path.join(dst, r))
                 changed += 1
     return changed
@@ -69,5 +72,9 @@ def sync(root, ids):
         lic = os.path.join(root, "LICENSE")
         if os.path.exists(lic):
             shutil.copy2(lic, os.path.join(dst, "LICENSE.pung"))
+        if os.path.isdir(os.path.join(root, "native", mid, "remote", "assets")):
+            os.makedirs(os.path.join(dst, FONTS), exist_ok=True)
+            for f in FONT_FILES:
+                shutil.copy2(os.path.join(root, "src", "web", "fonts", f), os.path.join(dst, FONTS, f))
         if n:
             print("native: %s brought up to date from native/%s (%d files)" % (mid, mid, n), flush=True)

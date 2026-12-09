@@ -704,10 +704,16 @@
     return b;
   }
   function pct(a) { var n = Math.round(a * 100); return (n > 0 ? "+" : "") + n + "%"; }
+  var rtDrawn = null;                            // what the list was drawn from: drawn again only when that changes
   function drawRoutes() {
     var pane = panes.matrix; if (!pane) return;
-    rtPaint = [];
     if (rtAsk && rtAsk.rev !== liveRev) rtAsk = null;   // (the engine's file has followed: it is the truth again)
+    var info = (live && live.info) || {};
+    var sig = JSON.stringify([(live && live.routes) || [], (live && live.mod_sources) || [], (live && live.mod_dests) || [], rtAsk,
+                              [1, 2, 3, 4].map(function (i) { return info["macro" + i] || ""; })]);
+    if (sig === rtDrawn && pane.firstChild) { rtPaint.forEach(function (f) { f(); }); return; }   // (a drag in hand stays in hand)
+    rtDrawn = sig;
+    rtPaint = [];
     var all = (live && live.routes) || [], gone = (rtAsk && rtAsk.gone) || {}, adding = (rtAsk && rtAsk.adding) || [];
     var routes = all.filter(function (r) { return !gone[r.i]; });
     var used = routes.length + adding.length, full = used >= MAXR;
@@ -790,7 +796,9 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { pics.forEach(function (f) { f(); }); });
   if (!R) { $("main").firstChild.textContent = "This page is Vivace's in Schwung's Remote UI: open it from there."; return; }
   R.onParamChange(take);
-  netProbe();
+  // In Pung's own page (a Push, a Mac, a PC: the page is served from Pung's /modules/) Pung is the host, and the
+  // network's sounds are its page's own browser: asked for only beside Schwung, where Pung Sync answers on 7720
+  if (!/^\/modules\//.test(location.pathname)) netProbe();
   // (a host that seeds late: ask once more, a moment after the page stands)
   setTimeout(function () { if (!known) R.setParam(pre + "ui_poke", ++poke); }, 1500);
 })();
