@@ -64,6 +64,7 @@ int rack_midi_list(rack_midi_src *out, int max);
 void rack_midi_listen(int src, int on);
 void rack_midi_inject(const uint8_t *msg, int len);
 uint64_t rack_midi_seen(void);
+uint64_t rack_midi_played(void); /* channel messages only: what a player plays */
 /* tests only: a stand-in for WinMM (rackaudio_windows.c) */
 void rack_midi_test_fake(const char *names, unsigned busy);
 int rack_midi_test_send(const char *name, const uint8_t *msg, int len);

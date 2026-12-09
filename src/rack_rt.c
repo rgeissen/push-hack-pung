@@ -294,8 +294,14 @@ void rack_rt_commit(void) { atomic_store(&g_cur, g_edit); }
 
 void rack_rt_midi(int src, const uint8_t *msg, int len) { rack_rt_midi_to(src, msg, len, -1); }
 
+/* resting (rack.go): the audio device is given back and no block reads the ring; clock and sensing are not kept
+ * then, or hours of them would fill it and the note that wakes the rack would be dropped */
+static _Atomic int g_resting;
+void rack_rt_resting(int on) { atomic_store(&g_resting, on ? 1 : 0); }
+
 void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to) {
     if (len < 1 || len > 3) return;
+    if (msg[0] >= 0xF8 && atomic_load_explicit(&g_resting, memory_order_relaxed)) return;
     unsigned w = atomic_fetch_add(&g_w, 1);
     rmsg *m = &g_ring[w & (MIDI_RING - 1)];
     /* the ring is a second of playing at any hand's speed; one not read by

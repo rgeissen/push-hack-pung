@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -100,6 +101,11 @@ type rack struct {
 	nextID     int
 	err        string // why it is not playing, when it should be
 	trying     bool   // one goroutine is asking the audio device again (keepTrying)
+	// the rest (restTick): after rackRestAfter with nothing played and nothing sounding, the audio device is given
+	// back until the next note
+	resting    bool
+	quietSince time.Time
+	lastPlayed uint64
 
 	gen     uint64 // bumped whenever the rack's shape or settings change
 	saveAt  time.Time
@@ -132,6 +138,7 @@ func (r *rack) watchAudio() {
 	for {
 		time.Sleep(time.Second)
 		r.mu.Lock()
+		r.restTick(time.Now())
 		if r.on && !r.trying && !audioRunning() && audioLost() && !audioOpening.Load() {
 			audioStop() // (its thread ended by itself: joined, so the next start is clean)
 			r.err = "the audio device went away: the rack plays again when it is back, or choose another device"
@@ -140,6 +147,102 @@ func (r *rack) watchAudio() {
 		}
 		r.mu.Unlock()
 	}
+}
+
+// ---- the rest -----------------------------------------------------------
+//
+// A rack that is on kept its audio device running for good, playing silence: macOS then holds the Mac awake, and
+// with some devices its screen too (the owner's Mac Mini, 2026-12-09: "it doesn't automatically turn the screen off
+// since we installed pung"; coreaudiod's "prevent display sleep" held for 732 hours, an audio device's). So after
+// rackRestAfter with no note, no controller, no voice and no recording, the device is given back (audioStop; the
+// devices, their sounds and MIDI stay), and the first note a player plays takes it again: the note waits in the
+// ring meanwhile and is played the moment the device runs (a few ms later; tens with some interfaces). Clock and
+// active sensing wake nothing and are not kept while it rests (rtResting). Pung's own emulators rest the same way
+// in silence (NATIVE-MODULES.md, rule 9).
+
+// rackRestAfter: how long a rack plays nothing before it rests (a var for the tests; PUNG_RACK_REST_S for a
+// test of a whole Pung)
+var rackRestAfter = func() time.Duration {
+	if s, err := strconv.Atoi(os.Getenv("PUNG_RACK_REST_S")); err == nil && s > 0 {
+		return time.Duration(s) * time.Second
+	}
+	return 3 * time.Minute
+}()
+
+// restTick: once a second (watchAudio), the rack held
+func (r *rack) restTick(now time.Time) {
+	if !r.on || r.trying || r.resting || !audioRunning() || audioOpening.Load() {
+		r.quietSince = now
+		r.lastPlayed = midiPlayed()
+		return
+	}
+	if p := midiPlayed(); p != r.lastPlayed || rtVoices() > 0 || r.recording() {
+		r.lastPlayed, r.quietSince = p, now
+		return
+	}
+	if now.Sub(r.quietSince) >= rackRestAfter {
+		r.restLocked()
+	}
+}
+
+func (r *rack) recording() bool {
+	r.rec.mu.Lock()
+	defer r.rec.mu.Unlock()
+	return r.rec.on
+}
+
+// restLocked: the audio device given back until the next note (waitForANote)
+func (r *rack) restLocked() {
+	rtResting(true)
+	audioStop()
+	r.resting = true
+	log.Printf("rack: resting: nothing played for %s; the audio device is given back until the next note", rackRestAfter)
+	go r.waitForANote()
+}
+
+// waitForANote: while it rests, what a player plays wakes it (looked at 250 times a second: a note waits in the
+// ring, so this decides only how soon the device is asked for)
+func (r *rack) waitForANote() {
+	for {
+		time.Sleep(4 * time.Millisecond)
+		r.mu.Lock()
+		if !r.resting || !r.on {
+			r.mu.Unlock()
+			return
+		}
+		if midiPlayed() != r.lastPlayed {
+			r.wakeLocked("a note")
+			r.mu.Unlock()
+			return
+		}
+		r.mu.Unlock()
+	}
+}
+
+// wake: the same, from outside (Pung's keyboard, the page)
+func (r *rack) wake(why string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.wakeLocked(why)
+}
+
+// wakeLocked: a resting rack takes its audio device again
+func (r *rack) wakeLocked(why string) {
+	if !r.resting {
+		return
+	}
+	r.resting = false
+	rtResting(false)
+	r.quietSince, r.lastPlayed = time.Now(), midiPlayed()
+	t := time.Now()
+	if err := audioStartWatched(r.device, r.frames); err != nil {
+		r.err = err.Error()
+		log.Printf("rack: woken by %s, but the audio device did not start: %v", why, err)
+		r.keepTrying()
+		return
+	}
+	_, name, _, _, _ := audioNow()
+	log.Printf("rack: awake (%s): playing through %s again in %d ms", why, name, time.Since(t).Milliseconds())
 }
 
 // ---- what it is ---------------------------------------------------------
@@ -345,6 +448,8 @@ func (r *rack) startLocked() error {
 		return errNoRackAudioHere
 	}
 	r.err = ""
+	r.resting = false
+	rtResting(false)
 	for _, c := range r.chains {
 		for _, rd := range c.Devices {
 			if err := r.makeLocked(rd); err != nil {
@@ -433,6 +538,8 @@ func (r *rack) stopLocked() {
 	audioStop()
 	midiStop()
 	r.on = false
+	r.resting = false
+	rtResting(false)
 	r.writeLocked()
 	log.Printf("rack: stopped")
 }
@@ -828,6 +935,8 @@ func (r *rack) setAudio(id uint32, frames int) error {
 		r.on = false
 	}
 	r.device, r.frames = id, frames
+	r.resting = false
+	rtResting(false)
 	r.saveSoon()
 	if !was {
 		return nil
@@ -860,6 +969,7 @@ func (r *rack) note(note, vel, chain int) {
 	if note < 0 || note > 127 {
 		return
 	}
+	r.wake("Pung's keyboard")
 	to := r.rtIndexOf(chain)
 	if vel > 0 {
 		r.message([]byte{0x90, byte(note), byte(clampi(vel, 1, 127))}, to)
@@ -870,6 +980,7 @@ func (r *rack) note(note, vel, chain int) {
 
 // message: a MIDI message of the rack's own (its keyboard's wheel, its pedal).
 func (r *rack) message(msg []byte, to int) {
+	r.wake("Pung's keyboard")
 	if to >= 0 {
 		rtMidiTo(-1, msg, to)
 		return
@@ -903,6 +1014,7 @@ type rackView struct {
 	// keeps trying, rather than looking on and making no sound (2026-11-30:
 	// the owner saw exactly that, with "on" and an error side by side).
 	Playing bool            `json:"playing"`
+	Resting bool            `json:"resting"` // the audio device given back until the next note (restTick)
 	Error   string          `json:"error,omitempty"`
 	Name    string          `json:"name,omitempty"`
 	Audio   rackAudioView   `json:"audio"`
@@ -967,7 +1079,7 @@ type rackLoadView struct {
 func (r *rack) view() rackView {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v := rackView{OK: true, Possible: rackHasAudio, On: r.on, Playing: audioRunning(),
+	v := rackView{OK: true, Possible: rackHasAudio, On: r.on, Playing: audioRunning(), Resting: r.resting,
 		Error: r.err, Name: r.name, Tempo: r.tempo}
 	id, name, rate, frames, lat := audioNow()
 	v.Audio = rackAudioView{Devices: audioDevices(), ID: id, Name: name, Rate: rate, Frames: frames,

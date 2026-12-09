@@ -139,3 +139,6 @@ func midiInject(msg []byte) {
 }
 
 func midiSeen() uint64 { return uint64(C.rack_midi_seen()) }
+
+// midiPlayed: of what came in, what a player plays (no clock, no active sensing): what wakes a resting rack
+func midiPlayed() uint64 { return uint64(C.rack_midi_played()) }

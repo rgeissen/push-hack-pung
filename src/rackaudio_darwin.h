@@ -59,5 +59,6 @@ void rack_midi_listen(int src, int on);
 /* Pung's own keyboard and the page: played by every chain, whatever it listens to */
 void rack_midi_inject(const uint8_t *msg, int len);
 uint64_t rack_midi_seen(void); /* messages in, all sources */
+uint64_t rack_midi_played(void); /* of them, what a player plays (notes, controllers, bends): not clock nor sensing */
 
 #endif

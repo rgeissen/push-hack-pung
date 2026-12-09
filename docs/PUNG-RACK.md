@@ -260,6 +260,28 @@ that means here, in the order it was decided in the mockup:
 - **Nothing new to learn.** It is Pung's page, its bar, its type, its colours, light and dark; and an
   instrument is edited in the panel that already exists, whether it is in the band or in a window.
 
+### The rest: a quiet rack gives its audio device back (0.13.2)
+
+A rack that was on kept its audio device running for good, playing silence; macOS then held the Mac awake, and
+with some devices its screen too (the owner's Mac Mini, 2026-12-09: "it doesn't automatically turn the screen off
+since we installed pung"; its power log showed coreaudiod holding "prevent display sleep" for 732 hours). Marking
+the process inaudible to CoreAudio (`kAudioHardwarePropertyProcessIsAudible`) was tried and holds nothing back.
+
+So (`rack.go`, "the rest"): after three minutes with no note, controller or bend played, no voice sounding and no
+recording, the device is given back (`audioStop`; chains, sounds and MIDI stay) and the page says "resting · wakes
+on the next note". What a player plays wakes it: a note from a MIDI device or Pung's own keyboard waits in the ring
+and is played the moment the device runs again. Clock and active sensing are not counted as playing
+(`rack_midi_played`, apart from `rack_midi_seen`) and are not kept in the ring while it rests (`rack_rt_resting`),
+or hours of clock would fill it and the waking note would be dropped. `PUNG_RACK_REST_S` shortens the three minutes
+for a test.
+
+Seen on this Mac with a Pung of the test's own (rest after 6 s, the output muted): the device given back and
+coreaudiod's assertion gone with it; a note from Pung's keyboard woke it in 25 ms and was recorded; 55 s of MIDI
+clock into the IAC bus (2640 messages, more than the ring's 2048) woke nothing, and the note after them woke it in
+26 ms and sounded from the first meter reading. **Found on the way, not fixed**: a virtual MIDI source another
+program makes after Pung started is not seen by the rack (`rack_midi_rescan` finds a USB keyboard plugged in later,
+not that); the IAC bus, there from the start, is.
+
 ## What is saved: a rack is a stack (built 2026-11-30, the owner asked)
 
 **A rack is saved and opened as a stack**, the owner's own word on the matter being the one that

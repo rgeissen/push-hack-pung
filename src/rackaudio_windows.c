@@ -464,7 +464,7 @@ static struct {
     int gone, busy;
 } g_src[RACK_SRC_MAX];
 static _Atomic int g_nsrc;
-static _Atomic uint64_t g_seen;
+static _Atomic uint64_t g_seen, g_played; /* g_played: channel messages only (the rack's rest: rack.go) */
 static int g_midi_on;
 static CRITICAL_SECTION g_mlock;
 static INIT_ONCE g_mlock_once = INIT_ONCE_STATIC_INIT;
@@ -486,6 +486,7 @@ static void CALLBACK midi_cb(HMIDIIN h, UINT msg, DWORD_PTR inst, DWORD_PTR p1, 
     rack_rt_midi(src, m, len);
     if ((st & 0xF0) == 0x90 && m[2] > 0) atomic_fetch_add_explicit(&g_src[src].notes, 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_seen, 1, memory_order_relaxed);
+    if (st < 0xF0) atomic_fetch_add_explicit(&g_played, 1, memory_order_relaxed);
 }
 
 /* WinMM, through a table a test can stand in for (rack_midi_test_*): no MIDI
@@ -606,9 +607,11 @@ void rack_midi_listen(int src, int on) {
 void rack_midi_inject(const uint8_t *msg, int len) {
     rack_rt_midi(-1, msg, len);
     atomic_fetch_add_explicit(&g_seen, 1, memory_order_relaxed);
+    if (len > 0 && msg[0] >= 0x80 && msg[0] < 0xF0) atomic_fetch_add_explicit(&g_played, 1, memory_order_relaxed);
 }
 
 uint64_t rack_midi_seen(void) { return atomic_load(&g_seen); }
+uint64_t rack_midi_played(void) { return atomic_load(&g_played); }
 
 /* ---- tests: a stand-in for WinMM --------------------------------------------
  * rack_midi_test_fake("A\nB\nA", busy): these inputs are plugged in now, in

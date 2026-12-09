@@ -84,7 +84,7 @@
     const r = S.r;
     if (!r || !r.possible) return;
     $("rk-on").checked = !!r.on;
-    $("rk-state").textContent = r.on ? "playing" : "off";
+    $("rk-state").textContent = r.on ? (r.resting ? "resting · wakes on the next note" : "playing") : "off";
     $("rk-state").className = "kicker " + (r.on ? "ok" : "");
     const n = (r.chains || []).length;
     const badge = $("view-rack-count");

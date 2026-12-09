@@ -263,7 +263,7 @@ static struct {
     int gone;
 } g_src[RACK_SRC_MAX];
 static _Atomic int g_nsrc;
-static _Atomic uint64_t g_seen;
+static _Atomic uint64_t g_seen, g_played; /* g_played: channel messages only (the rack's rest: rack.go) */
 
 /* CoreMIDI's own thread: what arrives goes straight into the rack's ring */
 static void read_cb(const MIDIPacketList *pl, void *ref, void *con) {
@@ -289,6 +289,7 @@ static void read_cb(const MIDIPacketList *pl, void *ref, void *con) {
             if ((st & 0xF0) == 0x90 && p->data[k + 2] > 0)
                 atomic_fetch_add_explicit(&g_src[src].notes, 1, memory_order_relaxed);
             atomic_fetch_add_explicit(&g_seen, 1, memory_order_relaxed);
+            atomic_fetch_add_explicit(&g_played, 1, memory_order_relaxed);
             k += len;
         }
         p = MIDIPacketNext(p);
@@ -392,6 +393,8 @@ void rack_midi_listen(int src, int on) {
 void rack_midi_inject(const uint8_t *msg, int len) {
     rack_rt_midi(-1, msg, len);
     atomic_fetch_add_explicit(&g_seen, 1, memory_order_relaxed);
+    if (len > 0 && msg[0] >= 0x80 && msg[0] < 0xF0) atomic_fetch_add_explicit(&g_played, 1, memory_order_relaxed);
 }
 
 uint64_t rack_midi_seen(void) { return atomic_load(&g_seen); }
+uint64_t rack_midi_played(void) { return atomic_load(&g_played); }

@@ -40,3 +40,4 @@ func midiSources() []midiSrc                        { return nil }
 func midiListen(src int, on bool)                   {}
 func midiInject(msg []byte)                         { rtMidi(-1, msg) }
 func midiSeen() uint64                              { return 0 }
+func midiPlayed() uint64                            { return 0 }

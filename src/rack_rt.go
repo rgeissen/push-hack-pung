@@ -44,6 +44,9 @@ func rtEditCount(n int) { C.rack_rt_edit_count(C.int(n)) }
 func rtCommit()         { C.rack_rt_commit() }
 func rtPanic()          { C.rack_rt_panic() }
 
+// rtResting: the rack rests (rack.go): clock and sensing are not kept in the ring meanwhile
+func rtResting(on bool) { C.rack_rt_resting(cbool(on)) }
+
 func rtMidi(src int, msg []byte) { rtMidiTo(src, msg, -1) }
 
 // rtMidiTo: aimed at one chain by its place in the plan (-1: whoever wants it).

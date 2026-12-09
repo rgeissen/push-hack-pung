@@ -50,6 +50,7 @@ void rack_rt_midi(int src, const uint8_t *msg, int len);
 /* the same, aimed at one chain by its place in the plan (-1: whoever wants
  * it). A chain's own keyboard plays into that chain alone. */
 void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to);
+void rack_rt_resting(int on); /* the rack rests: clock and sensing are not kept (rack.go) */
 /* every note off, everywhere, at the next block */
 void rack_rt_panic(void);
 
