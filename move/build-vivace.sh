@@ -22,7 +22,7 @@ image=push-hack-pung-move-modules
 [ -d "$src/libs/engine/src" ] || { echo "no engine source in $src: scripts/sync-native.sh" >&2; exit 1; }
 [ -f "$schwung/src/host/plugin_api_v1.h" ] || { echo "no Schwung source in $schwung (SCHWUNG=<dir>)" >&2; exit 1; }
 # what is built is native/vivace as it stands, over the synced engine and libraries
-rsync -a --delete --exclude libs --exclude LICENSE.pung "$here/native/vivace/" "$src/"
+rsync -a --delete --exclude libs --exclude LICENSE.pung --exclude remote/assets/fonts "$here/native/vivace/" "$src/"
 
 if ! docker image inspect "$image" > /dev/null 2>&1; then
   docker build --platform linux/arm64 -t "$image" - <<'EOF'
