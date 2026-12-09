@@ -81,7 +81,15 @@ Live does it the Move's way:
   track played, or a track whose devices Live would not take off. Done is a Move track holding the slot's instrument.
 
 Both were run on the owner's Mac from the Cloud, a fresh opening each: the Move's clip on track 1 played the slot's
-Tablor ("Dust Pad"), 0.62 on Live's meter, one Pung device.
+Tablor ("Dust Pad"), 0.62 on Live's meter, one Pung device. And with all four slots in use, each a chain (the owner,
+before his own tests: "make sure this also works with up to 4 Schwung instruments and device chains"): Slot 1 an
+arpeggiator, Braids and Freeverb, Slot 2 OB-Xd and Freeverb, Slot 3 a chord, an arpeggiator and Plaits, Slot 4 Tablor;
+the companion made by Pung's own code from Schwung's files (`TestWriteFourSlotCompanion`, `PUNG_MOVESET_OUT`), the
+Set opened in Live, both ways: seven tracks of their own (each MIDI effect on its own, chained, the first from its
+Move track, monitoring In; Slot 2's strip -3.06 dB and 15R, Slot 4 muted), or Slots 2 and 4 in place and Slots 1 and 3
+on tracks of their own with the reason said; the four Move clips played every instrument through its chain. The run
+found that the Remote Script reports a track's volume at the top of its answer (the stand-in had it under `mixer`, and
+Slot 2 stood at -14 dB): the stand-in answers as Live does now.
 
 ### Only the Set Live has open, once per opening
 
