@@ -141,7 +141,7 @@ func liveOpenedSet(prefs []string) string {
 			}
 			if fi, err := e.Info(); err == nil {
 				t := fi.ModTime()
-				if c := fileChanged(fi); c.After(t) {
+				if c := fileChangedAt(filepath.Join(d, "BaseFiles", e.Name()), fi); c.After(t) {
 					t = c
 				}
 				if t.After(at) {
@@ -322,7 +322,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	// copy, and only Live's start tells it apart (found on the owner's PC, 2026-12-09)
 	comps := h.moveCompanions()
 	// this opening of the Set: Live's copy (made anew at each opening, though with the original's time) in this Live
-	open := fmt.Sprintf("%s:%d:%d:%d", path, fi.Size(), fi.ModTime().UnixNano(), fileChanged(fi).UnixNano())
+	open := fmt.Sprintf("%s:%d:%d:%d", path, fi.Size(), fi.ModTime().UnixNano(), fileChangedAt(path, fi).UnixNano())
 	if at, ok := liveStartedNow(); ok {
 		open += "|live:" + at.UTC().Format(time.RFC3339Nano)
 	}
@@ -415,7 +415,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	// Set was opened would change a Set the player is working in (and select tracks under their hands): asked instead
 	// (the review of 2026-12-09)
 	opened := fi.ModTime()
-	if c := fileChanged(fi); c.After(opened) {
+	if c := fileChangedAt(path, fi); c.After(opened) {
 		opened = c
 	}
 	if time.Since(opened) > moveLiveAuto {

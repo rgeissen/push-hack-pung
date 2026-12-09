@@ -295,6 +295,9 @@ func TestAYesAnswersTheAccountShown(t *testing.T) {
 // The surface's test door never answers the question that lets an account in, and is closed to the network: a guest on
 // the Wi-Fi could otherwise press Yes for their own account (the review of 2026-12-09).
 func TestTheSurfaceDoorCannotAnswerAClaim(t *testing.T) {
+	wasComputer := onComputer // (a Push's question, on whatever system the test runs: on a computer it is answered on the page)
+	onComputer = false
+	t.Cleanup(func() { onComputer = wasComputer })
 	c := newClaims(t.TempDir())
 	c.wants("acct-guest", "A Guest")
 	u := &surface{h: &Host{peers: &peerLayer{claims: c}}}
