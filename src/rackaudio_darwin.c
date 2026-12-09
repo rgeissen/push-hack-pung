@@ -7,6 +7,7 @@
 #include <AudioUnit/AudioUnit.h>
 #include <CoreAudio/CoreAudio.h>
 #include <CoreMIDI/CoreMIDI.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -328,9 +329,18 @@ static void connect_sources(void) {
     }
 }
 
+/* the list is looked at from two threads: CoreMIDI's notification (the client's run loop, below) and a page asking
+ * for it (rack_midi_rescan) */
+static pthread_mutex_t g_scan = PTHREAD_MUTEX_INITIALIZER;
+static void scan_sources(void) {
+    pthread_mutex_lock(&g_scan);
+    connect_sources();
+    pthread_mutex_unlock(&g_scan);
+}
+
 static void notify_cb(const MIDINotification *msg, void *ref) {
     (void)ref;
-    if (msg->messageID == kMIDIMsgSetupChanged) connect_sources();
+    if (msg->messageID == kMIDIMsgSetupChanged) scan_sources();
 }
 
 /* rack_midi_rescan: look again at what is plugged in.
@@ -347,26 +357,81 @@ static void notify_cb(const MIDINotification *msg, void *ref) {
  * source - and connect_sources already adds only what is new. */
 void rack_midi_rescan(void) {
     if (!g_client) return;
-    connect_sources();
+    scan_sources();
+}
+
+/* The client lives on a thread of its own that runs a run loop (2026-12-09): CoreMIDI tells a client that the
+ * setup changed on the run loop it was made on, and without one a source that appears later was seen only when a
+ * page asked for the list - and a source of another program's (a DAW's virtual output, the IAC bus made later,
+ * Bluetooth MIDI) was not seen at all, asked or not. */
+static pthread_t g_midith;
+static CFRunLoopRef g_midiloop;
+static pthread_mutex_t g_startmu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_startcv = PTHREAD_COND_INITIALIZER;
+static int g_startdone, g_startrc;
+static char g_starterr[256];
+
+static void keep_loop(CFRunLoopTimerRef t, void *info) { (void)t; (void)info; }
+
+static void *midi_main(void *arg) {
+    (void)arg;
+    pthread_setname_np("pung-midi");
+    OSStatus e = MIDIClientCreate(CFSTR("Pung"), notify_cb, NULL, &g_client);
+    int rc = 0;
+    if (e) { snprintf(g_starterr, sizeof g_starterr, "CoreMIDI refused a client (%d)", (int)e); rc = -1; }
+    else if ((e = MIDIInputPortCreate(g_client, CFSTR("Pung Rack"), read_cb, NULL, &g_port))) {
+        snprintf(g_starterr, sizeof g_starterr, "CoreMIDI refused a port (%d)", (int)e);
+        MIDIClientDispose(g_client);
+        g_client = 0;
+        rc = -1;
+    } else {
+        scan_sources();
+    }
+    CFRunLoopTimerRef keep = NULL;
+    if (rc == 0) { /* (a run loop with nothing in it returns at once: a timer far away holds it) */
+        g_midiloop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
+        keep = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 1e9, 1e9, 0, 0, keep_loop, NULL);
+        CFRunLoopAddTimer(g_midiloop, keep, kCFRunLoopDefaultMode);
+    }
+    pthread_mutex_lock(&g_startmu);
+    g_startrc = rc;
+    g_startdone = 1;
+    pthread_cond_signal(&g_startcv);
+    pthread_mutex_unlock(&g_startmu);
+    if (rc == 0) {
+        CFRunLoopRun();
+        CFRunLoopRemoveTimer(g_midiloop, keep, kCFRunLoopDefaultMode);
+        CFRelease(keep);
+    }
+    return NULL;
 }
 
 int rack_midi_start(char *err, int err_len) {
     if (g_client) return 0;
-    OSStatus e = MIDIClientCreate(CFSTR("Pung"), notify_cb, NULL, &g_client);
-    if (e) { snprintf(err, err_len, "CoreMIDI refused a client (%d)", (int)e); return -1; }
-    e = MIDIInputPortCreate(g_client, CFSTR("Pung Rack"), read_cb, NULL, &g_port);
-    if (e) {
-        snprintf(err, err_len, "CoreMIDI refused a port (%d)", (int)e);
-        MIDIClientDispose(g_client);
-        g_client = 0;
+    g_startdone = 0;
+    if (pthread_create(&g_midith, NULL, midi_main, NULL) != 0) {
+        snprintf(err, err_len, "no thread for MIDI");
         return -1;
     }
-    connect_sources();
-    return 0;
+    pthread_mutex_lock(&g_startmu);
+    while (!g_startdone) pthread_cond_wait(&g_startcv, &g_startmu);
+    int rc = g_startrc;
+    pthread_mutex_unlock(&g_startmu);
+    if (rc != 0) {
+        pthread_join(g_midith, NULL);
+        snprintf(err, err_len, "%s", g_starterr);
+    }
+    return rc;
 }
 
 void rack_midi_stop(void) {
     if (!g_client) return;
+    if (g_midiloop) {
+        CFRunLoopStop(g_midiloop);
+        pthread_join(g_midith, NULL);
+        CFRelease(g_midiloop);
+        g_midiloop = NULL;
+    }
     MIDIPortDispose(g_port);
     MIDIClientDispose(g_client);
     g_client = 0;

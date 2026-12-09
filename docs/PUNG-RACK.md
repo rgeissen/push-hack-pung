@@ -278,9 +278,12 @@ for a test.
 Seen on this Mac with a Pung of the test's own (rest after 6 s, the output muted): the device given back and
 coreaudiod's assertion gone with it; a note from Pung's keyboard woke it in 25 ms and was recorded; 55 s of MIDI
 clock into the IAC bus (2640 messages, more than the ring's 2048) woke nothing, and the note after them woke it in
-26 ms and sounded from the first meter reading. **Found on the way, not fixed**: a virtual MIDI source another
-program makes after Pung started is not seen by the rack (`rack_midi_rescan` finds a USB keyboard plugged in later,
-not that); the IAC bus, there from the start, is.
+26 ms and sounded from the first meter reading. **Found on the way, and fixed the same night**: a virtual
+MIDI source another program made after Pung started was not seen by the rack at all (`rack_midi_rescan` found a USB
+keyboard plugged in later, not that). CoreMIDI tells a client that the setup changed on the run loop it was made on,
+and Pung's had none: the client lives on a thread of its own now that runs one (`midi_main`, "pung-midi"), and the
+list is scanned under a lock, from there and from a page asking. Seen: a source made by another program 3 s earlier
+listed and listened to, and its note woke a resting rack in 27 ms.
 
 ## What is saved: a rack is a stack (built 2026-11-30, the owner asked)
 
