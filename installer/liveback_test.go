@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,9 @@ func localRun(script string) (string, error) {
 }
 
 func TestTheLiveRestartStepEnds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the script is the Push's: it runs in a Push's (Linux) shell, never on a PC") // (Git Bash and Windows' python3 are not a Push)
+	}
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3 here")
 	}

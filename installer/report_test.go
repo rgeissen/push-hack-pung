@@ -14,11 +14,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestTheReportSaysHowThePushStands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the script is the Push's: it runs in a Push's (Linux) shell, never on a PC") // (Git Bash and Windows' python3 are not a Push)
+	}
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3 here")
 	}
