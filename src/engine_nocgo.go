@@ -82,6 +82,7 @@ func rtEditMaster(slots, bypass []int32, gain float64, limiter bool) {}
 func rtEditCount(n int)                                              {}
 func rtCommit()                                                      {}
 func rtPanic()                                                       {}
+func rtResting(on bool)                                              {}
 func rtMidi(src int, msg []byte)                                     {}
 func rtMidiTo(src int, msg []byte, to int)                           {}
 func rtRender(outL, outR []float32, frames, rate int)                {}
