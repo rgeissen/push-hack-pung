@@ -302,13 +302,17 @@ struct Means {
     bool keep;        // a sound that needs more than real time is held to the voices that fit (keep_within)
     int ahead;        // frames kept ready for the host; four times as many for a while after a miss
     bool remote;      // a page of its own in the host's browser view (Schwung's Remote UI: web_ui.html; remote_*)
+    bool warmLoad;    // every sound that goes in is warmed up (warm), as the first one is: a Move's first blocks of a
+                      // new sound ran slow and dropped out; elsewhere they did not, and a warm-up leaves a free LFO
+                      // at another phase, so a sound there starts exactly as it always has
 };
 Means means_here() {
 #ifdef VIVACE_MOVE
-    Means m{128, 0, vv::kMaxVoices, true, true, 512, true};
+    Means m{128, 0, vv::kMaxVoices, true, true, 512, true, true};
 #else
-    Means m{64, 1, vv::kMaxVoices, false, false, 256, false};
+    Means m{64, 1, vv::kMaxVoices, false, false, 256, false, false};
 #endif
+    if (const char *e = getenv("VIVACE_WARM")) m.warmLoad = atoi(e) > 0;
     if (const char *e = getenv("VIVACE_OVERSAMPLING")) m.oversampling = atoi(e) > 0 ? 1 : 0;
     if (const char *e = getenv("VIVACE_BLOCK")) m.block = std::max(32, std::min(128, atoi(e)));
     if (const char *e = getenv("VIVACE_REST")) m.rest = atoi(e) > 0;
@@ -368,6 +372,9 @@ struct Instance {
     // silence; fadeIn: the first block after it comes in with a fade
     std::atomic<int> mute{0};
     std::atomic<bool> fadeIn{false};
+    // frames the host was given as silence because nothing was ready (a hold, a dropout): the engine's clock follows
+    // the host's time through them (render_one), as it did when a held block was written as zeros
+    std::atomic<uint32_t> lostFrames{0};
     vital::Value *ctl[vv::kNumParams][2] = {};
     std::vector<std::pair<std::string, vital::Value *>> allControls;
     std::thread render, io;
@@ -881,7 +888,7 @@ bool load_json(Instance *in, const json &j, std::string &err, const json *edits 
     refresh_heavy(in);
     // the new sound's first notes find their memory touched, as the first sound's do at the start (warm): a sound
     // changed while playing ran its first blocks slow and dropped out (2026-12-09, on a Move, 0.3 s after a change)
-    if (in->ready.load()) warm(in, 44100 / 8 / BLOCK);
+    if (in->ready.load() && MEANS.warmLoad) warm(in, 44100 / 8 / BLOCK);
     in->synth->pauseProcessing(false);
     in->soundLoads--;
     in->loadMs = uint32_t((now_us() - t0) / 1000);
@@ -1523,6 +1530,9 @@ bool render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
     if (in->touched.exchange(false) || in->mqR.load(std::memory_order_relaxed) != in->mqW.load(std::memory_order_acquire) ||
         in->oversampleCheck.load() || in->panic.load() || in->soundLoads.load() > 0)
         in->quiet = 0;
+    // the host's time that passed in silence (v2_render): the engine's clock goes on through it, so an LFO that runs
+    // free stands where it would have (a sound change measured as before: 2026-12-09, up to 3.9 dB otherwise)
+    if (const uint32_t lost = in->lostFrames.exchange(0, std::memory_order_relaxed)) in->secs += double(lost) / 44100.0;
     const bool rest = MEANS.rest && in->quiet >= uint32_t(2 * 44100 / BLOCK);
     in->resting.store(rest, std::memory_order_relaxed);
     const int mute = SYNC ? 0 : in->mute.load(std::memory_order_acquire);
@@ -2688,6 +2698,7 @@ void v2_render(void *instance, int16_t *out, int frames) {
         }
         memset(out + n * 2, 0, size_t(uint32_t(frames) - n) * 2 * sizeof(int16_t));
         in->hole = true;
+        in->lostFrames.fetch_add(uint32_t(frames) - n, std::memory_order_relaxed);
         // a dropout is a gap that began while the engine was free; one that began while it was held (a sound going
         // in, a route, a table) is meant, and so is its end, the ring filling again after the hold
         if (!wasHole && !in->synth->heldElsewhere() && in->soundLoads.load(std::memory_order_relaxed) == 0) {

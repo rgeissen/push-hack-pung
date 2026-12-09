@@ -805,13 +805,21 @@ every platform:
   thread rendered the reset engine between the load's steps. Now the io thread hushes first (`hush`: the render
   thread fades the sound out over one block, then writes silence and leaves the engine alone) and the first block
   after the load fades in (`unhush`). Notes played meanwhile wait in the queue.
-- **The new sound's first notes were slow** (memory touched for the first time): the unheard warm-up chord the
-  first sound gets at the start is now given to every sound that goes in (`warm`, an eighth of a second).
+- **On a Move, the new sound's first notes were slow** (memory touched for the first time) and dropped out (2-3
+  underruns in a run of twelve library sounds): the unheard warm-up chord the first sound gets at the start is
+  given there to every sound that goes in (`warm`, an eighth of a second; `MEANS.warmLoad`, on for a Move only,
+  `VIVACE_WARM` for a measurement). It leaves the engine a little changed (a sound's first seconds measured up to
+  3 dB apart), so a Push, a Mac and a PC, whose first blocks never dropped out, do not warm up: there a sound
+  starts exactly as it always has.
 
-A gap that begins while the engine is held is meant and no longer counted as a dropout. Fades are 64 samples.
-After the fix: no hard cut at any change, no underrun, on the Move; the Push's, Mac's and PC's builds hold every
-factory sound and 40 of Lucy Blake's presets as before (`RENDER_SWITCH` and the RMS of each, two runs each build).
-What is left is the load's own silence (0.3-0.7 s on a Move, 75-220 ms on a Push), faded at both ends.
+A gap that begins while the engine is held is meant and no longer counted as a dropout, and the engine's clock goes
+on through the frames the host was given as silence (`lostFrames`: a free LFO stands where it would have). Fades are
+64 samples. Measured after the fix: no hard cut at any sound change on the Move, the Push and this Mac, no underrun
+on the Move; the Push's and the Mac's builds give every factory sound and 40 of Lucy Blake's presets the same RMS
+as the released Vivace 0.1.3 (two runs each build). What is left is the load's own silence (0.3-0.7 s on a Move,
+75-220 ms on a Push), faded at both ends. **Found on the way**: the Mac's pack build compiles
+`build/modsrc/pung-vivace`, which only `scripts/sync-native.sh` (and the Push's and the Move's builds) refresh from
+`native/vivace`; a Mac build after an edit there needs that first.
 
 ### Its wavetable library (Vivace 0.1.1, 2026-11-24)
 
