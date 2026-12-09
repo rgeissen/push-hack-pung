@@ -149,7 +149,7 @@
       let mine;
       if (PP) mine = PP.devices.map((d) => ({ id: d.id, fp: ids[d.id] || "", name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
       else mine = clean(known("pung.devices", [])).map((d) => ({ ...d, fp: ids[d.id] || "", name: d.name || "Your " + kindInfo(d).short, state: reach[d.id] || "" }));
-      return unique([...mine, ...ofAccount(mine)]);
+      return unique([...mine, ...ofAccount(mine)]).map(vouched);
     }
     const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin) ||
       (selfFp && kept.list.find((d) => d.fp === selfFp));
@@ -157,6 +157,25 @@
       addr: location.host.replace(/:7720$/, ""), state: "on", self: true, ...(selfFp || (mine && mine.fp) ? { fp: selfFp || mine.fp } : {}) };
     return unique([self, ...kept.list.filter((d) => d !== mine && !(selfFp && d.fp === selfFp)).map(fromRoster)
       .map((d) => ({ ...d, name: d.name || "A " + kindInfo(d).short, state: reach[d.id] || "" }))]);
+  }
+
+  // vouched: one this browser may not ask (Safari, every browser on an iPad, asks a home address only over https) is
+  // in step by the word of a Pung it does reach, as Deployments says it (deployments.js, standing): green, and said
+  // so, instead of a grey dot that read as "not there" (the owner's iPad, 2026-12-10: one green dot here, four there)
+  const vouch = {};   // fingerprint -> the name of the Pung that says it is in step
+  const vouched = (d) => (!d.state || d.state === "trying") && d.fp && vouch[d.fp] ? { ...d, state: "step", by: vouch[d.fp] } : d;
+  async function askPeers() {
+    if (!PP || !PP.jsonOf) return;
+    await Promise.all(PP.devices.filter((d) => d.state === "on").map(async (d) => {
+      try {
+        const j = await PP.jsonOf(d, "/api/peers");
+        if (!j || !j.registered) return;
+        for (const q of j.peers || []) {
+          if (/^[0-9a-f]{64}$/.test(q.id || "") && ["in step", "calls", "awaited", "syncing"].includes(q.state)) vouch[q.id] = PP.nameOf(d);
+        }
+      } catch (e) { /* an older Pung, or one that went: nothing said */ }
+    }));
+    if (!box.querySelector(".pls-find:focus")) draw();
   }
 
   function known(key, none) {
@@ -194,8 +213,10 @@
       const t = d.fp ? await ticket(d.fp) : null;
       if (!t) { said = `Sign in to pung.live with the account ${d.name} is in, then press it again.`; open = true; draw(); return; }
       const to = `${toDeployment(d, all)}&pt=${encodeURIComponent(t.pt)}&ps=${encodeURIComponent(t.ps)}`;
-      // (a computer whose Pung opens no page on the home network, or that is away: said, not a browser's error)
-      if (!(await ping(baseOf(d) + "/api/status", 2500))) {
+      // (a computer whose Pung opens no page on the home network, or that is away: said, not a browser's error).
+      // Where this browser may not ask (Safari, an iPad), a failed ping says nothing, and opening the page is
+      // allowed all the same: it is opened, not doubted ("try anyway" was every press on an iPad)
+      if (mayAsk(d) && !(await ping(baseOf(d) + "/api/status", 2500))) {
         said = `${d.name} does not answer from here. A computer's page opens on your home network while it is on and at home, with a Pung newer than 0.9.0.`;
         saidTo = to; open = true; draw(); return;
       }
@@ -245,6 +266,8 @@
   // and switch on: the owner, 2026-12-04, on a PC where every dot but the PC's own stayed grey). Then the list
   // offers the question itself, on a press, and never puts it without one.
   let lan = "";
+  // mayAsk: this page can find out whether d answers (a secure address, a plain page, or the home network allowed)
+  const mayAsk = (d) => { try { return new URL(baseOf(d)).protocol === "https:" || location.protocol === "http:" || lan === "granted"; } catch (e) { return false; } };
   const greyForLan = () => onSite && lan === "prompt" || onSite && lan === "denied" ? deployments().some((d) => d.addr && !loop(d.addr) && d.state !== "on") : false;
   async function letLan() {
     // one request to each: the first puts the browser's question; whatever is answered, the dots follow
@@ -256,6 +279,7 @@
     askSite();
   }
   async function askSite() {
+    askPeers();
     const perm = await allowed();
     if (perm !== lan) { lan = perm; if (!box.querySelector(".pls-find:focus")) draw(); }
     for (const d of deployments().filter((x) => x.addr)) {
@@ -317,12 +341,13 @@
   // ---- the control ----------------------------------------------------------------------------------------------
   const GLOBE = `<svg class="pls-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>`;
   const CARET = `<svg class="pls-car" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>`;
-  const led = (st) => `<i class="pls-led ${st === "on" ? "on" : st === "lost" || st === "off" ? "off" : ""}" aria-hidden="true"></i>`;
+  const led = (st) => `<i class="pls-led ${st === "on" || st === "step" ? "on" : st === "lost" || st === "off" ? "off" : ""}" aria-hidden="true"></i>`;
   let open = false, find = "";
   function sub(d) {
     const k = kindInfo(d).label, parts = [k, d.addr || "where, not known yet"];
     if (d.version) parts.push("Pung " + d.version);
     if (d.state === "lost" || d.state === "off") parts.push("not answering");
+    if (d.state === "step") parts.push("in step, says " + d.by);
     return parts.join(" · ");
   }
   function draw() {
