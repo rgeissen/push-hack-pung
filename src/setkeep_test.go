@@ -263,7 +263,8 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 		if !ok {
 			v = 0.85
 		}
-		b, _ := json.Marshal(map[string]any{"mixer": map[string]any{"volume": map[string]any{"v": v, "display": liveDB(v)}}})
+		// (as the Remote Script answers: the mixer's values at the top of a track's answer, track.py get)
+		b, _ := json.Marshal(map[string]any{"name": f.tracks[ref()], "volume": map[string]any{"v": v, "display": liveDB(v)}})
 		return b, nil
 	case "track select":
 		if f.noSelect {

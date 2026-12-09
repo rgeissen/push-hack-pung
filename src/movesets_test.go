@@ -655,3 +655,147 @@ func TestTheSameSetOpenedAgainIsCompletedAgain(t *testing.T) {
 		t.Fatalf("opened again, it was not completed again: %+v, tracks %v", st, live.tracks)
 	}
 }
+
+// fourSlotHome: a Move Set whose four Schwung slots are all in use, each a chain: Slot 1 a MIDI effect, an instrument
+// and an effect; Slot 2 an instrument and an effect; Slot 3 two MIDI effects and an instrument; Slot 4 an instrument
+// alone. Its song: four MIDI tracks, each sending its notes on its own channel, each with a clip.
+const fourID = "0f4a1c2d-3b4e-4f50-8a6b-7c8d9e0f1a2b"
+
+func fourSlotHome(t *testing.T) string {
+	t.Helper()
+	home := filepath.Join(t.TempDir(), "schwung")
+	w := func(p, s string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(home, p)), 0o755) //nolint:errcheck
+		if err := os.WriteFile(filepath.Join(home, p), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, name := range map[string]string{"braids": "Braids", "obxd": "OB-Xd", "plaits": "Plaits", "tablor": "Tablor"} {
+		w("modules/sound_generators/"+id+"/module.json", `{"id":"`+id+`","name":"`+name+`"}`)
+	}
+	w("modules/midi_fx/arp/module.json", `{"id":"arp","name":"Arp"}`)
+	w("modules/midi_fx/chord/module.json", `{"id":"chord","name":"Chord"}`)
+	w("modules/audio_fx/freeverb/module.json", `{"id":"freeverb","name":"Freeverb"}`)
+	st := "set_state/" + fourID + "/"
+	w(st+"slot_0.json", `{"chain":{"receive_channel":1,"midi_fx":[{"type":"arp","params":{"state":{"rate":2}}}],
+		"synth":{"module":"braids","config":{"state":{"timbre":0.4}}},"audio_fx":[{"type":"freeverb","params":{}}]}}`)
+	w(st+"slot_1.json", `{"chain":{"receive_channel":2,"synth":{"module":"obxd","config":{"state":{"p":1}}},
+		"audio_fx":[{"type":"freeverb","params":{}}]}}`)
+	w(st+"slot_2.json", `{"chain":{"receive_channel":3,"midi_fx":[{"type":"chord","params":{"state":{"type":"major"}}},{"type":"arp","params":{}}],
+		"synth":{"module":"plaits","config":{"state":{"m":3}}}}}`)
+	w(st+"slot_3.json", `{"chain":{"receive_channel":4,"synth":{"module":"tablor","config":{"state":"TBLR2;flt_freq=75"}}}}`)
+	w(st+"shadow_chain_config.json", `{"slots":[{"channel":1,"volume":1},{"channel":2,"volume":0.7,"pan":0.3},{"channel":3,"volume":1},{"channel":4,"volume":1,"muted":1}]}`)
+	writeSong(t, home, fourID, "Four", fourSong())
+	return home
+}
+
+func fourSong() []byte {
+	return songOf(124,
+		testTrack{"midi", 0, map[int][][2]float64{0: {{48, 0}, {52, 1}}}},
+		testTrack{"midi", 1, map[int][][2]float64{0: {{36, 0}, {36, 2}}}},
+		testTrack{"midi", 2, map[int][][2]float64{0: {{60, 0}}}},
+		testTrack{"midi", 3, map[int][][2]float64{1: {{72, 0}, {74, 0.5}}}})
+}
+
+// four slots, both ways
+func fourStage(t *testing.T, replace bool) (*moveCompanion, *fakeLive, *fakeBring) {
+	t.Helper()
+	home := fourSlotHome(t)
+	h := &Host{dataDir: t.TempDir(), modulesDir: filepath.Join(home, "modules"), settings: loadSettings(t.TempDir())}
+	if replace {
+		h.settings.update([]byte(`{"move_sets_replace":true}`)) //nolint:errcheck
+	}
+	if n := h.keepMoveCompanions(home, nil); n != 1 {
+		t.Fatalf("%d companions", n)
+	}
+	c := h.moveCompanions()[0]
+	live, bh, _ := bringStage(t)
+	live.tracks = []string{"1-MIDI", "2-MIDI", "3-MIDI", "4-MIDI"}
+	live.on = map[int][]string{0: {"Kit"}, 1: {"Bass"}, 2: {"Keys"}, 3: {"Lead"}}
+	return c, live, bh
+}
+
+// All four slots, each a chain, on tracks of their own: every MIDI effect on a track of its own, chained to the next
+// and the first fed by the Move track; the instrument's track with its audio effects and the slot's strip; the Move's
+// four tracks untouched; nothing twice.
+func TestFourSlotsWithChainsComeOnTracksOfTheirOwn(t *testing.T) {
+	c, live, bh := fourStage(t, false)
+	if len(c.Slots) != 4 {
+		t.Fatalf("%d slots in the companion", len(c.Slots))
+	}
+	tracks, _ := liveTrackRows()
+	now := &bringState{}
+	left, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) })
+	if err != nil || len(left) != 0 {
+		t.Fatalf("%v, left %v", err, left)
+	}
+	want := []struct{ name, holds, from string }{
+		{"Slot 1 · Arp", "Arp", "1-MIDI"},
+		{"Slot 1 · Braids", "Braids,Freeverb", "Slot 1 · Arp"},
+		{"Slot 2 · OB-Xd", "Obxd,Freeverb", "2-MIDI"},
+		{"Slot 3 · Chord", "Chord", "3-MIDI"},
+		{"Slot 3 · Arp", "Arp", "Slot 3 · Chord"},
+		{"Slot 3 · Plaits", "Plaits", "Slot 3 · Arp"},
+		{"Slot 4 · Tablor", "Tablor", "4-MIDI"},
+	}
+	if len(live.tracks) != 4+len(want) {
+		t.Fatalf("Live's tracks are %v", live.tracks)
+	}
+	for i, w := range want {
+		n := 4 + i
+		if live.tracks[n] != w.name || strings.Join(live.on[n], ",") != w.holds || live.routing[n]["input_type"] != w.from || live.set[n]["monitoring"] != 0 {
+			t.Errorf("track %d: %q holds %v, input %v, set %v; want %+v", n+1, live.tracks[n], live.on[n], live.routing[n]["input_type"], live.set[n], w)
+		}
+	}
+	for i, had := range []string{"Kit", "Bass", "Keys", "Lead"} {
+		if strings.Join(live.on[i], ",") != had || live.routing[i] != nil {
+			t.Errorf("the Move's track %d was touched: %v", i+1, live.on[i])
+		}
+	}
+	if live.set[6]["pan"] != 0.3 || live.set[10]["mute"] != true || live.set[4]["pan"] != nil {
+		t.Errorf("the strips: slot 2 %v, slot 4 %v, slot 1's MIDI effect %v", live.set[6], live.set[10], live.set[4])
+	}
+	tracks, _ = liveTrackRows()
+	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil || len(live.tracks) != 11 {
+		t.Fatalf("brought again: %v, %d tracks", err, len(live.tracks))
+	}
+}
+
+// All four slots, the Move set to replace: the slots without a MIDI effect (2 and 4) in place of their Move tracks'
+// instruments; those with one (1 and 3) on tracks of their own, chained as the other way, and that is said; nothing twice.
+func TestFourSlotsWithChainsTheMoveSetToReplace(t *testing.T) {
+	c, live, bh := fourStage(t, true)
+	tracks, _ := liveTrackRows()
+	now := &bringState{}
+	left, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(live.on[1], ",") != "Obxd,Freeverb" || strings.Join(live.on[3], ",") != "Tablor" {
+		t.Fatalf("in place: track 2 %v, track 4 %v", live.on[1], live.on[3])
+	}
+	if strings.Join(live.on[0], ",") != "Kit" || strings.Join(live.on[2], ",") != "Keys" {
+		t.Fatalf("tracks 1 and 3 (their slots have MIDI effects) were touched: %v %v", live.on[0], live.on[2])
+	}
+	if strings.Join(live.tracks[4:], ",") != "Slot 1 · Arp,Slot 1 · Braids,Slot 3 · Chord,Slot 3 · Arp,Slot 3 · Plaits" {
+		t.Fatalf("tracks of their own: %v", live.tracks[4:])
+	}
+	// (tracks 5..9: Slot 1 · Arp, Slot 1 · Braids, Slot 3 · Chord, Slot 3 · Arp, Slot 3 · Plaits)
+	if live.routing[4]["input_type"] != "1-MIDI" || live.routing[5]["input_type"] != "Slot 1 · Arp" ||
+		live.routing[6]["input_type"] != "3-MIDI" || live.routing[7]["input_type"] != "Slot 3 · Chord" || live.routing[8]["input_type"] != "Slot 3 · Arp" {
+		t.Fatalf("their inputs: %v %v %v %v %v", live.routing[4], live.routing[5], live.routing[6], live.routing[7], live.routing[8])
+	}
+	for n := 4; n <= 8; n++ {
+		if live.set[n]["monitoring"] != 0 {
+			t.Fatalf("track %d is not monitoring In: %v", n+1, live.set[n])
+		}
+	}
+	if len(left) != 2 || !strings.Contains(left[0]+left[1], "Slot 1") || !strings.Contains(left[0]+left[1], "Slot 3") {
+		t.Fatalf("what was said: %v", left)
+	}
+	tracks, _ = liveTrackRows()
+	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil || len(live.tracks) != 9 ||
+		strings.Join(live.on[1], ",") != "Obxd,Freeverb" || strings.Join(live.on[3], ",") != "Tablor" {
+		t.Fatalf("brought again: %v, tracks %v, %v %v", err, live.tracks, live.on[1], live.on[3])
+	}
+}

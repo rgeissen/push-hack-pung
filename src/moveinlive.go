@@ -852,19 +852,18 @@ func setTrackDB(ref json.RawMessage, db float64) error {
 		if err != nil {
 			return 0, err
 		}
+		// (the Remote Script puts a track's mixer values at the top of its answer: track.py, get)
 		var t struct {
-			Mixer struct {
-				Volume struct {
-					Display string `json:"display"`
-				} `json:"volume"`
-			} `json:"mixer"`
+			Volume struct {
+				Display string `json:"display"`
+			} `json:"volume"`
 		}
 		if err := json.Unmarshal(data, &t); err != nil {
 			return 0, err
 		}
-		v, ok := dbOfDisplay(t.Mixer.Volume.Display)
+		v, ok := dbOfDisplay(t.Volume.Display)
 		if !ok {
-			return 0, fmt.Errorf("Live shows its volume as %q", t.Mixer.Volume.Display)
+			return 0, fmt.Errorf("Live shows its volume as %q", t.Volume.Display)
 		}
 		return v, nil
 	}
