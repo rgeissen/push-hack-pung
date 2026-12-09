@@ -5,7 +5,8 @@ build/modsrc/<modsrc>/ before they build; the Mac's and the PC's pack builds (ma
 windows/build-pack.py) compiled build/modsrc as they found it, so after an edit in native/ they built the source
 before it, silently (found 2026-12-09: a Vivace for the Mac and one for the PC built without the commit they were
 meant to test). mirror() does what scripts/sync-native.sh does for the module itself (rsync -a --delete, libs/
-left alone): every file of native/<id> in place, every other file of the module's own taken away.
+left alone, and the repository's LICENSE beside it as LICENSE.pung): every file of native/<id> in place, every other
+file of the module's own taken away.
 """
 import json
 import os
@@ -18,8 +19,11 @@ def native_modules(root):
         return {m["id"]: m["modsrc"] for m in json.load(f)["modules"] if m.get("native") and m.get("modsrc")}
 
 
+KEEP = {"LICENSE.pung"}  # (sync-native.sh's: the repository's licence, beside the module's own)
+
+
 def mirror(src, dst):
-    """dst made the same as src (libs/ at the top left alone in both); how many files changed"""
+    """dst made the same as src (libs/ and LICENSE.pung at the top left alone); how many files changed"""
     changed = 0
     want = set()
     for d, dirs, files in os.walk(src):
@@ -45,7 +49,7 @@ def mirror(src, dst):
             dirs[:] = [x for x in dirs if x != "libs"]
         for name in files:
             r = os.path.normpath(os.path.join(rel, name))
-            if r not in want:
+            if r not in want and r not in KEEP:
                 os.remove(os.path.join(dst, r))
                 changed += 1
     return changed
@@ -62,5 +66,8 @@ def sync(root, ids):
             raise SystemExit("%s: no build/modsrc/%s yet (its engine and libraries come from scripts/sync-native.sh %s once)"
                              % (mid, native[mid], mid))
         n = mirror(os.path.join(root, "native", mid), dst)
+        lic = os.path.join(root, "LICENSE")
+        if os.path.exists(lic):
+            shutil.copy2(lic, os.path.join(dst, "LICENSE.pung"))
         if n:
             print("native: %s brought up to date from native/%s (%d files)" % (mid, mid, n), flush=True)
