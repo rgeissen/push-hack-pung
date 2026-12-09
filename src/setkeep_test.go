@@ -158,6 +158,7 @@ type fakeLive struct {
 	routing  map[int]map[string]any       // what each track was told of its routing (track set_routing)
 	set      map[int]map[string]any       // what each track was set to besides its name (track set)
 	volume   map[int]float64              // each track's volume (0..1), as Live's fader stands
+	noDelete bool                         // Live refuses to take a device off
 }
 
 // liveDB: a stand-in for Live's fader: its value (0..1) as the level Live shows (0.85 is 0 dB; any rising curve does)
@@ -233,6 +234,29 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 			return nil, &scriptError{Code: "bad_routing"}
 		}
 		f.routing[n] = map[string]any{"input_type": a["input_type"], "input_channel": a["input_channel"]}
+		return json.RawMessage(`{}`), nil
+	case "device list":
+		type dv struct {
+			I    int    `json:"i"`
+			Name string `json:"name"`
+		}
+		out := struct {
+			Devices []dv `json:"devices"`
+		}{Devices: []dv{}}
+		for i, n := range f.on[ref()] {
+			out.Devices = append(out.Devices, dv{i, n})
+		}
+		b, _ := json.Marshal(out)
+		return b, nil
+	case "device delete":
+		if f.noDelete {
+			return nil, &scriptError{Code: "bad_device"}
+		}
+		n, i := ref(), int(a["device"].(int))
+		if i < 0 || i >= len(f.on[n]) {
+			return nil, &scriptError{Code: "bad_device"}
+		}
+		f.on[n] = append(f.on[n][:i:i], f.on[n][i+1:]...)
 		return json.RawMessage(`{}`), nil
 	case "track get":
 		v, ok := f.volume[ref()]

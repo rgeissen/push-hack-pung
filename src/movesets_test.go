@@ -275,15 +275,24 @@ func TestASetOpenedInLiveIsKnownForItsMoveSet(t *testing.T) {
 
 // moveStage: a companion of Set 2 kept by a Pung beside Live, and Live with Set 2 open (its four tracks)
 func moveStage(t *testing.T) (*Host, *moveCompanion, *fakeLive, *fakeBring) {
+	return moveStageMode(t, false)
+}
+
+// moveStageMode: the same, the Move set to bring its slots in place of its tracks' instruments (replace) or not; the
+// Move's tracks in Live hold the Move's own instruments
+func moveStageMode(t *testing.T, replace bool) (*Host, *moveCompanion, *fakeLive, *fakeBring) {
 	t.Helper()
 	home := schwungHomeForTest(t)
 	writeSong(t, home, set2ID, "Set 2", set2Song())
 	h := &Host{dataDir: t.TempDir(), modulesDir: filepath.Join(home, "modules"), settings: loadSettings(t.TempDir())}
+	if replace {
+		h.settings.update([]byte(`{"move_sets_replace":true}`)) //nolint:errcheck
+	}
 	h.keepMoveCompanions(home, nil)
 	c := h.moveCompanions()[0]
 	live, bh, _ := bringStage(t)
 	live.tracks = []string{"1-MIDI", "2-MIDI", "3-Audio", "4-MIDI"}
-	live.on = map[int][]string{}
+	live.on = map[int][]string{0: {"Drum Rack"}, 1: {"Bass Rack"}, 3: {"Saw Peak", "Reverb"}}
 	return h, c, live, bh
 }
 
@@ -301,9 +310,9 @@ func TestAMoveSetIsCompletedInLiveWithItsSlots(t *testing.T) {
 	if strings.Join(live.tracks, ",") != "1-MIDI,2-MIDI,3-Audio,4-MIDI,Slot 2 · arp,Slot 2 · Braids,Slot 4 · Vivace" {
 		t.Fatalf("Live's tracks are %v", live.tracks)
 	}
-	for i := 0; i < 4; i++ {
-		if len(live.on[i]) != 0 || live.routing[i] != nil || live.set[i] != nil {
-			t.Fatalf("the Move's track %d was touched", i+1)
+	for i, had := range map[int]string{0: "Drum Rack", 1: "Bass Rack", 2: "", 3: "Saw Peak,Reverb"} {
+		if strings.Join(live.on[i], ",") != had || live.routing[i] != nil || live.set[i] != nil {
+			t.Fatalf("the Move's track %d was touched: %v", i+1, live.on[i])
 		}
 	}
 	if strings.Join(live.on[4], ",") != "Arp" || strings.Join(live.on[5], ",") != "Braids,Freeverb,Tapedelay" || strings.Join(live.on[6], ",") != "Vivace" {
@@ -464,5 +473,83 @@ func TestASetLiveOpensFromTheCloudIsCompletedOnce(t *testing.T) {
 	h3.lookAtLive([]string{prefs}, []string{cloud})
 	if st := h3.moveLiveDesk().st; st.State != "off" || len(live.tracks) != 7 {
 		t.Fatalf("with the switch off: %+v, tracks %v", st, live.tracks)
+	}
+}
+
+// The Move set to replace: a slot's Pung instrument and effects go in place of the Move's own devices on the track
+// that played it (the clips stay there, and the track's name, input and mixer); a slot with a MIDI effect, which in
+// Live plays on a track of its own, gets a track of its own as the other way, and that is said; nothing twice.
+func TestTheMoveSetToReplacePutsASlotInPlaceOfItsTracksInstrument(t *testing.T) {
+	_, c, live, bh := moveStageMode(t, true)
+	if c.Mode != moveModeReplace {
+		t.Fatalf("the companion says %q, the Move is set to replace", c.Mode)
+	}
+	tracks, _ := liveTrackRows()
+	now := &bringState{}
+	left, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(live.on[3], ","); got != "Vivace" {
+		t.Fatalf("the Move's track 4 holds %q, want Vivace in place of the Move's devices", got)
+	}
+	if live.tracks[3] != "4-MIDI" || live.routing[3] != nil || live.set[3] != nil {
+		t.Fatalf("the Move's track 4 was renamed, rerouted or its mixer changed: %q %v %v", live.tracks[3], live.routing[3], live.set[3])
+	}
+	if strings.Join(live.tracks, ",") != "1-MIDI,2-MIDI,3-Audio,4-MIDI,Slot 2 · arp,Slot 2 · Braids" {
+		t.Fatalf("Live's tracks are %v (Slot 4 in place, Slot 2 on tracks of its own)", live.tracks)
+	}
+	if strings.Join(live.on[1], ",") != "Bass Rack" || strings.Join(live.on[0], ",") != "Drum Rack" {
+		t.Fatalf("a Move track that played no replaced slot was touched: %v %v", live.on[0], live.on[1])
+	}
+	if r := live.routing[4]; r == nil || r["input_type"] != "2-MIDI" {
+		t.Fatalf("Slot 2's own track takes its notes from %v, want 2-MIDI", r)
+	}
+	if len(left) != 1 || !strings.Contains(left[0], "Slot 2") || !strings.Contains(left[0], "MIDI effect") {
+		t.Fatalf("what was said: %v", left)
+	}
+	// again: nothing twice
+	tracks, _ = liveTrackRows()
+	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil || len(live.tracks) != 6 || strings.Join(live.on[3], ",") != "Vivace" {
+		t.Fatalf("brought again: %v, tracks %v, track 4 %v", err, live.tracks, live.on[3])
+	}
+}
+
+// Where the Move's instrument cannot be taken off its track, the slot gets a track of its own, as the other way, and
+// that is said.
+func TestASlotWhoseTrackCannotBeClearedGetsATrackOfItsOwn(t *testing.T) {
+	_, c, live, bh := moveStageMode(t, true)
+	live.noDelete = true
+	tracks, _ := liveTrackRows()
+	now := &bringState{}
+	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(live.on[3], ",") != "Saw Peak,Reverb" {
+		t.Fatalf("the Move's track 4 holds %v", live.on[3])
+	}
+	n := len(live.tracks) - 1
+	if live.tracks[n] != "Slot 4 · Vivace" || strings.Join(live.on[n], ",") != "Vivace" || live.routing[n]["input_type"] != "4-MIDI" || live.set[n]["monitoring"] != 0 {
+		t.Fatalf("Slot 4's own track: %q holds %v, routing %v, set %v", live.tracks[n], live.on[n], live.routing[n], live.set[n])
+	}
+	said := strings.Join(now.Left, " | ")
+	if !strings.Contains(said, "could not be taken off") {
+		t.Fatalf("it says %q", said)
+	}
+}
+
+// The Move's setting changed: every companion says so at the next look, though no Set's files changed.
+func TestTheMovesSettingReachesEveryCompanion(t *testing.T) {
+	home := schwungHomeForTest(t)
+	writeSong(t, home, set2ID, "Set 2", set2Song())
+	h := &Host{dataDir: t.TempDir(), modulesDir: filepath.Join(home, "modules"), settings: loadSettings(t.TempDir())}
+	seen := map[string]string{}
+	h.keepMoveCompanions(home, seen)
+	if c := h.moveCompanions()[0]; c.Mode != "" {
+		t.Fatalf("mode %q before the setting", c.Mode)
+	}
+	h.settings.update([]byte(`{"move_sets_replace":true}`)) //nolint:errcheck
+	if n := h.keepMoveCompanions(home, seen); n != 1 || h.moveCompanions()[0].Mode != moveModeReplace {
+		t.Fatalf("%d written after the setting changed; mode %q", n, h.moveCompanions()[0].Mode)
 	}
 }

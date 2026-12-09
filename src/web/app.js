@@ -126,7 +126,9 @@
       }
       case "completed":
         cls = "ok";
-        html = `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each takes its notes from the Move's track that played it. To take one out again, delete its track in Live.</span>${left}`;
+        html = st.mode === "replace"
+          ? `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each is in place of the Move's own instrument on the track that played it, as your Move is set to (its Setup). A slot that could not be put there has a track of its own.</span>${left}`
+          : `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each is on a track of its own and takes its notes from the Move's track that played it (input set, monitoring In). To take one out again, delete its track in Live.</span>${left}`;
         act = `<button type="button" class="btn" data-mvs-hide="1">OK</button>`;
         break;
       case "installing":
@@ -1172,6 +1174,17 @@
         try { r = await post("/api/settings", { move_sets_off: !mvs.checked }); } catch (e) { /* said below */ }
         if (!r.ok) { mvs.checked = !mvs.checked; toast(r.error || "The setting could not be saved.", true); return; }
         toast(mvs.checked ? "A Move's Set opened in Live gets its Schwung slots by itself." : "Pung asks before it brings a Move Set's slots.");
+      };
+    }
+    // a Move: how its Sets come into Live (movecompanion.go: every companion says so)
+    const mvr = $("pref-move-replace");
+    if (mvr) {
+      try { mvr.checked = !!(await api("/api/settings")).settings.move_sets_replace; } catch (e) { /* stays as drawn */ }
+      mvr.onchange = async () => {
+        let r = { ok: false };
+        try { r = await post("/api/settings", { move_sets_replace: mvr.checked }); } catch (e) { /* said below */ }
+        if (!r.ok) { mvr.checked = !mvr.checked; toast(r.error || "The setting could not be saved.", true); return; }
+        toast(mvr.checked ? "In Live, a slot takes the place of the Move track's instrument." : "In Live, a slot gets a track of its own.");
       };
     }
     // where modules come from (modpack.go)

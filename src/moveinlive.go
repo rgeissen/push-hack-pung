@@ -43,6 +43,7 @@ type moveLiveState struct {
 	Bring   *bringState         `json:"bring,omitempty"`
 	Choices []map[string]string `json:"choices,omitempty"` // Sets as alike as the one taken: the player says which
 	Got     []string            `json:"got,omitempty"`     // the instruments installed for it (restart: Live lists them after its next start)
+	Mode    string              `json:"mode,omitempty"`    // the Move's way: "replace" (in place of its tracks' instruments), else tracks of their own
 	Why     string              `json:"why,omitempty"`
 	At      string              `json:"at,omitempty"`
 }
@@ -334,7 +335,7 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 		ml.busy = false
 		ml.mu.Unlock()
 	}()
-	st.ID, st.Move = c.ID, c.Print.Name
+	st.ID, st.Move, st.Mode = c.ID, c.Print.Name, c.Mode
 	// Live answers through the Remote Script, and has the Set open: its tracks are there (a Set takes a moment to
 	// open, and Live answers nothing while it does)
 	var tracks []liveTrackRow
@@ -516,6 +517,10 @@ type moveTrackPlan struct {
 	From     string // else the track before it in the slot's chain, and its device
 	FromDev  string
 	Last     bool // the instrument's: the slot's strip
+	// Replace: the Move track it goes onto, in place of the Move's own instrument there (the Move's setting,
+	// "replace"): the clips stay, and so do the track's name, input and mixer
+	Replace     json.RawMessage
+	ReplaceName string
 }
 
 func bringMoveSlotsWith(bh bringHost, c *moveCompanion, tracks []liveTrackRow, say func(func(*bringState))) ([]string, error) {
@@ -569,6 +574,42 @@ func bringMoveSlotsWith(bh bringHost, c *moveCompanion, tracks []liveTrackRow, s
 		if !instOK || len(inst) == 0 {
 			continue // (a slot's effects with no instrument play nothing)
 		}
+		if c.Mode == moveModeReplace {
+			// in place of the Move's own instrument on the track that played the slot, where that can be exact
+			why, f := "", -1
+			switch {
+			case len(fx) > 0:
+				why = "its MIDI effect plays on a track of its own in Live, so the slot has a track of its own"
+			case len(s.Feeds) == 0:
+				why = "no Move track played it, so it has a track of its own"
+			case len(s.Feeds) > 1:
+				why = "more than one Move track played it, so it has a track of its own"
+			default:
+				f = s.Feeds[0]
+				if f >= len(tracks) || tracks[f].Kind != "midi" {
+					why, f = "its Move track is not in Live, so it has a track of its own", -1
+				}
+			}
+			if f >= 0 {
+				rack, _ := bh.rackOf(inst[0].Patch)
+				if trackHolds(tracks[f].Ref, rack) {
+					continue // (done before: the Move track holds the slot's instrument)
+				}
+				ci := len(sub.Rack.Chains)
+				sub.Rack.Chains = append(sub.Rack.Chains, rackChainDoc{Name: s.Track, Source: -1, Channel: -1, KeyHi: 127, VelLo: 1, VelHi: 127})
+				for i, e := range inst {
+					e2 := e
+					rp := *e.Rack
+					rp.Chain, rp.Index = ci, i
+					e2.Rack = &rp
+					sub.Entries = append(sub.Entries, e2)
+				}
+				plans[s.Track] = moveTrackPlan{Name: s.Track, Slot: s, Last: true, Replace: tracks[f].Ref, ReplaceName: tracks[f].Name}
+				used[s.Track] = true
+				continue
+			}
+			left = append(left, s.Track+": "+why)
+		}
 		prev, prevDev := "", ""
 		add := func(name string, es []stackEntry, last bool) {
 			ci := len(sub.Rack.Chains)
@@ -604,17 +645,88 @@ func bringMoveSlotsWith(bh bringHost, c *moveCompanion, tracks []liveTrackRow, s
 		}
 		return nil, nil
 	}
-	onTrack := func(l stackLine, ref json.RawMessage) []string {
-		pl, ok := plans[l.Name]
-		if !ok {
-			return nil
-		}
-		return moveTrackSetUp(pl, ref, tracks)
+	hooks := &bringHooks{
+		existing: func(l stackLine) (json.RawMessage, []string) {
+			pl, ok := plans[l.Name]
+			if !ok || pl.Replace == nil {
+				return nil, nil
+			}
+			if err := clearTrack(pl.Replace); err != nil {
+				// the Move's instrument could not be taken off: the slot on a track of its own, as the other way
+				pl.Replace, pl.FromMove = nil, true
+				plans[l.Name] = pl
+				return nil, []string{"the Move's instrument on " + pl.ReplaceName + " could not be taken off (" + err.Error() + "), so it has a track of its own"}
+			}
+			return pl.Replace, nil
+		},
+		onTrack: func(l stackLine, ref json.RawMessage) []string {
+			pl, ok := plans[l.Name]
+			if !ok || pl.Replace != nil {
+				return nil // (in place of the Move's instrument: the track's input and mixer are the Move track's own)
+			}
+			return moveTrackSetUp(pl, ref, tracks)
+		},
 	}
-	if err := bringSetWith(bh, &sub, say, onTrack); err != nil {
+	if err := bringSetWith(bh, &sub, say, hooks); err != nil {
 		return left, err
 	}
 	return left, nil
+}
+
+// trackDevices: the devices on a track, by name, in their order
+func trackDevices(ref json.RawMessage) ([]string, error) {
+	data, err := bringLive("device", "list", map[string]any{"track": ref})
+	if err != nil {
+		return nil, err
+	}
+	var dl struct {
+		Devices []struct {
+			Name string `json:"name"`
+		} `json:"devices"`
+	}
+	if err := json.Unmarshal(data, &dl); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, d := range dl.Devices {
+		out = append(out, d.Name)
+	}
+	return out, nil
+}
+
+// trackHolds: a track holds a device of this name (a slot's instrument brought before)
+func trackHolds(ref json.RawMessage, name string) bool {
+	if name == "" {
+		return false
+	}
+	ds, err := trackDevices(ref)
+	if err != nil {
+		return false
+	}
+	for _, d := range ds {
+		if d == name {
+			return true
+		}
+	}
+	return false
+}
+
+// clearTrack: every device of a track taken off (the Move's own instrument, and whatever it carried), the last first;
+// an error where one stays
+func clearTrack(ref json.RawMessage) error {
+	ds, err := trackDevices(ref)
+	if err != nil {
+		return err
+	}
+	for i := len(ds) - 1; i >= 0; i-- {
+		if _, err := bringLive("device", "delete", map[string]any{"track": ref, "device": i}); err != nil {
+			return err
+		}
+	}
+	if left, err := trackDevices(ref); err != nil || len(left) > 0 {
+		return fmt.Errorf("%d device(s) stayed", len(left))
+	}
+	return nil
 }
 
 // moveTrackSetUp: a slot's track takes its notes from the Move track that fed the slot, or from the track of the MIDI

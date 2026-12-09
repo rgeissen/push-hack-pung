@@ -140,8 +140,11 @@ type moveCompanion struct {
 	Print  movePrint  `json:"print"`
 	Slots  []moveSlot `json:"slots"`
 	Stack  *setStack  `json:"stack"`
-	Made   string     `json:"made"` // when it last changed, on the Move
+	Made   string     `json:"made"`           // when it last changed, on the Move
+	Mode   string     `json:"mode,omitempty"` // how its slots come into Live, as the Move says: "replace" (in place of the Move track's instrument), else a track of their own
 }
+
+const moveModeReplace = "replace"
 
 // slotFeeds: the Move tracks a slot listening on channel ch plays (Schwung: "Module's output channel = Move track's
 // MIDI In channel (or Schwung slot's Receive Channel)"; a slot on every channel hears every MIDI track)

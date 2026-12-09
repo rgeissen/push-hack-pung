@@ -67,7 +67,7 @@ func (h *Host) moveCompanionFor(home, id string) (*moveCompanion, error) {
 	st, chainOf := h.schwungStackOf(home, slots, name, true)
 	st.Name = name
 	c := &moveCompanion{Format: moveSetFormat, ID: id, Print: *print, Slots: []moveSlot{}, Stack: st,
-		Made: time.Now().UTC().Format(time.RFC3339)}
+		Made: time.Now().UTC().Format(time.RFC3339), Mode: h.moveSetsMode()}
 	for _, s := range slots {
 		ci, ok := chainOf[s.Slot]
 		if !ok {
@@ -99,6 +99,14 @@ func (h *Host) moveCompanionFor(home, id string) (*moveCompanion, error) {
 	return c, nil
 }
 
+// moveSetsMode: how this Move's Sets come into Live (its setting: MoveSetsReplace)
+func (h *Host) moveSetsMode() string {
+	if h.settings != nil && h.settings.get().MoveSetsReplace {
+		return moveModeReplace
+	}
+	return ""
+}
+
 // moveSetsStamp: what a Set's files are now (their names, sizes and times), to read it again only when they changed
 func moveSetsStamp(home, id string) string {
 	var b strings.Builder
@@ -126,7 +134,7 @@ func (h *Host) keepMoveCompanions(home string, seen map[string]string) int {
 		if !e.IsDir() || !okMoveSetID(id) {
 			continue
 		}
-		stamp := moveSetsStamp(home, id)
+		stamp := moveSetsStamp(home, id) + "|mode:" + h.moveSetsMode() // (the Move's setting changed: every companion says so)
 		if seen != nil && seen[id] == stamp {
 			continue
 		}

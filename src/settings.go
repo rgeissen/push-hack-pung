@@ -36,6 +36,12 @@ type settings struct {
 	// MoveSetsOff: a Move's Set opened in Live is not completed with its Schwung slots by itself
 	// (moveinlive.go); Pung's page still offers it. On unless the player says no.
 	MoveSetsOff bool `json:"move_sets_off,omitempty"`
+	// MoveSetsReplace: on a Move, how its Sets come into Live (the owner, 2026-12-09: "instead of creating a new track
+	// overriding the device of the associated live track - this must be an option/setting on the pung for move
+	// deployment side"): a slot's Pung devices in place of the Move's own instrument on the track that played it,
+	// else on a track of their own beside it. Written into every companion (movecompanion.go), so every Pung
+	// beside Live does it the Move's way.
+	MoveSetsReplace bool `json:"move_sets_replace,omitempty"`
 
 	// The open instrument network (network.go, docs/OPEN-NETWORK.md): the
 	// tier between the deployments of different players.

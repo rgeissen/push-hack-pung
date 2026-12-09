@@ -124,9 +124,17 @@ func bringSet(bh bringHost, st *setStack, say func(func(*bringState))) error {
 	return bringSetWith(bh, st, say, nil)
 }
 
-// bringSetWith: bringSet, and for each track it made, once the track is named, onTrack (a Move Set's slot takes its
-// notes from a Move track and its strip from the slot: moveinlive.go); what onTrack could not do is said as left
-func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), onTrack func(line stackLine, ref json.RawMessage) []string) error {
+// bringHooks: what a bring does besides making a track a line (a Move Set's slots: moveinlive.go)
+type bringHooks struct {
+	// existing: a track that is in the Set already, for a line to be loaded onto (its own devices taken off
+	// first, by the hook): its reference, or nil for a new track; and what it says
+	existing func(line stackLine) (json.RawMessage, []string)
+	// onTrack: once a line's track is there (a new one named), before its devices are loaded
+	onTrack func(line stackLine, ref json.RawMessage) []string
+}
+
+// bringSetWith: bringSet with hooks (nil: none); what a hook could not do is said as left
+func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks *bringHooks) error {
 	lines := bringSplit(st.lines())
 	total := 0
 	for _, l := range lines {
@@ -166,23 +174,33 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), onTra
 		say(func(b *bringState) { b.Left = append(b.Left, what+": "+why) })
 	}
 	for _, l := range lines {
-		say(func(b *bringState) { b.Step = "a track for " + l.Name })
-		before, err := list()
-		if err != nil {
-			return fmt.Errorf("Live does not answer: %v", err)
+		var ref json.RawMessage
+		if hooks != nil && hooks.existing != nil {
+			var said []string
+			ref, said = hooks.existing(l)
+			for _, why := range said {
+				left(l.Name, why)
+			}
 		}
-		if _, err := bringLive("track", "create", map[string]any{"kind": "midi", "index": -1}); err != nil {
-			return fmt.Errorf("Live made no track for %s: %v", l.Name, err)
+		if ref == nil {
+			say(func(b *bringState) { b.Step = "a track for " + l.Name })
+			before, err := list()
+			if err != nil {
+				return fmt.Errorf("Live does not answer: %v", err)
+			}
+			if _, err := bringLive("track", "create", map[string]any{"kind": "midi", "index": -1}); err != nil {
+				return fmt.Errorf("Live made no track for %s: %v", l.Name, err)
+			}
+			after, err := list()
+			if err != nil || len(after.Tracks) != len(before.Tracks)+1 || after.Tracks[len(after.Tracks)-1].Kind != "midi" {
+				return fmt.Errorf("Live made no track for %s", l.Name)
+			}
+			ref = after.Tracks[len(after.Tracks)-1].Ref
+			bringLive("track", "set", map[string]any{"track": ref, "name": l.Name}) //nolint:errcheck (a track without its name still plays)
 		}
-		after, err := list()
-		if err != nil || len(after.Tracks) != len(before.Tracks)+1 || after.Tracks[len(after.Tracks)-1].Kind != "midi" {
-			return fmt.Errorf("Live made no track for %s", l.Name)
-		}
-		ref := after.Tracks[len(after.Tracks)-1].Ref
-		bringLive("track", "set", map[string]any{"track": ref, "name": l.Name}) //nolint:errcheck (a track without its name still plays)
 		say(func(b *bringState) { b.Tracks = append(b.Tracks, l.Name) })
-		if onTrack != nil {
-			for _, why := range onTrack(l, ref) {
+		if hooks != nil && hooks.onTrack != nil {
+			for _, why := range hooks.onTrack(l, ref) {
 				left(l.Name, why)
 			}
 		}
