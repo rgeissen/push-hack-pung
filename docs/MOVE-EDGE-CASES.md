@@ -1,4 +1,4 @@
-# Pung Sync for Move: the edge cases, and what holds each
+# Pung Sync for Ableton Move: the edge cases, and what holds each
 
 The owner, 2026-12-09: "think of all potential edge cases that could happen either during installation, while syncing
 or when opening the synced set in live - we must make sure that we cover all those - so think deep and test

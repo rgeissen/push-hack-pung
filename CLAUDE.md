@@ -1353,6 +1353,9 @@ this network by letting pung core participate as a client."*
   `/api/.../module`, `sound_generator`), exactly as a deployment is still `pung.devices` in a browser's
   storage: a name a player never reads is not a word this rule is about. **What a player reads says
   instrument** - every page, the Push's view, the device's window, the manual, the docs.
+- **Pung Sync for Ableton Move** (the owner, 2026-12-09): the name in every title, heading, page description and first
+  mention on a page (README, the installer, Pung's own page, pung.live, the release note); "Pung Sync" after that, and on
+  the Move's own screen. Never "Pung Sync for Move" in public text: it reads as Ableton's own product.
 - **Instrument catalog** (the owner, 2026-12-02: "we shouldn't call it module pack - we should call it
   instrument catalog and link to it on the official pung website"): the signed list of every instrument
   a Pung can install, carried in each release and served at https://pung.live/instruments/. **What a

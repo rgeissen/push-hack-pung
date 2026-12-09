@@ -55,7 +55,7 @@
   // this computer, as the page calls it: a Mac or a PC (the code's "mac" target is either)
   const here = () => S.computer || "Mac";
   const pc = () => here() === "PC";
-  // a Move: an Ableton Move beside Schwung (move.go). Pung Sync for Move, a beta: offered wherever the
+  // a Move: an Ableton Move beside Schwung (move.go). Pung Sync for Ableton Move, a beta: offered wherever the
   // release has a package for it
   const move = () => S.target === "move";
   const moveV = () => (S.latest && S.latest.move && S.latest.move.version) || "";
@@ -135,7 +135,7 @@
           <div class="choice">
             <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
             ${S.on_computer ? `<button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>` : ""}
-            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">beta</span></b><span>With Schwung on it. Pung Sync for Move runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs, and your Move Sets open in Live with their Schwung slots. It plays nothing itself: Schwung does.</span></button>` : ""}
+            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">beta</span></b><span>With Schwung on it. Pung Sync for Ableton Move runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs, and your Move Sets open in Live with their Schwung slots. It plays nothing itself: Schwung does.</span></button>` : ""}
           </div>`;
       case "find":
       case "finding": {
@@ -337,7 +337,7 @@
       <div class="row"><a class="btn primary" href="https://pung.live/deployments.html#add=${encodeURIComponent(here)}" target="_blank" rel="noopener">Connect it on pung.live ↗</a></div></div></div>`);
     items.push(`<div class="item"><span class="n">2</span><div><p><b>That is all.</b> From then on your instruments' firmware, samples and presets stay in step between this Move and your other Pungs, by themselves.</p>
       <p class="sub">Only a Move that belongs to another account already asks first: open Schwung's Tools (hold <b>Shift</b> and press step button 13), pick <b>Pung</b>, and press the green pads for Yes.</p></div></div>`);
-    items.push(`<div class="item"><span class="n">3</span><div><p><b>Your Move Sets in Live,</b> and everything else Pung Sync for Move does: <a href="https://pung.live/move.html" target="_blank" rel="noopener">the guide ↗</a> and <a href="https://pung.live/move-faq.html" target="_blank" rel="noopener">questions and answers ↗</a>. Both are on your Move's own Pung Sync page too.</p></div></div>`);
+    items.push(`<div class="item"><span class="n">3</span><div><p><b>Your Move Sets in Live,</b> and everything else Pung Sync for Ableton Move does: <a href="https://pung.live/move.html" target="_blank" rel="noopener">the guide ↗</a> and <a href="https://pung.live/move-faq.html" target="_blank" rel="noopener">questions and answers ↗</a>. Both are on your Move's own Pung Sync page too.</p></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung Sync ${esc(m.pung)} is on your Move</h1>${steps()}
       <div class="alert ok"><p>Pung Sync runs beside Schwung ${esc(m.schwung)} and starts with the Move. Schwung plays the instruments and keeps its own store; Pung Sync keeps their files and your presets in step. You can close the installer, or keep it for the steps below.</p></div>
       <div class="next">${items.join("")}</div>

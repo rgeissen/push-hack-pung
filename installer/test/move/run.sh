@@ -4,7 +4,7 @@
 # names the Move's package (move/build.sh). The page is pressed in WebKit (ui.py, Playwright): the Move offered from the start (a beta),
 # found by the search, let in by the code on its "screen", checked, installed;
 # afterwards the stand-in is read: Pung runs there as a Move's, from the boot target, Schwung after it.
-# Pung Sync for Move, a beta (docs/PUNG-MOVE.md).
+# Pung Sync for Ableton Move, a beta (docs/PUNG-MOVE.md).
 set -e
 R=$(cd "$(dirname "$0")" && pwd); W=$(cd "$R/../../.." && pwd)
 PY=${PUNG_TEST_PY:-python3}
