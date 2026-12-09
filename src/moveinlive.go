@@ -59,6 +59,7 @@ type moveLive struct {
 	openID   string               // the Move id of the Set open now, where the Cloud's copy names it
 	openPath string               // Live's copy of the Set open now
 	prefs    []string             // the preferences it was found in
+	opening  string               // this opening of it (done is kept per opening: the same Set opened again is completed again)
 	donePth  string
 	done     map[string]string // <companion id>|<opened Set's checksum> -> when it was completed
 }
@@ -218,10 +219,12 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	// time, so the same Set opened again after Live's restart (to list an instrument installed for it) is the same
 	// copy, and only Live's start tells it apart (found on the owner's PC, 2026-12-09)
 	comps := h.moveCompanions()
-	key := fmt.Sprintf("%s:%d:%d", path, fi.Size(), fi.ModTime().UnixNano())
+	// this opening of the Set: Live's copy (made anew at each opening, though with the original's time) in this Live
+	open := fmt.Sprintf("%s:%d:%d:%d", path, fi.Size(), fi.ModTime().UnixNano(), fileChanged(fi).UnixNano())
 	if at, ok := liveStartedNow(); ok {
-		key += "|live:" + at.UTC().Format(time.RFC3339Nano)
+		open += "|live:" + at.UTC().Format(time.RFC3339Nano)
 	}
+	key := open
 	for _, c := range comps {
 		key += "|" + c.ID + ":" + c.Made
 	}
@@ -249,7 +252,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	sum := songSum(raw)
 	ml.mu.Lock()
 	id := ml.cloudIDOf(sum, cloud)
-	ml.sum, ml.print, ml.openID, ml.openPath, ml.prefs = sum, print, id, path, prefs
+	ml.sum, ml.print, ml.openID, ml.openPath, ml.prefs, ml.opening = sum, print, id, path, prefs, open
 	ml.mu.Unlock()
 	m := matchMove(print, id, comps)
 	if m.Comp == nil {
@@ -259,7 +262,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 		h.setMoveLive(moveLiveState{State: "none", Set: name})
 		return
 	}
-	st := moveLiveState{State: "recognized", Set: name, Move: m.Comp.Print.Name, ID: m.Comp.ID}
+	st := moveLiveState{State: "recognized", Set: name, Move: m.Comp.Print.Name, ID: m.Comp.ID, Mode: m.Comp.Mode}
 	for _, s := range m.Comp.Slots {
 		st.Slots = append(st.Slots, s.Track)
 	}
@@ -279,7 +282,7 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 		return
 	}
 	ml.mu.Lock()
-	_, already := ml.done[m.Comp.ID+"|"+sum]
+	_, already := ml.done[m.Comp.ID+"|"+ml.opening]
 	ml.mu.Unlock()
 	if already {
 		st.State = "completed"
@@ -414,7 +417,7 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 	st.State, st.Bring.State = "completed", "done"
 	h.setMoveLive(st)
 	ml.mu.Lock()
-	ml.done[c.ID+"|"+sum] = time.Now().UTC().Format(time.RFC3339)
+	ml.done[c.ID+"|"+ml.opening] = time.Now().UTC().Format(time.RFC3339)
 	if ml.donePth != "" {
 		if b, err := json.MarshalIndent(ml.done, "", " "); err == nil {
 			os.WriteFile(ml.donePth, b, 0o644) //nolint:errcheck

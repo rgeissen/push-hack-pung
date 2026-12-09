@@ -607,3 +607,51 @@ func TestOnlyTheSetLiveHasOpenIsCompleted(t *testing.T) {
 		t.Fatalf("the Move's Set open, the press did nothing: %+v", h.moveLiveDesk().st)
 	}
 }
+
+// The same Move Set opened again (Live writes a new copy with the original's time: a fresh Set without its slots) is
+// completed again; looked at again within one opening, it is not.
+func TestTheSameSetOpenedAgainIsCompletedAgain(t *testing.T) {
+	h, _, live, bh := moveStage(t)
+	moveBringHost = func(*Host) bringHost { return bh }
+	t.Cleanup(func() { moveBringHost = func(h *Host) bringHost { return hostBring{h} } })
+	prefs := filepath.Join(t.TempDir(), "Live 13.0b29")
+	os.MkdirAll(filepath.Join(prefs, "BaseFiles"), 0o755) //nolint:errcheck
+	base := filepath.Join(prefs, "BaseFiles", "Set 2.abl")
+	when := time.Date(2026, 12, 8, 19, 40, 0, 0, time.UTC) // (the Cloud file's own time, which Live's copy keeps)
+	open := func() {
+		os.Remove(base)                       //nolint:errcheck
+		os.WriteFile(base, set2Song(), 0o644) //nolint:errcheck
+		os.Chtimes(base, when, when)          //nolint:errcheck
+		live.tracks = live.tracks[:4]         // (a fresh Set: the Move's tracks alone)
+		live.on = map[int][]string{3: {"Saw Peak"}}
+	}
+	wait := func() moveLiveState {
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			ml := h.moveLiveDesk()
+			ml.mu.Lock()
+			st, busy := ml.st, ml.busy
+			ml.mu.Unlock()
+			if !busy && st.State != "recognized" && st.State != "completing" {
+				return st
+			}
+		}
+		t.Fatal("it did not finish")
+		return moveLiveState{}
+	}
+	open()
+	h.lookAtLive([]string{prefs}, nil)
+	if st := wait(); st.State != "completed" || len(live.tracks) != 7 {
+		t.Fatalf("first opening: %+v, tracks %v", st, live.tracks)
+	}
+	h.lookAtLive([]string{prefs}, nil) // (looked at again: the same opening)
+	time.Sleep(100 * time.Millisecond)
+	if len(live.tracks) != 7 {
+		t.Fatalf("completed twice in one opening: %v", live.tracks)
+	}
+	time.Sleep(20 * time.Millisecond)
+	open() // opened again: a new copy, the same bytes and the same time
+	h.lookAtLive([]string{prefs}, nil)
+	if st := wait(); st.State != "completed" || len(live.tracks) != 7 || live.tracks[6] != "Slot 4 · Vivace" {
+		t.Fatalf("opened again, it was not completed again: %+v, tracks %v", st, live.tracks)
+	}
+}
