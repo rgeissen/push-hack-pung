@@ -54,6 +54,26 @@ static void wav(const char *path, const int16_t *pcm, int frames) {
     fclose(f);
 }
 
+// apply_kv: one "key=value" (key=@file: the value is that file's contents) given to the module, as the arguments are
+static void apply_kv(const plugin_api_v2_t *api, void *in, const char *arg) {
+    static char kv[512];
+    snprintf(kv, sizeof(kv), "%s", arg);
+    char *eq = strchr(kv, '=');
+    if (!eq) return;
+    *eq = 0;
+    const char *value = eq + 1;
+    static char file[8 << 20]; // (a state that carries its sound: Vivace's preset_state, up to 4 MB)
+    if (value[0] == '@') {
+        FILE *vf = fopen(value + 1, "rb");
+        size_t n = vf ? fread(file, 1, sizeof(file) - 1, vf) : 0;
+        if (vf) fclose(vf);
+        while (n && (file[n - 1] == '\n' || file[n - 1] == '\r')) n--;
+        file[n] = 0;
+        value = file;
+    }
+    api->set_param(in, kv, value);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: render-check <module dir> [seconds] [key=value ...]\n");
@@ -228,8 +248,32 @@ int main(int argc, char **argv) {
     int underruns = 0;
     double peak = 0, sum = 0;
     long n = 0;
+    // RENDER_SWITCH="k=v|k=v|...": during the chord, each in turn every RENDER_SWITCH_MS (default 3000), as a player
+    // changes sounds (the chord held throughout; "switch <s>" says where in the recording); RENDER_RESTRIKE_MS=<ms>:
+    // that long after each change the chord is struck anew
+    char *switches[256];
+    int nswitch = 0, nextswitch = 0, restrike_at = -1;
+    static char switchbuf[65536];
+    if (getenv("RENDER_SWITCH")) {
+        snprintf(switchbuf, sizeof(switchbuf), "%s", getenv("RENDER_SWITCH"));
+        for (char *t = strtok(switchbuf, "|"); t && nswitch < 256; t = strtok(NULL, "|")) switches[nswitch++] = t;
+    }
+    const int switch_blocks = (getenv("RENDER_SWITCH_MS") ? atoi(getenv("RENDER_SWITCH_MS")) : 3000) * 44100 / 128 / 1000;
+    const int restrike_blocks = getenv("RENDER_RESTRIKE_MS") ? atoi(getenv("RENDER_RESTRIKE_MS")) * 44100 / 128 / 1000 : -1;
     for (int b = 0; b < total; b++) {
-        if (b == total * 3 / 4)
+        if (nswitch && b > 0 && b % switch_blocks == 0 && nextswitch < nswitch) {
+            const double t = now_s();
+            apply_kv(api, in, switches[nextswitch]);
+            printf("switch %.3f s %.60s (%.1f ms in set_param)\n", frames / 44100.0, switches[nextswitch], (now_s() - t) * 1000);
+            nextswitch++;
+            if (restrike_blocks >= 0) restrike_at = b + restrike_blocks;
+        }
+        if (b == restrike_at) {
+            for (int i = 0; i < nnotes; i++) { uint8_t off[3] = {0x80, notes[i], 0}; api->on_midi(in, off, 3, 0); }
+            for (int i = 0; i < nnotes; i++) { uint8_t on[3] = {0x90, notes[i], 100}; api->on_midi(in, on, 3, 0); }
+            printf("restrike %.3f s\n", frames / 44100.0);
+        }
+        if (b == total * 3 / 4 && !nswitch)
             for (int i = 0; i < nnotes; i++) {
                 uint8_t off[3] = {0x80, notes[i], 0};
                 api->on_midi(in, off, 3, 0);

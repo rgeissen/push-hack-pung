@@ -790,6 +790,29 @@ throttling (`rt_time` per core), the transport clock (`render-check` `RENDER_CLO
 `ui_dbg` in the state says how Vivace runs there, and the page's head shows any dropout.
 **Not seen yet**: a second browser beside it, a knob turned on the Move while the page is open.
 
+### A sound change makes no click (Vivace 0.1.4, 2026-12-09)
+
+The owner heard clicks on his Move after changing a sound. Measured with the render check's new `RENDER_SWITCH`
+(a chord held while sounds change every 2.5 s, struck anew 300 ms after each; the recording searched for a jump
+from sound to exact silence in one sample, a "hard cut"), on the Move beside Schwung with a realtime thread:
+the released build cut the sound at 13 of 24 changes, up to 0.23 of full scale; there were three causes, on
+every platform:
+
+- **A block of zeros whenever the engine was held** by another thread (a sound going in, a route, a table): the
+  render thread wrote silence at once instead of letting the ring play on. Now it writes nothing and tries again;
+  a short hold is covered by the ring, a long one runs it dry and the host's call fades out what was there.
+- **The load itself**: a sound load kills the engine's voices and resets its effects at once, and the render
+  thread rendered the reset engine between the load's steps. Now the io thread hushes first (`hush`: the render
+  thread fades the sound out over one block, then writes silence and leaves the engine alone) and the first block
+  after the load fades in (`unhush`). Notes played meanwhile wait in the queue.
+- **The new sound's first notes were slow** (memory touched for the first time): the unheard warm-up chord the
+  first sound gets at the start is now given to every sound that goes in (`warm`, an eighth of a second).
+
+A gap that begins while the engine is held is meant and no longer counted as a dropout. Fades are 64 samples.
+After the fix: no hard cut at any change, no underrun, on the Move; the Push's, Mac's and PC's builds hold every
+factory sound and 40 of Lucy Blake's presets as before (`RENDER_SWITCH` and the RMS of each, two runs each build).
+What is left is the load's own silence (0.3-0.7 s on a Move, 75-220 ms on a Push), faded at both ends.
+
 ### Its wavetable library (Vivace 0.1.1, 2026-11-24)
 
 - **187 tables in 14 types** (Basic, Analog, Digital, Drive & Fold, FM, Vocal, Harmonic & Organ, Keys &

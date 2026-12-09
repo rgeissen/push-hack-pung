@@ -17,6 +17,9 @@
 # and the JE-8086, which crashes this check without it), RENDER_SEQ=ch:note,ch:note
 # (one held note after another in place of the chord, RENDER_SEQ_MS apart, the watched
 # key read after each).
+# RENDER_SWITCH="k=v|k=v|..." (each in turn during the chord, RENDER_SWITCH_MS apart, the chord held: a player
+# changing sounds; RENDER_RESTRIKE_MS strikes it anew that long after each change; "switch <s>" in the output says
+# where in the recording).
 # key=@file sets the key to that file's contents (copied in: a state with spaces).
 # A module's own executables (OsTIrus's engine) are linked for the Push's
 # loader path (/lib/ld-linux-x86-64.so.2): the container gets it too.

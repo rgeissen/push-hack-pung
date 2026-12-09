@@ -136,10 +136,18 @@ class Engine : public SynthBase {
     }
     const CriticalSection &getCriticalSection() override { return cs_; }
     void pauseProcessing(bool pause) override {
-        if (pause) cs_.enter();
-        else cs_.exit();
+        if (pause) {
+            held_.fetch_add(1);
+            cs_.enter();
+        } else {
+            cs_.exit();
+            held_.fetch_sub(1);
+        }
     }
+    // held by another thread now (a sound going in, a route, a table): a gap in the output then is not a dropout
+    bool heldElsewhere() const { return held_.load(std::memory_order_relaxed) > 0; }
     bool tryLock() { return cs_.tryEnter(); }
+    std::atomic<int> held_{0};
     void lock() { cs_.enter(); }
     void unlock() { cs_.exit(); }
     bool load(const json &j) { return loadFromJson(j); }
@@ -324,7 +332,7 @@ const int BLOCK = MEANS.block; // frames the engine renders at a time
 const int AHEAD = MEANS.ahead;
 const int AHEAD_DEEP = MEANS.ahead * 4; // after a miss, for MISS_DEEP_US
 const int64_t MISS_DEEP_US = 3000000;
-const uint32_t FADE = 32;   // a short block fades out, the next one in
+const uint32_t FADE = 64;   // a short block fades out, the next one in (1.5 ms: no click on a loud low note)
 const int MIDIQ = 1024;     // MIDI events waiting for the render thread
 
 struct MidiEv {
@@ -356,6 +364,10 @@ struct Instance {
     std::atomic<bool> ready{false};
     std::atomic<int> loading{1};     // nothing to hear: the engine is not built yet
     std::atomic<int> soundLoads{0};  // a sound going in (silence is not a miss then)
+    // the hush around a sound change (hush, unhush): 1 the render thread is asked to fade out, 2 it has and writes
+    // silence; fadeIn: the first block after it comes in with a fade
+    std::atomic<int> mute{0};
+    std::atomic<bool> fadeIn{false};
     vital::Value *ctl[vv::kNumParams][2] = {};
     std::vector<std::pair<std::string, vital::Value *>> allControls;
     std::thread render, io;
@@ -801,6 +813,18 @@ void take_baseline(Instance *in) {
     in->baseline = b;
 }
 
+// warm: a chord rendered unheard for this many blocks, then every voice and every effect's tail let go
+// (allSoundsOff resets the effects too): what a sound's first notes need is in memory before anybody plays
+// (the engine held by the caller)
+void warm(Instance *in, int blocks) {
+    AudioSampleBuffer b(2, BLOCK);
+    MidiBuffer m;
+    const uint8_t notes[] = {48, 55, 60, 64, 67, 72};
+    for (uint8_t n : notes) in->synth->eng()->noteOn(n, 0.7f, 0, 0);
+    for (int i = 0; i < blocks; i++) in->synth->block(b, m, BLOCK, 0);
+    in->synth->eng()->allSoundsOff();
+}
+
 bool load_json(Instance *in, const json &j, std::string &err, const json *edits = nullptr) {
     in->soundLoads++;
     const int64_t t0 = now_us();
@@ -855,6 +879,9 @@ bool load_json(Instance *in, const json &j, std::string &err, const json *edits 
         }
     }
     refresh_heavy(in);
+    // the new sound's first notes find their memory touched, as the first sound's do at the start (warm): a sound
+    // changed while playing ran its first blocks slow and dropped out (2026-12-09, on a Move, 0.3 s after a change)
+    if (in->ready.load()) warm(in, 44100 / 8 / BLOCK);
     in->synth->pauseProcessing(false);
     in->soundLoads--;
     in->loadMs = uint32_t((now_us() - t0) / 1000);
@@ -1480,8 +1507,12 @@ void keep_within(Instance *in, uint32_t us) {
     }
 }
 
-// One block of the engine into the ring (the render thread's, or the host's call with VIVACE_SYNC).
-void render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
+// One block of the engine into the ring (the render thread's, or the host's call with VIVACE_SYNC); false where the
+// engine is held by another thread (a sound going in, a route, a table) and nothing was written. The ring plays on
+// meanwhile; a hold longer than the ring runs it dry, and v2_render fades out what was there and the next in.
+// (Until 2026-12-09 a block of zeros was written then: a cut in the middle of the sound, a click at every sound
+// change and every route made, on every platform; the owner heard it on his Move.)
+bool render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
     const double dt = double(BLOCK) / 44100.0;
     const int64_t t0 = now_us();
     bool heard = false;
@@ -1494,9 +1525,14 @@ void render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
         in->quiet = 0;
     const bool rest = MEANS.rest && in->quiet >= uint32_t(2 * 44100 / BLOCK);
     in->resting.store(rest, std::memory_order_relaxed);
-    if (rest) {
+    const int mute = SYNC ? 0 : in->mute.load(std::memory_order_acquire);
+    if (mute == 2) { // hushed while a sound goes in: silence, the engine left alone (it is being replaced)
+        buf.clear();
+        heard = true;
+    } else if (rest) {
         buf.clear();
         heard = true; // (silence, and meant)
+        if (mute == 1) in->mute.store(2, std::memory_order_release);
     } else if (SYNC ? (in->synth->lock(), true) : in->synth->tryLock()) {
         if (in->oversampleCheck.exchange(false)) in->synth->notifyOversamplingChanged();
         if (in->panic.exchange(false)) in->synth->eng()->allNotesOff(0);
@@ -1516,6 +1552,12 @@ void render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
                 in->secs = g_host->get_beat_position() * 60.0 / bpm;
         }
         in->synth->block(buf, midi, BLOCK, in->secs);
+        if (mute == 1) { // the sound going out: faded over this block, silence after it
+            buf.applyGainRamp(0, BLOCK, 1.0f, 0.0f);
+            in->mute.store(2, std::memory_order_release);
+        } else if (in->fadeIn.exchange(false)) {
+            buf.applyGainRamp(0, BLOCK, 0.0f, 1.0f); // the new sound coming in
+        }
         const int nv = in->synth->eng()->getNumActiveVoices();
         in->voices.store(nv, std::memory_order_relaxed);
         // where each oscillator is in its table: the frame with its
@@ -1542,6 +1584,7 @@ void render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
         if (nv > 0) in->quiet = 0;
     } else {
         in->quiet = 0;
+        return false;
     }
     in->secs += dt;
     const float g = in->gain.load(std::memory_order_relaxed) * 0.5f * 32767.0f; // 6 dB of headroom
@@ -1566,6 +1609,7 @@ void render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
     }
     if (us > in->blockMaxUs.load(std::memory_order_relaxed)) in->blockMaxUs.store(us, std::memory_order_relaxed);
     if (MEANS.keep && !SYNC && heard && !rest) keep_within(in, us); // (not in a test's exact run: it goes by the clock)
+    return true;
 }
 
 void render_main(Instance *in) {
@@ -1585,7 +1629,7 @@ void render_main(Instance *in) {
         const int64_t tnow = now_us(), miss = in->missAt.load(std::memory_order_relaxed);
         const uint32_t target = (miss && tnow - miss < MISS_DEEP_US) ? uint32_t(AHEAD_DEEP) : uint32_t(AHEAD);
         while (fill < target && !in->quit.load(std::memory_order_relaxed)) {
-            render_one(in, buf, midi);
+            if (!render_one(in, buf, midi)) break; // (held elsewhere: tried again shortly)
             fill = in->wr.load(std::memory_order_relaxed) - in->rd.load(std::memory_order_acquire);
         }
         timespec ts;
@@ -1898,6 +1942,25 @@ void prepare_answers(Instance *in) {
     // (mod_map is not prepared: it carries the routes' amounts as they are, and only Pung's own view asks for it)
 }
 
+// hush: before a sound change, the sound that plays is faded out over one block by the render thread, and silence
+// is written until unhush; waited for (a block, a few ms) so the load never cuts a sound in the middle. A sound load
+// kills the engine's voices and resets its effects at once: without this the output stepped to zero, a click at
+// every sound change (heard on the owner's Move, 2026-12-09; on every platform). Not in a test's exact run, and not
+// waited for long where no host is pulling blocks.
+void hush(Instance *in) {
+    if (SYNC || !in->ready.load()) return;
+    in->mute.store(1, std::memory_order_release);
+    sem_post(&in->wake);
+    for (int i = 0; i < 30 && in->mute.load(std::memory_order_acquire) == 1; i++) usleep(1000);
+}
+
+void unhush(Instance *in) {
+    if (in->mute.exchange(0) != 0) {
+        in->fadeIn.store(true);
+        sem_post(&in->wake);
+    }
+}
+
 void io_main(Instance *in) {
     pthread_setname_np(pthread_self(), "vivace-io");
     set_status(in, "Starting the engine");
@@ -1929,16 +1992,9 @@ void io_main(Instance *in) {
     if (first.kind == Request::kState) load_state(in, first.state);
     else load_preset(in, first.kind == Request::kPreset ? first.bank : 0, first.kind == Request::kPreset ? first.preset : 0);
     // the first notes find their memory touched: a chord rendered unheard
-    {
-        AudioSampleBuffer b(2, BLOCK);
-        MidiBuffer m;
-        in->synth->pauseProcessing(true);
-        const uint8_t notes[] = {48, 55, 60, 64, 67, 72};
-        for (uint8_t n : notes) in->synth->eng()->noteOn(n, 0.7f, 0, 0);
-        for (int i = 0; i < 44100 / 4 / BLOCK; i++) in->synth->block(b, m, BLOCK, 0);
-        in->synth->eng()->allSoundsOff();
-        in->synth->pauseProcessing(false);
-    }
+    in->synth->pauseProcessing(true);
+    warm(in, 44100 / 4 / BLOCK);
+    in->synth->pauseProcessing(false);
     in->wr = 0;
     in->rd = 0;
     if (SYNC) {
@@ -1976,6 +2032,7 @@ void io_main(Instance *in) {
             taken = in->asked.load();
         }
         if (in->quit.load()) break;
+        if (r.kind == Request::kPreset || r.kind == Request::kState || r.kind == Request::kLibrary) hush(in);
         if (r.kind == Request::kPreset) load_preset(in, r.bank, r.preset);
         else if (r.kind == Request::kState) load_state(in, r.state);
         else if (r.kind == Request::kLibrary) {
@@ -1995,6 +2052,7 @@ void io_main(Instance *in) {
             if (b >= 0) load_preset(in, b, n);
             else plog("no sound \"%s\" in the Library", r.state.c_str());
         }
+        unhush(in);
         if (r.kind != Request::kNone) in->stateDirty = true; // (a new sound: the prepared state follows at once)
         for (int o = 0; o < vital::kNumOscillators; o++) // a table chosen meanwhile
             if (in->wtDirty[o].exchange(false)) apply_table(in, o);
@@ -2602,6 +2660,7 @@ void v2_render(void *instance, int16_t *out, int frames) {
         while (in->done.load() != in->asked.load() || in->soundLoads.load() > 0) usleep(500);
         while (in->wr.load() - in->rd.load() < uint32_t(frames)) render_one(in, *in->syncBuf, in->syncMidi);
     }
+    const bool wasHole = in->hole; // (a gap that goes on is one gap)
     const uint32_t r = in->rd.load(std::memory_order_relaxed);
     const uint32_t have = in->wr.load(std::memory_order_acquire) - r;
     const uint32_t n = std::min<uint32_t>(have, uint32_t(frames));
@@ -2629,8 +2688,12 @@ void v2_render(void *instance, int16_t *out, int frames) {
         }
         memset(out + n * 2, 0, size_t(uint32_t(frames) - n) * 2 * sizeof(int16_t));
         in->hole = true;
-        in->underruns.fetch_add(1, std::memory_order_relaxed);
-        in->missAt.store(now_us(), std::memory_order_relaxed);
+        // a dropout is a gap that began while the engine was free; one that began while it was held (a sound going
+        // in, a route, a table) is meant, and so is its end, the ring filling again after the hold
+        if (!wasHole && !in->synth->heldElsewhere() && in->soundLoads.load(std::memory_order_relaxed) == 0) {
+            in->underruns.fetch_add(1, std::memory_order_relaxed);
+            in->missAt.store(now_us(), std::memory_order_relaxed);
+        }
     }
     in->rd.store(r + n, std::memory_order_release);
     sem_post(&in->wake);
