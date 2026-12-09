@@ -209,10 +209,15 @@ func (h *Host) lookAtLive(prefs, cloud []string) {
 	if err != nil {
 		return
 	}
-	// looked at again when the Set changed, and when the companions did (one that arrives from the Move after the
-	// Set was opened makes it known then)
+	// looked at again when the Set changed, when the companions did (one that arrives from the Move after the Set was
+	// opened makes it known then), and when Live started again: Live copies the file it opens with the file's own
+	// time, so the same Set opened again after Live's restart (to list an instrument installed for it) is the same
+	// copy, and only Live's start tells it apart (found on the owner's PC, 2026-12-09)
 	comps := h.moveCompanions()
 	key := fmt.Sprintf("%s:%d:%d", path, fi.Size(), fi.ModTime().UnixNano())
+	if at, ok := liveStartedNow(); ok {
+		key += "|live:" + at.UTC().Format(time.RFC3339Nano)
+	}
 	for _, c := range comps {
 		key += "|" + c.ID + ":" + c.Made
 	}
@@ -287,6 +292,9 @@ func (h *Host) setMoveLive(st moveLiveState) {
 }
 
 // ---- completing it -------------------------------------------------------------------------------------------------
+
+// liveStartedNow: when the Live running now started (a test has its own)
+var liveStartedNow = liveStarted
 
 // liveTrackRow: a track as the Remote Script lists it
 type liveTrackRow struct {

@@ -433,6 +433,28 @@ func TestASetLiveOpensFromTheCloudIsCompletedOnce(t *testing.T) {
 	if len(live.tracks) != 7 || h2.moveLiveDesk().st.State != "completed" {
 		t.Fatalf("completed again: tracks %v, %+v", live.tracks, h2.moveLiveDesk().st)
 	}
+	// Live started again with the same Set (Live copies the file it opens with the file's own time, so its copy is the
+	// same): looked at again, and completed where it was not (an instrument installed for it waited for that start)
+	h4 := &Host{dataDir: t.TempDir(), modulesDir: h.modulesDir, settings: loadSettings(t.TempDir())}
+	os.MkdirAll(h4.moveSetsDir(), 0o755) //nolint:errcheck
+	cb4, _ := os.ReadFile(filepath.Join(h.moveSetsDir(), set2ID+".json"))
+	os.WriteFile(filepath.Join(h4.moveSetsDir(), set2ID+".json"), cb4, 0o644) //nolint:errcheck
+	started := time.Now().Add(-time.Hour)
+	oldStarted := liveStartedNow
+	liveStartedNow = func() (time.Time, bool) { return started, true }
+	t.Cleanup(func() { liveStartedNow = oldStarted })
+	h4.settings.update([]byte(`{"move_sets_off":true}`)) //nolint:errcheck
+	h4.lookAtLive([]string{prefs}, []string{cloud})
+	h4.setMoveLive(moveLiveState{State: "restart"}) // (as it stood: waiting for Live's next start)
+	h4.lookAtLive([]string{prefs}, []string{cloud})
+	if st := h4.moveLiveDesk().st; st.State != "restart" {
+		t.Fatalf("looked at again with nothing changed: %+v", st)
+	}
+	started = time.Now()
+	h4.lookAtLive([]string{prefs}, []string{cloud})
+	if st := h4.moveLiveDesk().st; st.State != "off" || st.ID != set2ID {
+		t.Fatalf("Live started again with the same Set, and it was not looked at again: %+v", st)
+	}
 	// with the switch off: only said
 	h3 := &Host{dataDir: t.TempDir(), modulesDir: h.modulesDir, settings: loadSettings(t.TempDir())}
 	os.MkdirAll(h3.moveSetsDir(), 0o755) //nolint:errcheck
