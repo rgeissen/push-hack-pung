@@ -34,7 +34,7 @@ import (
 
 // moveLiveState: what the page reads
 type moveLiveState struct {
-	State   string              `json:"state"`          // none | recognized | completing | completed | needs_live | choose | not_here | failed | off
+	State   string              `json:"state"`          // none | recognized | installing | restart | completing | completed | needs_live | choose | failed | off
 	Set     string              `json:"set,omitempty"`  // the Set Live has open
 	Move    string              `json:"move,omitempty"` // the Move Set it is
 	ID      string              `json:"id,omitempty"`
@@ -42,6 +42,7 @@ type moveLiveState struct {
 	Left    []string            `json:"left,omitempty"`  // what could not come, each with why
 	Bring   *bringState         `json:"bring,omitempty"`
 	Choices []map[string]string `json:"choices,omitempty"` // Sets as alike as the one taken: the player says which
+	Got     []string            `json:"got,omitempty"`     // the instruments installed for it (restart: Live lists them after its next start)
 	Why     string              `json:"why,omitempty"`
 	At      string              `json:"at,omitempty"`
 }
@@ -346,7 +347,24 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 			return
 		}
 	}
-	st.State, st.Left, st.Bring = "completing", nil, &bringState{Name: c.Print.Name, State: "running", Into: "live"}
+	// a module of its slots that is not here, and the catalog has: installed for it. Live lists a new module after
+	// Pung and Live start again, so the slots come then (the Set opened again is known again)
+	now, waiting := h.installForMoveSet(c, func(step string) {
+		st.State, st.Why = "installing", step
+		h.setMoveLive(st)
+	})
+	if len(now)+len(waiting) > 0 {
+		st.State, st.Got, st.Why = "restart", append(now, waiting...), restartWhy(c.Print.Name)
+		h.setMoveLive(st)
+		log.Printf("movesets: %q waits for Live's next start (installed now: %v; not listed by Live yet: %v)", c.Print.Name, now, waiting)
+		if len(now) > 0 && onComputer && h.mods != nil {
+			// a computer's Live is the player's (docs/PUNG-MACOS.md): Pung starts again by itself, so what was installed
+			// is a device Live lists at its next start; Live is left alone. Only after an install: never in a loop
+			time.AfterFunc(2*time.Second, func() { h.mods.apply() }) //nolint:errcheck
+		}
+		return
+	}
+	st.State, st.Left, st.Bring, st.Why = "completing", nil, &bringState{Name: c.Print.Name, State: "running", Into: "live"}, ""
 	h.setMoveLive(st)
 	left, err := h.bringMoveSlots(c, tracks, func(f func(*bringState)) {
 		ml.mu.Lock()
@@ -374,6 +392,86 @@ func (h *Host) completeMoveSet(c *moveCompanion, sum string, asked bool) {
 	}
 	ml.mu.Unlock()
 	log.Printf("movesets: %q completed in Live: %s%s", c.Print.Name, strings.Join(b.Tracks, ", "), leftNote(left))
+}
+
+// installForMoveSet: every module of the companion's slots that is not installed here and the catalog offers for this
+// machine, installed (now); and every one that is here but Live does not list yet (waiting: installed since Live
+// started, or not yet a device of Pung's). Live lists a new one only after it starts again.
+func (h *Host) installForMoveSet(c *moveCompanion, say func(string)) (now, waiting []string) {
+	if h.mods == nil || c.Stack == nil {
+		return nil, nil
+	}
+	have := h.mods.installed()
+	seen := map[string]bool{}
+	for _, e := range c.Stack.Entries {
+		if e.Patch == nil {
+			continue
+		}
+		for _, m := range e.Patch.Modules {
+			if seen[m.ID] || !okModuleID(m.ID) {
+				continue
+			}
+			seen[m.ID] = true
+			if _, ok := have[m.ID]; ok || findModuleHere(h, m.ID) {
+				if h.prov != nil && (h.stackClass(&stackDoc{Modules: []stackModule{m}}) == nil || !liveListsModule(h, m.ID)) {
+					waiting = append(waiting, moduleName(h, m.ID))
+				}
+				continue
+			}
+			entry, ok := h.mods.entry(m.ID)
+			if !ok {
+				continue // (not offered for this machine: said when the slots come)
+			}
+			say("installing " + entry.Name)
+			if err := h.mods.install(m.ID); err != nil {
+				log.Printf("movesets: %s not installed for %q: %v", m.ID, c.Print.Name, err)
+				continue
+			}
+			now = append(now, entry.Name)
+		}
+	}
+	return now, waiting
+}
+
+// liveListsModule: whether the Live running now lists a module's devices: one installed after Live started is not
+// (Live reads the plugin's devices when it starts). A module that came with Pung, or a Live whose start is not known,
+// counts as listed.
+func liveListsModule(h *Host, id string) bool {
+	started, ok := liveStarted()
+	if !ok || h.mods == nil {
+		return true
+	}
+	m, ok := h.mods.installed()[id]
+	if !ok || !m.Managed {
+		return true
+	}
+	fi, err := os.Lstat(h.mods.linkPath(m.Subdir, filepath.Base(m.Dir)))
+	if err != nil {
+		return true
+	}
+	return fi.ModTime().Before(started)
+}
+
+// restartWhy: what the player does when Live does not list a Set's instruments yet
+func restartWhy(name string) string {
+	if onComputer {
+		return "Live lists new instruments when it starts: quit Live, start it again and open " + name + " again. Pung brings its slots then"
+	}
+	return "Live lists new instruments after it starts again: restart Live (your Set is saved first), and Pung brings its slots then"
+}
+
+// moduleName: a module's name as its module.json says it (its id where it says none)
+func moduleName(h *Host, id string) string {
+	if m, ok := findModule(h.modulesDir, id); ok && m.Name != "" {
+		return m.Name
+	}
+	return id
+}
+
+// findModuleHere: a module is in this Pung's modules folder (built in, or installed)
+func findModuleHere(h *Host, id string) bool {
+	_, ok := findModule(h.modulesDir, id)
+	return ok
 }
 
 func leftNote(left []string) string {

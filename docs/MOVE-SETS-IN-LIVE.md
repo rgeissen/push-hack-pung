@@ -54,8 +54,15 @@ a slot fed by two tracks: Live takes a track's notes from one).
 
 It happens by itself the first time a Set is recognized while Live answers through the Remote Script, and never
 twice for the same opened Set (a record per Set and print; tracks named for the slots that are there already count
-as done). Live's Undo takes it back. Pung's page says what was done, and on a computer where Live does not answer yet,
-what one setting would let it (below). A switch in Setup turns it off.
+as done). Live's Undo does NOT take it back in a step or two: every sound and value a Pung device is given is a step
+of Live's history too (twelve undos left the track, 2026-12-09); a slot's track is taken out by deleting it. Pung's
+page says what was done, and on a computer where Live does not answer yet, what one setting would let it (below). A
+switch in Setup turns it off.
+
+An instrument of the slots that is not installed here is installed from the instrument catalog by itself; Live lists
+a new instrument only after it starts again (and Pung writes it as a device when it starts: on a computer Pung starts
+again by itself, once, after such an install), so the page says so and the slots come when the Set is opened again.
+An instrument installed after the running Live started counts as not listed (its link's time against Live's start).
 
 ## Live's way in, per machine
 

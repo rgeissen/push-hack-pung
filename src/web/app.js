@@ -126,8 +126,16 @@
       }
       case "completed":
         cls = "ok";
-        html = `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each takes its notes from the Move's track that played it. Live's Undo takes them out again.</span>${left}`;
+        html = `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each takes its notes from the Move's track that played it. To take one out again, delete its track in Live.</span>${left}`;
         act = `<button type="button" class="btn" data-mvs-hide="1">OK</button>`;
+        break;
+      case "installing":
+        cls = "busy";
+        html = `${set} from your Move is open in Live. Its slots need an instrument this ${WHAT} does not have yet: Pung is ${esc(st.why || "installing it")}.`;
+        break;
+      case "restart":
+        html = `${set} from your Move: ${mvsList(st.got)} ${st.got && st.got.length > 1 ? "are" : "is"} here for its slots now.<br><span class="sub">${esc(st.why || "")}.</span>`;
+        act = MAC ? "" : `<button type="button" class="btn" data-mvs-restart="1">Restart Live</button>`; // (a computer's Live is the player's to start)
         break;
       case "needs_live":
         html = `${set} from your Move is open in Live, without what Schwung played on it.<br><span class="sub">${esc(st.why || "Live does not answer Pung yet.")}</span>`;
@@ -158,6 +166,13 @@
       if (!res.ok) toast(res.error || "Pung could not start that.", true);
       mvsSaid = ""; refreshMoveSet();
     }));
+    const rs = box.querySelector("[data-mvs-restart]");
+    if (rs) rs.onclick = async () => {
+      rs.disabled = true;
+      let res = { ok: false };
+      try { res = await post("/api/catalog/apply", {}); } catch (e) { /* said below */ }
+      toast(res.ok ? "Pung and Live start again; your Set is saved first." : (res.error || "Live could not be restarted."), !res.ok);
+    };
     const hide = box.querySelector("[data-mvs-hide]");
     if (hide) hide.onclick = () => { mvsHidden = st.id + "|" + st.set + "|" + st.state; box.hidden = true; };
   }
