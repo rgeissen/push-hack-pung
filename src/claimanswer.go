@@ -2,26 +2,30 @@ package main
 
 // claimanswer.go: the press at the machine where Pung has no view of its
 // own. On a Move, Pung draws nothing: Schwung has the screen, and a small
-// Schwung tool (`pung`, docs/PUNG-MOVE.md)
-// shows the question and takes the Yes or No. What a tool's script can do is
-// write a file (host_write_file), so the answer is one:
+// Schwung tool (`pung`, docs/PUNG-MOVE.md) shows the question and takes the
+// Yes or No. The tool sends the answer to Pung on this Move itself:
 //
-//	<data>/peer/answer    {"account":"<the account the screen showed>","yes":true,"t":<unix seconds>}
+//	POST http://127.0.0.1:7720/api/move/answer   (form: account, yes = 1 | 0)
 //
-// Pung looks every second. An answer younger than answerFresh whose account is
-// the claim that stands is the press, exactly as the Push's button is
-// (claimview.go): a Yes lets that account in and kicks the sync, a No holds
-// half an hour (peerclaim.go). An answer for another account, or an old one,
-// is nothing. The file is removed once read, whatever it said. It is on the
-// machine and writable by its user alone, which is what "at the machine"
-// means here, as 127.0.0.1 means it on a Mac.
+// through Schwung's background request (host_http_request_background). Pung
+// takes it from 127.0.0.1 alone, and never from a browser: what proves the
+// press is that it comes from the machine, as 127.0.0.1 proves it on a Mac.
+// An answer whose account is the claim that stands is the press, exactly as
+// the Push's button is (claimview.go): a Yes lets that account in and kicks
+// the sync, a No holds half an hour (peerclaim.go). An answer for another
+// account is nothing.
 //
-// A loopback GET with side effects was the other way (host_http_download is a
-// GET), and a GET that lets an account in is not a thing to build.
+// Until 2026-12-09 the answer was a file in Pung's folder the tool wrote. That
+// folder is under /data/UserData, which Schwung Manager's file browser serves
+// to the home network with no login, so anybody there could have written the
+// Yes (the review of 2026-12-09, docs/MOVE-EDGE-CASES.md S1): a file is no
+// longer an answer, and one left from before is removed at the start.
 
 import (
 	"encoding/json"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -67,30 +71,33 @@ func answerClaim(c *claimStore, raw []byte, now time.Time) (account string, yes,
 	return "", false, false
 }
 
-// watchAnswers: the answer file, looked at every second until stop
-func (h *Host) watchAnswers(stop <-chan struct{}) {
-	path := filepath.Join(h.dataDir, "peer", answerFile)
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-stop:
+// moveAnswerRoutes: the tool's answer, from this machine alone
+func (h *Host) moveAnswerRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/move/answer", func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		ip := net.ParseIP(host)
+		if err != nil || ip == nil || !ip.IsLoopback() || r.Header.Get("Origin") != "" || r.Header.Get("Referer") != "" {
+			fail(w, 403, "the answer is given at the machine")
 			return
-		case <-t.C:
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+		if err := r.ParseMultipartForm(1 << 16); err != nil && r.ParseForm() != nil {
+			fail(w, 400, "the form: account and yes")
+			return
 		}
-		os.Remove(path) //nolint:errcheck // (read once, whatever it said)
 		pl := h.peers
 		if pl == nil || pl.claims == nil {
-			continue
+			fail(w, 409, "no question stands")
+			return
 		}
+		yes := r.FormValue("yes") == "1" || r.FormValue("yes") == "true"
+		raw, _ := json.Marshal(claimAnswer{Account: r.FormValue("account"), Yes: yes, T: time.Now().Unix()})
 		account, yes, took := answerClaim(pl.claims, raw, time.Now())
 		switch {
 		case !took:
 			log.Printf("peers: an answer at the machine that answered no claim standing was left aside")
+			fail(w, 409, "no such question stands")
+			return
 		case yes:
 			log.Printf("peers: this deployment is in the account %s now (said yes at the machine)", short(account))
 			if pl.sync != nil {
@@ -99,7 +106,8 @@ func (h *Host) watchAnswers(stop <-chan struct{}) {
 		default:
 			log.Printf("peers: not added to the account %s (said no at the machine)", short(account))
 		}
-	}
+		writeJSON(w, 200, map[string]any{"ok": true, "yes": yes})
+	})
 }
 
 // waitForStop: until the service, or a hand, says so
@@ -116,13 +124,13 @@ func short(account string) string { return account[:min(8, len(account))] }
 // here from the moment its page and its peers are up until it is told to
 // stop. The devices, the host, the surface: none is made.
 func (h *Host) syncAlone(stop chan struct{}) {
-	go h.watchAnswers(stop)
+	os.Remove(filepath.Join(h.dataDir, "peer", answerFile)) //nolint:errcheck // (a file is no answer any more: see the head)
 	if schwungHomeDir != "" {
 		go h.watchKeepRequests(schwungHomeDir, stop) // (the tool's "keep this Set": schwungslots.go)
 		go h.watchMoveSets(schwungHomeDir, stop)     // (every Move Set's companion, for Live: movecompanion.go)
 	}
 	time.AfterFunc(5*time.Second, backgroundThreads) // (the threads the sync made since the start give way too: lockboost_linux.go)
-	log.Printf("%s: the sync alone (no engine here); the press at the machine is the file peer/%s", here.Name, answerFile)
+	log.Printf("%s: the sync alone (no engine here); the press at the machine comes from 127.0.0.1", here.Name)
 	waitForStop()
 	log.Printf("stopping")
 	close(stop)

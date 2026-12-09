@@ -156,7 +156,10 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 	had := false
 	if _, err := os.Stat(app); err == nil {
 		if err := os.Rename(app, old); err != nil {
-			return err
+			os.RemoveAll(fresh)
+			// the Pung of before was stopped above: started again where it stands (the review of 2026-12-09)
+			exec.Command(filepath.Join(app, "pung"), append([]string{"-agent", "install"}, macPungArgs()...)...).Run() //nolint:errcheck
+			return fmt.Errorf("the Pung of before could not be put aside (%v): it plays on as it was; try again", err)
 		}
 		had = true
 	}
@@ -220,7 +223,10 @@ func removeMac(everything bool) error {
 	if everything {
 		return os.RemoveAll(macSupport())
 	}
-	return nil
+	// its identity goes in any case (its key, its grant, its roster): a Mac given away or sold that gets Pung again is
+	// a new deployment that joins by its player's sign-in, never the old account by itself (the review of 2026-12-09,
+	// as on a Move); sounds, samples and settings stay
+	return os.RemoveAll(filepath.Join(macSupport(), "peer"))
 }
 
 // ---- the door in the Dock ----------------------------------------------------

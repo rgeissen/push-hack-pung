@@ -7,15 +7,22 @@
  * screen. It reads what Pung answers on this Move (127.0.0.1:7720) and shows
  * how the sync stands; and when an account on pung.live asks for this Move,
  * it shows the question and takes the Yes or No - the press that only hands
- * at the machine can make. The answer goes to Pung as a file it watches
- * (<data>/peer/answer), which is what a tool's script can write.
+ * at the machine can make. The answer goes to Pung on this Move itself, a POST
+ * to 127.0.0.1 through Schwung's background request: Pung takes it from there
+ * alone (src/claimanswer.go). It was a file until 2026-12-09, and Schwung
+ * Manager serves the folder it was in to the home network with no login.
+ *
+ * Nothing here waits for Pung: what it says is asked in the background and read
+ * a second later, so a slow Pung never holds this screen or the Back button.
  *
  * And it keeps this Set as a stack: the top row of pads, lit while nothing is asked. The press is a file Pung
  * watches (<data>/schwung/keep); what came of it is a file it writes (<data>/schwung/kept.json): the stack's name,
  * on the player's other Pungs within seconds, and on the network where they share stacks (src/schwungslots.go).
  *
  * What a tool's script has (Schwung docs/API.md): the 128x64 display, the
- * pads' notes and LEDs, host_http_download, host_read_file, host_write_file.
+ * pads' notes and LEDs, host_http_download_background, host_http_request_background
+ * (Schwung 0.9.8 on; Pung Sync needs 1.3 for its boot picker), host_read_file,
+ * host_write_file.
  */
 
 // (Schwung's colour table has no BrightGreen: the import read undefined and the pads came up yellow, 2026-12-03)
@@ -25,7 +32,7 @@ const W = 128, H = 64;
 const PUNG = "http://127.0.0.1:7720";
 const DATA = "/data/UserData/pung";
 const TMP = DATA + "/tmp";
-const ANSWER = DATA + "/peer/answer";
+const TARGETS = "/data/UserData/boot-targets/default";   // what the Move starts into
 const KEEP = DATA + "/schwung/keep", KEPT = DATA + "/schwung/kept.json";
 const KEEP_ROW = 24;                 // the top row of pads (8 a row, bottom-left first): keep this Set
 
@@ -37,6 +44,7 @@ let frame = 0;
 let ident = null;                    // /api/peers/identity: in, account, claim.waiting, pair_code
 let peers = null;                    // /api/peers: peers and how each stands
 let pungUp = false;
+let misses = 0;                      // seconds in a row Pung said nothing
 let sent = null;                     // {yes, until}: what was just answered, shown for a moment
 let padLit = false;                  // the pads are lit for a question
 let padColors = new Array(PADS).fill(Black);
@@ -45,17 +53,23 @@ let keeping = null;                  // {at, until}: a keep asked for; then what
 
 /* ---- reading Pung ---- */
 
+// readJSON: what the last background ask of this path brought (null: nothing yet, or nothing came), and the next ask
 function readJSON(path, dest) {
     host_ensure_dir(TMP);
-    if (!host_http_download(PUNG + path, dest)) return null;
-    try { return JSON.parse(host_read_file(dest) || "null"); } catch (e) { return null; }
+    let got = null;
+    try { got = JSON.parse(host_read_file(dest) || "null"); } catch (e) { got = null; }
+    try { host_write_file(dest, ""); } catch (e) { /* */ }
+    host_http_download_background(PUNG + path, dest);
+    return got;
 }
 
 function refresh() {
     const id = readJSON("/api/peers/identity", TMP + "/identity.json");
-    pungUp = id !== null && id.ok === true;
-    ident = pungUp ? id : null;
-    if (pungUp && (frame % (3 * TICKS_PER_S)) === 0) peers = readJSON("/api/peers", TMP + "/peers.json");
+    if (id !== null && id.ok === true) { ident = id; misses = 0; }
+    else misses++;
+    pungUp = ident !== null && misses < 3;          // (a second or two without an answer is a slow Pung, not a gone one)
+    if (!pungUp) ident = null;
+    if (pungUp && (frame % (3 * TICKS_PER_S)) === 0) { const p = readJSON("/api/peers", TMP + "/peers.json"); if (p) peers = p; }
     if (!pungUp) peers = null;
 }
 
@@ -66,9 +80,23 @@ function waiting() { return ident && ident.claim && ident.claim.waiting ? ident.
 function answer(yes) {
     const w = waiting();
     if (!w) return;
-    const ok = host_write_file(ANSWER, JSON.stringify({ account: w.account, yes: yes, t: Math.floor(Date.now() / 1000) }));
-    sent = { yes: yes, ok: ok, until: frame + 4 * TICKS_PER_S };
+    host_ensure_dir(TMP);
+    try { host_write_file(TMP + "/answer.status", ""); } catch (e) { /* */ }
+    const ok = host_http_request_background({
+        url: PUNG + "/api/move/answer", method: "POST",
+        body_form: [{ name: "account", value: String(w.account) }, { name: "yes", value: yes ? "1" : "0" }],
+        response_path: TMP + "/answer.json", status_path: TMP + "/answer.status", timeout_seconds: 10 });
+    sent = { yes: yes, ok: ok ? null : false, until: frame + 12 * TICKS_PER_S };   // (ok: null until Pung's answer is read)
     if (ident && ident.claim) ident.claim.waiting = null;   // (the question is answered here; Pung confirms within a second)
+}
+
+// readSent: what Pung said to the answer (its status file, written when the request is over)
+function readSent() {
+    if (!sent || sent.ok !== null) return;
+    let s = null;
+    try { s = JSON.parse(host_read_file(TMP + "/answer.status") || "null"); } catch (e) { s = null; }
+    if (s && typeof s.http_status === "number") { sent.ok = s.http_status === 200; sent.until = frame + 4 * TICKS_PER_S; }
+    else if (frame > sent.until) sent.ok = false;
 }
 
 /* ---- keeping this Set ---- */
@@ -93,7 +121,12 @@ function drawKept() {
     header("Keep this Set");
     const r = keeping.result;
     let y = 16;
-    if (!r) { centered(26, "Keeping..."); return; }
+    if (!r) {
+        const s = Math.floor((frame - keeping.at) / TICKS_PER_S);
+        centered(22, "Keeping the Set");
+        if (s >= 2) centered(34, s + " s");
+        return;
+    }
     const lines = r.ok ? wrap("Kept as " + (r.name || "a stack") + ". On your other Pungs in seconds.") : wrap(r.error || "It was not kept.");
     for (const l of lines.slice(0, 4)) { centered(y, l); y += LINE; }
 }
@@ -162,17 +195,34 @@ function who(w) {
     return a.length > 10 ? a.slice(0, 10) + "..." : a;
 }
 
+// standsFor: how long the question still stands, in two or three letters for the header's right end ("9m", "<1m"):
+// unanswered, it goes, and is asked again only by a press on pung.live (docs/WAITING.md in core, rule 7)
+function standsFor(w) {
+    const until = Date.parse(w.until || "");
+    if (!(until > 0)) return "";
+    const left = until - Date.now();
+    return left > 90000 ? Math.round(left / 60000) + "m" : left > 0 ? "<1m" : "";
+}
+
 function drawQuestion(w) {
     header("Let this Move in?");
     print(X, 13, fit(who(w)), 1);
     paragraph(24, "It shares firmware, samples and presets.", 3);
     foot("< Yes", "No >");     // (the left four pad columns, the right four)
+    const t = standsFor(w);    // (between them, the time it still stands)
+    if (t) print(Math.floor((W - text_width(t)) / 2), 55, t, 1);
 }
 
 function drawStanding() {
     header("Pung Sync");
-    if (!pungUp) {
-        paragraph(13, "Pung is not running here. Restart the Move.", 4);
+    if (!pungUp && misses < 3) {
+        paragraph(13, "Asking Pung Sync...", 2);         // (the first answer comes a second after the tool opens)
+    } else if (!pungUp) {
+        // why it is not running, in the player's words: the Move started without it (the picker's choice), or it stopped
+        let target = "";
+        try { target = (host_read_file(TARGETS) || "").trim(); } catch (e) { target = ""; }
+        if (target && target !== "schwung-pung") paragraph(13, "Off. At start, press Back, pick Schwung + Pung Sync.", 4);
+        else paragraph(13, "Not answering yet. If this stays, restart the Move.", 4);
     } else if (!ident.in) {
         let y = paragraph(13, "Not in an account. On pung.live, Deployments, add:", 3);
         const ip = (typeof host_get_device_ip === "function" && host_get_device_ip()) || "";
@@ -201,7 +251,8 @@ function drawStanding() {
 function drawSent() {
     header("Pung Sync");
     let text;
-    if (!sent.ok) text = "The answer was not written. Try again.";
+    if (sent.ok === null) text = "Sending your answer...";
+    else if (!sent.ok) text = "Pung did not take the answer. Try again.";
     else if (sent.yes) text = "Yes. This Move is in the account now.";
     else text = "No. Nothing of this Move went anywhere.";
     let y = 20;
@@ -229,7 +280,7 @@ function paintPads(question, keep) {
 /* ---- lifecycle ---- */
 
 globalThis.init = function () {
-    frame = 0; ident = null; peers = null; pungUp = false; sent = null; keeping = null;
+    frame = 0; ident = null; peers = null; pungUp = false; misses = 0; sent = null; keeping = null;
     padColors = new Array(PADS).fill(Black); padInit = false; padLit = false;
     refresh();
 };
@@ -240,6 +291,7 @@ globalThis.tick = function () {
     clear_screen();
     const w = waiting();
     if (keeping && (frame % 11) === 0) readKept();
+    if (sent && (frame % 11) === 0) readSent();
     if (sent && frame < sent.until) { drawSent(); paintPads(false); }
     else if (keeping && !w && (!keeping.result || frame < keeping.until)) { drawKept(); paintPads(false); }
     else { sent = null; if (keeping && keeping.result) keeping = null; if (w) drawQuestion(w); else drawStanding(); paintPads(!!w, !w && pungUp); }

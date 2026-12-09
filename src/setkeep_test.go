@@ -189,7 +189,11 @@ func (f *fakeLive) call(ns, cmd string, a map[string]any) (json.RawMessage, erro
 			Selected int  `json:"selected"`
 		}{Selected: f.selected}
 		for i, n := range f.tracks {
-			out.Tracks = append(out.Tracks, tr{i, n, "midi"})
+			kind := "midi" // (as Live's Remote Script says: an audio track is "audio")
+			if strings.Contains(n, "Audio") {
+				kind = "audio"
+			}
+			out.Tracks = append(out.Tracks, tr{i, n, kind})
 		}
 		b, _ := json.Marshal(out)
 		return b, nil

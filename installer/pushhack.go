@@ -83,22 +83,9 @@ func installPushHack(ableton, root *client, ref string, say func(string)) error 
 			return err
 		}
 		root.ok("chown ableton:users " + shellQuote(dir))
-		root.ok("/etc/init.d/push-hack-" + h.id + " stop")
-		// a shared library the running Push software maps is replaced as root; the rest as ableton
-		cp := ableton
-		if strings.HasSuffix(h.binary, ".so") {
-			cp = root
-		}
-		if err := cp.copyBytes(bin, dir+"/"+h.binary, 0o755); err != nil {
-			return err
-		}
-		root.ok("chmod +x " + shellQuote(dir+"/"+h.binary))
 		hj, err = rewriteHackJSON(hj, ud, ph, dir)
 		if err != nil {
 			return fmt.Errorf("%s hack.json: %w", h.id, err)
-		}
-		if err := ableton.copyBytes(hj, dir+"/hack.json", 0o644); err != nil {
-			return err
 		}
 		svc := "push-hack-" + h.id
 		var script []byte
@@ -111,12 +98,41 @@ func installPushHack(ableton, root *client, ref string, say func(string)) error 
 		} else {
 			script = []byte(initScript(svc, h.id, dir, h.binary, ph+"/logs/"+h.id+".log"))
 		}
-		if err := enableService(root, svc, script); err != nil {
-			return fmt.Errorf("%s: %w", h.id, err)
+		if err := root.putHack(h, dir, svc, bin, hj, script, say); err != nil {
+			return err
 		}
 	}
 	say("Push Hack: the Remote Script")
 	return installRemoteScript(ableton, ud, ref)
+}
+
+// putHack: one hack's files put in place. Every new file beside its place first, while the hack still runs; then
+// stopped, moved in and started by ONE script on the Push, detached from this session: a laptop that sleeps or an
+// installer that is closed no longer leaves a hack stopped with its program half replaced (the review of 2026-12-09).
+// push-display's start restarts the Push's software, Live with it: the Set is saved first and Live's question answered
+// after, as around every restart.
+func (root *client) putHack(h coreHack, dir, svc string, bin, hj, script []byte, say func(string)) error {
+	if err := root.copyBytes(bin, dir+"/"+h.binary+".new", 0o755); err != nil {
+		return err
+	}
+	if err := root.copyBytes(hj, dir+"/hack.json.new", 0o644); err != nil {
+		return err
+	}
+	if err := root.copyBytes(script, "/etc/init.d/"+svc+".new", 0o755); err != nil {
+		return err
+	}
+	if h.id == "push-display" {
+		say("Saving your Set (the Push's software restarts next)")
+		root.run(saveSetScript) //nolint:errcheck
+	}
+	if err := root.placeHack(svc, dir, h.binary, !strings.HasSuffix(h.binary, ".so")); err != nil {
+		return fmt.Errorf("%s: %w", h.id, err)
+	}
+	if h.id == "push-display" {
+		say("Answering Live's question (Live comes back with your Set)")
+		root.run(answerRecoveryScript) //nolint:errcheck
+	}
+	return nil
 }
 
 // rewriteHackJSON: ${USER_DATA} filled in, and where the hack lives
@@ -239,4 +255,50 @@ func installRemoteScript(ableton *client, ud, ref string) error {
 		}
 	}
 	return nil
+}
+
+// placeHack: a hack's new files (beside their places as .new) put in by one script on the Push, detached from this
+// session: the service stopped, the files moved in, its start-up links made, the service started; waited for by its
+// marker. ableton: the program is the ableton user's (a shared library the Push's software maps is root's)
+func (c *client) placeHack(svc, dir, binary string, ableton bool) error {
+	marker := dir + "/.placed"
+	own := "root:root"
+	if ableton {
+		own = "ableton:users"
+	}
+	script := hackPlaceScript(svc, dir, binary, own, "ableton:users", marker, "/etc")
+	if _, err := c.run("(setsid sh -c " + shellQuote(script) + " </dev/null >/dev/null 2>&1 &) ; echo started"); err != nil {
+		return err
+	}
+	for i := 0; i < 240; i++ {
+		time.Sleep(500 * time.Millisecond)
+		out, err := c.run("cat " + shellQuote(marker) + " 2>/dev/null")
+		if out = strings.TrimSpace(out); err != nil || out == "" {
+			continue
+		}
+		c.ok("rm -f " + shellQuote(marker))
+		switch out {
+		case "0":
+			return nil
+		case "failed":
+			return fmt.Errorf("its new files could not be put in place; the one before was started again")
+		}
+		return fmt.Errorf("its service did not start (%s)", out)
+	}
+	return fmt.Errorf("putting it in place took longer than two minutes; it goes on on the Push by itself")
+}
+
+// hackPlaceScript: the script placeHack runs (etc: where init.d and the rc folders are; a test's own folder). The marker
+// says the service's start's status, or "failed" where a file could not be moved in: then the hack as it was (the
+// moves are renames, so its program is whole) is started again rather than left stopped.
+func hackPlaceScript(svc, dir, binary, own, ownJSON, marker, etc string) string {
+	q, d, i := shellQuote, shellQuote(dir), shellQuote(etc+"/init.d/"+svc)
+	return fmt.Sprintf(`rm -f %[1]s; %[2]s stop >/dev/null 2>&1
+if mv -f %[3]s/%[4]s.new %[3]s/%[4]s && chmod 755 %[3]s/%[4]s && chown %[5]s %[3]s/%[4]s && mv -f %[3]s/hack.json.new %[3]s/hack.json && chown %[6]s %[3]s/hack.json && mv -f %[2]s.new %[2]s && chmod 755 %[2]s; then
+  if command -v update-rc.d >/dev/null 2>&1 && test %[7]s = /etc; then update-rc.d %[8]s defaults >/dev/null 2>&1 || true
+  else for n in 2 3 4 5; do test -d %[7]s/rc$n.d && ln -sf /etc/init.d/%[8]s %[7]s/rc$n.d/S99%[8]s; done; fi
+  %[2]s start >/dev/null 2>&1; echo $? > %[1]s
+else
+  %[2]s start >/dev/null 2>&1; echo failed > %[1]s
+fi`, q(marker), i, d, binary, own, ownJSON, q(etc), svc)
 }

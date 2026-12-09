@@ -37,6 +37,18 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 			return
 		}
 	}
+	// An emulator still starting (its status says Booting or Starting: the firmware being read and run) plays
+	// nothing yet: the screen says so, with its time, rather than an instrument's panel at rest (docs/WAITING.md)
+	if d, _ := u.pungDevice(); d != nil && p.Kind != "add" {
+		if what, since := u.starting(d); what != "" {
+			rect(img, 0, 0, scrW, scrH, cBlack)
+			rect(img, 0, 0, scrW, 2, sc)
+			label(img, scrW/2, 62, fitLabel(strings.ToUpper(what), 900), cFg, 0)
+			label(img, scrW/2, 84, "IT PLAYS AS SOON AS IT HAS STARTED: NOTHING TO PRESS", cDim, 0)
+			label(img, scrW/2, 104, fmt.Sprintf("%d:%02d", int(since.Seconds())/60, int(since.Seconds())%60), cDim, 0)
+			return
+		}
+	}
 	// the sound as it is now, for the live pictures (livehub.go)
 	ls := u.liveSess()
 	u.liveOut, u.liveDrew = liveOut{}, false
@@ -889,4 +901,39 @@ func (u *surface) takeoverInfo(p position, cm *compMeta, b *bank, comp *ovCompar
 	return map[string]any{"$page": page, "$pages": pages, "$knobs": knobs, "$name": p.Name, "$track": track, "$live": u.liveInfo(),
 		"$wheel": u.open && u.inner && comp.wheel != "", "$tabs": tabs, "$tab": tab,
 		"$segmode": "", "$segment": "", "$segments": segList(comp)}
+}
+
+// starting: what a device that is still starting says it does ("Booting the Virus TI"), and for how long; "" when it
+// plays. Its status is read at most twice a second (a call into the module), and only a start that has lasted a second
+// is shown: most boot in under two (NATIVE-MODULES.md).
+func (u *surface) starting(d *device) (string, time.Duration) {
+	if d == nil {
+		return "", 0
+	}
+	if d != u.bootDev || time.Since(u.bootRead) > 500*time.Millisecond {
+		st := statusOf(d)
+		st = strings.TrimSpace(st)
+		if !(strings.HasPrefix(st, "Booting") || strings.HasPrefix(st, "Starting")) {
+			st = ""
+		}
+		if d != u.bootDev || (st != "" && u.bootWhat == "") {
+			u.bootSince = time.Now()
+		}
+		u.bootDev, u.bootWhat, u.bootRead = d, st, time.Now()
+	}
+	if u.bootWhat == "" || time.Since(u.bootSince) < time.Second {
+		return "", 0
+	}
+	return u.bootWhat, time.Since(u.bootSince)
+}
+
+// statusOf: what a device's module says of itself ("status"); a test's own stand-in in starting's test
+var statusOf = moduleStatus
+
+func moduleStatus(d *device) string {
+	if d.s == nil {
+		return ""
+	}
+	st, _ := d.s.Get("status")
+	return st
 }

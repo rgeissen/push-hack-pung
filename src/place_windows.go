@@ -133,3 +133,6 @@ func knownFolder(id *syscall.GUID) string {
 
 // soundsBase: the folder whose presets/ is the sound store: Pung's own (main.go; a Move's is Schwung's)
 func soundsBase(exeDir string) string { return exeDir }
+
+// serviceLog: none here: the launch agent (a Mac) and the start at sign-in (a PC) name the log as PUNG_LOG
+const serviceLog = ""

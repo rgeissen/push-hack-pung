@@ -681,7 +681,14 @@ func (n *network) callJSON(ctx context.Context, m *netMember, method, path strin
 }
 
 // greet: hello to a member, and what it answers
-func (n *network) greet(ctx context.Context, m *netMember) (*netHello, error) {
+func (n *network) greet(ctx context.Context, m0 *netMember) (*netHello, error) {
+	// a copy, taken under the lock: the network's loop rewrites a member's fields as it learns (learn), and the
+	// greeting read them unguarded (a data race the race detector found in TestAPackageIsAskedOnlyOfItsOwnPlatform,
+	// 2026-12-09)
+	n.mu.Lock()
+	mc := *m0
+	n.mu.Unlock()
+	m := &mc
 	var out struct {
 		Hello netHello    `json:"hello"`
 		Grant signedGrant `json:"grant"`

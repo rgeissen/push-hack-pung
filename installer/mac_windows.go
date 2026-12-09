@@ -264,7 +264,10 @@ func pcApprove(say func(string)) error {
 		return fmt.Errorf("the plugin's folder (%s) could not be made for you (Windows answered %d)", b, code)
 	}
 	if firewall && fwNeeded(exe) {
-		return fmt.Errorf("Pung's rule could not be written into Windows' firewall (Windows answered %d): another firewall, or your organisation's settings, may decide it", code)
+		// not a reason to install nothing: Pung plays, and calls its player's other Pungs; only they cannot call this
+		// PC (another firewall, an organisation's settings). Said in the log and the report, the install goes on (the
+		// review of 2026-12-09: a managed or school PC got no Pung at all)
+		note("Pung's rule could not be written into Windows' firewall (Windows answered %d): Pung is installed; your other Pungs cannot call this PC, it calls them", code)
 	}
 	return nil
 }
@@ -366,7 +369,10 @@ func installMac(rel release, done, total func(int64), say func(string)) error {
 	if _, err := os.Stat(app); err == nil {
 		if err := renameSoon(app, old); err != nil {
 			os.RemoveAll(fresh)
-			return fmt.Errorf("the Pung of before is still in use: %w", err)
+			// the Pung of before was stopped above: started again where it stands, or it stayed stopped and was not
+			// started at sign-in any more until the installer ran again (the review of 2026-12-09)
+			run(pcExe(), append([]string{"-agent", "install"}, pcPungArgs()...)...) //nolint:errcheck
+			return fmt.Errorf("the Pung of before is in use by another program (an antivirus scan, a window on its folder): it plays on as it was; try again in a minute: %w", err)
 		}
 		had = true
 	}
@@ -505,7 +511,10 @@ func removeMac(everything bool) error {
 	if everything {
 		return removeSoon(pcSupport())
 	}
-	return nil
+	// its identity goes in any case (its key, its grant, its roster): a PC given away or sold that gets Pung again is a
+	// new deployment that joins by its player's sign-in, never the old account by itself (the review of 2026-12-09, as
+	// on a Move); sounds, samples and settings stay
+	return removeSoon(filepath.Join(pcSupport(), "peer"))
 }
 
 func removeSoon(p string) error {

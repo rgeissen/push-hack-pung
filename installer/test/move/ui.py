@@ -11,17 +11,11 @@ with sync_playwright() as p:
     pg.goto(url)
     pg.wait_for_selector("#panel h1", timeout=20000)
     time.sleep(1.5)  # (the release is read in the background)
-    ok(pg.query_selector("#pick-move") is None and "Move" not in pg.inner_text("#panel"), "no Move before the gesture")
-    for i in range(4):
-        pg.click(".logo"); time.sleep(0.15)
-    time.sleep(1.2)
-    ok(pg.query_selector("#pick-move") is None, "four presses on the logo offer nothing")
-    time.sleep(2.5)  # (the four fall out of the three seconds)
-    for i in range(5):
-        pg.click(".logo"); time.sleep(0.15)
     pg.wait_for_selector("#pick-move", timeout=10000)
+    ok(pg.query_selector(".logo") is not None, "the page has its logo")
     tag = pg.inner_text("#pick-move .tag")
-    ok(tag.strip().lower() == "experimental", "five presses offer an Ableton Move, marked experimental (%r)" % tag)
+    ok(tag.strip().lower() == "beta", "an Ableton Move is offered from the start, marked beta (%r)" % tag)
+    ok("open in Live" in pg.inner_text("#pick-move"), "the Move's choice names the Sets in Live")
     pg.screenshot(path=out + "/1-choose.png", full_page=True)
     pg.click("#pick-move")
     pg.wait_for_selector("text=Find your Move", timeout=20000)
@@ -42,6 +36,7 @@ with sync_playwright() as p:
     txt = pg.inner_text("#panel")
     ok("1.9.5" in txt, "the check reads Schwung 1.9.5")
     ok("Install Pung Sync" in txt, "the button installs Pung Sync")
+    ok("in place of Movy" in txt and "now: Movy" in txt, "the check says the Move starts into Movy now, and what changes")
     pg.screenshot(path=out + "/3-ready.png", full_page=True)
     pg.click("#install")
     try:
@@ -53,6 +48,8 @@ with sync_playwright() as p:
     txt = pg.inner_text("#panel")
     ok("Connect it on pung.live" in txt and "joins your account" in txt, "done: the hand-off to pung.live, joining by the sign-in")
     ok("firmware, samples and presets" in txt, "done: what travels is named")
+    hrefs = [a.get_attribute("href") for a in pg.query_selector_all("#panel a")]
+    ok("https://pung.live/move.html" in hrefs and "https://pung.live/move-faq.html" in hrefs, "done: the guide and the questions are linked")
     steps = pg.inner_text(".steps") if pg.query_selector(".steps") else ""
     ok("Downloading Pung" in steps and "Restarting the Move" in steps and "runs on your Move" in steps,
        "the steps: the download, the restart, Pung beside Schwung")

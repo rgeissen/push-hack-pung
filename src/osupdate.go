@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // (variables: the tests point them at stand-ins)
@@ -79,11 +80,27 @@ func (o *osUpdate) change(ready bool) {
 		o.mu.Unlock()
 		return
 	}
+	release, holder := holdLive("os-update", map[bool]string{true: "Getting the Push ready for an update", false: "Switching the display back on"}[ready], 60*time.Second, 8*time.Minute, false)
+	if holder != nil {
+		o.err = holder.waitsFor()
+		o.mu.Unlock()
+		return
+	}
 	o.busy, o.err = what, ""
 	o.mu.Unlock()
 	go func() {
-		// the Set first, always: Live restarts with the hook's change
-		log.Printf("os update: %s", saveSet())
+		defer release()
+		// the Set first, always: Live restarts with the hook's change; nothing restarts where it could not be saved
+		said := saveSet()
+		log.Printf("os update: %s", said)
+		if !saveOK(said) {
+			o.mu.Lock()
+			o.busy, o.err = "", "Your Set could not be saved first ("+strings.TrimPrefix(said, "save: ")+"): nothing was changed. Save it on the Push and press again."
+			o.mu.Unlock()
+			endLive("os-update", o.err, true)
+			return
+		}
+		stepLive("os-update", 1)
 		out, err := exec.Command(displayService, arg).CombinedOutput()
 		live := false
 		why := ""
@@ -93,6 +110,7 @@ func (o *osUpdate) change(ready bool) {
 		case ready == hooked():
 			why = "the Push's start-up script did not change"
 		default:
+			stepLive("os-update", 2)
 			if live = answerLive(); !live {
 				why = "Live did not come back by itself: look at the Push's screen"
 			}
@@ -100,6 +118,8 @@ func (o *osUpdate) change(ready bool) {
 		o.mu.Lock()
 		o.busy, o.err, o.live = "", why, live
 		o.mu.Unlock()
+		done := map[bool]string{true: "The Push is ready for an Ableton update, and Live is back with your Set", false: "The display is back, and Live with your Set"}[ready]
+		endLive("os-update", map[bool]string{true: done, false: why}[why == ""], why != "")
 		log.Printf("os update: %s (%s)%s", map[bool]string{true: "the Push is ready for an Ableton update: the display hook is out", false: "the display hook is back"}[ready], arg, map[bool]string{true: "", false: "; " + why}[why == ""])
 	}()
 }
@@ -219,3 +239,10 @@ for _ in range(150):
         else: print("no input port")
     time.sleep(1)
 PY`
+
+// saveOK: what saveSet said lets Live restart: the Set written, or nothing to write (no change since it was saved, a
+// Set kept outside Live's Sets folder, which Push's Save writes where it stands), or no Live running (nothing to lose).
+// Anything else (the save could not be sent at all) holds the restart (the review of 2026-12-09, P11)
+func saveOK(said string) bool {
+	return strings.HasPrefix(said, "saved ") || strings.Contains(said, "nothing written") || strings.Contains(said, "no input port")
+}

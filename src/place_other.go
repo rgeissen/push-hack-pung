@@ -32,3 +32,7 @@ const loopbackOnly = false
 
 // pushLinks: the links to the Move paths modules name are made here (userdata.go)
 const pushLinks = true
+
+// serviceLog: where the service writes a Push's log (/etc/init.d/push-hack-pung appends to it), trimmed by Pung
+// (agentlog.go)
+const serviceLog = "/data/push-hack/logs/pung.log"

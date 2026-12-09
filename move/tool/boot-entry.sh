@@ -1,5 +1,5 @@
 #!/bin/sh
-# boot-entry.sh: the boot target "Schwung + Pung sync" on an Ableton Move.
+# boot-entry.sh: the boot target "Schwung + Pung Sync" on an Ableton Move.
 #
 # Schwung's selector (/opt/move/Move) execs this when the registry's default
 # names schwung-pung. It starts Pung's sync beside Schwung, then hands over to
@@ -13,6 +13,13 @@ DATA=/data/UserData/pung
 SCHWUNG=/data/UserData/schwung
 
 mkdir -p "$DATA"
+# the log kept small: past 4 MB it goes to pung.log.1 (the one before is dropped), as a Mac's at its start; nobody turns
+# a Move's log over, and it grew on /data for good (the review of 2026-12-09, S7). Downloads cut off long ago (a part
+# whose sender has gone) are cleared at the same time (S8)
+if [ -f "$DATA/pung.log" ] && [ "$(wc -c < "$DATA/pung.log" 2>/dev/null || echo 0)" -gt 4194304 ]; then
+    mv -f "$DATA/pung.log" "$DATA/pung.log.1"
+fi
+find "$DATA/peer/incoming" -name '*.part' -mtime +2 -exec rm -f {} \; 2>/dev/null
 # a Pung left from before (an install's restart of the Move's software, a hand): it goes first, or
 # the new one waits on the port it holds (a stop by TERM: its states are filed)
 pkill -TERM -x pung 2>/dev/null

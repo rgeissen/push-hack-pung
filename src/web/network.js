@@ -514,7 +514,7 @@
   function act(o) {
     if (PUBLIC) return `<span class="nb-look" aria-hidden="true"></span>`;
     if (loadable(o)) return `<button type="button" class="btn primary" data-load="${esc(o.id)}">${loadWord()}</button>`;
-    if (o.kind === "collection" && TAKES.has(o.id)) return takingHTML(o.id);
+    if (TAKES.has(o.id)) return takingHTML(o.id); // (a take running, of any kind: Pung's state, not this page's)
     if (o.kind === "collection" && o.here && o.missing > 0) return `<button type="button" class="btn" data-take="collection/${esc(o.id)}" title="${esc(plural(o.missing, "preset"))} of it could not be had when it was taken">${missingWord(o.missing)}</button>`;
     if (o.here) return `<span class="nb-here">here</span>`;
     if (o.kind === "module") return `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`;
@@ -534,11 +534,20 @@
   function takingHTML(id) {
     const j = TAKES.get(id) || { state: "fetching" };
     const pct = j.total ? Math.round((100 * j.done) / j.total) : null;
-    let say = "asking for it…";
+    if (window.PungWait) {
+      // a status strip (wait.js): the verb, a meter, the figure; what else there is to say on a line of its own, never
+      // strung on with dots (the owner, 2026-12-09)
+      const pause = j.state === "waiting" ? Math.max(0, Math.ceil((new Date(j.until) - Date.now()) / 1000)) : 0;
+      const fig = j.total ? `${j.done} of ${j.total}` : "";
+      const note = j.state === "waiting" ? `A holder asked for a pause: about ${pause} s more`
+        : j.missed && j.missed.length ? `${j.missed.length} could not be had` : "";
+      return `<span class="nb-taking wt-inline" data-taking="${esc(id)}">${PungWait.strip({ state: "running", verb: "Taking it in", share: pct === null ? null : pct / 100, fig })}${note ? `<span class="wt-note">${esc(note)}</span>` : ""}</span>`;
+    }
+    let say = j.total ? "" : "Taking it in";
     if (j.state === "waiting") {
       const s = Math.max(0, Math.ceil((new Date(j.until) - Date.now()) / 1000));
-      say = `${j.done} of ${j.total} · a holder asks for a pause, ${s} s`;
-    } else if (j.total) say = `${j.done} of ${j.total}${j.missed && j.missed.length ? ` · ${j.missed.length} not had` : ""}`;
+      say = `${j.done} of ${j.total}, a holder asks for a pause, ${s} s`;
+    } else if (j.total) say = `${j.done} of ${j.total}${j.missed && j.missed.length ? `, ${j.missed.length} not had` : ""}`;
     return `<span class="nb-taking" data-taking="${esc(id)}">
       <span class="progress" role="progressbar" aria-label="Taking the collection in"${pct !== null ? ` aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"` : ""}><i style="width:${pct !== null ? pct : 100}%" class="${pct === null ? "indet" : ""}${j.state === "waiting" ? " paused" : ""}"></i></span>
       <span class="pstate">${esc(say)}</span></span>`;
@@ -801,12 +810,11 @@
 
   async function take(b, what) {
     const [kind, id] = what.split("/");
-    if (kind === "collection") {
-      // its bar where the button was, for as long as it comes in
-      TAKES.set(id, { id, state: "fetching" });
-      if (b) b.outerHTML = takingHTML(id);
-      watchTakes();
-    } else if (b) { b.disabled = true; b.textContent = "taking…"; }
+    // its status where the button was, for as long as it comes in: drawn from Pung's own state (a job it runs to its end
+    // whatever this page does), so neither the page's refresh nor a reload turns it back into a button meanwhile
+    TAKES.set(id, { id, state: kind === "collection" ? "fetching" : "taking", single: kind !== "collection" });
+    if (b) b.outerHTML = takingHTML(id);
+    watchTakes();
     const v = await post("/api/network/take", { kind, id });
     if (v.ok === false) {
       toast(v.error, true);

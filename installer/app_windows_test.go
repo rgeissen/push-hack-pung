@@ -100,8 +100,14 @@ func TestTheAppGoesInAndOutWithPung(t *testing.T) {
 
 	// Pung removed with the app open: the app, its entry and its association go
 	c = open()
+	os.MkdirAll(filepath.Join(pcSupport(), "peer"), 0o755)                            //nolint:errcheck
+	os.WriteFile(filepath.Join(pcSupport(), "peer", "key.pem"), []byte("key"), 0o600) //nolint:errcheck
 	if err := removeMac(false); err != nil {
 		t.Fatalf("remove: %v", err)
+	}
+	// its identity goes; a PC given away never rejoins the old account by itself (2026-12-09)
+	if _, err := os.Stat(filepath.Join(pcSupport(), "peer")); !os.IsNotExist(err) {
+		t.Errorf("its identity is still there")
 	}
 	ended(c, "remove")
 	if isFile(pcAppExe()) {

@@ -273,6 +273,13 @@ func wrapFile(name string) string {
 // devices and says so when one is loaded; the switch below is the way out)
 var maxForLive = func() bool {
 	m, _ := filepath.Glob(maxInLive())
+	if len(m) == 0 && !onWindows {
+		// a Live in the player's own Applications folder (the installer finds one there too): it carries Max as well
+		// (the review of 2026-12-09)
+		if home, err := os.UserHomeDir(); err == nil {
+			m, _ = filepath.Glob(filepath.Join(home, strings.TrimPrefix(maxInLive(), "/")))
+		}
+	}
 	return len(m) > 0
 }
 

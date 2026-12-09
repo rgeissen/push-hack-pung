@@ -347,6 +347,20 @@
 
   async function importFiles(files) {
     if (!v) return;
+    if (window.PungWait) {
+      let added = 0;
+      const mod = v.module;
+      await PungWait.send($("snd-status"), files, async (f, progress) => {
+        const r = await PungWait.upload("POST", `/api/sounds/${encodeURIComponent(mod)}/import`, f, progress);
+        if (!r.ok) return { ok: false, error: r.error || "not read" };
+        added += (r.added || []).length;
+        const left = (r.skipped || []).length;
+        return { ok: true, note: `${(r.added || []).length} sound${(r.added || []).length === 1 ? "" : "s"}${left ? `, ${left} left out` : ""}` };
+      }, { added: () => `${added} sound${added === 1 ? "" : "s"} added` });
+      source = "user";
+      await load(false);
+      return;
+    }
     let added = 0, skipped = [];
     for (const f of files) {
       const res = await fetch(`/api/sounds/${encodeURIComponent(v.module)}/import`, { method: "POST", body: f }).then((x) => x.json()).catch(() => ({ ok: false }));

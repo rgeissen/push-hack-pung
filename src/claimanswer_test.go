@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,5 +55,39 @@ func TestTheAnswerFileIsThePress(t *testing.T) {
 	// an answer with no question standing
 	if _, _, took := answerClaim(c2, raw("acct-a", true, now), now); took {
 		t.Fatal("an answer with nothing waiting was taken")
+	}
+}
+
+// The press at a Move is a call from the Move itself: the tool's answer from 127.0.0.1 is taken; the same call from
+// anywhere else on the network, or from a browser (an Origin), is refused; and a file in Pung's folder (which Schwung
+// Manager serves to the home network with no login) is no answer any more (the review of 2026-12-09, S1).
+func TestTheAnswerAtAMoveComesFromTheMoveItself(t *testing.T) {
+	c := newClaims(t.TempDir())
+	c.wants("acct-a", "Rainer")
+	h := &Host{dataDir: t.TempDir(), peers: &peerLayer{claims: c}}
+	mux := http.NewServeMux()
+	h.moveAnswerRoutes(mux)
+	post := func(from, origin, body string) int {
+		r := httptest.NewRequest("POST", "/api/move/answer", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = from
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := post("192.168.0.77:51000", "", "account=acct-a&yes=1"); code != 403 || c.allows("acct-a") {
+		t.Fatalf("from the network: %d", code)
+	}
+	if code := post("127.0.0.1:51000", "http://move.local:7700", "account=acct-a&yes=1"); code != 403 || c.allows("acct-a") {
+		t.Fatalf("from a browser: %d", code)
+	}
+	if code := post("127.0.0.1:51000", "", "account=acct-b&yes=1"); code != 409 || c.allows("acct-b") {
+		t.Fatalf("another account: %d", code)
+	}
+	if code := post("127.0.0.1:51000", "", "account=acct-a&yes=1"); code != 200 || !c.allows("acct-a") {
+		t.Fatalf("the tool's yes: %d", code)
 	}
 }

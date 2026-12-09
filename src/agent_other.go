@@ -11,5 +11,3 @@ func agentMain(what, exe string, args []string) error {
 }
 
 func startsCalm(data string) {}
-
-func keepLogSmall() {}

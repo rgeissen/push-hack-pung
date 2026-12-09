@@ -91,6 +91,7 @@
 
   // keep: the stack a device in the Set is playing, kept here (and on the player's other Pungs within seconds)
   async function keep(n, b) {
+    if (window.PungWait && b && !b.classList.contains("wt-busy")) return PungWait.run(b, "Keeping", keep(n, null).then(() => {}));
     if (b) b.disabled = true;
     const got = await json(`/api/stacks/playing/${n}`);
     if (!got || got.ok === false || !got.stack) { toast((got && got.error) || "That device did not hand its stack over.", true); if (b) b.disabled = false; return; }
@@ -105,12 +106,15 @@
     const name = (S.name || today()).trim();
     if (!name) { toast("Give the stack a name.", true); return; }
     b.disabled = true;
+    const was = b.innerHTML;
+    b.innerHTML = `<i class="wt-spin" aria-hidden="true"></i>Keeping the Set…`; b.classList.add("wt-busy"); // (seconds: said, not a silent button)
+    const back = () => { b.disabled = false; b.innerHTML = was; b.classList.remove("wt-busy"); };
     let r = (await post("/api/stack/keep", { name })) || { ok: false };
     if (r.exists) {
-      if (!(await ask(`A stack named “${name}” is kept here already. Put this Set in its place?`, "Replace it"))) { b.disabled = false; return; }
+      if (!(await ask(`A stack named “${name}” is kept here already. Put this Set in its place?`, "Replace it"))) { back(); return; }
       r = (await post("/api/stack/keep", { name, replace: true })) || { ok: false };
     }
-    b.disabled = false;
+    back();
     if (r.ok === false) { toast(r.error || "That did not work.", true); return; }
     S.name = "";
     toast(`“${r.name}” is kept: ${plural(r.devices, "device")} on ${plural(r.lines, "track")}, here and on your other Pungs`);
@@ -185,7 +189,7 @@
       return `${done}<p>${meter}You have <b>${mods.length - not.length} of ${mods.length}</b> instruments. ${says.join("; ")}.</p>`;
     }
     const act = S.ways.schwung ? `<button type="button" class="btn primary" data-bring="${esc(x.name)}">Bring into Schwung</button>`
-      : S.ways.live ? `<button type="button" class="btn primary" data-bring="${esc(x.name)}">Bring into Live</button>`
+      : S.ways.live ? `<button type="button" class="btn primary" data-bring="${esc(x.name)}" data-needs="live">Bring into Live</button>`
       : S.ways.rack ? `<button type="button" class="btn primary" data-rack="${esc(x.name)}">Open in the Rack</button>` : "";
     const how = S.ways.schwung ? "One press puts its first four tracks into Schwung's four slots, your Set kept first."
       : S.ways.live ? "One press puts it on new tracks in your Set." : S.ways.rack ? "The Pung Rack plays it without a DAW."

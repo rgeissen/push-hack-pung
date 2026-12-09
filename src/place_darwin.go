@@ -106,3 +106,6 @@ func liveLibrary() (home, user string) {
 
 // pushLinks: made through the paths library (pushFolders above), as on a Push (userdata.go)
 const pushLinks = true
+
+// serviceLog: none here: the launch agent (a Mac) and the start at sign-in (a PC) name the log as PUNG_LOG
+const serviceLog = ""

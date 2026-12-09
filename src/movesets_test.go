@@ -525,8 +525,10 @@ func TestTheMoveSetToReplacePutsASlotInPlaceOfItsTracksInstrument(t *testing.T) 
 	}
 }
 
-// Where the Move's instrument cannot be taken off its track, the slot gets a track of its own, as the other way, and
-// that is said.
+// In place, the Move's devices go only once the slot's instrument has arrived on the track (in Live, an instrument
+// loaded onto a track replaces the one there); where one cannot be taken off, it plays beside the slot's and that is
+// said; where the slot's instrument does not arrive, the Move's own stays as it was (before 2026-12-09 the track was
+// emptied first, and a load that failed left it with nothing).
 func TestASlotWhoseTrackCannotBeClearedGetsATrackOfItsOwn(t *testing.T) {
 	_, c, live, bh := moveStageMode(t, true)
 	live.noDelete = true
@@ -535,16 +537,23 @@ func TestASlotWhoseTrackCannotBeClearedGetsATrackOfItsOwn(t *testing.T) {
 	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(live.on[3], ",") != "Saw Peak,Reverb" {
-		t.Fatalf("the Move's track 4 holds %v", live.on[3])
-	}
-	n := len(live.tracks) - 1
-	if live.tracks[n] != "Slot 4 · Vivace" || strings.Join(live.on[n], ",") != "Vivace" || live.routing[n]["input_type"] != "4-MIDI" || live.set[n]["monitoring"] != 0 {
-		t.Fatalf("Slot 4's own track: %q holds %v, routing %v, set %v", live.tracks[n], live.on[n], live.routing[n], live.set[n])
+	if strings.Join(live.on[3], ",") != "Saw Peak,Reverb,Vivace" || len(live.tracks) != 6 {
+		t.Fatalf("the Move's track 4 holds %v; tracks %v", live.on[3], live.tracks)
 	}
 	said := strings.Join(now.Left, " | ")
 	if !strings.Contains(said, "could not be taken off") {
 		t.Fatalf("it says %q", said)
+	}
+	// the slot's instrument does not arrive: the Move's own stays, untouched
+	_, c2, live2, bh2 := moveStageMode(t, true)
+	bh2.silent = "Vivace"
+	tracks, _ = liveTrackRows()
+	now2 := &bringState{}
+	if _, err := bringMoveSlotsWith(bh2, c2, tracks, func(f func(*bringState)) { f(now2) }); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(strings.Join(live2.on[3], ","), "Saw Peak,Reverb") || !strings.Contains(strings.Join(now2.Left, " | "), "stays on") {
+		t.Fatalf("a slot that did not arrive: track 4 holds %v; it says %q", live2.on[3], strings.Join(now2.Left, " | "))
 	}
 }
 
@@ -781,14 +790,18 @@ func TestFourSlotsWithChainsTheMoveSetToReplace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(live.on[1], ",") != "Obxd,Freeverb" || strings.Join(live.on[3], ",") != "Tablor" {
+	// Slot 2 in place; Slot 4 was muted on the Move: a muted track of its own, the Move's Lead plays on (2026-12-09)
+	if strings.Join(live.on[1], ",") != "Obxd,Freeverb" || strings.Join(live.on[3], ",") != "Lead" {
 		t.Fatalf("in place: track 2 %v, track 4 %v", live.on[1], live.on[3])
 	}
 	if strings.Join(live.on[0], ",") != "Kit" || strings.Join(live.on[2], ",") != "Keys" {
 		t.Fatalf("tracks 1 and 3 (their slots have MIDI effects) were touched: %v %v", live.on[0], live.on[2])
 	}
-	if strings.Join(live.tracks[4:], ",") != "Slot 1 · Arp,Slot 1 · Braids,Slot 3 · Chord,Slot 3 · Arp,Slot 3 · Plaits" {
+	if strings.Join(live.tracks[4:], ",") != "Slot 1 · Arp,Slot 1 · Braids,Slot 3 · Chord,Slot 3 · Arp,Slot 3 · Plaits,Slot 4 · Tablor" {
 		t.Fatalf("tracks of their own: %v", live.tracks[4:])
+	}
+	if live.set[9]["mute"] != true || live.routing[9]["input_type"] != "4-MIDI" {
+		t.Fatalf("Slot 4's own track: %v, %v", live.set[9], live.routing[9])
 	}
 	// (tracks 5..9: Slot 1 · Arp, Slot 1 · Braids, Slot 3 · Chord, Slot 3 · Arp, Slot 3 · Plaits)
 	if live.routing[4]["input_type"] != "1-MIDI" || live.routing[5]["input_type"] != "Slot 1 · Arp" ||
@@ -800,12 +813,96 @@ func TestFourSlotsWithChainsTheMoveSetToReplace(t *testing.T) {
 			t.Fatalf("track %d is not monitoring In: %v", n+1, live.set[n])
 		}
 	}
-	if len(left) != 2 || !strings.Contains(left[0]+left[1], "Slot 1") || !strings.Contains(left[0]+left[1], "Slot 3") {
+	if all := strings.Join(left, " | "); len(left) != 3 || !strings.Contains(all, "Slot 1") || !strings.Contains(all, "Slot 3") || !strings.Contains(all, "muted") {
 		t.Fatalf("what was said: %v", left)
 	}
 	tracks, _ = liveTrackRows()
-	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil || len(live.tracks) != 9 ||
-		strings.Join(live.on[1], ",") != "Obxd,Freeverb" || strings.Join(live.on[3], ",") != "Tablor" {
+	if _, err := bringMoveSlotsWith(bh, c, tracks, func(f func(*bringState)) { f(now) }); err != nil || len(live.tracks) != 10 ||
+		strings.Join(live.on[1], ",") != "Obxd,Freeverb" || strings.Join(live.on[3], ",") != "Lead" {
 		t.Fatalf("brought again: %v, tracks %v, %v %v", err, live.tracks, live.on[1], live.on[3])
+	}
+}
+
+// After a restart asked for a Move Set (its instruments were installed for it), the Set the next Live opens first is
+// that Move Set where its tracks are, exactly, whatever its file: on a Push the Set is saved before Live is restarted,
+// so it comes back as a Live Set of Live's own (.als), no longer the Move's song. Live's own default is passed over;
+// the same Live (not started again) is not a restart; a Set with other tracks ends the wait without a change; the wait
+// survives Pung starting again (as it does with Live on a Push, and by itself on a computer after an install).
+func TestASetThatWaitedForLivesRestartIsCompletedWhenItComesBackSaved(t *testing.T) {
+	h, c, live, bh := moveStage(t)
+	moveBringHost = func(*Host) bringHost { return bh }
+	t.Cleanup(func() { moveBringHost = func(h *Host) bringHost { return hostBring{h} } })
+	oldLoaded, oldStarted := moveLiveLoaded, liveStartedNow
+	moveLiveLoaded = 3 * time.Second
+	started := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	liveStartedNow = func() (time.Time, bool) { return started, true }
+	t.Cleanup(func() { moveLiveLoaded, liveStartedNow = oldLoaded, oldStarted })
+	prefs := filepath.Join(t.TempDir(), "Live 13.0b29")
+	os.MkdirAll(filepath.Join(prefs, "BaseFiles"), 0o755) //nolint:errcheck
+	als := func(name string) {
+		dir := filepath.Join(prefs, "BaseFiles")
+		ents, _ := os.ReadDir(dir)
+		for _, e := range ents {
+			os.Remove(filepath.Join(dir, e.Name())) //nolint:errcheck
+		}
+		os.WriteFile(filepath.Join(dir, name), []byte("\x1f\x8b not a song: a Live Set of Live's own"), 0o644) //nolint:errcheck
+	}
+	wait := func() moveLiveState {
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			ml := h.moveLiveDesk()
+			ml.mu.Lock()
+			st, busy := ml.st, ml.busy
+			ml.mu.Unlock()
+			if !busy && st.State != "recognized" && st.State != "completing" {
+				return st
+			}
+		}
+		t.Fatal("it did not finish")
+		return moveLiveState{}
+	}
+	h.setPending(c)
+	// Pung starts again (an Apply): the wait is kept
+	h = &Host{dataDir: h.dataDir, modulesDir: h.modulesDir, settings: h.settings}
+	if p := h.moveLiveDesk().pending; p == nil || p.ID != c.ID {
+		t.Fatalf("the wait did not survive Pung's restart: %+v", p)
+	}
+	// the same Live, with a Set saved: not a restart, nothing done
+	als("Set 2.als")
+	h.lookAtLive([]string{prefs}, nil)
+	time.Sleep(100 * time.Millisecond)
+	if len(live.tracks) != 4 || h.moveLiveDesk().pending == nil {
+		t.Fatalf("acted before Live started again: tracks %v", live.tracks)
+	}
+	// Live starts again: its own default first (passed over), then the saved Set, whose tracks are the Move's
+	started = started.Add(time.Minute)
+	als("DefaultLiveSet.als")
+	h.lookAtLive([]string{prefs}, nil)
+	time.Sleep(100 * time.Millisecond)
+	if p := h.moveLiveDesk().pending; len(live.tracks) != 4 || p == nil || p.Tried {
+		t.Fatalf("Live's own default Set was taken for the Move Set: tracks %v, %+v", live.tracks, p)
+	}
+	als("Set 2 saved.als")
+	h.lookAtLive([]string{prefs}, nil)
+	if st := wait(); st.State != "completed" || len(live.tracks) != 7 {
+		t.Fatalf("the saved Set after Live's restart was not completed: %+v, tracks %v", st, live.tracks)
+	}
+	if _, err := os.Stat(filepath.Join(h.dataDir, "movesets-pending.json")); h.moveLiveDesk().pending != nil || err == nil {
+		t.Fatal("the wait was not over after the completion")
+	}
+	// another wait; the next Live opens a Set with other tracks first: nothing done, and the wait is over
+	live.tracks = []string{"1-MIDI", "2-Audio"}
+	h.setPending(c)
+	started = started.Add(time.Minute)
+	als("Mine.als")
+	h.lookAtLive([]string{prefs}, nil)
+	if st := wait(); st.State != "none" || len(live.tracks) != 2 {
+		t.Fatalf("a Set with other tracks was completed: %+v, tracks %v", st, live.tracks)
+	}
+	live.tracks = []string{"1-MIDI", "2-MIDI", "3-Audio", "4-MIDI"}
+	als("Set 2 again.als")
+	h.lookAtLive([]string{prefs}, nil)
+	time.Sleep(200 * time.Millisecond)
+	if len(live.tracks) != 4 {
+		t.Fatalf("the wait was asked twice: tracks %v", live.tracks)
 	}
 }

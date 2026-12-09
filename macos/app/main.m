@@ -113,6 +113,8 @@ static void Saying(NSWindow *win, NSString *what, NSString *why) {
 @property(strong) NSWindow *win;
 @property(strong) WKWebView *web;
 @property(strong) NSTextField *saying;
+@property(strong) NSString *lastSaid; // (the check's log: what the window said last)
+@property(strong) NSDate *since; // when the first try failed: the time the window says while Pung starts
 @property(assign) int tries;
 @property(strong) NSString *file;         // where this rack came from, if from a file
 @property(strong) NSMutableArray *panels; // the instrument windows torn off
@@ -213,15 +215,27 @@ static void Saying(NSWindow *win, NSString *what, NSString *why) {
 }
 
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)e {
+    // Pung starting, said with its time (docs/WAITING.md): a Pung after an update reads its instruments first and
+    // took longer than the ten quiet seconds this waited before giving up for good. It never gives up now: past a
+    // minute and a half it says what to do, and goes on trying.
+    if (self.tries == 0) self.since = [NSDate date];
     self.tries++;
-    if (self.tries <= 20) {   // ten seconds of waiting, quietly
-        self.saying.stringValue = @"Starting Pung…";
-        [self performSelector:@selector(load) withObject:nil afterDelay:0.5];
-        return;
+    int s = (int)(-[self.since timeIntervalSinceNow]);
+    if (s < 30) {
+        self.saying.stringValue = s >= 2 ? [NSString stringWithFormat:@"Starting Pung…  %d:%02d", s / 60, s % 60] : @"Starting Pung…";
+    } else if (s < 90) {
+        self.saying.stringValue = [NSString stringWithFormat:@"Starting Pung is taking longer than usual, still trying…  %d:%02d", s / 60, s % 60];
+    } else {
+        if (self.tries % 20 == 0) [self said:@"still waiting for"];
+        self.saying.stringValue = @"Pung is not answering on this Mac. Open the Pung Installer again, "
+                                   "or start it from Pung's own folder. This window keeps trying.";
     }
-    self.saying.stringValue = @"Pung is not answering on this Mac. Open the Pung Installer again, "
-                               "or start it from Pung's own folder.";
-    [self said:@"gave up on"];
+    if (getenv("PUNG_APP_LOG") && ![self.saying.stringValue isEqualToString:self.lastSaid ?: @""]) {
+        self.lastSaid = self.saying.stringValue;
+        fprintf(stderr, "pung.app: says %s\n", self.lastSaid.UTF8String);
+        fflush(stderr);
+    }
+    [self performSelector:@selector(load) withObject:nil afterDelay:s < 90 ? 0.5 : 2.0];
 }
 
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)nav {

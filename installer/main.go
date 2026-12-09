@@ -56,12 +56,15 @@ type state struct {
 	Computer   string    `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
 	Mac        *macInfo  `json:"mac"`
 	Move       *moveInfo `json:"move"`
-	// MoveShown: the Move is offered (an experimental part of Pung, unannounced: the hidden gesture on
-	// the page, five presses on the logo, or -target move). The page offers it where the release has a
-	// package for it (Latest.Move).
-	MoveShown bool `json:"move_shown"`
-	Removed   bool `json:"removed"` // Pung was just taken off this Mac
-	Rack      bool `json:"rack"`    // the player asked to play without a DAW
+	// MoveShown: the Move is offered, always since installer 0.7.0 (Pung Sync for Move, a beta: the owner,
+	// 2026-12-09, "make the installer official and qualify it as beta ... no need to hide it anymore").
+	// The page offers it where the release has a package for it (Latest.Move).
+	MoveShown  bool   `json:"move_shown"`
+	Removed    bool   `json:"removed"`              // Pung was just taken off this Mac, or Pung Sync off this Move
+	Removing   bool   `json:"removing"`             // the steps under way take Pung Sync off a Move (removeMove)
+	RemovedAll bool   `json:"removed_all"`          // ... with everything it kept (pushremove.go)
+	LatestErr  string `json:"latest_err,omitempty"` // the newest release not read yet, and why (asked again: main)
+	Rack       bool   `json:"rack"`                 // the player asked to play without a DAW
 
 	Addr           string      `json:"addr"`
 	Phase          string      `json:"phase"` // choose | find | finding | key | waiting | code | adding | inspecting | ready | installing | done | failed
@@ -81,6 +84,7 @@ type state struct {
 	LocalNetDenied bool        `json:"local_net_denied"` // on a Mac: macOS keeps this program off the local network
 	LiveReady      bool        `json:"live_ready"`       // after a reactivation: Live answered through the PushHack Remote Script
 	LiveRestarting bool        `json:"live_restarting"`
+	LiveSince      int64       `json:"live_since,omitempty"` // when the restart began (unix seconds): the page shows its time
 	// LiveRestarted: Pung restarted Live and Live answers again (liveBack); until
 	// 2026-12-06 nothing cleared LiveRestarting and the step spun for good (a
 	// player on Discord, Tom, after a fresh install)
@@ -394,6 +398,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 			if st.target() == "move" {
 				go findMove(normAddrMove(body.Addr))
 			} else {
+				// a Push looked for by its address is the target, chosen or not (the Move offered everywhere since 0.7.0
+				// leaves no target until one is chosen; a call that finds a Push says which)
+				if st.target() == "" {
+					st.set(func() { st.Target = "push" })
+				}
 				go find(normAddr(body.Addr))
 			}
 		}
@@ -422,16 +431,6 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "/api/wait-key":
 		if st.phase() == "key" {
 			go waitKey()
-		}
-	case "/api/reveal-move": // the hidden gesture: the Move is offered from now on (move.go)
-		if !busy() {
-			st.set(func() {
-				st.MoveShown = true
-				st.Searched, st.Found = false, nil // (a search before the gesture looked for Pushes alone)
-				if st.Phase != "installing" && st.Phase != "done" {
-					st.Target, st.Phase, st.Error, st.ErrorWhy, st.Steps = "", "choose", "", "", nil
-				}
-			})
 		}
 	case "/api/target": // a Push, or this Mac; "": back to the choice
 		if !busy() {
@@ -472,6 +471,14 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "/api/reactivate": // after an Ableton update: what is on /data, switched back on (reactivate.go)
 		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "push" {
 			go reactivate()
+		}
+	case "/api/remove-push": // Pung off the Push (pushremove.go)
+		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "push" && !busy() && st.signer != nil {
+			go removePush(body.Everything)
+		}
+	case "/api/remove-move": // Pung Sync off the Move (move.go)
+		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "move" && !busy() {
+			go removeMove()
 		}
 	case "/api/remove-mac":
 		if !busy() && st.target() == "mac" {
@@ -524,7 +531,15 @@ func api(w http.ResponseWriter, r *http.Request) {
 			}()
 		}
 	case "/api/restart-live":
-		st.set(func() { st.LiveRestarting, st.LiveRestarted = true, false })
+		// one at a time: a second press joins the restart that runs (two restarts of the Push's software overlapped
+		// before: the review of 2026-12-09)
+		st.mu.Lock()
+		already := st.LiveRestarting
+		st.mu.Unlock()
+		if already {
+			break
+		}
+		st.set(func() { st.LiveRestarting, st.LiveRestarted, st.LiveSince = true, false, time.Now().Unix() })
 		go func() {
 			c, err := dial(st.addr(), "root", st.signer)
 			if err != nil {
@@ -560,6 +575,14 @@ func api(w http.ResponseWriter, r *http.Request) {
 			})
 		}()
 	case "/api/quit":
+		// never in the middle of a task: Live's "recover your work?" is answered from here, and an install stopped
+		// halfway is what the detached steps exist to avoid; the page says what it waits for (the review of 2026-12-09)
+		if why := closeWaits(); why != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(409)
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": why}) //nolint:errcheck
+			return
+		}
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
 	default:
 		http.NotFound(w, r)
@@ -596,7 +619,7 @@ func main() {
 	// on a computer the first question is where Pung goes (and wherever a Move is offered); elsewhere it
 	// goes onto a Push
 	st.OnComputer, st.Computer = onComputer, computerName
-	st.MoveShown = *target == "move"
+	st.MoveShown = true // (where the release has no Move package, the page offers none: Latest.Move)
 	st.Target = "push"
 	if onComputer || st.MoveShown {
 		st.Target, st.Phase = "", "choose"
@@ -618,10 +641,20 @@ func main() {
 	token = hex.EncodeToString(b)
 
 	go func() {
-		m, ok := loadManifest()
-		st.set(func() { st.Manifest, st.Online = m, ok })
-		if rel, err := latestPung(m); err == nil {
-			st.set(func() { st.Latest = &rel })
+		// asked again until pung.live (or its copy on GitHub) answers: offline, the page said "Asking pung.live…" for
+		// good, with nothing to press (the review of 2026-12-09); it now says it keeps trying, and why
+		for tries := 0; ; tries++ {
+			m, ok := loadManifest()
+			st.set(func() { st.Manifest, st.Online = m, ok })
+			rel, err := latestPung(m)
+			if err == nil {
+				st.set(func() { st.Latest, st.LatestErr = &rel, "" })
+				return
+			}
+			st.set(func() {
+				st.LatestErr = "pung.live does not answer yet (is this computer online?): the installer keeps trying"
+			})
+			time.Sleep(min(time.Duration(tries+1)*5*time.Second, 30*time.Second))
 		}
 	}()
 	st.Manifest = defaultManifest()
@@ -645,10 +678,24 @@ func main() {
 	// ended under a page still open met the player with "The installer has stopped" when they came back
 	go func() {
 		for range time.Tick(5 * time.Second) {
-			if time.Now().Unix()-lastSeen.Load() > 180 && st.phase() != "installing" && !*noBrowser {
+			if time.Now().Unix()-lastSeen.Load() > 180 && closeWaits() == "" && !*noBrowser {
 				os.Exit(0)
 			}
 		}
 	}()
 	log.Fatal(http.Serve(ln, mux))
+}
+
+// closeWaits: what the installer must finish before it may end ("": nothing): Live restarting (its question is answered
+// from here) or a task under way
+func closeWaits() string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	switch {
+	case st.LiveRestarting:
+		return "Live is restarting, and its question is answered from here: close the installer once Live is back"
+	case st.Phase == "installing":
+		return "A step is under way: close the installer when it is done"
+	}
+	return ""
 }

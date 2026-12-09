@@ -114,7 +114,7 @@
     if (!shown) { box.innerHTML = ""; return; }
     const set = `<b>${esc(st.move || st.set)}</b>`;
     const left = (st.left && st.left.length) ? `<br><span class="sub">Not brought: ${st.left.map(esc).join("; ")}.</span>` : "";
-    const btn = (label, id) => `<button type="button" class="btn" data-mvs="${esc(id)}">${esc(label)}</button>`;
+    const btn = (label, id) => `<button type="button" class="btn" data-mvs="${esc(id)}" data-needs="live">${esc(label)}</button>`;
     let html = "", cls = "", act = "";
     switch (st.state) {
       case "recognized":
@@ -129,7 +129,7 @@
         html = st.mode === "replace"
           ? `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each is in place of the Move's own instrument on the track that played it, as your Move is set to (its Setup). A slot that could not be put there has a track of its own.</span>${left}`
           : `${set} from your Move: its Schwung slots are in Live, ${mvsList(st.slots)}.<br><span class="sub">Each is on a track of its own and takes its notes from the Move's track that played it (input set, monitoring In). To take one out again, delete its track in Live.</span>${left}`;
-        act = `<button type="button" class="btn" data-mvs-hide="1">OK</button>`;
+        act = (st.left && st.left.length ? btn("Try again", st.id) + " " : "") + `<button type="button" class="btn" data-mvs-hide="1">OK</button>`;
         break;
       case "installing":
         cls = "busy";
@@ -137,7 +137,19 @@
         break;
       case "restart":
         html = `${set} from your Move: ${mvsList(st.got)} ${st.got && st.got.length > 1 ? "are" : "is"} here for its slots now.<br><span class="sub">${esc(st.why || "")}.</span>`;
-        act = MAC ? "" : `<button type="button" class="btn" data-mvs-restart="1">Restart Live</button>`; // (a computer's Live is the player's to start)
+        act = MAC ? "" : `<button type="button" class="btn" data-mvs-restart="1" data-needs="live">Restart Live</button>`; // (a computer's Live is the player's to start)
+        break;
+      case "waits":
+        cls = "busy";
+        html = `${set} from your Move is open in Live. Its Schwung slots come as soon as Live is free.<br><span class="sub">${esc(st.why || "")}.</span>`;
+        break;
+      case "ask":
+        html = `${set} from your Move is open in Live. Bring its Schwung slots now?<br><span class="sub">It was opened a while ago, so Pung asks before it adds anything to a Set you may be working in.</span>`;
+        act = btn("Bring its slots", st.id);
+        break;
+      case "firmware":
+        cls = "bad";
+        html = `${set} from your Move: its instruments are here, one without its firmware.<br><span class="sub">${esc(st.why || "")}.</span>`;
         break;
       case "needs_live":
         html = `${set} from your Move is open in Live, without what Schwung played on it.<br><span class="sub">${esc(st.why || "Live does not answer Pung yet.")}</span>`;
@@ -173,6 +185,11 @@
       rs.disabled = true;
       let res = { ok: false };
       try { res = await post("/api/catalog/apply", {}); } catch (e) { /* said below */ }
+      if (!res.ok && res.unsaved) {
+        const go = window.PungConfirm ? await PungConfirm(res.error, "Restart anyway", true) : confirm(res.error);
+        if (go) { try { res = await post("/api/catalog/apply", { force: true }); } catch (e) { /* said below */ } }
+        else { rs.disabled = false; return; }
+      }
       toast(res.ok ? "Pung and Live start again; your Set is saved first." : (res.error || "Live could not be restarted."), !res.ok);
     };
     const hide = box.querySelector("[data-mvs-hide]");

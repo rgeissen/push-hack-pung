@@ -436,6 +436,24 @@
   // the module's own folder)
   async function upload(files) {
     if (!files.length || !S.canAdd) return;
+    if (window.PungWait) {
+      // one queue with its progress (wait.js): a second drop joins it, the outcome a row per file
+      let last = "";
+      const base = S.base, key = S.key, dir = S.dir;
+      await PungWait.send($("fl-status"), files, async (f, progress) => {
+        let r = await PungWait.upload("PUT", `${base}/files/upload?key=${q(key)}&dir=${q(dir)}&name=${q(f.name)}`, f, progress);
+        if (!r.ok && /already there/.test(r.error || "") && (await PungConfirm(`${f.name} is already there. Replace it?`, "Replace", true)))
+          r = await PungWait.upload("PUT", `${base}/files/upload?key=${q(key)}&dir=${q(dir)}&name=${q(f.name)}&replace=1`, f, progress);
+        if (r.ok) last = r.path;
+        return r;
+      }, { added: (n) => `${n} file${n === 1 ? "" : "s"} added` });
+      if (!S) return;
+      const again = await api(`${S.base}/files?key=${q(S.key)}`);
+      if (again.ok && S) S.file.places = again.file.places;
+      await read(last);
+      if (last) audition();
+      return;
+    }
     let done = 0, last = "", refused = [];
     for (const f of files) {
       $("fl-status").textContent = `Sending ${f.name} (${done + 1} of ${files.length})…`;

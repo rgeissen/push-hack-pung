@@ -68,11 +68,15 @@ type position struct {
 }
 
 type surface struct {
-	liveOut    liveOut // the shown sound's live frame, as this frame draws it (livehub.go); under mu
-	liveDrew   bool    // this frame drew something live
-	fxUsed     bool    // the last frame drew something live
-	modPrefix  string  // the component whose live_mod this frame reads (livemod.go)
-	frameStats frameStats
+	// an emulator still starting (view.go, starting): the device read, what it said, when it was read, since when
+	bootDev             *device
+	bootWhat            string
+	bootRead, bootSince time.Time
+	liveOut             liveOut // the shown sound's live frame, as this frame draws it (livehub.go); under mu
+	liveDrew            bool    // this frame drew something live
+	fxUsed              bool    // the last frame drew something live
+	modPrefix           string  // the component whose live_mod this frame reads (livemod.go)
+	frameStats          frameStats
 
 	h    *Host
 	pm   *pmclient.Client
@@ -421,6 +425,19 @@ func (u *surface) routes(mux *http.ServeMux) {
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Msg) == 0 {
 			fail(w, 400, "body must be {\"msg\":[status,data1,data2]}")
+			return
+		}
+		// a test door: open on the machine itself, from the network only where a test opened it
+		// (PUNG_SURFACE_TEST_DOOR=1); and never an answer to a question that lets an account in, which only the Push's
+		// own buttons give: over the network anybody could have pressed Yes for a guest's account (the review of
+		// 2026-12-09)
+		door := os.Getenv("PUNG_SURFACE_TEST_DOOR") == "1"
+		if !door && !fromTheMachineItself(r) {
+			fail(w, 403, "the surface's test door is open on the machine itself")
+			return
+		}
+		if !door && u.claimWaiting() != nil {
+			fail(w, 403, "a question to the player stands: it is answered on the Push itself")
 			return
 		}
 		if !u.focused.Load() && !body.Force {

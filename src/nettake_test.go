@@ -8,6 +8,7 @@ package main
 // fingerprint.
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sync"
@@ -329,5 +330,43 @@ func TestACollectionTakenBeforeTheDocumentWasKeptIsCompleted(t *testing.T) {
 	}
 	if col, _ := b.h.netw.takenCollection(id); len(col.Items) != 6 || len(takenCollections(b)) != 1 {
 		t.Fatalf("completed: %d presets in %d collections, want 6 in 1", len(col.Items), len(takenCollections(b)))
+	}
+}
+
+// One preset taken by two presses at once (a page that redrew its button, two tabs) is one take and one preset, never
+// "Name 2"; and a take whose page went away runs to its end all the same (the review of 2026-12-09).
+func TestTwoPressesOnOnePresetAreOneTakeThatOutlivesThePage(t *testing.T) {
+	a, b, _ := bankWorld(t, 3, "")
+	a.h.netw.scanLibrary()
+	items := a.h.netw.offer("preset").Items
+	if len(items) < 2 {
+		t.Fatalf("Alex offers %d presets", len(items))
+	}
+	var wg sync.WaitGroup
+	names := make([]string, 2)
+	for i := range names {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			names[i], _ = b.h.netw.takeOneJob(context.Background(), "preset", items[0].ID)
+		}(i)
+	}
+	wg.Wait()
+	if names[0] == "" || names[0] != names[1] {
+		t.Fatalf("two presses answered %q and %q", names[0], names[1])
+	}
+	if got := presetNames(t, b, "free"); len(got) != 1 {
+		t.Fatalf("two presses took %d presets: %v", len(got), got)
+	}
+	// the page goes away at once: the take goes on
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := b.h.netw.takeOneJob(gone, "preset", items[1].ID); err == nil {
+		t.Fatal("a page that went away was told it is done")
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && len(presetNames(t, b, "free")) < 2; time.Sleep(20 * time.Millisecond) {
+	}
+	if got := presetNames(t, b, "free"); len(got) != 2 {
+		t.Fatalf("a take whose page went away did not end: %v", got)
 	}
 }

@@ -1269,7 +1269,7 @@ func (n *network) letGoUnshared() {
 		if kind == "stack" {
 			shared = s.ShareStacks
 		}
-		if shared && !s.NetworkOff {
+		if shared && !netOff(s) {
 			continue
 		}
 		for _, base := range []string{n.heldDir(), n.incomingDir()} {

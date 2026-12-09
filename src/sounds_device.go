@@ -61,7 +61,12 @@ type devSounds struct {
 	busy     bool
 	gen      int // a new browse or a cancel: a load in flight for an older one stops
 	lastErr  string
+	loading  *soundRef          // the sound being loaded now (the Push's screen says so)
+	stopLoad context.CancelFunc // ends a network sound's fetch in flight (Cancel)
 }
+
+// errNotLoaded: a load for a browse that ended (Cancel, another browse) before it landed
+var errNotLoaded = errors.New("the browse it was for has ended")
 
 func (lib *soundLib) meta(d *device) *compMeta {
 	m, ok := findModule(lib.h.modulesDir, d.c.module)
@@ -361,9 +366,11 @@ func (lib *soundLib) loadLoop(d *device, gen int) {
 			d.snd.mu.Unlock()
 			return
 		}
+		d.snd.loading = t
 		d.snd.mu.Unlock()
-		err := lib.load(d, *t)
+		err := lib.load(d, *t, gen)
 		d.snd.mu.Lock()
+		d.snd.loading = nil
 		if d.snd.gen == gen {
 			d.snd.applied = t
 			d.snd.lastErr = ""
@@ -375,9 +382,21 @@ func (lib *soundLib) loadLoop(d *device, gen int) {
 	}
 }
 
-// load puts a sound into the device (blocking: the module may take its time).
-func (lib *soundLib) load(d *device, r soundRef) error {
+// load puts a sound into the device (blocking: the module may take its time). It lands only while its browse is the
+// current one (gen): Cancel, or another browse, after it began and before it landed left it to land all the same, over
+// the sound Cancel had just put back (a network sound takes up to 20 s: the review of 2026-12-09)
+func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 	prefix := d.c.component()
+	// set: the state put in, under the browse's lock, only while this browse is still the one
+	set := func(key, val string) error {
+		d.snd.mu.Lock()
+		defer d.snd.mu.Unlock()
+		if d.snd.gen != gen {
+			return errNotLoaded
+		}
+		d.SetOutside(key, val)
+		return nil
+	}
 	switch r.Source {
 	case "user":
 		st, _, err := lib.store.Read(d.c.module, r.Name)
@@ -387,8 +406,7 @@ func (lib *soundLib) load(d *device, r soundRef) error {
 		if _, path, e := lib.store.find(d.c.module, r.Name); e == nil && lib.h.sleepingFile(path) {
 			return errors.New(whySleeping)
 		}
-		d.SetOutside(prefix+":state", st)
-		return nil
+		return set(prefix+":state", st)
 	case "network":
 		// a sound of the open instrument network, played before anything is
 		// decided about it (netsounds.go). Nothing is written to the
@@ -398,12 +416,14 @@ func (lib *soundLib) load(d *device, r soundRef) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		d.snd.mu.Lock()
+		d.snd.stopLoad = cancel // (Cancel ends the fetch)
+		d.snd.mu.Unlock()
 		st, _, err := lib.h.netw.netSoundState(ctx, d.c.module, r.Name)
 		if err != nil {
 			return err
 		}
-		d.SetOutside(prefix+":state", st)
-		return nil
+		return set(prefix+":state", st)
 	case "factory":
 		cm := lib.meta(d)
 		pl, ok := lib.activeList(d, cm)
@@ -420,7 +440,9 @@ func (lib *soundLib) load(d *device, r soundRef) error {
 				}
 			}
 		}
-		d.SetOutside(prefix+":"+pl.List, pl.value(r.Index))
+		if err := set(prefix+":"+pl.List, pl.value(r.Index)); err != nil {
+			return err
+		}
 		if pl.Name != "" {
 			if v, ok := d.s.Get(prefix + ":" + pl.Name); ok && !isSentinelName(v) {
 				fv := &factoryView{Bank: r.Bank}
@@ -437,8 +459,9 @@ func (lib *soundLib) Keep(d *device, r *soundRef) error {
 	if r != nil {
 		lib.Try(d, *r)
 	}
-	// the last audition must be in before its state is the sound's
-	for i := 0; i < 200; i++ {
+	// the last audition must be in before its state is the sound's: as long as a network sound's fetch may take (20 s),
+	// or the sound kept is the one before it (the review of 2026-12-09: it was 5 s)
+	for i := 0; i < 1000; i++ {
 		d.snd.mu.Lock()
 		busy := d.snd.busy
 		d.snd.mu.Unlock()
@@ -500,6 +523,10 @@ func (lib *soundLib) Cancel(d *device) {
 	tried := d.snd.target != nil || d.snd.applied != nil
 	d.snd.browsing, d.snd.snapshot, d.snd.target, d.snd.applied = false, "", nil, nil
 	d.snd.gen++
+	if d.snd.stopLoad != nil {
+		d.snd.stopLoad() // (a network sound still on its way: it never lands)
+		d.snd.stopLoad = nil
+	}
 	d.snd.mu.Unlock()
 	if was && tried && snap != "" {
 		d.SetOutside(d.c.component()+":state", snap)

@@ -38,6 +38,7 @@ var netWaitMost = 2 * time.Minute
 // takeJob: one collection coming in
 type takeJob struct {
 	ID      string    `json:"id"`
+	Kind    string    `json:"kind,omitempty"` // collection | preset | stack (the board's words: taskboard.go)
 	Name    string    `json:"name,omitempty"`
 	Total   int       `json:"total"`
 	Done    int       `json:"done"`             // presets here (came now, or here already)
@@ -111,7 +112,7 @@ func (n *network) takeCollectionJob(id string) (string, []string, error) {
 	t.mu.Lock()
 	j := t.jobs[id]
 	if j == nil || !j.Ended.IsZero() {
-		j = &takeJob{ID: id, State: "fetching", Started: time.Now().UTC(), result: make(chan struct{})}
+		j = &takeJob{ID: id, Kind: "collection", State: "fetching", Started: time.Now().UTC(), result: make(chan struct{})}
 		t.jobs[id] = j
 		t.mu.Unlock()
 		go func() {
@@ -318,4 +319,46 @@ func (n *network) heldBy(kind, id string) string {
 		return ""
 	}
 	return note.Item.By
+}
+
+// takeOneJob: one preset or stack taken in as a job of the same kind as a collection's: it runs to its end whatever the
+// page does, a second press joins it (never a second take, never "Name 2"), and the page draws it from this state, so
+// its own refresh can no longer turn "taking" back into "Take it in" while it runs (the review of 2026-12-09)
+func (n *network) takeOneJob(ctx context.Context, kind, id string) (string, error) {
+	t := n.takes()
+	t.mu.Lock()
+	j := t.jobs[id]
+	if j == nil || !j.Ended.IsZero() {
+		j = &takeJob{ID: id, Kind: kind, State: "taking", Started: time.Now().UTC(), result: make(chan struct{})}
+		t.jobs[id] = j
+		t.mu.Unlock()
+		go func() {
+			// its own time, not the page's: a page closed or reloaded meanwhile no longer cancels it
+			bg, cancel := context.WithTimeout(context.Background(), netWaitMost+time.Minute)
+			defer cancel()
+			name, err := n.takeObject(bg, kind, id)
+			n.update(j, func(j *takeJob) {
+				j.Ended, j.Name = time.Now().UTC(), name
+				if err != nil {
+					j.State, j.Error = "failed", err.Error()
+				} else {
+					j.State = "done"
+				}
+			})
+			close(j.result)
+		}()
+	} else {
+		t.mu.Unlock()
+	}
+	select {
+	case <-j.result:
+	case <-ctx.Done():
+		return "", errors.New("it is still being taken in: the page shows it when it is here")
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if j.State == "failed" {
+		return "", errors.New(j.Error)
+	}
+	return j.Name, nil
 }

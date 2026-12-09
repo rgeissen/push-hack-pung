@@ -18,12 +18,13 @@ package main
 //
 // What goes onto the Move is the release's package for it (release.json "move":
 // the arm64 Pung and the Schwung tool that is its screen; move/build.sh),
-// downloaded and checked by its checksum as a computer's package is. An
-// experimental part of Pung, unannounced (the owner, 2026-12-06): the page
-// offers a Move only after a hidden gesture (five presses on the logo), and
-// only where the release has a package for it. docs/PUNG-MOVE.md.
+// downloaded and checked by its checksum as a computer's package is. Pung Sync
+// for Move is a beta (the owner, 2026-12-09; until then experimental and behind
+// a hidden gesture): the page offers a Move wherever the release has a package
+// for it. docs/PUNG-MOVE.md.
 
 import (
+	"archive/tar"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -50,15 +51,18 @@ const (
 
 // moveInfo: the Move, as the page shows it
 type moveInfo struct {
-	Addr        string `json:"addr"`
-	IP4         string `json:"ip4"`      // its address on the home network, read on the Move
-	Firmware    string `json:"firmware"` // AbletonOS
-	Schwung     string `json:"schwung"`  // Schwung's version ("": not installed)
-	SchwungOK   bool   `json:"schwung_ok"`
-	Pung        string `json:"pung"` // the Pung on it ("": none)
-	PungRunning bool   `json:"pung_running"`
-	BootDefault string `json:"boot_default"` // what the Move boots into: stock | schwung | schwung-pung | ...
-	Synced      bool   `json:"synced"`       // the boot default is the sync's target
+	Addr          string `json:"addr"`
+	IP4           string `json:"ip4"`      // its address on the home network, read on the Move
+	Firmware      string `json:"firmware"` // AbletonOS
+	Schwung       string `json:"schwung"`  // Schwung's version ("": not installed)
+	SchwungOK     bool   `json:"schwung_ok"`
+	Pung          string `json:"pung"` // the Pung on it ("": none)
+	PungRunning   bool   `json:"pung_running"`
+	BootDefault   string `json:"boot_default"`   // what the Move boots into: stock | schwung | schwung-pung | ...
+	Synced        bool   `json:"synced"`         // the boot default is the sync's target
+	BootSelect    bool   `json:"boot_select"`    // Schwung's start-up picker is there (Pung Sync starts through it)
+	BootName      string `json:"boot_name"`      // the name of what the Move starts into now, where that is not ours
+	SchwungActive bool   `json:"schwung_active"` // the Move starts through Schwung's selector (an Ableton update undoes that)
 }
 
 var errMoveNotRunning = errors.New("the Move's own program is not running")
@@ -228,6 +232,13 @@ func findMove(addr string) {
 		}
 		c, err := dial(addr, "ableton", sg)
 		if errors.Is(err, errHostChanged) {
+			// the same Move after an Ableton update (new host keys) holds the word this computer kept for it: known
+			// again, nothing to forget by hand (the review of 2026-12-09, I10; as a Push, reactivate.go)
+			if same, ok := sameAfterUpdateAs(addr, sg, "ableton", moveIDPath); ok {
+				c, err = same, nil
+			}
+		}
+		if errors.Is(err, errHostChanged) {
 			st.set(func() {
 				st.Phase, st.ErrorWhy = "find", "host-changed"
 				st.Error = "This Move answers with another identity than when this computer last talked to it. That is expected after an update of the Move's own software, and after a reset. If it is the same Move, forget the old identity and find it again."
@@ -345,6 +356,18 @@ func inspectMove(c *client, addr string) moveInfo {
 		in.BootDefault = strings.TrimSpace(out)
 	}
 	in.Synced = in.BootDefault == moveTargetID
+	// Schwung's boot selector (docs/BOOT_TARGETS.md there: "check that the boot selector is present before you
+	// register"): a Schwung from before it never runs a boot target, so Pung Sync would never start
+	in.BootSelect = c.ok("test -f " + moveSchwung + "/bin/boot-select || grep -q 'Boot selector' /opt/move/Move")
+	// and active: an Ableton update puts its own /opt/move/Move back (the selector's banner gone) while everything on
+	// /data stays, so Schwung is off until its installer repairs it (the review of 2026-12-09, I4)
+	in.SchwungActive = c.ok("grep -q 'Boot selector' /opt/move/Move")
+	// what the Move starts into now, by its name in the picker (a player's own choice: Movy, a standalone tool)
+	if in.BootDefault != "" && !in.Synced {
+		if out, err := c.run(fmt.Sprintf(`sed -n 's/.*"name"[ \t]*:[ \t]*"\([^"]*\)".*/\1/p' %s/%s/boot.json 2>/dev/null | head -n 1`, moveTargets, shellQuote(in.BootDefault))); err == nil {
+			in.BootName = strings.TrimSpace(out)
+		}
+	}
 	return in
 }
 
@@ -358,6 +381,7 @@ func (c *client) put(data []byte, remote string, mode string) error {
 func installMove() {
 	st.set(func() {
 		st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Did, st.DLDone, st.DLTotal = "installing", "", "", nil, nil, 0, 0
+		st.Removed, st.Removing = false, false
 	})
 	fail := func(why, msg string) {
 		st.fail(why, msg)
@@ -389,6 +413,14 @@ func installMove() {
 		fail("schwung", "Schwung is not on this Move. Pung keeps Schwung's instruments and presets in step, so Schwung goes first: install it with its own installer, then run this one again.")
 		return
 	}
+	if !in.BootSelect {
+		fail("schwung-old", "This Move's Schwung is older than its start-up picker, which Pung Sync starts through. Update Schwung with its own installer, then run this one again.")
+		return
+	}
+	if !in.SchwungActive {
+		fail("schwung-off", "Schwung is not active on this Move: an Ableton update turns it off until Schwung's installer repairs it. Run Schwung's installer, then this one again.")
+		return
+	}
 	// the release's package, downloaded here and checked by its checksum before anything reaches the Move
 	tmp, err := os.MkdirTemp("", "pung-move-")
 	if err != nil {
@@ -415,7 +447,14 @@ func installMove() {
 		return
 	}
 	st.say("Putting Pung Sync on your Move")
+	// a fresh install where Pung Sync's folder outlived it (Schwung uninstalled and installed again takes the tool and
+	// every instrument's files with it): what it remembers as removed by the player was removed by that, and comes
+	// back from the player's other Pungs (the review of 2026-12-09, I8)
+	fresh0 := !c.ok("test -x " + moveToolDir + "/pung")
+	// every file beside its place first (.new), then all moved in: an interrupted copy never leaves a half boot script,
+	// which Schwung's selector would count against the Move's start (the review, I7)
 	files := []struct{ name, mode string }{{"pung", "755"}, {"module.json", "644"}, {"ui.js", "644"}, {"boot-entry.sh", "755"}}
+	var moves []string
 	for _, f := range files {
 		data, err := os.ReadFile(filepath.Join(fresh, f.name))
 		if err != nil {
@@ -423,23 +462,47 @@ func installMove() {
 			return
 		}
 		remote := moveToolDir + "/" + f.name
-		if f.name == "pung" {
-			remote += ".new" // (never over a running program)
-		}
-		if err := c.put(data, remote, f.mode); err != nil {
+		if err := c.put(data, remote+".new", f.mode); err != nil {
 			fail("copy", "Pung could not be copied onto the Move: "+err.Error())
 			return
 		}
+		moves = append(moves, fmt.Sprintf("mv %s %s", shellQuote(remote+".new"), shellQuote(remote)))
 	}
-	if _, err := c.run(fmt.Sprintf("mv %s/pung.new %s/pung && mkdir -p %s %s/peer", moveToolDir, moveToolDir, moveDataDir, moveDataDir)); err != nil {
+	// the instruments' pictures (the package's screens/): without them every faceplate on the Move's page is a black
+	// box (the review, I5)
+	if fi, err := os.Stat(filepath.Join(fresh, "screens")); err == nil && fi.IsDir() {
+		st.say("Putting the instruments' pictures on your Move")
+		pr, pw := io.Pipe()
+		go func() { pw.CloseWithError(tarDir(pw, filepath.Join(fresh, "screens"))) }()
+		if err := c.stream(fmt.Sprintf("rm -rf %[1]s/screens.new && mkdir -p %[1]s/screens.new && tar -x -C %[1]s/screens.new", moveToolDir), pr); err != nil {
+			fail("copy", "The instruments' pictures could not be copied onto the Move: "+err.Error())
+			return
+		}
+		moves = append(moves, fmt.Sprintf("rm -rf %[1]s/screens && mv %[1]s/screens.new %[1]s/screens", moveToolDir))
+	}
+	moves = append(moves, fmt.Sprintf("mkdir -p %s %s/peer", moveDataDir, moveDataDir))
+	if fresh0 {
+		moves = append(moves, "rm -f "+moveDataDir+"/peer/known.json")
+	}
+	if _, err := c.run(strings.Join(moves, " && ")); err != nil {
 		fail("copy", "Pung could not be put in place: "+err.Error())
 		return
 	}
-	st.say("Registering the boot target \"Schwung + Pung sync\"")
-	boot := fmt.Sprintf("{\n  \"name\": \"Schwung + Pung sync\",\n  \"exec\": \"%s/boot-entry.sh\"\n}\n", moveToolDir)
+	st.say("Registering the boot target \"Schwung + Pung Sync\"")
+	// written as Schwung Manager writes its registry (docs/BOOT_TARGETS.md there: flat, one string field a line),
+	// with the owner it recognises: the tool's module.json declares the same target, so the manager keeps it in
+	// its reconcile passes, and removing the tool in Schwung Manager removes the target and heals the default.
+	// Without the owner, a tool removed there left an entry whose script was gone: Schwung's failure picker on
+	// every boot (found 2026-12-09, reading Schwung's contract).
+	boot := fmt.Sprintf("{\n  \"name\": \"Schwung + Pung Sync\",\n  \"exec\": \"%s/boot-entry.sh\",\n  \"version\": \"%s\",\n  \"owner\": \"module:pung\"\n}\n",
+		moveToolDir, strings.ReplaceAll(m.Version, `"`, ""))
 	if err := c.put([]byte(boot), moveTargets+"/"+moveTargetID+"/boot.json", "644"); err != nil {
 		fail("boot", "The boot target could not be registered: "+err.Error())
 		return
+	}
+	// what the Move started into before (a player's own choice: Movy, dAVEBOx), for the removal to give back (I13)
+	if in.BootDefault != "" && in.BootDefault != moveTargetID {
+		c.run(fmt.Sprintf("printf %%s %s > %s/boot-before", shellQuote(in.BootDefault), moveDataDir)) //nolint:errcheck
 	}
 	if _, err := c.run(fmt.Sprintf("printf %%s %s > %s/default", shellQuote(moveTargetID), moveTargets)); err != nil {
 		fail("boot", "The boot default could not be set: "+err.Error())
@@ -492,6 +555,86 @@ func installMove() {
 	})
 }
 
+// removeMove: Pung Sync taken off the Move, the way it went on, backwards: the sync stopped, the Move's start
+// handed back to Schwung, the boot target and the tool removed, the Move's software restarted, and Schwung waited
+// for without Pung beside it. Nothing of Schwung's is touched (its presets and its instruments' folders stay, the
+// files the sync brought among them), and Pung Sync's own folder (its identity, its log) stays for a later
+// install, as a Mac's Pung keeps its folder. The owner, 2026-12-09: the guide and its questions promise it.
+func removeMove() {
+	st.set(func() {
+		st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Did, st.DLDone, st.DLTotal, st.Removed = "installing", "", "", nil, nil, 0, 0, false
+		st.Removing = true
+	})
+	fail := func(why, msg string) {
+		st.fail(why, msg)
+		st.set(func() { st.Phase = "failed" }) // (Removing stays: the page's Try again removes again)
+	}
+	sg, addr := st.signer, st.addr()
+	c, err := dial(addr, "ableton", sg)
+	if err != nil {
+		fail("unreachable", "The Move stopped answering: "+err.Error())
+		return
+	}
+	defer c.Close()
+	st.say("Stopping Pung Sync")
+	// a TERM first: it files what it holds and its watcher hands the stop on; what is left after ten seconds
+	// is ended
+	c.run("pkill -TERM -x pung 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do pidof pung >/dev/null || exit 0; sleep 1; done; pkill -KILL -x pung 2>/dev/null; true") //nolint:errcheck
+	if c.ok("pidof pung") {
+		fail("stop", "Pung Sync did not stop on the Move. Restart the Move and try again.")
+		return
+	}
+	st.say("Handing the Move's start back")
+	// only where the default is ours (a player who chose another target since keeps that choice): back to what it was
+	// before Pung Sync where that is still there, else Schwung, else stock
+	cmd := fmt.Sprintf(`d=%[1]s/default; b=$(head -n 1 %[3]s/boot-before 2>/dev/null); if [ "$(head -n 1 $d 2>/dev/null)" = %[2]s ]; then if [ -n "$b" ] && [ -f "%[1]s/$b/boot.json" ]; then printf %%s "$b" > $d; elif [ -f %[1]s/schwung/boot.json ]; then printf schwung > $d; else printf stock > $d; fi; fi`,
+		moveTargets, shellQuote(moveTargetID), moveDataDir)
+	if _, err := c.run(cmd); err != nil {
+		fail("boot", "The Move's start could not be handed back to Schwung: "+err.Error())
+		return
+	}
+	st.say("Removing Pung Sync, its boot target and its folder")
+	// its folder too: its identity and its place in the account (a Move that is removed, or sold, and gets Pung Sync
+	// again is a new deployment that joins by its player's sign-in, never the old account by itself: the review, I6)
+	if _, err := c.run(fmt.Sprintf("rm -rf %s %s %s", shellQuote(moveTargets+"/"+moveTargetID), shellQuote(moveToolDir), shellQuote(moveDataDir))); err != nil {
+		fail("remove", "Pung Sync could not be removed: "+err.Error())
+		return
+	}
+	before, _ := c.run("pidof MoveOriginal 2>/dev/null")
+	before = strings.TrimSpace(before)
+	st.say("Restarting the Move's software (a few seconds of silence)")
+	if _, err := c.run("(nohup " + moveSchwung + "/restart-move.sh >/dev/null 2>&1 </dev/null &) ; echo issued"); err != nil {
+		fail("restart", "The Move's software could not be restarted: "+err.Error())
+		return
+	}
+	st.say("Waiting for Schwung to come up, without Pung Sync")
+	var again *client
+	deadline := time.Now().Add(120 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(3 * time.Second)
+		a, err := dial(addr, "ableton", sg)
+		if err != nil {
+			continue
+		}
+		now, _ := a.run("pidof MoveOriginal 2>/dev/null")
+		now = strings.TrimSpace(now)
+		if now != "" && now != before && a.ok("wget -q -T 2 -O /dev/null http://127.0.0.1:7700/") && !a.ok("pidof pung") {
+			again = a
+			break
+		}
+		a.Close()
+	}
+	if again == nil {
+		fail("start", "Pung Sync was removed, but Schwung did not answer within two minutes. Restart the Move: it starts into Schwung.")
+		return
+	}
+	defer again.Close()
+	in := inspectMove(again, addr)
+	st.set(func() {
+		st.Move, st.Phase, st.Steps, st.Removed, st.Removing, st.Did = &in, "ready", nil, true, false, nil
+	})
+}
+
 // rememberMoveID: the word this installer keeps on the Move and beside its address here, so the same
 // Move is known after its software gave it new host keys (as rememberPushID for a Push)
 func rememberMoveID(c *client, addr string) {
@@ -507,4 +650,50 @@ func rememberMoveID(c *client, addr string) {
 		}
 	}
 	keepWord(addr, id)
+}
+
+// tarDir: a folder as a tar stream (its files and folders, relative names), for a Move's BusyBox tar to unpack
+func tarDir(w io.Writer, dir string) error {
+	tw := tar.NewWriter(w)
+	err := filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || rel == "." {
+			return err
+		}
+		if !fi.IsDir() && !fi.Mode().IsRegular() {
+			return nil
+		}
+		h, err := tar.FileInfoHeader(fi, "")
+		if err != nil {
+			return err
+		}
+		h.Name = filepath.ToSlash(rel)
+		h.Uid, h.Gid, h.Uname, h.Gname = 0, 0, "", ""
+		if fi.IsDir() {
+			h.Name += "/"
+			h.Mode = 0o755
+		} else {
+			h.Mode = 0o644
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if fi.IsDir() {
+			return nil
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(tw, f)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return tw.Close()
 }

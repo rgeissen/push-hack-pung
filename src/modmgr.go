@@ -200,6 +200,7 @@ type modJob struct {
 	Total   int64     `json:"total"`
 	Err     string    `json:"error,omitempty"`
 	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended,omitempty"` // done or failed: when (the board's outcome: taskboard.go)
 }
 
 type modMgr struct {
@@ -945,6 +946,7 @@ func (mm *modMgr) worker() {
 			} else {
 				j.State = "done"
 			}
+			j.Ended = time.Now()
 		})
 		if err != nil {
 			log.Printf("modules: %s: %v", id, err)
@@ -1119,10 +1121,20 @@ func (mm *modMgr) install(id string) error {
 		return err
 	}
 	rollback := func() {
+		// the player's files (an emulator's firmware, banks they added) go back to the copy that is restored, BEFORE
+		// the new one is removed: they were moved into it above. Until 2026-12-09 the new copy was removed first and
+		// the files went with it, on every update whose test failed (the review of 2026-12-09)
+		switch {
+		case backup != "":
+			moveAssets(final, backup)
+		case bundled != "":
+			moveAssets(final, bundled)
+		case prev == "":
+			moveAssets(final, mm.path("kept-assets", id)) // (files that waited for it before: waiting again)
+		}
 		os.Remove(link)
 		os.RemoveAll(final)
 		if backup != "" {
-			moveAssets(final, backup)
 			os.Rename(backup, final) //nolint:errcheck
 			makeDirLink(final, link) //nolint:errcheck
 		}
@@ -1278,6 +1290,15 @@ func (mm *modMgr) remove(id string) error {
 	}
 	if !inst.Managed {
 		return fmt.Errorf("%s is built into Pung", inst.Name)
+	}
+	// never beside its own install or update: the worker would write into what is being removed (the review of
+	// 2026-12-09, docs/WAITING.md)
+	mm.mu.Lock()
+	j := mm.jobs[id]
+	busy := j != nil && j.State != "done" && j.State != "failed"
+	mm.mu.Unlock()
+	if busy {
+		return fmt.Errorf("%s is still being %s: remove it when that is done", inst.Name, map[string]string{"install": "installed", "update": "updated"}[j.Action])
 	}
 	if mm.h.prov != nil {
 		n := 0

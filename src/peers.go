@@ -66,6 +66,8 @@ package main
 // there (settings: no_peer_sync), which pung.live cannot change.
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -111,11 +113,74 @@ func fingerprintOf(der []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// loadPeerIdentity reads <data>/peer/cert.pem and key.pem, or makes them.
+// identitySecret: a secret of this machine's hardware, where its files are served to others (a Move: Schwung Manager
+// serves /data/UserData, Pung's folder too, to the home network with no login): the identity's key is kept sealed
+// with it, so a copy of the file is no identity anywhere else (the review of 2026-12-09, S1). nil: kept as it is.
+var identitySecret = func() []byte { return nil }
+
+const sealedKeyName = "key.sealed"
+
+// sealKey, openKey: the key's PEM sealed with the machine's secret (AES-256-GCM, the nonce first)
+func sealKey(secret, plain []byte) ([]byte, error) {
+	k := sha256.Sum256(append([]byte("pung identity key|"), secret...))
+	block, err := aes.NewCipher(k[:])
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, plain, nil), nil
+}
+
+func openKey(secret, sealed []byte) ([]byte, error) {
+	k := sha256.Sum256(append([]byte("pung identity key|"), secret...))
+	block, err := aes.NewCipher(k[:])
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return nil, errors.New("too short")
+	}
+	return gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], nil)
+}
+
+// loadPeerIdentity reads <data>/peer/cert.pem and key.pem, or makes them. Where the machine has a secret
+// (identitySecret), the key is kept sealed with it (key.sealed), and a key from before is sealed at the start.
 func loadPeerIdentity(dataDir string) (*peerIdentity, error) {
 	dir := filepath.Join(dataDir, "peer")
 	cp, kp := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	if c, err := tls.LoadX509KeyPair(cp, kp); err == nil && len(c.Certificate) > 0 {
+	if secret := identitySecret(); len(secret) > 0 {
+		sp := filepath.Join(dir, sealedKeyName)
+		if sealed, err := os.ReadFile(sp); err == nil {
+			certPEM, _ := os.ReadFile(cp)
+			if keyPEM, err := openKey(secret, sealed); err == nil {
+				if c, err := tls.X509KeyPair(certPEM, keyPEM); err == nil && len(c.Certificate) > 0 {
+					os.Remove(kp) //nolint:errcheck // (never both)
+					return &peerIdentity{cert: c, Fingerprint: fingerprintOf(c.Certificate[0])}, nil
+				}
+			}
+			log.Printf("peers: the identity's sealed key does not open on this machine: a new identity")
+		} else if c, err := tls.LoadX509KeyPair(cp, kp); err == nil && len(c.Certificate) > 0 {
+			// a key from before sealing: sealed now, the plain copy gone, the same identity
+			if keyPEM, err := os.ReadFile(kp); err == nil {
+				if sealed, err := sealKey(secret, keyPEM); err == nil && writeWhole(sp, sealed, 0o600) == nil {
+					os.Remove(kp) //nolint:errcheck
+					log.Printf("peers: the identity's key is sealed with this machine now")
+				}
+			}
+			return &peerIdentity{cert: c, Fingerprint: fingerprintOf(c.Certificate[0])}, nil
+		}
+	} else if c, err := tls.LoadX509KeyPair(cp, kp); err == nil && len(c.Certificate) > 0 {
 		return &peerIdentity{cert: c, Fingerprint: fingerprintOf(c.Certificate[0])}, nil
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -144,13 +209,24 @@ func loadPeerIdentity(dataDir string) (*peerIdentity, error) {
 	}
 	// the key first, and each file whole or not at all: a certificate without
 	// its key would be a new identity at the next start, unknown to every peer
-	if err := writeWhole(kp, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}), 0o600); err != nil {
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder})
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	if secret := identitySecret(); len(secret) > 0 {
+		sealed, err := sealKey(secret, keyPEM)
+		if err != nil {
+			return nil, err
+		}
+		if err := writeWhole(filepath.Join(dir, sealedKeyName), sealed, 0o600); err != nil {
+			return nil, err
+		}
+		os.Remove(kp) //nolint:errcheck
+	} else if err := writeWhole(kp, keyPEM, 0o600); err != nil {
 		return nil, err
 	}
-	if err := writeWhole(cp, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+	if err := writeWhole(cp, certPEM, 0o644); err != nil {
 		return nil, err
 	}
-	c, err := tls.LoadX509KeyPair(cp, kp)
+	c, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +239,21 @@ func writeWhole(p string, raw []byte, mode os.FileMode) error {
 		return err
 	}
 	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, raw, mode); err != nil {
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(raw)
+	if err == nil {
+		// on the disk before it takes the name: a laptop that loses power right after left an empty grant or roster,
+		// and a first key lost is a new identity (the review of 2026-12-09)
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp) //nolint:errcheck
 		return err
 	}
 	return os.Rename(tmp, p)

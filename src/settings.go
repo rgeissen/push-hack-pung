@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,6 +54,11 @@ type settings struct {
 	// says no. A deployment that is in no account is in no network either,
 	// and asks pung.live nothing.
 	NetworkOff bool `json:"network_off,omitempty"`
+	// NetworkOn: the player's yes on a Move, where the network is NOT on by itself (docs/PUNG-MOVE.md: "the outer
+	// circle: off on the Move unless its player switches the network on"; until 2026-12-09 the code put a Move in it
+	// with the account, and asked the router for a port: the review, S3). A yes to sharing presets or stacks is a
+	// yes too (netOff).
+	NetworkOn bool `json:"network_on,omitempty"`
 	// ShareStacks, SharePresets: the player's word on the two that are not
 	// modules. Each one is both ways or neither: what is not offered is not
 	// asked for and is refused where another asks (netproto.go).
@@ -145,6 +151,17 @@ func (h *Host) settingsRoutes(mux *http.ServeMux) {
 				}
 			}
 		}
+		// where instruments come from (a catalog named here is NOT signed: what it names is loaded into Pung, which runs
+		// as root on a Push) is changed on the machine itself, never from the network or a browser: anybody on the
+		// network, or a web page through DNS rebinding, could otherwise have had code run on a Push (the review of
+		// 2026-12-09). Pung's own page never sets it; a test does, on the machine
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(raw, &keys) == nil {
+			if _, ok := keys["catalog_url"]; ok && !fromTheMachineItself(r) {
+				fail(w, 403, "where instruments come from is changed on the machine itself")
+				return
+			}
+		}
 		s, err := h.settings.update(raw)
 		if err != nil {
 			fail(w, 400, "%v", err)
@@ -156,4 +173,11 @@ func (h *Host) settingsRoutes(mux *http.ServeMux) {
 		h.peersKick() // (the switch for synchronizing is one of them)
 		writeJSON(w, 200, map[string]any{"ok": true, "settings": s})
 	})
+}
+
+// fromTheMachineItself: a call from a program on this machine (127.0.0.1, no browser's Origin or Referer)
+func fromTheMachineItself(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	return err == nil && ip != nil && ip.IsLoopback() && r.Header.Get("Origin") == "" && r.Header.Get("Referer") == ""
 }

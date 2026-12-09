@@ -90,11 +90,27 @@ func (v *vst3Switch) turnOn() bool {
 		v.mu.Unlock()
 		return false
 	}
+	release, holder := holdLive("vst3", "Turning on VST3 scanning", 90*time.Second, 8*time.Minute, false)
+	if holder != nil {
+		v.err = holder.waitsFor()
+		v.mu.Unlock()
+		return false
+	}
 	v.busy, v.err, v.live = true, "", false
 	v.mu.Unlock()
 	go func() {
-		log.Printf("vst3: %s", saveSet()) // the Set first, always: Live restarts
+		defer release()
+		said := saveSet() // the Set first, always: Live restarts; nothing restarts where it could not be saved
+		log.Printf("vst3: %s", said)
+		if !saveOK(said) {
+			v.mu.Lock()
+			v.busy, v.err = false, "Your Set could not be saved first ("+strings.TrimPrefix(said, "save: ")+"): nothing was changed. Save it on the Push and press again."
+			v.mu.Unlock()
+			endLive("vst3", v.err, true)
+			return
+		}
 		why, live := "", false
+		stepLive("vst3", 1)
 		restarting, err := askVst3On()
 		switch {
 		case err != nil:
@@ -104,13 +120,17 @@ func (v *vst3Switch) turnOn() bool {
 		default:
 			if err := waitVst3On(); err != nil {
 				why = err.Error()
-			} else if live = answerLive(); !live {
-				why = "Live did not come back by itself: look at the Push's screen"
+			} else {
+				stepLive("vst3", 2)
+				if live = answerLive(); !live {
+					why = "Live did not come back by itself: look at the Push's screen"
+				}
 			}
 		}
 		v.mu.Lock()
 		v.busy, v.err, v.live = false, why, live
 		v.mu.Unlock()
+		endLive("vst3", map[bool]string{true: "VST3 scanning is on, and Live is back with your Set", false: why}[why == ""], why != "")
 		if why != "" {
 			log.Printf("vst3: turning VST3 scanning on: %s", why)
 		} else {

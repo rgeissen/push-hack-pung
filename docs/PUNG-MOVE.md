@@ -1,10 +1,13 @@
-# Pung on Ableton Move: a sync participant (experimental)
+# Pung Sync for Move: Pung on Ableton Move, a sync participant (beta)
 
-**Status**: an experimental part of Pung, unannounced (the owner, 2026-12-06: "I would like to make this an
-experimental feature without an announcement for now"). It is in core and in the release; no release note, post,
-manual section or page names it. The Pung Installer offers a Move only after a hidden gesture (five presses on
-its logo within three seconds), and only where the release has a package for it. Built and tried on the owner's
-Move as a private pilot from 2026-12-02 (the record is at the end).
+**Status**: **Pung Sync for Move, a beta** (the owner, 2026-12-09: "make the installer official and qualify it as
+beta ... no need to hide it anymore"; the name his, "Pung Sync for Move"). From Pung Installer 0.7.0 the first question
+offers "An Ableton Move" marked beta wherever the release has a package for it, on every computer the installer runs on
+(Linux included, which until then went straight to a Push). Its public documents are pung.live's guide (`move.html`) and
+questions and answers (`move-faq.html`), in the site's repository; the Move's own page links both (Setup, "Pung Sync for
+Move", and the foot in place of the Push's manual), and so does the installer's last page. From 2026-12-06 to 2026-12-09
+it was experimental and unannounced, offered only after a hidden gesture. Built and tried on the owner's Move as a private
+pilot from 2026-12-02 (the record is at the end).
 
 The scope, the owner's words of 2026-12-02: "prepare ableton move (where schwung is installed) as a network
 participant for synchronizing the assets (at this time module distribution is excluded for now but the
@@ -96,20 +99,20 @@ itself in Schwung's menu.
 Schwung's entry starts its own sidecars and nothing else; a module has no autostart; an init script on the root
 partition is replaced by a firmware update. What Schwung's own contract offers (`docs/BOOT_TARGETS.md` there: a
 target "launches its own services" and may exec Schwung's entry) is **a boot target of Pung's own**:
-`boot-targets/schwung-pung/boot.json`, "Schwung + Pung sync", exec → `modules/tools/pung/boot-entry.sh`, which
+`boot-targets/schwung-pung/boot.json`, "Schwung + Pung Sync", exec → `modules/tools/pung/boot-entry.sh`, which
 starts the sync and then execs whatever `boot-targets/schwung/boot.json` names (a Schwung update is followed, and
 the selector's liveness watcher sees one pid chain). `default` is set to it; every failure path lands on Schwung.
-It shows in Schwung's two-second picker as a second entry; a player who picks plain "Schwung" there runs without
-the sync until the next boot.
+It shows in Schwung's two-second picker as a second entry; a player who picks plain "Schwung" there makes it the
+default (Schwung's manual: the target picked becomes the new default), and runs without the sync until "Schwung + Pung
+sync" is picked again, in the picker or on Schwung Manager's Boot page. The public guide says so.
 
 ### The installer (`installer/move.go`)
 
 Independent of Schwung's installer in process: nothing of it is run, read or changed. Not independent of Schwung
 being there: without `/data/UserData/schwung/schwung-entry.sh` it names Schwung's installer and stops.
 
-0. **Offered after the hidden gesture**: five presses on the installer's logo within three seconds
-   (`/api/reveal-move`), or `-target move`. Then the first question offers "An Ableton Move" marked experimental,
-   where the release has a package for it (`release.json` `move`).
+0. **Offered in the first question**, "An Ableton Move" marked beta, where the release has a package for it
+   (`release.json` `move`); `-target move` skips the question. (Until installer 0.7.0: only after a hidden gesture.)
 1. **Find it**: the search (`discover.go`) with a second signature once the Move is offered: an address whose
    port 80 serves Move Manager's page. The result of a search for Pushes is not reused for a Move.
 2. **Let this computer in**: a key of this computer the Move takes already, else Move Manager's code (the Move
@@ -119,7 +122,15 @@ being there: without `/data/UserData/schwung/schwung-entry.sh` it names Schwung'
    `boot-entry.sh`) downloaded and checked by its checksum as a computer's package is, then onto the Move as
    `ableton` (`pung.new`, then `mv`), the boot target and `default`, the Move's software restarted with Schwung's
    own `restart-move.sh`, and a NEW Move program with Schwung's manager and a Pung started since waited for.
-   The done page hands the address to pung.live (`#add=<ip>:7720`). Run again, the same target updates a Move.
+   The done page hands the address to pung.live (`#add=<ip>:7720`) and links the guide and the questions. Run
+   again, the same target updates a Move.
+5. **Remove** (installer 0.7.0, `removeMove`; the guide promised it): on the check's page of a Move that has Pung Sync.
+   Pung Sync stopped (TERM, then KILL after ten seconds), the boot default handed back to `schwung` where it named
+   ours (a player's own choice of another target stays), the boot target and the tool removed, the Move's software
+   restarted with Schwung's `restart-move.sh`, and a new Move program with Schwung's manager and no `pung` waited
+   for. Pung Sync's own folder (`/data/UserData/pung`: its identity, its log) stays, as a Mac's Pung keeps its
+   folder, so a later install is the same Move in the account; the page names Deployments for one that is not
+   coming back.
 
 ### The network in your slots, and a Move's Set as a stack (built 2026-12-08, unreleased)
 
@@ -225,10 +236,13 @@ it says so, and the installer then offers no Move.
   and the whole cgo suite unchanged.
 - **The installer against a stand-in Move** (`installer/test/move/run.sh`, 2026-12-06): an arm64 container with
   SSH, a fake Move Manager (the page, the code, the key), Schwung's folders, its restart script and the boot
-  selector, and a staged release. Pressed in WebKit: no Move before the gesture, four presses offer nothing, five
-  offer it marked experimental, the search finds it, the code lets the computer in, the check reads Schwung, the
+  selector, and a staged release. Pressed in WebKit (the installer itself runs on Linux there): the Move offered
+  in the first question, marked beta, its card naming the Sets in Live, the search finds it, the code lets the computer in, the check reads Schwung, the
   install downloads, restarts and waits; afterwards the stand-in runs Pung as `ableton` from the boot target, as a
-  Move's, with Schwung after it and Schwung's presets as its sound store. 16 checks. It found two faults: macOS's
+  Move's, with Schwung after it and Schwung's presets as its sound store; the last page links the guide and the
+  questions; then the installer is started again, knows the Move by its key, and removes Pung Sync (the boot default
+  Schwung's again, the target and the tool gone, no `pung`, Schwung up, every preset still there, Pung Sync's folder
+  kept). 30 checks, all green with installer 0.7.0 on 2026-12-09. It found two faults: macOS's
   `tar` put `._` files into the package (the installer refused it), and the search before the gesture was reused
   for the Move.
 - `move/bench.sh <move> [seconds] [--sync <push>]`: what Pung costs on a real Move, held to limits.

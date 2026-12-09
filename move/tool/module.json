@@ -15,7 +15,7 @@
     },
     "boot_target": {
         "id": "schwung-pung",
-        "name": "Schwung + Pung sync",
+        "name": "Schwung + Pung Sync",
         "exec": "boot-entry.sh"
     },
     "capabilities": {

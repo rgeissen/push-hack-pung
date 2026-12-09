@@ -83,7 +83,7 @@ func (h *Host) moveCompanionFor(home, id string) (*moveCompanion, error) {
 			}
 		}
 		ms := moveSlot{Slot: s.Slot, Chain: ci, Track: slotTrackName(s.Slot, instrument), Channel: s.Channel,
-			Feeds: slotFeeds(print, s.Channel), Volume: 1, Muted: s.Muted}
+			Feeds: slotFeeds(print, s.Channel), Volume: 1, Muted: s.Muted, Soloed: s.Soloed}
 		if s.Volume != nil {
 			ms.Volume = *s.Volume
 		}
@@ -145,7 +145,16 @@ func (h *Host) keepMoveCompanions(home string, seen map[string]string) int {
 			}
 			continue
 		}
-		if c == nil { // its slots hold nothing (now): a companion from before stays, it is still what the Set had
+		if c == nil { // its slots hold nothing (now): a companion from before says so, or Live would bring them back
+			if old := h.companionOf(id); old != nil && len(old.Slots) > 0 {
+				cleared := *old
+				cleared.Slots, cleared.Stack, cleared.Made = []moveSlot{}, nil, time.Now().UTC().Format(time.RFC3339)
+				if _, err := h.writeCompanion(&cleared); err == nil {
+					wrote++
+					log.Printf("movesets: %q: its Schwung slots are empty now", old.Print.Name)
+					h.peersKick()
+				}
+			}
 			if seen != nil {
 				seen[id] = stamp
 			}
@@ -182,4 +191,14 @@ func (h *Host) watchMoveSets(home string, stop <-chan struct{}) {
 		case <-tick.C:
 		}
 	}
+}
+
+// companionOf: the companion kept here for a Move Set (nil: none)
+func (h *Host) companionOf(id string) *moveCompanion {
+	for _, c := range h.moveCompanions() {
+		if c.ID == id {
+			return c
+		}
+	}
+	return nil
 }

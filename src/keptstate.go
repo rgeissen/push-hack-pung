@@ -90,10 +90,10 @@ func loadKeptStates(dir, live string, now time.Time) *keptStates {
 		return k
 	}
 	var f keptFile
-	if json.Unmarshal(raw, &f) != nil || live == "" || f.Live != live {
+	if json.Unmarshal(raw, &f) != nil || live == "" || !sameLive(f.Live, live) {
 		return k // another Live (or none known): the Set's states are the truth
 	}
-	k.entries, k.until, k.live = f.Entries, now.Add(keptWindow), f.Live
+	k.entries, k.until, k.live = f.Entries, now.Add(keptWindow), live
 	return k
 }
 
@@ -436,7 +436,10 @@ func liveIdentity() string {
 		s := string(stat)
 		f := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
 		if len(f) > 19 {
-			return filepath.Base(dir) + "@" + f[19]
+			// and this boot's id: a pid and a start time since boot can be the same after a reboot, and the states kept
+			// from the boot before were then taken for this Live's (the review of 2026-12-09)
+			boot, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+			return filepath.Base(dir) + "@" + f[19] + "@" + strings.TrimSpace(string(boot))
 		}
 	}
 	return ""
@@ -476,4 +479,14 @@ func (d *device) valsIfSaid() []float32 {
 		return nil
 	}
 	return d.valsNow()
+}
+
+// sameLive: two names of a running Live (liveIdentity) are the same Live. A name kept by a Pung from before the boot's
+// id was in it (pid@start) is the same Live as pid@start@boot: the Pung that is updated under a running Live keeps the
+// states its devices had (2026-12-09)
+func sameLive(kept, now string) bool {
+	if kept == now {
+		return true
+	}
+	return strings.Count(kept, "@") == 1 && strings.Count(now, "@") == 2 && strings.HasPrefix(now, kept+"@")
 }

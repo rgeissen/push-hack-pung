@@ -338,7 +338,8 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		var in struct {
 			Deployments []peer      `json:"deployments"`
 			Grant       signedGrant `json:"grant"`
-			Name        string      `json:"name"` // what the account calls itself, so the press knows who asks
+			Name        string      `json:"name"`  // what the account calls itself, so the press knows who asks
+			Again       bool        `json:"again"` // the player pressed to ask again after a question went unanswered
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in) != nil || len(in.Deployments) < 1 {
 			fail(w, 400, "pung.live's grant, and the deployments it names that are known: this one among them")
@@ -381,7 +382,14 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 				writeJSON(w, 200, st)
 				return
 			}
-			pl.claims.wants(g.Account, in.Name)
+			if !pl.claims.ask(g.Account, in.Name, in.Again) {
+				// the question went unanswered at the machine: not raised again by the page's own sweep, and the
+				// page is told so, with a press of its own to ask again
+				st["lapsed"] = true
+				st["error"] = "The question at the machine went unanswered. Ask again when somebody is there to answer it."
+				writeJSON(w, 200, st)
+				return
+			}
 			pl.h.claimArrived() // on a Push: the question comes to the screen by itself (claimview.go)
 			st["pending"] = true
 			st["claim"] = pl.claims.status()

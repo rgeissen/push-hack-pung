@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/dop251/goja"
@@ -199,5 +200,33 @@ func TestThePushShowingAnotherDeviceGetsItsControlsBack(t *testing.T) {
 	}
 	if n := wrapEval(t, vm, `__calls.filter(function (c) { return c.id == 3 && c.args[0] == "release_control" && c.at >= at; }).length`).ToInteger(); n == 0 {
 		t.Errorf("no control was given back")
+	}
+}
+
+// The device's screen in Live's chain says why it is blank (docs/WAITING.md): Pung not answering, and once Pung
+// answers again its own screen comes back by itself.
+func TestTheDeviceSaysWhyItsScreenIsBlank(t *testing.T) {
+	vm := wrapRun(t)
+	wrapEval(t, vm, `
+		var __down = false, __send = XMLHttpRequest.prototype.send;
+		XMLHttpRequest.prototype.send = function (body) {
+			if (!__down) return __send.call(this, body);
+			var x = this; __http.push({ at: __now, m: x.m, path: x.url, body: body || "" });
+			var t = new Task(function () { x.readyState = 4; x.status = 0; x.responseText = ""; if (x.onreadystatechange) x.onreadystatechange(); });
+			t.schedule(1);
+		};
+		function __urls() { return __out.filter(function (o) { return o.args[0] == 1 && o.args[1] == "url"; }).map(function (o) { return o.args[2]; }); }
+		__advance(10000);`)
+	if v := wrapEval(t, vm, `__urls().filter(function (u) { return /window\.html\?n=0/.test(u); }).length`).ToInteger(); v < 1 {
+		t.Fatalf("Pung's own screen was never shown: %v", wrapEval(t, vm, `JSON.stringify(__urls())`))
+	}
+	wrapEval(t, vm, `__down = true; __out = []; __advance(8000);`)
+	said := wrapEval(t, vm, `decodeURIComponent(__urls().join(" "))`).String()
+	if !strings.Contains(said, "Pung is not answering on this computer") {
+		t.Fatalf("while Pung is down the screen said: %q", said)
+	}
+	wrapEval(t, vm, `__down = false; __out = []; __advance(8000);`)
+	if v := wrapEval(t, vm, `__urls().filter(function (u) { return /window\.html\?n=0/.test(u); }).length`).ToInteger(); v < 1 {
+		t.Fatalf("Pung's screen did not come back by itself: %v", wrapEval(t, vm, `JSON.stringify(__urls())`))
 	}
 }

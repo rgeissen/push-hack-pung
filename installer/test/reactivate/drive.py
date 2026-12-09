@@ -37,5 +37,11 @@ for step in sys.argv[1:]:
         ok(s["phase"] == "done" and "reactivated" in (s.get("did") or []), "switched back on (%s)" % (s.get("error") or "no error"))
         ok(s.get("live_ready") is True, "Live answered after the recovery question was answered")
         ok(not (s.get("push") or {}).get("dormant"), "nothing left switched off")
+    elif step in ("remove-push", "remove-push-all"):
+        api("remove-push", {"everything": step == "remove-push-all"}); s = wait({"ready", "failed"})
+        print("   steps:", [st["text"] + " " + st["state"] for st in s.get("steps") or []])
+        ok(s["phase"] == "ready" and s.get("removed") is True and s.get("removed_all") is (step == "remove-push-all"),
+           "Pung removed from the Push%s (%s)" % (" with everything it kept" if step == "remove-push-all" else "", s.get("error") or "no error"))
+        ok(not (s.get("push") or {}).get("pung"), "the check reads no Pung on the Push afterwards")
 print("FAILED %d" % globals().get("fails", 0) if globals().get("fails") else "ALL OK")
 proc.terminate()

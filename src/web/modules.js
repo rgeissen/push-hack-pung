@@ -265,7 +265,11 @@
     if (!b) return;
     if (PUBLIC) { b.hidden = true; return; }
     const ap = d && d.apply;
+    // the board says an Apply as it runs and how it ended, on every section and in every tab (wait.js: a hold on a
+    // Push, a band on a computer); this banner says only what is ready for Live
+    const board = !!window.PungWait;
     if (m.down && !m.applying) { b.hidden = true; return; } // the page's own bar says Pung is not answering
+    if (board && (m.down || (d && d.restarting) || (ap && ap.state === "restarting-live"))) { b.hidden = true; return; }
     if (m.down || (d && d.restarting)) {
       b.hidden = false;
       b.className = "mod-banner busy";
@@ -286,13 +290,15 @@
       // a Mac: Pung never touches Live on a computer. It takes the modules in itself, and says what is the player's to do.
       b.innerHTML = MAC ? `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
         <span class="sub">Pung starts again to take them in: its devices in Live pause for a few seconds and come back as they were. Live lists new instruments after you have restarted it.</span></div>
-        <button type="button" class="primary" id="mod-apply">Take them in</button>`
+        <button type="button" class="primary" id="mod-apply" data-needs="live instruments">Take them in</button>`
         : `<div><b>Ready for Live:</b> ${pend.map(esc).join(", ")}.<br>
         <span class="sub">Live shows new instruments after it restarts. It reopens your Set as it is now, unsaved changes included.</span></div>
-        <button type="button" class="primary" id="mod-apply">Restart Live now</button>`;
+        <button type="button" class="primary" id="mod-apply" data-needs="live instruments">Restart Live now</button>`;
       $("mod-apply").onclick = apply;
+      if (board) PungWait.render(); // (it waits, with its reason, while another task holds Live or instruments install)
       return;
     }
+    if (board && ap && (ap.state === "done" || ap.state === "failed")) { b.hidden = true; return; } // (the board says it)
     if (ap && ap.state === "done" && Date.now() - new Date(ap.at) < 120000) {
       b.hidden = false;
       b.className = "mod-banner ok";
@@ -568,7 +574,10 @@
       ${assetsSection(x)}
       ${x.job && x.job.state === "failed" ? `<p class="err" role="alert">${esc(x.job.error)}</p>` : ""}
       <div class="sheet-actions">
-        ${x.managed && !PUBLIC && !MOVE ? `<button type="button" class="danger" id="mod-remove">Remove</button>` : ""}
+        ${x.managed && !PUBLIC && !MOVE ? (x.job && !["done", "failed"].includes(x.job.state)
+          // (never beside its own install or update: the server refuses it too)
+          ? `<span class="wt-waits">${window.PungWait ? PungWait.strip({ state: "waits", verb: "Remove waits", for: `for its ${x.job.action === "install" ? "install" : "update"}`, fig: "" }) : ""}</span>`
+          : `<button type="button" class="danger" id="mod-remove">Remove</button>`) : ""}
         <span class="grow"></span>
         ${MOVE ? `<a class="btn primary" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener">Open in Schwung Manager ↗</a>` : action(x)}
       </div>
@@ -684,6 +693,21 @@
   }
 
   async function upload(x, path, files) {
+    if (window.PungWait && $("mod-sheet-msg")) {
+      // one queue with its progress (wait.js): a firmware file is tens of megabytes, and the sheet said nothing until
+      // all were in; the outcome a row per file
+      let reloaded = 0;
+      $("mod-sheet-msg").classList.remove("err");
+      const q = await PungWait.send($("mod-sheet-msg"), files, async (f, progress) => {
+        const r = await PungWait.upload("PUT", `/api/catalog/${encodeURIComponent(x.id)}/assets/${encodeURIComponent(path)}/${encodeURIComponent(f.name)}`, f, progress);
+        if (!r.ok) return r;
+        if (r.missing === 0 && r.reloaded) reloaded = r.reloaded;
+        return { ok: true, note: r.stored_as && r.stored_as !== f.name ? `recognised, stored as ${r.stored_as}` : "added" };
+      }, { added: (n) => `${n} file${n === 1 ? "" : "s"} added` + (reloaded ? `: every file is there, and ${reloaded} device${reloaded > 1 ? "s" : ""} in your Set load it again` : "") });
+      await load(false);
+      PungWait.shown($("mod-sheet-msg"), q); // (the sheet drew itself again: its outcome stays said)
+      return;
+    }
     const msg = [];
     for (const f of files) {
       say(`Adding ${f.name}…`);
@@ -759,8 +783,13 @@
   async function apply() {
     const btn = $("mod-apply");
     if (btn) btn.disabled = true;
-    const r = await api("/api/catalog/apply", { method: "POST" });
-    if (!r.ok) { PungToast(r.error || "Live could not be restarted.", true); if (btn) btn.disabled = false; return; }
+    const asked = api("/api/catalog/apply", { method: "POST" });
+    if (window.PungWait) PungWait.poll(); // (the hold is the machine's from the first second, "Saving your Set" first)
+    let r = await asked;
+    if (!r.ok && r.unsaved && (await PungConfirm(r.error, "Restart anyway", true))) {
+      r = await api("/api/catalog/apply", { method: "POST", body: JSON.stringify({ force: true }) });
+    }
+    if (!r.ok) { if (!r.unsaved) PungToast(r.error || "Live could not be restarted.", true); if (btn) btn.disabled = false; return; }
     m.down = true; m.applying = true;
     render();
     schedule(1500);
@@ -893,7 +922,8 @@
       document.querySelectorAll("#mod-source button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.source === m.source)));
       render();
     }));
-    $("mod-refresh").onclick = () => load(true);
+    // (a press says it checks, and a second press is not another ten-second fetch: wait.js)
+    $("mod-refresh").onclick = (e) => window.PungWait ? PungWait.run(e.currentTarget, "Checking", load(true)) : load(true);
     $("mod-update-all").onclick = updateAll;
     $("mod-sheet-close").onclick = () => $("mod-sheet").close();
     $("mod-sheet").addEventListener("close", () => (m.open = null));

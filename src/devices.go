@@ -610,6 +610,7 @@ func (p *provider) New(c *livedevice.Class) (livedevice.Device, error) {
 	if l := limitsOf(sc.module); l != nil && l.Emulator {
 		s.emulator = true // Pung's modulation writes it less often (pungmod.go)
 	}
+	p.h.makingStart(sc.module) // (done once its state is given back, below: crashmark.go)
 	switch c.Kind {
 	case livedevice.Instrument:
 		s.Set("synth:module", sc.module)
@@ -631,7 +632,10 @@ func (p *provider) New(c *livedevice.Class) (livedevice.Device, error) {
 	p.gen.Add(1)
 	go p.reviveSiblings(sc.module) // a module that refused to start beside another
 	newDeviceMade(c.Name)          // picked in Push's browser: Pung's view, not the browser (browserclose.go)
-	go d.adoptKept()
+	go func() {
+		defer p.h.makingDone(sc.module)
+		d.adoptKept()
+	}()
 	p.h.gov.adopt(d)
 	if lib := p.h.sounds; lib != nil {
 		go lib.warm(d)

@@ -291,3 +291,72 @@ func TestAYesAnswersTheAccountShown(t *testing.T) {
 		t.Fatalf("a repeated asking restarted the question or lost the name: %+v", w)
 	}
 }
+
+// The surface's test door never answers the question that lets an account in, and is closed to the network: a guest on
+// the Wi-Fi could otherwise press Yes for their own account (the review of 2026-12-09).
+func TestTheSurfaceDoorCannotAnswerAClaim(t *testing.T) {
+	c := newClaims(t.TempDir())
+	c.wants("acct-guest", "A Guest")
+	u := &surface{h: &Host{peers: &peerLayer{claims: c}}}
+	u.focused.Store(true)
+	mux := http.NewServeMux()
+	u.routes(mux)
+	press := func(from string) int {
+		r := httptest.NewRequest("POST", "/api/surface/press", strings.NewReader(`{"msg":[176,27,127],"force":true}`))
+		r.RemoteAddr = from
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := press("192.168.1.66:40000"); code != 403 || c.allows("acct-guest") {
+		t.Fatalf("from the network: %d", code)
+	}
+	if code := press("127.0.0.1:40000"); code != 403 || c.allows("acct-guest") {
+		t.Fatalf("on the machine, with a question standing: %d", code)
+	}
+}
+
+// A question nobody answered lapses, and the page's own sweep does not raise it again: before, ten minutes after an
+// unanswered question the next sweep of an open Deployments tab asked once more and Pung's view took the Push from
+// Live again, every ten minutes (the review of 2026-12-09). The player's press asks again at once.
+func TestAnUnansweredClaimIsNotRaisedAgainUnasked(t *testing.T) {
+	c := newClaims(t.TempDir())
+	if !c.ask("account-1", "Rainer", false) || c.waiting() == nil {
+		t.Fatal("the first question was not asked")
+	}
+	if st := c.status(); st["waiting"].(map[string]any)["until"] == nil {
+		t.Fatal("the question says nothing of when it goes")
+	}
+	c.mu.Lock()
+	c.pending.At = time.Now().Add(-claimWait - time.Second)
+	c.mu.Unlock()
+	if c.waiting() != nil {
+		t.Fatal("a question past its time still stands")
+	}
+	if c.ask("account-1", "Rainer", false) || c.waiting() != nil || !c.lapsedLately("account-1") {
+		t.Fatal("the page's own sweep raised an unanswered question again")
+	}
+	if !c.ask("account-1", "Rainer", true) || c.waiting() == nil || c.lapsedLately("account-1") {
+		t.Fatal("the player's press did not ask again")
+	}
+	// another account is not held back by the first's lapse
+	c.deny()
+	c.mu.Lock()
+	c.lapsed = map[string]time.Time{"account-1": time.Now()}
+	c.mu.Unlock()
+	if !c.ask("account-2", "Guest", false) {
+		t.Fatal("another account's question was held back")
+	}
+}
+
+// The question on the Push says how long it stands (docs/WAITING.md, rule 7).
+func TestTheQuestionOnThePushSaysHowLongItStands(t *testing.T) {
+	for _, c := range []struct {
+		ago  time.Duration
+		says string
+	}{{time.Second, "THE QUESTION STANDS FOR 10 MIN MORE"}, {9*time.Minute + 30*time.Second, "THE QUESTION STANDS FOR LESS THAN A MINUTE MORE"}, {11 * time.Minute, "THE QUESTION HAS GONE UNANSWERED"}} {
+		if got := claimStands(time.Now().Add(-c.ago)); got != c.says {
+			t.Fatalf("%v ago: %q, want %q", c.ago, got, c.says)
+		}
+	}
+}

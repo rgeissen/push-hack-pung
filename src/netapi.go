@@ -158,7 +158,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			writeJSON(w, 200, out)
 			return
 		}
-		name, err := n.takeObject(ctx, in.Kind, in.ID)
+		name, err := n.takeOneJob(ctx, in.Kind, strings.ToLower(in.ID))
 		if err != nil {
 			fail(w, 400, "%v", err)
 			return
@@ -192,7 +192,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			On bool `json:"on"`
 		}
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) //nolint:errcheck
-		if err := h.setNetSetting(map[string]any{"network_off": !in.On}); err != nil {
+		if err := h.setNetSetting(map[string]any{"network_off": !in.On, "network_on": in.On}); err != nil {
 			fail(w, 500, "%v", err)
 			return
 		}

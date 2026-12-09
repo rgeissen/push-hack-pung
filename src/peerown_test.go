@@ -207,10 +207,70 @@ func TestAnEditMadeWhileAFileLandsIsKept(t *testing.T) {
 	if err := os.WriteFile(p, []byte(`{"name":"Fat Brass","state":{"cutoff":0.9}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.pl.sync.takeOwn(fo, shareFile{Module: ownPresets, Path: "braids", Name: "Fat Brass.json", Size: 44, Sha: "x", Mod: time.Now().Unix(), Ver: 3}, part, "Push", "p"); err == nil {
+	// (wanted as the later edit of the file here, as wants decides it: only such a file is written over one)
+	older := shareFile{Module: ownPresets, Path: "braids", Name: "Fat Brass.json", Size: 44, Sha: "x", Mod: time.Now().Unix(), Ver: 3}
+	b.pl.sync.mu.Lock()
+	b.pl.sync.replacing = map[string]bool{older.key(): true}
+	b.pl.sync.mu.Unlock()
+	if _, _, err := b.pl.sync.takeOwn(fo, older, part, "Push", "p"); err == nil {
 		t.Fatal("an older copy was written over the edit made here meanwhile")
 	}
 	if !strings.Contains(readOwn(b, fat), `"cutoff":0.9`) {
 		t.Fatal("the edit made here is gone")
+	}
+}
+
+// Two sounds saved under one name on two deployments (Schwung names a preset after its instrument, so two Moves save
+// "OB-Xd" alike) are two files: each lands beside the other as "Name 2", and neither is lost; a later edit of one of
+// them follows its own lineage to its copy, never over the other (the review of 2026-12-09, S2).
+func TestTwoSoundsOfOneNameAreBothKept(t *testing.T) {
+	peerWorld(t)
+	a, b := newDep(t, "Move", true), newDep(t, "Push", true)
+	// each saves its own "OB-Xd" before they ever meet
+	name, beside := "presets/braids/OB-Xd.json", "presets/braids/OB-Xd 2.json"
+	ownFile(t, a, name, `{"name":"OB-Xd","state":{"made":"on the Move"}}`, time.Minute)
+	ownFile(t, b, name, `{"name":"OB-Xd","state":{"made":"on the Push"}}`, 0)
+	register(t, []*dep{a, b})
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the Move: %q | %q; the Push: %q | %q", readOwn(a, name), readOwn(a, beside), readOwn(b, name), readOwn(b, beside))
+		}
+	})
+	eventually(t, "both kept on both", func() bool {
+		return strings.Contains(readOwn(a, name), "on the Move") && strings.Contains(readOwn(a, beside), "on the Push") &&
+			strings.Contains(readOwn(b, name), "on the Push") && strings.Contains(readOwn(b, beside), "on the Move")
+	})
+	never(t, 500*time.Millisecond, "a third copy, or one replaced", func() bool {
+		return readOwn(a, "presets/braids/OB-Xd 3.json") != "\x00none" || !strings.Contains(readOwn(a, name), "on the Move")
+	})
+	// the Push edits its own: on the Move it replaces the copy of its lineage ("OB-Xd 2"), never the Move's "OB-Xd"
+	ownFile(t, b, name, `{"name":"OB-Xd","state":{"made":"on the Push, edited"}}`, -time.Second)
+	eventually(t, "the edit reached its copy on the Move", func() bool { return strings.Contains(readOwn(a, beside), "on the Push, edited") })
+	never(t, 400*time.Millisecond, "the edit replaced the Move's own", func() bool { return !strings.Contains(readOwn(a, name), "on the Move") })
+}
+
+// A preset saved by a program that does not know Pung's block (Schwung's My Presets writes name, module, version and
+// state) gets the block it had back, before it travels: its tags and its maker are not lost on every deployment; an
+// empty block (every tag taken off in Pung) stays empty (the review of 2026-12-09, S4).
+func TestASchwungSaveKeepsPungsOwnPart(t *testing.T) {
+	peerWorld(t)
+	a := newDep(t, "Move", true)
+	fat := "presets/braids/Fat Brass.json"
+	ownFile(t, a, fat, `{"name":"Fat Brass","module":"braids","version":1,"state":{"cutoff":0.5},"pung":{"tags":["Pad"],"maker":"Lucy Blake"}}`, time.Minute)
+	a.pl.sync.scan()
+	// Schwung's Save: its own four fields
+	ownFile(t, a, fat, `{"name":"Fat Brass","module":"braids","version":1,"state":{"cutoff":0.7}}`, time.Minute)
+	a.pl.sync.scan()
+	got := readOwn(a, fat)
+	if !strings.Contains(got, `"cutoff":0.7`) || !strings.Contains(got, `"maker":"Lucy Blake"`) || !strings.Contains(got, `"Pad"`) {
+		t.Fatalf("after Schwung's save: %s", got)
+	}
+	// every tag taken off in Pung: the empty block stays as it is
+	ownFile(t, a, fat, `{"name":"Fat Brass","module":"braids","version":1,"state":{"cutoff":0.7},"pung":{}}`, time.Minute)
+	a.pl.sync.scan()
+	ownFile(t, a, fat, `{"name":"Fat Brass","module":"braids","version":1,"state":{"cutoff":0.8}}`, time.Minute)
+	a.pl.sync.scan()
+	if got := readOwn(a, fat); strings.Contains(got, "Lucy Blake") {
+		t.Fatalf("an old block came back over Pung's own empty one: %s", got)
 	}
 }

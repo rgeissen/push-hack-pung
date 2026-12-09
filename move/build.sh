@@ -31,6 +31,15 @@ rm -rf "$pkg" && mkdir -p "$pkg/stage/pung"
 cp "$out/pung" "$here/move/tool/module.json" "$here/move/tool/ui.js" "$here/move/tool/boot-entry.sh" "$pkg/stage/pung/"
 chmod 755 "$pkg/stage/pung/pung" "$pkg/stage/pung/boot-entry.sh"
 chmod 644 "$pkg/stage/pung/module.json" "$pkg/stage/pung/ui.js"
+# the tool's version is the release's (Schwung Manager writes a module's version into its boot target's entry)
+python3 - "$pkg/stage/pung/module.json" "$version" <<'PY'
+import re, sys
+p, v = sys.argv[1], sys.argv[2]
+s = open(p).read()
+s2 = re.sub(r'("version"\s*:\s*")[^"]*(")', lambda m: m.group(1) + v + m.group(2), s, count=1)
+assert s2 != s or ('"version": "%s"' % v) in s, "no version in the tool's module.json"
+open(p, "w").write(s2)
+PY
 # the instruments' pictures (make screens), beside the program as every Pung has them (catalogui.go, shippedDir):
 # without them a Move's page drew every instrument as a black box (the owner, 2026-12-08)
 if [ -f "$here/build/screens/index.json" ]; then

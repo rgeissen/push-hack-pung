@@ -334,19 +334,24 @@ func keepWord(addr, id string) {
 // it, is the same Push (an Ableton update); its new host key is kept from now
 // on. Without a word kept (installed before this installer), false.
 func sameAfterUpdate(addr string, sg ssh.Signer) (*client, bool) {
+	return sameAfterUpdateAs(addr, sg, "root", pushIDPath)
+}
+
+// sameAfterUpdateAs: as sameAfterUpdate, for a machine whose word is at idPath, reached as user (a Move: ableton)
+func sameAfterUpdateAs(addr string, sg ssh.Signer, user, idPath string) (*client, bool) {
 	want := knownPushID(addr)
 	if want == "" {
 		return nil, false
 	}
 	var seen ssh.PublicKey
-	cfg := &ssh.ClientConfig{User: "root", Auth: []ssh.AuthMethod{ssh.PublicKeys(sg)},
+	cfg := &ssh.ClientConfig{User: user, Auth: []ssh.AuthMethod{ssh.PublicKeys(sg)},
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error { seen = key; return nil }, Timeout: dialTimeout}
 	c, err := ssh.Dial("tcp", net.JoinHostPort(addr, "22"), cfg)
 	if err != nil {
 		return nil, false
 	}
 	cl := &client{c}
-	got, err := cl.run("cat " + pushIDPath + " 2>/dev/null")
+	got, err := cl.run("cat " + idPath + " 2>/dev/null")
 	if err != nil || strings.TrimSpace(got) != want || seen == nil {
 		cl.Close()
 		return nil, false

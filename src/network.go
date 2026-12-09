@@ -427,10 +427,22 @@ func (n *network) saveLocked() {
 // A deployment that is in no account is in no network, and tells pung.live
 // nothing: not a fingerprint, not that it exists.
 func (n *network) on() bool {
-	if n.h.settings.get().NetworkOff {
+	if netOff(n.h.settings.get()) {
 		return false
 	}
 	return n.signedIn()
+}
+
+// netOff: the player keeps this deployment out of the network. A Move is out until its player says yes (the switch,
+// or sharing presets or stacks); every other deployment is in with its account until its player says no
+func netOff(s settings) bool {
+	if s.NetworkOff {
+		return true
+	}
+	if onMove {
+		return !(s.NetworkOn || s.SharePresets || s.ShareStacks)
+	}
+	return false
 }
 
 // signedIn: this deployment is one a signed-in player has added to their

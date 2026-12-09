@@ -134,3 +134,12 @@ dialog .row { justify-content: flex-end; margin-top: 18px; }
 .opt input { margin: 2px 0 0; width: 16px; height: 16px; flex: none; accent-color: var(--pung); }
 .opt span { font-size: 14px; line-height: 1.55; color: var(--muted); }
 .opt b { color: var(--ink); font-weight: 600; }
+
+/* waiting: the status strip (docs/WAITING.md in core): the verb with its mark, a meter, the figure */
+.wt-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; margin: 14px 0 6px; }
+.wt-state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--pung-ink); white-space: nowrap; }
+.wt-meter { display: block; height: 4px; border-radius: 2px; background: var(--raise); overflow: hidden; }
+.wt-meter i { display: block; height: 100%; width: 30%; background: var(--pung); transition: width .4s; }
+.wt-meter.moving i { animation: wt-move 1.4s ease-in-out infinite; }
+@keyframes wt-move { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.wt-fig { font: 500 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; text-align: right; }

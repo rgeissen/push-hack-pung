@@ -79,13 +79,18 @@ func main() {
 	if *logFile != "" {
 		os.Setenv("PUNG_LOG", *logFile)
 	}
-	keepLogSmall() // (a Mac, a PC: agentlog.go)
 	if *logFile != "" {
 		logTo(*logFile)
 	}
 	// the service's Pung: this process only looks after the one that does the work (supervisor.go)
 	if !child && *writeClassesTo == "" && supervise(exe, *data) {
 		return
+	}
+	// the log kept small (agentlog.go: every deployment, at the start and every hour) by the Pung that does the work
+	// alone: the watcher and it both did, at the same moment, and garbled it (the review of 2026-12-09)
+	if !child && *writeClassesTo == "" {
+		keepLogSmall()
+		keepLogSmallWhileRunning()
 	}
 	startedAgain := os.Getenv(supervisedEnv) == "again"
 	if startedAgain {
@@ -161,6 +166,9 @@ func main() {
 	h := newHost(*modules, *data, audiobus.SocketPath(audiobus.DefaultDir))
 	h.vst3Dir = *vst3
 	if !child {
+		h.countCrashWhileMaking() // (the Pung before ended while it made a device: crashmark.go)
+	}
+	if !child {
 		// from the start: a module may hang while Pung starts (watchdog.go)
 		go h.watchdog(nil, func(x hung) { h.restartAfterHang(x, exe, leaveSurface.Load()) })
 	}
@@ -191,6 +199,10 @@ func main() {
 	// modules from the catalog: their links in place before anything reads
 	// the module tree (modmgr.go)
 	h.mods = newModMgr(h)
+	// an Apply's hold of Live taken up before the page can ask (task.go): taken up after the server started, the first
+	// answers said nothing held, and a page dropped its hold for ten seconds in the middle of the Apply (seen on the
+	// owner's Push, 2026-12-09)
+	loadLiveHold(*data, restartFlagFresh(h.mods.path(restartLiveFlag)))
 	h.mods.linkModules()
 	if *writeClassesTo != "" {
 		classes := coreClasses(h.buildClasses())
@@ -333,7 +345,7 @@ func main() {
 	// and has only the ones from before is not offered the new ones yet: they are written for its
 	// next start (contractWaits)
 	classesPath, liveKeep := livedevice.ClassesPath(*vst3, "Pung"), filepath.Join(*data, "classes.live.json")
-	restartComing := exists(h.mods.path(restartLiveFlag))
+	restartComing := restartFlagFresh(h.mods.path(restartLiveFlag))
 	if contractOn(*data) {
 		liveAt, liveRuns := liveStarted()
 		var liveHas []*livedevice.Class

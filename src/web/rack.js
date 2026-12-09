@@ -20,6 +20,31 @@
     return j;
   };
   const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  // doing: one long change of the rack at a time, said while it runs (docs/WAITING.md). Adding a device, opening a
+  // saved rack, choosing the audio device, switching the rack on hold its lock for seconds: a second press queued
+  // behind the first (an instrument added twice) and the page looked frozen. A press meanwhile is answered with what it
+  // waits for.
+  let busy = null;
+  async function doing(verb, f) {
+    if (busy) return { ok: false, error: `Waits for ${busy.verb}, ${Math.round((Date.now() - busy.at) / 1000)} s so far` };
+    busy = { verb, at: Date.now() };
+    showBusy();
+    const tick = setInterval(showBusy, 1000);
+    try { return await f(); } finally { clearInterval(tick); busy = null; showBusy(); }
+  }
+  function showBusy() {
+    let el = $("rk-busy");
+    if (!busy) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "rk-busy"; el.className = "wt-bands"; el.setAttribute("aria-live", "polite");
+      $("rk-err").insertAdjacentElement("afterend", el);
+    }
+    const s = Math.round((Date.now() - busy.at) / 1000);
+    el.innerHTML = `<div class="wt-band s-running"><div class="wt-head"><b><i class="wt-spin" aria-hidden="true"></i>${esc(busy.verb)}</b><span class="wt-fig">${s >= 2 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : ""}</span></div>
+      <div class="wt-meter s-running moving"><i style="width:30%"></i></div>
+      <div class="wt-sub"><span>The next change to the rack waits for this one</span><span class="wt-fig"></span></div></div>`;
+  }
   const del = (path) => api(path, { method: "DELETE" });
   const toast = (t, bad) => (window.PungToast ? PungToast(t, bad) : null);
   const ask = (t, yes, danger) => (window.PungConfirm ? PungConfirm(t, yes, danger) : Promise.resolve(true));
@@ -156,7 +181,8 @@
       </div>`;
       const go = async () => {
         const id = +$("rk-dev").value, frames = +$("rk-frames").value;
-        const v = await post("/api/rack/audio", { id, frames });
+        const name = ((a.devices || []).find((d) => d.id === id) || {}).name || "the audio device";
+        const v = await doing(`Opening ${name}`, () => post("/api/rack/audio", { id, frames }));
         if (v.ok === false) { toast(v.error || "That device did not open.", true); return; }
         S.r = v; render(); toast("Playing through " + (v.audio || {}).name);
       };
@@ -240,7 +266,7 @@
   async function saveRack(name) {
     name = (name || "").trim();
     if (!name) { toast("Give the rack a name first.", true); return; }
-    const v = await post("/api/rack/saved", { name });
+    const v = await doing(`Saving “${name}”`, () => post("/api/rack/saved", { name }));
     if (v.ok === false) { toast(v.error || "It could not be saved.", true); return; }
     S.saved = v.saved || [];
     if (v.rack) { S.r = v.rack; render(); } else readAll();
@@ -250,7 +276,7 @@
   async function openRack(file) {
     const held = (S.r.chains || []).length;
     if (held && !(await ask(`Open “${file}”? The ${held} chain${held === 1 ? "" : "s"} in the rack now go.`, "Open"))) return;
-    const v = await post(`/api/rack/saved/${encodeURIComponent(file)}/open`, {});
+    const v = await doing(`Opening “${file}”`, () => post(`/api/rack/saved/${encodeURIComponent(file)}/open`, {}));
     if (v.ok === false) { toast(v.error || "It could not be opened.", true); return; }
     S.r = v.rack; S.sel = { chain: -1, dev: -1 }; render();
     const t = v.took || {};
@@ -269,7 +295,7 @@
   async function newRack() {
     const held = (S.r.chains || []).length;
     if (held && !(await ask(`An empty rack? The ${held} chain${held === 1 ? "" : "s"} in it now go. Save it first if you want it back.`, "Empty it", true))) return;
-    const v = await post("/api/rack/clear", {});
+    const v = await doing("Emptying the rack", () => post("/api/rack/clear", {}));
     if (v.ok === false) { toast(v.error || "It did not empty.", true); return; }
     S.r = v.rack; S.sel = { chain: -1, dev: -1 }; render(); toast("An empty rack");
   }
@@ -775,9 +801,10 @@
         : `<li class="soft">nothing of that name is installed</li>`;
       box.querySelectorAll("[data-mod]").forEach((li) => (li.onclick = async () => {
         box.classList.remove("on");
-        const v = chainID === null
-          ? await post("/api/rack/chains", { module: li.dataset.mod })
-          : await post(`/api/rack/chains/${chainID}/devices`, { module: li.dataset.mod, kind: li.dataset.kind });
+        const nm = li.firstChild ? li.firstChild.textContent : li.dataset.mod;
+        const v = await doing(`Adding ${nm}`, () => chainID === null
+          ? post("/api/rack/chains", { module: li.dataset.mod })
+          : post(`/api/rack/chains/${chainID}/devices`, { module: li.dataset.mod, kind: li.dataset.kind }));
         if (v.ok === false) { toast(v.error, true); return; }
         if (chainID === null) S.sel = { chain: v.id, dev: 0 }; // a new chain, on its instrument
         S.r = v.rack;
@@ -883,8 +910,9 @@
     keys.addEventListener("pointerleave", (e) => { if (held && !S.kbHold && e.pointerType === "mouse") { /* kept: the capture follows */ } });
     $("rk-panic").onclick = async () => { S.kbDown.clear(); drawKeys(); await post("/api/rack/panic"); toast("Every note off."); };
     $("rk-on").onchange = async (e) => {
-      const v = await post("/api/rack/on", { on: e.target.checked });
-      if (v.ok === false) { toast(v.error || "The rack did not start.", true); e.target.checked = false; readAll(); return; }
+      const on = e.target.checked;
+      const v = await doing(on ? "Starting the rack" : "Stopping the rack", () => post("/api/rack/on", { on }));
+      if (v.ok === false) { toast(v.error || "The rack did not start.", true); e.target.checked = !on; readAll(); return; }
       S.r = v; render();
       toast(v.on ? "The rack is playing." : "The rack is off.");
     };

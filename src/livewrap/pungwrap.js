@@ -187,7 +187,7 @@ function keep() {
 	http("GET", "/api/face/marks", null, function (st, o) {
 		var up = st == 200 && !!o;
 		if (up != pungUp) { pungUp = up; log(up ? "Pung answers again" : "Pung does not answer"); if (up) webShown = false; }
-		if (!up) return;
+		if (!up) { say("Pung is not answering on this computer. This device keeps looking for it; its sound and its screen come back by themselves."); return; }
 		var ds = o.devices || [], ok = false;
 		for (var i = 0; i < ds.length; i++) {
 			if (ds[i].n != pungN) continue;
@@ -202,6 +202,7 @@ function keep() {
 			queue = [];
 			identify(false);
 		} else if (pungN < 0 && plugged() && Date.now() - gaveUpAt > 20000) {
+			say("Looking for this instrument in Pung. It is looked for again every few seconds.");
 			// never found, or lost: Pung was not there yet when the Set opened, or the device took long to
 			// come up. Looked for again now and then, never given up for good
 			identify(false);
@@ -211,9 +212,22 @@ function keep() {
 
 // ---- the screen in Live's chain, or a window ------------------------------------------------
 var webShown = false;
+// say: what the device's screen says while Pung's own screen cannot be shown (Pung not answering, the instrument
+// not found in it yet): a blank screen before (docs/WAITING.md in core). A page of its own, made here, since Pung
+// may not be there to serve one.
+var said = "";
+function say(text) {
+	if (windowed || text == said) return;
+	said = text;
+	webShown = false;
+	var html = "<!doctype html><meta charset=utf-8><body style=\"margin:0;background:#0b0c0d;color:#8b929b;font:12px/1.45 -apple-system,'Segoe UI',sans-serif;display:grid;place-items:center;height:100vh;text-align:center;padding:0 16px;box-sizing:border-box\"><div>" +
+		text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</div></body>";
+	outlet(1, "url", "data:text/html;charset=utf-8," + encodeURIComponent(html));
+}
 function showWeb() {
 	if (pungN < 0) return;
 	webShown = true;
+	said = "";
 	if (!windowed) outlet(1, "url", PUNG + "/window.html?n=" + pungN);
 }
 function window(v) {

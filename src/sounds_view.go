@@ -1573,13 +1573,23 @@ func emptyText(sb *sbState) string {
 func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc color.NRGBA) {
 	sb := u.sb
 	first := max(0, min(cur-sbRows/2, len(rows)-sbRows))
-	var applied *soundRef
+	var applied, loading, failed *soundRef
 	if sb.m != nil {
 		d := sb.dev
 		d.snd.mu.Lock()
 		if d.snd.applied != nil {
 			a := *d.snd.applied
 			applied = &a
+		}
+		// the sound being loaded, and one that could not be: said on its row (a network sound takes up to 20 s; until
+		// 2026-12-09 nothing was shown and a failure was silent)
+		if d.snd.loading != nil {
+			l := *d.snd.loading
+			loading = &l
+		}
+		if d.snd.lastErr != "" && d.snd.target != nil {
+			f := *d.snd.target
+			failed = &f
 		}
 		d.snd.mu.Unlock()
 	}
@@ -1622,6 +1632,10 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 		}
 		state := ""
 		switch {
+		case loading != nil && loading.same(r.ref):
+			state = "LOADING"
+		case failed != nil && failed.same(r.ref) && (applied == nil || !applied.same(r.ref)):
+			state = "COULD NOT LOAD"
 		case applied != nil && applied.same(r.ref) && !sb.compare: // held: the sound from before plays
 			state = "PLAYING"
 		case cr != nil && cr.same(r.ref):

@@ -55,9 +55,8 @@
   // this computer, as the page calls it: a Mac or a PC (the code's "mac" target is either)
   const here = () => S.computer || "Mac";
   const pc = () => here() === "PC";
-  // a Move: an Ableton Move beside Schwung (move.go). An experimental part of Pung, unannounced: offered
-  // only after the hidden gesture (five presses on the logo, below), and only where the release has a
-  // package for it
+  // a Move: an Ableton Move beside Schwung (move.go). Pung Sync for Move, a beta: offered wherever the
+  // release has a package for it
   const move = () => S.target === "move";
   const moveV = () => (S.latest && S.latest.move && S.latest.move.version) || "";
   const moveOn = () => !!(S.move_shown && moveV());
@@ -136,7 +135,7 @@
           <div class="choice">
             <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
             ${S.on_computer ? `<button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>` : ""}
-            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">experimental</span></b><span>With Schwung on it. Pung Sync runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs. It plays nothing itself: Schwung does.</span></button>` : ""}
+            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">beta</span></b><span>With Schwung on it. Pung Sync for Move runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs, and your Move Sets open in Live with their Schwung slots. It plays nothing itself: Schwung does.</span></button>` : ""}
           </div>`;
       case "find":
       case "finding": {
@@ -206,6 +205,9 @@
       case "done":
         return move() ? doneMove() : mac() ? doneMac() : done();
       case "failed":
+        if (move() && S.removing) return `<p class="kicker">Pung Sync</p><h1>The removal did not finish</h1>${steps()}${err}
+          <p class="sub">Try again: each step looks at what is on the Move first, so nothing is done twice.</p>
+          <div class="row"><button class="btn primary" id="remove-move-again" type="button">Try again</button><button class="btn ghost" id="recheck" type="button">Look at the Move again</button></div>`;
         return `<p class="kicker">Step ${n("install")}</p><h1>Something went wrong</h1>${steps()}${err}
           <p class="sub">Nothing was left half done: Pung stays as it was until a new one is in place. Try again, or ask on the Pung page.</p>
           <div class="row"><button class="btn primary" id="install" type="button">Try again</button><button class="btn ghost" id="recheck" type="button">${mac() ? `Look at this ${here()} again` : move() ? "Look at the Move again" : "Look at the Push again"}</button></div>`;
@@ -229,7 +231,7 @@
     const names = { "push-manager": "Push Manager", "push-catalog": "Push Hack Catalog", "push-display": "Push Display", pung: "Pung" };
     const rows = (p.dormant || []).map((id) => `<div><span class="dot add">↺</span><span><b>${esc(names[id] || id)}</b> <span class="sub">on your Push, switched off</span></span><span class="v">back on</span></div>`);
     return `<p class="kicker">Step 3</p><h1>Ableton's update switched Pung off</h1>
-      <p class="lead">Found at <b>${esc(p.addr)}</b>${p.firmware ? ` <span class="sub">· system ${esc(p.firmware)}</span>` : ""}. An update of the Push's own software leaves everything of Pung's on the Push &mdash; your instruments, sounds, ROMs and settings &mdash; and switches it off. One press switches it back on; nothing is downloaded.</p>
+      <p class="lead">Found at <b>${esc(p.addr)}</b>${p.firmware ? ` <span class="sub">(system ${esc(p.firmware)})</span>` : ""}. An update of the Push's own software leaves everything of Pung's on the Push &mdash; your instruments, sounds, ROMs and settings &mdash; and switches it off. One press switches it back on; nothing is downloaded.</p>
       ${S.updated ? `<div class="alert note"><p>The Push has a new identity on the network since its update. It is the same Push: the installer recognised it.</p></div>` : ""}
       <div class="have">${rows.join("")}</div>
       <div class="alert note"><p><b>Save your Set first.</b> Live restarts once while Push Hack comes back, and reopens your Set.</p></div>
@@ -256,13 +258,15 @@
     if (needPH && !p.push_hack_ok) notes.push(`<p><b>Save your Set first.</b> Installing Push Hack restarts the Push's own software once, Live with it.</p>`);
     if (p.pung) notes.push(`<p>Pung restarts while it is replaced: its devices in your Set pause for a few seconds. Your sounds, ROMs and settings stay.</p>`);
     return `<p class="kicker">Step 3</p><h1>Your Push</h1>
-      <p class="lead">Found at <b>${esc(p.addr)}</b>${p.firmware ? ` <span class="sub">· system ${esc(p.firmware)}</span>` : ""}. This is what the installer will do:</p>
+      <p class="lead">Found at <b>${esc(p.addr)}</b>${p.firmware ? ` <span class="sub">(system ${esc(p.firmware)})</span>` : ""}. This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
-      ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
+      ${l ? "" : `<p class="sub">${spin} ${S.latest_err ? esc(S.latest_err) : "Asking pung.live for the newest Pung…"}</p>`}
       ${share("push")}
       ${RISK}
+      ${S.removed ? `<div class="alert ok" id="push-removed"><p><b>Pung was removed from this Push${S.removed_all ? ", with everything it kept" : ""}.</b> ${S.removed_all ? "Its sounds, ROMs and settings went too, and this computer's key." : "Your sounds, ROMs and settings stay on the Push, for a later install."} Its place in your Pung account went with it; take it out of your account on <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">Deployments ↗</a> too. Pung's devices in your Sets are silent until Pung is installed again; Push Hack stays.</p></div>` : ""}
       <div class="row"><button class="btn primary" id="install" type="button" ${l ? "" : "disabled"}>${label}</button>
+        ${p.pung ? `<button class="btn ghost" id="remove-push" type="button">Remove Pung from this Push</button>` : ""}
         <button class="btn ghost" id="back" type="button">Another Push</button></div>`;
   }
 
@@ -284,9 +288,23 @@
     const back = `<button class="btn ghost" id="back" type="button">Another Move</button>`;
     if (!m.schwung_ok) {
       return `<p class="kicker">Step 3</p><h1>Schwung is not on this Move</h1>
-        <p class="lead">Found at <b>${esc(m.addr)}</b>${m.firmware ? ` <span class="sub">· system ${esc(m.firmware)}</span>` : ""}.</p>
+        <p class="lead">Found at <b>${esc(m.addr)}</b>${m.firmware ? ` <span class="sub">(system ${esc(m.firmware)})</span>` : ""}.</p>
         <div class="alert" role="alert"><p>Pung keeps Schwung's instruments and presets in step, so Schwung goes first. Install it with its own installer, then run this one again.</p>
         <div class="row"><a class="btn" href="https://github.com/charlesvestal/schwung" target="_blank" rel="noopener">Schwung ↗</a></div></div>
+        <div class="row">${back}</div>`;
+    }
+    if (m.boot_select && !m.schwung_active) {
+      return `<p class="kicker">Step 3</p><h1>Schwung is off on this Move</h1>
+        <p class="lead">Found at <b>${esc(m.addr)}</b> with Schwung ${esc(m.schwung)}.</p>
+        <div class="alert" role="alert"><p>An Ableton update turns Schwung off until Schwung's installer repairs it; Pung Sync starts with Schwung. Run Schwung's installer, then this one again. Your files on the Move are all still there.</p>
+        <div class="row"><a class="btn" href="https://github.com/charlesvestal/schwung-installer/releases/latest" target="_blank" rel="noopener">Schwung's installer ↗</a></div></div>
+        <div class="row">${back}</div>`;
+    }
+    if (!m.boot_select) {
+      return `<p class="kicker">Step 3</p><h1>Schwung needs an update first</h1>
+        <p class="lead">Found at <b>${esc(m.addr)}</b> with Schwung ${esc(m.schwung)}.</p>
+        <div class="alert" role="alert"><p>This Schwung is older than its start-up picker, which Pung Sync starts through. Update Schwung with its own installer, then run this one again.</p>
+        <div class="row"><a class="btn" href="https://github.com/charlesvestal/schwung-installer/releases/latest" target="_blank" rel="noopener">Schwung's installer ↗</a></div></div>
         <div class="row">${back}</div>`;
     }
     const act = !m.pung ? "install" : m.pung !== v ? "update" : "reinstall";
@@ -298,16 +316,17 @@
         ? `<div><span class="dot up">↑</span><span><b>Pung Sync</b> <span class="sub">${esc(m.pung)} installed, a newer one is out</span></span><span class="v">${esc(m.pung)} → ${esc(v)}</span></div>`
         : `<div><span class="dot ok">✓</span><span><b>Pung Sync</b> <span class="sub">${m.pung_running ? "running" : "installed, not running"}</span></span><span class="v">${esc(m.pung)}</span></div>`);
     rows.push(m.synced
-      ? `<div><span class="dot ok">✓</span><span><b>Starts with the Move</b> <span class="sub">the boot target "Schwung + Pung sync"</span></span><span class="v">on</span></div>`
-      : `<div><span class="dot add">+</span><span><b>Starts with the Move</b> <span class="sub">a boot target of its own, "Schwung + Pung sync", that hands over to Schwung</span></span><span class="v">${m.boot_default ? "now: " + esc(m.boot_default) : "added"}</span></div>`);
+      ? `<div><span class="dot ok">✓</span><span><b>Starts with the Move</b> <span class="sub">the boot target "Schwung + Pung Sync"</span></span><span class="v">on</span></div>`
+      : `<div><span class="dot add">+</span><span><b>Starts with the Move</b> <span class="sub">your Move will start into "Schwung + Pung Sync", which starts the sync and then Schwung${m.boot_default && m.boot_default !== "schwung" ? `, in place of ${esc(m.boot_name || m.boot_default)}` : ""}. Schwung's start-up picker changes it back any time</span></span><span class="v">${m.boot_default ? "now: " + esc(m.boot_name || m.boot_default) : "added"}</span></div>`);
     const label = act === "install" ? `Install Pung Sync ${esc(v)}` : act === "update" ? `Update Pung Sync to ${esc(v)}` : `Install Pung Sync ${esc(v)} again`;
+    const gone = S.removed ? `<div class="alert ok" id="move-removed"><p><b>Pung Sync was removed from this Move.</b> It starts into Schwung as before; Schwung, your presets and every file in Schwung's folders stay. Pung Sync's own folder went with it, its place in your account too: a later install joins by your sign-in again. Take it out of your account on <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">Deployments ↗</a>, where it is still listed.</p></div>` : "";
     return `<p class="kicker">Step 3</p><h1>Your Move</h1>
-      <p class="lead">Found at <b>${esc(m.addr)}</b>${m.firmware ? ` <span class="sub">· system ${esc(m.firmware)}</span>` : ""}. Nothing of Schwung's is changed, and nothing needs root. This is what the installer will do:</p>
+      <p class="lead">Found at <b>${esc(m.addr)}</b>${m.firmware ? ` <span class="sub">(system ${esc(m.firmware)})</span>` : ""}. Nothing of Schwung's is changed, and nothing needs root. This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
-      ${err}
+      ${gone}${err}
       <div class="alert note"><p>The Move's software restarts once at the end: a few seconds of silence, then Schwung is back with Pung beside it.</p></div>
       <p class="sub">You install Pung on your Move at your own risk. <a href="https://pung.live/legal.html#using" target="_blank" rel="noopener">What that means ↗</a></p>
-      <div class="row"><button class="btn primary" id="install" type="button">${label}</button>${back}</div>`;
+      <div class="row"><button class="btn primary" id="install" type="button">${label}</button>${m.pung ? `<button class="btn ghost" id="remove-move" type="button">Remove Pung Sync from this Move</button>` : ""}${back}</div>`;
   }
 
   function doneMove() {
@@ -317,7 +336,8 @@
     items.push(`<div class="item"><span class="n">1</span><div><p><b>Connect it on pung.live.</b> Your Move answers at <b>${esc(at)}</b>, port 7720. This button hands the address to the Deployments page, nothing to type. Signed in, add it there: it joins your account.</p>
       <div class="row"><a class="btn primary" href="https://pung.live/deployments.html#add=${encodeURIComponent(here)}" target="_blank" rel="noopener">Connect it on pung.live ↗</a></div></div></div>`);
     items.push(`<div class="item"><span class="n">2</span><div><p><b>That is all.</b> From then on your instruments' firmware, samples and presets stay in step between this Move and your other Pungs, by themselves.</p>
-      <p class="sub">Only a Move that belongs to another account already asks first: in Schwung's menu, under Tools, open <b>Pung</b>, and press the green pads for Yes.</p></div></div>`);
+      <p class="sub">Only a Move that belongs to another account already asks first: open Schwung's Tools (hold <b>Shift</b> and press step button 13), pick <b>Pung</b>, and press the green pads for Yes.</p></div></div>`);
+    items.push(`<div class="item"><span class="n">3</span><div><p><b>Your Move Sets in Live,</b> and everything else Pung Sync for Move does: <a href="https://pung.live/move.html" target="_blank" rel="noopener">the guide ↗</a> and <a href="https://pung.live/move-faq.html" target="_blank" rel="noopener">questions and answers ↗</a>. Both are on your Move's own Pung Sync page too.</p></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung Sync ${esc(m.pung)} is on your Move</h1>${steps()}
       <div class="alert ok"><p>Pung Sync runs beside Schwung ${esc(m.schwung)} and starts with the Move. Schwung plays the instruments and keeps its own store; Pung Sync keeps their files and your presets in step. You can close the installer, or keep it for the steps below.</p></div>
       <div class="next">${items.join("")}</div>
@@ -353,7 +373,7 @@
     const notes = [];
     if (m.pung && m.live_open) notes.push(`<p>Live is open. Pung restarts while it is replaced: its devices in your Set pause for a few seconds and come back by themselves, as they were.</p>`);
     else if (m.pung) notes.push(`<p>Your sounds, samples, installed modules and settings stay.</p>`);
-    const gone = S.removed ? `<div class="alert ok"><p>Pung was removed from this ${here()}. Your sounds and settings are still in its folder, for the next time.</p></div>` : "";
+    const gone = S.removed ? `<div class="alert ok"><p>Pung was removed from this ${here()}. Your sounds and settings are still in its folder, for the next time; its place in your Pung account went with it (a new install joins by your sign-in). Take it out of your account on <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">Deployments ↗</a>, where it is still listed.</p></div>` : "";
     const none = l && !lm ? `<div class="alert" role="alert"><p>Pung ${esc(l.version)} has no package for a ${here()}. Try again when a newer Pung is out.</p></div>` : "";
     return `<p class="kicker">Step 1</p><h1>This ${here()}</h1>
       <p class="lead">${pc()
@@ -404,10 +424,21 @@
 
   function installing() {
     const t = S.dl_total, d = S.dl_done;
-    const dl = d > 0 && t > 0 && d < t ? `<div class="dl"><div class="bar-dl" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((100 * d) / t)}"><i style="width:${((100 * d) / t).toFixed(1)}%"></i></div>
-      <span class="sub">${mb(d)} of ${mb(t)}</span></div>` : "";
-    return `<p class="kicker">Step ${n("install")}</p><h1>Installing</h1>${steps()}${dl}
+    // a status strip: the verb, a meter, the figure (docs/WAITING.md in core)
+    const dl = d > 0 && t > 0 && d < t ? `<div class="wt-strip" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((100 * d) / t)}">
+      <span class="wt-state">${spin}Downloading</span><span class="wt-meter"><i style="width:${((100 * d) / t).toFixed(1)}%"></i></span><span class="wt-fig">${mb(d)} of ${mb(t)}</span></div>` : "";
+    return `<p class="kicker">Step ${n("install")}</p><h1>${S.removing ? (move() ? "Removing Pung Sync" : "Removing Pung") : "Installing"}</h1>${steps()}${dl}
       <p class="sub">${mac() ? "Keep this page open. It takes a minute." : move() ? "Keep the Move on and this page open. It takes a minute." : "Keep the Push on and this page open. It takes a minute or two."}</p>`;
+  }
+
+  // restartStrip: Live restarting, as every surface says a hold (docs/WAITING.md in core): what happens now, its time,
+  // late past five minutes, and what not to touch
+  function restartStrip() {
+    const s = S.live_since ? Math.max(0, Math.round(Date.now() / 1000 - S.live_since)) : 0;
+    const late = s > 300;
+    const fig = late ? "taking longer than usual, still working" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    return `<div class="wt-strip" role="status"><span class="wt-state">${spin}${esc(S.live_phase || "Pung is starting again")}</span><span class="wt-meter moving"><i></i></span><span class="wt-fig">${fig}</span></div>
+      <p class="sub">Don't press anything on the Push until Live is back. It usually takes a few minutes; Live's question is answered from here.</p>`;
   }
 
   let vst3Turned = false; // the last step turned VST3 scanning on (vst3.go)
@@ -431,7 +462,7 @@
     items.push(`<div class="item"><span class="n">${items.length + 1}</span><div>${v3
       ? `<p><b>Turn on VST3 scanning.</b> Live on this Push does not load VST3 plugins yet, so Pung's devices would say "has no parameters". This turns it on in Live's settings; the installer saves your Set first, Live restarts and reopens it.</p>`
       : `<p><b>Restart Live once,</b> so Pung's devices appear in Push's browser. Save your Set first; Live reopens it.</p>`}
-      <div class="row">${S.live_restarted ? `<p class="done-line">✓ ${p.vst3 === "on" && vst3Turned ? "VST3 scanning is on and Live restarted." : "Live restarted."} Pung's devices are in Push's browser.</p>` : `<button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + (v3 ? " Turning it on…" : " Restarting…") : v3 ? "Turn on VST3 scanning (Live restarts)" : "Restart Live now"}</button>${S.live_restarting ? `<p class="sub">${esc(S.live_phase || "Pung is starting again")}… on a Push this takes up to five minutes.</p>` : ""}`}</div></div></div>`);
+      <div class="row">${S.live_restarted ? `<p class="done-line">✓ ${p.vst3 === "on" && vst3Turned ? "VST3 scanning is on and Live restarted." : "Live restarted."} Pung's devices are in Push's browser.</p>` : `<button class="btn primary" id="restart" type="button" ${S.live_restarting ? "disabled" : ""}>${S.live_restarting ? spin + (v3 ? " Turning it on…" : " Restarting…") : v3 ? "Turn on VST3 scanning (Live restarts)" : "Restart Live now"}</button>${S.live_restarting ? restartStrip() : ""}`}</div></div></div>`);
     // the Push's address, read on the Push: the one thing a player cannot find without knowing what a
     // router is (a player on Discord, 2026-12-02, with push.local that did not resolve). Handed to
     // pung.live's Deployments page the way Pung's own page hands it over (#add=, pushlink.js: arrived).
@@ -480,26 +511,36 @@
     on("pick-push", () => act("target", { target: "push" }));
     on("pick-mac", () => act("target", { target: "mac" }));
     on("where", () => act("target", { target: mac() || move() ? "" : "mac" }));
-    on("remove-mac", () => {
-      if (confirm("Remove Pung from this " + here() + "? Its devices in your Sets stay silent until Pung is installed again. Your sounds and settings are kept.")) act("remove-mac");
+    const removeMove = () => {
+      if (confirm("Remove Pung Sync from this Move? The Move's software restarts once, into Schwung. Schwung, your presets and every file in Schwung's folders stay.")) act("remove-move");
+    };
+    on("remove-move", removeMove);
+    on("remove-push", async () => {
+      if (!confirm("Remove Pung from this Push? Its devices in your Sets fall silent, and it leaves your Pung account. Push Hack stays.")) return;
+      const all = confirm("Also remove everything Pung kept on this Push (its sounds, ROMs, settings) and this computer's key? Choose this for a Push you give away. Cancel keeps them for a later install.");
+      act("remove-push", { everything: all });
     });
-    on("quit", () => { closed = true; call("quit").catch(() => {}); setTimeout(finished, 400); });
+    on("remove-move-again", () => act("remove-move"));
+    on("remove-mac", () => {
+      if (confirm("Remove Pung from this " + here() + "? Its devices in your Sets stay silent until Pung is installed again. Your sounds and settings are kept; its place in your Pung account goes with it.")) act("remove-mac");
+    });
+    // Close waits while Live restarts (its question is answered from here) or a step runs: the button says so, and
+    // the installer refuses the call itself (closeWaits in main.go) for a page that pressed it anyway
+    const q = $("quit"), qWaits = S.live_restarting ? "Close waits until Live is back: its question is answered from here."
+      : /ing$/.test(S.phase || "") ? "Close waits until this step is done." : "";
+    if (q && qWaits) {
+      q.disabled = true; q.title = qWaits;
+      if (!q.nextElementSibling) q.insertAdjacentHTML("afterend", `<span class="sub">${esc(qWaits)}</span>`);
+    }
+    on("quit", async () => {
+      try { await call("quit"); } catch (e) { return; } // refused: the state's next read says why
+      closed = true; setTimeout(finished, 400);
+    });
     // the key step waits by itself
     if (S.phase === "key") call("wait-key").catch(() => {});
   }
 
   if (!KEY) { gone(); return; }
-  // the hidden gesture: five presses on the logo within three seconds offer an Ableton Move (experimental,
-  // unannounced: move.go)
-  const logo = document.querySelector(".logo");
-  if (logo) {
-    let taps = [];
-    logo.addEventListener("click", () => {
-      const now = Date.now();
-      taps = taps.filter((t) => now - t < 3000).concat(now);
-      if (taps.length >= 5 && !S.move_shown) { taps = []; act("reveal-move"); }
-    });
-  }
   // the footer's report: what the installer did, saved as a file to send when asking for help (report.go)
   const rep = $("report");
   if (rep) rep.onclick = async () => {

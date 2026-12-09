@@ -17,6 +17,7 @@ package main
 // so its own page is already proof enough and the question is asked there.
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"log"
@@ -208,6 +209,8 @@ func (u *surface) drawClaim(img *image.NRGBA, c *claim) {
 	// Pung does not touch
 	label(img, left, 104, "ITS DEPLOYMENTS WOULD THEN KEEP YOUR PUNG INSTRUMENTS' FIRMWARE,", cDim, -1)
 	label(img, left, 120, "SAMPLES AND PRESETS IN STEP. NOTHING OF YOURS HAS GONE ANYWHERE YET.", cDim, -1)
+	// how long the question stands (docs/WAITING.md, rule 7): unanswered, it goes, and is asked again only by a press
+	label(img, left, scrH-12, claimStands(c.At), cDim, -1)
 
 	// the two answers, over the buttons that make them
 	for _, b := range []struct {
@@ -224,4 +227,16 @@ func (u *surface) drawClaim(img *image.NRGBA, c *claim) {
 		}
 		label(img, x+colW/2, scrH-12, b.text, b.ink, 0)
 	}
+}
+
+// claimStands: the question's time left, in the screen's words
+func claimStands(at time.Time) string {
+	left := claimWait - time.Since(at)
+	switch {
+	case left > 90*time.Second:
+		return fmt.Sprintf("THE QUESTION STANDS FOR %d MIN MORE", int((left+30*time.Second)/time.Minute))
+	case left > 0:
+		return "THE QUESTION STANDS FOR LESS THAN A MINUTE MORE"
+	}
+	return "THE QUESTION HAS GONE UNANSWERED"
 }

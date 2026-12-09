@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -104,7 +105,37 @@ func (mm *modMgr) routes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /api/catalog/apply", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Force bool `json:"force"` // the player's "restart anyway", after the Set could not be saved
+		}
+		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) //nolint:errcheck
+		// the Set saved BEFORE anything restarts, and nothing restarts where it could not be: Live's recovery alone has
+		// failed the owner before ("crashed again"), so the player decides (the review of 2026-12-09, P11)
+		// Live held from the first second, the save included (seconds of a button with no word before: docs/WAITING.md):
+		// every page shows "Saving your Set" as the hold's first step
+		_, holder := holdLive("apply", applyName(), applyUsual(), 10*time.Minute, true)
+		if holder != nil && holder.Kind != "apply" {
+			writeJSON(w, 409, map[string]any{"ok": false, "waits": true, "error": holder.waitsFor()})
+			return
+		}
+		if holder != nil { // (a second press of the same: it runs already)
+			writeJSON(w, 200, map[string]any{"ok": true, "joined": true})
+			return
+		}
+		if !onComputer && !in.Force {
+			if said := saveSet(); !saveOK(said) {
+				dropLive("apply")
+				log.Printf("modules: apply: not done: the Set could not be saved first (%s)", said)
+				writeJSON(w, 409, map[string]any{"ok": false, "unsaved": true,
+					"error": "Your Set could not be saved first (" + strings.TrimPrefix(said, "save: ") + "), so Live was not restarted. Save it on the Push, then press again, or restart anyway."})
+				return
+			}
+		}
+		if !onComputer {
+			stepLive("apply", 1) // (Starting Pung again: liveSteps)
+		}
 		if err := mm.apply(); err != nil {
+			dropLive("apply")
 			fail(w, 409, "%v", err)
 			return
 		}
@@ -125,6 +156,11 @@ func (mm *modMgr) apply() error {
 	if mm.restarting {
 		mm.mu.Unlock()
 		return nil
+	}
+	// Live held for the restart, across Pung's own (task.go): let go by the Pung that starts, when Live is back
+	if _, holder := holdLive("apply", applyName(), applyUsual(), 10*time.Minute, true); holder != nil && holder.Kind != "apply" {
+		mm.mu.Unlock()
+		return fmt.Errorf("%s", holder.waitsFor())
 	}
 	mm.restarting = true
 	mm.mu.Unlock()
@@ -153,7 +189,7 @@ func (mm *modMgr) lastApply() map[string]any {
 // classes are written, and clears what it applied.
 func (mm *modMgr) afterStart(base string) {
 	flag := mm.path(restartLiveFlag)
-	if !exists(flag) {
+	if !restartFlagFresh(flag) {
 		return
 	}
 	os.Remove(flag)
@@ -172,10 +208,17 @@ func (mm *modMgr) afterStart(base string) {
 		// written, and Live reads them at its next start, which is the player's to make
 		log.Printf("modules: apply: the new modules are Live's at its next start")
 		set(map[string]any{"state": "done", "applied": applied, "at": time.Now(), "live": "yours"})
+		endLive("apply", "The new instruments are in Live's browser at its next start", false)
 		return
 	}
 	set(map[string]any{"state": "restarting-live", "applied": applied, "at": time.Now()})
+	stepLive("apply", 2)
 	go func() {
+		defer func() { // (Live let go when this Apply is over, whatever its end: task.go)
+			if t := liveHeld(); t != nil && t.Kind == "apply" {
+				releaseLive(t)
+			}
+		}()
 		// the devices' states as they are, for the Set Live recovers (keptstate.go)
 		if mm.h.prov != nil {
 			if n := mm.h.prov.armForLiveRestart(2 * time.Minute); n > 0 {
@@ -184,7 +227,16 @@ func (mm *modMgr) afterStart(base string) {
 		}
 		// the Set saved first, always (osupdate.go, saveSetScript): core's
 		// restart-live.sh ends Live and answers its recovery question, and saves nothing
-		log.Printf("modules: apply: %s", saveSet())
+		said := saveSet()
+		log.Printf("modules: apply: %s", said)
+		if !saveOK(said) && !onComputer {
+			// (pressed on the page, the save was tried before Pung started again: this one failed since. Live is left
+			// as it is, with the player's Set, and the page says what to do: P11)
+			msg := "Live was not restarted: your Set could not be saved (" + strings.TrimPrefix(said, "save: ") + "). Save it, then restart Live to see what was applied"
+			set(map[string]any{"state": "done", "applied": applied, "at": time.Now(), "message": msg})
+			endLive("apply", msg, true)
+			return
+		}
 		script := filepath.Join(base, "restart-live.sh")
 		out, err := exec.Command("/bin/sh", script).CombinedOutput()
 		tail := strings.TrimSpace(string(out))
@@ -195,8 +247,21 @@ func (mm *modMgr) afterStart(base string) {
 		m := map[string]any{"state": "done", "applied": applied, "at": time.Now(), "message": tail}
 		if err != nil {
 			m["state"], m["error"] = "failed", tail
+			// Live is back, and only does not answer Pung: the PushHack Remote Script is not chosen in it (a first
+			// install). That is not a failure; the player is told the one step (the review of 2026-12-09, P13)
+			if liveIdentity() != "" && !pushHackChosen() {
+				m["state"], m["error"] = "done", nil
+				m["message"] = "Live is back with your Set. One step is left: in Live's settings, MIDI, choose PushHack as a Control Surface, so Pung can talk to Live"
+			}
 		}
 		set(m)
+		if m["state"] == "failed" {
+			endLive("apply", "Live did not restart as it should: "+tail, true)
+		} else if msg, _ := m["message"].(string); strings.HasPrefix(msg, "Live is back") {
+			endLive("apply", msg, false)
+		} else {
+			endLive("apply", "Live is back with your Set: the new instruments are in its browser under Pung", false)
+		}
 	}()
 }
 
@@ -238,4 +303,50 @@ func withRetired(dataDir string, current []*livedevice.Class) []*livedevice.Clas
 	raw, _ := json.Marshal(out)
 	writeFileAtomic(p, raw)
 	return out
+}
+
+// restartFlagFresh: an Apply (or the installer) asked for Live's restart lately: the flag is younger than ten minutes.
+// An older one is from an Apply whose Pung ended before it restarted Live: left, it restarted Live at some later start
+// of the Push, the next day, the player's Set in its middle (the review of 2026-12-09). It goes, and says so.
+func restartFlagFresh(p string) bool {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return false
+	}
+	if age := time.Since(fi.ModTime()); age > 10*time.Minute || age < -time.Minute {
+		os.Remove(p) //nolint:errcheck
+		log.Printf("modules: a restart of Live asked for %s ago was not done then; it is not done now", age.Round(time.Minute))
+		return false
+	}
+	return true
+}
+
+// pushHackChosen: Live's preferences on a Push name the PushHack control surface (reportkit.go, surfaceIn); true where
+// they cannot be read (nothing is said then)
+func pushHackChosen() bool {
+	prefs, _ := filepath.Glob("/data/.config/Ableton/Live */Preferences.cfg")
+	if len(prefs) == 0 {
+		return true
+	}
+	sort.Strings(prefs)
+	raw, err := os.ReadFile(prefs[len(prefs)-1])
+	return err != nil || surfaceIn(raw) == "yes"
+}
+
+// applyName: what an Apply is called where the player reads it: on a computer Pung never touches Live (it takes the
+// instruments in, and Live lists them at its next start), on a Push it restarts both
+func applyName() string {
+	if onComputer {
+		return "Taking the new instruments in"
+	}
+	return "Restarting Pung and Live"
+}
+
+// applyUsual: how long an Apply usually takes: on a Push Pung and Live start again (45 s measured), on a computer Pung
+// alone (about 10 s on the owner's Air, 2026-12-09)
+func applyUsual() time.Duration {
+	if onComputer {
+		return 15 * time.Second
+	}
+	return 45 * time.Second
 }

@@ -131,6 +131,9 @@ type bringHooks struct {
 	existing func(line stackLine) (json.RawMessage, []string)
 	// onTrack: once a line's track is there (a new one named), before its devices are loaded
 	onTrack func(line stackLine, ref json.RawMessage) []string
+	// loaded: once a line's devices were loaded (got: the names of those that became devices; missed: how many did
+	// not), before the next line
+	loaded func(line stackLine, ref json.RawMessage, got []string, missed int) []string
 }
 
 // bringSetWith: bringSet with hooks (nil: none); what a hook could not do is said as left
@@ -204,6 +207,8 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks
 				left(l.Name, why)
 			}
 		}
+		var got []string
+		missed := 0
 		for _, d := range l.Devices {
 			patch := st.Entries[d.Entry].Patch
 			what := l.Name + " › " + patch.Name
@@ -213,17 +218,20 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks
 			if _, err := bringLive("track", "select", map[string]any{"track": ref}); err != nil {
 				left(what, "Live did not select its track")
 				say(func(b *bringState) { b.Done++ })
+				missed++
 				continue
 			}
 			if now, err := list(); err != nil || string(now.Selected) != string(ref) {
 				left(what, "another track was selected in Live")
 				say(func(b *bringState) { b.Done++ })
+				missed++
 				continue
 			}
 			had := bh.devices()
-			if _, err := bringLive("browser", "load", map[string]any{"name": rack + ".adg"}); err != nil {
+			if _, err := bringLive("browser", "load", browserLoadArgs(rack)); err != nil {
 				left(what, "Live's browser does not have "+rack)
 				say(func(b *bringState) { b.Done++ })
+				missed++
 				continue
 			}
 			slot := -1
@@ -238,12 +246,19 @@ func bringSetWith(bh bringHost, st *setStack, say func(func(*bringState)), hooks
 			if slot < 0 {
 				left(what, "it did not become a Pung device")
 				say(func(b *bringState) { b.Done++ })
+				missed++
 				continue
 			}
+			got = append(got, rack)
 			if err := bh.load(slot, patch); err != nil {
 				left(what, err.Error())
 			}
 			say(func(b *bringState) { b.Done++ })
+		}
+		if hooks != nil && hooks.loaded != nil {
+			for _, why := range hooks.loaded(l, ref, got, missed) {
+				left(l.Name, why)
+			}
 		}
 	}
 	return nil
@@ -269,6 +284,17 @@ func (hb hostBring) rackOf(patch *stackDoc) (string, error) {
 		return "", err
 	}
 	return rackName(c.Name), nil
+}
+
+// emulatorRoom: why one more emulator of this module would be refused here, with the ones planned before it ("": room)
+func (hb hostBring) emulatorRoom(planned []string, module string) string {
+	running := append([]string(nil), planned...)
+	if hb.h.prov != nil {
+		for _, d := range hb.h.prov.list() {
+			running = append(running, d.c.module)
+		}
+	}
+	return emulatorRefused(module, running)
 }
 
 func (hb hostBring) devices() map[int]string {
@@ -332,6 +358,12 @@ func (h *Host) setBringRoutes(mux *http.ServeMux) {
 			fail(w, 409, "“%s” is still being brought in", other)
 			return
 		}
+		_, holder := holdLive("stack", "Bringing “"+st.Name+"” into Live", 30*time.Second, 10*time.Minute, false)
+		if holder != nil {
+			h.bring.mu.Unlock()
+			fail(w, 409, "%s", holder.waitsFor())
+			return
+		}
 		now := &bringState{Name: st.Name, State: "running"}
 		h.bring.now = now
 		h.bring.mu.Unlock()
@@ -351,6 +383,13 @@ func (h *Host) setBringRoutes(mux *http.ServeMux) {
 				}
 			})
 			got := h.bringNow()
+			if err != nil {
+				endLive("stack", err.Error(), true)
+			} else if len(got.Left) > 0 {
+				endLive("stack", fmt.Sprintf("“%s” is in Live: %d of %d devices; left out: %s", st.Name, got.Done-len(got.Left), got.Total, strings.Join(got.Left, "; ")), false)
+			} else {
+				endLive("stack", fmt.Sprintf("“%s” is in Live: %d devices on %d tracks", st.Name, got.Total, len(got.Tracks)), false)
+			}
 			log.Printf("stacks: brought %q into Live: %d of %d devices on %d tracks%s%s", st.Name, got.Done-len(got.Left), got.Total,
 				len(got.Tracks), listing(" (left out: ", got.Left, ")"), errText(err))
 		}()
@@ -397,4 +436,15 @@ func errText(err error) string {
 		return ""
 	}
 	return ": " + strings.TrimSpace(err.Error())
+}
+
+// browserLoadArgs: what Live's browser is asked for a Pung device. On a Push it is the device's rack in the User
+// Library (Presets/Instruments/Pung); on a computer the plugin itself, asked within Plug-Ins: a Max for Live device
+// of the same name is never taken for it, and a large library is not walked first (the review of 2026-12-09)
+func browserLoadArgs(rack string) map[string]any {
+	a := map[string]any{"name": rack + ".adg"}
+	if onComputer {
+		a["scope"] = "plugins"
+	}
+	return a
 }

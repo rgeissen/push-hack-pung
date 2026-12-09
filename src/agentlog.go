@@ -1,10 +1,9 @@
-//go:build darwin || windows
-
 package main
 
 import (
 	"io"
 	"os"
+	"time"
 )
 
 // keepLogSmall: nobody turns the log of a Pung that runs by itself over (a
@@ -13,6 +12,9 @@ import (
 // again. The file stays the same one: macOS holds it open for Pung.
 func keepLogSmall() {
 	p := os.Getenv("PUNG_LOG")
+	if p == "" {
+		p = serviceLog // (a Push's service, a Move's boot entry: they write it, and name it nowhere Pung reads)
+	}
 	if p == "" {
 		return
 	}
@@ -34,4 +36,14 @@ func keepLogSmall() {
 	if err == nil {
 		os.Truncate(p, 0) //nolint:errcheck
 	}
+}
+
+// keepLogSmallWhileRunning: the log looked at every hour as well: a Push runs for weeks between starts, and its log
+// had grown to 13 MB (the owner's Push, 2026-12-09); a Mac's and a PC's were trimmed at the start only
+func keepLogSmallWhileRunning() {
+	go func() {
+		for range time.Tick(time.Hour) {
+			keepLogSmall()
+		}
+	}()
 }

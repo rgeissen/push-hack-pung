@@ -123,11 +123,24 @@ func (h *Host) moduleOfSlot(i int) string {
 func (h *Host) watchdog(stop <-chan struct{}, onHang func(hung)) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
+	// a computer that slept: the clock the calls are timed by runs on through a laptop's sleep on a Mac (and likely a
+	// PC), so a call in flight when the lid closed looked like a hang of twenty minutes on waking, Pung was started
+	// again and the module counted against (the review of 2026-12-09). A look whose own gap by the wall clock is long
+	// is a sleep: nothing is judged for a while after it
+	last, quietUntil := time.Now().Round(0), time.Time{}
 	for {
 		select {
 		case <-stop:
 			return
 		case <-t.C:
+			now := time.Now().Round(0) // (the wall clock: the monotonic one may stand still in sleep)
+			if now.Sub(last) > 3*time.Second {
+				quietUntil = now.Add(15 * time.Second)
+			}
+			last = now
+			if now.Before(quietUntil) {
+				continue
+			}
 			if x, ok := findHang(cCallSince, h.moduleOfSlot); ok {
 				onHang(x)
 				return
@@ -199,7 +212,8 @@ func (l *hangLog) add(module string, at time.Time) {
 func (l *hangLog) recent(now time.Time) []hangEntry {
 	var out []hangEntry
 	for _, e := range l.list {
-		if now.Sub(e.At) < hangMemory {
+		// (a time ahead of now is a clock set back since: it counts as now, never as hours of being refused)
+		if age := now.Sub(e.At); age < hangMemory && age > -time.Minute {
 			out = append(out, e)
 		}
 	}

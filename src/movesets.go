@@ -131,6 +131,7 @@ type moveSlot struct {
 	Volume  float64 `json:"volume"`  // Schwung's gain: 1 as it comes
 	Pan     float64 `json:"pan"`     // -1..1
 	Muted   bool    `json:"muted,omitempty"`
+	Soloed  bool    `json:"soloed,omitempty"` // (carried to a track of its own: the review of 2026-12-09)
 }
 
 // moveCompanion: what Live does not get of a Move Set from the Cloud
@@ -281,7 +282,10 @@ func matchMove(p *movePrint, byID string, comps []*moveCompanion) moveMatch {
 			hasNotes = hasNotes || (i < len(best.c.Print.Tracks) && best.c.Print.Tracks[i].Notes != "")
 		}
 	}
-	m.Sure = len(m.Others) == 0 && best.s >= 0.75 && feedsAlike(p, best.c) && (hasNotes || best.s == 1)
+	// without notes to go by (tracks with no clips), only the same tracks under the Move Set's own name are sure: any
+	// Set of empty MIDI tracks was "the same" before (the review of 2026-12-09); the player is asked otherwise
+	sameName := strings.EqualFold(strings.TrimSpace(p.Name), strings.TrimSpace(best.c.Print.Name))
+	m.Sure = len(m.Others) == 0 && best.s >= 0.75 && feedsAlike(p, best.c) && (hasNotes || (best.s == 1 && sameName))
 	return m
 }
 
@@ -443,6 +447,7 @@ func volumeDB(v float64) float64 {
 // dbOfDisplay: a level as Live shows it ("-6.0 dB", "-inf dB", "0 dB"); ok false where it is not one
 func dbOfDisplay(s string) (float64, bool) {
 	s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "dB"))
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\u2212", "-"), ",", ".") // (Live in German: "-6,0"; a typographic minus)
 	if strings.EqualFold(s, "-inf") {
 		return math.Inf(-1), true
 	}

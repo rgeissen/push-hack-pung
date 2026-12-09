@@ -46,16 +46,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -107,6 +110,11 @@ type shareFile struct {
 	// Theirs: a preset its module wrote itself into the player's folder (modpresets.go): never fetched, and its
 	// bytes are remembered as the module's on every Pung that hears it (0.13.2; a Pung before says nothing)
 	Theirs bool `json:"o,omitempty"`
+	// Born: the own file's lineage (hashEntry.Born). A file of the same name and ANOTHER lineage is another file that
+	// happens to have the name (a preset saved as "OB-Xd" on two Moves, Schwung's default name): it lands beside the
+	// one here under a name of its own, and neither is lost (until 2026-12-09 the later one replaced the other on every
+	// deployment: the review, S2). Where either side says none, the later edit wins as before.
+	Born string `json:"b,omitempty"`
 }
 
 func (f shareFile) folder() string { return f.Module + "/" + f.Path }
@@ -270,6 +278,10 @@ type hashEntry struct {
 	// was later until 2026-12-01, and two clocks minutes apart let an older
 	// copy replace a fresh edit, every time, for the whole skew (review).
 	Ver uint64 `json:"v,omitempty"`
+	// Born: the checksum of the file's first version, carried with every later one and taken with it from a peer:
+	// two files of one name are one file edited only where their Born is the same (shareFile.Born). "": not known
+	// (a file from before 2026-12-09, unchanged since)
+	Born string `json:"b,omitempty"`
 }
 
 // peerState: how it stands with one peer
@@ -317,6 +329,8 @@ type syncer struct {
 	dir string
 
 	scanMu sync.Mutex // one look at the folders at a time
+	metaMu sync.Mutex // the presets' own blocks (keepPungBlock)
+	blocks map[string]json.RawMessage
 	hashes map[string]hashEntry
 
 	mu      sync.Mutex
@@ -330,11 +344,18 @@ type syncer struct {
 	state   map[string]*peerState
 	recent  []transfer
 	busy    map[string]bool // a file arriving, by its SHA
-	loops   map[string]context.CancelFunc
-	doing   *activity
-	addrs   string
-	started bool
-	again2  bool // a look at the folders is due shortly (a file was too fresh)
+	// failed: a file that could not be written here for a reason that may pass (the disk full, a folder it may not
+	// write to), by its key: asked for again after takeAgainAfter, never forgotten for good (the review, S5)
+	failed map[string]time.Time
+	// asCopy: an own file that arrives beside one of the same name and another lineage (wants), by its key
+	asCopy map[string]string // the name an own file of another lineage lands under: "" beside the one here ("Name 2"), else its lineage's copy here
+	// replacing: an own file wanted as the later edit of the one of its name here (wants): only such a file is written over one
+	replacing map[string]bool
+	loops     map[string]context.CancelFunc
+	doing     *activity
+	addrs     string
+	started   bool
+	again2    bool // a look at the folders is due shortly (a file was too fresh)
 
 	run       sync.WaitGroup // what runs for this layer (done once its context ended)
 	rangeSeen func(string)   // (a test: the Range a peer asked a file with)
@@ -365,7 +386,23 @@ func newSyncer(h *Host, ps *peerSet, pn *peerNet) *syncer {
 	if raw, err := os.ReadFile(filepath.Join(s.dir, "recent.json")); err == nil {
 		json.Unmarshal(raw, &s.recent) //nolint:errcheck
 	}
+	s.clearOldParts()
 	return s
+}
+
+// clearOldParts: downloads cut off two days ago or more go (a part whose sender has gone, or whose file changed
+// there, is never asked for again, and stood for good, up to 4 GB each: the review of 2026-12-09, S8)
+func (s *syncer) clearOldParts() {
+	dir := filepath.Join(s.dir, "incoming")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if fi, err := e.Info(); err == nil && strings.HasSuffix(e.Name(), ".part") && time.Since(fi.ModTime()) > 48*time.Hour {
+			os.Remove(filepath.Join(dir, e.Name())) //nolint:errcheck
+		}
+	}
 }
 
 // enabled: this deployment synchronizes (its player's switch, settings.go)
@@ -530,12 +567,22 @@ func (s *syncer) scan() {
 				if err != nil || n != fi.Size() {
 					continue
 				}
+				if fo.Module == ownPresets {
+					// a preset saved by another program (Schwung's My Presets) without Pung's block: the block it had
+					// put back before it travels (keepPungBlock)
+					if sha2, n2, ok := s.keepPungBlock(p); ok {
+						sha, n = sha2, n2
+						if fi2, err := os.Stat(p); err == nil {
+							fi = fi2
+						}
+					}
+				}
 				// its version: a new file is 1; a content changed here is one
 				// more than it was; a file only touched keeps its version
 				old, had := s.hashes[p]
-				ver := uint64(1)
+				ver, born := uint64(1), sha // (a new file: its first version is its lineage)
 				if had {
-					ver = old.Ver
+					ver, born = old.Ver, old.Born
 					if ver == 0 {
 						ver = 1
 					}
@@ -543,7 +590,7 @@ func (s *syncer) scan() {
 						ver++
 					}
 				}
-				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver}
+				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: born}
 				s.hashes[p] = he
 				hashed = true
 			}
@@ -552,7 +599,7 @@ func (s *syncer) scan() {
 				s.hashes[p] = he
 				hashed = true
 			}
-			sf := shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver}
+			sf := shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver, Born: he.Born}
 			if fo.Module == ownPresets && s.h != nil {
 				sf.Theirs = s.h.presetIsModules(p, he.Sha, fi.ModTime())
 			}
@@ -706,13 +753,17 @@ func (s *syncer) added(p string) {
 
 // holds: a file this Pung put in place itself is known by its checksum at
 // once (it is whole: no waiting for it to settle)
-func (s *syncer) holds(p, sha string, ver uint64) {
+func (s *syncer) holds(p, sha string, ver uint64, born ...string) {
 	fi, err := os.Stat(p)
 	if err != nil {
 		return
 	}
+	b := ""
+	if len(born) > 0 {
+		b = born[0]
+	}
 	s.scanMu.Lock()
-	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver}
+	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: b}
 	s.scanMu.Unlock()
 }
 
@@ -792,10 +843,14 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	shas, names, byName := map[string]bool{}, map[string]bool{}, map[string]shareFile{}
+	byBorn := map[string]shareFile{} // folder|lineage -> the own file of that lineage here
 	for _, f := range local {
 		shas[f.key()] = true
 		names[f.folder()+"/"+strings.ToLower(f.Name)] = true
 		byName[f.folder()+"/"+strings.ToLower(f.Name)] = f
+		if f.Born != "" {
+			byBorn[f.folder()+"|"+f.Born] = f
+		}
 	}
 	var out []shareFile
 	for _, f := range remote {
@@ -826,9 +881,35 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 			// in the same second, or from a Pung that says no time, is
 			// left alone: a doubt never replaces)
 			l, own := byName[nk]
+			if fo.Own && own && l.Born != "" && f.Born != "" && l.Born != f.Born {
+				// another file that has the name, never this one: where its own lineage is here already (it came
+				// beside once, as "Name 2"), a later edit of it replaces that copy; else it comes beside, under a
+				// name of its own
+				into := ""
+				if lb, ok := byBorn[f.folder()+"|"+f.Born]; ok {
+					if !laterEdit(f, lb) {
+						continue
+					}
+					into = lb.Name
+				}
+				if s.asCopy == nil {
+					s.asCopy = map[string]string{}
+				}
+				s.asCopy[f.key()] = into
+				shas[f.key()] = true
+				out = append(out, f)
+				continue
+			}
 			if !fo.Own || !own || !laterEdit(f, l) {
 				continue
 			}
+			if s.replacing == nil {
+				s.replacing = map[string]bool{}
+			}
+			s.replacing[f.key()] = true
+		}
+		if at, ok := s.failed[f.key()]; ok && time.Since(at) < takeAgainAfter {
+			continue // (it could not be written here lately: asked for again later)
 		}
 		if _, was := s.known[f.key()]; was && (!fo.Own || !names[nk]) {
 			// it has been here and its player took it away. The player's own
@@ -881,6 +962,18 @@ func (e *offsetError) Error() string { return "the part held here has another le
 
 var errPeerBusy = errors.New("that file is arriving from another deployment right now")
 
+// totalAt: the size of the disk dir is on (-1: not known)
+func totalAt(dir string) int64 {
+	for d := dir; ; d = filepath.Dir(d) {
+		if total, _, ok := diskSpace(d); ok {
+			return total
+		}
+		if d == filepath.Dir(d) {
+			return -1
+		}
+	}
+}
+
 func freeAt(dir string) int64 {
 	for d := dir; ; d = filepath.Dir(d) {
 		if _, free, ok := diskSpace(d); ok {
@@ -922,6 +1015,13 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 		room := int64(peerRoom)
 		if fo.Deep {
 			room = libraryRoom
+			if deepRoom != nil {
+				room = max(room, deepRoom(fo.Dir))
+			} else if total := totalAt(fo.Dir); total > 0 {
+				// a tenth of the disk stays free beside an instrument's library: a Push's disk is Live's recordings too,
+				// a laptop's is everything (1 GB was all that was kept: the review of 2026-12-09)
+				room = max(room, total/10)
+			}
 		}
 		if free := freeAt(fo.Dir); free >= 0 && free < 2*f.Size+room {
 			return "", false, errors.New("the disk here is too full for it")
@@ -951,10 +1051,33 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 		return "", false, errors.New("the file did not arrive as it was sent (its checksum differs)")
 	}
 	if fo.Own {
-		return s.takeOwn(fo, f, part, from, fromID)
+		name, ok, err := s.takeOwn(fo, f, part, from, fromID)
+		if err != nil && passing(err) {
+			// (a folder it may not write to, no room: asked for again later, not fetched again every round: S9)
+			s.mu.Lock()
+			if s.failed == nil {
+				s.failed = map[string]time.Time{}
+			}
+			s.failed[f.key()] = time.Now()
+			s.mu.Unlock()
+			log.Printf("peers: %s/%s could not be written here (%v): asked for again in %s", f.Path, f.Name, err, takeAgainAfter)
+		}
+		return name, ok, err
 	}
 	if strings.Contains(f.Name, "/") || f.Size > maxPeerFile {
-		return s.takeLibrary(fo, f, part, from, fromID)
+		name, ok, err := s.takeLibrary(fo, f, part, from, fromID)
+		if err != nil && passing(err) {
+			// (a folder it may not write to, no room, a name the disk refuses: asked for again later, not fetched
+			// whole again every round)
+			s.mu.Lock()
+			if s.failed == nil {
+				s.failed = map[string]time.Time{}
+			}
+			s.failed[f.key()] = time.Now()
+			s.mu.Unlock()
+			log.Printf("peers: %s: %s could not be written here (%v): asked for again in %s", f.Module, f.Name, err, takeAgainAfter)
+		}
+		return name, ok, err
 	}
 	missing := s.h.mods.assetsMissing(f.Module)
 	r, err := os.Open(part)
@@ -968,9 +1091,19 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 		return "", true, nil // (it came another way meanwhile)
 	}
 	if err != nil {
-		// (not a file this module takes: it is not asked for again)
 		s.mu.Lock()
-		s.known[f.key()] = f
+		if passing(err) {
+			// the disk, a permission: it may pass (the player frees room, a folder is put right), so it is asked for
+			// again later, never marked as gone for good (until 2026-12-09 it was: the review, S5)
+			if s.failed == nil {
+				s.failed = map[string]time.Time{}
+			}
+			s.failed[f.key()] = time.Now()
+			log.Printf("peers: %s: %s/%s could not be written here (%v): asked for again in %s", f.Module, f.Path, f.Name, err, takeAgainAfter)
+		} else {
+			// (not a file this module takes: it is not asked for again)
+			s.known[f.key()] = f
+		}
 		s.mu.Unlock()
 		return "", false, err
 	}
@@ -999,6 +1132,7 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 		os.Remove(part)
 		return "", false, errors.New("no file name")
 	}
+	name = storableName(name)
 	if err := os.MkdirAll(fo.Dir, 0o755); err != nil {
 		os.Remove(part)
 		return "", false, err
@@ -1007,6 +1141,31 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 	if cur, _, err := fileSha(dst); err == nil && cur == f.Sha {
 		os.Remove(part)
 		return name, true, nil // (it came another way meanwhile)
+	}
+	s.mu.Lock()
+	into, beside := s.asCopy[f.key()]
+	replace := s.replacing[f.key()]
+	delete(s.asCopy, f.key())
+	delete(s.replacing, f.key())
+	s.mu.Unlock()
+	if !beside && !replace && fileExists(dst) {
+		// a file of this name came to be here after the wish (saved here moments ago, not in the manifest yet): it is
+		// not written over by a file nobody decided was its later edit; the arriving one lands beside it (the review
+		// of 2026-12-09, found by the race detector's slower timing)
+		beside, into = true, ""
+	}
+	if beside {
+		// another file of this name (another lineage): it lands under a name of its own, "OB-Xd 2", as Schwung names a
+		// second preset of one name, or over its own lineage's copy here; the one of the name stays as it is
+		if into == "" {
+			into = besideName(fo.Dir, name)
+			log.Printf("peers: %s: another %s came from %s: kept beside it as %s", f.Module, f.Name, from, into)
+		}
+		name, dst = into, filepath.Join(fo.Dir, into)
+		if cur, _, err := fileSha(dst); err == nil && cur == f.Sha {
+			os.Remove(part)
+			return name, true, nil
+		}
 	}
 	// the file here may have been edited since this one was wanted (a
 	// batch of hundreds takes minutes): a second look before it is written
@@ -1028,7 +1187,7 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 			os.WriteFile(mark, []byte("{}"), 0o644) //nolint:errcheck
 		}
 	}
-	s.holds(dst, f.Sha, f.Ver)
+	s.holds(dst, f.Sha, f.Ver, f.Born)
 	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, name, from, f.Size)
 	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: name, Size: f.Size})
 	s.scan()
@@ -1048,7 +1207,10 @@ func (s *syncer) takeLibrary(fo shareFolder, f shareFile, part, from, fromID str
 		s.mu.Unlock()
 		return "", false, errors.New("not a path in that folder")
 	}
-	dst, ok := inFolder(fo.Dir, f.Name)
+	// a name this machine can store, folder by folder ("Kits: 80s/Kick?.wav" on a PC: the review of 2026-12-09, it was
+	// fetched whole again every round); the file is known by its checksum, so another spelling here is the same file
+	rel := storablePath(f.Name)
+	dst, ok := inFolder(fo.Dir, rel)
 	if !ok {
 		return notHere()
 	}
@@ -1061,7 +1223,7 @@ func (s *syncer) takeLibrary(fo shareFolder, f shareFile, part, from, fromID str
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", false, err
 	}
-	if _, ok := inFolder(fo.Dir, f.Name); !ok { // (a link put on the way meanwhile)
+	if _, ok := inFolder(fo.Dir, rel); !ok { // (a link put on the way meanwhile)
 		return notHere()
 	}
 	os.Chmod(part, 0o644) //nolint:errcheck
@@ -1339,7 +1501,7 @@ func shareFileOf(q url.Values) shareFile {
 	size, _ := strconv.ParseInt(q.Get("s"), 10, 64)
 	mod, _ := strconv.ParseInt(q.Get("t"), 10, 64)
 	ver, _ := strconv.ParseUint(q.Get("v"), 10, 64)
-	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod, Ver: ver}
+	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod, Ver: ver, Born: q.Get("b")}
 }
 
 func (f shareFile) query() string {
@@ -1347,6 +1509,9 @@ func (f shareFile) query() string {
 	if f.Mod > 0 {
 		q.Set("t", strconv.FormatInt(f.Mod, 10))
 		q.Set("v", strconv.FormatUint(f.Ver, 10))
+	}
+	if f.Born != "" {
+		q.Set("b", f.Born)
 	}
 	return q.Encode()
 }
@@ -1470,4 +1635,137 @@ func (s *syncer) answerPut(w http.ResponseWriter, r *http.Request, id string) {
 	default:
 		writeJSON(w, 200, map[string]any{"ok": true, "stored_as": stored})
 	}
+}
+
+// takeAgainAfter: how long a file that could not be written here waits before it is asked for again
+var takeAgainAfter = 30 * time.Minute
+
+// passing: an error that may pass by itself or by the player's hand (no room, no right to write, the file system), as
+// against a file the module does not take, which never will be
+func passing(err error) bool {
+	var pe *fs.PathError
+	var le *os.LinkError
+	return errors.As(err, &pe) || errors.As(err, &le) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOSPC) ||
+		errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.EIO)
+}
+
+// deepRoom: free space a machine keeps beside an instrument's library, where that is more than libraryRoom (a Move:
+// its disk holds the player's own Sets and samples; place_move.go). nil: libraryRoom
+var deepRoom func(dir string) int64
+
+// besideName: a free name in dir for a file of this name: "Name 2.json", "Name 3.json", ...
+func besideName(dir, name string) string {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	for n := 2; n < 1000; n++ {
+		c := fmt.Sprintf("%s %d%s", base, n, ext)
+		if _, err := os.Stat(filepath.Join(dir, c)); os.IsNotExist(err) {
+			return c
+		}
+	}
+	return fmt.Sprintf("%s %d%s", base, time.Now().Unix(), ext)
+}
+
+// keepPungBlock: Pung's block of a preset (tags, its maker, "taken from the network": sounds_store.go pungMeta) kept
+// across a save by a program that does not know it. Schwung's My Presets writes a preset's own four fields and nothing
+// else, and the copy without the block then replaced the tagged one on every deployment, its maker's credit with it
+// (the review of 2026-12-09, S4). A preset WITH a block is remembered; one that comes without it where a block was
+// remembered gets it back, written into the file at once. Its new checksum and size, and whether it was written.
+func (s *syncer) keepPungBlock(p string) (string, int64, bool) {
+	raw, err := os.ReadFile(p)
+	if err != nil || len(raw) > 1<<20 {
+		return "", 0, false
+	}
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return "", 0, false
+	}
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	if s.blocks == nil {
+		s.blocks = map[string]json.RawMessage{}
+		if b, err := os.ReadFile(filepath.Join(s.dir, "preset-blocks.json")); err == nil {
+			json.Unmarshal(b, &s.blocks) //nolint:errcheck
+		}
+	}
+	save := func() {
+		if b, err := json.Marshal(s.blocks); err == nil {
+			writeFileAtomic(filepath.Join(s.dir, "preset-blocks.json"), b)
+		}
+	}
+	if blk, ok := top["pung"]; ok { // (an empty block is Pung's own word too: every tag taken off)
+		if string(s.blocks[p]) != string(blk) {
+			s.blocks[p] = blk
+			save()
+		}
+		return "", 0, false
+	}
+	blk, ok := s.blocks[p]
+	if !ok {
+		return "", 0, false
+	}
+	top["pung"] = blk
+	out, err := json.Marshal(top)
+	if err != nil || writeWhole(p, out, 0o644) != nil {
+		return "", 0, false
+	}
+	log.Printf("peers: %s was saved without Pung's own part (its tags, its maker): put back", filepath.Base(p))
+	sum := sha256.Sum256(out)
+	return hex.EncodeToString(sum[:]), int64(len(out)), true
+}
+
+// storableName: a file name this machine can store. Windows refuses < > : " | ? * and a name ending in a dot or a
+// space, which a Move or a Mac allow (a preset "Pad: Warm?" saved on a Move never landed on a PC, and was fetched
+// again every round: the review of 2026-12-09, S9); the file is known by its checksum, so another spelling here is the
+// same file
+func storableName(name string) string { return storableNameOn(runtime.GOOS, name) }
+
+func storableNameOn(goos, name string) string {
+	if goos != "windows" {
+		return name
+	}
+	if reservedWindowsName(name) {
+		name = "_" + name
+	}
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	base = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`<>:"|?*`, r) || r < 32 {
+			return '_'
+		}
+		return r
+	}, base)
+	base = strings.TrimRight(base, ". ")
+	if base == "" {
+		base = "_"
+	}
+	out := strings.TrimRight(base+ext, ". ") // (an extension of a dot alone: "Lead." is "Lead")
+	if out == "" {
+		out = "_"
+	}
+	return out
+}
+
+// storablePath: a relative path made storable here, folder by folder (storableName)
+func storablePath(rel string) string { return storablePathOn(runtime.GOOS, rel) }
+
+func storablePathOn(goos, rel string) string {
+	if goos != "windows" {
+		return rel
+	}
+	parts := strings.Split(rel, "/")
+	for i, p := range parts {
+		parts[i] = storableNameOn(goos, p)
+	}
+	return strings.Join(parts, "/")
+}
+
+// reservedWindowsName: a name Windows keeps for a device (CON, NUL, COM1, ...), with or without an extension
+func reservedWindowsName(name string) bool {
+	base := strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	return len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '1' && base[3] <= '9'
 }

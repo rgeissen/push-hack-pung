@@ -70,6 +70,7 @@ type claimStore struct {
 	path    string
 	allowed map[string]bool
 	pending *claim
+	lapsed  map[string]time.Time // accounts whose question went unanswered, and when (not raised again unasked)
 }
 
 // (There is deliberately no "tell the view" callback here. It would be
@@ -130,22 +131,56 @@ func (c *claimStore) none() bool {
 
 // wants: an account asks for this deployment. It is remembered until
 // somebody at the machine answers, or until it goes stale.
-func (c *claimStore) wants(account, nick string) {
+func (c *claimStore) wants(account, nick string) { c.ask(account, nick, true) }
+
+// ask: an account asks for this deployment; whether a question stands for it now. again: the player pressed to ask
+// (pung.live's "Ask again"). A question that went unanswered is not raised again by a page's own sweep for
+// claimRefusedFor: the sweep asked every few seconds, so ten minutes after the first question nobody answered,
+// Pung's view took the Push from Live once more, mid-performance possibly, and so on every ten minutes while a
+// Deployments tab stayed open (the review of 2026-12-09, docs/WAITING.md)
+func (c *claimStore) ask(account, nick string, again bool) bool {
 	if account == "" {
-		return
+		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if at, no := c.refused[account]; no && time.Since(at) < claimRefusedFor {
-		return // (said no to, lately: not asked again)
+		return false // (said no to, lately: not asked again)
 	}
-	if c.pending != nil && c.pending.Account == account && time.Since(c.pending.At) <= claimWait {
+	c.lapseLocked()
+	if c.pending != nil && c.pending.Account == account {
 		if nick != "" {
 			c.pending.Nick = cleanNick(nick)
 		}
-		return // (the same question stands; asking again does not reset it)
+		return true // (the same question stands; asking again does not reset it)
 	}
+	if at, ok := c.lapsed[account]; ok && time.Since(at) < claimRefusedFor && !again {
+		return false
+	}
+	delete(c.lapsed, account)
 	c.pending = &claim{Account: account, Nick: cleanNick(nick), At: time.Now()}
+	return true
+}
+
+// lapseLocked: a question past claimWait goes, and its account is remembered as unanswered
+func (c *claimStore) lapseLocked() {
+	if c.pending == nil || time.Since(c.pending.At) <= claimWait {
+		return
+	}
+	if c.lapsed == nil {
+		c.lapsed = map[string]time.Time{}
+	}
+	c.lapsed[c.pending.Account] = time.Now()
+	c.pending = nil
+}
+
+// lapsedLately: that account's question went unanswered within claimRefusedFor
+func (c *claimStore) lapsedLately(account string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lapseLocked()
+	at, ok := c.lapsed[account]
+	return ok && time.Since(at) < claimRefusedFor
 }
 
 // refusedLately: that account was said no to at the machine within
@@ -161,11 +196,8 @@ func (c *claimStore) refusedLately(account string) bool {
 func (c *claimStore) waiting() *claim {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.lapseLocked()
 	if c.pending == nil {
-		return nil
-	}
-	if time.Since(c.pending.At) > claimWait {
-		c.pending = nil
 		return nil
 	}
 	p := *c.pending
@@ -248,7 +280,8 @@ func (c *claimStore) status() map[string]any {
 	if w == nil {
 		return out
 	}
-	out["waiting"] = map[string]any{"account": w.Account, "nick": w.Nick, "at": w.At}
+	// until: when the question goes unanswered (the page counts down to it: docs/WAITING.md)
+	out["waiting"] = map[string]any{"account": w.Account, "nick": w.Nick, "at": w.At, "until": w.At.Add(claimWait)}
 	return out
 }
 
@@ -270,7 +303,7 @@ func claimAsk(h *Host) string {
 		return "this deployment has not been let into that account yet: allow it on this " + here.Name + "'s own Pung page"
 	}
 	if onMove {
-		return "this deployment has not been let into that account yet: allow it on the Move itself, in Schwung's Tools under Pung"
+		return "this deployment has not been let into that account yet: allow it on the Move itself: Shift + step button 13 opens Schwung's Tools, then Pung"
 	}
 	return "this deployment has not been let into that account yet: allow it on the Push itself, in Pung's view"
 }

@@ -155,10 +155,8 @@
       out.device = { n: d.n, name: d.name || m.name, track: d.track || "", ref: r.ref };
       out.keepLabel = "Load it"; out.keptLabel = `✓ Loaded on ${d.track || d.name || m.name}`;
       out.keep = async (item, tried) => {
-        const res = await post(`/api/devices/${(tried || d).n}/sounds/keep`, tried ? {} : r.ref);
-        if (!res.ok) { $("lib-status").textContent = res.error || "Could not load it"; return false; }
-        $("lib-status").textContent = `Loaded ${r.name}`;
-        return true;
+        const res = await loading(r.name, post(`/api/devices/${(tried || d).n}/sounds/keep`, tried ? {} : r.ref));
+        return !!res.ok;
       };
     } else if (!out.clip) out.why = c.state === "making" ? "Its recording is being made: a moment, and press again" : `Put ${m.name} in your Set to hear it: this Pung has no recording of it`;
     return out;
@@ -439,8 +437,7 @@
       case "tag-yes": return tagEdit(m, r, { confirm: [b.dataset.tag] });
       case "tag-no": return tagEdit(m, r, { remove: [b.dataset.tag] });
       case "load": {
-        const res = await post(`/api/devices/${b.dataset.dev}/sounds/keep`, r.ref);
-        $("lib-status").textContent = res.ok ? `Loaded ${r.name}` : res.error || "Could not load it";
+        await loading(r.name, post(`/api/devices/${b.dataset.dev}/sounds/keep`, r.ref));
         return;
       }
     }
@@ -553,7 +550,32 @@
     }
   }
 
+  // loading: a preset going into a device, said while it goes in (an emulator takes seconds) and how it ended
+  async function loading(name, asked) {
+    if (!window.PungWait) {
+      const res = await asked;
+      $("lib-status").textContent = res.ok ? `Loaded ${name}` : res.error || "Could not load it";
+      return res;
+    }
+    const res = await PungWait.during($("lib-status"), `Loading ${name}`, asked.then((x) => (x && x.ok ? x : { ok: false, error: (x && x.error) || "It could not be loaded" })), () => `Loaded ${name}`);
+    return res;
+  }
+
   async function importTo(module, files) {
+    if (window.PungWait) {
+      // one queue with its progress (wait.js); what was left out a row each, never strung with dots
+      let added = 0;
+      await PungWait.send($("lib-status"), files, async (f, progress) => {
+        const r = await PungWait.upload("POST", module ? `/api/sounds/${encodeURIComponent(module)}/import` : "/api/library/import", f, progress);
+        if (!r.ok) return { ok: false, error: r.error || "not read" };
+        const n = module ? (r.added || []).length : r.count || 0;
+        added += n;
+        const left = (r.skipped || []).length;
+        return { ok: true, note: `${n} preset${n === 1 ? "" : "s"}${left ? `, ${left} left out: ${(r.skipped || []).slice(0, 3).join("; ")}${left > 3 ? "…" : ""}` : ""}` };
+      }, { added: () => `${added} preset${added === 1 ? "" : "s"} added` });
+      await load();
+      return;
+    }
     let added = 0, skipped = [];
     for (const f of files) {
       const url = module ? `/api/sounds/${encodeURIComponent(module)}/import` : "/api/library/import";
@@ -582,8 +604,7 @@
         t.value = "";
         if (!it) return;
         if (kind === "slot") { await slotPlay(k, null, { slot: +n, comp }); return; }
-        const res = await post(`/api/devices/${n}/sounds/keep`, it.row.ref);
-        $("lib-status").textContent = res.ok ? `Loaded ${it.row.name}` : res.error || "Could not load it";
+        await loading(it.row.name, post(`/api/devices/${n}/sounds/keep`, it.row.ref));
         return;
       }
       if (t.matches("select.tag-add") && t.value) {
