@@ -317,10 +317,23 @@ func TestAPackageIsAskedOnlyOfItsOwnPlatform(t *testing.T) {
 		t.Fatalf("B does not know A's platform from the hello: %q", said)
 	}
 	// A of another kind: never asked for a package, but still a member to
-	// talk to (pages, ratings, presets and stacks cross between every kind)
+	// talk to (pages, ratings, presets and stacks cross between every kind).
+	// A says so in its own hello (saysPlatform), so B's network loop, greeting
+	// A again meanwhile, hears the same: set by hand on B's record, a greeting
+	// put the true one back now and then (on a PC, one run in four).
+	na := a.h.netw
+	na.mu.Lock()
+	na.saysPlatform = "another-machine"
+	na.mu.Unlock()
+	if h, err := nb.greet(context.Background(), ma); err != nil || h.Platform != "another-machine" {
+		t.Fatalf("A's hello does not say the other platform: %+v (%v)", h, err)
+	}
 	nb.mu.Lock()
-	ma.Platform = "another-machine"
+	said = ma.Platform
 	nb.mu.Unlock()
+	if said != "another-machine" {
+		t.Fatalf("B does not take A's other platform from the hello: %q", said)
+	}
 	if err := nb.Get(sha, int64(len(raw))); err == nil || nb.st.has(sha) {
 		t.Fatalf("a package was taken from a member of another platform (err %v)", err)
 	}
