@@ -146,7 +146,7 @@
     pc: { name: "PC", says: "a PC, in Ableton Live or any VST3 host",
       icon: '<path d="M1.75 3.25h12.5v8.5H1.75zM5.5 14.25h5M8 11.75v2.5"/>' },
   };
-  const RUN_ORDER = ["push", "mac", "pc"];
+  const RUN_ORDER = ["mac", "pc", "push"]; // (computers first, then the Push: the owner, 2026-12-10; build.py the same)
   const runsOf = (x) => RUN_ORDER.filter((k) => (x.runs_on || []).includes(k));
   const runIcon = (k) => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">${RUNS[k].icon}</svg>`;
   // the card's marks: icons, each named in its title; the group says them all to a screen reader
