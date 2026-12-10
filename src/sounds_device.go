@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -705,7 +704,7 @@ func (lib *soundLib) Export(module string) ([]byte, int, error) {
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
 	for _, s := range list {
-		raw, err := os.ReadFile(filepath.Join(dir, s.File))
+		raw, err := readSound(filepath.Join(dir, s.File)) // (whole: soundpieces.go)
 		if err != nil {
 			continue
 		}

@@ -215,7 +215,7 @@ func (st *soundStore) Read(module, name string) (string, *pungMeta, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := readSound(path) // (whole: a sound's tables may be stored once, soundpieces.go)
 	if err != nil {
 		return "", nil, err
 	}

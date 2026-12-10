@@ -115,6 +115,48 @@ bool read_text(const std::string &p, std::string &out) {
     return ok;
 }
 
+// A sound stored once (Pung's soundpieces.go, from Vivace 0.1.6 on): where a preset's or a carried sound's wavetable or
+// sample stood, its file holds {"pung_piece":"<sha256>"}, and the bytes as they stood are in the store's .pieces
+// folder (<presets>/vivace/.pieces: beside a preset of the store, the library's for a sound in this module's folder).
+// A sound is read whole: each reference is put back as its piece's bytes, which is the file exactly as it was
+// written. Only Pung stores a sound once; Vivace reads them and writes its own whole.
+std::string g_pieces;            // the library's .pieces folder (set once, at the first instance: v2_create)
+std::once_flag g_pieces_once;
+
+bool expand_pieces(std::string &text, const std::string &beside) {
+    static const std::string mark = "{\"pung_piece\":\"";
+    size_t at = text.find(mark);
+    if (at == std::string::npos) return true;
+    std::string out;
+    out.reserve(text.size() * 4);
+    size_t from = 0;
+    while (at != std::string::npos) {
+        const size_t h = at + mark.size();
+        if (h + 66 > text.size() || text[h + 64] != '"' || text[h + 65] != '}') return false;
+        const std::string sha = text.substr(h, 64);
+        if (sha.find_first_not_of("0123456789abcdef") != std::string::npos) return false;
+        std::string piece;
+        if (!(!beside.empty() && read_text(beside + "/" + sha, piece)) && !(!g_pieces.empty() && read_text(g_pieces + "/" + sha, piece))) {
+            plog("a piece of a sound stored once is missing: %s", sha.c_str());
+            return false;
+        }
+        out.append(text, from, at - from);
+        out += piece;
+        from = h + 66;
+        at = text.find(mark, from);
+    }
+    out.append(text, from, std::string::npos);
+    text.swap(out);
+    return true;
+}
+
+// read_sound_text: a sound's file, whole (its pieces put back: above)
+bool read_sound_text(const std::string &p, std::string &out) {
+    if (!read_text(p, out)) return false;
+    const size_t slash = p.find_last_of('/');
+    return expand_pieces(out, slash == std::string::npos ? std::string(".pieces") : p.substr(0, slash) + "/.pieces");
+}
+
 std::string jesc(const std::string &s) {
     std::string o;
     for (char c : s) {
@@ -916,7 +958,7 @@ bool load_json(Instance *in, const json &j, std::string &err, const json *edits 
 
 bool read_preset(const std::string &file, json &j, std::string &err) {
     std::string text;
-    if (!read_text(file, text)) {
+    if (!read_sound_text(file, text)) {
         err = "The preset file could not be read";
         return false;
     }
@@ -1318,7 +1360,12 @@ int preset_state_text(Instance *in, char *buf, int len) {
     return int(out.size());
 }
 
-void load_state(Instance *in, const std::string &text) {
+void load_state(Instance *in, const std::string &given) {
+    std::string text = given;
+    if (!expand_pieces(text, std::string())) {
+        plog("a state whose sound is stored once, and a piece of it is missing: ignored");
+        return;
+    }
     json s;
     try {
         s = json::parse(text);
@@ -1332,7 +1379,7 @@ void load_state(Instance *in, const std::string &text) {
         const std::string f = s["preset_file"].get<std::string>();
         std::string text;
         json d;
-        if (ends_with(f, ".json") && f.find("/../") == std::string::npos && read_text(f, text)) {
+        if (ends_with(f, ".json") && f.find("/../") == std::string::npos && read_sound_text(f, text)) {
             try {
                 d = json::parse(text);
             } catch (...) {
@@ -2149,6 +2196,7 @@ void post(Instance *in, Request r) {
 void *v2_create(const char *module_dir, const char *) {
     Instance *in = new Instance();
     in->dir = module_dir ? module_dir : ".";
+    std::call_once(g_pieces_once, [in] { g_pieces = library_dir(in->dir) + "/.pieces"; });
     memset(in->ring, 0, sizeof(in->ring));
     sem_init(&in->wake, 0, 0);
     in->io = std::thread(io_main, in);
