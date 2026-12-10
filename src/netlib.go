@@ -133,6 +133,7 @@ type libFact struct {
 	Tags []string `json:"tags,omitempty"` // what its player tagged it (never what was worked out)
 	By   string   `json:"by,omitempty"`   // who made it, where its file says so (pungMeta.Maker)
 	Bad  bool     `json:"bad,omitempty"`  // it is not an item for the network (and need not be read again)
+	Len  int64    `json:"len,omitempty"`  // its whole length (a preset stored once is shorter on disk: soundpieces.go)
 	// Copy: the id of the object taken from the network this file is a copy
 	// of (changed or not): while one is in the library, the original is held
 	// for its maker (heldItems)
@@ -188,7 +189,7 @@ func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) 
 		}
 		return got, nil
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := readSound(path) // (whole: a preset's id is its whole bytes', stored once or not: soundpieces.go)
 	if err != nil {
 		return libFact{}, err
 	}
@@ -198,7 +199,7 @@ func (c *sumCache) of(path string, size int64, mod time.Time, read func([]byte) 
 	}
 	if rerr == nil {
 		sum := sha256.Sum256(raw)
-		f.ID = hex.EncodeToString(sum[:])
+		f.ID, f.Len = hex.EncodeToString(sum[:]), int64(len(raw))
 	} else {
 		f = libFact{Bad: true, Copy: f.Copy, TakenSound: f.TakenSound}
 	}
@@ -542,7 +543,7 @@ func (n *network) readPresetBy(path, module, sharer string) (netItem, error) {
 	// tags travel; the rest is worked out here and by whoever receives it.
 	return netItem{
 		netLibraryItem: netLibraryItem{ID: f.ID, Kind: "preset", Name: cleanNick(f.Name),
-			Module: module, Size: fi.Size(), Made: fi.ModTime().UTC(), By: madeBy(f.By, sharer), Tags: f.Tags},
+			Module: module, Size: wholeLen(f.Len, fi.Size()), Made: fi.ModTime().UTC(), By: madeBy(f.By, sharer), Tags: f.Tags},
 		path:       path,
 		tags:       tagList(deriveSoundTags(f.Name, module, f.Tags)),
 		copyOf:     f.Copy,
@@ -698,7 +699,7 @@ func (n *network) itemBytes(kind, id string) ([]byte, netLibraryItem, error) {
 		if it.ID != id {
 			continue
 		}
-		raw, err := os.ReadFile(it.path)
+		raw, err := readSound(it.path) // (whole: soundpieces.go)
 		if err != nil {
 			return nil, it.netLibraryItem, err
 		}

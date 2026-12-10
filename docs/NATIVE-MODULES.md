@@ -826,6 +826,40 @@ throttling (`rt_time` per core), the transport clock (`render-check` `RENDER_CLO
 `ui_dbg` in the state says how Vivace runs there, and the page's head shows any dropout.
 **Not seen yet**: a second browser beside it, a knob turned on the Move while the page is open.
 
+### Tables and samples stored once (Vivace 0.1.6, built 2026-12-10, not released)
+
+A Vivace sound carries its wavetables and its sample whole, so the same "Basic Shapes" stood in most presets of a
+library: on the owner's machines 153 sounds took 138 MB for 56 distinct tables and 80 samples (~61 MB stored once), on
+the seeder 468 took 439 MB (~136 MB). Pung now stores them once at rest (`src/soundpieces.go`, the owner's choices of
+2026-12-10: whole on the wire, presets and carried sounds and the seeder in one round):
+
+- In a preset of Pung's store (`presets/vivace/*.json`, the sound under `state.sound`) and in a sound Vivace carried
+  (`<vivace>/carried/**/*.vital`), a table or sample of 4 KB or more stands as `{"pung_piece":"<sha256>"}`; its bytes,
+  exactly as they stood, are in `presets/vivace/.pieces/<sha256>`. A round 45 s after Pung starts and every three
+  minutes stores what is whole (a file quiet for 10 s), keeps each file's time, and lets go of a piece no file names an
+  hour after. Nothing is written that does not give the file back byte for byte.
+- Everything reads a sound whole: Pung's sound store, the network's checksum and items, the first tier's manifest
+  (the whole file's checksum and length; the length on disk is `hashEntry.Disk`) and what it sends (`answerFile`), the
+  zip export; and Vivace's engine from 0.1.6 (`read_sound_text`, `expand_pieces` in `vivace_plugin.cpp`: read_preset,
+  a host preset loaded by path, a state). So the wire, a certified preset's id and an older Pung see what they saw.
+- **Only while every Vivace installed reads sounds stored once** (0.1.6 or newer; none installed counts as yes, as on
+  the seeder). A Vivace before it: the round makes every file whole again (a Move would otherwise lose its Library).
+- Held by `soundpieces_test.go` (byte-for-byte back, the round, the gate, the clean-up, two deployments where the one
+  stored once is sent whole and takes the other's later edit) and by ear: a real preset (407,719 bytes, 26,805 stored
+  once) rendered through the new engine at the same peak and RMS whole and stored once, Init's without its pieces.
+- **On the owner's four machines, 2026-12-10** (Vivace 0.1.6 and the branch's Pung, the libraries backed up first in
+  `<data>/vivace-backup-20261210`): the Mac 141 sounds (129 MB -> 56 MB with its pieces), the Push 102 (85 -> 45), the
+  Move 130 (107 -> 45), the PC 102 (85 -> 45); every file read back byte for byte against its backup (an independent
+  reader); no preset moved between them afterwards and all stayed in step; a stored-once preset asked of the Mac's peer
+  port with the PC's certificate came whole under the whole file's checksum, a range of it exactly; the network's
+  facts of a stored-once copy the same as of the whole file; a new preset travelled whole, was stored once on all four,
+  and an edit on the Mac replaced the stored-once copies everywhere with no copy beside. The engine played a
+  stored-once preset at the level of the whole one on the Mac and on the Move (on the Move a render varies by a few
+  tenths of a dB from run to run, whole as stored once). The seeder's 468 (a copy, offline): 439 MB -> 136 MB, all
+  byte for byte. **Not seen**: Vivace on a PC reading a stored-once file itself (the PC has no carried sound; Pung
+  hands it whole sounds), Schwung's own browser on the Move picking a Library preset (the same read, through the
+  render check on the Move), the seeder and a 0.14.0 member live.
+
 ### A sound change makes no click (Vivace 0.1.4, 2026-12-09)
 
 The owner heard clicks on his Move after changing a sound. Measured with the render check's new `RENDER_SWITCH`

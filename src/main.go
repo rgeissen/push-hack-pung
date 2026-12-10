@@ -176,6 +176,7 @@ func main() {
 	// sounds: Schwung's presets folder (Pung's own, through the link above);
 	// presets.json from Pung's overrides, the data folder's winning
 	h.sounds = newSoundLib(h, presetsAt, filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
+	setPieceDir(filepath.Join(presetsAt, pieceModule, pieceDirName)) // (a sound's tables stored once: soundpieces.go)
 	h.files = newFileLib(*data)
 	h.colls = newCollStore(h, filepath.Join(*data, "collections"))
 	h.sounds.store.onRenamed, h.sounds.store.onDeleted = h.colls.renamed, h.colls.deleted // (a preset's collections follow it)
@@ -315,6 +316,7 @@ func main() {
 	if onMove {
 		// a Move: the sync alone. Nothing of Live, the plugin, the Push's surface or the rack is made
 		// (place_move.go, engine_nocgo.go); the press that lets an account in comes as a file (claimanswer.go)
+		go h.runPieces(stop) // (Vivace's tables stored once: the Move's Library is its biggest folder, soundpieces.go)
 		h.syncAlone(stop)
 		return
 	}
@@ -464,6 +466,7 @@ func main() {
 	go func() { h.autosave(stop); close(saved) }()
 	go h.prov.keepWhileRunning(stop) // the devices' states, for a Pung that does not stop cleanly
 	go h.watchMoveSetsInLive(stop)   // a Move's Set opened in Live, completed with its Schwung slots (moveinlive.go)
+	go h.runPieces(stop)             // Vivace's tables and samples stored once (soundpieces.go)
 	go putRemoteScript()             // on a computer: Pung's Remote Script in Live's User Library (remotescript.go)
 	leave := func() {                // what a restart after a hang does with the surface (watchdog.go)
 		if surf.focused.Load() {

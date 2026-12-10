@@ -282,6 +282,17 @@ type hashEntry struct {
 	// two files of one name are one file edited only where their Born is the same (shareFile.Born). "": not known
 	// (a file from before 2026-12-09, unchanged since)
 	Born string `json:"b,omitempty"`
+	// Disk: the file's length on disk where that is not its content's (a sound stored once, soundpieces.go: Size is
+	// the whole sound's, what peers are told and sent); 0: the same
+	Disk int64 `json:"d,omitempty"`
+}
+
+// onDisk: the length a record expects the file to have on disk
+func (he hashEntry) onDisk() int64 {
+	if he.Disk > 0 {
+		return he.Disk
+	}
+	return he.Size
 }
 
 // peerState: how it stands with one peer
@@ -566,7 +577,7 @@ func (s *syncer) scan() {
 			}
 			seen[p] = true
 			he, ok := s.hashes[p]
-			if !ok || he.Size != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
+			if !ok || he.onDisk() != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
 				// a file that may still be being written (a copy over the
 				// network) is not offered half: it is looked at again shortly
 				if !ok && !s.looked && s.hadRecords {
@@ -586,8 +597,8 @@ func (s *syncer) scan() {
 					continue
 				}
 				spent += fi.Size()
-				sha, n, err := fileSha(p)
-				if err != nil || n != fi.Size() {
+				sha, n, disk, err := soundSha(p) // (a sound stored once is hashed whole: soundpieces.go)
+				if err != nil || disk != fi.Size() {
 					continue
 				}
 				if fo.Module == ownPresets {
@@ -597,6 +608,7 @@ func (s *syncer) scan() {
 						sha, n = sha2, n2
 						if fi2, err := os.Stat(p); err == nil {
 							fi = fi2
+							disk = fi2.Size()
 						}
 					}
 				}
@@ -618,6 +630,9 @@ func (s *syncer) scan() {
 					}
 				}
 				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: born}
+				if disk != n {
+					he.Disk = disk // (stored once: soundpieces.go)
+				}
 				s.hashes[p] = he
 				hashed = true
 			}
@@ -773,7 +788,7 @@ func (s *syncer) added(p string) {
 	s.run.Add(1)
 	go func() {
 		defer s.run.Done()
-		if sha, _, err := fileSha(p); err == nil {
+		if sha, _, _, err := soundSha(p); err == nil {
 			s.holds(p, sha, 0)
 		}
 		s.scan()
@@ -791,8 +806,13 @@ func (s *syncer) holds(p, sha string, ver uint64, born ...string) {
 	if len(born) > 0 {
 		b = born[0]
 	}
+	n, disk := wholeSize(p, fi)
 	s.scanMu.Lock()
-	s.hashes[p] = hashEntry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: b}
+	he := hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: b}
+	if disk != n {
+		he.Disk = disk // (stored once: soundpieces.go)
+	}
+	s.hashes[p] = he
 	s.unsaved = true // (written by the next look, which every take makes at once)
 	s.scanMu.Unlock()
 }
@@ -823,7 +843,7 @@ func (s *syncer) unchangedHere(p string) bool {
 	s.scanMu.Lock()
 	he, ok := s.hashes[p]
 	s.scanMu.Unlock()
-	return !ok || (he.Size == fi.Size() && he.Mod == fi.ModTime().UnixNano())
+	return !ok || (he.onDisk() == fi.Size() && he.Mod == fi.ModTime().UnixNano())
 }
 
 // bumpLocked: something changed here: whoever waits is woken
@@ -1168,7 +1188,7 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 		return "", false, err
 	}
 	dst := filepath.Join(fo.Dir, name)
-	if cur, _, err := fileSha(dst); err == nil && cur == f.Sha {
+	if cur, _, _, err := soundSha(dst); err == nil && cur == f.Sha {
 		os.Remove(part)
 		return name, true, nil // (it came another way meanwhile)
 	}
@@ -1192,7 +1212,7 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 			log.Printf("peers: %s: another %s came from %s: kept beside it as %s", f.Module, f.Name, from, into)
 		}
 		name, dst = into, filepath.Join(fo.Dir, into)
-		if cur, _, err := fileSha(dst); err == nil && cur == f.Sha {
+		if cur, _, _, err := soundSha(dst); err == nil && cur == f.Sha {
 			os.Remove(part)
 			return name, true, nil
 		}
@@ -1587,18 +1607,19 @@ func (s *syncer) answerFile(w http.ResponseWriter, r *http.Request, id string) {
 	if h := r.Header.Get("Range"); h != "" && s.rangeSeen != nil {
 		s.rangeSeen(h)
 	}
-	fd, err := os.Open(p)
+	// a sound stored once is sent whole, as it was written (soundpieces.go): what a peer asked for by its checksum
+	content, size, closer, err := soundContent(p)
 	if err != nil {
 		peerFail(w, http.StatusNotFound, "that file is no longer here", nil)
 		return
 	}
-	defer fd.Close()
+	defer closer.Close()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	cw := &countingWriter{ResponseWriter: w}
-	http.ServeContent(cw, r, "", time.Time{}, fd) // (a part of it where asked: Range)
-	if fi, err := fd.Stat(); err == nil && cw.n > 0 && r.Method == http.MethodGet {
-		if pe, ok := s.ps.peer(id); ok && cw.status < 300 && cw.n+rangeStart(r) >= fi.Size() {
+	http.ServeContent(cw, r, "", time.Time{}, content) // (a part of it where asked: Range)
+	if cw.n > 0 && r.Method == http.MethodGet {
+		if pe, ok := s.ps.peer(id); ok && cw.status < 300 && cw.n+rangeStart(r) >= size {
 			s.note(transfer{At: time.Now().UTC(), Peer: pe.Name, PeerID: id, Module: f.Module, Name: f.Name, Size: f.Size})
 		}
 	}
@@ -1740,6 +1761,9 @@ func (s *syncer) keepPungBlock(p string) (string, int64, bool) {
 		return "", 0, false
 	}
 	log.Printf("peers: %s was saved without Pung's own part (its tags, its maker): put back", filepath.Base(p))
+	if sha, n, _, err := soundSha(p); err == nil { // (the whole sound's, where its tables are stored once: soundpieces.go)
+		return sha, n, true
+	}
 	sum := sha256.Sum256(out)
 	return hex.EncodeToString(sum[:]), int64(len(out)), true
 }
