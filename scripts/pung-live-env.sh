@@ -31,6 +31,9 @@ live_put() {
 # live_check URL SIZE: the public address serves SIZE bytes (what a Push
 # will download is there before anything names it)
 live_check() {
-  got=$(curl -sfIL -m 30 "$1" | tr -d '\r' | awk 'tolower($1)=="content-length:"{n=$2} END{print n}')
+  # the bytes served, counted (pung.live is behind Cloudflare since 2026-12-10: it compresses without a length, and
+  # caches; the query asks past its cache)
+  case "$1" in *\?*) q="&check=$(date +%s)" ;; *) q="?check=$(date +%s)" ;; esac
+  got=$(curl -sfL -m 120 -H "Accept-Encoding: identity" "$1$q" | wc -c | tr -d ' ')
   [ "$got" = "$2" ] || { echo "$1 does not serve the file ($got bytes, want $2): is pung.live pointed at the DiskStation?" >&2; return 1; }
 }
