@@ -212,6 +212,43 @@ func TestStoreOnceAFile(t *testing.T) {
 	if p == "" {
 		t.Skip("PUNG_PIECES_FILE names the file")
 	}
+	if fi, err := os.Stat(p); err == nil && fi.IsDir() { // (a folder: every sound in it, its .pieces beside them)
+		ents, _ := os.ReadDir(p)
+		var before, after int64
+		n := 0
+		for _, e := range ents {
+			f := filepath.Join(p, e.Name())
+			ext := strings.ToLower(filepath.Ext(f))
+			if e.IsDir() || (ext != ".json" && ext != ".vital") {
+				continue
+			}
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, k, err := collapseSound(raw, ext, filepath.Join(p, pieceDirName))
+			if err != nil {
+				t.Fatalf("%s: %v", f, err)
+			}
+			before += int64(len(raw))
+			if k > 0 {
+				os.WriteFile(f, out, 0o644)
+				after += int64(len(out))
+				n++
+			} else {
+				after += int64(len(raw))
+			}
+		}
+		var pieces int64
+		pe, _ := os.ReadDir(filepath.Join(p, pieceDirName))
+		for _, e := range pe {
+			if fi, err := e.Info(); err == nil {
+				pieces += fi.Size()
+			}
+		}
+		t.Logf("%s: %d sounds stored once; %.1f MB -> %.1f MB of files and %.1f MB of %d pieces", p, n, float64(before)/1e6, float64(after)/1e6, float64(pieces)/1e6, len(pe))
+		return
+	}
 	raw, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatal(err)

@@ -153,7 +153,7 @@ bool expand_pieces(std::string &text, const std::string &beside) {
 // read_sound_text: a sound's file, whole (its pieces put back: above)
 bool read_sound_text(const std::string &p, std::string &out) {
     if (!read_text(p, out)) return false;
-    const size_t slash = p.find_last_of('/');
+    const size_t slash = p.find_last_of("/\\"); // (a Windows path's own separator too)
     return expand_pieces(out, slash == std::string::npos ? std::string(".pieces") : p.substr(0, slash) + "/.pieces");
 }
 
