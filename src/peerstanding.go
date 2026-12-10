@@ -62,14 +62,22 @@ var (
 	standingEvery = 30 * time.Minute // and then
 	standingAgain = 60 * time.Second // a "no" is asked once more before it is believed
 	standingWait  = 20 * time.Second // one question's patience
+	// standingLook: how often the deployment looks whether its home address changed; a change is told at once
+	// (a router hands out new addresses after a restart: the owner's Mac went from .98 to .226 in an evening, and
+	// pung.live sent his iPad to the old one, 2026-12-10)
+	standingLook = time.Minute
 )
 
-// standingAsk: what the deployment sends
+// standingAsk: what the deployment sends. Its home addresses and its peer port ride along, so that pung.live
+// keeps where it is now (what a page registered it with once goes stale when the router hands out another
+// address, and a browser that may not reach it - an iPad - can never tell pung.live; site: account/standing.go)
 type standingAsk struct {
 	V       int       `json:"v"`
 	Member  string    `json:"member"`
 	At      time.Time `json:"at"`
 	Account string    `json:"account,omitempty"`
+	Addrs   []string  `json:"addrs,omitempty"`
+	Port    int       `json:"port,omitempty"`
 }
 
 // standingSaid: what pung.live answers
@@ -94,15 +102,31 @@ func (pl *peerLayer) standingWatch(ctx context.Context, first, every time.Durati
 	}
 	t := time.NewTimer(first)
 	defer t.Stop()
+	look := time.NewTicker(standingLook)
+	defer look.Stop()
+	told := ""
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-look.C:
+			// its home address changed since it last told pung.live: told now, not in half an hour
+			if now := pl.whereNow(); told == "" || now == told {
+				continue
+			}
+			log.Printf("peers: this deployment's home address is now %s: pung.live is told", pl.whereNow())
 		}
+		told = pl.whereNow()
 		pl.standingRound(ctx)
 		t.Reset(every)
 	}
+}
+
+// whereNow: where this deployment is reached at home, as it tells pung.live
+func (pl *peerLayer) whereNow() string {
+	me := pl.ps.self()
+	return strings.Join(me.Addrs, ",") + ":" + fmt.Sprint(me.Port)
 }
 
 // standingRound: one look. It answers whether it did anything, for the test.
@@ -143,7 +167,8 @@ func (pl *peerLayer) standingRound(ctx context.Context) bool {
 // standing: the question, and what pung.live answered. An error means
 // nothing could be established - never that the deployment is out.
 func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error) {
-	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account}
+	me := pl.ps.self()
+	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Addrs: me.Addrs, Port: me.Port}
 	raw, err := json.Marshal(ask)
 	if err != nil {
 		return false, err

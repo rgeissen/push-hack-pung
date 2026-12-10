@@ -113,15 +113,21 @@ func TestStandingLeavesAMemberAlone(t *testing.T) {
 	if a.Account != account {
 		t.Fatalf("the question named account %q, it holds %q", a.Account, account)
 	}
-	// nothing of its player is in it: the whole question is these fields
+	// nothing of its player is in it: the whole question is these fields, and its addresses are home addresses
+	// (where the account already keeps it: site privacy.html, "Your account")
 	raw, _ := json.Marshal(a)
 	var doc map[string]any
 	json.Unmarshal(raw, &doc) //nolint:errcheck
 	for k := range doc {
 		switch k {
-		case "v", "member", "at", "account":
+		case "v", "member", "at", "account", "addrs", "port":
 		default:
 			t.Errorf("the question carries %q", k)
+		}
+	}
+	for _, h := range a.Addrs {
+		if !homeHost(h) {
+			t.Errorf("the question carries an address that is not a home address: %q", h)
 		}
 	}
 	if !d.pl.ps.registered() || !d.pl.claims.allows(account) {
@@ -333,4 +339,40 @@ func TestADeploymentTakesItsNameFromTheAccount(t *testing.T) {
 	if a.pl.ps.nameSelf("Studio PC") {
 		t.Errorf("the same name made a new version")
 	}
+}
+
+// The standing question carries where the deployment is reached at home, and a new home address is told at once:
+// the router handed the owner's Mac another address in an evening, and pung.live sent his iPad to the old one
+// (2026-12-10). The account keeps what it is told (site: account/standing.go, whereNow).
+func TestANewHomeAddressIsToldAtOnce(t *testing.T) {
+	netWorld(t)
+	live := newPungLiveStanding(t)
+	d := newDep(t, "Mac", true)
+	letIn(t, d)
+	var where atomic.Value
+	where.Store([]string{"192.168.0.98"})
+	was := selfAddrs
+	selfAddrs = func() []string { return where.Load().([]string) }
+	wasLook := standingLook
+	standingLook = 20 * time.Millisecond
+	t.Cleanup(func() { selfAddrs, standingLook = was, wasLook })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); d.pl.standingWatch(ctx, 5*time.Millisecond, time.Hour) }()
+	said := func() standingAsk { a, _ := live.saw.Load().(standingAsk); return a }
+	eventually(t, "the first question, with its address", func() bool {
+		a := said()
+		return len(a.Addrs) == 1 && a.Addrs[0] == "192.168.0.98" && a.Port > 0
+	})
+	asked := live.asked.Load()
+	where.Store([]string{"192.168.0.226"}) // the router's new address; the next look is in 20 ms, the next round in an hour
+	eventually(t, "the new address told at once", func() bool {
+		a := said()
+		return len(a.Addrs) == 1 && a.Addrs[0] == "192.168.0.226"
+	})
+	never(t, 200*time.Millisecond, "asked again with nothing changed", func() bool { return live.asked.Load() > asked+1 })
+	cancel()
+	<-done
 }
