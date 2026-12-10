@@ -137,17 +137,17 @@
     : "");
   // Where an instrument runs (pung.live alone: site/build.py marks each row by the signed pack each platform is
   // served, the owner's yes of 2026-12-05). A platform whose pack is not published is in no row. The Move is a mark
-  // since 2026-12-10 (the owner): every instrument from Schwung's catalog runs there, played by Schwung, not by Pung,
-  // and the words say so. The words are the instrument page's (build.py, runs_on_words).
+  // since 2026-12-10 (the owner): every instrument from Schwung's catalog runs there. It says "Ableton Move" and no more:
+  // the Source already names Schwung (the owner). The Push's and the Move's marks are the fleet's pictures, small. The words are the instrument page's (build.py, runs_on_words).
   const RUNS = {
     push: { name: "Push", says: "Ableton Push 3, as a device in Live",
-      icon: '<path fill="currentColor" stroke="none" d="M1.5 4h3.5v3.5H1.5zM6.25 4h3.5v3.5h-3.5zM11 4h3.5v3.5H11zM1.5 8.75h3.5v3.5H1.5zM6.25 8.75h3.5v3.5h-3.5zM11 8.75h3.5v3.5H11z"/>' },
+      icon: '<rect x="1.75" y="0.9" width="12.5" height="14.2" rx="1.6"/><g fill="currentColor" stroke="none"><rect x="3.95" y="2.9" width="8.1" height="1.4" rx=".4"/><rect x="3.95" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="3.95" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="3.95" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="3.95" y="12" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="12" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="12" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="12" width="1.5" height="1.5" rx=".3"/></g>' },
     mac: { name: "Mac", says: "a Mac, in Ableton Live, Reaper, Bitwig or any VST3 host",
       icon: '<path d="M3.25 4.25h9.5v6.5h-9.5zM1 12.75h14"/>' },
     pc: { name: "PC", says: "a PC, in Ableton Live or any VST3 host",
       icon: '<path d="M1.75 3.25h12.5v8.5H1.75zM5.5 14.25h5M8 11.75v2.5"/>' },
-    move: { name: "Move", says: "Ableton Move, as a Schwung module",
-      icon: '<rect x="1" y="4.25" width="14" height="7.5" rx="1.5"/><path d="M3.25 6.6h3.5"/><path fill="currentColor" stroke="none" d="M3.25 8.4h1.6v1.6H3.25zM5.85 8.4h1.6v1.6H5.85zM8.45 8.4h1.6v1.6H8.45zM11.05 8.4h1.6v1.6h-1.6z"/>' },
+    move: { name: "Move", says: "Ableton Move",
+      icon: '<rect x="0.75" y="4.25" width="14.5" height="7.5" rx="1.5"/><g fill="currentColor" stroke="none"><rect x="2.4" y="5.6" width="2.9" height="1.2" rx=".3"/><circle cx="7" cy="6.2" r=".6"/><circle cx="8.65" cy="6.2" r=".6"/><circle cx="10.3" cy="6.2" r=".6"/><circle cx="11.95" cy="6.2" r=".6"/><circle cx="13.6" cy="6.2" r=".6"/><rect x="2.55" y="8" width="1.4" height="1.05" rx=".25"/><rect x="4.45" y="8" width="1.4" height="1.05" rx=".25"/><rect x="6.35" y="8" width="1.4" height="1.05" rx=".25"/><rect x="8.25" y="8" width="1.4" height="1.05" rx=".25"/><rect x="10.15" y="8" width="1.4" height="1.05" rx=".25"/><rect x="12.05" y="8" width="1.4" height="1.05" rx=".25"/><rect x="2.55" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="4.45" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="6.35" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="8.25" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="10.15" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="12.05" y="9.7" width="1.4" height="1.05" rx=".25"/></g>' },
   };
   const RUN_ORDER = ["mac", "pc", "push", "move"]; // (computers first, then the devices: the owner, 2026-12-10; build.py the same)
   const runsOf = (x) => RUN_ORDER.filter((k) => (x.runs_on || []).includes(k));
@@ -549,7 +549,7 @@
     if (x.earned) facts.push(["How it comes", "Through the network, to players who share their presets and stacks - the only way. It sleeps if the sharing stops, and wakes when both are back."]);
     if (PUBLIC && runsOf(x).length) facts.push(["Runs on", runsOf(x).map((k) => RUNS[k].says).join("; ")]);
     if (MOVE) facts.push(["On this Move", "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."]);
-    else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it in Schwung and in Pung move between the two, with Pung Sync for Ableton Move (beta)."]);
+    else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it on your Move and in Pung move between the two, with Pung Sync for Ableton Move (beta)."]);
     else if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
