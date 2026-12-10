@@ -17,12 +17,13 @@ instrument's panel in a band under them. From 0.9.0, with Max for Live, every in
 device whose Pung screen stands in Live's device chain and, with a Push 3 connected to the computer in Control
 mode, on the Push. And beside Schwung on an **Ableton Move**, as **Pung Sync for Ableton Move** (a beta): it plays nothing
 itself (Schwung does), keeps the instruments' files and the player's presets in step with their other Pungs, and
-opens a Move Set in Live with its Schwung slots.
+opens a Move Set in Live with its Schwung slots. Pung Sync is Pung's own project, built on Schwung (MIT): it is not part
+of Schwung, and not endorsed or supported by Schwung or its author.
 
 Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
 ([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
-problem that shows on a Push, a Mac or a PC is Pung's to hear of, whoever made the module:
-[tell Pung](https://github.com/rgeissen/push-hack-pung/issues).
+problem that shows on a Push, a Mac or a PC, or with Pung Sync on a Move, is Pung's to hear of, whoever made the
+module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues), never Schwung's repositories or Discord.
 
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
 
