@@ -189,7 +189,8 @@ if PUBLISH:
     site = os.environ.get("PUNG_LIVE_URL", "https://pung.live")
     try:
         import urllib.request
-        with urllib.request.urlopen(urllib.request.Request(site + "/", method="HEAD"), timeout=20) as r:
+        # (pung.live is behind Cloudflare since 2026-12-10, which refuses Python's own User-Agent)
+        with urllib.request.urlopen(urllib.request.Request(site + "/", method="HEAD", headers={"User-Agent": "pung-release-check"}), timeout=20) as r:
             if r.status != 200:
                 problems.append(f"{site} answers {r.status}")
     except Exception as e:
