@@ -709,6 +709,19 @@ caught it.
    manager takes a running service up again only where it may read its environment (a container needs
    `--cap-add SYS_PTRACE`), and a `pkill -f <pattern>` inside `docker exec sh -c '…'` ends its own shell (the
    pattern is in the shell's arguments: write `[h]ttp.server`, or put it in a script file).
+   **A Move's host knows 256 of a module's parameters, and a write of any other key is a dropout** (found with
+   Vivace on the owner's Move, 2026-12-13; `docs/NATIVE-MODULES.md`, "What a Move's host is told of"): Schwung's
+   chain host reads and parses the module's whole list again inside the audio callback, 47 ms for Vivace's. Vivace
+   declares 256 on a Move and its page sends the rest through `ui_set`. **Before a release that changes Vivace, its
+   page, or the Schwung a Move runs**: `move/build-vivace.sh`, then `move/check-vivace-keys.sh` (Schwung's own
+   chain host under test; `PUNG_SCHWUNG_SRC`), `native/vivace/tools/remote_test.py <Move build> <a Vivace presets
+   folder>` (the page with a real pointer: no key written that its host is not told of), and
+   `scripts/check-chain-host-keys.sh` after the chain host's source or patches change (Pung's own looks no key up:
+   it must stay so). How such a stall is found on a Move: Schwung Manager's `/system/cpu/values` ("Param
+   requests", per frame), `touch /data/UserData/schwung/debug_log_on` for `[spi_timing]` in `debug.log` (picked up
+   after ~30 s), and Vivace's own `slow.log` in its module folder. Its "param-slow" warning does not see a write
+   from the Remote UI (another path into the callback). In Playwright's sync API a plain `time.sleep` lets no
+   event in (no frame of a page is ever seen): `page.wait_for_timeout`.
 4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
    in `scripts/local-sources.json` from its working copy, and the packaging names that copy's head as the
    module's commit, whatever the binary was built from. For 0.6.6 the Surge fork (`../schwung-surge`,

@@ -146,6 +146,15 @@ with sync_playwright() as p:
     check(get("filter_1_on") != was, "a switch pressed switches the engine (%s -> %s)" % (was, get("filter_1_on")))
     sel = pg.locator('select[aria-label="Filter 1 Type"]').first; sel.select_option("11"); pg.wait_for_timeout(500)
     check(get("filter_1_type") == "11", "a list's choice is the engine's (filter type %s)" % get("filter_1_type"))
+    # and a control whose parameter a Move's host is not told of (LFO 6: past the 256 it keeps): the page sends it
+    # through ui_set, and it is the engine's all the same
+    pg.click('.tab[data-tab="lfo"]'); pg.wait_for_timeout(600)
+    sel6 = pg.locator('select[aria-label="LFO 6 Sync"]').first; was6 = get("lfo_6_sync")
+    other6 = "0" if was6.split(".")[0] != "0" else "2"
+    sel6.select_option(other6); pg.wait_for_timeout(600)
+    check(get("lfo_6_sync").split(".")[0] == other6, "a later parameter (LFO 6 Sync) set on the page is the engine's (%s -> %s)" % (was6, get("lfo_6_sync")))
+    check(any(k.endswith(":ui_set") and "lfo_6_sync=" in v for k, v in writes), "and it went through ui_set, not by a key the host does not know")
+    pg.click('.tab[data-tab="filter"]'); pg.wait_for_timeout(400)
     # a sound of the Library, with what it carries
     pg.click('.tab[data-tab="sounds"]'); pg.wait_for_timeout(300)
     pg.locator(".bank", has_text="Library").click(); pg.wait_for_timeout(200)
@@ -298,6 +307,19 @@ with sync_playwright() as p:
         if shots: ph.screenshot(path=os.path.join(shots, "phone-%s.png" % t))
     check(not errs, "no script error" + (": " + errs[0] if errs else ""))
     check(not any(k.endswith("resubscribe") for k, _ in writes), "the page never asks the host to build it anew")
+    # every key the page wrote is one its host is told of. A Move's host (Schwung's chain host) keeps 256 of a module's
+    # parameters, and a write of any other key is a dropout of the whole Move: it reads the module's list again inside
+    # the audio callback (docs/NATIVE-MODULES.md, "What a Move's host is told of"; found on the owner's Move,
+    # 2026-12-13, where a sound change from this page wrote load and seven ui_poke). The engine's own chain_params is
+    # what the host is told.
+    told = {p["key"] for p in json.loads(get("chain_params"))}
+    wrote = {k.split(":", 1)[1] for k, _ in writes}
+    check(len(told) <= 256, "the engine tells a Move's host of %d parameters (256 is what it keeps)" % len(told))
+    check(not (wrote - told), "the page wrote no key its host is not told of: %s" % sorted(wrote - told)[:6])
+    carried = {x.split("=")[0] for k, v in writes if k.endswith(":ui_set") for x in v.split(";") if "=" in x}
+    check(carried and not (carried & told), "what the page sent through ui_set are parameters the host is not told of (%d of them)" % len(carried))
+    check(any(k in told for k in wrote if k not in ("ui_set", "ui_poke", "load", "load_library", "mod_set", "mod_amount", "mod_bipolar", "mod_clear")),
+          "and a parameter the host knows was written by its own key")
     b.close()
 try:
     eng.stdin.write(b"Q\n"); eng.stdin.flush(); eng.wait(timeout=10)

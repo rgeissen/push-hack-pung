@@ -17,6 +17,10 @@
  *                      is what the module reads for it now
  *   W <key> <value>    a write of that key and value (the page's own keys, a knob of the device's screen)
  *   X <key> <value>    a key nobody declared: the host MUST ask again (the check that this harness sees a miss)
+ *
+ * CHAIN_KEYS_NO_LOOKUP=1: the host under test looks no written key up at all (Pung's own chain host, an older
+ * Schwung's from before the lanes: scripts/check-chain-host-keys.sh). Then nothing may make it ask, the key nobody
+ * declared included, and a module whose state names no ui_nat has every parameter written by its own key.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -68,6 +72,7 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof(path), "%s/chain", argv[1]);
     inst = api->create_instance(path, NULL);
     if (!inst) { fprintf(stderr, "no chain instance\n"); return 2; }
+    const int no_lookup = getenv("CHAIN_KEYS_NO_LOOKUP") != NULL;
     api->set_param(inst, "synth:module", argv[2]);
     /* the chain's automation lanes switched on, as they are on a Move: it is the lanes' look at every written key
      * ("only a parameter the module declares can be automated") that finds a key missing. With them off the host
@@ -76,20 +81,25 @@ int main(int argc, char **argv) {
     int ready = 0;
     for (int i = 0; i < 300 && !ready; i++) { /* the module builds its engine on a thread of its own */
         blocks(35);
-        ready = asks() >= 0 && api->get_param(inst, "synth:state", big, sizeof(big)) > 0 && strstr(big, "\"ui_nat\":\"");
+        ready = asks() >= 0 && api->get_param(inst, "synth:state", big, sizeof(big)) > 0 &&
+                (no_lookup || strstr(big, "\"ui_nat\":\""));
     }
     if (!ready) { fprintf(stderr, "FAIL the module did not come up in the chain host, or its state says no ui_nat\n"); return 1; }
-    const char *nat = strstr(big, "\"ui_nat\":\"") + 10;
     static char natv[4096];
-    size_t nn = strcspn(nat, "\"");
-    if (nn >= sizeof(natv)) nn = sizeof(natv) - 1;
-    memcpy(natv, nat, nn);
+    size_t nn = 0;
+    if (strstr(big, "\"ui_nat\":\"")) {
+        const char *nat = strstr(big, "\"ui_nat\":\"") + 10;
+        nn = strcspn(nat, "\"");
+        if (nn >= sizeof(natv)) nn = sizeof(natv) - 1;
+        memcpy(natv, nat, nn);
+    }
     natv[nn] = 0;
     int known = 0;
     for (size_t i = 0; i < nn; i++) known += natv[i] == '1';
     blocks(120);
     const int at_start = asks();
-    printf("the module is up: its host is told of %d of its %zu parameters; asked for chain_params %d time(s) so far\n", known, nn, at_start);
+    if (nn) printf("the module is up: its host is told of %d of its %zu parameters; asked for chain_params %d time(s) so far\n", known, nn, at_start);
+    else printf("the module is up (it names no ui_nat: every parameter by its own key); asked for chain_params %d time(s) so far\n", at_start);
 
     FILE *f = fopen(argv[3], "r");
     if (!f) { perror(argv[3]); return 2; }
@@ -109,7 +119,7 @@ int main(int argc, char **argv) {
             snprintf(full, sizeof(full), "synth:%s", key);
             char cur[128] = "0";
             if (api->get_param(inst, full, cur, sizeof(cur)) < 0) snprintf(cur, sizeof(cur), "0");
-            const int is_native = pi < (int)nn && natv[pi] == '1';
+            const int is_native = nn == 0 || (pi < (int)nn && natv[pi] == '1');
             pi++;
             if (is_native) { api->set_param(inst, full, cur); native++; }
             else { snprintf(v, sizeof(v), "%s=%s", key, cur); api->set_param(inst, "synth:ui_set", v); carried++; }
@@ -122,7 +132,8 @@ int main(int argc, char **argv) {
         const int now = asks();
         if (kind == 'X') {
             probes++;
-            if (now == before) { printf("FAIL a key nobody declared (%s) made the host ask nothing: this check sees no miss\n", key); fails++; }
+            if (no_lookup && now != before) { printf("FAIL a key nobody declared (%s) made this host ask for chain_params again (%d -> %d)\n", key, before, now); fails++; }
+            if (!no_lookup && now == before) { printf("FAIL a key nobody declared (%s) made the host ask nothing: this check sees no miss\n", key); fails++; }
         } else if (now != before) {
             printf("FAIL %s%s: the host asked for chain_params again (%d -> %d): a write of this key is a dropout on a Move\n",
                    kind == 'P' ? "parameter " : "", key, before, now);

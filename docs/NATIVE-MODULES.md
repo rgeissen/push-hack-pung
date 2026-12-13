@@ -782,8 +782,12 @@ frame has; a fresh load of Vivace into a slot and its first writes 0.7 ms. A key
 (19 ms with the shorter list): a new key of the page's goes into `kMoveControls`, never straight to the host.
 
 **Pung's own chain host** (a Push, a Mac, a PC) is an older Schwung's, from before the lanes: a write looks no key
-up there, and the same check holds it (below). It keeps the same 256 for what it knows of a module; nothing of
-Pung's goes by that list (Pung lays a device out by its registry).
+up there, and the same check holds it to that (`scripts/check-chain-host-keys.sh`: Vivace's Push build under
+`build/modules/chain/dsp.so`, all 444 parameters by their own key, the page's keys and a made-up one, `cp_asks`
+still; green on 2026-12-13). It keeps the same 256 for what it knows of a module; nothing of Pung's goes by that
+list (Pung lays a device out by its registry). The page's own test (`tools/remote_test.py`) holds the page's
+half: no key written that the engine's `chain_params` does not name, a later control (LFO 6 Sync) sent through
+`ui_set` and landed, a known one by its own key.
 
 **Not done**: the Move's own screen has not been seen with the 30 pages; the 5 ms the engine takes to make its
 `chain_params` answer the first time it is asked (Schwung 1.10's loader thread, not the callback: the callback's
