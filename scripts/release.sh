@@ -161,7 +161,25 @@ PY
   echo "dist/pung-windows-x86_64.tar.gz: $(($(wc -c < dist/pung-windows-x86_64.tar.gz) / 1048576)) MB, the same Pung for a PC"
 else
   rm -f dist/pung-windows-x86_64.tar.gz
-  echo "no PC package in this release ($WIN/windows.json: none)"
+  # A release with no PC package of its own goes on naming the last one that had one (as pung.live's release.json
+  # names it now): the Pung Installer on a PC installs that Pung, and a PC's Pung, which reads "windows".version, is
+  # told of no newer one. With no "windows" at all the installer answers "this release of Pung has no package for a
+  # PC" to everybody who comes to install one, until the next release (Pung 0.16.0 was published from the road,
+  # with the PC at home).
+  WINJSON=$(curl -fsS -m 30 "$SITE_URL/release.json" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    w = json.load(sys.stdin).get("windows") or {}
+    if w.get("version") and w.get("download_url") and w.get("sha256"):
+        print(json.dumps({k: w[k] for k in ("version", "download_url", "sha256", "size", "min_os", "arch") if k in w}))
+except Exception:
+    pass
+' 2>/dev/null) || WINJSON=""
+  if [ -n "$WINJSON" ]; then
+    echo "no PC package in this release: a PC goes on with Pung $(printf '%s' "$WINJSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'), as pung.live names it now"
+  else
+    echo "no PC package in this release ($WIN/windows.json: none), and pung.live names none to go on with"
+  fi
 fi
 
 # The same release for an Ableton Move beside Schwung (move/build.sh, on any machine, from this very commit):

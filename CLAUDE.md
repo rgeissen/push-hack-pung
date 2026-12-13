@@ -1294,6 +1294,13 @@ this network by letting pung core participate as a client."*
   files of its player's: `python3 scripts/own-banks.py`. Seen on the owner's Move the same evening (a Vivace preset saved in Schwung from
   a network sound: noted and completed in two seconds); **a Save pressed after a Save As writes the file again without the note** (the owner did, to be sure: I first took
   it for Schwung writing twice), and the witness notes it again. Read it there: `grep origin: /data/UserData/schwung/services/pung.log`.
+- **The network takes Pung 0.16.0 and later** (`netMinShare` in `src/network.go`; the site's `account/net.go` and
+  `index/api.go`; `docs/OPEN-NETWORK.md`): an older Pung offers its whole library whatever the newer ones do, so a
+  newer one shares no preset or stack with it, the directory does not take it and the index lists nothing of its.
+  **Deploy order at a release that raises it: the release, the seeder on it, then the account and index services.**
+  A hand build says the version in `VERSION`: one built before a bump is an older Pung to the network.
+  **A release with no PC package goes on naming the last PC package** (`scripts/release.sh`, from pung.live's
+  `release.json`): move a stale `build/windows/package` aside first, or the check holds the release to it.
 - **Three rules, in code, with a test each** (`network_test.go`): a module that needs files of its
   player's (an emulator) is on this network in no shape - not its firmware, not a preset for it, not a
   stack that names it; **what came from the network is never offered on** (without it an item bounces

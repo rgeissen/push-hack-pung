@@ -311,6 +311,29 @@ over a preset whose note the sync put back). The sums cache carries the facts (`
 **Owed**: the Push's own list saying the same; a stack's reason in the Stacks list;
 a rack device that is not playing has no line (its patch is kept as it stands).
 
+## The oldest Pung the network takes (2026-12-13, `netMinShare`; the site: `account/net.go`, `index/api.go`)
+
+The rule above is a Pung's own, and a Pung is updated by its player, whenever they come to it: an older Pung goes on
+offering its whole library after the release that brought the rule. So three places hold one line, Pung 0.16.0:
+
+- **A Pung of 0.16.0 or later** takes no preset, stack or collection from an older one, asks it for none
+  (`whoCanAnswer`) and gives it none (`sharesOf`, `answerFind`): it is a member that shares nothing, which the
+  network already knew how to treat. A member's version is its greeting's word (`netHello.Version`, sent by every
+  Pung since 0.8.0) or the directory's; a member not greeted yet is asked for nothing.
+- **pung.live's directory** gives an older Pung no grant, names it nobody and names it to nobody, and answers it
+  `joined: false` with words its own page shows (every Pung since 0.8.0 shows the directory's refusal).
+- **pung.live's index** lists nothing of an older Pung's (it knows a Pung by `User-Agent: Pung/<version>`) and
+  takes off what it listed.
+
+Instruments, signed by pung.live, go on between every version; an older Pung plays, synchronizes with its player's
+own Pungs and takes its instruments from pung.live as before. What is left open, and said to the owner: two older
+Pungs that knew each other before go on until either restarts or their grant runs out (30 days at most), and what
+was taken before stays where it is. Held by `netminshare_test.go` and the site's `TestAnOlderPungIsNotInTheNetwork`
+(the real handler, signed announcements); **not run with a real older Pung against a staging directory** (the
+stage's scripts were gone; the three things an older Pung says were read in the released sources of 0.8.0, 0.8.2,
+0.10.0, 0.13.0 and 0.15.0). `PUNG_NET_MIN` names another version for a staging copy of the two services.
+**The seeder must run the release before the directory's gate is deployed**, or it is out itself.
+
 ## Membership: the network grant
 
 The account service signs a second kind of grant (`site/account/`, the same Ed25519 key, a context of
