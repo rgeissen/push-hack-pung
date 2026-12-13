@@ -175,8 +175,8 @@ func TestAPresetSavedInSchwungIsSeenBeingMade(t *testing.T) {
 	if meta, _ = m.meta("braids", "Mine"); meta == nil || meta.Made == nil || meta.Brought != "" || meta.From != nil {
 		t.Fatalf("the player's own, saved over in Schwung: %+v", meta)
 	}
-	// Schwung writes a preset twice at a save (seen on the owner's Move): the second write, without the note, is
-	// seen as the first was, and the preset is not said to be saved from itself
+	// Save pressed again after the save (the owner did, on his Move, to be sure): Schwung writes the file anew
+	// without the note; it is seen as the first write was, and the preset is not said to be saved from itself
 	m.preset("braids", "Mine", `{"timbre":0.5,"color":0.5}`)
 	m.look()
 	if meta, _ = m.meta("braids", "Mine"); meta == nil || meta.Made == nil || meta.Brought != "" || meta.From != nil {

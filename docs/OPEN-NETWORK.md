@@ -294,8 +294,9 @@ of its maker's and marked as one). A slot that is on a preset saved before the w
 sound in it) finds the sound's source by the name the sound itself carries. **Seen on the owner's Move,
 2026-12-13**: slot 3 on Vivace's carried "Rhodeland" (Alan Yu's, taken from the network), a knob turned, saved in
 Schwung as "Rhodeland3": two seconds later the log said "made here, on a sound of the network", the file held
-Pung's note and the sound (27 KB where the pointer was 2 KB), and My library listed it as shared. The Move wrote
-that file twice within four seconds, the second time without the note again, and the witness wrote it again.
+Pung's note and the sound (27 KB where the pointer was 2 KB), and My library listed it as shared. He pressed
+Save once more four seconds later, to be sure: Schwung wrote the file anew without the note, and the witness noted
+it again.
 Not seen there: a file copied in, a save from a brought-in preset, an unchanged copy (the tests hold those).
 
 **What the player sees**: My library has a column **Network** beside Made by: *shared*, *not shared* (they share no

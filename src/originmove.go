@@ -343,8 +343,8 @@ func (w *moveWitness) stamp(path string, doc map[string]json.RawMessage, prev *p
 		}
 		if from != nil {
 			meta.OnNet = meta.OnNet || from.OnNet
-			// (what it was saved from: never itself - Schwung writes a preset twice at a save, and a save over a
-			// preset finds the slot on that preset)
+			// (what it was saved from: never itself - a Save pressed after a Save As writes the file again, and a
+			// save over a preset finds the slot on that preset)
 			if from.Name != name && (meta.From == nil || wasCopy) {
 				meta.From = &soundRef{Source: "user", Name: from.Name}
 			}
