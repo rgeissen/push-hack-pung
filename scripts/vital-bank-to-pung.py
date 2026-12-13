@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """scripts/vital-bank-to-pung.py <bank .vitalbank or .zip> <out data dir> --bank "<name>" --collection "<name>"
-   [--colour violet] [--maker "<name>"] [--credit "<words>"]
+   [--colour violet] [--maker "<name>"] [--credit "<words>"] [--note "<words>"]
 
 Turns a bank of .vital presets (the format of the synth Vivace's engine comes from) into presets of Pung's own
 store for Vivace, as a Pung with the bank would have saved them, and one collection that holds them:
@@ -11,6 +11,8 @@ Tags are the maker's own word, the category each preset names (preset_style), in
 Bass, Keys, Pad, Lead, Percussion (Percussive), Sequence (Rhythmic); Template, Experiment and SFX get none.
 Nothing is guessed from a name: that is Pung's suggestion on a player's Pung, for its player to confirm.
 --maker names who made the bank in each preset (pung.maker): the network shows the sounds as theirs, not as the sharer's.
+--note is added to each sound's own comments, after the maker's: where a licence asks for its notice to travel with
+the work (CC BY-SA: Alan Yu's bank, 2026-12-13), it is inside the sound itself, wherever the preset goes.
 
 Made for pung.live's seeder (2026-12-07: Lucy Blake's free banks, shared with her words "experiment, modify,
 share"). A bank goes onto the network only where its maker allows sharing: say where in --credit."""
@@ -36,6 +38,7 @@ def main():
     ap.add_argument("--colour", default="violet", choices=COLOURS)
     ap.add_argument("--maker", default="", help="who made the bank: written into each preset (pung.maker), its \"by\" on the network")
     ap.add_argument("--credit", default="")
+    ap.add_argument("--note", default="", help="added to each sound's comments (a licence's notice)")
     a = ap.parse_args()
 
     z = zipfile.ZipFile(a.bank)
@@ -52,6 +55,9 @@ def main():
     folder = file_part(a.bank_name)
     for i in files:
         sound = json.loads(z.read(i.filename))
+        if a.note:
+            was = str(sound.get("comments") or "").strip()
+            sound["comments"] = (was + "\n\n" if was else "") + a.note.strip()
         stem = os.path.splitext(os.path.basename(i.filename))[0]
         name = re.sub(r"\s+", " ", NOT_IN_A_NAME.sub("", stem)).strip() or "Preset"
         base, k = name, 2
