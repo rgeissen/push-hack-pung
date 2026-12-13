@@ -731,6 +731,64 @@ inside Move's own process there; Move's audio threads are FIFO 70); nobody has h
 Move (Schwung's store is Schwung's; `docs/PUNG-MOVE.md`, "Later: modules") is not decided. The rest and the
 kept list would save a Push, a Mac and a PC work too: not switched on there, not measured there.
 
+### What a Move's host is told of: 256 parameters, and one key for the rest (Vivace 0.1.7, 2026-12-13)
+
+**The fault.** The owner, on his Move: "as soon as i use the web interface to change sounds i am getting drop
+outs". Schwung's own frame table (`/system/cpu/values` on its manager; `[spi_timing]` in `debug.log` once
+`debug_log_on` exists) showed its "Param requests" step taking **47 ms** at every sound change, where a frame is
+2.7 ms. Vivace itself took no part of it: a build that times every call of its host's (kept: `slow.log` in the
+module's folder names any call over a millisecond, written by the io thread) recorded none. One write at a time,
+five seconds apart: nothing written 80 µs; a declared parameter up to the 254th nothing; the 262nd, the 300th, the
+440th, `ui_poke`, `load` and a made-up key 47 ms, every time.
+
+**Why.** Schwung's chain host keeps the first 256 parameters a module declares (`MAX_CHAIN_PARAMS`). On a write
+whose key is not among them its automation lanes look the key up (`lane_on_set_param`, `find_param_by_key`), and a
+miss asks the module for `chain_params` again and parses the answer, at most every 250 ms, **inside the audio
+callback** (`chain_mod_refresh_target_param_cache`). Vivace declared 452. The page's sound change wrote `load` and
+then `ui_poke` seven times (its "ask again"), each a dropout of the whole device; so did any control of the later
+parameters, on the page and on the Move's own later pages. The Remote UI's writes go through a ring of their own
+(`shadow_drain_web_param_set`), outside Schwung's "param-slow" warning, which is why its log named no key. And at
+load the chain host takes a module's parameters from its **module.json**, not from the module: Vivace's had none,
+so the first write after every load parsed as well (found by the check below, not on the Move).
+
+**What holds since** (`dsp/vivace_plugin.cpp`, "what a Move's host is told of"; only where `MEANS.remote`):
+
+- `chain_params` is 256 entries: `preset`, `gain`, the keys that are no parameter (`kMoveControls`: `ui_poke`,
+  `ui_set`, `load`, `load_library`, `mod_set`, `mod_amount`, `mod_bipolar`, `mod_clear`, `bank_select`; typed
+  `int`, so the chain host smooths none of them), each oscillator's two table keys, and the 239 parameters of
+  `kMovePages`. `move/build-vivace.sh` writes the engine's own answer into the Move package's `module.json` (35 KB;
+  Schwung reads none over 64 KB) and refuses a list over 256 or without the control keys.
+- **The Move's own screen shows 30 pages, not 61** (`ui_hierarchy`: only pages whose every knob is declared): Play,
+  Osc 1-3, Sources, Osc Shape and Unison, Filter 1, 2 and Filter 1 +, Env 1-3, LFO 1-4, Chorus, Delay, Reverb,
+  Distortion, EQ, Flanger, Phaser, Matrix 1-8, Voice. The others are the page's. (They stalled before, and their
+  knobs had no metadata in the host.)
+- **`ui_set`** (`"key=value;key=value"`) carries every parameter the host is not told of. The state's `ui_nat` (a
+  digit a parameter) tells the page which go by their own key (`remote/assets/app.js`, `viaSet`): those do, so
+  that the host's modulation bases and step locks follow them. Where the engine says no `ui_nat` (Pung's own page)
+  every parameter is written by its own key, as before.
+- `debug_info` carries `cp_asks` (how often the host asked for `chain_params`) and `calls`.
+
+**The check** (`move/check-vivace-keys.sh`, `scripts/chain-keys-check.c`; `PUNG_SCHWUNG_SRC` names a Schwung
+checkout of 1.10 or later, never kept here): Schwung's own chain host is built from its source, the Move's build of
+Vivace put under it with the chain's lanes switched on (`lanes:enabled`, as the shim sets them: with them off the
+host looks nothing up, and the check would pass anything), and every key is written 300 ms apart: all 444
+parameters as the page writes them, the page's own keys, the screen's. `cp_asks` must stand still, and a key nobody
+declared must move it. **Run it after any change to the page's writes, to `kMoveControls` or `kMovePages`, and for
+a new Schwung.**
+
+**Measured on the owner's Move after** (Schwung 1.10.0): the same single writes 80 to 115 µs; twelve sound changes
+with the page's own buttons, the "param" step at most 330 µs and the worst frame's work 1.1 ms of the 2.4 ms a
+frame has; a fresh load of Vivace into a slot and its first writes 0.7 ms. A key nobody declared still stalls
+(19 ms with the shorter list): a new key of the page's goes into `kMoveControls`, never straight to the host.
+
+**Pung's own chain host** (a Push, a Mac, a PC) is an older Schwung's, from before the lanes: a write looks no key
+up there, and the same check holds it (below). It keeps the same 256 for what it knows of a module; nothing of
+Pung's goes by that list (Pung lays a device out by its registry).
+
+**Not done**: the Move's own screen has not been seen with the 30 pages; the 5 ms the engine takes to make its
+`chain_params` answer the first time it is asked (Schwung 1.10's loader thread, not the callback: the callback's
+timing shows none of it).
+
 ### Vivace's page in Schwung (built 2026-12-08 with the Move's build; not on a Move yet)
 
 The owner: "please also create a web interface for schwung", "world-class in regard to form and function".

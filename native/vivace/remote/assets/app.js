@@ -50,10 +50,25 @@
   function norm(key) { var i = IDX[key]; return i == null ? 0 : (val[i] - P[i][4]) / ((P[i][5] - P[i][4]) || 1); }
 
   // ---- to and from the engine ----------------------------------------------------------------
+  // A Move's host (Schwung's chain host) knows 256 of a module's parameters and no more, and a write of a key it
+  // does not know costs the Move a dropout (it reads the module's whole list again inside the audio callback: 47 ms,
+  // measured 2026-12-13). So the engine says which parameters its host is told of (ui_nat, one digit a parameter):
+  // those are written by their own key, so that the host's modulation and step locks follow; every other goes
+  // through the one declared key "ui_set" as "key=value;key=value". Where the engine says nothing (Pung's own
+  // page), every parameter is written by its own key.
+  var NAT = null;
+  function viaSet(key) { return NAT !== null && IDX[key] != null && NAT.charAt(IDX[key]) !== "1"; }
   var out = {}, outTimer = null;
   function flush() {
     outTimer = null;
-    for (var k in out) { R.setParam(pre + k, out[k]); }
+    var carried = "";
+    for (var k in out) {
+      if (!viaSet(k)) { R.setParam(pre + k, out[k]); continue; }
+      var one = k + "=" + out[k];
+      if (carried && carried.length + 1 + one.length > 200) { R.setParam(pre + "ui_set", carried); carried = ""; }
+      carried += (carried ? ";" : "") + one;
+    }
+    if (carried) R.setParam(pre + "ui_set", carried);
     out = {};
     for (var r in rtOut) { R.setParam(pre + r.slice(0, r.indexOf(":")), rtOut[r]); }
     rtOut = {};
@@ -91,6 +106,7 @@
         if (!(held[k] > now)) { val[IDX[k]] = parseFloat(x) || 0; if (!all) show(k); }
       } else st[k] = x;
     }
+    if (typeof st.ui_nat === "string" && st.ui_nat.length === P.length) NAT = st.ui_nat;
     if (all) for (var key in watchers) show(key);
     takeUiMod();
     var rev = parseInt(st.ui_rev, 10);

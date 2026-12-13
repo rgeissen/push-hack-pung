@@ -99,6 +99,61 @@ int64_t now_us() {
     return int64_t(ts.tv_sec) * 1000000 + ts.tv_nsec / 1000;
 }
 
+// How long the host's calls take. On a Move every one of them (a write, a question, a note) is answered inside the
+// audio callback, where a frame is 2.7 ms: a call that takes longer is a dropout of the whole device, whatever the
+// engine does (the owner's Move, 2026-12-13: Schwung's own table said its "Param requests" took 47 ms at every sound
+// change from its Remote UI, and nothing here said which call). So each call is timed, with two readings of the
+// clock; the slowest since the last look is kept by its key, and the io thread writes it down when it was long
+// (slow_report: never the callback itself). VIVACE_SLOW_US sets from how long on (default 1000); the file is
+// slow.log in the module's folder, a few lines, started anew at each load.
+struct SlowCall {
+    std::atomic<uint32_t> us{0};
+    std::atomic<uint32_t> seq{0}; // odd while the key is being written
+    char key[48] = {0};
+    char kind = '?';
+};
+SlowCall g_slow;
+std::atomic<uint32_t> g_calls{0};
+void slow_note(char kind, const char *key, int64_t us) {
+    g_calls.fetch_add(1, std::memory_order_relaxed);
+    if (us <= int64_t(g_slow.us.load(std::memory_order_relaxed))) return;
+    g_slow.seq.fetch_add(1, std::memory_order_acq_rel);
+    g_slow.us.store(uint32_t(us > 0xffffffffLL ? 0xffffffffLL : us), std::memory_order_relaxed);
+    g_slow.kind = kind;
+    size_t i = 0;
+    for (; key && key[i] && i + 1 < sizeof(g_slow.key); i++) g_slow.key[i] = key[i];
+    g_slow.key[i] = 0;
+    g_slow.seq.fetch_add(1, std::memory_order_acq_rel);
+}
+// (the io thread's) the slowest call since the last look, written down when it was long
+void slow_report(const std::string &dir) {
+    static const uint32_t least = [] { const char *e = getenv("VIVACE_SLOW_US"); return uint32_t(e && atoi(e) > 0 ? atoi(e) : 1000); }();
+    static int lines = 0;
+    const uint32_t us = g_slow.us.load(std::memory_order_relaxed);
+    if (us < least) {
+        if (us) g_slow.us.store(0, std::memory_order_relaxed);
+        return;
+    }
+    char key[48];
+    char kind;
+    for (int tries = 0; tries < 8; tries++) {
+        const uint32_t a = g_slow.seq.load(std::memory_order_acquire);
+        memcpy(key, g_slow.key, sizeof(key));
+        kind = g_slow.kind;
+        if (!(a & 1) && a == g_slow.seq.load(std::memory_order_acquire)) break;
+    }
+    key[sizeof(key) - 1] = 0;
+    g_slow.us.store(0, std::memory_order_relaxed);
+    if (lines >= 400) return;
+    if (FILE *f = fopen((dir + "/slow.log").c_str(), lines++ ? "a" : "w")) {
+        timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        fprintf(f, "%lld.%03ld %s %s took %u us (calls so far %u)\n", (long long)ts.tv_sec, ts.tv_nsec / 1000000,
+                kind == 'g' ? "get" : kind == 's' ? "set" : kind == 'm' ? "midi" : kind == 'r' ? "render" : "call", key, us, g_calls.load());
+        fclose(f);
+    }
+}
+
 bool read_text(const std::string &p, std::string &out) {
     FILE *f = fopen(p.c_str(), "rb");
     if (!f) return false;
@@ -2167,6 +2222,7 @@ void io_main(Instance *in) {
         apply_mod_sets(in);
         remote_write(in);
         prepare_answers(in);
+        slow_report(in->dir);
         in->done.store(taken);
         update_play(in);
         if (now_us() - lastScan > 2000000) { // the library, when a folder changed
@@ -2217,7 +2273,13 @@ void v2_destroy(void *instance) {
     delete in;
 }
 
-void v2_on_midi(void *instance, const uint8_t *msg, int len, int) {
+void on_midi_timed(void *instance, const uint8_t *msg, int len, int);
+void v2_on_midi(void *instance, const uint8_t *msg, int len, int src) {
+    const int64_t t0 = now_us();
+    on_midi_timed(instance, msg, len, src);
+    slow_note('m', "on_midi", now_us() - t0);
+}
+void on_midi_timed(void *instance, const uint8_t *msg, int len, int) {
     Instance *in = static_cast<Instance *>(instance);
     if (!in || len < 1 || !in->ready.load()) return;
     const uint8_t st = msg[0] & 0xf0;
@@ -2257,7 +2319,13 @@ const wtlib::Library &library_of(const std::string &dir) {
     return lib;
 }
 
+void set_param_timed(void *instance, const char *key, const char *val);
 void v2_set_param(void *instance, const char *key, const char *val) {
+    const int64_t t0 = now_us();
+    set_param_timed(instance, key, val);
+    slow_note('s', key, now_us() - t0);
+}
+void set_param_timed(void *instance, const char *key, const char *val) {
     Instance *in = static_cast<Instance *>(instance);
     if (!in || !key || !val) return;
     in->touched.store(true, std::memory_order_relaxed); // (a resting engine looks again: render_one)
@@ -2278,6 +2346,26 @@ void v2_set_param(void *instance, const char *key, const char *val) {
         r.kind = Request::kLibrary;
         r.state = val;
         post(in, std::move(r));
+    } else if (!strcmp(key, "ui_set")) {
+        // the page's parameters a Move's host is not told of, "key=value;key=value" (above, "what a Move's host
+        // is told of"): each is set as a write of its own key would
+        if (!in->ready.load()) return;
+        char one[96];
+        for (const char *p = val; *p;) {
+            const char *e = strchr(p, ';');
+            const size_t n = e ? size_t(e - p) : strlen(p);
+            if (n > 0 && n < sizeof(one)) {
+                memcpy(one, p, n);
+                one[n] = 0;
+                if (char *eq = strchr(one, '=')) {
+                    *eq = 0;
+                    int k = -1;
+                    if (find_param(one, &k)) param_set(in, k, eq + 1);
+                }
+            }
+            if (!e) break;
+            p = e + 1;
+        }
     } else if (!strcmp(key, "ui_poke")) {
         // (the page's: a write makes a host read the state again; nothing to do here)
     } else if (!strcmp(key, "load")) { // "<bank>:<sound>", both by number: the page's browser, one write a sound
@@ -2397,11 +2485,83 @@ void v2_set_param(void *instance, const char *key, const char *val) {
         if (off < len) off += snprintf(buf + off, size_t(len - off), __VA_ARGS__); \
     } while (0)
 
+// ---- what a Move's host is told of (MEANS.remote) -----------------------------------------------------------
+// Schwung's chain host keeps the first 256 parameters a module declares (MAX_CHAIN_PARAMS) and no more. A write
+// whose key is not among them - a later parameter, or a key of the page's own - makes it ask for chain_params
+// again and parse the whole answer, inside the Move's audio callback: 47 ms on a Move for Vivace's list, where a
+// frame is 2.7 ms. Measured on the owner's Move, 2026-12-13 ("as soon as i use the web interface to change sounds
+// i am getting drop outs"): a sound change from the page wrote "load" and then "ui_poke" seven times, each a
+// dropout of the whole device; a declared parameter up to the 254th cost nothing, the 262nd 47 ms. The same holds
+// for a knob of the Move's own pages past the 254th.
+//
+// So on a Move Vivace declares 256 at most, on purpose: the keys a host or the page writes that are no parameter
+// (kMoveControls), each oscillator's two table keys, and the parameters of the pages the Move's own screen keeps
+// (kMovePages: 239 of the 444, the pages a player turns by hand). The page reaches every other parameter through
+// ONE declared key, "ui_set" ("key=value;key=value"), so the host never meets a key it does not know; what the
+// host knows the page writes by its own key, so that the host's modulation and step locks follow it (ui_nat in the
+// state says which). cp_asks in debug_info counts how often the host asked for chain_params: a test holds it
+// still while every key the page can write is written (the one that would have caught this).
+const char *const kMoveControls[] = {"ui_poke", "ui_set", "load", "load_library", "mod_set", "mod_amount", "mod_bipolar",
+                                      "mod_clear", "bank_select"};
+const char *const kMovePages[] = {"Play", "Osc 1", "Osc 2", "Osc 3", "Sources", "Filter 1", "Filter 2", "Env 1", "Env 2", "Env 3",
+                                   "LFO 1", "LFO 2", "Chorus", "Delay", "Reverb", "Osc 1 Shape", "Osc 2 Shape", "Osc 3 Shape",
+                                   "Osc 1 Unison", "Osc 2 Unison", "Osc 3 Unison", "Filter 1 +", "LFO 3", "LFO 4", "Distortion",
+                                   "EQ", "Flanger", "Phaser", "Matrix 1-8", "Voice"};
+const int kHostKnows = 256; // Schwung's MAX_CHAIN_PARAMS
+std::atomic<uint32_t> g_cpAsks{0};
+bool move_page(int i) {
+    for (const char *l : kMovePages)
+        if (!strcmp(vv::kPages[i].label, l)) return true;
+    return false;
+}
+// native: for each parameter, whether a Move's host is told of it (made once)
+const std::vector<bool> &move_native() {
+    static const std::vector<bool> made = [] {
+        std::vector<bool> n(size_t(vv::kNumParams), false);
+        // preset, gain, the controls and the six table keys come first and are never the ones left out
+        int room = kHostKnows - 2 - int(sizeof(kMoveControls) / sizeof(kMoveControls[0])) - 2 * vital::kNumOscillators;
+        for (int pg = 0; pg < vv::kNumPages; pg++) {
+            if (!move_page(pg)) continue;
+            for (const char *k : vv::kPages[pg].keys) {
+                if (!k) continue;
+                for (int i = 0; i < vv::kNumParams; i++)
+                    if (!strcmp(vv::kParams[i].key, k) && !n[size_t(i)] && room > 0) n[size_t(i)] = true, room--;
+            }
+        }
+        return n;
+    }();
+    return made;
+}
+bool page_fits_move(int pg) { // every knob of it is one the host is told of
+    if (!move_page(pg)) return false;
+    const std::vector<bool> &n = move_native();
+    for (const char *k : vv::kPages[pg].keys) {
+        if (!k) continue;
+        bool known = false;
+        for (int i = 0; i < vv::kNumParams; i++)
+            if (!strcmp(vv::kParams[i].key, k)) known = n[size_t(i)];
+        if (!known) return false;
+    }
+    return true;
+}
+
 int chain_params(const std::string &dir, char *buf, int len) {
     int off = 0;
+    const bool move = MEANS.remote;
     AP("[{\"key\":\"preset\",\"name\":\"Sound\",\"type\":\"int\",\"min\":0,\"max\":1023}");
     AP(",{\"key\":\"gain\",\"name\":\"Output Gain\",\"type\":\"int\",\"min\":1,\"max\":200,\"unit\":\"%%\"}");
+    if (move) { // the keys that are no parameter, declared so that a write of one is a key the host knows
+        for (const char *k : kMoveControls) AP(",{\"key\":\"%s\",\"name\":\"%s\",\"type\":\"int\",\"min\":0,\"max\":2147483647}", k, k);
+        const wtlib::Library &lib0 = library_of(dir);
+        for (int o = 1; o <= vital::kNumOscillators; o++) {
+            AP(",{\"key\":\"osc_%d_wt_class\",\"name\":\"Osc %d Table Type\",\"short\":\"Type\",\"type\":\"enum\",\"selector\":true,\"options\":[\"Preset\"", o, o);
+            for (const auto &c : lib0.categories) AP(",\"%s\"", jesc(c.name).c_str());
+            AP(",\"From Presets\"]}");
+            AP(",{\"key\":\"osc_%d_wt\",\"name\":\"Osc %d Table\",\"short\":\"Table\",\"type\":\"int\",\"min\":0,\"max\":%d}", o, o, kMaxTables - 1);
+        }
+    }
     for (int i = 0; i < vv::kNumParams; i++) {
+        if (move && !move_native()[size_t(i)]) continue;
         const vv::Param &p = vv::kParams[i];
         AP(",{\"key\":\"%s\",\"name\":\"%s\",\"short\":\"%s\"", p.key, jesc(p.name).c_str(), jesc(p.short_).c_str());
         switch (p.kind) {
@@ -2425,9 +2585,9 @@ int chain_params(const std::string &dir, char *buf, int len) {
         }
     }
     // each oscillator's table from the library (after every other: a Set's
-    // automation keeps its place, Pung's stablelayout.go)
+    // automation keeps its place, Pung's stablelayout.go; on a Move they are among the first, above)
     const wtlib::Library &lib = library_of(dir);
-    for (int o = 1; o <= vital::kNumOscillators; o++) {
+    for (int o = 1; o <= (move ? 0 : vital::kNumOscillators); o++) {
         AP(",{\"key\":\"osc_%d_wt_class\",\"name\":\"Osc %d Table Type\",\"short\":\"Type\",\"type\":\"enum\",\"selector\":true,\"options\":[\"Preset\"", o, o);
         for (const auto &c : lib.categories) AP(",\"%s\"", jesc(c.name).c_str());
         AP(",\"From Presets\"]}");
@@ -2473,12 +2633,16 @@ int ui_hierarchy(char *buf, int len) {
        "\"name_param\":\"preset_name\",\"children\":null,\"knobs\":");
     knobs(vv::kPages[0]);
     AP(",\"params\":[{\"level\":\"banks\",\"label\":\"Bank\"}");
-    for (int i = 1; i < vv::kNumPages; i++) AP(",{\"level\":\"p%d\",\"label\":\"%s\"}", i, vv::kPages[i].label);
+    // (a Move's own screen: the pages whose every knob its host is told of, move_native; the rest are the page's)
+    auto shown = [](int i) { return !MEANS.remote || page_fits_move(i); };
+    for (int i = 1; i < vv::kNumPages; i++)
+        if (shown(i)) AP(",{\"level\":\"p%d\",\"label\":\"%s\"}", i, vv::kPages[i].label);
     for (int o = 1; o <= vital::kNumOscillators; o++) AP(",{\"level\":\"wt%d\",\"label\":\"Osc %d Table\"}", o, o);
     AP(",{\"level\":\"out\",\"label\":\"Output\"}]}");
     AP(",\"banks\":{\"label\":\"Bank\",\"items_param\":\"bank_list\",\"select_param\":\"bank_select\","
        "\"navigate_to\":\"root\",\"children\":null,\"knobs\":[],\"params\":[]}");
     for (int i = 1; i < vv::kNumPages; i++) {
+        if (!shown(i)) continue;
         AP(",\"p%d\":{\"label\":\"%s\",\"children\":null,\"knobs\":", i, vv::kPages[i].label);
         knobs(vv::kPages[i]);
         AP(",\"params\":[");
@@ -2532,6 +2696,12 @@ int page_fields(Instance *in, char *buf, int len, int off) {
     // the frames the host takes at a time, the fewest it found ready since the last reading, and how many are kept
     const uint64_t bf = in->busyFrames.load(), bu = in->busyUs.load();
     const uint32_t mf = in->minFill.exchange(0xffffffffu);
+    if (MEANS.remote) { // which parameters the host is told of, in vv::kParams' order: the page writes the others through ui_set
+        AP(",\"ui_nat\":\"");
+        const std::vector<bool> &n = move_native();
+        for (int i = 0; i < vv::kNumParams; i++) AP("%c", n[size_t(i)] ? '1' : '0');
+        AP("\"");
+    }
     AP(",\"ui_rev\":%u,\"ui_busy\":%d,\"ui_held\":%d,\"ui_file\":\"%s\",\"ui_dbg\":\"%u,%u,%d,%u,%d,%d\",\"ui\":\"", in->remoteRev.load(),
        in->loading.load() || in->soundLoads.load() > 0 || in->done.load() != in->asked.load() ? 1 : 0, in->heldVoices.load(),
        jesc(in->remoteFile).c_str(), in->underruns.load(), in->blockMaxUs.exchange(0),
@@ -2703,18 +2873,31 @@ void remote_write(Instance *in) {
     plog("%s: cannot write the page's file there", full.c_str());
 }
 
+int get_param_timed(void *instance, const char *key, char *buf, int len);
 int v2_get_param(void *instance, const char *key, char *buf, int len) {
+    const int64_t t0 = now_us();
+    const int n = get_param_timed(instance, key, buf, len);
+    slow_note('g', key, now_us() - t0);
+    return n;
+}
+int get_param_timed(void *instance, const char *key, char *buf, int len) {
     Instance *in = static_cast<Instance *>(instance);
     if (!in || !key || !buf || len <= 0) return -1;
     int i = -1;
     if (find_param(key, &i)) return in->ready.load() ? param_text(in, i, buf, len) : -1;
     if (!strcmp(key, "debug_info"))
-        return snprintf(buf, size_t(len), "underruns=%u block_us=%u block_max_us=%u fill=%u voices=%d load_ms=%u busy_us=%llu busy_frames=%llu rest=%d held=%d",
+        return snprintf(buf, size_t(len), "underruns=%u block_us=%u block_max_us=%u fill=%u voices=%d load_ms=%u busy_us=%llu busy_frames=%llu rest=%d held=%d cp_asks=%u calls=%u",
                         in->underruns.load(), in->blockUs.load(), in->blockMaxUs.exchange(0), in->wr.load() - in->rd.load(),
                         in->voices.load(), in->loadMs.load(), (unsigned long long)in->busyUs.load(),
-                        (unsigned long long)in->busyFrames.load(), in->resting.load() ? 1 : 0, in->heldVoices.load());
+                        (unsigned long long)in->busyFrames.load(), in->resting.load() ? 1 : 0, in->heldVoices.load(),
+                        g_cpAsks.load(), g_calls.load());
     if (!strcmp(key, "live_voices")) return snprintf(buf, size_t(len), "%d", in->voices.load());
-    if (!strcmp(key, "chain_params")) return MEANS.remote ? constant_copy(0, in->dir, buf, len) : chain_params(in->dir, buf, len);
+    if (!strcmp(key, "chain_params")) {
+        g_cpAsks.fetch_add(1, std::memory_order_relaxed);
+        return MEANS.remote ? constant_copy(0, in->dir, buf, len) : chain_params(in->dir, buf, len);
+    }
+    // (the keys of kMoveControls are declared so that a Move's host knows them as keys; they hold nothing to read, and
+    // are answered as before, with nothing: a host that keeps what it can read of a module - a scene - keeps none of them)
     if (int o = wt_key(key); o >= 0) {
         std::lock_guard<std::mutex> l(in->infoMu);
         return snprintf(buf, size_t(len), "%d", strstr(key, "_wt_class") ? in->wtClass[o] : in->wtTable[o]);
@@ -2817,7 +3000,13 @@ int v2_get_error(void *instance, char *buf, int len) {
     return snprintf(buf, size_t(len), "%s", in->error.c_str());
 }
 
+void render_timed(void *instance, int16_t *out, int frames);
 void v2_render(void *instance, int16_t *out, int frames) {
+    const int64_t t0 = now_us();
+    render_timed(instance, out, frames);
+    slow_note('r', "render_block", now_us() - t0);
+}
+void render_timed(void *instance, int16_t *out, int frames) {
     Instance *in = static_cast<Instance *>(instance);
     if (!out || frames <= 0) return;
     if (!in || !in->ready.load(std::memory_order_relaxed)) {

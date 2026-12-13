@@ -57,8 +57,33 @@ cp /src/libs/akwf/LICENSE.md /out/licenses/AKWF-CC0.txt
 cp /src/libs/engine/third_party/concurrentqueue/LICENSE.md /out/licenses/concurrentqueue-BSD.txt
 sed -n "/Licensed under the MIT License/,/SOFTWARE\./p" /src/libs/engine/third_party/json/json.h > /out/licenses/nlohmann-json-MIT.txt
 gcc -O2 $A -I/schwung/src -o /b/render-check /scripts/render-check.c -ldl -lm
+# what the engine tells a Move s host of its parameters, read from the build itself (written into module.json below)
+(cd /tmp && VIVACE_REMOTE=1 /b/render-check /out 1 "?chain_params" > /b/chain-params.txt 2>/dev/null) || true
 chown -R '"$(id -u):$(id -g)"' /out /b/render-check 2>/dev/null || true
 '
 cp "$work/render-check" "$here/build/move/render-check"
+# The parameters a Move's host is told of go into module.json as well. Schwung's chain host takes a module's
+# parameters from its module.json when it loads the module, and from the module itself only when a written key is
+# missing, which it then reads and parses inside the audio callback: with none in module.json the first write after
+# every load of Vivace cost the Move a dropout (found by move/check-vivace-keys.sh, 2026-12-13). The list is the
+# engine's own answer (256 at most: vivace_plugin.cpp, "what a Move's host is told of"), so the two cannot differ.
+# Schwung reads no module.json over 64 KB.
+python3 - "$work/chain-params.txt" "$out/module.json" <<'PY'
+import json, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+line = [l for l in text.split("\n") if l.startswith("get chain_params = ")]
+assert line, "the build did not answer chain_params:\n" + text[-600:]
+cp = json.loads(line[0][len("get chain_params = "):])
+assert 0 < len(cp) <= 256, "a Move's host keeps 256 parameters; the engine names %d" % len(cp)
+keys = [p["key"] for p in cp]
+for k in ("preset", "gain", "ui_poke", "ui_set", "load", "load_library", "mod_set", "mod_amount", "mod_bipolar", "mod_clear", "bank_select"):
+    assert k in keys, "the key %s is not among what the host is told of" % k
+m = json.load(open(sys.argv[2], encoding="utf-8"))
+m["chain_params"] = cp
+out = json.dumps(m, ensure_ascii=False, separators=(",", ":"))
+assert len(out.encode()) < 60000, "module.json would be %d bytes: Schwung reads none over 65536" % len(out.encode())
+open(sys.argv[2], "w", encoding="utf-8").write(out)
+print("module.json: %d parameters for a Move's host, %d bytes" % (len(cp), len(out.encode())))
+PY
 (cd "$here" && git rev-parse HEAD 2>/dev/null; git status --short native/vivace | head -3) > "$out/PUNG-BUILD-MOVE" || true
 ls -la "$out/dsp.so" "$here/build/move/render-check"
