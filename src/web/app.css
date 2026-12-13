@@ -1684,7 +1684,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .lx-spot-stack .sub b { color: var(--stage-fg); }
 /* the Stacks section's Local view: pung.live's Stacks page for this deployment
    (stacks.js) - the spotlight above, the finder's list below, in columns of its own */
-:root { --stk-cols: 36px minmax(70px, 120px) minmax(0, 1fr) 64px 64px minmax(90px, 140px) 76px 150px 28px; }
+:root { --stk-cols: 36px minmax(70px, 120px) minmax(0, 1fr) 64px 64px minmax(90px, 140px) 76px 104px 150px 28px; }
 .nb-cols.stk-cols { grid-template-columns: var(--stk-cols); }
 .stk-rows .nb-row.stk-row { grid-template-columns: var(--stk-cols); }
 .stk-rows { position: static; }
@@ -1707,7 +1707,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 #stk-spot .lx-name { background: #0a0b0c; color: var(--stage-fg); border-color: var(--stage-line); }
 @media (max-width: 860px) {
   :root { --stk-cols: 36px minmax(56px, 90px) minmax(0, 1fr) auto 28px; }
-  .nb-cols.stk-cols, .stk-num, .stk-on, .stk-at { display: none; }
+  .nb-cols.stk-cols, .stk-num, .stk-on, .stk-at, .stk-share { display: none; }
 }
 .lx-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: s; }
 .lx-steps li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: 14px; color: var(--muted); }

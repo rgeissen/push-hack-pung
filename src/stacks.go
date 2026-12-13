@@ -785,6 +785,9 @@ func (h *Host) stackKept() []map[string]any {
 		if h.sleepingFile(h.stacks.find(st.ID, st.Name)) {
 			e["asleep"] = true // the network gave it and its player left (netdormant.go)
 		}
+		if share, why := h.stackShare(h.stacks.find(st.ID, st.Name)); share != "" {
+			e["share"], e["share_why"] = share, why // (the list's "Network": origin.go)
+		}
 		var ids []string
 		for _, m := range st.Modules {
 			ids = append(ids, m.ID)

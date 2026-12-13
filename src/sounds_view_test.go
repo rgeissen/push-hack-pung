@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/png"
+	"os"
 	"strings"
 	"testing"
 
@@ -386,5 +388,43 @@ func TestTheBankLevelKeepsItsText(t *testing.T) {
 	u.mu.Unlock()
 	if !none {
 		t.Fatal("ALL was offered a menu of its own")
+	}
+}
+
+// The list says of a preset that it stays with its player (origin.go), and of no other. PUNG_SB_SHOT=<file> writes
+// the picture.
+func TestTheSoundListSaysWhatStaysWithItsPlayer(t *testing.T) {
+	initFaces()
+	u, sb := testBrowser()
+	sb.source = srcUser
+	sb.m.v.User = append(sb.m.v.User, userRow{Name: "A Bought Bank's Lead With A Name As Long As Any Other", Share: "home"},
+		userRow{Name: "Bank 017", Share: "home"})
+	said := map[string]string{}
+	for _, r := range sb.rows() {
+		said[r.name] = r.tag
+	}
+	if said["Bank 017"] != "STAYS WITH YOU" || said["Pad"] != "" || said["Fat Brass"] != "" {
+		t.Fatalf("the list says %v", said)
+	}
+	// and its text stays in its place, on a row with a name as long as any
+	screen := image.Rect(0, 0, scrW, scrH)
+	for c := range sb.rows() {
+		sb.cursor[srcUser] = c
+		img := newFrame()
+		boxes := spy(func() { u.drawSounds(img) })
+		what := fmt.Sprintf("USER with what stays home, row %d", c)
+		within(t, what, boxes, screen)
+		apart(t, what, boxes)
+	}
+	if out := os.Getenv("PUNG_SB_SHOT"); out != "" {
+		sb.cursor[srcUser] = 4
+		img := newFrame()
+		u.drawSounds(img)
+		f, err := os.Create(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		png.Encode(f, img) //nolint:errcheck
 	}
 }

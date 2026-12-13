@@ -229,13 +229,13 @@
       const not = (x.modules || []).filter((m) => m.state !== "ready");
       return { key: "set:" + x.name, kind: "set", name: x.name, x, mods, lines: (x.lines || []).length,
         linesWord: x.host === "rack" ? "chain" : "track", devices: x.devices || 0,
-        on: madeOn(x), at: x.taken || "", asleep: !!x.asleep,
+        on: madeOn(x), at: x.taken || "", asleep: !!x.asleep, share: x.share || "", why: x.share_why || "",
         have: (x.modules || []).length - not.length, of: (x.modules || []).length, ready: !x.asleep && !not.length };
     });
     const ones = S.kept.map((x) => {
       const mods = (x.modules || []).filter(Boolean), lacks = new Set((x.unmet || []).map((u) => u.module));
       return { key: "one:" + (x.id || x.name), kind: "one", name: x.name || "(no name)", x, mods, lines: 1, linesWord: "device",
-        devices: 1, on: madeOn(x), at: x.taken || "", asleep: !!x.asleep,
+        devices: 1, on: madeOn(x), at: x.taken || "", asleep: !!x.asleep, share: x.share || "", why: x.share_why || "",
         have: mods.filter((m) => !lacks.has(m)).length, of: mods.length, ready: !x.asleep && !!x.ready };
     });
     return sets.concat(ones);
@@ -259,6 +259,15 @@
       : `<span class="stk-plays lack" title="${r.of - r.have} of its instruments are not here as it needs them">${meter}${r.have} of ${r.of}</span>`;
   }
 
+  // shareCell: whether other players are offered a stack, in a column of its own, as a preset's in My library
+  // (library.js, shareOf): only what was created with the network is, and the reason is the cell's title
+  const SHARE = { shared: ["shared", "on"], can: ["not shared", "can"], home: ["stays with you", "home"], maker: ["its maker's", "mk"] };
+  function shareCell(r) {
+    const s = SHARE[r.share];
+    return s ? `<span class="lib-share stk-share ${s[1]}" title="${esc(r.why)}">${s[0]}</span>` : `<span class="lib-share stk-share"></span>`;
+  }
+  const shareSays = (r) => (r.share === "home" && r.why ? `<p class="sub stk-home"><b>Stays with you.</b> ${esc(r.why)}</p>` : "");
+
   function rowHTML(r) {
     const what = r.mods.map(nameOf).join(", ");
     return `<article class="nb-row stk-row${S.sel === r.key ? " at" : ""}" data-key="${esc(r.key)}" role="option" aria-selected="${S.sel === r.key}" tabindex="-1">
@@ -268,6 +277,7 @@
       <span class="stk-num">${r.devices}</span>
       <span class="stk-on" title="${r.on ? (r.on === "here" ? "Made on this Pung" : "Made on a " + esc(r.on)) : ""}">${esc(r.on)}</span>
       <span class="stk-at">${esc(ago(r.at))}</span>
+      ${shareCell(r)}
       ${playsCell(r)}
       <button type="button" class="nb-more" data-more aria-label="Show ${esc(r.name)}">›</button>
     </article>`;
@@ -293,7 +303,7 @@
           <div class="nb-facet"><p class="kicker">Made on</p><ul id="stk-ons"></ul></div>
         </div>
         <div class="nb-pane">
-          <div class="nb-cols stk-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span class="num">Tracks</span><span class="num">Devices</span><span>Made on</span><span>Made</span><span>Plays here</span><span></span></div>
+          <div class="nb-cols stk-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span class="num">Tracks</span><span class="num">Devices</span><span>Made on</span><span>Made</span><span>Network</span><span>Plays here</span><span></span></div>
           <div class="nb-scroll stk-scroll" style="height: auto"><div class="stk-rows" id="stk-rows" role="listbox" aria-label="The stacks kept here"></div></div>
           <p class="nb-foot" id="stk-foot"></p>
         </div>
@@ -322,6 +332,7 @@
       const lacks = new Set((x.modules || []).filter((m) => m.state !== "ready" && m.state !== "restart").map((m) => m.module));
       html = `<div class="lx-spot-copy"><p class="kicker">${r.on === "here" ? "Made here" : r.on ? "Made on " + esc(r.on) : "Kept here"}${r.at ? " · " + esc(ago(r.at)) : ""}</p><h2>${esc(r.name)}</h2>
           <p class="sub"><b>${plural(ls.length, r.linesWord)}, ${plural(r.devices, "device")}.</b> ${esc(r.mods.map(nameOf).join(", "))}</p>
+          ${shareSays(r)}
           <div class="stk-spot-foot">${setFoot(x)}</div>
           <div class="lx-spot-act">${lines.length ? `<button type="button" class="btn on-stage" data-now>Your Set now</button>` : ""}
             <button type="button" class="btn on-stage" data-drop-set="${esc(x.name)}">Keep it no longer</button></div></div>
@@ -332,7 +343,7 @@
         : x.ready ? `<p class="sub"><b>Ready.</b>${x.where ? " In Push's browser under " + esc(x.where) + "." : ""}</p>`
         : `<p class="sub">You have <b>${r.have} of ${r.of}</b> instruments. ${(x.unmet || []).map((u) => esc(why(u))).join("; ")}.</p>`;
       html = `<div class="lx-spot-copy"><p class="kicker">One device${r.on === "here" ? " · made here" : r.on ? " · made on " + esc(r.on) : ""}${r.at ? " · " + esc(ago(r.at)) : ""}</p><h2>${esc(r.name)}</h2>
-          <p class="sub"><b>${plural(r.mods.length, "instrument")}.</b></p>${says}
+          <p class="sub"><b>${plural(r.mods.length, "instrument")}.</b></p>${says}${shareSays(r)}
           <div class="lx-spot-act">${lines.length ? `<button type="button" class="btn on-stage" data-now>Your Set now</button>` : ""}
             <button type="button" class="btn on-stage" data-drop="${esc(x.name)}">Keep it no longer</button></div></div>
         <div class="lx-lines"><div class="lx-line"><span class="lx-line-n">Device</span>${chain(r.mods.map((id) => tile(id, "", lacks.has(id) ? "missing" : "")))}</div></div>`;

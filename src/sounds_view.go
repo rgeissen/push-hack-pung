@@ -377,6 +377,9 @@ func (sb *sbState) buildRows() []sbRow {
 			if bank == "" && !unfiled && s.Bank != "" {
 				tag = strings.ToUpper(s.Bank)
 			}
+			if s.Share == "home" {
+				tag = "STAYS WITH YOU" // not created with the network: never offered to other players (origin.go)
+			}
 			if s.Asleep {
 				tag = "ASLEEP" // the network gave it, and it was left (netdormant.go)
 			}

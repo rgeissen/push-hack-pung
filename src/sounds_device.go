@@ -866,8 +866,13 @@ func (lib *soundLib) View(d *device) soundsView {
 				v.Asleep++
 			}
 			tagged := lib.userTags(d.c.module, s.Name, ix)
-			v.User = append(v.User, userRow{Name: s.Name, Fav: ix.isFavourite(soundRef{Source: "user", Name: s.Name}),
-				Bank: bank, Tags: tagsAll(tagged), Tagged: tagged, Asleep: asleep})
+			row := userRow{Name: s.Name, Fav: ix.isFavourite(soundRef{Source: "user", Name: s.Name}),
+				Bank: bank, Tags: tagsAll(tagged), Tagged: tagged, Asleep: asleep}
+			// (what stays with its player says so in the device's own list too: sounds_view.go; origin.go)
+			if share, why := lib.shareOf(d.c.module, s.Name, nil); share == "home" {
+				row.Share, row.ShareWhy = share, why
+			}
+			v.User = append(v.User, row)
 		}
 		have := map[string]int{}
 		for _, u := range v.User {

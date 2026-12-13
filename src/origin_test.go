@@ -254,6 +254,24 @@ func TestAStackIsOfferedOnlyWhereItWasMadeWithTheNetwork(t *testing.T) {
 	if strings.Join(got, "|") != "From Before|Kept Here" {
 		t.Fatalf("the network is offered %v, want the stack kept here and the one from before the rule", got)
 	}
+	// and the Stacks list says the same of each, with the reason in a stack's own words
+	for name, want := range map[string][2]string{
+		"Kept Here": {"shared", ""}, "From Before": {"shared", ""},
+		"A File":            {"home", stackHomeWords[homeFile]},
+		"A Friend's":        {"home", stackHomeWords[homeOther]},
+		"On A Bought Sound": {"home", stackHomeWords[homeFrom]},
+	} {
+		share, why := a.h.stackShare(filepath.Join(dir, name+".json"))
+		if share != want[0] || !strings.Contains(why, want[1]) {
+			t.Errorf("%s: the list says %q (%s), want %q", name, share, why, want[0])
+		}
+	}
+	if _, err := a.h.settings.update([]byte(`{"share_stacks":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if share, _ := a.h.stackShare(filepath.Join(dir, "Kept Here.json")); share != "can" {
+		t.Errorf("with no stacks shared, a stack kept here: %q", share)
+	}
 }
 
 // The library's list says of each preset whether other players are offered it, and why not: what was made with the

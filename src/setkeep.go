@@ -274,6 +274,9 @@ func (h *Host) keptSets() []map[string]any {
 		if h.sleepingFile(path) {
 			e["asleep"] = true
 		}
+		if share, why := h.stackShare(path); share != "" {
+			e["share"], e["share_why"] = share, why // (the list's "Network": origin.go)
+		}
 		check := h.setStackCheck(st)
 		e["ready"], e["modules"], e["install"] = check["ready"], check["modules"], check["install"]
 		if p, ok := check["pung"]; ok {

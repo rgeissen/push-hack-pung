@@ -70,6 +70,60 @@ var homeWords = map[string]string{
 	homePoint: "Its sound is a file on the machine it was saved on. Save it again and it travels.",
 }
 
+// stackHomeWords: the same for a stack, where it reads otherwise
+var stackHomeWords = map[string]string{
+	homeFile:  "It came as a file from outside Pung.",
+	homeFrom:  "A sound in it was loaded from one that was brought in.",
+	homeBank:  "A sound in it was loaded from a bank of your own files.",
+	homeLeans: "A device in it uses a file of yours.",
+	homeOther: "It was kept on a Pung that is not one of yours.",
+	homeOlder: "It was kept on one of your Pungs that needs its update.",
+}
+
+// stackShare: the Stacks list's "Network" for a stack kept here, and why where it says no (as a preset's:
+// soundtags.go, shareOf): "shared", "can" (the player shares no stacks), "home", "maker" (a copy as it came)
+func (h *Host) stackShare(path string) (string, string) {
+	raw, err := os.ReadFile(path)
+	fi, err2 := os.Stat(path)
+	if err != nil || err2 != nil {
+		return "", ""
+	}
+	n := h.netw
+	var mark struct {
+		From string `json:"from_network"`
+		Sum  string `json:"taken_sum"`
+	}
+	json.Unmarshal(raw, &mark) //nolint:errcheck
+	if validSHA(mark.From) && (mark.Sum == "" || mark.Sum == stackContentSum(raw)) {
+		return "maker", "Its maker offers it to the network. Change it and it is yours to share."
+	}
+	if _, mods, err := stackNames(raw); err == nil && n != nil {
+		for _, m := range mods {
+			if n.excluded(m) {
+				return "home", "One of its instruments needs files of your own, and nothing for it is on the network."
+			}
+		}
+	}
+	if n == nil || !n.seeder() {
+		f := factsOfStack(raw, h.playerSpecs)
+		f.Net = validSHA(mark.From) || (n != nil && n.came(path))
+		if why := h.staysHome(f, fi.ModTime()); why != "" {
+			words := stackHomeWords[why]
+			if words == "" {
+				words = homeWords[why]
+			}
+			return "home", words + " It stays with you and your own Pungs."
+		}
+	}
+	if fi.Size() > netItemMax {
+		return "home", "It is larger than the network carries. It stays with you and your own Pungs."
+	}
+	if n == nil || !n.on() || !n.shares().Stacks {
+		return "can", "Made with the network: other players get it once you share stacks (Setup)."
+	}
+	return "shared", "Made with the network: other players can take it."
+}
+
 // originFacts: what a preset's own file says of where it came from (kept with the file's other facts: libFact)
 type originFacts struct {
 	Home    string // why it stays with its player, where the file alone says so
