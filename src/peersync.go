@@ -846,6 +846,16 @@ func (s *syncer) unchangedHere(p string) bool {
 	return !ok || (he.onDisk() == fi.Size() && he.Mod == fi.ModTime().UnixNano())
 }
 
+// wakeUp: whoever waits is woken now (a peer that failed is called again at once: pung.live said where it is)
+func (s *syncer) wakeUp() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.bumpLocked()
+	s.mu.Unlock()
+}
+
 // bumpLocked: something changed here: whoever waits is woken
 func (s *syncer) bumpLocked() {
 	s.ver++

@@ -475,6 +475,10 @@ type peerSeen struct {
 	Good  string    `json:"good,omitempty"`  // where it last answered
 	Net   string    `json:"net,omitempty"`   // the network this machine was on then: the home network
 	At    time.Time `json:"at"`              // when it was last heard
+	// Told: where pung.live says it is now (peerstanding.go): it said so itself with its standing question.
+	// What finds a peer that is somewhere else than at home, where this machine is too (the owner's Mac Air and
+	// Move on one Wi-Fi abroad, 2026-12-13: each knew the other only by its address at home)
+	Told []string `json:"told,omitempty"`
 }
 
 type peerSet struct {
@@ -873,6 +877,9 @@ func (ps *peerSet) peers() []peer {
 			}
 			if s := ps.seen[p.ID]; s != nil {
 				add(s.Good)
+				for _, a := range s.Told {
+					add(a)
+				}
 				for _, a := range s.Addrs {
 					add(a)
 				}
@@ -880,12 +887,77 @@ func (ps *peerSet) peers() []peer {
 			for _, a := range p.Addrs {
 				add(a)
 			}
-			p.Addrs = addrs
+			p.Addrs = hereFirst(addrs)
 		}
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, k int) bool { return out[i].Name+out[i].ID < out[k].Name+out[k].ID })
 	return out
+}
+
+// hereFirst: of a peer's addresses, those on a network this machine is on now come first (in their order), so
+// that a call does not wait out an address of another network before the one that answers here
+func hereFirst(addrs []string) []string {
+	nets := sweepNets()
+	on := func(a string) bool {
+		ip := net.ParseIP(strings.Trim(a, "[]"))
+		for _, n := range nets {
+			if ip != nil && n.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	out := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		if on(a) {
+			out = append(out, a)
+		}
+	}
+	for _, a := range addrs {
+		if !on(a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// toldWhere: where pung.live says this player's other deployments are now (peerstanding.go). Kept beside what
+// each said itself; only home addresses, only of deployments the roster holds. Whether anything changed.
+func (ps *peerSet) toldWhere(where []peerWhere) bool {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	changed := false
+	for _, w := range where {
+		id := strings.ToLower(w.ID)
+		if !ps.isLocked(id) || id == ps.id.Fingerprint {
+			continue
+		}
+		var addrs []string
+		for _, a := range w.Addrs {
+			if a = strings.TrimSpace(a); homeHost(a) && len(addrs) < 8 {
+				addrs = append(addrs, a)
+			}
+		}
+		s := ps.seen[id]
+		if s == nil {
+			s = &peerSeen{}
+			ps.seen[id] = s
+		}
+		if strings.Join(s.Told, ",") != strings.Join(addrs, ",") {
+			s.Told, changed = addrs, true
+		}
+	}
+	if changed {
+		raw, _ := json.MarshalIndent(ps.seen, "", " ")
+		writeFileAtomic(filepath.Join(ps.dir, "seen.json"), raw)
+	}
+	return changed
+}
+
+// answersHere: this deployment's peer port is open where it is now (a computer's only at home: homeGate)
+func (ps *peerSet) answersHere() bool {
+	return ps.port > 0 && (!ps.homeOnly || ps.atHome())
 }
 
 func (ps *peerSet) peer(id string) (peer, bool) {
@@ -913,7 +985,12 @@ func (ps *peerSet) heard(id, good string, addrs []string) {
 	}
 	was := s.Good + "|" + s.Net + "|" + strings.Join(s.Addrs, ",")
 	if good != "" && homeHost(good) {
-		ps.learnHomeLocked() // (where one of its player's deployments answers, this machine is at home)
+		// where one of its player's deployments answers, this machine is at home - but not where a Move does: a
+		// Move travels with its player, and a computer carried along with it would open its port in every
+		// apartment and café the two shared (the owner's Mac Air and Move abroad, 2026-12-13)
+		if ps.list[id].Kind != "move" {
+			ps.learnHomeLocked()
+		}
 		s.Good = good
 		if ip := net.ParseIP(good); ip != nil {
 			for _, n := range sweepNets() {

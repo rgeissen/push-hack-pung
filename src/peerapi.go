@@ -340,7 +340,9 @@ func (h *Host) peerHandler() http.Handler {
 func (s *syncer) status() map[string]any {
 	me := s.ps.self()
 	in := s.ps.active()
-	out := map[string]any{"ok": true, "registered": in, "on": s.enabled(), "self": me, "listens": me.listens()}
+	// (a computer away from home has its port closed: it does not listen there, whatever its entry says)
+	listens := me.listens() && s.ps.answersHere()
+	out := map[string]any{"ok": true, "registered": in, "on": s.enabled(), "self": me, "listens": listens}
 	if !in {
 		return out
 	}
@@ -351,7 +353,7 @@ func (s *syncer) status() map[string]any {
 		m := map[string]any{"id": p.ID, "name": p.Name, "kind": p.Kind, "listens": p.listens()}
 		st := s.state[p.ID]
 		switch {
-		case !p.listens() && !me.listens():
+		case !p.listens() && !listens:
 			// neither can be called: a Push among the deployments carries between them
 			m["state"] = "apart"
 		case st == nil && p.listens():

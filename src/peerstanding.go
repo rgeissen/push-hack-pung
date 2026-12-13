@@ -87,7 +87,21 @@ type standingSaid struct {
 	Account string `json:"account,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// where the account's other deployments said they are now (site: account/standing.go, whereOthers)
+	Where []peerWhere `json:"where,omitempty"`
 }
+
+// peerWhere: one of them
+type peerWhere struct {
+	ID    string   `json:"id"`
+	Addrs []string `json:"addrs,omitempty"`
+	Port  int      `json:"port,omitempty"`
+}
+
+// standingFollow: after this machine came onto another network, the question is asked again this much later,
+// and this, before the half hour: a peer that arrived on the same network a minute later has told pung.live
+// where it is by then (both machines wake on a new Wi-Fi within minutes of each other)
+var standingFollow = []time.Duration{2 * time.Minute, 6 * time.Minute}
 
 // watchStanding: the watch itself, for as long as ctx lives
 func (pl *peerLayer) watchStanding(ctx context.Context) {
@@ -104,22 +118,34 @@ func (pl *peerLayer) standingWatch(ctx context.Context, first, every time.Durati
 	defer t.Stop()
 	look := time.NewTicker(standingLook)
 	defer look.Stop()
-	told := ""
+	asked, on := false, ""
+	follow := 0 // questions still to ask soon after a change of network
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		case <-look.C:
-			// its home address changed since it last told pung.live: told now, not in half an hour
-			if now := pl.whereNow(); told == "" || now == told {
+			// it is on another network, or its router gave it another address, since it last asked: asked now,
+			// not in half an hour - to say where it is, and to hear where the others are
+			if now := strings.Join(selfAddrs(), ","); !asked || now == on {
 				continue
 			}
-			log.Printf("peers: this deployment's home address is now %s: pung.live is told", pl.whereNow())
+			if pl.ps.answersHere() {
+				log.Printf("peers: this deployment's home address is now %s: pung.live is told", pl.whereNow())
+			} else {
+				log.Printf("peers: on another network (%s): pung.live is asked where this player's other deployments are", strings.Join(selfAddrs(), ","))
+			}
+			follow = len(standingFollow)
 		}
-		told = pl.whereNow()
+		asked, on = true, strings.Join(selfAddrs(), ",")
 		pl.standingRound(ctx)
-		t.Reset(every)
+		if follow > 0 {
+			t.Reset(standingFollow[len(standingFollow)-follow])
+			follow--
+		} else {
+			t.Reset(every)
+		}
 	}
 }
 
@@ -168,6 +194,11 @@ func (pl *peerLayer) standingRound(ctx context.Context) bool {
 // nothing could be established - never that the deployment is out.
 func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error) {
 	me := pl.ps.self()
+	if !pl.ps.answersHere() {
+		// a computer away from home: its port is closed there, so it says no address (pung.live keeps where it
+		// was answered last); it still hears where the others are, and calls them
+		me.Addrs, me.Port = nil, 0
+	}
 	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Addrs: me.Addrs, Port: me.Port}
 	raw, err := json.Marshal(ask)
 	if err != nil {
@@ -215,6 +246,10 @@ func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error)
 	if said.In && !strings.EqualFold(said.Account, account) {
 		// in an account, but not this one: out of the one it holds
 		return false, nil
+	}
+	if said.In && pl.ps.toldWhere(said.Where) {
+		log.Printf("peers: pung.live says where this player's other deployments are now: they are called there")
+		pl.sync.wakeUp()
 	}
 	if said.In && said.Name != "" {
 		// the name its player gave it is the account's (the owner, 2026-12-04: "the names should be

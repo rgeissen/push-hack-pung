@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -347,8 +348,7 @@ func TestADeploymentTakesItsNameFromTheAccount(t *testing.T) {
 func TestANewHomeAddressIsToldAtOnce(t *testing.T) {
 	netWorld(t)
 	live := newPungLiveStanding(t)
-	d := newDep(t, "Mac", true)
-	letIn(t, d)
+	// (before the deployment starts: its own watch reads them from its start)
 	var where atomic.Value
 	where.Store([]string{"192.168.0.98"})
 	was := selfAddrs
@@ -356,6 +356,8 @@ func TestANewHomeAddressIsToldAtOnce(t *testing.T) {
 	wasLook := standingLook
 	standingLook = 20 * time.Millisecond
 	t.Cleanup(func() { selfAddrs, standingLook = was, wasLook })
+	d := newDep(t, "Mac", true)
+	letIn(t, d)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -375,4 +377,75 @@ func TestANewHomeAddressIsToldAtOnce(t *testing.T) {
 	never(t, 200*time.Millisecond, "asked again with nothing changed", func() bool { return live.asked.Load() > asked+1 })
 	cancel()
 	<-done
+}
+
+// Two of a player's deployments away from home together (the owner's Mac Air and Move on an apartment's Wi-Fi
+// abroad, 2026-12-13): both there, each reachable, and nothing in step - the Air's port is closed away from home,
+// as it should be, and it knew the Move only by its address at home. pung.live's answer to the standing question
+// says where the account's others are now; the Air calls the Move there, and they are in step again. Away from
+// home the Air says no address of its own (its port is closed there).
+func TestAwayFromHomeTheyFindEachOtherThroughPungLive(t *testing.T) {
+	peerWorld(t)
+	live := newPungLiveStanding(t)
+	where.Store("") // (registered on no network: nothing becomes a home before the trip)
+	// (one test process is one kind: a Move's, so the Move says it is one; set before the deployments start and
+	// put back after they have stopped - cleanups run last first)
+	wasKind := here.Kind
+	here.Kind = "move"
+	t.Cleanup(func() { here.Kind = wasKind })
+	air, move := newComputer(t, "Mac Air"), newDep(t, "Move", true)
+	mv := move.pl.ps.id.Fingerprint
+	sg := signGrant(t, peerWorldKey, "account-one", grantSerial.Add(1), air, move)
+	// the Air knows the Move by its address at home, and as a Move; the Move knows the Air
+	athome := move.peer()
+	athome.Addrs = []string{"192.168.0.52"}
+	if err := air.pl.ps.register([]peer{air.peer(), athome}, sg); err != nil {
+		t.Fatal(err)
+	}
+	if err := move.pl.ps.register([]peer{air.peer(), move.peer()}, sg); err != nil {
+		t.Fatal(err)
+	}
+	// abroad: the apartment's Wi-Fi; the Air's port is closed there, and the Move is not where it was at home
+	where.Store(cafeNet)
+	move.put("emu", "sounds", "abroad.syx", "made in the apartment")
+	never(t, 600*time.Millisecond, "it arrived with nobody knowing where the Move is", func() bool {
+		return air.read("emu", "sounds", "abroad.syx") == "made in the apartment"
+	})
+	if answers(air) {
+		t.Fatal("the Air's port is open abroad")
+	}
+	if l, _ := air.pl.sync.status()["listens"].(bool); l {
+		t.Error("the Air's page says it listens, with its port closed")
+	}
+
+	live.says(func(string) (int, any) {
+		return 200, map[string]any{"ok": true, "in": true, "account": "account-one",
+			"where": []any{map[string]any{"id": mv, "addrs": []string{"127.0.0.1"}, "port": move.pl.ps.port}}}
+	})
+	air.pl.standingRound(ctxNow())
+	if a, _ := live.saw.Load().(standingAsk); len(a.Addrs) != 0 || a.Port != 0 {
+		t.Errorf("away from home the Air told pung.live an address: %v:%d", a.Addrs, a.Port)
+	}
+	eventually(t, "told where the Move is, the Air has the Move's new sound", func() bool {
+		return air.read("emu", "sounds", "abroad.syx") == "made in the apartment"
+	})
+	air.put("emu", "sounds", "back.syx", "made on the Air")
+	eventually(t, "and the Move the Air's, through the Air's own calls", func() bool {
+		return move.read("emu", "sounds", "back.syx") == "made on the Air"
+	})
+	// and the apartment did not become a home: a Move travels with its player
+	never(t, 300*time.Millisecond, "the Move's answer opened the Air's port abroad", func() bool { return answers(air) || air.pl.ps.atHome() })
+}
+
+// A peer's addresses on a network this machine is on now are called first: an address it had at home waits out
+// its seconds only when nothing here answers.
+func TestAddressesHereAreCalledFirst(t *testing.T) {
+	was := sweepNets
+	_, here, _ := net.ParseCIDR("10.0.0.0/24")
+	sweepNets = func() []*net.IPNet { return []*net.IPNet{here} }
+	t.Cleanup(func() { sweepNets = was })
+	got := strings.Join(hereFirst([]string{"192.168.0.52", "172.16.254.1", "10.0.0.57", "fe80::1", "10.0.0.9"}), ",")
+	if got != "10.0.0.57,10.0.0.9,192.168.0.52,172.16.254.1,fe80::1" {
+		t.Errorf("order: %s", got)
+	}
 }
