@@ -224,7 +224,8 @@ and gets Pung's note (made here, and what it was built on); one that appears wit
 there and stays with its player. Every two seconds: four `stat`s, one folder listing for each instrument in a slot,
 and a file read only when something moved. A Vivace preset saved in Schwung names its sound by a file; where that
 is a sound carried to this Move, the witness puts the sound into the preset so it plays on the player's other Pungs
-(before this, such a preset reached a Push as a name with no sound behind it). **Not run on a real Move yet.**
+(before this, such a preset reached a Push as a name with no sound behind it). Seen on the owner's Move on
+2026-12-13 with a preset saved from a network sound (`docs/OPEN-NETWORK.md` has the record).
 
 ## Live on a Move: Schwung's Set (2026-12-08)
 

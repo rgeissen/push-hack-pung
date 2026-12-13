@@ -424,7 +424,8 @@ func (h *Host) lineage(module string, from *soundRef) (brought string, onNet boo
 				mod = fi.ModTime()
 			}
 		}
-		if why := h.staysHome(f, mod); why != "" && why != homeOlder && why != homeOther {
+		// (what stays home for where it was saved or how it is kept is not thereby brought in)
+		if why := h.staysHome(f, mod); why != "" && why != homeOlder && why != homeOther && why != homePoint {
 			return homeFrom, false
 		}
 	case "factory":

@@ -268,6 +268,7 @@ func TestTheListSaysWhatIsShared(t *testing.T) {
 	brought, _ := json.Marshal(map[string]any{"name": "On A Bought One", "module": "free", "version": 1, "state": map[string]any{"a": 2},
 		"pung": &pungMeta{Made: a.h.madeHere(), Brought: homeFrom}})
 	ownFile(t, a, "presets/free/On A Bought One.json", string(brought), 0)
+	moduleWritesItsPresets(t, a, "free", time.Now().Add(-time.Hour), map[string]string{"Factory Pad": factoryPad})
 	said := func() map[string][2]string {
 		out := map[string][2]string{}
 		for _, m := range a.h.sounds.Library() {
@@ -286,6 +287,9 @@ func TestTheListSaysWhatIsShared(t *testing.T) {
 	}
 	if got["On A Bought One"][0] != "home" || !strings.Contains(got["On A Bought One"][1], homeWords[homeFrom]) {
 		t.Errorf("a preset saved from one that was brought in: %q", got["On A Bought One"])
+	}
+	if got["Factory Pad"][0] != "" {
+		t.Errorf("a preset its instrument wrote there itself: %q, want nothing said", got["Factory Pad"])
 	}
 	// the list agrees with what the network is offered
 	a.h.netw.scanLibrary()

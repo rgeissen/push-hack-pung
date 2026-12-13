@@ -301,8 +301,18 @@ func (w *moveWitness) stamp(path string, doc map[string]json.RawMessage, prev *p
 				sum = canonSum(b)
 			}
 			if from == nil || from.Sound == "" || from.Sound != sum {
+				// the slot's preset does not hold this sound (one saved in Schwung before the witness names the
+				// file and no more): the preset of the library the sound itself is named after may
+				from = nil
+				if nm := stateName(state); nm != "" && sum != "" {
+					if f := w.fromOf(module, nm); f.Sound == sum {
+						from = f
+					}
+				}
+			}
+			if from == nil {
 				// a sound carried here, and no word of which preset brought it: it stays with its player
-				brought, from = homeFrom, nil
+				brought = homeFrom
 			} else if from.Copy != nil && pt.plain {
 				isCopy = true
 			}
@@ -333,7 +343,9 @@ func (w *moveWitness) stamp(path string, doc map[string]json.RawMessage, prev *p
 		}
 		if from != nil {
 			meta.OnNet = meta.OnNet || from.OnNet
-			if meta.From == nil || (wasCopy && from.Name != name) {
+			// (what it was saved from: never itself - Schwung writes a preset twice at a save, and a save over a
+			// preset finds the slot on that preset)
+			if from.Name != name && (meta.From == nil || wasCopy) {
 				meta.From = &soundRef{Source: "user", Name: from.Name}
 			}
 		}

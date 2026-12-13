@@ -290,8 +290,13 @@ on the Move where its state is the patch itself (`holdsPlayersFiles`: Dexed with
 names its sound by a file: one of its own (made), a file of the player's (leans), or a sound carried there inside a
 preset (its line is known only where the preset the slot was loaded from holds that very sound; the witness then
 puts the sound into the preset, as a save in Pung does, so it plays on every Pung; saved with no edit it is a copy
-of its maker's and marked as one). **The witness has not run on a real Move** as of 2026-12-13: built against the
-files the owner's Move wrote, held by `originmove_test.go`.
+of its maker's and marked as one). A slot that is on a preset saved before the witness (a name for the file, no
+sound in it) finds the sound's source by the name the sound itself carries. **Seen on the owner's Move,
+2026-12-13**: slot 3 on Vivace's carried "Rhodeland" (Alan Yu's, taken from the network), a knob turned, saved in
+Schwung as "Rhodeland3": two seconds later the log said "made here, on a sound of the network", the file held
+Pung's note and the sound (27 KB where the pointer was 2 KB), and My library listed it as shared. The Move wrote
+that file twice within four seconds, the second time without the note again, and the witness wrote it again.
+Not seen there: a file copied in, a save from a brought-in preset, an unchanged copy (the tests hold those).
 
 **What the player sees**: My library has a column **Network** beside Made by: *shared*, *not shared* (they share no
 presets), *stays with you* with the reason as its title, *its maker's* (`shareOf`, `userRow.Share`). Setup's line
@@ -302,7 +307,7 @@ stack's origin, the list's column), `originmove_test.go` (a save seen, a file pu
 across a restart, Vivace's three kinds of pointer and a copy, an instrument that holds its player's files, a save
 over a preset whose note the sync put back). The sums cache carries the facts (`sumsVersion` v4).
 
-**Owed**: the witness on a real Move; the Push's own list saying the same; a stack's reason in the Stacks list;
+**Owed**: the Push's own list saying the same; a stack's reason in the Stacks list;
 a rack device that is not playing has no line (its patch is kept as it stands).
 
 ## Membership: the network grant

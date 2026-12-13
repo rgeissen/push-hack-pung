@@ -1291,7 +1291,9 @@ this network by letting pung core participate as a client."*
   (`w.rec`) or the stale one undoes it; the sync puts Pung's note back when Schwung saves over a preset
   (`keepPungBlock`), so the witness judges files WITH a note too; and **a Host with no data folder must write
   nothing** (`originID` once left `src/origin-id` behind). After the pack changed for an instrument that takes
-  files of its player's: `python3 scripts/own-banks.py`. **Not seen on a real Move** as of that day.
+  files of its player's: `python3 scripts/own-banks.py`. Seen on the owner's Move the same evening (a Vivace preset saved in Schwung from
+  a network sound: noted and completed in two seconds); **Schwung writes a preset's file twice at a save**, the
+  second time without the note again. Read it there: `grep origin: /data/UserData/schwung/services/pung.log`.
 - **Three rules, in code, with a test each** (`network_test.go`): a module that needs files of its
   player's (an emulator) is on this network in no shape - not its firmware, not a preset for it, not a
   stack that names it; **what came from the network is never offered on** (without it an item bounces

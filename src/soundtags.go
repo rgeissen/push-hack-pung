@@ -187,6 +187,7 @@ type fileTags struct {
 	sound        string // its sound (stateHash): a sound the player took is its maker's however it was saved
 	path         string
 	origin       originFacts // where it came from, for what is offered to other players (origin.go)
+	modules      bool        // its module wrote it into the folder itself: the instrument's, not the player's (modpresets.go)
 }
 
 // metaTags: a preset's tags from its file, read again only when the file
@@ -217,6 +218,7 @@ func (lib *soundLib) metaOf(module, name string) fileTags {
 	if state, meta, err := lib.store.Read(module, name); err == nil {
 		c.sound = stateHash(state)
 		c.origin = factsOfPreset(module, lib.h.playerSpecs(module), meta, []byte(state))
+		c.modules = meta == nil && lib.h != nil && lib.h.moduleOwnPreset(module, name)
 		if meta != nil {
 			c.yours, c.maker, c.not = meta.Tags, meta.MakerTags, meta.NotTags
 			// taken from the network, and its sound as it came: its maker's still (netlib.go, readPresetBy)
@@ -279,8 +281,8 @@ func (lib *soundLib) shareOf(module, name string, made *userMade) (string, strin
 		return "home", "Its instrument needs files of your own, and nothing for it is on the network."
 	}
 	c := lib.metaOf(module, name)
-	if c.path == "" {
-		return "", ""
+	if c.path == "" || c.modules {
+		return "", "" // (one its instrument wrote there itself is the instrument's: never offered, and nothing to say)
 	}
 	f := c.origin
 	f.Net = f.Net || (n != nil && n.came(c.path))

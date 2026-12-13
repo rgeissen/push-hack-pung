@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -171,8 +172,15 @@ func TestAPresetSavedInSchwungIsSeenBeingMade(t *testing.T) {
 	m.slot(0, "braids", `{"timbre":0.5,"color":0.5}`, "Mine")
 	m.preset("braids", "Mine", `{"timbre":0.5,"color":0.5}`)
 	m.look()
-	if meta, _ = m.meta("braids", "Mine"); meta == nil || meta.Made == nil || meta.Brought != "" {
+	if meta, _ = m.meta("braids", "Mine"); meta == nil || meta.Made == nil || meta.Brought != "" || meta.From != nil {
 		t.Fatalf("the player's own, saved over in Schwung: %+v", meta)
+	}
+	// Schwung writes a preset twice at a save (seen on the owner's Move): the second write, without the note, is
+	// seen as the first was, and the preset is not said to be saved from itself
+	m.preset("braids", "Mine", `{"timbre":0.5,"color":0.5}`)
+	m.look()
+	if meta, _ = m.meta("braids", "Mine"); meta == nil || meta.Made == nil || meta.Brought != "" || meta.From != nil {
+		t.Fatalf("written a second time by Schwung: %+v", meta)
 	}
 
 	// a slot's file that comes a few seconds after the preset is in time
@@ -308,6 +316,27 @@ func TestAVivacePresetSavedInSchwung(t *testing.T) {
 	m.look()
 	if meta, _ = m.meta("vivace", "Other Mine"); meta == nil || meta.Brought != homeFrom || meta.OnNet {
 		t.Fatalf("a carried sound of no known line: %+v", meta)
+	}
+
+	// the slot is on a preset saved in Schwung before the witness (a name for the carried file, no sound in it): the
+	// sound is found by the preset of the library it is named after
+	m.preset("vivace", "Old Pointer", `{`+carried+`,"edits":{"x":1}}`)
+	old := filepath.Join(m.home, "presets", "vivace", "Old Pointer.json")
+	m.look() // (it is no slot's sound: passed by after its wait, as any file put there)
+	for i := 0; i < int(witnessWait/witnessEvery)+3; i++ {
+		m.look()
+	}
+	if raw, _ := os.ReadFile(old); strings.Contains(string(raw), `"pung"`) {
+		t.Fatal("a pointer no slot holds was given a note")
+	}
+	m.slot(2, "vivace", `{`+carried+`,"edits":{"x":1}}`, "Old Pointer")
+	m.look()
+	m.slot(2, "vivace", `{`+carried+`,"edits":{"x":1,"y":2}}`, "Old Pointer")
+	m.preset("vivace", "Rhodeland3", `{`+carried+`,"edits":{"x":1,"y":2}}`)
+	m.look()
+	meta, st = m.meta("vivace", "Rhodeland3")
+	if meta == nil || meta.Made == nil || !meta.OnNet || meta.Brought != "" || len(st["sound"]) == 0 {
+		t.Fatalf("saved from a slot that is on a pointer of before the witness: %+v", meta)
 	}
 
 	// and a pointer from before the watch, with no sound in it: it names a file only this machine has
