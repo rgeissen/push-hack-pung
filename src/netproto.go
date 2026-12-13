@@ -332,7 +332,7 @@ func (n *network) answerHello(w http.ResponseWriter, r *http.Request, c *netCall
 	}
 	// a member that called here is worth knowing: it may be the one that has
 	// what this deployment wants next, and it is checked like any other
-	m := netMember{ID: c.id, Nick: c.grant.Nick, Account: c.grant.Account, Seeder: in.Seeder,
+	m := netMember{ID: c.id, Nick: c.grant.Nick, Account: c.grant.Account, Seeder: in.Seeder, Version: in.Version,
 		Shares: in.Shares, Pack: in.Pack, Platform: in.Platform, Grant: signedGrant{},
 		Platforms: orEmpty(in.Platforms), Packs: orNoPacks(in.Packs)}
 	raw := r.Header.Get(netGrantHeader)
@@ -545,7 +545,7 @@ func (n *network) answerTellSays(w http.ResponseWriter, r *http.Request, c *netC
 
 // sharesOf: what a member said it offers, when it last said hello
 func (n *network) sharesOf(id string) netShares {
-	if m := n.memberByID(id); m != nil {
+	if m := n.memberByID(id); m != nil && sharesAt(m.Version) { // (a Pung before netMinShare shares nothing here)
 		return m.Shares
 	}
 	return netShares{}
@@ -634,6 +634,9 @@ const netByHeader = "X-Pung-Made-By"
 // callItemBy: an item's bytes, and who made it in its holder's word ("" where
 // the holder says nothing: a Pung before 2026-12-08)
 func (n *network) callItemBy(ctx context.Context, m *netMember, kind, id string) ([]byte, string, error) {
+	if !sharesAt(m.Version) {
+		return nil, "", errors.New("it runs a Pung from before " + netMinShare + ": nothing is taken from it")
+	}
 	c, cancel := context.WithTimeout(ctx, netCallWait)
 	defer cancel()
 	res, err := n.netCall(c, m, "GET", netProtocol+"/item?kind="+kind+"&id="+id, nil)
@@ -700,7 +703,7 @@ func (n *network) greet(ctx context.Context, m0 *netMember) (*netHello, error) {
 	if out.Grant.Grant != "" {
 		grant = out.Grant // (its current one; learn() checks it as any)
 	}
-	up := netMember{ID: m.ID, Grant: grant, Nick: m.Nick, Account: m.Account,
+	up := netMember{ID: m.ID, Grant: grant, Nick: m.Nick, Account: m.Account, Version: out.Hello.Version,
 		Seeder: out.Hello.Seeder, Shares: out.Hello.Shares, Pack: out.Hello.Pack, Addrs: m.Addrs,
 		Platform: out.Hello.Platform, Platforms: orEmpty(out.Hello.Platforms), Packs: orNoPacks(out.Hello.Packs)}
 	n.learn([]netMember{up})

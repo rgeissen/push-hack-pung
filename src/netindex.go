@@ -402,8 +402,9 @@ type netIndex struct {
 
 func newNetIndex(n *network) *netIndex {
 	ix := &netIndex{n: n,
-		path:  filepath.Join(n.h.dataDir, "network", "index.json"),
-		opath: filepath.Join(n.h.dataDir, "network", "seen.json"),
+		path: filepath.Join(n.h.dataDir, "network", "index.json"),
+		// (seen-2: what was seen before netMinShare named offers of Pungs that are asked for nothing now)
+		opath: filepath.Join(n.h.dataDir, "network", "seen-2.json"),
 		says:  map[string]signedSay{}, read: map[string]*netSay{},
 		orders: map[string][]string{}, byObj: map[string]map[string]any{},
 		byAcct: map[string][]string{},

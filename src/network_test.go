@@ -103,7 +103,7 @@ func meet(t *testing.T, a, b *dep) {
 	t.Helper()
 	nb := b.h.netw
 	sg, _ := nb.heldGrant()
-	m := netMember{ID: nb.id.Fingerprint, Nick: nb.nick(), Grant: sg, Shares: nb.shares(),
+	m := netMember{ID: nb.id.Fingerprint, Nick: nb.nick(), Grant: sg, Shares: nb.shares(), Version: buildVersion,
 		Seeder: nb.seeder(), Addrs: []string{fmt.Sprintf("127.0.0.1:%d", nb.port)}}
 	if n := a.h.netw.learn([]netMember{m}); n != 1 {
 		t.Fatalf("%s did not take %s as a member", a.name, b.name)

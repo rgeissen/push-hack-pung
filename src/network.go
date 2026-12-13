@@ -165,6 +165,10 @@ type netMember struct {
 	Platforms []string          `json:"platforms,omitempty"`
 	Packs     map[string]string `json:"packs,omitempty"`
 
+	// Version: the Pung it runs, as its greeting said (netHello.Version) or the directory did. Presets and stacks
+	// are taken from, and given to, a Pung of netMinShare or later only (sharesAt).
+	Version string `json:"version,omitempty"`
+
 	// what this deployment has learned of it
 	Pack    string    `json:"pack,omitempty"` // the pack it holds, by generated_at
 	Seen    time.Time `json:"seen,omitempty"`
@@ -691,9 +695,34 @@ func (n *network) learn(list []netMember) int {
 		if m.Pack != "" {
 			old.Pack = m.Pack
 		}
+		if m.Version != "" {
+			old.Version = m.Version
+		}
 		took++
 	}
 	return took
+}
+
+// netMinShare: the oldest Pung presets and stacks are shared with, both ways (the owner, 2026-12-13). From it on a
+// Pung offers other players only what its player created with the network (origin.go); an older one offers its
+// whole library, a bank its player bought among it. A release alone does not end that: a Pung is updated by its
+// player, whenever they come to it. So a Pung of this version or later takes no preset, stack or collection from
+// an older one, asks it for none, and gives it none - it is treated as a member that shares nothing, which the
+// network already knows how to treat ("off is off both ways"). Instruments, which are signed by pung.live, go on
+// between every version. pung.live's directory and index hold the same line (the site: account/net.go).
+const netMinShare = "0.16.0"
+
+// sharesAt: a Pung of that version is one presets and stacks are shared with. No version: not known yet (a member
+// is greeted before it is asked), so no. A version that is no number (a development build) is of now.
+func sharesAt(v string) bool {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return false
+	}
+	if c := v[0]; c < '0' || c > '9' {
+		return true
+	}
+	return !versionLess(v, netMinShare)
 }
 
 // known: the members, seeders first and then by when they were last heard

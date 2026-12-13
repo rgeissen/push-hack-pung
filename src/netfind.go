@@ -118,6 +118,10 @@ func (n *network) answerFind(w http.ResponseWriter, r *http.Request, c *netCalle
 		return
 	}
 	q = q.clean()
+	if m := n.memberByID(c.id); m != nil && m.Version != "" && !sharesAt(m.Version) {
+		netFail(w, 403, "presets and stacks are shared with Pung "+netMinShare+" and later")
+		return
+	}
 	mine := n.shares()
 	items, more := n.libFind(q)
 	if q.Factory || q.Kind == kindFactory {
@@ -326,6 +330,9 @@ func (n *network) whoCanAnswer(q netQuery) []*netMember {
 	digests := n.index.digests()
 	var out []*netMember
 	for _, m := range n.askable() {
+		if !sharesAt(m.Version) {
+			continue // (a Pung before netMinShare offers its whole library: it is asked for nothing)
+		}
 		d := digests[m.ID]
 		if d == nil {
 			// a member that has not said a digest yet: a seeder is asked
