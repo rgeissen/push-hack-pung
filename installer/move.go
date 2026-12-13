@@ -60,9 +60,45 @@ type moveInfo struct {
 	PungRunning   bool   `json:"pung_running"`
 	BootDefault   string `json:"boot_default"`   // what the Move boots into: stock | schwung | schwung-pung | ...
 	Synced        bool   `json:"synced"`         // the boot default is the sync's target
-	BootSelect    bool   `json:"boot_select"`    // Schwung's start-up picker is there (Pung Sync starts through it)
+	BootSelect    bool   `json:"boot_select"`    // Schwung's start-up picker is there (with it, an Ableton update that switched Schwung off is told apart)
 	BootName      string `json:"boot_name"`      // the name of what the Move starts into now, where that is not ours
 	SchwungActive bool   `json:"schwung_active"` // the Move starts through Schwung's selector (an Ableton update undoes that)
+	// Schwung 1.10 on: a module may declare a background service, which Schwung Manager starts, limits and looks
+	// after (Schwung docs/MODULES.md, "service"). Pung Sync is one from Pung 0.16.0; before, it started through a
+	// boot target of its own, which the service takes away the first time it runs (move/tool/service.sh).
+	Services   bool   `json:"services"`    // Schwung Manager answers for services (1.10 or later)
+	Service    string `json:"service"`     // how Pung Sync's service stands there: running, stopped, not_enabled, failed, ... ("": none)
+	BootTarget bool   `json:"boot_target"` // the boot target of before is still registered, or still the Move's start
+}
+
+// moveServices: Schwung Manager's services API, asked on the Move itself (open to the device: no sign-in)
+const moveServices = "http://127.0.0.1:7700/api/services"
+
+// moveService: how Pung Sync's service stands in Schwung Manager ("" where it knows none, or has no services at all)
+func moveService(c *client) (state string, has bool) {
+	out, err := c.run("wget -q -T 4 -O- " + moveServices + " 2>/dev/null")
+	if err != nil {
+		return "", false
+	}
+	var list []struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &list) != nil {
+		return "", false
+	}
+	for _, sv := range list {
+		if sv.ID == "pung" {
+			return sv.State, true
+		}
+	}
+	return "", true
+}
+
+// moveServiceDo: enable, disable or restart, as Schwung's documentation gives it for an installer over SSH
+func moveServiceDo(c *client, action string) error {
+	_, err := c.run("wget -q -T 20 -O /dev/null --post-data='' " + moveServices + "/pung/" + action)
+	return err
 }
 
 var errMoveNotRunning = errors.New("the Move's own program is not running")
@@ -355,7 +391,10 @@ func inspectMove(c *client, addr string) moveInfo {
 	if out, err := c.run("head -n 1 " + moveTargets + "/default 2>/dev/null"); err == nil {
 		in.BootDefault = strings.TrimSpace(out)
 	}
-	in.Synced = in.BootDefault == moveTargetID
+	in.Service, in.Services = moveService(c)
+	in.BootTarget = in.BootDefault == moveTargetID || c.ok("test -e "+moveTargets+"/"+moveTargetID)
+	// in step with the Move's start: Schwung Manager runs it, and starts it again with the Move
+	in.Synced = in.Service == "running" || in.Service == "starting" || in.Service == "restarting"
 	// Schwung's boot selector (docs/BOOT_TARGETS.md there: "check that the boot selector is present before you
 	// register"): a Schwung from before it never runs a boot target, so Pung Sync would never start
 	in.BootSelect = c.ok("test -f " + moveSchwung + "/bin/boot-select || grep -q 'Boot selector' /opt/move/Move")
@@ -377,7 +416,8 @@ func (c *client) put(data []byte, remote string, mode string) error {
 	return c.stream(cmd, bytes.NewReader(data))
 }
 
-// installMove: the payload onto the Move, the boot target, the Move's software restarted
+// installMove: the payload onto the Move, and its service switched on in Schwung Manager (Schwung 1.10 on). Nothing
+// of the Move's own software is restarted.
 func installMove() {
 	st.set(func() {
 		st.Phase, st.Error, st.ErrorWhy, st.Steps, st.Did, st.DLDone, st.DLTotal = "installing", "", "", nil, nil, 0, 0
@@ -413,12 +453,12 @@ func installMove() {
 		fail("schwung", "Schwung is not on this Move. Pung keeps Schwung's instruments and presets in step, so Schwung goes first: install it with its own installer, then run this one again.")
 		return
 	}
-	if !in.BootSelect {
-		fail("schwung-old", "This Move's Schwung is older than its start-up picker, which Pung Sync starts through. Update Schwung with its own installer, then run this one again.")
-		return
-	}
 	if !in.SchwungActive {
 		fail("schwung-off", "Schwung is not active on this Move: an Ableton update turns it off until Schwung's installer repairs it. Run Schwung's installer, then this one again.")
+		return
+	}
+	if !in.Services {
+		fail("schwung-old", "Pung Sync runs as a background service of Schwung's, which Schwung has from 1.10 on; this Move has Schwung "+in.Schwung+". Update Schwung (its own update), then run this installer again.")
 		return
 	}
 	// the release's package, downloaded here and checked by its checksum before anything reaches the Move
@@ -451,9 +491,9 @@ func installMove() {
 	// every instrument's files with it): what it remembers as removed by the player was removed by that, and comes
 	// back from the player's other Pungs (the review of 2026-12-09, I8)
 	fresh0 := !c.ok("test -x " + moveToolDir + "/pung")
-	// every file beside its place first (.new), then all moved in: an interrupted copy never leaves a half boot script,
-	// which Schwung's selector would count against the Move's start (the review, I7)
-	files := []struct{ name, mode string }{{"pung", "755"}, {"module.json", "644"}, {"ui.js", "644"}, {"boot-entry.sh", "755"}}
+	// every file beside its place first (.new), then all moved in: an interrupted copy never leaves a half script (the
+	// boot entry of before stays in the package, starting Schwung alone, for a registry that still names it: the review, I7)
+	files := []struct{ name, mode string }{{"pung", "755"}, {"module.json", "644"}, {"ui.js", "644"}, {"service.sh", "755"}, {"boot-entry.sh", "755"}}
 	var moves []string
 	for _, f := range files {
 		data, err := os.ReadFile(filepath.Join(fresh, f.name))
@@ -488,64 +528,52 @@ func installMove() {
 		fail("copy", "Pung could not be put in place: "+err.Error())
 		return
 	}
-	st.say("Registering the boot target \"Schwung + Pung Sync\"")
-	// written as Schwung Manager writes its registry (docs/BOOT_TARGETS.md there: flat, one string field a line),
-	// with the owner it recognises: the tool's module.json declares the same target, so the manager keeps it in
-	// its reconcile passes, and removing the tool in Schwung Manager removes the target and heals the default.
-	// Without the owner, a tool removed there left an entry whose script was gone: Schwung's failure picker on
-	// every boot (found 2026-12-09, reading Schwung's contract).
-	boot := fmt.Sprintf("{\n  \"name\": \"Schwung + Pung Sync\",\n  \"exec\": \"%s/boot-entry.sh\",\n  \"version\": \"%s\",\n  \"owner\": \"module:pung\"\n}\n",
-		moveToolDir, strings.ReplaceAll(m.Version, `"`, ""))
-	if err := c.put([]byte(boot), moveTargets+"/"+moveTargetID+"/boot.json", "644"); err != nil {
-		fail("boot", "The boot target could not be registered: "+err.Error())
-		return
-	}
-	// what the Move started into before (a player's own choice: Movy, dAVEBOx), for the removal to give back (I13)
-	if in.BootDefault != "" && in.BootDefault != moveTargetID {
-		c.run(fmt.Sprintf("printf %%s %s > %s/boot-before", shellQuote(in.BootDefault), moveDataDir)) //nolint:errcheck
-	}
-	if _, err := c.run(fmt.Sprintf("printf %%s %s > %s/default", shellQuote(moveTargetID), moveTargets)); err != nil {
-		fail("boot", "The boot default could not be set: "+err.Error())
-		return
-	}
 	rememberMoveID(c, addr)
-	before, _ := c.run("pidof MoveOriginal 2>/dev/null")
-	before = strings.TrimSpace(before)
-	st.say("Restarting the Move's software (a few seconds of silence)")
-	// Schwung's own way after an install: it ends Move's processes and starts /opt/move/Move, whose
-	// selector runs our boot entry (Pung's sync, then Schwung). Detached: the session may end first.
-	if _, err := c.run("(nohup " + moveSchwung + "/restart-move.sh >/dev/null 2>&1 </dev/null &) ; echo issued"); err != nil {
-		fail("restart", "The Move's software could not be restarted: "+err.Error())
-		return
+	// the service: switched on in Schwung Manager, which starts it now and with every start of the Move, as ableton,
+	// off the audio core, and starts it again if it ends (Schwung docs/MODULES.md, "Enabling it from your own
+	// installer"). One that runs already is started again, so that the program just put there is the one running.
+	// Its first start takes the boot target of before away (service.sh). The Move's own software is not restarted.
+	st.say("Switching Pung Sync on as a background service of Schwung's")
+	action := "enable"
+	if in.Synced {
+		action = "restart"
 	}
-	st.say("Waiting for Schwung and Pung to come up")
-	var again *client
-	deadline := time.Now().Add(120 * time.Second)
-	for time.Now().Before(deadline) {
-		time.Sleep(3 * time.Second)
-		a, err := dial(addr, "ableton", sg)
-		if err != nil {
-			continue
+	if err := moveServiceDo(c, action); err != nil {
+		// (a service its player had switched off is switched on by the install they just asked for)
+		if action == "restart" && moveServiceDo(c, "enable") == nil {
+			err = nil
 		}
-		// the NEW Move's program (another pid than before the restart) with Schwung's manager answering,
-		// and a Pung that started since (its uptime says so): a check that passed on the old processes
-		// would pass before anything had happened (seen on the first run, 2026-12-02)
-		now, _ := a.run("pidof MoveOriginal 2>/dev/null")
-		now = strings.TrimSpace(now)
-		schwung := now != "" && now != before && a.ok("wget -q -T 2 -O /dev/null http://127.0.0.1:7700/")
-		pung := a.ok(fmt.Sprintf(`wget -q -T 2 -O- http://127.0.0.1:%d/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("kind")=="move" and d.get("pung",{}).get("uptime_s",999) < 120 else 1)'`, movePort))
-		if pung && schwung {
-			again = a
+		if err != nil {
+			fail("service", "Schwung Manager did not switch Pung Sync's service on: "+err.Error()+". Open Schwung Manager (your Move's address, port 7700), Modules, Pung Sync, and press Enable.")
+			return
+		}
+	}
+	st.say("Waiting for Pung Sync to come up")
+	up := false
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		state, _ := moveService(c)
+		// a Pung that started since (its uptime says so), run by Schwung Manager: one from before the install would
+		// answer just as well
+		fresh := c.ok(fmt.Sprintf(`wget -q -T 2 -O- http://127.0.0.1:%d/api/system | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("kind")=="move" and d.get("pung",{}).get("uptime_s",999) < 120 else 1)'`, movePort))
+		if state == "running" && fresh {
+			up = true
 			break
 		}
-		a.Close()
+		if state == "failed" {
+			break
+		}
 	}
-	if again == nil {
-		fail("start", "Pung was put on the Move but did not answer within two minutes. Restart the Move and look at Schwung's Tools for Pung.")
+	if !up {
+		fail("start", "Pung Sync was put on the Move but did not come up within a minute and a half. Schwung Manager (your Move's address, port 7700) shows why under Modules, Pung Sync: its service and the last lines of its log.")
 		return
 	}
-	defer again.Close()
-	in = inspectMove(again, addr)
+	in = inspectMove(c, addr)
+	if in.BootTarget {
+		fail("boot", "Pung Sync runs, but the boot target of before (\"Schwung + Pung Sync\") is still on the Move. Restart the Move's service in Schwung Manager (Modules, Pung Sync, Restart), then look at the Move again.")
+		return
+	}
 	st.say("Pung Sync " + in.Pung + " runs on your Move, beside Schwung " + in.Schwung)
 	st.set(func() {
 		for i := range st.Steps {
@@ -555,9 +583,10 @@ func installMove() {
 	})
 }
 
-// removeMove: Pung Sync taken off the Move, the way it went on, backwards: the sync stopped, the Move's start
-// handed back to Schwung, the boot target and the tool removed, the Move's software restarted, and Schwung waited
-// for without Pung beside it. Nothing of Schwung's is touched (its presets and its instruments' folders stay, the
+// removeMove: Pung Sync taken off the Move, the way it went on, backwards: its service switched off in Schwung
+// Manager (which stops it), the tool removed, and the service's record there forgotten. A Move that still has the
+// boot target of before (a Pung Sync up to 0.15.0) gets its start handed back and the target removed. The Move's own
+// software is not restarted: Pung Sync is a process beside it. Nothing of Schwung's is touched (its presets and its instruments' folders stay, the
 // files the sync brought among them), and Pung Sync's own folder (its identity, its log) stays for a later
 // install, as a Mac's Pung keeps its folder. The owner, 2026-12-09: the guide and its questions promise it.
 func removeMove() {
@@ -577,8 +606,12 @@ func removeMove() {
 	}
 	defer c.Close()
 	st.say("Stopping Pung Sync")
-	// a TERM first: it files what it holds and its watcher hands the stop on; what is left after ten seconds
-	// is ended
+	// its service switched off: Schwung Manager stops it (a TERM, then ten seconds) and no longer starts it. Where there
+	// is no such service (a Schwung before 1.10 with the boot target of before), and for whatever is left: a TERM
+	// first, it files what it holds; what is left after ten seconds is ended
+	if _, has := moveService(c); has {
+		moveServiceDo(c, "disable") //nolint:errcheck // (none to switch off answers an error: the stop below is the check)
+	}
 	c.run("pkill -TERM -x pung 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do pidof pung >/dev/null || exit 0; sleep 1; done; pkill -KILL -x pung 2>/dev/null; true") //nolint:errcheck
 	if c.ok("pidof pung") {
 		fail("stop", "Pung Sync did not stop on the Move. Restart the Move and try again.")
@@ -593,43 +626,23 @@ func removeMove() {
 		fail("boot", "The Move's start could not be handed back to Schwung: "+err.Error())
 		return
 	}
-	st.say("Removing Pung Sync, its boot target and its folder")
+	st.say("Removing Pung Sync and its folder")
 	// its folder too: its identity and its place in the account (a Move that is removed, or sold, and gets Pung Sync
 	// again is a new deployment that joins by its player's sign-in, never the old account by itself: the review, I6)
 	if _, err := c.run(fmt.Sprintf("rm -rf %s %s %s", shellQuote(moveTargets+"/"+moveTargetID), shellQuote(moveToolDir), shellQuote(moveDataDir))); err != nil {
 		fail("remove", "Pung Sync could not be removed: "+err.Error())
 		return
 	}
-	before, _ := c.run("pidof MoveOriginal 2>/dev/null")
-	before = strings.TrimSpace(before)
-	st.say("Restarting the Move's software (a few seconds of silence)")
-	if _, err := c.run("(nohup " + moveSchwung + "/restart-move.sh >/dev/null 2>&1 </dev/null &) ; echo issued"); err != nil {
-		fail("restart", "The Move's software could not be restarted: "+err.Error())
+	// the module is gone from the disk: Schwung Manager forgets the service's record at this (its Disable does that
+	// for a module that is gone)
+	if _, has := moveService(c); has {
+		moveServiceDo(c, "disable") //nolint:errcheck
+	}
+	if c.ok("pidof pung") {
+		fail("stop", "Pung Sync was removed, but a Pung still runs on the Move. Restart the Move.")
 		return
 	}
-	st.say("Waiting for Schwung to come up, without Pung Sync")
-	var again *client
-	deadline := time.Now().Add(120 * time.Second)
-	for time.Now().Before(deadline) {
-		time.Sleep(3 * time.Second)
-		a, err := dial(addr, "ableton", sg)
-		if err != nil {
-			continue
-		}
-		now, _ := a.run("pidof MoveOriginal 2>/dev/null")
-		now = strings.TrimSpace(now)
-		if now != "" && now != before && a.ok("wget -q -T 2 -O /dev/null http://127.0.0.1:7700/") && !a.ok("pidof pung") {
-			again = a
-			break
-		}
-		a.Close()
-	}
-	if again == nil {
-		fail("start", "Pung Sync was removed, but Schwung did not answer within two minutes. Restart the Move: it starts into Schwung.")
-		return
-	}
-	defer again.Close()
-	in := inspectMove(again, addr)
+	in := inspectMove(c, addr)
 	st.set(func() {
 		st.Move, st.Phase, st.Steps, st.Removed, st.Removing, st.Did = &in, "ready", nil, true, false, nil
 	})

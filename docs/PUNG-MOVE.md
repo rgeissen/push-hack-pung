@@ -94,17 +94,41 @@ the machine" means here, as 127.0.0.1 means it on a computer. Every line of the 
 The question does not come to the screen by itself (on a Push Pung's view opens for it): a tool cannot summon
 itself in Schwung's menu.
 
-### Starting at boot
+### Starting with the Move: a service of Schwung's (Schwung 1.10 on; built 2026-12-13)
 
-Schwung's entry starts its own sidecars and nothing else; a module has no autostart; an init script on the root
-partition is replaced by a firmware update. What Schwung's own contract offers (`docs/BOOT_TARGETS.md` there: a
-target "launches its own services" and may exec Schwung's entry) is **a boot target of Pung's own**:
-`boot-targets/schwung-pung/boot.json`, "Schwung + Pung Sync", exec → `modules/tools/pung/boot-entry.sh`, which
-starts the sync and then execs whatever `boot-targets/schwung/boot.json` names (a Schwung update is followed, and
-the selector's liveness watcher sees one pid chain). `default` is set to it; every failure path lands on Schwung.
-It shows in Schwung's two-second picker as a second entry; a player who picks plain "Schwung" there makes it the
-default (Schwung's manual: the target picked becomes the new default), and runs without the sync until "Schwung + Pung
-sync" is picked again, in the picker or on Schwung Manager's Boot page. The public guide says so.
+From Schwung 1.10.0 a module may declare a background service (`"service": {"exec": "service.sh"}`; Schwung's
+`docs/MODULES.md`, "service"), and Schwung's author offered it for exactly this. Schwung Manager starts the script as
+`ableton` in a session of its own, at nice 10, off the audio core, with only `PATH`, `SCHWUNG_MODULE_DIR` and
+`SCHWUNG_MODULE_ID` in its environment; starts it again when it ends by anything but a plain exit (1 s, 2, 4 ... 60 s;
+five quick deaths in a row and it is "failed" until its player restarts it); keeps its stdout and stderr in
+`/data/UserData/schwung/services/pung.log` (cut at 1 MB); shows its switch, its state and the log's last lines on
+the module's page; and takes a service that is still running up again when the manager itself restarts. So:
+
+- **`move/tool/service.sh`** is the whole of how Pung Sync starts. It `exec`s Pung as ONE process
+  (`PUNG_NO_SUPERVISOR=1`: the manager is the watcher; Pung's own would be a second one), which writes its log to
+  stdout. Pung trims no log there (`serviceLog` is empty under `SCHWUNG_MODULE_ID`) and a report reads the
+  manager's (`report.go`). Pung leads its group already as the session's leader (`procs_unix.go` skips the call
+  that would fail).
+- **The switch is Schwung's** (`/data/UserData/schwung/services.json`, written by the manager alone). A module that
+  arrives through another installer is "found, not enabled" until it is enabled:
+  `wget --post-data='' http://127.0.0.1:7700/api/services/pung/enable` on the Move, which is what the Pung
+  Installer does (the manager's API is open to the device itself). The tool's screen says "Off. In Schwung Manager:
+  Modules, Pung Sync, Enable its service." where the record says it is off.
+- **Nothing of the Move's own software is restarted**, at install, update or removal: Pung Sync is a process beside
+  it.
+- **Schwung 1.10 is required.** On an older Schwung the installer says so and changes nothing; a Pung Sync that is
+  there keeps running as it is.
+
+**Before (Pung 0.10.2 to 0.15.0): a boot target.** Schwung then offered a module no autostart, and what its contract
+did offer (`docs/BOOT_TARGETS.md`: a target "launches its own services" and may exec Schwung's entry) was a boot
+target of Pung's own: `boot-targets/schwung-pung/boot.json`, "Schwung + Pung Sync", whose `boot-entry.sh` started the
+sync and then exec'd Schwung's entry, with `default` set to it. **The service takes it away the first time it runs**
+(`service.sh`): where the Move's start is ours it becomes `schwung` (what that target started: the Move starts as it
+has since Pung Sync went on, and Schwung Manager's own repair of a target whose module no longer declares it does
+the same), the target's folder goes, and the Pung that entry started is ended (a TERM, ten seconds, then a KILL) so
+that one Pung runs. `boot-entry.sh` stays in the package, starting Schwung alone: a registry that still names it never
+finds its script gone. The note of what the Move started into before Pung Sync (`boot-before`, Movy on the owner's)
+is dropped then: it was for a removal to give back, and a removal no longer changes the Move's start.
 
 ### The installer (`installer/move.go`)
 
@@ -117,20 +141,21 @@ being there: without `/data/UserData/schwung/schwung-entry.sh` it names Schwung'
    port 80 serves Move Manager's page. The result of a search for Pushes is not reused for a Move.
 2. **Let this computer in**: a key of this computer the Move takes already, else Move Manager's code (the Move
    shows six digits, the player types them).
-3. **Check** (read only): Schwung's version, the Pung on it, the boot default.
-4. **Install**: the release's package (`pung-move-aarch64.tar.gz`: the program, the tool's `module.json`, `ui.js`,
-   `boot-entry.sh`) downloaded and checked by its checksum as a computer's package is, then onto the Move as
-   `ableton` (`pung.new`, then `mv`), the boot target and `default`, the Move's software restarted with Schwung's
-   own `restart-move.sh`, and a NEW Move program with Schwung's manager and a Pung started since waited for.
-   The done page hands the address to pung.live (`#add=<ip>:7720`) and links the guide and the questions. Run
-   again, the same target updates a Move.
-5. **Remove** (installer 0.7.0, `removeMove`; the guide promised it): on the check's page of a Move that has Pung Sync.
-   Pung Sync stopped (TERM, then KILL after ten seconds), the boot default handed back to `schwung` where it named
-   ours (a player's own choice of another target stays), the boot target and the tool removed, the Move's software
-   restarted with Schwung's `restart-move.sh`, and a new Move program with Schwung's manager and no `pung` waited
-   for. Pung Sync's own folder (`/data/UserData/pung`: its identity, its log) stays, as a Mac's Pung keeps its
-   folder, so a later install is the same Move in the account; the page names Deployments for one that is not
-   coming back.
+3. **Check** (read only): Schwung's version, whether its manager has services (1.10 on: `GET /api/services` on
+   the Move), the Pung on it and how its service stands, and whether the boot target of before is still there.
+4. **Install** (installer 0.8.0): the release's package (`pung-move-aarch64.tar.gz`: the program, the tool's
+   `module.json`, `ui.js`, `service.sh`, `boot-entry.sh`) downloaded and checked by its checksum as a computer's
+   package is, then onto the Move as `ableton` (`pung.new`, then `mv`), and the service switched on through
+   Schwung Manager (`enable`; `restart` where it runs already, so that the program just put there is the one
+   running). The service running and a Pung started since are waited for. Nothing restarts. The done page hands the
+   address to pung.live (`#add=<ip>:7720`) and links the guide and the questions. Run again, the same target
+   updates a Move, and brings a Pung Sync of before (its boot target) over.
+5. **Remove** (`removeMove`): on the check's page of a Move that has Pung Sync. Its service switched off in Schwung
+   Manager (which stops it: a TERM, ten seconds), whatever `pung` is left ended, the tool and Pung Sync's own
+   folder removed (its identity with it: a later install joins by its player's sign-in again), and the service's
+   record forgotten (`disable` once more, for a module that is gone). Where the boot target of before is still
+   there (a Schwung before 1.10), the Move's start is handed back where it named ours and the target removed.
+   Nothing restarts.
 
 ### The network in your slots, and a Move's Set as a stack (built 2026-12-08, unreleased)
 
@@ -184,8 +209,8 @@ and the store are in place.
 
 ### Asks of Schwung, when the owner speaks to its author
 
-A service hook (so the boot target can go: a `services/` folder or a module flag), a summon for a tool's screen (so
-the question comes up by itself), whether the `pung` tool belongs in Schwung's catalogue, and the standing fact that
+A service hook (so the boot target can go: done by Schwung's author in 1.10.0, and taken up here on 2026-12-13), a
+summon for a tool's screen (so the question comes up by itself), whether the `pung` tool belongs in Schwung's catalogue, and the standing fact that
 Schwung's preset files are the exchange format and stay Schwung's. Nothing here changes a byte of Schwung.
 
 ## Live on a Move: Schwung's Set (2026-12-08)
@@ -242,7 +267,15 @@ it says so, and the installer then offers no Move.
   Move's, with Schwung after it and Schwung's presets as its sound store; the last page links the guide and the
   questions; then the installer is started again, knows the Move by its key, and removes Pung Sync (the boot default
   Schwung's again, the target and the tool gone, no `pung`, Schwung up, every preset still there, Pung Sync's folder
-  kept). 30 checks, all green with installer 0.7.0 on 2026-12-09. It found two faults: macOS's
+  kept). 30 checks, all green with installer 0.7.0 on 2026-12-09. **From installer 0.8.0 (2026-12-13) the stand-in
+  runs Schwung's own manager of 1.10.0**, built by the test from a Schwung checkout (`PUNG_SCHWUNG_SRC`; never kept
+  here) and mounted in: a fresh install (the service running as `ableton`, one process, nice 10, the manager's log,
+  the Move's program never restarted), Pung ended by a fault and started again by the manager, the manager itself
+  restarted and taking the running Pung up again (the container needs `SYS_PTRACE` for that: the manager reads the
+  service's environment, which Docker denies root across users), installed again, removed (the record forgotten), a
+  Schwung before 1.10 with a Pung Sync of before (the installer says Schwung goes first and leaves it running), that
+  Schwung "updated" and the Pung Sync brought over (one Pung, the manager's; the boot target gone; the Move's start
+  Schwung), and Schwung off after an Ableton update. 68 checks, all green. It found two faults: macOS's
   `tar` put `._` files into the package (the installer refused it), and the search before the gesture was reused
   for the Move.
 - `move/bench.sh <move> [seconds] [--sync <push>]`: what Pung costs on a real Move, held to limits.

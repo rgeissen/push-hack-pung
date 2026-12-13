@@ -121,5 +121,12 @@ func init() {
 	}
 }
 
-// serviceLog: where a Move's boot entry writes the log (boot-entry.sh appends to it), trimmed by Pung (agentlog.go)
-const serviceLog = "/data/UserData/pung/pung.log"
+// serviceLog: the log Pung keeps small itself (agentlog.go). As a service of Schwung's (Schwung 1.10 on: service.sh)
+// Pung writes to stdout and Schwung Manager keeps the log (/data/UserData/schwung/services/pung.log, cut at 1 MB):
+// nothing for Pung to trim. A Pung started the way of before (the boot entry, a hand) appends to its own.
+var serviceLog = func() string {
+	if os.Getenv("SCHWUNG_MODULE_ID") != "" {
+		return ""
+	}
+	return "/data/UserData/pung/pung.log"
+}()

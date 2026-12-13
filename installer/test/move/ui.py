@@ -34,9 +34,10 @@ with sync_playwright() as p:
     pg.fill("#code", code); pg.press("#code", "Enter")
     pg.wait_for_selector("h1:text-is('Your Move')", timeout=90000)
     txt = pg.inner_text("#panel")
-    ok("1.9.5" in txt, "the check reads Schwung 1.9.5")
+    ok("1.10.0" in txt, "the check reads Schwung 1.10.0")
     ok("Install Pung Sync" in txt, "the button installs Pung Sync")
-    ok("in place of Movy" in txt and "now: Movy" in txt, "the check says the Move starts into Movy now, and what changes")
+    ok("background service of Schwung's" in txt and "Schwung Manager" in txt, "the check says Pung Sync will run as a background service, and where its switch is")
+    ok("Nothing restarts" in txt and "boot target" not in txt, "nothing restarts, and no boot target is named on a Move that never had one")
     pg.screenshot(path=out + "/3-ready.png", full_page=True)
     pg.click("#install")
     try:
@@ -51,8 +52,9 @@ with sync_playwright() as p:
     hrefs = [a.get_attribute("href") for a in pg.query_selector_all("#panel a")]
     ok("https://pung.live/move.html" in hrefs and "https://pung.live/move-faq.html" in hrefs, "done: the guide and the questions are linked")
     steps = pg.inner_text(".steps") if pg.query_selector(".steps") else ""
-    ok("Downloading Pung" in steps and "Restarting the Move" in steps and "runs on your Move" in steps,
-       "the steps: the download, the restart, Pung beside Schwung")
+    ok("Downloading Pung" in steps and "background service" in steps and "runs on your Move" in steps and "Restarting" not in steps,
+       "the steps: the download, the service switched on, Pung beside Schwung, and no restart")
+    ok("as its background service" in txt and "Schwung Manager" in txt, "done: it runs as Schwung's background service, with its switch in Schwung Manager")
     pg.screenshot(path=out + "/4-done.png", full_page=True)
     b.close()
 print("ALL OK" if not fails else "FAILED %d" % fails)

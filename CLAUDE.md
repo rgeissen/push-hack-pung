@@ -699,6 +699,16 @@ caught it.
    `release.json` as `move` and `release-check.py` holds it to the version and commit. Without it a release has
    none and the installer offers no Move. Test the installer's Move target with `installer/test/move/run.sh`
    (a stand-in Move in Docker, the page pressed in WebKit). Nothing in the release note names it.
+   **From installer 0.8.0 (built 2026-12-13) Pung Sync is a background service of Schwung's** (Schwung 1.10 on:
+   `move/tool/service.sh`, `docs/PUNG-MOVE.md`, "Starting with the Move"): Schwung Manager starts and looks after
+   it, nothing of the Move's software is restarted at install or removal, and the boot target of before is taken
+   away by the service's first start. The stand-in test runs **Schwung's own manager**, built from a Schwung
+   checkout at test time (`PUNG_SCHWUNG_SRC=<Schwung 1.10 or later>`; cloned into `build/deps/schwung-1.10` where
+   missing; never kept in this repository). What it taught: a service's log is the manager's
+   (`/data/UserData/schwung/services/pung.log`), Pung runs there as one process (`PUNG_NO_SUPERVISOR=1`), the
+   manager takes a running service up again only where it may read its environment (a container needs
+   `--cap-add SYS_PTRACE`), and a `pkill -f <pattern>` inside `docker exec sh -c '…'` ends its own shell (the
+   pattern is in the shell's arguments: write `[h]ttp.server`, or put it in a script file).
 4b. **A fork's working copy may be ahead of what ships.** `scripts/build-push-modules.sh` syncs every fork
    in `scripts/local-sources.json` from its working copy, and the packaging names that copy's head as the
    module's commit, whatever the binary was built from. For 0.6.6 the Surge fork (`../schwung-surge`,

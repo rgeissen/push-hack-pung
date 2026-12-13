@@ -143,6 +143,10 @@ func (h *Host) reportPlacesHere() reportPlaces {
 		p.PungLog = filepath.Join(os.Getenv("LOCALAPPDATA"), "Pung", "Logs", "pung.log")
 	case onMove:
 		p.PungLog = filepath.Join(h.dataDir, "pung.log")
+		// as a service of Schwung's (Schwung 1.10 on: move/tool/service.sh) the log is Schwung Manager's
+		if id := os.Getenv("SCHWUNG_MODULE_ID"); id != "" {
+			p.PungLog = filepath.Join(moveServicesLogs, id+".log")
+		}
 	default:
 		p.PungLog = "/data/push-hack/logs/pung.log"
 	}

@@ -21,7 +21,7 @@
  *
  * What a tool's script has (Schwung docs/API.md): the 128x64 display, the
  * pads' notes and LEDs, host_http_download_background, host_http_request_background
- * (Schwung 0.9.8 on; Pung Sync needs 1.3 for its boot picker), host_read_file,
+ * (Schwung 0.9.8 on; Pung Sync needs 1.10, where it is a background service), host_read_file,
  * host_write_file.
  */
 
@@ -32,7 +32,7 @@ const W = 128, H = 64;
 const PUNG = "http://127.0.0.1:7720";
 const DATA = "/data/UserData/pung";
 const TMP = DATA + "/tmp";
-const TARGETS = "/data/UserData/boot-targets/default";   // what the Move starts into
+const SERVICES = "/data/UserData/schwung/services.json";  // Schwung Manager's record of which services are on
 const KEEP = DATA + "/schwung/keep", KEPT = DATA + "/schwung/kept.json";
 const KEEP_ROW = 24;                 // the top row of pads (8 a row, bottom-left first): keep this Set
 
@@ -218,10 +218,11 @@ function drawStanding() {
     if (!pungUp && misses < 3) {
         paragraph(13, "Asking Pung Sync...", 2);         // (the first answer comes a second after the tool opens)
     } else if (!pungUp) {
-        // why it is not running, in the player's words: the Move started without it (the picker's choice), or it stopped
-        let target = "";
-        try { target = (host_read_file(TARGETS) || "").trim(); } catch (e) { target = ""; }
-        if (target && target !== "schwung-pung") paragraph(13, "Off. At start, press Back, pick Schwung + Pung Sync.", 4);
+        // why it is not running, in the player's words: its service is switched off in Schwung Manager (Schwung 1.10
+        // on: the record of the switch is Schwung's services.json), or it has stopped and is being started again
+        let on = null;
+        try { on = !!(JSON.parse(host_read_file(SERVICES) || "{}").pung || {}).enabled; } catch (e) { on = null; }
+        if (on === false) paragraph(13, "Off. In Schwung Manager: Modules, Pung Sync, Enable its service.", 4);
         else paragraph(13, "Not answering yet. If this stays, restart the Move.", 4);
     } else if (!ident.in) {
         let y = paragraph(13, "Not in an account. On pung.live, Deployments, add:", 3);

@@ -8,8 +8,8 @@ const scenes = {
   question: { identity: question, target: "schwung-pung", ticks: 100 },
   // the first second: nothing asked back yet
   asking: { identity: "", target: "schwung-pung", ticks: 10 },
-  // Pung Sync does not answer, and the Move started as plain Schwung (the picker's choice)
-  off: { identity: "", target: "schwung", ticks: 200 },
+  // Pung Sync does not answer, and its service is switched off in Schwung Manager (services.json says so)
+  off: { identity: "", target: "off", ticks: 200 },
   // it does not answer, though the Move started with it
   stopped: { identity: "", target: "schwung-pung", ticks: 200 },
   // a Yes was pressed; Pung's answer not read yet
@@ -24,7 +24,7 @@ for (const [name, sc] of Object.entries(scenes)) {
     const files = {};
     const read = (p) => {
       if (p.endsWith("identity.json")) return sc.identity;
-      if (p.endsWith("boot-targets/default")) return sc.target + "\n";
+      if (p.endsWith("schwung/services.json")) return JSON.stringify({ pung: { enabled: sc.target !== "off", dir: "/data/UserData/schwung/modules/tools/pung" } });
       return files[p] !== undefined ? files[p] : "null";
     };
     const g = { print: (x, y, t) => out.push({ x, y, t, w: t.length * cw }), text_width: (t) => t.length * cw, draw_line: () => {}, clear_screen: () => out.length = 0,
@@ -40,7 +40,7 @@ for (const [name, sc] of Object.entries(scenes)) {
     const rows = {}; for (const o of out) (rows[o.y] = rows[o.y] || []).push(o);
     for (const y in rows) { const r = rows[y].sort((a, b) => a.x - b.x); for (let i = 1; i < r.length; i++) if (r[i].x < r[i - 1].x + r[i - 1].w) bad.push({ overlap: r[i].t }); }
     const text = out.map((o) => o.t).join(" ");
-    const want = { question: "Let this Move in?", asking: "Asking Pung Sync", off: "pick Schwung + Pung", stopped: "restart the Move", sending: "Sending your answer", keeping: "Keeping the Set" }[name];
+    const want = { question: "Let this Move in?", asking: "Asking Pung Sync", off: "Enable its service", stopped: "restart the Move", sending: "Sending your answer", keeping: "Keeping the Set" }[name];
     if (name === "question" && !/\b9m\b/.test(text)) bad.push({ missing: "the question's time left (9m)" });
     if (name === "keeping" && !/\b3 s\b/.test(text)) bad.push({ missing: "Keep's seconds (3 s)" });
     if (!text.includes(want)) bad.push({ missing: want });

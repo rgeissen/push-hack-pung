@@ -7,3 +7,6 @@ const onMove = false
 
 // schwungHomeDir: Schwung's folder, on a Move only
 const schwungHomeDir = ""
+
+// moveServicesLogs: Schwung Manager's services' logs, on a Move only
+const moveServicesLogs = ""

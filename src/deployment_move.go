@@ -10,4 +10,7 @@ const onMove = true
 // schwungHomeDir: Schwung's folder (schwungslots.go)
 const schwungHomeDir = moveSchwungHome
 
+// moveServicesLogs: where Schwung Manager keeps its services' logs (Pung Sync's among them: report.go)
+const moveServicesLogs = moveSchwungHome + "/services"
+
 func init() { here = kindMove }

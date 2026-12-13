@@ -300,12 +300,13 @@
         <div class="row"><a class="btn" href="https://github.com/charlesvestal/schwung-installer/releases/latest" target="_blank" rel="noopener">Schwung's installer ↗</a></div></div>
         <div class="row">${back}</div>`;
     }
-    if (!m.boot_select) {
+    if (!m.services) {
+      // (a Pung Sync from before, started through its boot target, keeps running as it is until Schwung is updated)
       return `<p class="kicker">Step 3</p><h1>Schwung needs an update first</h1>
         <p class="lead">Found at <b>${esc(m.addr)}</b> with Schwung ${esc(m.schwung)}.</p>
-        <div class="alert" role="alert"><p>This Schwung is older than its start-up picker, which Pung Sync starts through. Update Schwung with its own installer, then run this one again.</p>
-        <div class="row"><a class="btn" href="https://github.com/charlesvestal/schwung-installer/releases/latest" target="_blank" rel="noopener">Schwung's installer ↗</a></div></div>
-        <div class="row">${back}</div>`;
+        <div class="alert" role="alert" id="schwung-old"><p>Pung Sync runs as a background service of Schwung's, which Schwung has from <b>1.10</b> on. Update Schwung on your Move (its own update), then press <b>Look again</b>.${m.pung ? ` The Pung Sync ${esc(m.pung)} on this Move keeps running as it is until then.` : ""}</p>
+        <div class="row"><a class="btn" href="https://github.com/charlesvestal/schwung-installer/releases/latest" target="_blank" rel="noopener">Schwung's installer ↗</a><button class="btn ghost" id="recheck" type="button">Look again</button></div></div>
+        <div class="row">${m.pung ? `<button class="btn ghost" id="remove-move" type="button">Remove Pung Sync from this Move</button>` : ""}${back}</div>`;
     }
     const act = !m.pung ? "install" : m.pung !== v ? "update" : "reinstall";
     const rows = [];
@@ -316,15 +317,17 @@
         ? `<div><span class="dot up">↑</span><span><b>Pung Sync</b> <span class="sub">${esc(m.pung)} installed, a newer one is out</span></span><span class="v">${esc(m.pung)} → ${esc(v)}</span></div>`
         : `<div><span class="dot ok">✓</span><span><b>Pung Sync</b> <span class="sub">${m.pung_running ? "running" : "installed, not running"}</span></span><span class="v">${esc(m.pung)}</span></div>`);
     rows.push(m.synced
-      ? `<div><span class="dot ok">✓</span><span><b>Starts with the Move</b> <span class="sub">the boot target "Schwung + Pung Sync"</span></span><span class="v">on</span></div>`
-      : `<div><span class="dot add">+</span><span><b>Starts with the Move</b> <span class="sub">your Move will start into "Schwung + Pung Sync", which starts the sync and then Schwung${m.boot_default && m.boot_default !== "schwung" ? `, in place of ${esc(m.boot_name || m.boot_default)}` : ""}. Schwung's start-up picker changes it back any time</span></span><span class="v">${m.boot_default ? "now: " + esc(m.boot_name || m.boot_default) : "added"}</span></div>`);
+      ? `<div><span class="dot ok">✓</span><span><b>Starts with the Move</b> <span class="sub">a background service of Schwung's: Schwung Manager runs it</span></span><span class="v">on</span></div>`
+      : `<div><span class="dot add">+</span><span><b>Starts with the Move</b> <span class="sub">as a background service of Schwung's: Schwung Manager starts it with the Move and looks after it. Its switch is in Schwung Manager, under Modules, Pung Sync</span></span><span class="v">${m.service && m.service !== "not_enabled" ? esc(m.service.replace("_", " ")) : "added"}</span></div>`);
+    // a Pung Sync up to 0.15.0 started through a boot target of its own: the service takes it away
+    if (m.boot_target) rows.push(`<div id="boot-before"><span class="dot up">↑</span><span><b>The boot target of before goes</b> <span class="sub">"Schwung + Pung Sync" is no longer needed: your Move starts into Schwung, as it does now, and Schwung starts Pung Sync</span></span><span class="v">removed</span></div>`);
     const label = act === "install" ? `Install Pung Sync ${esc(v)}` : act === "update" ? `Update Pung Sync to ${esc(v)}` : `Install Pung Sync ${esc(v)} again`;
-    const gone = S.removed ? `<div class="alert ok" id="move-removed"><p><b>Pung Sync was removed from this Move.</b> It starts into Schwung as before; Schwung, your presets and every file in Schwung's folders stay. Pung Sync's own folder went with it, its place in your account too: a later install joins by your sign-in again. Take it out of your account on <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">Deployments ↗</a>, where it is still listed.</p></div>` : "";
+    const gone = S.removed ? `<div class="alert ok" id="move-removed"><p><b>Pung Sync was removed from this Move.</b> Schwung, your presets and every file in Schwung's folders stay. Pung Sync's own folder went with it, its place in your account too: a later install joins by your sign-in again. Take it out of your account on <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">Deployments ↗</a>, where it is still listed.</p></div>` : "";
     return `<p class="kicker">Step 3</p><h1>Your Move</h1>
       <p class="lead">Found at <b>${esc(m.addr)}</b>${m.firmware ? ` <span class="sub">(system ${esc(m.firmware)})</span>` : ""}. Nothing of Schwung's is changed, and nothing needs root. This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
       ${gone}${err}
-      <div class="alert note"><p>The Move's software restarts once at the end: a few seconds of silence, then Schwung is back with Pung beside it.</p></div>
+      <div class="alert note"><p>Nothing restarts: your Move keeps playing while Pung Sync goes on.</p></div>
       <p class="sub">You install Pung on your Move at your own risk. <a href="https://pung.live/legal.html#using" target="_blank" rel="noopener">What that means ↗</a></p>
       <div class="row"><button class="btn primary" id="install" type="button">${label}</button>${m.pung ? `<button class="btn ghost" id="remove-move" type="button">Remove Pung Sync from this Move</button>` : ""}${back}</div>`;
   }
@@ -339,7 +342,7 @@
       <p class="sub">Only a Move that belongs to another account already asks first: open Schwung's Tools (hold <b>Shift</b> and press step button 13), pick <b>Pung</b>, and press the green pads for Yes.</p></div></div>`);
     items.push(`<div class="item"><span class="n">3</span><div><p><b>Your Move Sets in Live,</b> and everything else Pung Sync for Ableton Move does: <a href="https://pung.live/move.html" target="_blank" rel="noopener">the guide ↗</a> and <a href="https://pung.live/move-faq.html" target="_blank" rel="noopener">questions and answers ↗</a>. Both are on your Move's own Pung Sync page too.</p></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung Sync ${esc(m.pung)} is on your Move</h1>${steps()}
-      <div class="alert ok"><p>Pung Sync runs beside Schwung ${esc(m.schwung)} and starts with the Move. Schwung plays the instruments and keeps its own store; Pung Sync keeps their files and your presets in step. You can close the installer, or keep it for the steps below.</p></div>
+      <div class="alert ok"><p>Pung Sync runs beside Schwung ${esc(m.schwung)}, as its background service, and starts with the Move. Its switch and its log are in Schwung Manager, under Modules, Pung Sync. Schwung plays the instruments and keeps its own store; Pung Sync keeps their files and your presets in step. You can close the installer, or keep it for the steps below.</p></div>
       <div class="next">${items.join("")}</div>
       <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
   }
@@ -512,7 +515,7 @@
     on("pick-mac", () => act("target", { target: "mac" }));
     on("where", () => act("target", { target: mac() || move() ? "" : "mac" }));
     const removeMove = () => {
-      if (confirm("Remove Pung Sync from this Move? The Move's software restarts once, into Schwung. Schwung, your presets and every file in Schwung's folders stay.")) act("remove-move");
+      if (confirm("Remove Pung Sync from this Move? Schwung, your presets and every file in Schwung's folders stay, and nothing restarts.")) act("remove-move");
     };
     on("remove-move", removeMove);
     on("remove-push", async () => {

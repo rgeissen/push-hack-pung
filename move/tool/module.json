@@ -3,7 +3,7 @@
     "name": "Pung Sync",
     "abbrev": "PUNG",
     "version": "0.1.0",
-    "description": "Pung keeps your instruments' firmware and your presets in step between this Move, your Push and your Mac. This screen says how that stands and takes your Yes when an account asks for this Move.",
+    "description": "Pung Sync keeps your instruments' files and your presets in step between this Move and your other Pungs (a Mac, a PC, a Push), as a background service. This screen says how that stands and takes your Yes when an account asks for this Move. Pung's own project (pung.live), built on Schwung; questions and problems go to Pung.",
     "author": "Pung (pung.live)",
     "license": "MIT",
     "ui": "ui.js",
@@ -13,11 +13,7 @@
         "interactive": true,
         "skip_file_browser": true
     },
-    "boot_target": {
-        "id": "schwung-pung",
-        "name": "Schwung + Pung Sync",
-        "exec": "boot-entry.sh"
-    },
+    "service": { "exec": "service.sh" },
     "capabilities": {
         "audio_in": false,
         "audio_out": false,

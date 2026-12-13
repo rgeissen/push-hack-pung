@@ -11,8 +11,9 @@
 #                        the Pung Installer fetches it from there)
 #
 # The package holds what goes into Schwung's Tools on the Move: the program,
-# the tool's module.json and ui.js (its screen), and boot-entry.sh (the boot
-# target that starts the sync before Schwung). Build it from the committed
+# the tool's module.json and ui.js (its screen), service.sh (Schwung Manager
+# runs the sync as the module's background service, Schwung 1.10 on) and
+# boot-entry.sh (what is left of the boot target of before: it starts Schwung alone). Build it from the committed
 # tree: the release refuses a package built from another commit.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -28,8 +29,8 @@ GOFLAGS=-mod=mod CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$GO" build -tags move -t
 ls -la "$out/pung"
 
 rm -rf "$pkg" && mkdir -p "$pkg/stage/pung"
-cp "$out/pung" "$here/move/tool/module.json" "$here/move/tool/ui.js" "$here/move/tool/boot-entry.sh" "$pkg/stage/pung/"
-chmod 755 "$pkg/stage/pung/pung" "$pkg/stage/pung/boot-entry.sh"
+cp "$out/pung" "$here/move/tool/module.json" "$here/move/tool/ui.js" "$here/move/tool/service.sh" "$here/move/tool/boot-entry.sh" "$pkg/stage/pung/"
+chmod 755 "$pkg/stage/pung/pung" "$pkg/stage/pung/service.sh" "$pkg/stage/pung/boot-entry.sh"
 chmod 644 "$pkg/stage/pung/module.json" "$pkg/stage/pung/ui.js"
 # the tool's version is the release's (Schwung Manager writes a module's version into its boot target's entry)
 python3 - "$pkg/stage/pung/module.json" "$version" <<'PY'

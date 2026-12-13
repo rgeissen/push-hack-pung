@@ -10,6 +10,9 @@ import (
 
 // leadProcessGroup: Pung's children (and theirs) are one group with it.
 func leadProcessGroup() {
+	if syscall.Getpgrp() == os.Getpid() {
+		return // (it leads its group already: the leader of a session, as a service of Schwung's on a Move is)
+	}
 	if err := syscall.Setpgid(0, 0); err != nil {
 		log.Printf("procs: own process group: %v", err)
 	}

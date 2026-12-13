@@ -27,8 +27,9 @@ with sync_playwright() as p:
     ok(pg.query_selector("#remove-move") is not None, "a Move with Pung Sync offers Remove Pung Sync from this Move")
     pg.screenshot(path=out + "/5-remove-offered.png", full_page=True)
     pg.click("#remove-move")
-    pg.wait_for_selector("h1:text-is('Removing Pung Sync')", timeout=20000)
-    ok(asked and "Schwung" in asked[0] and "restarts" in asked[0], "the press asks first, naming the restart and what stays")
+    # (the removal takes a few seconds now that nothing restarts: its own heading may be gone before it is looked for)
+    pg.wait_for_selector("h1:text-is('Removing Pung Sync'), #move-removed", timeout=20000)
+    ok(asked and "Schwung" in asked[0] and "nothing restarts" in asked[0], "the press asks first, naming what stays, and that nothing restarts")
     try:
         pg.wait_for_selector("#move-removed", timeout=240000)
     except Exception:
