@@ -185,6 +185,8 @@ type fileTags struct {
 	net          bool
 	netID, netBy string
 	sound        string // its sound (stateHash): a sound the player took is its maker's however it was saved
+	path         string
+	origin       originFacts // where it came from, for what is offered to other players (origin.go)
 }
 
 // metaTags: a preset's tags from its file, read again only when the file
@@ -211,9 +213,10 @@ func (lib *soundLib) metaOf(module, name string) fileTags {
 	if ok && c.size == fi.Size() && c.mod.Equal(fi.ModTime()) {
 		return c
 	}
-	c = fileTags{size: fi.Size(), mod: fi.ModTime()}
+	c = fileTags{size: fi.Size(), mod: fi.ModTime(), path: path}
 	if state, meta, err := lib.store.Read(module, name); err == nil {
 		c.sound = stateHash(state)
+		c.origin = factsOfPreset(module, lib.h.playerSpecs(module), meta, []byte(state))
 		if meta != nil {
 			c.yours, c.maker, c.not = meta.Tags, meta.MakerTags, meta.NotTags
 			// taken from the network, and its sound as it came: its maker's still (netlib.go, readPresetBy)
@@ -256,6 +259,40 @@ func (lib *soundLib) madeOf(module, name string) *userMade {
 		}
 	}
 	return m
+}
+
+// shareOf: the list's "Network" for a preset of the player's, and why where it says no (origin.go):
+//
+//	"shared"  it is offered to other players
+//	"can"     it would be: the player does not share presets from this Pung (or is not in the network)
+//	"home"    it stays with its player and their own Pungs: it was not created with the network
+//	"maker"   taken from the network as it came: its maker offers it
+func (lib *soundLib) shareOf(module, name string, made *userMade) (string, string) {
+	if lib.h == nil {
+		return "", ""
+	}
+	if made != nil {
+		return "maker", "Its maker offers it to the network. Change it and it is yours to share."
+	}
+	n := lib.netw()
+	if n != nil && n.excluded(module) {
+		return "home", "Its instrument needs files of your own, and nothing for it is on the network."
+	}
+	c := lib.metaOf(module, name)
+	if c.path == "" {
+		return "", ""
+	}
+	f := c.origin
+	f.Net = f.Net || (n != nil && n.came(c.path))
+	if n == nil || !n.seeder() {
+		if why := lib.h.staysHome(f, c.mod); why != "" {
+			return "home", homeWords[why] + " It stays with you and your own Pungs."
+		}
+	}
+	if n == nil || !n.on() || !n.shares().Presets {
+		return "can", "Made with the network: other players get it once you share presets (Setup)."
+	}
+	return "shared", "Made with the network: other players can take it."
 }
 
 func (lib *soundLib) netw() *network {

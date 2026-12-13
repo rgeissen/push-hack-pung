@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -86,7 +87,9 @@ func TestTheNetworkOffersNoPresetItsModuleWrote(t *testing.T) {
 	a := newDep(t, "A", true)
 	joinNetwork(t, a, "Alex", bothKinds())
 	moduleWritesItsPresets(t, a, "free", time.Now().Add(-time.Hour), map[string]string{"Factory Pad": factoryPad})
-	ownFile(t, a, "presets/free/My Pad.json", playersPad, 10*time.Minute)
+	// (the player's own: saved in Pung, which is what the network is offered: origin.go)
+	mine, _ := json.Marshal(map[string]any{"name": "My Pad", "module": "free", "version": 1, "state": "mine", "pung": madeMeta(a)})
+	ownFile(t, a, "presets/free/My Pad.json", string(mine), 10*time.Minute)
 	ownFile(t, a, "presets/free/Factory Bass.json", factoryBass, 10*time.Minute) // (a copy that came later: not written with the note)
 	a.h.modulePresets().add(shaOf(factoryBass))                                  // (its bytes known as its module's)
 	offered := func() []string {
@@ -101,8 +104,9 @@ func TestTheNetworkOffersNoPresetItsModuleWrote(t *testing.T) {
 	if got := offered(); len(got) != 1 || got[0] != "My Pad" {
 		t.Fatalf("the network is offered %v, want only the player's own My Pad", got)
 	}
-	os.Remove(filepath.Join(a.h.dataDir, "presets", "free", "Factory Pad.json")) //nolint:errcheck // (saved anew, as the store saves)
-	ownFile(t, a, "presets/free/Factory Pad.json", `{"name":"Factory Pad","module":"free","version":1,"state":"changed"}`, 0)
+	os.Remove(filepath.Join(a.h.dataDir, "presets", "free", "Factory Pad.json")) //nolint:errcheck // (saved anew in Pung, as its save writes it: savedOver)
+	changed, _ := json.Marshal(map[string]any{"name": "Factory Pad", "module": "free", "version": 1, "state": "changed", "pung": madeMeta(a)})
+	ownFile(t, a, "presets/free/Factory Pad.json", string(changed), 0)
 	if got := offered(); len(got) != 2 {
 		t.Fatalf("a module's preset the player changed is not offered: %v", got)
 	}

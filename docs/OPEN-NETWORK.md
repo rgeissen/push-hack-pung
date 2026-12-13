@@ -213,7 +213,8 @@ a preset's tags on the page is owed too (the field is in the preset's own file a
 
 ## What never travels
 
-Three rules, in the code, with a test each:
+Three rules, in the code, with a test each (and since 2026-12-13 a fourth, of what a player may offer of their own
+library at all: "Only what was created with the network", below):
 
 1. **Nothing of a module that needs files of its player's.** A module one of whose asset folders is
    required and names files (every emulator) is excluded whole: not its firmware, not its presets, not a
@@ -235,6 +236,74 @@ module's note, within two minutes of it, and unchanged since is the module's: ne
 first tier, and said so to the player's other Pungs (`shareFile.Theirs`), which remember its bytes
 (`<data>/network/module-presets.json`), so a copy that came before is known too. A module's preset the player
 changes is theirs. A module's factory presets are references in the network, never files (netfactory.go).
+
+## Only what was created with the network (2026-12-13, `src/origin.go`, `src/originmove.go`)
+
+The owner's rule: **only what a player created with the network is offered to other players**, and Pung decides
+that by itself. A library holds what its player made and what they bought, and the sharing switches could not tell
+the two apart: a commercial bank dropped into a folder went to every other player the moment sharing was on. He runs
+the network himself, with no company and no lawyer between him and a claim, so that had to end; and asking the
+player at each share ("is this yours?") was the friction that would have ended the sharing instead. So there is no
+question and no new switch.
+
+**Among a player's own deployments nothing of this applies**: everything of theirs travels as before (the first
+tier). This decides what is OFFERED TO OTHERS, in one place for a preset (`readPresetAs`) and one for a stack
+(`readStackAs`).
+
+A preset is offered when all of this holds:
+
+1. **It was saved in Pung by its player**, on one of their own deployments. A save writes where and when
+   (`pungMeta.Made`: the deployment's certificate fingerprint); another player's file, exported and copied in,
+   names a deployment that is not theirs. On a Move, where the player saves on the Move itself, the save is **seen** (below).
+2. **It was not saved from what was brought in** (`pungMeta.Brought`): a preset that came as a file, one saved
+   from such a preset, one saved from a bank the instrument does not ship (`src/own-banks.json`,
+   `scripts/own-banks.py`: only the instruments that take files of their player's can have such a bank, 11 today).
+   The mark is written at the save (`lineage`), and at a save over a preset (`savedOver`), and it is inherited: a
+   preset saved from one that stays home stays home.
+3. **Its sound does not lean on a file of its player's** (`stateLeans`): a sample, a soundfont, a bank file named
+   by the state, under one of the folders the instrument takes its player's files in.
+4. Its instrument is on the network at all (rule 1 of "What never travels").
+
+What is built on something taken from the network is the network's all along (`OnNet`), with its maker's credit;
+a copy as it came is its maker's, as before. **What a Pung saved before it learned the rule counts as made**
+(`<data>/origin-since`, written the first time a Pung with the rule runs; a preset says when it was saved,
+`pungMeta.Created`). A file with no word of Pung's at all is one that was brought in, on a Push and a computer; on
+a Move, which kept no record, what it held before that day goes on as it did. pung.live's seeder is the one door
+for work made elsewhere: what it holds was brought in for its maker with their word, and it offers all of it.
+
+A stack follows the same rule: it says which deployment kept it (`made_on.by`, `madeOnHere`) and when (`taken`);
+a patch says so where its device's sound was loaded from what was brought in (`stackDoc.Brought`); and a device
+whose state names a file of its player's keeps the whole stack home (`factsOfStack`).
+
+**On a Move the save is seen** (`originmove.go`, `docs/PUNG-MOVE.md`; the owner: "I would assume that a lot of
+presets are created in the move - isn't there a smarter way?"). There the player saves on the Move itself, in a
+file that knows nothing of Pung. The Move's slots are written to disk every few seconds with the sound each
+component holds, and a preset saved there is a new file holding that same sound. A file that appears while a slot
+holds its sound was saved from that slot: made here. A file that appears with a sound no slot holds, then or in the
+fifteen seconds after, was put there. What it was built on is on disk too: a slot's file names the preset each
+component was loaded from or last saved as (`user_preset`); what Pung Sync loaded into a slot itself is noted
+(`loaded`), since that record does not move then. The file gets the same note a save in Pung writes, so the
+player's other Pungs know it as the Move does. Measured on the owner's Move: "Rhodeland2" equalled slot 3's sound
+on disk 2.8 s before the save and 2.4 s after. What is not seen stays home: a preset saved while Pung Sync did not
+run, one of a send or master effect (in no slot's file), and one of an instrument that holds files of its player's
+on the Move where its state is the patch itself (`holdsPlayersFiles`: Dexed with a cartridge added). **Vivace**
+names its sound by a file: one of its own (made), a file of the player's (leans), or a sound carried there inside a
+preset (its line is known only where the preset the slot was loaded from holds that very sound; the witness then
+puts the sound into the preset, as a save in Pung does, so it plays on every Pung; saved with no edit it is a copy
+of its maker's and marked as one). **The witness has not run on a real Move** as of 2026-12-13: built against the
+files the owner's Move wrote, held by `originmove_test.go`.
+
+**What the player sees**: My library has a column **Network** beside Made by: *shared*, *not shared* (they share no
+presets), *stays with you* with the reason as its title, *its maker's* (`shareOf`, `userRow.Share`). Setup's line
+under the two sharing boxes says the rule in one sentence. Nothing asks them anything.
+
+Tests: `origin_test.go` (what leans, what is offered by where it came from, a file brought in, a library's offer, a
+stack's origin, the list's column), `originmove_test.go` (a save seen, a file put in, what a slot was loaded from
+across a restart, Vivace's three kinds of pointer and a copy, an instrument that holds its player's files, a save
+over a preset whose note the sync put back). The sums cache carries the facts (`sumsVersion` v4).
+
+**Owed**: the witness on a real Move; the Push's own list saying the same; a stack's reason in the Stacks list;
+a rack device that is not playing has no line (its patch is kept as it stands).
 
 ## Membership: the network grant
 

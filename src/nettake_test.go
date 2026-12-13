@@ -30,9 +30,9 @@ func bankWorld(t *testing.T, n int, maker string) (a, b *dep, bankID string) {
 	}
 	for i := 1; i <= n; i++ {
 		name := fmt.Sprintf("Bank Preset %02d", i)
-		var meta *pungMeta
+		meta := madeMeta(a) // (saved in Pung: what is offered to others, origin.go)
 		if maker != "" {
-			meta = &pungMeta{Maker: maker}
+			meta.Maker = maker
 		}
 		if _, err := a.h.sounds.store.SaveAs("free", name, fmt.Sprintf(`{"cutoff":0.%02d}`, i), meta); err != nil {
 			t.Fatal(err)
@@ -262,7 +262,7 @@ func TestABankIsCreditedToItsPresetsMaker(t *testing.T) {
 // Presets of more than one maker: the collection is its player's.
 func TestAMixedCollectionIsItsPlayers(t *testing.T) {
 	a, _, _ := bankWorld(t, 3, "Lucy Blake")
-	if _, err := a.h.sounds.store.SaveAs("free", "Alex Own", `{"cutoff":0.99}`, nil); err != nil {
+	if _, err := a.h.sounds.store.SaveAs("free", "Alex Own", `{"cutoff":0.99}`, madeMeta(a)); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range a.h.colls.all() {

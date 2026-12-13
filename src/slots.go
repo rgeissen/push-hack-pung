@@ -71,6 +71,8 @@ type Host struct {
 	moveLive       *moveLive
 	modPresetsOnce sync.Once // presets their modules wrote themselves (modpresets.go)
 	modPresets     *modulePresets
+	witnessOnce    sync.Once // on a Move: presets seen being saved in Schwung (originmove.go)
+	witness        *moveWitness
 	vst3Dir        string        // where Pung.vst3 goes (the -vst3-dir flag): known from the start, before its classes are written
 	secure         *secureLink   // https, where this deployment has a certificate (secure.go)
 	contract       contractState // the Set contract on this installation (contractold.go)

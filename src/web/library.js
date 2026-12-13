@@ -132,6 +132,15 @@
     if (!md) return `<span class="lib-made you">you</span>`;
     return `<span class="lib-made net" title="Taken from the network as it came: ${esc(md.by ? md.by + "'s" : "its maker's")} sound. Change it and it is yours"><i class="net-mark" aria-label="from the network"></i>${esc(md.by || "the network")}</span>`;
   }
+  // shareOf: whether other players are offered a preset, in a column of its own (the owner, 2026-12-13: only what
+  // was created with the network is shared, and Pung decides it by itself): "shared", "not shared" while the player
+  // shares no presets, "stays with you" with the reason for what was brought in, and its maker's for a copy
+  const SHARE = { shared: ["shared", "on"], can: ["not shared", "can"], home: ["stays with you", "home"], maker: ["its maker's", "mk"] };
+  function shareOf(r) {
+    const s = r.kind === "user" && r.u && SHARE[r.u.share];
+    if (!s) return `<span class="lib-share"></span>`;
+    return `<span class="lib-share ${s[1]}" title="${esc(r.u.share_why || "")}" tabindex="0">${s[0]}</span>`;
+  }
   function paintWaves() {
     if (!PL) return;
     document.querySelectorAll("#lib-list canvas.lib-wf").forEach((cv) => {
@@ -332,7 +341,7 @@
         `<span class="acts">${m.user.length ? `<a class="tool" href="/api/sounds/${encodeURIComponent(m.id)}/export" download>Export</a>` : ""}` +
         `<label class="tool file">Import…<input type="file" data-import="${esc(m.id)}" accept=".zip,.json,application/zip,application/json" multiple></label></span></header>`;
       if (!rows.length) { html += `<p class="sub">No presets of yours yet: ${MOVE_LIB ? "one saved in Schwung on this Move, or on another of your Pungs, appears here." : "Save As in the device's Preset section, or on the Push, keeps one."}</p></section>`; return; }
-      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span>Made by</span><span></span><span></span></div><ul class="lib-sounds">`;
+      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span>Made by</span><span>Network</span><span></span><span></span></div><ul class="lib-sounds">`;
       rows.forEach((r) => {
         const k = key(m.id, r.ref.source === "user" ? r.name : `f:${r.ref.bank}:${r.ref.index}`);
         const loadBtns = loadControl(k, r, devs, MOVE_LIB && r.kind === "user" ? slotsOf(m.id) : []);
@@ -357,7 +366,7 @@
               (r.kind === "user" ? `<canvas class="lib-wf" data-k="${esc(k)}" aria-hidden="true"></canvas>` : `<span class="lib-wf"></span>`) : "";
           // a row in columns: play, waveform, name, its tags, what can be done, the star
           line = `${hear || '<span></span><span></span>'}<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>` +
-            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}${madeBy(r)}<span class="lib-acts">${loadBtns}` +
+            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}${madeBy(r)}${shareOf(r)}<span class="lib-acts">${loadBtns}` +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Its collections">Collect</button>` : "") +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Rename</button>` +
                                  `<button type="button" class="ico" data-act="delete" data-k="${esc(k)}" title="Delete" aria-label="Delete ${esc(r.name)}">Delete</button>` : "") +

@@ -128,6 +128,7 @@ func (h *Host) syncAlone(stop chan struct{}) {
 	if schwungHomeDir != "" {
 		go h.watchKeepRequests(schwungHomeDir, stop) // (the tool's "keep this Set": schwungslots.go)
 		go h.watchMoveSets(schwungHomeDir, stop)     // (every Move Set's companion, for Live: movecompanion.go)
+		go h.witnessSaves(schwungHomeDir, stop)      // (a preset saved in Schwung is seen being made: originmove.go)
 	}
 	time.AfterFunc(5*time.Second, backgroundThreads) // (the threads the sync made since the start give way too: lockboost_linux.go)
 	log.Printf("%s: the sync alone (no engine here); the press at the machine comes from 127.0.0.1", here.Name)

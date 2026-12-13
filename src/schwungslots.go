@@ -233,7 +233,7 @@ func (h *Host) schwungStackOf(home string, slots []schwungSlot, set string, carr
 	host, _ := os.Hostname()
 	st := &setStack{Format: setStackFormat, Name: set,
 		Host:   map[string]string{"kind": "rack", "app": "schwung", "pung": buildVersion},
-		MadeOn: map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host},
+		MadeOn: h.madeOnHere(host),
 		Taken:  time.Now().UTC().Format(time.RFC3339), Entries: []stackEntry{}}
 	lay := &rackLayout{Chains: []rackChainDoc{}}
 	for _, x := range slots {
@@ -278,6 +278,7 @@ func (h *Host) schwungStackOf(home string, slots []schwungSlot, set string, carr
 				sound = stateName(c.State)
 			}
 			doc := &stackDoc{Format: stackFormat, Name: sound, Sound: sound, Modules: []stackModule{m}, MadeOn: st.MadeOn, Taken: st.Taken}
+			doc.Brought = h.moveWitnessFor(home).broughtIn(x.Slot-1, c.Comp, c.Module) // (what the slot was loaded from: originmove.go)
 			if doc.Name == "" {
 				doc.Name = c.Name
 			}
@@ -635,6 +636,7 @@ func (h *Host) schwungRoutes(mux *http.ServeMux, home string) {
 			fail(w, 502, "%v", err)
 			return
 		}
+		h.moveWitnessFor(home).loaded(in.Slot-1, in.Comp, in.Module, name) // (what a preset saved from this slot is built on: originmove.go)
 		writeJSON(w, 200, map[string]any{"ok": true, "name": name, "slot": in.Slot, "comp": in.Comp, "how": how})
 	})
 }

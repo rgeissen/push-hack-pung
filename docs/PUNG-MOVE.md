@@ -213,6 +213,19 @@ A service hook (so the boot target can go: done by Schwung's author in 1.10.0, a
 summon for a tool's screen (so the question comes up by itself), whether the `pung` tool belongs in Schwung's catalogue, and the standing fact that
 Schwung's preset files are the exchange format and stay Schwung's. Nothing here changes a byte of Schwung.
 
+## A preset saved in Schwung is seen being made (2026-12-13, `src/originmove.go`)
+
+Only what a player created with the network is offered to other players (`docs/OPEN-NETWORK.md`, "Only what was
+created with the network"). On a Move the player saves in Schwung, whose file knows nothing of Pung, so Pung Sync
+watches two of Schwung's own places and changes neither: the slots of the active Set as Schwung saves them
+(`set_state/<set>/slot_<n>.json`, each component's sound and the User Preset it is on), and the preset folders of
+the instruments in those slots. A preset file that appears while a slot holds its sound was saved from that slot
+and gets Pung's note (made here, and what it was built on); one that appears with a sound no slot holds was put
+there and stays with its player. Every two seconds: four `stat`s, one folder listing for each instrument in a slot,
+and a file read only when something moved. A Vivace preset saved in Schwung names its sound by a file; where that
+is a sound carried to this Move, the witness puts the sound into the preset so it plays on the player's other Pungs
+(before this, such a preset reached a Push as a name with no sound behind it). **Not run on a real Move yet.**
+
 ## Live on a Move: Schwung's Set (2026-12-08)
 
 The owner: a section for the Move "like the one we have for the other deployments - that shows the status that we

@@ -142,7 +142,12 @@ type libFact struct {
 	// besides; TakenSound: for a copy taken from the network, the sound it came
 	// as. A preset of the player's whose Sound is one they took is the maker's
 	// however it was saved (Save As, Schwung's own browser): scanLibrary
-	Sound      string `json:"sound,omitempty"`
+	Sound string `json:"sound,omitempty"`
+	// where a preset came from, as its file says it (origin.go: factsOfPreset); what is offered goes by it
+	Home       string `json:"home,omitempty"`
+	MadeBy     string `json:"made_by,omitempty"`
+	Created    string `json:"created,omitempty"`
+	Net        bool   `json:"net,omitempty"`
 	TakenSound string `json:"taken_sound,omitempty"`
 }
 
@@ -171,7 +176,7 @@ func newSumCache(path string) *sumCache {
 // reading decides (2: a copy taken from the network is not an item, on any
 // of its player's Pungs) changes it, or a file read before keeps the old
 // verdict for as long as it does not move.
-const sumsVersion = "v3|"
+const sumsVersion = "v4|" // (4: where a preset came from, origin.go)
 
 func sumKey(path string, size int64, mod time.Time) string {
 	return fmt.Sprintf("%s%s|%d|%d", sumsVersion, path, size, mod.UnixNano())
@@ -486,6 +491,9 @@ func (n *network) scanDir(kind, module, dir string, old map[string]*libDir) *lib
 	return ld
 }
 
+// errStaysHome: a preset that is its player's alone (origin.go)
+var errStaysHome = errors.New("it stays with its player: not created with the network")
+
 func (n *network) readPreset(path, module string) (netItem, error) {
 	return n.readPresetBy(path, module, n.nick())
 }
@@ -494,6 +502,13 @@ func (n *network) readPreset(path, module string) (netItem, error) {
 // maker (its sharer's, or for an object held for the network its maker's as
 // the network knew it: heldItems)
 func (n *network) readPresetBy(path, module, sharer string) (netItem, error) {
+	return n.readPresetAs(path, module, sharer, false)
+}
+
+// readPresetAs: the same; held: the original bytes of something taken from the network, kept here for its maker
+// (heldItems). That is the network's own, whoever saved it and wherever: the rule of what a player may offer of
+// their library (origin.go) is not asked of it.
+func (n *network) readPresetAs(path, module, sharer string, held bool) (netItem, error) {
 	fi, err := os.Stat(path)
 	if err != nil || fi.Size() > netItemMax {
 		return netItem{}, errors.New("not a preset")
@@ -534,10 +549,20 @@ func (n *network) readPresetBy(path, module, sharer string) (netItem, error) {
 		if s.Pung != nil {
 			mine, by = s.Pung.Tags, cleanNick(s.Pung.Maker)
 		}
-		return libFact{Name: s.Name, Tags: cleanTags(mine), By: by, Copy: copyOf, Sound: sound, TakenSound: taken}, nil
+		of := factsOfPreset(module, n.h.playerSpecs(module), s.Pung, s.State)
+		return libFact{Name: s.Name, Tags: cleanTags(mine), By: by, Copy: copyOf, Sound: sound, TakenSound: taken,
+			Home: of.Home, MadeBy: of.MadeBy, Created: of.Created, Net: of.Net}, nil
 	})
 	if err != nil {
 		return netItem{copyOf: f.Copy, takenSound: f.TakenSound}, err
+	}
+	// only what was created with the network is offered to other players (origin.go): a preset that was brought in,
+	// or leans on a file of its player's, stays with them and their own deployments. pung.live's seeder offers what
+	// it holds: that was brought in for its maker, with their word.
+	if !held && !n.seeder() {
+		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path)}, fi.ModTime()); why != "" {
+			return netItem{copyOf: f.Copy, takenSound: f.TakenSound}, errStaysHome
+		}
 	}
 	// what the sound is, in Live's words (sndtags.go): its player's own
 	// tags travel; the rest is worked out here and by whoever receives it.
@@ -554,7 +579,11 @@ func (n *network) readPresetBy(path, module, sharer string) (netItem, error) {
 
 // readStack: a stack this deployment keeps, and the modules it names. A
 // stack that names a module of the other tier's kind is not offered at all.
-func (n *network) readStack(path string) (netItem, error) {
+func (n *network) readStack(path string) (netItem, error) { return n.readStackAs(path, false) }
+
+// readStackAs: the same; held: the original of a stack taken from the network, kept here for its maker (as a
+// preset's: readPresetAs)
+func (n *network) readStackAs(path string, held bool) (netItem, error) {
 	fi, err := os.Stat(path)
 	if err != nil || fi.Size() > netItemMax {
 		return netItem{}, errors.New("not a stack")
@@ -575,15 +604,25 @@ func (n *network) readStack(path string) (netItem, error) {
 			if mark.Sum == "" || mark.Sum == stackContentSum(raw) {
 				return libFact{Bad: true, Copy: mark.From}, nil
 			}
-			return libFact{Name: name, Mods: mods, Copy: mark.From}, nil
+			return libFact{Name: name, Mods: mods, Copy: mark.From, Net: true}, nil
 		}
 		if name == "" {
 			name = strings.TrimSuffix(filepath.Base(path), ".json")
 		}
-		return libFact{Name: name, Mods: mods}, nil
+		of := factsOfStack(raw, n.h.playerSpecs)
+		return libFact{Name: name, Mods: mods, Home: of.Home, MadeBy: of.MadeBy, Created: of.Created}, nil
 	})
 	if err != nil {
 		return netItem{copyOf: f.Copy}, err
+	}
+	// only what was created with the network is offered to other players (origin.go): a stack kept in Pung on one
+	// of its player's deployments, no device of it loaded from what was brought in or leaning on a file of theirs
+	if !held && !n.seeder() {
+		// (a copy taken before copies said so themselves is known by the list of what was taken here: changed
+		// since, it is built on the network as any other)
+		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path)}, fi.ModTime()); why != "" {
+			return netItem{copyOf: f.Copy}, errStaysHome
+		}
 	}
 	// a module whose files are its player's keeps the whole stack off the
 	// network (and is not cached: a module installed later changes this)
@@ -1335,9 +1374,9 @@ func (n *network) heldItems(kind string, have, copies map[string]bool) []netItem
 			if note.Item.Module == "" || notModule(note.Item.Module) || n.excluded(note.Item.Module) {
 				continue
 			}
-			it, err = n.readPresetBy(p, note.Item.Module, note.Item.By)
+			it, err = n.readPresetAs(p, note.Item.Module, note.Item.By, true)
 		} else {
-			it, err = n.readStack(p)
+			it, err = n.readStackAs(p, true)
 			if err == nil && note.Item.By != "" {
 				it.By = note.Item.By
 			}
@@ -1423,7 +1462,7 @@ func (n *network) heldSounds() map[string]string {
 		if err != nil || json.Unmarshal(raw, &note) != nil || note.Item.Module == "" || notModule(note.Item.Module) {
 			continue
 		}
-		if it, err := n.readPresetBy(filepath.Join(dir, id+".json"), note.Item.Module, note.Item.By); err == nil && it.sound != "" {
+		if it, err := n.readPresetAs(filepath.Join(dir, id+".json"), note.Item.Module, note.Item.By, true); err == nil && it.sound != "" {
 			out[it.sound] = id
 		}
 	}

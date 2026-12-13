@@ -1278,6 +1278,20 @@ this network by letting pung core participate as a client."*
   SIGNED pack names (`modpack.go`), so a member can hand over a module and nothing else. The install
   path is unchanged: a peer is one more source in `assetSources`, and the store keeps the package
   afterwards (`netstore.go`), which is also why an install needs no network a second time.
+- **Only what was created with the network is offered to other players** (the owner's rule, 2026-12-13;
+  `src/origin.go`, `src/originmove.go`, `docs/OPEN-NETWORK.md`): decided by Pung, with no question to the player.
+  A preset is offered when it was saved in Pung on one of its player's own deployments (`pungMeta.Made`), not
+  saved from what was brought in (`Brought`), and its sound leans on no file of theirs (`stateLeans`); a stack the
+  same (`made_on.by`, `stackDoc.Brought`, `factsOfStack`). On a Move a save in Schwung is SEEN (a new preset
+  file whose sound a slot holds: `moveWitness`). Among a player's own deployments nothing of it applies. What
+  bit while building it: **a file a test or a reader finds "not offered" is now usually the rule** (a test
+  that writes a preset or a stack by hand gives it `madeMeta(d)` or `madeOnHere`); **held originals are read past
+  the rule** (`readPresetAs(..., held)`), or every taken object stops being held; **Schwung's record of which
+  preset a slot is on changes only at the slot's next save**, so a stamp must remember the record it saw
+  (`w.rec`) or the stale one undoes it; the sync puts Pung's note back when Schwung saves over a preset
+  (`keepPungBlock`), so the witness judges files WITH a note too; and **a Host with no data folder must write
+  nothing** (`originID` once left `src/origin-id` behind). After the pack changed for an instrument that takes
+  files of its player's: `python3 scripts/own-banks.py`. **Not seen on a real Move** as of that day.
 - **Three rules, in code, with a test each** (`network_test.go`): a module that needs files of its
   player's (an emulator) is on this network in no shape - not its firmware, not a preset for it, not a
   stack that names it; **what came from the network is never offered on** (without it an item bounces

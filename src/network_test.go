@@ -783,10 +783,28 @@ func keepInStore(t *testing.T, d *dep, sha string, raw []byte) {
 func givePreset(t *testing.T, d *dep, module, name string) {
 	t.Helper()
 	netSounds(d)
-	if _, err := d.h.sounds.store.SaveAs(module, name, `{"cutoff":0.5}`, nil); err != nil {
+	// (saved in Pung by its player, as a save is: only what was created with the network is offered, origin.go)
+	if _, err := d.h.sounds.store.SaveAs(module, name, `{"cutoff":0.5}`, madeMeta(d)); err != nil {
 		t.Fatalf("a sound: %v", err)
 	}
 	d.h.netw.scanLibrary()
+}
+
+// madeMeta: what a save in Pung on this deployment writes about a sound (sounds_device.go, SaveAs)
+func madeMeta(d *dep) *pungMeta {
+	return &pungMeta{Created: time.Now().UTC().Format(time.RFC3339), Made: d.h.madeHere()}
+}
+
+// savedMeta: what a device's Save As writes about a sound saved from `from` (sounds_device.go, SaveAs): made here,
+// and whether what it was saved from was brought in or came from the network
+func savedMeta(d *dep, module string, from *soundRef) *pungMeta {
+	m := madeMeta(d)
+	if from != nil {
+		f := *from
+		m.From = &f
+		m.Brought, m.OnNet = d.h.lineage(module, from)
+	}
+	return m
 }
 
 // netSounds: a sound library and a place for stacks (newDep makes neither)
@@ -802,7 +820,9 @@ func netSounds(d *dep) {
 // giveStack: a stack this deployment keeps, naming these modules
 func giveStack(t *testing.T, d *dep, name string, modules []string) {
 	t.Helper()
-	doc := map[string]any{"pung_stack": 1, "name": name, "modules": []map[string]any{}}
+	// (kept in Pung on this deployment: what the network is offered, origin.go)
+	doc := map[string]any{"pung_stack": 1, "name": name, "modules": []map[string]any{},
+		"made_on": d.h.madeOnHere("test"), "taken": time.Now().UTC().Format(time.RFC3339)}
 	list := []map[string]any{}
 	for i, m := range modules {
 		role := "synth"

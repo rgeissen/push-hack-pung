@@ -161,7 +161,7 @@ func (r *rack) patchOf(rd *rackDevice) *stackDoc {
 		st.Sound, st.Name = rd.Sound, rd.Sound
 	}
 	host, _ := os.Hostname()
-	st.MadeOn = map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host}
+	st.MadeOn = r.h.madeOnHere(host)
 	st.Taken = time.Now().UTC().Format(time.RFC3339)
 	r.h.stackFill(st)
 	return st
@@ -178,7 +178,7 @@ func (r *rack) stackLocked() *setStack {
 	host, _ := os.Hostname()
 	st := &setStack{Format: setStackFormat, Name: r.name,
 		Host:   map[string]string{"kind": "rack", "pung": buildVersion},
-		MadeOn: map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host},
+		MadeOn: r.h.madeOnHere(host),
 		Taken:  time.Now().UTC().Format(time.RFC3339), Entries: []stackEntry{}}
 	lay := &rackLayout{Chains: []rackChainDoc{}, MasterGain: r.masterGain, Limiter: r.limiter, Tempo: r.tempo}
 	needs, fw := &stackNeeds{}, map[string]bool{}

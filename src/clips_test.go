@@ -360,7 +360,7 @@ func TestThePageHearsThePlayersOwnPresets(t *testing.T) {
 	a := newDep(t, "A", true)
 	netSounds(a)
 	for _, m := range []string{"free", "emu"} {
-		if _, err := a.h.sounds.store.SaveAs(m, "Warm Pad", `{"cutoff":0.5}`, nil); err != nil {
+		if _, err := a.h.sounds.store.SaveAs(m, "Warm Pad", `{"cutoff":0.5}`, madeMeta(a)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -411,7 +411,7 @@ func TestAPresetIsCreditedToTheMakerItsFileNames(t *testing.T) {
 	netWorld(t)
 	a := newDep(t, "A", true)
 	joinNetwork(t, a, "Alex", netShares{Presets: true})
-	if _, err := a.h.sounds.store.SaveAs("free", "Bells of Joy", `{"cutoff":0.5}`, &pungMeta{Maker: "Lucy Blake"}); err != nil {
+	if _, err := a.h.sounds.store.SaveAs("free", "Bells of Joy", `{"cutoff":0.5}`, &pungMeta{Maker: "Lucy Blake", Made: a.h.madeHere()}); err != nil {
 		t.Fatal(err)
 	}
 	givePreset(t, a, "free", "My Own")

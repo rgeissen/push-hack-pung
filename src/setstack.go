@@ -168,7 +168,7 @@ func (h *Host) setStackOf(carry bool) (*setStack, error) {
 	}
 	host, _ := os.Hostname()
 	st := &setStack{Format: setStackFormat, Host: map[string]string{"kind": "live"},
-		MadeOn: map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host},
+		MadeOn: h.madeOnHere(host),
 		Taken:  time.Now().UTC().Format(time.RFC3339), Entries: []stackEntry{}}
 	var devs []*device
 	if h.prov != nil {

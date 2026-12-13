@@ -67,6 +67,13 @@ type pungMeta struct {
 	TakenState string `json:"taken_state,omitempty"`
 	TakenID    string `json:"taken_id,omitempty"`    // and the object it was on the network (heldItems)
 	TakenMaker string `json:"taken_maker,omitempty"` // and who made it, as the network named them (the list's "Made by")
+	// Where it came from, for what is offered to other players (origin.go: only what was created with the network).
+	// Made: it was saved in Pung by its player, on that deployment. Brought: why it stays with its player, where a
+	// save or an import decided it (it came as a file; it was saved from one that did; from a bank of the player's
+	// own). OnNet: it is built on something taken from the network.
+	Made    *soundMade `json:"made,omitempty"`
+	Brought string     `json:"brought,omitempty"`
+	OnNet   bool       `json:"on_network,omitempty"`
 }
 
 type soundStore struct {

@@ -226,7 +226,7 @@ func TestAPlayersOwnTagsAreReadFromTheSound(t *testing.T) {
 	a := newDep(t, "A", true)
 	joinNetwork(t, a, "Alex", netShares{Presets: true})
 	netSounds(a)
-	meta := &pungMeta{Created: time.Now().UTC().Format(time.RFC3339),
+	meta := &pungMeta{Created: time.Now().UTC().Format(time.RFC3339), Made: a.h.madeHere(),
 		Tags: []string{"Sounds|Lead", "Character|Punchy", "Sounds|Nonsense"}}
 	if _, err := a.h.sounds.store.SaveAs("braids", "Whatever", `{"a":1}`, meta); err != nil {
 		t.Fatal(err)

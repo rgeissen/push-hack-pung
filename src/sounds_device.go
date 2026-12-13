@@ -568,6 +568,9 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 		f := *from
 		meta.From = &f
 	}
+	// saved here, by its player: and whether what it was saved from was brought in or came from the network (origin.go)
+	meta.Made = lib.h.madeHere()
+	meta.Brought, meta.OnNet = lib.h.lineage(d.c.module, from)
 	got, err := lib.store.SaveAs(d.c.module, name, st, meta)
 	lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 	if err != nil {
@@ -602,6 +605,7 @@ func (lib *soundLib) Save(d *device) error {
 		return err
 	}
 	_, meta, _ := lib.store.Read(d.c.module, cur.Name)
+	meta = lib.h.savedOver(d.c.module, cur, meta) // (origin.go)
 	if err := lib.store.Save(d.c.module, cur.Name, st, meta); err != nil {
 		lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 		return err
@@ -743,7 +747,7 @@ func (lib *soundLib) Import(module string, data []byte) (added []string, skipped
 		if n == "" {
 			n = strings.TrimSuffix(filepath.Base(name), ".json")
 		}
-		got, err := lib.store.SaveAs(module, n, stateFromFile(doc.State), doc.Pung)
+		got, err := lib.store.SaveAs(module, n, stateFromFile(doc.State), lib.h.broughtIn(doc.Pung))
 		if err != nil {
 			skipped = append(skipped, name+": "+err.Error())
 			return
@@ -823,6 +827,10 @@ type userRow struct {
 	// Made: who made it, where that is not this player: a preset taken from the network whose sound is as it
 	// came, its maker's (the list's "Made by"; the owner, 2026-12-08). Changed, or the player's own: nothing here.
 	Made *userMade `json:"made,omitempty"`
+	// Share: whether other players are offered it, and why not where they are not (the list's "Network":
+	// soundtags.go, shareOf; only what was created with the network is: origin.go)
+	Share    string `json:"share,omitempty"`
+	ShareWhy string `json:"share_why,omitempty"`
 }
 
 type userMade struct {

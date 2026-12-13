@@ -429,7 +429,7 @@ func TestAChangedCopyIsThePlayersOwn(t *testing.T) {
 	onlyTheOriginal(t, w.b, "preset", holdPreset, w.preset, "Alex")
 
 	// Save As under a name of the player's: theirs (no note of the network)
-	if _, err := store.SaveAs("free", "Glass Pad Dark", `{"cutoff":0.2}`, &pungMeta{From: &soundRef{Source: "user", Name: w.presetCopy}}); err != nil {
+	if _, err := store.SaveAs("free", "Glass Pad Dark", `{"cutoff":0.2}`, savedMeta(w.b, "free", &soundRef{Source: "user", Name: w.presetCopy})); err != nil {
 		t.Fatal(err)
 	}
 	if got := offeredAs(w.b, "preset", "Glass Pad Dark"); len(got) != 1 {
@@ -708,7 +708,7 @@ func TestTheListSaysWhoMadeAPreset(t *testing.T) {
 		t.Fatalf("the copy does not keep its maker's name: %+v", meta)
 	}
 	// Bo's own
-	if _, err := store.SaveAs("free", "Bo Own", `{"cutoff":0.11}`, nil); err != nil {
+	if _, err := store.SaveAs("free", "Bo Own", `{"cutoff":0.11}`, madeMeta(w.b)); err != nil {
 		t.Fatal(err)
 	}
 	if got := madeIn(t, w.b, "free", "Bo Own"); got != nil {
@@ -795,7 +795,7 @@ func TestATakenPresetIsHeardByItsMakersRecording(t *testing.T) {
 		t.Fatalf("the taken preset's recording: %v", c)
 	}
 	// the player's own: none here
-	if _, err := w.b.h.sounds.store.SaveAs("free", "Bo Own", `{"cutoff":0.12}`, nil); err != nil {
+	if _, err := w.b.h.sounds.store.SaveAs("free", "Bo Own", `{"cutoff":0.12}`, madeMeta(w.b)); err != nil {
 		t.Fatal(err)
 	}
 	// changed: none (it is not the maker's sound any more)
@@ -822,7 +822,7 @@ func TestASoundTakenIsTheMakersHoweverItIsSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Save As, as a device's Save As writes it: a note naming the sound it was saved from, nothing of the network
-	if _, err := store.SaveAs("free", "Glass Pad Again", state, &pungMeta{From: &soundRef{Source: "user", Name: w.presetCopy}}); err != nil {
+	if _, err := store.SaveAs("free", "Glass Pad Again", state, savedMeta(w.b, "free", &soundRef{Source: "user", Name: w.presetCopy})); err != nil {
 		t.Fatal(err)
 	}
 	// and a file another program wrote, with no note at all

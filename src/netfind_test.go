@@ -25,7 +25,7 @@ func aLibrary(t *testing.T, d *dep, modules, each int) {
 		module := fmt.Sprintf("mod%02d", m)
 		for i := 0; i < each; i++ {
 			name := fmt.Sprintf("Sound %s %03d", module, i)
-			if _, err := d.h.sounds.store.SaveAs(module, name, fmt.Sprintf(`{"cutoff":%d}`, m*1000+i), nil); err != nil {
+			if _, err := d.h.sounds.store.SaveAs(module, name, fmt.Sprintf(`{"cutoff":%d}`, m*1000+i), madeMeta(d)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -318,8 +318,9 @@ func TestALibraryLargerThanTheOfferSaysSo(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	made, _ := json.Marshal(madeMeta(a)) // (saved in Pung by their player: what the network is offered, origin.go)
 	for i := 0; i < maxLibDirItems+50; i++ {
-		raw := fmt.Sprintf(`{"name":"S%d","module":"free","state":"{\"a\":%d}"}`, i, i)
+		raw := fmt.Sprintf(`{"name":"S%d","module":"free","state":"{\"a\":%d}","pung":%s}`, i, i, made)
 		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("S%d.json", i)), []byte(raw), 0o644); err != nil {
 			t.Fatal(err)
 		}

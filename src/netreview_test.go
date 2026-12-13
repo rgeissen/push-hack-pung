@@ -462,6 +462,7 @@ func TestAStackSavedWithinTheFoldersTickIsOffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(map[string]any{"pung_stack": 1, "name": "second",
+		"made_on": a.h.madeOnHere("test"), "taken": time.Now().UTC().Format(time.RFC3339),
 		"modules": []map[string]any{{"role": "synth", "id": "free"}}})
 	if err := os.WriteFile(filepath.Join(dir, "second.json"), raw, 0o644); err != nil {
 		t.Fatal(err)

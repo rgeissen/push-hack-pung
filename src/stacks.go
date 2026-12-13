@@ -89,6 +89,8 @@ type stackDoc struct {
 	// held then (netlib.go, markNetCopy): kept through a rename
 	FromNet  string `json:"from_network,omitempty"`
 	TakenSum string `json:"taken_sum,omitempty"`
+	// Brought: why it stays with its player, where the sound it was taken with was brought in (origin.go)
+	Brought string `json:"brought,omitempty"`
 }
 
 // chainDoc: a device's chain, as Slot.patch writes it
@@ -603,7 +605,15 @@ func (h *Host) stackOfDevice(d *device, carry bool) (*stackDoc, error) {
 		st.Name = d.c.Name
 	}
 	host, _ := os.Hostname()
-	st.MadeOn = map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host}
+	st.MadeOn = h.madeOnHere(host)
+	// what its sound was loaded from, where that was brought in: the stack stays with its player as the preset does
+	// (origin.go)
+	if h.sounds != nil {
+		d.snd.mu.Lock()
+		cur := d.snd.current
+		d.snd.mu.Unlock()
+		st.Brought, _ = h.lineage(d.c.module, cur)
+	}
 	st.Taken = time.Now().UTC().Format(time.RFC3339)
 	// the instrument's sound itself, where its state only names it
 	if carry && d.c.Kind == livedevice.Instrument {
