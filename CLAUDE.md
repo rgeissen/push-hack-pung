@@ -1294,6 +1294,14 @@ this network by letting pung core participate as a client."*
   files of its player's: `python3 scripts/own-banks.py`. Seen on the owner's Move the same evening (a Vivace preset saved in Schwung from
   a network sound: noted and completed in two seconds); **a Save pressed after a Save As writes the file again without the note** (the owner did, to be sure: I first took
   it for Schwung writing twice), and the witness notes it again. Read it there: `grep origin: /data/UserData/schwung/services/pung.log`.
+- **Vivace for a Move is released as a Schwung module** (2026-12-14; `docs/PUNG-MOVE.md`, "Vivace released for a
+  Move"): from a repository of its own, `rgeissen/schwung-vivace` (its `release.json` is what Schwung Manager's
+  "Install Custom Module" and the Pung Installer both read; `move/package-vivace.sh`, `installer/movevivace.go`).
+  Schwung's install merges a package into the module's folder file by file, so a player's own files there stay
+  (`presets/`, `carried/`): the installer's step does the same, and a test holds it. **`release.json` goes to
+  `main` after the release asset is there.** `installer/place_test.go` fails when the suite runs as root in the
+  build image (it takes a folder's write permission away, which root ignores): run the installer's tests with
+  the Mac's Go (`cd installer && ../build/tools/go/bin/go test ./...`).
 - **The network takes Pung 0.16.0 and later** (`netMinShare` in `src/network.go`; the site's `account/net.go` and
   `index/api.go`; `docs/OPEN-NETWORK.md`): an older Pung offers its whole library whatever the newer ones do, so a
   newer one shares no preset or stack with it, the directory does not take it and the index lists nothing of its.

@@ -227,6 +227,27 @@ is a sound carried to this Move, the witness puts the sound into the preset so i
 (before this, such a preset reached a Push as a name with no sound behind it). Seen on the owner's Move on
 2026-12-13 with a preset saved from a network sound (`docs/OPEN-NETWORK.md` has the record).
 
+## Vivace released for a Move (2026-12-14)
+
+On a Move the instruments are Schwung's to install, so Vivace reaches players there as a Schwung module, from a
+repository of its own, **`rgeissen/schwung-vivace`** (public; its README is `move/schwung-vivace/README.md` here):
+
+1. **Schwung Manager's "Install Custom Module, From GitHub URL"** reads that repository's `release.json` (version,
+   `download_url` of the release asset `vivace-module.tar.gz`) and merges the package into
+   `modules/sound_generators/vivace` file by file (`installTreeAtomically`: what else is in the folder stays, a
+   replaced library is a new file and Schwung marks a restart as needed).
+2. **The Pung Installer** (`installer/movevivace.go`, the card "Vivace for your Move" on the Move's last page) reads
+   the same `release.json`, checks the download by the `sha256` beside it and puts it on the same way over SSH.
+3. **Schwung's catalog**: the entry and a draft of the request are prepared in the site's notes
+   (`site/docs/SCHWUNG-CATALOG-VIVACE.md`); asking is the owner's decision.
+
+**A release of Vivace for the Move**, after a change to `native/vivace` is committed: `scripts/sync-native.sh`,
+`move/build-vivace.sh`, `move/check-vivace.sh`, `move/check-vivace-keys.sh`, `move/package-vivace.sh` (it refuses
+a build of an uncommitted tree or of another version; the same build gives the same bytes), then in a clone of the
+repository: `gh release create v<version> build/move/vivace-release/vivace-module.tar.gz`, and `release.json`
+committed to `main` AFTER the asset is there (Schwung reads `release.json` first). The installer's step is held by
+`installer/test/move/run.sh` (a first Vivace; one over an older Vivace with a player's own files in its folder).
+
 ## Live on a Move: Schwung's Set (2026-12-08)
 
 The owner: a section for the Move "like the one we have for the other deployments - that shows the status that we

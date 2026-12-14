@@ -51,11 +51,12 @@ type state struct {
 
 	// Target: where Pung goes: "push", "mac" (this computer, where it is one: mac.go), or "move" (an
 	// Ableton Move beside Schwung: move.go). "": not chosen yet.
-	Target     string    `json:"target"`
-	OnComputer bool      `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
-	Computer   string    `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
-	Mac        *macInfo  `json:"mac"`
-	Move       *moveInfo `json:"move"`
+	Target     string      `json:"target"`
+	OnComputer bool        `json:"on_computer"` // the installer can put Pung on this computer (a Mac, a PC)
+	Computer   string      `json:"computer"`    // what this computer is called on the page: "Mac", "PC" ("": neither)
+	Mac        *macInfo    `json:"mac"`
+	Move       *moveInfo   `json:"move"`
+	Vivace     vivaceState `json:"vivace"` // Vivace onto a Move, a step of its own (movevivace.go)
 	// MoveShown: the Move is offered, always since installer 0.7.0 (Pung Sync for Move, a beta: the owner,
 	// 2026-12-09, "make the installer official and qualify it as beta ... no need to hide it anymore").
 	// The page offers it where the release has a package for it (Latest.Move).
@@ -475,6 +476,15 @@ func api(w http.ResponseWriter, r *http.Request) {
 	case "/api/remove-push": // Pung off the Push (pushremove.go)
 		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "push" && !busy() && st.signer != nil {
 			go removePush(body.Everything)
+		}
+	case "/api/move-vivace": // Vivace onto the Move, among Schwung's instruments (movevivace.go)
+		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "move" && !busy() {
+			st.mu.Lock()
+			going := st.Vivace.Phase == "installing"
+			st.mu.Unlock()
+			if !going {
+				go installMoveVivace()
+			}
 		}
 	case "/api/remove-move": // Pung Sync off the Move (move.go)
 		if p := st.phase(); (p == "ready" || p == "failed" || p == "done") && st.target() == "move" && !busy() {
