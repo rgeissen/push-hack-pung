@@ -6,8 +6,8 @@ holds only what Pung itself offers there: an instrument of Pung's own, built for
 (move/build-vivace.sh; today Vivace alone). Its row on the Move's Instruments page has Install, and Pung Sync puts
 it among Schwung's instruments (src/movemodules.go).
 
-The catalog is made from a pack that names the instrument in the same version (the release's, dist/pung/catalog, or
-build/catalog): the entry is that pack's, with the Move's package, its size and its checksum in place of the
+The catalog is made from a pack that names the instrument in the same version (build/catalog, or the release's,
+dist/pung/catalog): the entry is that pack's, with the Move's package, its size and its checksum in place of the
 Push's, and the source where the release put it (pung.live/sources). The package is the one
 move/package-vivace.sh made (the same bytes Schwung's own install takes from the repository's release).
 
@@ -24,7 +24,7 @@ OUT = os.path.join(ROOT, "build", "move", "catalog")
 OFFERED = {"vivace": os.path.join(ROOT, "build", "move", "vivace-release")}
 
 def pack_entry(mid, version):
-    for p in ("dist/pung/catalog/catalog.json", "build/catalog/catalog.json"):
+    for p in ("build/catalog/catalog.json", "dist/pung/catalog/catalog.json"):
         try:
             c = json.load(open(os.path.join(ROOT, p)))
         except OSError:
