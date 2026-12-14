@@ -38,21 +38,13 @@ json.dump(rel, open(os.path.join(d, "release.json"), "w"), indent=2)
 json.dump({"pung": {"release": "http://rel:8000/release.json"}, "push_hack": {"ref": "v0.2.0-alpha", "version": "0.2.0-alpha"}},
           open(os.path.join(d, "install.json"), "w"), indent=2)
 PY
-# Vivace for the Move, where it was packaged (move/package-vivace.sh): staged as its release repository serves it
-VIV="$W/build/move/vivace-release"; VIVENV=""
-if [ -f "$VIV/vivace-module.tar.gz" ]; then
-  cp "$VIV/vivace-module.tar.gz" "$T/rel/"
-  python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); r["download_url"]="http://rel:8000/vivace-module.tar.gz"; json.dump(r,open(sys.argv[2],"w"))' "$VIV/release.json" "$T/rel/vivace-release.json"
-  VIVENV="-e PUNG_VIVACE_MOVE_JSON=http://rel:8000/vivace-release.json"
-  VIVV=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$VIV/release.json")
-fi
 docker build -q -t pung-fmove "$R" >/dev/null
 docker rm -f fmove rel minst >/dev/null 2>&1 || true; docker network create movenet >/dev/null 2>&1 || true
 # (SYS_PTRACE: Schwung Manager, as root, reads a running service's environment to take it up again after its own
 # restart; Docker denies root that across users without it. A Move's root has it.)
 docker run -d --init --cap-add SYS_PTRACE --name fmove --network movenet -v "$T/schwung":/fmove/bin:ro -v "$T/pkg":/fmove/pkg:ro pung-fmove >/dev/null
 docker run -d --name rel --network movenet -v "$T/rel":/rel pung-fmove python3 -m http.server 8000 --directory /rel >/dev/null
-docker run -d --name minst --network movenet -p 7003:7000 -v "$T":/inst -e HOME=/tmp/home -e PUNG_INSTALL_JSON=http://rel:8000/install.json $VIVENV \
+docker run -d --name minst --network movenet -p 7003:7000 -v "$T":/inst -e HOME=/tmp/home -e PUNG_INSTALL_JSON=http://rel:8000/install.json \
   pung-fmove sh -c 'mkdir -p /tmp/home && exec /inst/installer -no-browser -listen 0.0.0.0:7000 > /tmp/inst.out 2>&1' >/dev/null
 sleep 3
 token() { docker restart minst >/dev/null; sleep 3; TOKEN=$(docker exec minst cat /tmp/inst.out | grep -o '#[0-9a-f]*' | head -1 | tr -d '#'); }
@@ -93,24 +85,6 @@ token; WAS=$(docker exec fmove pidof pung)
 $PY "$R/ui_again.py" "http://127.0.0.1:7003/#$TOKEN" "$IP" "$T/shots" || rc=1
 chk "the service was started again with the program just put there" "test -n \"\$(pidof pung)\" && test \"\$(pidof pung)\" != $WAS && test \"\$(pidof pung | wc -w)\" = 1 && $SVC | grep -q '\"state\":\"running\"'"
 chk "the Move's own software was still not restarted" "test \"\$(pidof MoveOriginal)\" = $MOVEPID"
-if [ -n "$VIVENV" ]; then
-  V=/data/UserData/schwung/modules/sound_generators/vivace
-  echo "--- Vivace onto the Move, from the installer's last page (movevivace.go)"
-  token
-  $PY "$R/ui_vivace.py" "http://127.0.0.1:7003/#$TOKEN" "$IP" "$T/shots" || rc=1
-  chk "Vivace is among Schwung's sound generators, in the release's version" "grep -q '\"version\": *\"$VIVV\"' $V/module.json && test -f $V/dsp.so && test -d $V/factory && test -d $V/wavetables"
-  chk "as ableton's, and nothing of the staging is left" "test \"\$(stat -c %U $V/dsp.so)\" = ableton && test ! -e /data/UserData/pung/tmp/vivace-new"
-  chk "the Move's own software was not restarted for it" "test \"\$(pidof MoveOriginal)\" = $MOVEPID"
-  # a player's own files in Vivace's folder, and a library that is there (a slot plays it)
-  docker exec -u ableton fmove sh -c "mkdir -p '$V/presets/My Bank' $V/carried/Shared && echo mine > '$V/presets/My Bank/Lead 1.vital' && echo carried > $V/carried/Shared/x.vital && echo old > $V/dsp.so && ls -i $V/dsp.so | cut -d' ' -f1 > /tmp/dsp-inode && sed -i 's/\"version\": *\"[^\"]*\"/\"version\": \"0.0.1\"/' $V/module.json"
-  token
-  $PY "$R/ui_vivace.py" "http://127.0.0.1:7003/#$TOKEN" "$IP" "$T/shots" again || rc=1
-  chk "the older Vivace is the release's again" "grep -q '\"version\": *\"$VIVV\"' $V/module.json && ! grep -q '^old$' $V/dsp.so"
-  chk "the player's own files in its folder stayed" "grep -q mine '$V/presets/My Bank/Lead 1.vital' && grep -q carried $V/carried/Shared/x.vital"
-  chk "the library came as a new file (a slot that plays goes on with the one it loaded)" "test \"\$(ls -i $V/dsp.so | cut -d' ' -f1)\" != \"\$(cat /tmp/dsp-inode)\""
-else
-  echo "--- Vivace for the Move is not packaged here (move/package-vivace.sh): its step is not pressed"
-fi
 echo "--- the Move gets new host keys (as after an Ableton update); the installer run again knows it by its word"
 docker exec fmove sh -c 'rm -f /etc/ssh/ssh_host_* && ssh-keygen -A >/dev/null && pkill -HUP -x sshd'
 sleep 1

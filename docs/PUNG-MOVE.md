@@ -236,8 +236,10 @@ repository of its own, **`rgeissen/schwung-vivace`** (public; its README is `mov
    `download_url` of the release asset `vivace-module.tar.gz`) and merges the package into
    `modules/sound_generators/vivace` file by file (`installTreeAtomically`: what else is in the folder stays, a
    replaced library is a new file and Schwung marks a restart as needed).
-2. **The Pung Installer** (`installer/movevivace.go`, the card "Vivace for your Move" on the Move's last page) reads
-   the same `release.json`, checks the download by the `sha256` beside it and puts it on the same way over SSH.
+2. **Not the Pung Installer.** A card on its last page for a Move was built and pressed against the stand-in the
+   same day, and taken out again on the owner's word ("instead of offering vivace through the installer we should
+   offer it through the marketplace"): an instrument is offered where instruments are, on the Move's own
+   Instruments page (below, once built).
 3. **Schwung's catalog**: the entry and a draft of the request are prepared in the site's notes
    (`site/docs/SCHWUNG-CATALOG-VIVACE.md`); asking is the owner's decision.
 
@@ -245,8 +247,7 @@ repository of its own, **`rgeissen/schwung-vivace`** (public; its README is `mov
 `move/build-vivace.sh`, `move/check-vivace.sh`, `move/check-vivace-keys.sh`, `move/package-vivace.sh` (it refuses
 a build of an uncommitted tree or of another version; the same build gives the same bytes), then in a clone of the
 repository: `gh release create v<version> build/move/vivace-release/vivace-module.tar.gz`, and `release.json`
-committed to `main` AFTER the asset is there (Schwung reads `release.json` first). The installer's step is held by
-`installer/test/move/run.sh` (a first Vivace; one over an older Vivace with a player's own files in its folder).
+committed to `main` AFTER the asset is there (Schwung reads `release.json` first).
 
 ## Live on a Move: Schwung's Set (2026-12-08)
 

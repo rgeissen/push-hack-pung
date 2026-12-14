@@ -68,7 +68,6 @@ type moveInfo struct {
 	// boot target of its own, which the service takes away the first time it runs (move/tool/service.sh).
 	Services   bool   `json:"services"`    // Schwung Manager answers for services (1.10 or later)
 	Service    string `json:"service"`     // how Pung Sync's service stands there: running, stopped, not_enabled, failed, ... ("": none)
-	Vivace     string `json:"vivace"`      // the Vivace among Schwung's instruments there ("": none; movevivace.go)
 	BootTarget bool   `json:"boot_target"` // the boot target of before is still registered, or still the Move's start
 }
 
@@ -393,7 +392,6 @@ func inspectMove(c *client, addr string) moveInfo {
 		in.BootDefault = strings.TrimSpace(out)
 	}
 	in.Service, in.Services = moveService(c)
-	in.Vivace = moveVivaceVersion(c)
 	in.BootTarget = in.BootDefault == moveTargetID || c.ok("test -e "+moveTargets+"/"+moveTargetID)
 	// in step with the Move's start: Schwung Manager runs it, and starts it again with the Move
 	in.Synced = in.Service == "running" || in.Service == "starting" || in.Service == "restarting"

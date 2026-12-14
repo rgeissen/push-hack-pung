@@ -16,7 +16,7 @@
   async function tick() {
     if (closed) return;
     try { S = await call("state"); render(); showRide(); } catch (e) { gone(); }
-    if (!closed) setTimeout(tick, S && (/ing$/.test(S.phase) || S.scanning || (S.vivace && S.vivace.phase === "installing")) ? 400 : 1000);
+    if (!closed) setTimeout(tick, S && (/ing$/.test(S.phase) || S.scanning) ? 400 : 1000);
   }
   // the installer is no longer there. After a finished install that is the end of it, not a fault: the page
   // says what is installed and that the tab can go (the owner, 2026-12-07: "The installer has stopped, start
@@ -332,29 +332,6 @@
       <div class="row"><button class="btn primary" id="install" type="button">${label}</button>${m.pung ? `<button class="btn ghost" id="remove-move" type="button">Remove Pung Sync from this Move</button>` : ""}${back}</div>`;
   }
 
-  // Vivace for the Move: Pung's wavetable instrument as a Schwung module, put among Schwung's instruments with one
-  // press (movevivace.go). What it says: whether it is there and which, the newest where this run learned it, and
-  // while it goes on what it is doing.
-  function vivaceCard() {
-    const m = S.move || {}, v = S.vivace || {};
-    if (!m.schwung_ok) return "";
-    const has = m.vivace || "";
-    let body;
-    if (v.phase === "installing") {
-      const pct = v.total > 0 ? Math.min(100, Math.round((100 * v.done) / v.total)) : 0;
-      body = `<p class="sub" role="status">${esc(v.say || "Working")}${v.total > 0 && pct < 100 ? ` · ${pct}%` : ""}</p>`;
-    } else if (v.phase === "done") {
-      body = `<p role="status"><b>Vivace ${esc(v.version)} is on your Move.</b> ${v.restart
-        ? "A slot that plays Vivace now goes on with the one it loaded; the new one plays after the Move's next start."
-        : "Pick it in a slot: Schwung lists it among its sound generators."}</p>`;
-    } else {
-      const fail = v.phase === "failed" ? `<p class="sub" role="alert">${esc(v.error)}</p>` : "";
-      body = `<p>${has ? `Vivace ${esc(has)} is on this Move.` : "Vivace is not on this Move yet."} Pung's wavetable instrument, as a module in Schwung's slots: the same sounds as on a Push, a Mac and a PC. Your own files in its folder stay.</p>${fail}
-        <div class="row"><button class="btn${has ? " ghost" : ""}" id="move-vivace" type="button">${has ? "Put the newest Vivace on it" : "Put Vivace on this Move"}</button></div>`;
-    }
-    return `<div class="item" id="vivace-card"><span class="n">♪</span><div><p><b>Vivace for your Move</b> <span class="tag">beta</span></p>${body}</div></div>`;
-  }
-
   function doneMove() {
     const m = S.move || {};
     const at = m.ip4 || m.addr, here = at + ":7720";
@@ -366,7 +343,7 @@
     items.push(`<div class="item"><span class="n">3</span><div><p><b>Your Move Sets in Live,</b> and everything else Pung Sync for Ableton Move does: <a href="https://pung.live/move.html" target="_blank" rel="noopener">the guide ↗</a> and <a href="https://pung.live/move-faq.html" target="_blank" rel="noopener">questions and answers ↗</a>. Both are on your Move's own Pung Sync page too.</p></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung Sync ${esc(m.pung)} is on your Move</h1>${steps()}
       <div class="alert ok"><p>Pung Sync runs beside Schwung ${esc(m.schwung)}, as its background service, and starts with the Move. Its switch and its log are in Schwung Manager, under Modules, Pung Sync. Schwung plays the instruments and keeps its own store; Pung Sync keeps their files and your presets in step. You can close the installer, or keep it for the steps below.</p></div>
-      <div class="next">${items.join("")}${vivaceCard()}</div>
+      <div class="next">${items.join("")}</div>
       <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
   }
 
@@ -541,7 +518,6 @@
       if (confirm("Remove Pung Sync from this Move? Schwung, your presets and every file in Schwung's folders stay, and nothing restarts.")) act("remove-move");
     };
     on("remove-move", removeMove);
-    on("move-vivace", () => act("move-vivace"));
     on("remove-push", async () => {
       if (!confirm("Remove Pung from this Push? Its devices in your Sets fall silent, and it leaves your Pung account. Push Hack stays.")) return;
       const all = confirm("Also remove everything Pung kept on this Push (its sounds, ROMs, settings) and this computer's key? Choose this for a Push you give away. Cancel keeps them for a later install.");

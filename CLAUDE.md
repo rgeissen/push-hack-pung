@@ -1296,9 +1296,12 @@ this network by letting pung core participate as a client."*
   it for Schwung writing twice), and the witness notes it again. Read it there: `grep origin: /data/UserData/schwung/services/pung.log`.
 - **Vivace for a Move is released as a Schwung module** (2026-12-14; `docs/PUNG-MOVE.md`, "Vivace released for a
   Move"): from a repository of its own, `rgeissen/schwung-vivace` (its `release.json` is what Schwung Manager's
-  "Install Custom Module" and the Pung Installer both read; `move/package-vivace.sh`, `installer/movevivace.go`).
-  Schwung's install merges a package into the module's folder file by file, so a player's own files there stay
-  (`presets/`, `carried/`): the installer's step does the same, and a test holds it. **`release.json` goes to
+  "Install Custom Module" reads; `move/package-vivace.sh`). Schwung's install merges a package into the module's
+  folder file by file, so a player's own files there stay (`presets/`, `carried/`). **Pung's own update did
+  not** (`moveAssets` carried the declared folders alone and the old copy was thrown away: every Vivace device on
+  a carried sound came back on another after an update; fixed with `keepOwnFolders`, 2026-12-14, and the Push and
+  Mac catalogs went back to Vivace 0.1.6 that day: a catalog cannot keep a Pung of 0.16.0 from offering what its
+  own pack has, so a newer Vivace returns there only when 0.16.1 has been out a while). **`release.json` goes to
   `main` after the release asset is there.** `installer/place_test.go` fails when the suite runs as root in the
   build image (it takes a folder's write permission away, which root ignores): run the installer's tests with
   the Mac's Go (`cd installer && ../build/tools/go/bin/go test ./...`).
