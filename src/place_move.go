@@ -40,14 +40,15 @@ func pushFolders(data string) {}
 // the folder Pung's program is in
 func soundsBase(exeDir string) string { return moveSchwungHome }
 
-// packPlatform: the module pack this Pung takes (modpack.go). None exists
-// for a Move: the directory asks it for no package and it asks for none.
-// Modules on a Move are Schwung's to install (the owner, 2026-12-02: module
-// distribution excluded for now; the name leaves the room).
+// packPlatform: the instrument catalog this Pung takes (modpack.go). On a Move the instruments are Schwung's to
+// install, and stay so: Pung Sync lists what Schwung has. A Move's own catalog holds only what Pung itself offers
+// there, an instrument of Pung's own built for the Move (Vivace, from 2026-12-14; the owner: "we should offer it
+// through the marketplace"): its row on the Move's Instruments page has Install, and Pung Sync puts it among
+// Schwung's instruments as Schwung's own install does (movemodules.go).
 const packPlatform = "move-aarch64"
 
-// packAddress: none served; the catalog stays empty here
-const packAddress = ""
+// packAddress: the Move's catalog on pung.live, signed as every catalog (a Move carries none with it)
+const packAddress = "https://pung.live/catalog/move-aarch64/catalog.json"
 
 // loopbackOnly: the home network (above)
 const loopbackOnly = false

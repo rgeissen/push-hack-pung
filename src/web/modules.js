@@ -41,6 +41,11 @@
   // their files in step, and installs nothing
   const MOVE = !PUBLIC && document.documentElement.dataset.kind === "move";
   const schwungPage = (x) => `http://${location.hostname}:7700/modules/${encodeURIComponent(x.id)}`;
+  // what Pung itself offers on a Move: an instrument of its own, built for the Move and named in the Move's catalog
+  // (Vivace). Its row has Install or Update, and Pung Sync puts it among Schwung's instruments (movemodules.go);
+  // every other instrument there is Schwung's to install. Once it is there and current, it is a row like any.
+  const moveOffers = (x) => MOVE && x.in_catalog && (x.status === "available" || x.status === "update" || (x.job && x.job.state !== "done"));
+  const MOVE_RESTART = "A slot that plays it goes on with the one it loaded. It plays the new one after your Move's next start.";
   // where the catalog and the screens are. On a deployment they are Pung's
   // own, at the root; on pung.live they are beside the page, or - since this
   // page is served as /instruments/ while a Push reads /modules/catalog.json
@@ -225,7 +230,11 @@
     }
     if (m.down) { s.innerHTML = m.applying ? `<span class="warn">Pung is starting again…</span>` : ""; return; }
     if (!d) { s.textContent = ""; return; }
-    if (MOVE) { const n = (d.modules || []).filter((x) => x.installed).length; s.textContent = `${n} instrument${n === 1 ? "" : "s"} in Schwung on this Move`; s.title = ""; return; }
+    if (MOVE) {
+      const n = (d.modules || []).filter((x) => x.installed).length, o = (d.modules || []).filter((x) => moveOffers(x)).length;
+      s.textContent = `${n} instrument${n === 1 ? "" : "s"} in Schwung on this Move` + (o ? ` · ${o} of Pung's own to install or update` : "");
+      s.title = ""; return;
+    }
     const c = d.catalog || {};
     const when = c.fetched_at ? ago(new Date(c.fetched_at)) : "";
     // A player reads what it MEANS; the machine's own words are kept for
@@ -360,7 +369,7 @@
   // or in a module's sheet): that is done on a deployment's own page, one press away in the place switcher
   function action(x) {
     if (PUBLIC) return "";
-    if (MOVE) return `<a class="act" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener" title="Its page in Schwung Manager: installed, updated and removed there">In Schwung ↗</a>`;
+    if (MOVE && !moveOffers(x)) return `<a class="act" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener" title="${x.restart ? esc(MOVE_RESTART) + " " : ""}Its page in Schwung Manager: installed, updated and removed there">${x.restart ? "After the next start · " : ""}In Schwung ↗</a>`;
     const j = x.job;
     if (j && !["done", "failed"].includes(j.state)) {
       const pct = j.state === "downloading" && j.total ? Math.round((100 * j.done) / j.total) : null;
@@ -548,7 +557,9 @@
     facts.push(["Source", native(x) ? "Pung" : "Schwung"]);
     if (x.earned) facts.push(["How it comes", "Through the network, to players who share their presets and stacks - the only way. It sleeps if the sharing stops, and wakes when both are back."]);
     if (PUBLIC && runsOf(x).length) facts.push(["Runs on", runsOf(x).map((k) => RUNS[k].says).join("; ")]);
-    if (MOVE) facts.push(["On this Move", "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."]);
+    if (MOVE) facts.push(["On this Move", x.installed ? "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."
+      : "Not on this Move yet. It is one of Pung's own instruments, built for the Move: Install puts it among Schwung's instruments, and Schwung plays it in its slots."]);
+    if (MOVE && x.restart) facts.push(["Updated", MOVE_RESTART]);
     else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it on your Move and in Pung move between the two, with Pung Sync for Ableton Move (beta)."]);
     else if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
@@ -583,7 +594,7 @@
           ? `<span class="wt-waits">${window.PungWait ? PungWait.strip({ state: "waits", verb: "Remove waits", for: `for its ${x.job.action === "install" ? "install" : "update"}`, fig: "" }) : ""}</span>`
           : `<button type="button" class="danger" id="mod-remove">Remove</button>`) : ""}
         <span class="grow"></span>
-        ${MOVE ? `<a class="btn primary" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener">Open in Schwung Manager ↗</a>` : action(x)}
+        ${MOVE ? (moveOffers(x) ? action(x) : "") + (x.installed ? `<a class="btn${moveOffers(x) ? "" : " primary"}" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener">Open in Schwung Manager ↗</a>` : "") : action(x)}
       </div>
       <p class="err" id="mod-sheet-msg" role="alert" hidden></p>`;
     $("mod-sheet").classList.toggle("wide", !!shotsOf(x));

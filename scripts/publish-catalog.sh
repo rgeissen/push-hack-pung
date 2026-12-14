@@ -8,6 +8,9 @@
 #   scripts/publish-catalog.sh --windows [--prune]  a PC's pack (windows/package-pack.py: build/windows/catalog)
 #                                                to pung.live/catalog/windows-x86_64/ (src/place_windows.go),
 #                                                as the Mac's below
+#   scripts/publish-catalog.sh --move [--prune]  a Move's catalog (move/package-pack.py: build/move/catalog): what Pung
+#                                                itself offers there, an instrument of its own built for the Move,
+#                                                to pung.live/catalog/move-aarch64/ (src/place_move.go)
 #   scripts/publish-catalog.sh --mac [--prune]   the Mac's pack (macos/package-pack.py: build/macos/catalog)
 #                                                to pung.live/catalog/macos-arm64/: a Mac's Pung asks there
 #                                                (src/place_darwin.go). Its sources are the Push pack's, which
@@ -30,6 +33,7 @@ MAC=0
 case "${1:-}" in
   --mac) MAC=1; shift; SRC=build/macos/catalog; PLATFORM=macos-arm64; MAKER="macos/package-pack.py --only-checked" ;;
   --windows) MAC=1; shift; SRC=build/windows/catalog; PLATFORM=windows-x86_64; MAKER="windows/package-pack.py --only-checked" ;;
+  --move) MAC=1; shift; SRC=build/move/catalog; PLATFORM=move-aarch64; MAKER="move/package-pack.py" ;;
 esac
 if [ $MAC = 1 ]; then
   DEST="$LIVE_DIR/catalog/$PLATFORM"

@@ -236,10 +236,17 @@ repository of its own, **`rgeissen/schwung-vivace`** (public; its README is `mov
    `download_url` of the release asset `vivace-module.tar.gz`) and merges the package into
    `modules/sound_generators/vivace` file by file (`installTreeAtomically`: what else is in the folder stays, a
    replaced library is a new file and Schwung marks a restart as needed).
-2. **Not the Pung Installer.** A card on its last page for a Move was built and pressed against the stand-in the
-   same day, and taken out again on the owner's word ("instead of offering vivace through the installer we should
-   offer it through the marketplace"): an instrument is offered where instruments are, on the Move's own
-   Instruments page (below, once built).
+2. **The Move's own Instruments page** (the owner: "instead of offering vivace through the installer we should
+   offer it through the marketplace"; a card in the Pung Installer was built the same day and taken out again).
+   A Move has a catalog of its own on pung.live (`catalog/move-aarch64/`, `move/package-pack.py`,
+   `scripts/publish-catalog.sh --move`; `packAddress` in `src/place_move.go`), signed as every catalog, holding
+   only what Pung itself offers there. That row has Install or Update; every other row is Schwung's and leads to
+   Schwung Manager. The package is the same one as in 1, checked by the checksum the signed catalog names, and
+   Pung Sync merges it into Schwung's folder for the instrument file by file (`src/movemodules.go`, `mergeTree`:
+   what else the folder holds stays, a replaced library is a new file, and the row says it plays after the Move's
+   next start). Nothing is loaded to test it, nothing restarts, and removing it is Schwung Manager's. From Pung
+   0.16.1 on. Seen on the stand-in Move with a staged, signed catalog: a first install, an update over an older
+   Vivace with a player's files in its folder, and both pressed on the page with a pointer (ten checks).
 3. **Schwung's catalog**: the entry and a draft of the request are prepared in the site's notes
    (`site/docs/SCHWUNG-CATALOG-VIVACE.md`); asking is the owner's decision.
 

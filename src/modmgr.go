@@ -1110,6 +1110,10 @@ func (mm *modMgr) install(id string) error {
 	}
 
 	// carry the user's files over, put it in place, link it
+	if onMove {
+		// beside Schwung: merged into Schwung's own folder for it, as Schwung's install does (movemodules.go)
+		return mm.placeBesideSchwung(e, sub, newDir)
+	}
 	final, link := mm.managedDir(sub, id), mm.linkPath(sub, id)
 	prev := ""
 	if old, ok := mm.installed()[id]; ok {
@@ -1462,6 +1466,9 @@ type moduleRow struct {
 	Limits      *moduleLimit `json:"limits,omitempty"` // limits.go
 	// NeedsPung: the catalog's version asks for this Pung or a later one
 	NeedsPung string `json:"needs_pung,omitempty"`
+	// Restart: on a Move, its library was replaced while Schwung runs: a slot that plays it goes on with the one
+	// it loaded, and plays the new one after the Move's next start (movemodules.go)
+	Restart bool `json:"restart,omitempty"`
 }
 
 func (mm *modMgr) view() map[string]any {
@@ -1558,6 +1565,7 @@ func (mm *modMgr) view() map[string]any {
 	}
 	for i := range rows {
 		r := &rows[i]
+		r.Restart = mm.restartAfter(r.ID)
 		r.SurfaceAppInstalled = r.SurfaceApp != "" && surfaceAppPort(r.SurfaceApp) != 0
 		r.AssetsReady = true
 		for _, a := range r.AssetState {
