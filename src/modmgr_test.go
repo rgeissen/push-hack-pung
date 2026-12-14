@@ -120,6 +120,62 @@ func TestMoveAssets(t *testing.T) {
 	}
 }
 
+// An update keeps what the instrument filed in its own folder: a folder the new package does not bring (Vivace's
+// carried sounds, which a device's state names) comes over with the declared ones; a folder the package brings is
+// left as the package has it; a file at the top that the new package no longer has goes with the old copy; and
+// what a removed module leaves waiting holds its player's files, not the instrument's own folders.
+func TestAnUpdateKeepsWhatTheInstrumentFiled(t *testing.T) {
+	old, nw := t.TempDir(), t.TempDir()
+	w := func(root, rel, body string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		os.MkdirAll(filepath.Dir(p), 0o755) //nolint:errcheck
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spec := `{"id":"vivace","assets":[{"path":"presets","extensions":[".vital"],"optional":true}]}`
+	w(old, "module.json", spec)
+	w(old, "presets/My Bank/Lead.vital", "mine")
+	w(old, "carried/Alan Yu Vol. 1/Rhodeland.vital", "carried")
+	w(old, "carried/Shared/x.vital", "carried too")
+	w(old, "factory/Init.vital", "the old factory sound")
+	w(old, "old-tool", "a file the new package no longer has")
+	w(nw, "module.json", spec)
+	w(nw, "factory/Init.vital", "the new factory sound")
+	w(nw, "dsp.so", "new")
+	moveAssets(old, nw)
+	read := func(root, rel string) string {
+		b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		return string(b)
+	}
+	if read(nw, "carried/Alan Yu Vol. 1/Rhodeland.vital") != "carried" || read(nw, "carried/Shared/x.vital") != "carried too" {
+		t.Fatal("the sounds the instrument filed did not come over: a device on one plays another sound after the update")
+	}
+	if read(nw, "presets/My Bank/Lead.vital") != "mine" {
+		t.Fatal("the player's own preset file did not come over")
+	}
+	if read(nw, "factory/Init.vital") != "the new factory sound" {
+		t.Fatal("a folder the package brings was not left as the package has it")
+	}
+	if exists(filepath.Join(nw, "old-tool")) {
+		t.Fatal("a file the new package no longer has came over")
+	}
+	// put back (a failed install): they go back with the copy that plays on
+	moveAssets(nw, old)
+	if read(old, "carried/Shared/x.vital") != "carried too" || read(old, "presets/My Bank/Lead.vital") != "mine" {
+		t.Fatal("after a failed install the old copy lacks what it had")
+	}
+	// removed: what waits for a later install is the player's files alone
+	kept := filepath.Join(t.TempDir(), "kept-assets", "vivace")
+	moveAssets(old, kept)
+	if read(kept, "presets/My Bank/Lead.vital") != "mine" {
+		t.Fatal("a removed module's player files are not kept")
+	}
+	if exists(filepath.Join(kept, "factory")) || exists(filepath.Join(kept, "carried")) {
+		t.Fatal("a removed module left its own folders waiting")
+	}
+}
+
 // A removed module's class stays in the class file.
 func TestWithRetired(t *testing.T) {
 	data := t.TempDir()

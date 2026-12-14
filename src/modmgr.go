@@ -551,6 +551,33 @@ func moveAssets(from, to string) {
 			log.Printf("modules: assets %s: %v", a.Path, err)
 		}
 	}
+	keepOwnFolders(from, to)
+}
+
+// keepOwnFolders: the folders of one copy of a module that the other copy does not have, where that other is a
+// module's copy itself (an update, a reinstall, a failed install put back). An instrument keeps things of its own
+// in its folder that no declaration names: Vivace files the sounds its presets and stacks bring under carried/,
+// and a device's state names them there. An update moved the declared folders alone and threw the old copy away,
+// so every device on such a sound came back on another one after the update's restart (found 2026-12-14, in the
+// code: it had been so since Vivace 0.1.3). A folder the new package brings itself is the package's: left as it
+// comes. Files at the top are the package's too, and a file the new one no longer has goes with the old copy.
+// Not into a place that is no module's copy (what a removed module leaves waiting: kept-assets).
+func keepOwnFolders(from, to string) {
+	if !exists(filepath.Join(to, "module.json")) {
+		return
+	}
+	ents, err := os.ReadDir(from)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if !e.IsDir() || exists(filepath.Join(to, e.Name())) {
+			continue
+		}
+		if err := os.Rename(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
+			log.Printf("modules: %s's own folder %s: %v", filepath.Base(to), e.Name(), err)
+		}
+	}
 }
 
 type assetState struct {
