@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -68,8 +69,8 @@ func TestAnOlderPungIsSharedNothingWith(t *testing.T) {
 	// and it is given nothing: A answers it as a member that shares nothing
 	if _, err := b.h.netw.callItem(ctx, b.h.netw.memberByID(aID), "preset", mine); err == nil {
 		t.Fatal("an older Pung was given a preset")
-	} else if ne, ok := err.(*netError); !ok || ne.Code != 403 {
-		t.Fatalf("it was refused with %v", err)
+	} else if ne, ok := err.(*netError); !ok || ne.Code != 403 || !strings.Contains(err.Error(), "update this Pung") {
+		t.Fatalf("it was refused with %v, and is not told to update", err)
 	}
 	var out struct {
 		Answer netAnswer `json:"answer"`

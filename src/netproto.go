@@ -446,6 +446,12 @@ func (n *network) answerPackage(w http.ResponseWriter, r *http.Request, c *netCa
 // bargain.
 func (n *network) answerItem(w http.ResponseWriter, r *http.Request, c *netCaller) {
 	kind, id := r.URL.Query().Get("kind"), strings.ToLower(strings.TrimSpace(r.URL.Query().Get("id")))
+	// an older Pung is told why in words it shows its player (a Pung of before 0.16.0 that asks for a preset was
+	// told "not shared with a deployment that shares none", which is not what stands in its way: Kago, 2026-12-14)
+	if m := n.memberByID(c.id); m != nil && m.Version != "" && !sharesAt(m.Version) {
+		netFail(w, 403, "presets and stacks are shared with Pung "+netMinShare+" and later: update this Pung with the Pung Installer")
+		return
+	}
 	mine, theirs := n.shares(), n.sharesOf(c.id)
 	// (a collection is its presets: it goes where presets go)
 	if (kind == "stack" && !(mine.Stacks && theirs.Stacks)) ||
