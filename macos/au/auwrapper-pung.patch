@@ -1,0 +1,147 @@
+--- a/auwrapper.h
++++ b/auwrapper.h
+@@ -259,6 +259,8 @@
+ 	EventList outputEvents;
+ 
+ 	bool isInstrument;
++	bool pungClass {false};        // Pung: made as one class of many, by the component's subtype
++	AUChannelInfo pungChannels {}; // and its own channels
+ 	bool isBypassed;
+ 	bool isOfflineRender;
+ 
+--- a/auwrapper.mm
++++ b/auwrapper.mm
+@@ -495,9 +495,42 @@
+ 	processData.outputEvents = &outputEvents;
+ 
+ 	loadVST3Module ();
++
++	// Pung: this one wrapper is every class of the plugin. Its bundle's
++	// Info.plist names, under "Pung Classes", the class (32 hex digits) of each
++	// Audio Unit by the unit's type and subtype together ("aumuAlzy"); a unit
++	// it does not name is no instrument of Pung's and is not made. Without that
++	// key the wrapper takes the first class, as it came.
++	char pungWanted[33] = {0};
++	bool pungMany = false;
++	if (gBundleRef)
++	{
++		// (read from the file each time: Pung writes it anew when an instrument is
++		// installed, and a bundle's own dictionary is the one it was loaded with)
++		NSURL* bundleURL = [(NSURL*)CFBundleCopyBundleURL (gBundleRef) autorelease];
++		NSDictionary* info = [NSDictionary
++		    dictionaryWithContentsOfURL:[bundleURL URLByAppendingPathComponent:@"Contents/Info.plist"]];
++		NSDictionary* classes = [info objectForKey:@"Pung Classes"];
++		if ([classes isKindOfClass:[NSDictionary class]])
++		{
++			pungMany = true;
++			AudioComponentDescription desc = {};
++			AudioComponentInstance inst = GetComponentInstance ();
++			AudioComponent comp = inst ? AudioComponentInstanceGetComponent (inst) : nullptr;
++			if (comp && AudioComponentGetDescription (comp, &desc) == noErr)
++			{
++				UInt32 ty = desc.componentType, st = desc.componentSubType;
++				char code[9] = {(char)(ty >> 24), (char)(ty >> 16), (char)(ty >> 8), (char)ty,
++				                (char)(st >> 24), (char)(st >> 16), (char)(st >> 8), (char)st, 0};
++				NSString* hex = [classes objectForKey:[NSString stringWithUTF8String:code]];
++				if ([hex isKindOfClass:[NSString class]] && [hex length] == 32)
++					strlcpy (pungWanted, [[hex uppercaseString] UTF8String], sizeof pungWanted);
++			}
++		}
++	}
+ 
+ 	auto factory = U::cast<IPluginFactory2> (owned (getFactory ()));
+-	if (factory)
++	if (factory && !(pungMany && !pungWanted[0]))
+ 	{
+ 		// find first audio processor class
+ 		for (int32 i = 0; i < factory->countClasses (); i++)
+@@ -505,6 +538,13 @@
+ 			PClassInfo2 ci;
+ 			if (factory->getClassInfo2 (i, &ci) == kResultTrue)
+ 			{
++				if (pungMany)
++				{
++					char8 have[33] = {0};
++					FUID::fromTUID (ci.cid).toString (have);
++					if (strcasecmp (have, pungWanted) != 0)
++						continue;
++				}
+ 				if (strcmp (ci.category, kVstAudioEffectClass) == 0)
+ 				{
+ 					if (factory->createInstance (ci.cid, IAudioProcessor::iid,
+@@ -633,6 +673,12 @@
+ 				}
+ 			}
+ 			processData.prepare (*component, 0, kSample32);
++			if (pungMany)
++			{
++				pungClass = true;
++				pungChannels.inChannels = inputBusCount > 0 ? 2 : 0;
++				pungChannels.outChannels = outputBusCount > 0 ? 2 : 0;
++			}
+ 
+ 			// initialize parameters
+ 			syncParameterValues ();
+@@ -744,7 +790,7 @@
+ 			else
+ 			{
+ 				pluginPath.fromCFStringRef (pluginNameStr);
+-				if (!pluginPath.getChar (0) != STR ('/'))
++				if (pluginPath.getChar (0) != STR ('/'))
+ 				{
+ 					FSRef fsRef;
+ 					if (FSFindFolder (kLocalDomain, kAudioPlugInsFolderType, false, &fsRef) ==
+@@ -769,6 +815,10 @@
+ 				dynLib.reset ();
+ 				return;
+ 			}
++			// Pung: the plugin stays for the life of the process. A host that opens an
++			// instrument, closes it and opens it again (auval does) would otherwise
++			// unload a plugin whose threads and factory are still about.
++			dynLib->addRef ();
+ 		}
+ 	}
+ 	else
+@@ -791,7 +841,18 @@
+ 		GetFactoryProc getPlugFactory =
+ 		    (GetFactoryProc)VST3DynLibrary::gInstance->getProcAddress ("GetPluginFactory");
+ 		if (getPlugFactory)
+-			return getPlugFactory ();
++		{
++			// Pung: and so does its factory, which the plugin hands out again by a
++			// pointer of its own after the last reference has gone
++			IPluginFactory* f = getPlugFactory ();
++			static bool kept = false;
++			if (f && !kept)
++			{
++				f->addRef ();
++				kept = true;
++			}
++			return f;
++		}
+ 	}
+ 	return nullptr;
+ }
+@@ -850,7 +911,8 @@
+ 		int32 inputBusCount = component->getBusCount (kAudio, kInput);
+ 		int32 outputBusCount = component->getBusCount (kAudio, kOutput);
+ 
+-		SupportedNumChannels (0); // initialize channelInfos
++		const AUChannelInfo* channelInfos = nullptr; // (this instance's, Pung)
++		SupportedNumChannels (&channelInfos);
+ 		if (channelInfos)
+ 		{
+ 			int32 maxBusCount = std::max (inputBusCount, outputBusCount);
+@@ -1173,6 +1235,12 @@
+ 			</dict>
+ 		</array>
+ 	*/
++	if (pungClass)
++	{
++		if (outInfo)
++			*outInfo = &pungChannels;
++		return 1;
++	}
+ 	static unsigned long numChannelInfos = 0;
+ 	static bool once = true;
+ 	if (once && gBundleRef)

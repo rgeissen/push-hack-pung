@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 VERSION=$(python3 -c 'import json; print(json.load(open("hack.json"))["version"])')
 SITE_URL="${PUNG_LIVE_URL:-https://pung.live}"
 M=build/macos; D=$M/package; CAT=$M/catalog
-for f in $M/dist/pung $M/dist/libpungpaths.dylib $M/dist/livedevice.so $M/dist/modules/chain/dsp.so $CAT/catalog.json build/screens/index.json; do
+for f in $M/dist/pung $M/dist/libpungpaths.dylib $M/dist/livedevice.so $M/dist/audiounit.so $M/dist/audiounit-entry.so $M/dist/modules/chain/dsp.so $CAT/catalog.json build/screens/index.json; do
   [ -e "$f" ] || { echo "missing $f (see the head of this script)" >&2; exit 1; }
 done
 HAS=$($M/dist/pung -version)
@@ -37,9 +37,12 @@ for f in $M/dist/pung $M/dist/livedevice.so; do
   [ -z "$(find src macos/patches macos/paths -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
     echo "$f is older than its source: macos/build.sh" >&2; exit 1; }
 done
+# (the Audio Unit's wrapper, macos/au: built by macos/build.sh after the plugin)
+[ -z "$(find macos/au -newer $M/dist/audiounit.so -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
+  echo "$M/dist/audiounit.so is older than its source: macos/build.sh" >&2; exit 1; }
 
 rm -rf "$D" && mkdir -p "$D/pung/catalog/modules" "$D/pung/modules"
-cp $M/dist/pung $M/dist/libpungpaths.dylib $M/dist/livedevice.so LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
+cp $M/dist/pung $M/dist/libpungpaths.dylib $M/dist/livedevice.so $M/dist/audiounit.so $M/dist/audiounit-entry.so LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
 # Pung.app: the window a player opens to play without a DAW (macos/build-app.sh).
 # The installer puts it in ~/Applications; everything it shows is Pung's own page.
 [ -d "$M/Pung.app" ] || macos/build-app.sh >/dev/null
@@ -98,7 +101,7 @@ with open(os.path.join(d, "pung-macos-arm64.tar.gz"), "wb") as raw:
                 for f in sorted(files):
                     tar.add(os.path.join(root, f), arcname=os.path.join(rel, f), recursive=False, filter=norm)
 PY
-for need in pung/pung pung/libpungpaths.dylib pung/hack.json pung/livedevice.so pung/modules/chain/dsp.so pung/catalog/catalog.json; do
+for need in pung/pung pung/libpungpaths.dylib pung/hack.json pung/livedevice.so pung/audiounit.so pung/audiounit-entry.so pung/modules/chain/dsp.so pung/catalog/catalog.json; do
   tar tzf "$D/pung-macos-arm64.tar.gz" "$need" >/dev/null 2>&1 || { echo "the package has no $need" >&2; exit 1; }
 done
 SIZE=$(wc -c < "$D/pung-macos-arm64.tar.gz" | tr -d ' ')

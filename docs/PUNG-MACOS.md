@@ -365,6 +365,80 @@ view in Pung does not know where its frames are drawn. What a host draws nativel
   control is drawn.
 - Pung kept running on a Mac without a hand (no supervisor there; an installer's work).
 
+## Audio Units: GarageBand and Logic (built 2026-12-15, not released)
+
+Logic, GarageBand and MainStage take Audio Units and no VST3. Pung's instruments reach them as Audio Units
+that are the same plugin underneath: nothing of the device layer is written twice, and a device made through
+an Audio Unit is the same device in Pung, with the same window, sounds, modulation and state.
+
+**What it is made of.** Steinberg's VST3 SDK carries a wrapper that presents one VST3 class as an Audio Unit
+(`public.sdk/source/vst/auwrapper`), built against Apple's AudioUnitSDK (1.1.0: the last in C++17, which the
+wrapper is written in). Pung's plugin is one VST3 with a class per instrument, and the wrapper takes the first
+class it finds, so it carries Pung's patch (`macos/au/auwrapper-pung.patch`):
+
+- the class is the one the unit's **type and code** name, read from the wrapper's own Info.plist
+  ("Pung Classes": `aumuAlzy` is Braids), read from the file each time, since Pung writes it anew when an
+  instrument is installed;
+- the plugin and its factory **stay loaded** for the life of the host. A host that opens a unit, closes it and
+  opens it again (Apple's validator does) had the wrapper unload a plugin whose threads were still about, and
+  the plugin hand out a factory that was gone: a crash at the second open;
+- a plugin named by its whole path is taken from there (the wrapper's own test for that never held), and the
+  channels an instrument or an effect has are its own, not one list for the whole host.
+
+**Two parts, written by Pung at its start** (`src/audiounit.go`), as it writes the VST3:
+
+| | where | what |
+|---|---|---|
+| the wrapper, once | `<data>/audiounit/PungAudioUnit.bundle` | `audiounit.so` from beside Pung; its Info.plist says which class each unit is and where `Pung.vst3` stands |
+| a component per instrument | `~/Library/Audio/Plug-Ins/Components/Pung <name>.component` | `audiounit-entry.so` (`macos/au/entry.c`, a few kilobytes: it loads the wrapper and hands the call on) and the unit's Info.plist |
+
+Why not one component for everything, and why not the wrapper in each: a host validates an Audio Unit when
+its component changes, so a component holds nothing that changes with another instrument or a new Pung; and
+the wrapper's Objective-C classes may be in a host only once (a copy in each component was "implemented in
+both … may cause mysterious crashes" in Reaper's log with three instruments open).
+
+**A unit's identity is for good.** A project saves a unit's type, its code and the manufacturer `Pung`. The
+code is made from the class's identifier (`auCode`), which the Set contract fixed, so it is the same on every
+Mac; `TestEveryAudioUnitHasACodeOfItsOwn` holds every module of the registry to a code of its own within its
+type, and `TestAnAudioUnitsCodeIsForGood` the codes themselves. Only the contract's classes become Audio
+Units. An instrument is `aumu`, an audio effect `aufx`, a MIDI device `aumi` (Logic's MIDI FX slot).
+A unit says it is **not sandbox-safe**: it reaches Pung through a socket and shared memory of the player's.
+
+**A Pung that was given a plugin folder of its own writes no Audio Units** (`audioUnitDir`): a check's Pung,
+a stand-in or one run by hand must never appear in the player's hosts. `-au-dir` names a folder for a test.
+
+**How it is checked without Logic.** `macos/au/build.sh` (run by `macos/build.sh`) builds both files and
+`build/macos/auplay`, a host test of Pung's own (`macos/au/test/auplay.mm`): it makes the unit as a host does,
+plays notes into an instrument or a tone through an effect, counts the notes a MIDI effect gives back, then
+sets a control, takes the unit's state, closes it, makes a second unit from that state and reads the control.
+`macos/au/check.py` runs Apple's validator (`auval`, which Logic and GarageBand run on a unit before they
+offer it) and `auplay` over every unit of Pung's the Mac lists.
+
+**What was seen (2026-12-15, the owner's Air, a Pung of its own on port 7743):**
+
+- nine units (Braids, Dexed, OB-Xd, Plaits, Surge XT, Vivace, Freeverb, Arpeggiator Track, Chord Track): each
+  validated by `auval`, sounding or giving notes, its control back after a state round trip;
+- **Reaper as an Audio Unit host** (7.86, driven by a script): Braids into Freeverb rendered with sound and no
+  late block; the project saved and opened again with the control as set; three instruments from three
+  components open at once, each window showing its own page, and no word from the Objective-C runtime.
+
+**GarageBand, by the owner's hand (2026-12-15, GarageBand 10.4.15, the same Air and test Pung).** At its
+start GarageBand went through all nine units in twelve seconds (each made in Pung and closed again) and
+refused none. Braids on a software instrument track: GarageBand asked to lower its security settings for the
+unit, as it does for every Audio Unit that is not sandbox-safe, and after the yes the unit played, 29 notes
+from Musical Typing arriving in Pung with no late block, and its window showed Pung's page. GarageBand is
+sandboxed and hosts the unit in Apple's own process for Audio Units (`AUHostingServiceXPC`), and from there
+the unit reaches Pung's socket and shared memory: the one thing that could not be known without it.
+
+A project saved and opened again brought Braids back as it was left (another engine, Timbre at 0.867:
+"restored in 4ms" in Pung's log).
+
+**Not seen: Logic and MainStage** (neither is on that Mac), and in GarageBand not yet: an audio effect and
+an emulator (it needs the player's firmware). What only Logic can show: a MIDI
+device in its MIDI FX slot (GarageBand has no such slot) and its validation with many instruments. **A public
+text names a host the day it was seen playing a device: GarageBand may be named, Logic not yet**, and the
+wording is the owner's to decide.
+
 ## Installing, and what a player must never do
 
 The rule of `docs/SECURE-LINK.md` holds: nothing after the installer. **Built 2026-11-29**: the Pung

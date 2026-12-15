@@ -84,6 +84,9 @@ put "$V/.macbuild/out/bin/Release/playtest" $M/playtest 2>/dev/null || true
 put "$V/.macbuild/out/bin/Release/viewtest" $M/viewtest 2>/dev/null || true
 echo "   $DIST/pung ($(file -b $DIST/pung | cut -d, -f1)); its modules: macos/build-modules.sh"
 
+# the Audio Unit (macos/au): the same plugin for the hosts that take no VST3
+macos/au/build.sh
+
 if [ "${1:-}" = validate ]; then
   CLASSES=${2:?a class file}
   R=$(mktemp -d)

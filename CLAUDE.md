@@ -334,6 +334,26 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
 - **A staged install** (no real folder touched): `docs/PUNG-MACOS.md`, "How it is tried without touching the
   real install".
 
+- **Audio Units, for Logic and GarageBand** (built 2026-12-15 on branch `audio-unit`, not released;
+  `src/audiounit.go`, `macos/au/`, `docs/PUNG-MACOS.md` "Audio Units"): the VST3 SDK's wrapper around
+  Pung's own plugin with Pung's patch, Apple's AudioUnitSDK 1.1.0 (1.4.0 wants C++23). Pung writes, at its
+  start, ONE wrapper bundle into its data and a tiny component per instrument into the player's Components
+  folder. `macos/au/check.py` validates (`auval`) and plays (`build/macos/auplay`) every unit. What it
+  taught: **a host test of an Audio Unit must run the main thread's run loop** while it waits (the wrapper
+  hears what the plugin reports on a timer there: with plain sleeps a restored state's values never
+  arrived, and it looked like lost state); **macOS keeps what it read of a component under the unit's type,
+  code and version**: a component changed in what its factory is called was "cannot be opened (-1)" until
+  `killall -9 AudioComponentRegistrar` (a new `auVersion` is the way for players); **a test Pung's module
+  tree needs the built-ins** (`midi-sink`), or a MIDI device gives no notes, in the VST3 as in the unit;
+  and a Pung with a plugin folder of its own writes no Audio Units unless `-au-dir` says where: a test that
+  names the player's Components folder takes its components out again afterwards (they carry the test
+  Pung's path in "Pung Wrapper"). **Seen in GarageBand 10.4.15 by the owner's hand the same day**: its start went
+  through nine units in twelve seconds, it asked to lower its security settings (the unit says it is not
+  sandbox-safe), then Braids played, its window showed Pung's page, and a saved project brought it back as left; GarageBand hosts a unit in Apple's
+  `AUHostingServiceXPC`, which reaches Pung's socket and shared memory. **Not seen: Logic** (not on the
+  owner's Air), an emulator as a unit: no public text names Logic
+  until it was seen playing a device. The installer's removal takes the components
+  and the wrapper along: a changed installer needs a new `installer/VERSION` at the release.
 - `macos/build.sh` builds the plugin, Steinberg's validator, a host test and Pung for this Mac into
   `build/macos/`; `macos/build-modules.sh` the chain host and the first modules. Go, CMake and the VST3 SDK
   are fetched into `build/tools` and `build/deps`; nothing is installed on the machine.

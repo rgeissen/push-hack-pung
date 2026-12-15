@@ -215,7 +215,14 @@ func removeMac(everything bool) error {
 		}
 	}
 	for _, p := range []string{app, filepath.Join(macSupport(), ".app-old"), filepath.Join(macSupport(), ".app-new"),
-		macAppInApplications(), filepath.Join(macVST3(), "Pung.vst3"), filepath.Join(macVST3(), "Pung.classes.json")} {
+		macAppInApplications(), filepath.Join(macVST3(), "Pung.vst3"), filepath.Join(macVST3(), "Pung.classes.json"),
+		filepath.Join(macSupport(), "audiounit")} {
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+	}
+	// and its Audio Units: the components Pung wrote, one per instrument (Pung's src/audiounit.go)
+	for _, p := range macAudioUnits() {
 		if err := os.RemoveAll(p); err != nil {
 			return err
 		}
@@ -227,6 +234,31 @@ func removeMac(everything bool) error {
 	// a new deployment that joins by its player's sign-in, never the old account by itself (the review of 2026-12-09,
 	// as on a Move); sounds, samples and settings stay
 	return os.RemoveAll(filepath.Join(macSupport(), "peer"))
+}
+
+// macAudioUnits: Pung's own components in the player's Components folder. A
+// component is Pung's when its Info.plist names it so (the identifier Pung
+// gives each: "live.pung.au." and its class); nothing else there is touched.
+func macAudioUnits() []string {
+	dir := filepath.Join(macHome(), "Library", "Audio", "Plug-Ins", "Components")
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasSuffix(e.Name(), ".component") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "Contents", "Info.plist"))
+		if err != nil {
+			continue
+		}
+		if i := strings.Index(string(raw), "<key>CFBundleIdentifier</key>"); i >= 0 {
+			rest := string(raw)[i:]
+			if a := strings.Index(rest, "<string>"); a >= 0 && strings.HasPrefix(rest[a+len("<string>"):], "live.pung.au.") {
+				out = append(out, filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	return out
 }
 
 // ---- the door in the Dock ----------------------------------------------------

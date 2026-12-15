@@ -150,7 +150,7 @@ func agentMain(what, exe string, args []string) error {
 			return err
 		}
 		for i, a := range args { // (the agent starts Pung from its own folder: a path must not depend on where this was run)
-			if i > 0 && (args[i-1] == "-data" || args[i-1] == "-vst3-dir" || args[i-1] == "-config" || args[i-1] == "-modules" || args[i-1] == "-socket") && a != "" && !filepath.IsAbs(a) {
+			if i > 0 && (args[i-1] == "-data" || args[i-1] == "-vst3-dir" || args[i-1] == "-au-dir" || args[i-1] == "-config" || args[i-1] == "-modules" || args[i-1] == "-socket") && a != "" && !filepath.IsAbs(a) {
 				if abs, err := filepath.Abs(a); err == nil {
 					args[i] = abs
 				}

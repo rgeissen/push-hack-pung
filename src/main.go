@@ -39,6 +39,7 @@ func main() {
 	nslots := flag.Int("slots", 0, "version 1 tracks to open at start (0: Pung devices in Live only)")
 	vst3 := flag.String("vst3-dir", defaultVST3Dir(), "where Live looks for VST3 plugins: Pung.vst3 goes here")
 	presets := flag.String("presets", defaultPresets(), "Live's User Library presets: the browser entries go here (empty: none)")
+	auDir := flag.String("au-dir", "", "where a Mac's hosts look for Audio Units: a component per instrument goes here (empty: the player's own folder, when the plugin is in the player's own too)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	config := flag.String("config", "", "hack.json (push-catalog's service passes it)")
 	writeClassesTo := flag.String("write-classes", "", "write the device classes to this file and exit (tests, packaging)")
@@ -380,9 +381,13 @@ func main() {
 		bcfg.Classes = livedevice.ClassesPath(*vst3, "Pung")
 	}
 	// a removed module's class stays known to Live (modroutes.go, withRetired)
-	if _, err := livedevice.WriteClasses(bcfg.Classes, so, withRetired(*data, classes)); err != nil {
+	allClasses := withRetired(*data, classes)
+	if _, err := livedevice.WriteClasses(bcfg.Classes, so, allClasses); err != nil {
 		log.Printf("devices: %v", err)
 	}
+	// and every instrument as an Audio Unit, for a Mac's hosts that take no VST3 (audiounit.go). Beside the
+	// start, not in it: a first time signs a component per instrument
+	go installAudioUnits(audioUnitDir(*auDir, *vst3), base, *data, *vst3, allClasses)
 	h.contractReady(bcfg.Classes, so) // (contractold.go writes the file again when old devices go or come back)
 	// every instrument as one Max for Live device, for Live on a computer (livewrap.go)
 	h.writeLiveWrappers(shown, cfg.Port, *data == defaultDataDir())
