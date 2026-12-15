@@ -71,6 +71,9 @@ type wantsAsk struct {
 	Account string       `json:"account"`
 	Have    []string     `json:"have,omitempty"`
 	Cannot  []wantCannot `json:"cannot,omitempty"`
+	// Fresh: the player changed something here that may have stood in the way (wantsFresh): what this Pung said
+	// it could not take is handed to it again now
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 // wantsSaid: the answer
@@ -91,6 +94,18 @@ func (pl *peerLayer) wantsKick() {
 	case pl.wantNow <- struct{}{}:
 	default:
 	}
+}
+
+// wantsFresh: the player changed something on this Pung that decides what it can take (sharing switched on, the
+// network joined): it asks now, and says so, so that pung.live hands it again what it had to refuse. Without
+// this a player who read "share yours and you can take others'" on pung.live and switched sharing on waited ten
+// minutes for the thing, with nothing on any page saying why.
+func (pl *peerLayer) wantsFresh() {
+	if pl == nil {
+		return
+	}
+	pl.wantAnew.Store(true)
+	pl.wantsKick()
 }
 
 // watchWants: the watch, for as long as ctx lives
@@ -124,8 +139,12 @@ func (pl *peerLayer) wantsRound(ctx context.Context) time.Duration {
 	if account == "" {
 		return wantsMost // in no account: nobody's wants are this Pung's
 	}
-	said, err := pl.askWants(ctx, account, nil, nil)
+	fresh := pl.wantAnew.Swap(false)
+	said, err := pl.askWants(ctx, account, nil, nil, fresh)
 	if err != nil || !said.In {
+		if fresh && err != nil {
+			pl.wantAnew.Store(true) // (it was not heard: said again with the next question)
+		}
 		return wantsEvery // (silence says nothing: an older pung.live does not know this question)
 	}
 	var have []string
@@ -144,11 +163,11 @@ func (pl *peerLayer) wantsRound(ctx context.Context) time.Duration {
 		have = append(have, w.ID)
 	}
 	if len(have) > 0 || len(cannot) > 0 {
-		if again, err := pl.askWants(ctx, account, have, cannot); err == nil && again.In {
+		if again, err := pl.askWants(ctx, account, have, cannot, false); err == nil && again.In {
 			said = again
 		}
-		if len(have) > 0 {
-			pl.sync.wakeUp() // the player's other Pungs have it from this one, now
+		if len(have) > 0 && pl.h != nil {
+			pl.h.peersKick() // the player's other Pungs have it from this one, now (their folders are read at once)
 		}
 	}
 	wait := time.Duration(said.Wait) * time.Second
@@ -226,8 +245,8 @@ func (n *network) wantedHere(kind, id string) (string, bool) {
 }
 
 // askWants: the question, and what pung.live answered
-func (pl *peerLayer) askWants(ctx context.Context, account string, have []string, cannot []wantCannot) (*wantsSaid, error) {
-	ask := wantsAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Have: have, Cannot: cannot}
+func (pl *peerLayer) askWants(ctx context.Context, account string, have []string, cannot []wantCannot, fresh bool) (*wantsSaid, error) {
+	ask := wantsAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Have: have, Cannot: cannot, Fresh: fresh}
 	raw, err := json.Marshal(ask)
 	if err != nil {
 		return nil, err

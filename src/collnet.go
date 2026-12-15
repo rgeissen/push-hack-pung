@@ -234,6 +234,7 @@ func (n *network) takeCollection(ctx context.Context, id string) (name string, m
 		return "", nil, errors.New("this deployment keeps no collections")
 	}
 	job := jobOf(ctx)
+	defer n.h.peersKick() // (whatever of it came is the player's other Pungs' at once: takeObject says why)
 	prior, before := n.takenCollection(id)
 	if before {
 		n.update(job, func(j *takeJob) { j.Name = prior.Name })

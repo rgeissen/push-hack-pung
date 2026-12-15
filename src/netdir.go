@@ -219,6 +219,7 @@ func (d *netDirectory) announce(ctx context.Context, want []string) (*netAnnounc
 	took := n.learn(out.Members)
 	n.mu.Lock()
 	n.lastDir, n.dirErr = time.Now(), ""
+	n.dirNick, n.dirSaid = a.Nick, true // (the name it was told: the one sent, not the one held now)
 	if !out.Joined {
 		// the directory answered, and says this deployment is in no account
 		// yet: its page says so in those words (netapi.go, the page)
@@ -251,4 +252,100 @@ func localAddrsFor(port int) []string {
 		}
 	}
 	return out
+}
+
+// ---- where a member is, asked by name ----------------------------------------
+//
+// The directory names some members to each that announces, and the index
+// says who holds a thing by fingerprint alone. A holder this deployment was
+// never named is nobody to it: no address, and no grant that says it is a
+// member at all. So it asks the directory where those particular members
+// are (the site: account/net.go, POST /v1/net/who), and is answered what an
+// announcement would have said of them - each with its grant, which is
+// checked here as every member's is (learn). Without this a preset whose
+// only holder was its maker could not be taken by a Pung that had not met
+// that maker by chance (found 2026-12-15, with Get on a maker's page).
+
+const netWhoContext = "pung-net-who-v1\n"
+
+// netWho: the question (the site: netWho, the same bytes)
+type netWho struct {
+	V      int       `json:"v"`
+	Member string    `json:"member"`
+	At     time.Time `json:"at"`
+	IDs    []string  `json:"ids"`
+}
+
+// who: those of ids the directory holds and this deployment may dial, taken
+// into the roster where their grant holds. It answers how many were taken.
+// A directory that does not hold this deployment itself (it started anew:
+// its members are in memory) is announced to, and asked once more; one from
+// before this question answers 404, which says nothing.
+func (d *netDirectory) who(ctx context.Context, ids []string) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	if len(ids) > 16 {
+		ids = ids[:16]
+	}
+	for try := 0; ; try++ {
+		members, joined, err := d.askWho(ctx, ids)
+		if err != nil {
+			return 0, err
+		}
+		if joined {
+			return d.n.learn(members), nil
+		}
+		if try > 0 {
+			return 0, errors.New("the directory does not hold this deployment")
+		}
+		d.n.mu.Lock()
+		var want []string
+		if d.n.lastWant != "" {
+			want = strings.Split(d.n.lastWant, ",")
+		}
+		d.n.mu.Unlock()
+		if _, err := d.announce(ctx, want); err != nil {
+			return 0, err
+		}
+	}
+}
+
+func (d *netDirectory) askWho(ctx context.Context, ids []string) ([]netMember, bool, error) {
+	body, err := json.Marshal(netWho{V: 1, Member: d.n.id.Fingerprint, At: time.Now().UTC(), IDs: ids})
+	if err != nil {
+		return nil, false, err
+	}
+	cert, sig, err := signProof(netWhoContext, d.n.id, body)
+	if err != nil {
+		return nil, false, err
+	}
+	wrapped, err := json.Marshal(map[string]any{"who": json.RawMessage(body), "cert": cert, "sig": sig})
+	if err != nil {
+		return nil, false, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", netDirAddress+"/v1/net/who", bytes.NewReader(wrapped))
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Pung/"+buildVersion)
+	res, err := d.http.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return nil, false, err
+	}
+	var out struct {
+		OK      bool        `json:"ok"`
+		Joined  bool        `json:"joined"`
+		Members []netMember `json:"members"`
+	}
+	if res.StatusCode != 200 || json.Unmarshal(raw, &out) != nil || !out.OK {
+		return nil, false, fmt.Errorf("the directory answered %d", res.StatusCode)
+	}
+	return out.Members, out.Joined, nil
 }

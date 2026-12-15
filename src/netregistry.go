@@ -36,6 +36,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -177,6 +178,7 @@ type netRegistry struct {
 	mu     sync.Mutex
 	quiet  time.Time // it failed: left alone until then
 	root   string    // the library root last announced
+	name   string    // and the player's name in the grant it was announced with
 	said   time.Time
 	lastNo string
 	// clipping: a round of clips is on its way (netclips.go)
@@ -284,8 +286,14 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 		return errNoIndex
 	}
 	ix := n.library()
+	// (the name in the grant this announcement will come with: the index names a thing's maker by it, so a
+	// library that has not changed is announced again when its player's name has: network.go, setNick)
+	name := ""
+	if _, g := n.heldGrant(); g != nil {
+		name = g.Nick
+	}
 	r.mu.Lock()
-	same := ix.Root == r.root && time.Since(r.said) < indexAnnEver
+	same := ix.Root == r.root && time.Since(r.said) < indexAnnEver && name == r.name
 	r.mu.Unlock()
 	if same && !force {
 		return nil
@@ -335,7 +343,7 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 		go r.sendClips(out.WantClips)
 	}
 	r.mu.Lock()
-	r.root, r.said = ix.Root, time.Now()
+	r.root, r.said, r.name = ix.Root, time.Now(), name
 	r.mu.Unlock()
 	return nil
 }
@@ -426,20 +434,31 @@ func (r *netRegistry) holders(ctx context.Context, kind, id string) ([]*netMembe
 	if !out.OK {
 		return nil, errors.New(out.Error)
 	}
-	// a member the index names is taken as a member only because the GRANT
-	// it carries holds, never because the index said so
-	return r.n.learnable(out.Members), nil
-}
-
-// learnable: the members of a list whose grant holds, taken into the
-// roster. The index is a rendezvous; it is never an authority.
-func (n *network) learnable(list []netMember) []*netMember {
-	n.learn(list)
-	var out []*netMember
-	for _, m := range list {
-		if got := n.memberByID(m.ID); got != nil {
-			out = append(out, got)
+	// a member the index names is taken as a member only because a GRANT of
+	// pung.live's holds, never because the index said so. The index hands
+	// none: it says who, by fingerprint. Whoever of them this deployment has
+	// not met is asked of the directory by name (netdir.go, who), which
+	// answers where they are and the grant that makes them members.
+	r.n.learn(out.Members)
+	var unmet []string
+	for _, m := range out.Members {
+		id := strings.ToLower(strings.TrimSpace(m.ID))
+		if validSHA(id) && id != r.n.id.Fingerprint && r.n.memberByID(id) == nil {
+			unmet = append(unmet, id)
 		}
 	}
-	return out
+	if len(unmet) > 0 {
+		if took, err := r.n.dir.who(ctx, unmet); err != nil {
+			log.Printf("network: where %d holder(s) of %s %s are: %v", len(unmet), kind, short(id), err)
+		} else if took > 0 {
+			log.Printf("network: the directory said where %d holder(s) of %s %s are", took, kind, short(id))
+		}
+	}
+	var held []*netMember
+	for _, m := range out.Members {
+		if got := r.n.memberByID(strings.ToLower(strings.TrimSpace(m.ID))); got != nil {
+			held = append(held, got)
+		}
+	}
+	return held, nil
 }

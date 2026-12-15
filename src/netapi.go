@@ -208,6 +208,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 				h.peers.ps.learnHome()
 			}
 			n.wake()
+			h.peers.wantsFresh() // (what was asked for on pung.live while this Pung was out of the network)
 		}
 		writeJSON(w, 200, n.status())
 	}))
@@ -234,7 +235,8 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			return
 		}
 		n.scanLibrary()
-		n.helloChanged() // (the members hear what is shared now, at the next round)
+		n.helloChanged()     // (the members hear what is shared now, at the next round)
+		h.peers.wantsFresh() // (what was asked for on pung.live and could not be taken while this was off: asked for again now)
 		writeJSON(w, 200, n.status())
 	}))
 

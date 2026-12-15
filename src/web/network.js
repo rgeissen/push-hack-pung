@@ -41,9 +41,14 @@
   //	                           PungFinderSource before this file runs
   //	                           (site/netpublic.js).
   //	WHAT MAY BE DONE           on a deployment: take it in, rate it, report
-  //	                           it. On pung.live: nothing. It shows the
-  //	                           objects; taking one is a press on the
-  //	                           deployment that will hold it (the owner,
+  //	                           it. On pung.live: Get, which keeps the press
+  //	                           with the player's account for their own Pungs
+  //	                           to take the thing by themselves (the owner,
+  //	                           2026-12-15: nothing may stand between seeing
+  //	                           a thing and having it; site/netpublic.js,
+  //	                           GETS). Until then it was nothing: it showed
+  //	                           the objects, and taking one was a press on
+  //	                           the deployment that would hold it (the owner,
   //	                           2026-11-30: "this is just to showcase the
   //	                           objects - the actual deployment is happening
   //	                           on the individual deployment pages").
@@ -519,6 +524,8 @@
     const w = G.state(o.id);
     if (w && w.state === "got") return `<span class="nb-here"${w.by ? ` title="${esc("Taken by " + w.by + "; your other Pungs have it from there")}"` : ""}>on your Pungs</span>`;
     if (w && w.why) return `<span class="nb-locked nb-why" title="${esc((w.why_by ? w.why_by + ": " : "") + w.why)}">not yet${big ? ": " + esc(w.why) : ""}</span>`;
+    // (an account with no Pung in it yet: the thing is kept, and "on its way" would be to nowhere)
+    if (w && G.kept && G.kept()) return `<a class="nb-coming nb-kept" href="deployments.html" title="It is kept for you. Add a Pung to your account, and it arrives there by itself.">kept for you${big ? ": add a Pung to your account and it arrives there" : ""}</a>`;
     if (w) return `<span class="nb-coming">on its way</span>`;
     return `<button type="button" class="btn${big ? " primary" : ""}" data-get="${esc(o.id)}">Get${big ? " it" : ""}</button>`;
   }
@@ -758,7 +765,7 @@
     if (PUBLIC) {
       if (B.total) parts.push(`${B.total.toLocaleString()} of what the network holds`);
       parts.push("pung.live's own index of what members offer, whether they are online now or not");
-      parts.push("taking one is a press on the deployment that will hold it");
+      parts.push("Get puts a thing on every Pung you are signed in on");
       $("nb-foot").textContent = parts.join(" · ");
       return;
     }
@@ -817,6 +824,7 @@
       const o = rowAt(+b.closest(".nb-row").dataset.i);
       if (o && SRC && SRC.gets) { b.disabled = true; SRC.gets.get(o).finally(() => { b.disabled = false; }); }
     }));
+    document.querySelectorAll("#nb-list .nb-kept").forEach((a) => (a.onclick = (e) => e.stopPropagation())); // (its own way: to Deployments)
     document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); take(b, b.dataset.take); }));
     document.querySelectorAll("#nb-list [data-load]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();

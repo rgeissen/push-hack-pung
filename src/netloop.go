@@ -35,6 +35,7 @@ var (
 	netGreetIn    = 30 * time.Minute // how often a member is greeted again
 	netFirstRound = 20 * time.Second // the first round after a start
 	netGetWait    = 90 * time.Second // what an install waits for the network before it goes to pung.live
+	netChangedIn  = 5 * time.Second  // how long after the player's last save, rename or removal the network is told
 )
 
 func (n *network) run(ctx context.Context) {
@@ -47,6 +48,15 @@ func (n *network) run(ctx context.Context) {
 			return
 		case <-t.C:
 		case <-n.kick:
+		case <-n.changed:
+			// the player saved, renamed or removed something of theirs: the
+			// network hears of it now, not at the next round. Until 2026-12-15
+			// it was the next round, up to five minutes on: a maker who saved a
+			// preset and looked at their page on pung.live did not find it.
+			if !n.settle(ctx) {
+				return
+			}
+			n.scanLibrary()
 		}
 		if !t.Stop() {
 			select {
@@ -57,6 +67,36 @@ func (n *network) run(ctx context.Context) {
 		n.letGoUnshared() // (whatever changed the switches: a page, a settings import)
 		n.round(ctx)
 		t.Reset(netRound)
+	}
+}
+
+// libraryChanged: what this Pung may offer has changed by its player's hand.
+// Never blocks.
+func (n *network) libraryChanged() {
+	if n == nil || n.changed == nil {
+		return
+	}
+	select {
+	case n.changed <- struct{}{}:
+	default:
+	}
+}
+
+// settle: wait until the player's hand has been still for netChangedIn (a
+// bank saved preset by preset is one announcement, not twenty). False: ctx
+// ended first.
+func (n *network) settle(ctx context.Context) bool {
+	d := time.NewTimer(netChangedIn)
+	defer d.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-n.changed:
+			d.Reset(netChangedIn)
+		case <-d.C:
+			return true
+		}
 	}
 }
 
@@ -85,7 +125,7 @@ func (n *network) round(ctx context.Context) {
 	// the directory is told where this deployment is now and then, and
 	// whenever what it is looking for has changed (so a member that has it
 	// is named back at once)
-	if since > netAnnounceIn || !same || n.needsGrant() || !n.member() {
+	if since > netAnnounceIn || !same || n.needsGrant() || !n.member() || n.nameUnsaid() {
 		c, cancel := context.WithTimeout(ctx, 25*time.Second)
 		n.mu.Lock()
 		n.lastWant = key
@@ -640,6 +680,10 @@ func (n *network) takeObject(ctx context.Context, kind, id string) (string, erro
 	}
 	n.helloChanged()
 	n.wake()
+	// the player's other Pungs have it from this one now, not at their next
+	// look at its folders (45 s on the stage, 2026-12-15: a thing got on
+	// pung.live was on the Push and not yet on the Mac beside it)
+	n.h.peersKick()
 	return name, nil
 }
 

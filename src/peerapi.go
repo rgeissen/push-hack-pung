@@ -37,6 +37,8 @@ type peerLayer struct {
 	stood  atomic.Bool  // pung.live has confirmed this deployment's standing since this start (peerstanding.go)
 	// wantNow: a page said something is on its way to this account's Pungs: asked for now (wants.go)
 	wantNow chan struct{}
+	// wantAnew: the player changed what this Pung can take since it last asked: the next question says so (wants.go, wantsFresh)
+	wantAnew atomic.Bool
 	// bg: every goroutine of this layer that is not the syncer's own (the home gate, the standing and pairing checks,
 	// the router's port): counted, so that a layer stopped (stop) has nothing of its left writing into its folder.
 	// Uncounted, a deployment's background work outlived it in the tests and wrote into a folder being removed
@@ -121,6 +123,11 @@ func (pl *peerLayer) stop() {
 func (h *Host) peersKick() {
 	if h != nil && h.peers != nil {
 		h.peers.sync.kick()
+	}
+	// and what it offers other players has changed with it: they hear of it
+	// in a few seconds as well (netloop.go, libraryChanged)
+	if h != nil {
+		h.netw.libraryChanged()
 	}
 }
 

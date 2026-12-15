@@ -792,9 +792,68 @@ on a preset, a collection or a stack, and their own Pungs take it by themselves.
   the thing here already (taken before, or a copy that came from another of its player's Pungs) says so and
   fetches nothing.
 
+- **A Pung whose player changed what stood in the way says so, and is handed the thing again at once**
+  (`wantsFresh`, `"fresh"` in the question): sharing switched on, the network joined. Without it a player who read
+  "share yours and you can take others'" on pung.live and switched sharing on waited ten minutes.
+- **An account with no Pung in it yet keeps what was asked for**: the row says "kept for you" and leads to
+  Deployments, never "on its way".
+
 Held by `src/wants_test.go` (a maker and a player in one network, a stand-in for pung.live that checks the proof),
 the site's `account/wants_test.go` (two Pungs of one account, a second player who must learn nothing, a Pung that
-cannot) and `site/tests/get-test.py` (the page, in a browser). **Not seen: the real service with real Pungs**, and
-a holder the taking Pung never met: the index's answer to "who holds this" names members without their grant or
-version, and a Pung takes only from members it knows (found by reading, 2026-12-15; to be looked into before this
-is released, since a press that finds nobody is a press that fails).
+cannot) and `site/tests/get-test.py` (the page, in a browser).
+
+### Where a member is, asked by name
+
+The directory names a dozen members to each that announces, whichever suit it: enough to find an instrument, which
+every member holds, and not enough to find one preset of one maker. The index says who holds a thing by
+fingerprint and nothing more (`POST /v1/index/holders`), and a Pung takes nobody for a member whose grant it has
+not read. So a thing whose only holder the asker had never been named was "offered by nobody within reach" while
+its maker's Pung stood online. Get made that the ordinary case, and it was found before a player met it
+(2026-12-15).
+
+A member now asks the directory where particular members are: `POST /v1/net/who` (the site's `account/net.go`),
+with the proof an announcement carries under a context of its own, and is answered what an announcement would
+have said of them: the addresses the asker may have (a home's own addresses stay in that home), what they share,
+the Pung they run, and the grant, which the asker checks as every member's (`netdir.go`, `who`; `netregistry.go`,
+`holders`). Only members in the directory now are named; a directory that does not hold the asker itself (it
+started anew) is announced to and asked once more; one from before the question answers 404, which says nothing.
+`src/netwho_test.go`, the site's `account/who_test.go`.
+
+### What else the stage found (2026-12-15)
+
+The whole of it was run for real on one Mac: the account service and the index as their images, the site, a
+maker's Pung and a player's two, each under a launch agent of its own (`site/tests/stage/`). A preset, a
+collection and a stack went from a press on the maker's page to both of the player's Pungs; a Pung that had just
+started and knew nobody found the holder through the directory. Measured: four seconds from the press to "on
+your Pungs" where the page may tell the Pung to ask (Chrome with its permission, any browser on the Pung's own
+machine), up to a minute and a half where the Pung asks by itself; two to three seconds more until the player's
+other Pung has it.
+
+- **What a player saves is said to the network when their hand is still for five seconds** (`libraryChanged`,
+  `settle` in `netloop.go`), not at the next round: a maker who saved a preset and looked at their page did not
+  find it for up to five minutes. A bank saved preset by preset is one announcement.
+- **What is taken from the network is the player's other Pungs' at once** (`peersKick` after `adopt`, after a
+  collection, after a want): before, the other Pung had it at its next look at the folders, 45 s on.
+- **A press before the page knew who is signed in is the player's** (`GETS.get` asks the account first): it was
+  taken for a visitor's, the sign-in was opened for a player who was signed in, which leads to the account page,
+  and the press was lost on the way.
+- **A player's name is on pung.live the moment they set it** (`setNick`, `nameUnsaid`; the registry's `name`): the
+  index names a thing's maker by the name in the grant an announcement comes with, and the grant is the
+  directory's, made at the Pung's last announcement there. A name set after that waited up to ten minutes for the
+  next grant and then up to six hours for the next announcement of an unchanged library; meanwhile the player's
+  things stood under no name and their maker's page was empty. The round now goes by what was said: it tells the
+  directory while the name differs from the one it last told it, and the index while the grant's name differs
+  from the one its last announcement came with. **And a name is never taken from a grant** (`takeGrant`): the
+  grant echoes what the Pung announced, and its answer undid a name set, or cleared, while it was on its way.
+- **A stack does not carry its machine's name** (`madeOnHere`, `stackMadeHere`): a stack goes to other players as
+  the bytes of its file, and until that day the file named the computer it was kept on, which is called after its
+  owner more often than not. "Made here" goes by the deployment the stack names. **A stack kept before still
+  carries the name**, on the network too where it was shared: whether such files are rewritten is the owner's to
+  decide (their bytes are their id, so a rewrite is a new object).
+
+- **The index says who holds a thing and nothing of where** (the site's `index/api.go`, `holders`): it handed
+  every holder's announced addresses, a home's own among them, to any member that asked. No Pung ever used them.
+
+**Not seen**: a real Push or Move taking a want; two players in two homes (the stage is one machine: every address
+is the same home's); the page's own nudge in Chrome (the stage's browser is WebKit, and the nudge was sent as the
+page sends it).

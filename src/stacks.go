@@ -780,7 +780,7 @@ func (h *Host) stackKept() []map[string]any {
 		e := map[string]any{"id": st.ID, "name": st.Name, "taken": st.Taken}
 		if st.MadeOn != nil {
 			e["made_on"] = st.MadeOn // (where it was made: the list's "Made on")
-			e["made_here"] = madeHere(st.MadeOn)
+			e["made_here"] = h.stackMadeHere(st.MadeOn)
 		}
 		if h.sleepingFile(h.stacks.find(st.ID, st.Name)) {
 			e["asleep"] = true // the network gave it and its player left (netdormant.go)

@@ -350,6 +350,9 @@ type network struct {
 	wantErr      map[string]string // a package it is looking for -> why it has not come
 	stats        netStats
 	kick         chan struct{}
+	changed      chan struct{} // the player saved, renamed or removed something (netloop.go, libraryChanged)
+	dirNick      string        // the name the directory was last told (netdir.go, announce), once dirSaid
+	dirSaid      bool
 	done         chan struct{} // closed when its loop has ended (a test waits for it)
 	mapDone      chan struct{} // the same for the port the router gave (portmap.go)
 }
@@ -380,6 +383,7 @@ func newNetwork(h *Host, id *peerIdentity, pn *peerNet, port int) *network {
 		path:    filepath.Join(h.dataDir, "peer", "network.json"),
 		members: map[string]*netMember{},
 		kick:    make(chan struct{}, 1),
+		changed: make(chan struct{}, 1),
 		done:    make(chan struct{}),
 		mapDone: make(chan struct{}),
 	}
@@ -600,9 +604,9 @@ func (n *network) takeGrant(sg signedGrant) (*netGrant, error) {
 	if n.self.Joined.IsZero() {
 		n.self.Joined = time.Now().UTC()
 	}
-	if g.Nick != "" {
-		n.self.Nick = g.Nick
-	}
+	// (THE NAME IS NEVER TAKEN FROM A GRANT. A grant's name is the one this Pung announced, echoed: the
+	// directory makes it of nothing else. Until 2026-12-15 it was taken back from every grant, so a name the
+	// player set, or cleared, while an announcement was on its way was undone by that announcement's answer.)
 	n.saveLocked()
 	if first {
 		log.Printf("network: this deployment is a member (until %s)", g.Expires.Format(time.RFC3339))
@@ -637,10 +641,30 @@ func (n *network) nick() string {
 func (n *network) setNick(s string) {
 	s = cleanNick(s)
 	n.mu.Lock()
+	changed := n.self.Nick != s
 	n.self.Nick = s
 	n.saveLocked()
 	n.mu.Unlock()
 	n.helloChanged()
+	if changed {
+		// THE NAME IS SAID NOW, where it counts. pung.live's index names a thing's maker by the name in the
+		// announcing Pung's grant, and the grant is the directory's, made when this Pung last announced there:
+		// until 2026-12-15 a new name waited up to ten minutes for the next grant and then up to six hours for
+		// the next announcement of an unchanged library, and meanwhile the player's things stood on pung.live
+		// under no name and their maker's page was empty (found on the stage, where the name was set a moment
+		// after the first announcement). The round goes by what was SAID, not by when: it tells the directory
+		// while the name differs from the one the directory last heard (nameUnsaid), and the index while the
+		// grant's name differs from the one its last announcement came with (netregistry.go). A name set while
+		// an announcement is on its way is told with the next, whatever that one's answer brings.
+		n.wake()
+	}
+}
+
+// nameUnsaid: the directory was told another name than this deployment has now
+func (n *network) nameUnsaid() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.dirSaid && n.dirNick != n.self.Nick
 }
 
 // ---- the members this deployment knows -------------------------------------

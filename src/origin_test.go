@@ -326,3 +326,30 @@ func TestTheListSaysWhatIsShared(t *testing.T) {
 		t.Errorf("with no presets shared: %q, %q", got["Made Here"], got["Dropped In"])
 	}
 }
+
+// A STACK DOES NOT SAY ITS MACHINE'S NAME. A stack goes to other players as the bytes of its file, and a computer is
+// named after its owner more often than not: until 2026-12-15 a shared stack carried its maker's host name to
+// everybody who took it.
+func TestAStackDoesNotSayItsMachinesName(t *testing.T) {
+	netWorld(t)
+	d := newDep(t, "A", true)
+	const host = "Annas-MacBook-Air.local"
+	m := d.h.madeOnHere(host)
+	raw, _ := json.Marshal(m)
+	if strings.Contains(string(raw), "Anna") || m["name"] != "" {
+		t.Fatalf("a stack made here says %s", raw)
+	}
+	// and what the offer goes by is still there: which deployment made it, of what kind, with which Pung
+	if m["by"] != d.h.originID() || m["kind"] == "" || m["pung"] == "" {
+		t.Fatalf("a stack made here says %s", raw)
+	}
+	other := newDep(t, "B", true)
+	if !d.h.stackMadeHere(m) || other.h.stackMadeHere(m) {
+		t.Fatal("a stack made here is not told from one made elsewhere any more")
+	}
+	// a stack from before it named its deployment goes by kind and machine, as it did
+	host0, _ := os.Hostname()
+	if old := map[string]string{"kind": here.Kind, "name": host0}; host0 != "" && !d.h.stackMadeHere(old) {
+		t.Fatal("a stack kept by an older Pung on this machine is no longer made here")
+	}
+}

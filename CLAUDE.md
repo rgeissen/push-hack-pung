@@ -1244,11 +1244,29 @@ delivered on pung.live itself. **Friction first**: every step a maker or a playe
   `netpublic.js` (`GETS`) and `getHTML` in `network.js`. pung.live's rows have the action column now (`--nb-cols`).
   **The page never makes a browser ask about the home network**: it tells a known Pung to ask at once only where
   that is already allowed. `site/tests/get-test.py`.
-- **Owed before anything is released**: the real service with real Pungs; a holder the taking Pung never met (the
-  index's holders answer carries no grant or version); "On your Pungs" for what was taken on a Pung itself; unique
-  maker names; the takedown that reaches Pungs; then "For sale" and the checkout, which need the owner's decisions
-  (who the seller is, the payment partner). The account service's change goes live only by the owner's hand
-  (`docker-compose up -d` as admin).
+- **The stage** (`site/tests/stage/stage.sh build | up | restart <pung> | down`, with `make.py`, `make2.py`,
+  `press.py`): pung.live's account service and index as their images, the site, a maker's Pung and a player's two
+  on this Mac, each under a launch agent of its own, in `~/Library/Application Support/PungStage`. **Run it after
+  any change to Get, the directory or the index**: it found five faults the stand-in tests had passed
+  (2026-12-15; `docs/OPEN-NETWORK.md`, "What else the stage found"). What it taught about testing: **a stand-in
+  written from the code agrees with the code** (the stand-in index handed grants the real one never did; the
+  stand-in browser had the note of a sign-in a real session need not have; the stand-in page had a toast the real
+  pages lack). A `grep` or a pipe after `stage.sh up` waits for whatever the script left running: the site's
+  server is started with nothing of the script's output held open.
+- **A member asks the directory where particular members are** (`POST /v1/net/who`; core's `netdir.go` `who`,
+  called from `netregistry.go` `holders`): the index says who holds a thing by fingerprint, and a fingerprint
+  introduces nobody. Core treats a directory from before the question (404) as saying nothing, so **the account
+  service goes live first, then the Pung that asks**; a Pung released before the service still takes from members
+  it happens to know, as every Pung up to 0.16.1 does.
+- **A test that points Pungs at a stand-in makes the stand-in BEFORE the deployments** (`newStandInWants`,
+  `newStandInWho`): their loops read `netDirAddress` and `netIndexAddress` from their first moment, and a test
+  that set them afterwards was a race of its own making which only `-race` showed. Other tests leave
+  `netIndexAddress` at a stand-in that is gone: a test that needs the index sets it itself.
+- **Owed before anything is released**: a real Push or Move taking a want; "On your Pungs" for what was taken on a
+  Pung itself; unique maker names; the takedown that reaches Pungs; whether stacks kept before 2026-12-15 are
+  rewritten without their machine's name (the owner's decision); then "For sale" and the checkout, which need the
+  owner's decisions (who the seller is, the payment partner). The account service's change (`/v1/wants`,
+  `/v1/net/who`) goes live only by the owner's hand (`docker-compose up -d` as admin).
 
 ## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
 

@@ -1001,6 +1001,7 @@ body { padding-bottom: var(--dock-h); }
 .nb-locked { font: 400 11px var(--mono); color: var(--faint); }
 .nb-coming { font: 500 11.5px var(--mono); color: var(--amber-hi, var(--amber)); white-space: nowrap; }
 .nb-row .nb-coming { justify-self: end; min-width: 104px; text-align: right; }
+a.nb-kept { text-decoration: underline; text-underline-offset: 3px; }
 .nb-why { cursor: help; }
 .nb-flagged { font: 500 11px var(--mono); color: var(--warn); }
 .nb-row .btn { padding: 5px 11px; min-height: 32px; min-width: 104px; border-radius: 8px; font: 650 12.5px var(--sans); text-transform: none; letter-spacing: 0; }

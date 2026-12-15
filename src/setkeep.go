@@ -266,7 +266,7 @@ func (h *Host) keptSets() []map[string]any {
 			"devices": len(st.Entries), "bytes": fi.Size()}
 		if st.MadeOn != nil {
 			e["made_on"] = st.MadeOn
-			e["made_here"] = madeHere(st.MadeOn)
+			e["made_here"] = h.stackMadeHere(st.MadeOn)
 		}
 		if fi.Size() > netItemMax {
 			e["too_large"] = true // (the network carries a stack of up to netItemMax)
@@ -369,10 +369,22 @@ func (h *Host) setKeepRoutes(mux *http.ServeMux) {
 	h.taskRoutes(mux)       // (what holds Live: task.go)
 }
 
-// madeHere: a stack was made on this very deployment (its kind and its machine's name), as against one that came
-// from the player's other Pungs or from the network (the owner, 2026-12-08: "it's saying kept on the push even though
-// I am on the move")
-func madeHere(m map[string]string) bool {
+// stackMadeHere: a stack was made on this very deployment, as against one that came from the player's other Pungs
+// or from the network (the owner, 2026-12-08: "it's saying kept on the push even though I am on the move"). It goes
+// by the deployment the stack names ("by": this one's certificate, or the word it had before it had one); a stack
+// from before it named one goes by its kind and its machine's name, which a stack no longer carries (origin.go,
+// madeOnHere).
+func (h *Host) stackMadeHere(m map[string]string) bool {
+	if m == nil {
+		return false
+	}
+	if by := m["by"]; by != "" {
+		if by == h.originID() {
+			return true
+		}
+		raw, err := os.ReadFile(filepath.Join(h.dataDir, "origin-id"))
+		return h.dataDir != "" && err == nil && strings.TrimSpace(string(raw)) == by
+	}
 	host, _ := os.Hostname()
-	return m != nil && m["kind"] == here.Kind && m["name"] != "" && m["name"] == host
+	return m["kind"] == here.Kind && m["name"] != "" && m["name"] == host
 }

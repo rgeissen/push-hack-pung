@@ -364,10 +364,16 @@ func (h *Host) ownDeployment(id string) bool {
 	return false
 }
 
-// madeOnHere: where a stack was made, as the stack says it: the kind of deployment, its Pung, its name, and which
-// deployment it is ("by": what the offer goes by, as a preset's Made.By)
+// madeOnHere: where a stack was made, as the stack says it: the kind of deployment, its Pung, and which deployment
+// it is ("by": what the offer goes by, as a preset's Made.By).
+//
+// NEVER THE MACHINE'S NAME. Until 2026-12-15 it was in here ("name": the host's), and a stack is offered to other
+// players as the bytes of its file: a computer is called after its owner more often than not ("MacBook Air von
+// ..."), so a stack shared with the network told every player who took it its maker's first name, which nothing
+// had asked the maker and no page showed (the list's "Made on" goes by the kind). Found on the stage, in a stack
+// one stand-in player took from another. A stack saved before that day still carries it.
 func (h *Host) madeOnHere(host string) map[string]string {
-	return map[string]string{"kind": here.Kind, "pung": buildVersion, "name": host, "by": h.originID()}
+	return map[string]string{"kind": here.Kind, "pung": buildVersion, "by": h.originID()}
 }
 
 // factsOfStack: a stack's origin as its file has it, of either shape (one device's patch, a whole project's): the

@@ -21,6 +21,7 @@ type standInWants struct {
 	asks  map[string][]wantsAsk // by deployment
 	in    bool                  // whether the asker is in the account
 	fails int                   // questions whose proof did not hold
+	down  bool                  // pung.live is not answering
 }
 
 func newStandInWants(t *testing.T) *standInWants {
@@ -29,6 +30,13 @@ func newStandInWants(t *testing.T) *standInWants {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/wants/ask" {
 			http.NotFound(w, r)
+			return
+		}
+		s.mu.Lock()
+		down := s.down
+		s.mu.Unlock()
+		if down {
+			http.Error(w, "not just now", 503)
 			return
 		}
 		var env struct {
@@ -67,6 +75,7 @@ func newStandInWants(t *testing.T) *standInWants {
 		s.list = left
 		json.NewEncoder(w).Encode(map[string]any{"ok": true, "in": true, "wants": s.list, "wait": 15}) //nolint:errcheck
 	}))
+	// (made before any deployment of the test, and put back after the last has ended: their loops read it)
 	was := netDirAddress
 	netDirAddress = srv.URL
 	t.Cleanup(func() { netDirAddress = was; srv.Close() })
@@ -110,6 +119,7 @@ func presetFiles(d *dep, has string) []string {
 // The Pung says what it has; asked again it takes nothing a second time.
 func TestWhatWasAskedForOnPungLiveIsTakenHere(t *testing.T) {
 	netWorld(t)
+	live := newStandInWants(t)
 	maker, mine := newDep(t, "A", true), newDep(t, "B", true)
 	joinNetwork(t, maker, "Mara", netShares{Stacks: true, Presets: true})
 	joinNetwork(t, mine, "Bo", netShares{Stacks: true, Presets: true})
@@ -131,7 +141,6 @@ func TestWhatWasAskedForOnPungLiveIsTakenHere(t *testing.T) {
 		t.Fatalf("the network does not show the maker's things: %v", objectNames(ids))
 	}
 
-	live := newStandInWants(t)
 	if wait := mine.pl.wantsRound(ctx); wait < wantsLeast {
 		t.Fatalf("with nothing asked for, the next look is in %v", wait)
 	}
@@ -171,6 +180,7 @@ func TestWhatWasAskedForOnPungLiveIsTakenHere(t *testing.T) {
 // thing of the network's at all.
 func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 	netWorld(t)
+	live := newStandInWants(t)
 	maker, closed := newDep(t, "A", true), newDep(t, "C", true)
 	joinNetwork(t, maker, "Mara", netShares{Stacks: true, Presets: true})
 	joinNetwork(t, closed, "Cy", netShares{}) // in the network, sharing nothing
@@ -192,7 +202,6 @@ func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 	}
 	nobody := strings.Repeat("ab", 32)
 
-	live := newStandInWants(t)
 	live.want(wantHanded{Kind: "preset", ID: id}, wantHanded{Kind: "preset", ID: "not-an-id"}, wantHanded{Kind: "module", ID: nobody})
 	closed.pl.wantsRound(ctx)
 	have, cannot, _ := live.said(closed)
@@ -208,6 +217,43 @@ func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 	if why := cannot[nobody]; !strings.Contains(why, "does not know what a module is") {
 		t.Errorf("why a kind this Pung does not take could not be taken: %q", why)
 	}
+
+	// THE PLAYER SWITCHES SHARING ON, having read why on pung.live: the Pung says with its next question that
+	// something has changed here (once), pung.live hands the preset again, and it is taken
+	freshAsks := func() int {
+		live.mu.Lock()
+		defer live.mu.Unlock()
+		n := 0
+		for _, a := range live.asks[closed.pl.ps.id.Fingerprint] {
+			if a.Fresh {
+				n++
+			}
+		}
+		return n
+	}
+	if freshAsks() != 0 {
+		t.Fatal("a question said something had changed here before anything had")
+	}
+	raw, _ := json.Marshal(map[string]any{"share_stacks": true, "share_presets": true})
+	if _, err := closed.h.settings.update(raw); err != nil {
+		t.Fatal(err)
+	}
+	closed.h.netw.scanLibrary()
+	closed.pl.wantsFresh() // (what the switch on the Pung's page does: netapi.go)
+	select {               // (the watch's own kick: this test asks by hand)
+	case <-closed.pl.wantNow:
+	default:
+	}
+	greetBoth(t, maker, closed) // (the maker hears that this one shares now)
+	live.want(wantHanded{Kind: "preset", ID: id})
+	closed.pl.wantsRound(ctx)
+	closed.pl.wantsRound(ctx)
+	if freshAsks() != 1 {
+		t.Fatalf("after the player's change %d questions said so (one does, and the next does not)", freshAsks())
+	}
+	if got := presetFiles(closed, "Glass Harbor"); len(got) != 1 {
+		t.Fatalf("with sharing on, the preset asked for on pung.live is here %d times", len(got))
+	}
 }
 
 // A PUNG ASKS ONLY FOR ITS OWN ACCOUNT, AND ONLY WHILE IT IS IN ONE. In no
@@ -215,13 +261,13 @@ func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 // nothing; and pung.live not answering changes nothing.
 func TestAPungAsksForItsOwnAccountsWantsOnly(t *testing.T) {
 	netWorld(t)
+	live := newStandInWants(t)
 	alone := newDep(t, "N", true) // (never signed in)
 	in := newDep(t, "B", true)
 	joinNetwork(t, in, "Bo", netShares{Stacks: true, Presets: true})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	live := newStandInWants(t)
 	live.want(wantHanded{Kind: "preset", ID: strings.Repeat("ab", 32)})
 	if wait := alone.pl.wantsRound(ctx); wait != wantsMost {
 		t.Errorf("a Pung in no account looks again in %v", wait)
@@ -246,7 +292,9 @@ func TestAPungAsksForItsOwnAccountsWantsOnly(t *testing.T) {
 		t.Errorf("the Pung asked for account %q and is in %q", asked, account)
 	}
 
-	netDirAddress = "http://127.0.0.1:1" // (pung.live does not answer)
+	live.mu.Lock()
+	live.down = true // (pung.live does not answer)
+	live.mu.Unlock()
 	if wait := in.pl.wantsRound(ctx); wait != wantsEvery {
 		t.Errorf("with pung.live silent the next look is in %v", wait)
 	}
