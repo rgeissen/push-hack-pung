@@ -89,6 +89,13 @@ links `/data/UserData/schwung` to itself). One file per sound, written exactly a
 When Move saves the same sound again, it writes its four keys and the object is gone; Pung's index (below)
 still knows the sound by name, and keeps its tags.
 
+Since, the object holds more (`pungMeta` in `src/sounds_store.go` is the list): `made` (saved in Pung by its
+player, on which deployment: what the network offers, `origin.go`), `brought` (why it stays with its player),
+`on_network`, `maker` (a bank brought over for its maker), `maker_tags`, `not_tags` (suggestions the player took
+off), `taken_state`, `taken_id`, `taken_maker` (a sound taken from the network, while it is still the maker's), and
+**`for`** (2026-12-15, not released: `"mine"` where its player keeps it for their own Pungs; `src/keepfor.go`). A
+Save As from such a sound keeps the choice.
+
 ### Pung's library index
 
 `presets/<module-id>/.pung` (no `.json` ending, so Move does not list it), one JSON document per module:
@@ -274,6 +281,13 @@ delete in place, *Load on* any Pung device in Live that runs the module; **Expor
 Move's own layout (`presets/<module>/<name>.json`), **Import** takes one (or a module's export, or a
 Move's presets folder) and files every sound in the module it names. Tested in a browser against the
 Push: rename, star, load, delete, and a whole-library round trip.
+
+**Since (the library's look of 0.12.0, `site/docs/LIBRARY-UX.md`; the network's work of 0.16.0 and of
+2026-12-15)**: the Presets section has a Local and a Global half; Local lists the player's presets by instrument
+in columns (play, name, tags, *Made by*, **Who may have it**: *My Pungs* or *Everyone* for what they made, or why
+a preset stays with them), and a box on each row: ticked presets become a collection with one name, or join one
+of the player's own, from the bar at the foot (`library.js`, `paintChosen`; not released). A preset taken down
+for somebody's rights is set aside and said in a banner (`docs/OPEN-NETWORK.md`, "Taken down").
 
 Planned when this was written:
 

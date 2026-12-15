@@ -1,8 +1,8 @@
 # The Set contract: one parameter order for every Pung
 
 A design, decided on 2026-11-27 ("I trust all your recommendation": 64 entries for the MIDI generators, new
-devices beside the old, "MIDI FX n" in Live's lists). Being built in the order given at the end; what is
-done says so. It is the second of the contract's five clauses (below), the one fixed first.
+devices beside the old, "MIDI FX n" in Live's lists). Built in the order given at the end, and **on by default since
+2026-11-28** (Pung 0.6.x); what is done says so, and what is not (step 7, a Set's automation in two conditions) too. It is the second of the contract's five clauses (below), the one fixed first.
 
 ## The five clauses
 

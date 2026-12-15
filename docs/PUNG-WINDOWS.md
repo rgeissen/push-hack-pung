@@ -6,7 +6,7 @@ what holds now. Where a Windows fact is not checked yet, it says "to check".*
 
 ## Where things stand
 
-- **Pung builds and runs on Windows from this repository** (`windows/`), unreleased: the plugin
+- **Pung builds and runs on Windows from this repository** (`windows/`), released with Pung 0.10.0 (2026-12-05): the plugin
   (`Pung.vst3`, core's livedevice with a Windows port), Pung's process (`pung.exe`, the same `src/` as the
   Push's), the chain host and its built-in modules, Pung's MIDI sink, and the PC's pack (below: the Push
   pack's modules built from the same recipes, each played before it goes in). **Seen in Live 12** (12.4.16
@@ -340,7 +340,9 @@ things, both in its own `CMakeLists.txt` under `WIN32`: no `LINUX` define (JUCE 
 own files would look for a player's folders the Linux way), `<type_traits>` in front of every C++ file (llvm-mingw's C++
 library gives a header only what it names; JUCE's buffers use `std::alignment_of` without naming it), and Windows'
 system libraries at the link. Its export tool runs on the PC and writes the same 11 factory sounds and 187 wavetables.
-The four emulators run their engines as processes of their own (`fork`, shared memory): not built for a PC yet.
+The four emulators run their engines as processes of their own (`fork`, shared memory): on a PC since Pung 0.13.0,
+through a process layer in `windows/compat` (a module's own process by `posix_spawn`, a job that ends an engine with
+its starter; above, "Pung's own five instruments").
 
 **How its sounds were compared** (`scripts/clip-check.py`, `scripts/clip-compare.py`): a preset is recorded as Pung
 records a clip for a listener, through a Pung of its own, and the file is named by the preset's checksum, so the PC's

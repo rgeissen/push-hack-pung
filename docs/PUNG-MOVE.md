@@ -157,7 +157,7 @@ being there: without `/data/UserData/schwung/schwung-entry.sh` it names Schwung'
    there (a Schwung before 1.10), the Move's start is handed back where it named ours and the target removed.
    Nothing restarts.
 
-### The network in your slots, and a Move's Set as a stack (built 2026-12-08, unreleased)
+### The network in your slots, and a Move's Set as a stack (built 2026-12-08, released with Pung 0.13.1)
 
 The owner: the network's sounds in Schwung, "for all modules without touching the modules", "synth context
 specific", "only those instruments that are actively loaded into schwung - or a switch", "save a stack through our

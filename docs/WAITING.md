@@ -183,7 +183,7 @@ under the strip, with a green mark. The mockup: https://claude.ai/artifact/A9Whz
 
 ## 3. Where it stands
 
-### Step 1, the harmful cases (done 2026-12-09, unreleased)
+### Step 1, the harmful cases (done 2026-12-09, released with Pung 0.14.0)
 
 | Case | What holds now | Held by |
 |---|---|---|
@@ -202,9 +202,9 @@ under the strip, with a green mark. The mockup: https://claude.ai/artifact/A9Whz
 
 Not seen on a real device yet: the detached Push Hack install, the lapse on the owner's Push, Chrome's real question.
 
-### Step 2, one grammar on every surface (done 2026-12-09, unreleased)
+### Step 2, one grammar on every surface (done 2026-12-09, released with Pung 0.14.0)
 
-Done, unreleased:
+Done:
 
 - **The board** (`src/task.go`, `src/taskboard.go`, `GET /api/tasks` answers `tasks`): what holds Live, with its class
   (a hold where the sound stops: an Apply on a Push, the VST3 card, the update card; a band where Live plays on: a Move

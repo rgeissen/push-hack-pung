@@ -4,12 +4,21 @@
 about Apple's platforms is not checked yet, it says "to check": those are the proof's questions (the last
 section), and none of the design below is to be built on before its question is answered.*
 
+**Where it stands (2026-12-15).** The Mac half was answered another way first: an **AUv2** (a component per
+instrument, the VST3 SDK's wrapper around Pung's own plugin, not sandboxed, a door into the running Pung like the
+VST3) was built on branch `audio-unit`, not released yet (`docs/PUNG-MACOS.md`, "Audio Units"). It answers the Mac's
+need without an app extension: validated by `auval`, played in Reaper and, by the owner's hand, in GarageBand
+(which hosts it in Apple's `AUHostingServiceXPC` and reaches Pung's socket and shared memory from there); Logic not
+seen. So A1 to A3 below are no longer what the Mac waits for, and the sandbox questions of section 1 are an AUv3's
+and an iPad's alone. What this document says about the iPad (sections 1 to 4 where they say "an iPad", A4 to A6)
+stands as written: an AUv2 does not run there.
+
 ## Why AUv3
 
 Two things are owed or asked for, and one plugin format serves both:
 
 - **Logic and GarageBand on a Mac** take Audio Units only. "Next" on pung.live, in the README and in the
-  0.8.1 note; settled for 0.9.0 on 2026-12-01 and not started.
+  0.8.1 note; settled for 0.9.0 on 2026-12-01 and not started then (built as an AUv2 on 2026-12-15: above).
 - **An iPad** (the owner, 2026-12-05: "could pung run on ios?"). Its hosts (Logic Pro for iPad, GarageBand,
   AUM, Loopy Pro, Cubasis, Drambo) take AUv3 and nothing else.
 
@@ -160,5 +169,5 @@ Each step answers a question before the next is built on it. The first three are
 | **A5** | Does it hold on an iPad? | A4 as an iPad app through TestFlight: Braids in AUM and in Logic for iPad, its window, its state, the extension's memory, the start time with the frameworks embedded |
 | **A6** | Is it an iPad deployment? | Signed in, in an account, a preset made on the iPad on the owner's Mac and Push, and one from them on the iPad |
 
-A1 to A3 are the Audio Unit for Logic that is owed, and ship as that whatever happens to the iPad. A4 to A6
-are the iPad's own.
+A1 to A3 were the Audio Unit for Logic that was owed; the AUv2 of 2026-12-15 stands in their place on a Mac (above),
+and they come back only if the Mac's unit is ever to be an AUv3 too. A4 to A6 are the iPad's own.

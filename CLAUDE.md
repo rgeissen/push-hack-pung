@@ -19,15 +19,16 @@ release, and native instruments built from gearmulator (`native/`).
 | Module builds for the Push | `docs/push-module-builds.md` |
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
-| Pung in Live on macOS: Sets that cross between a Push and a Mac, the same experience there; a design and its proof | `docs/PUNG-MACOS.md` |
-| Pung as an AUv3: Logic and GarageBand on a Mac, then an iPad (a design, nothing built; its proof in order) | `docs/PUNG-AUV3.md` |
+| Pung on a Mac (released with 0.6.6): Sets that cross between a Push and a Mac, the same experience there, the window, the pack; Audio Units for GarageBand and Logic (built 2026-12-15, branch `audio-unit`, not released) | `docs/PUNG-MACOS.md` |
+| Pung as an AUv3, for an iPad (a design, nothing built; on a Mac the AUv2 of 2026-12-15 stands in for its first half) | `docs/PUNG-AUV3.md` |
 | Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (Pung 0.9.0; needs Max for Live) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
 | The Pung Rack: playing without a DAW on a Mac or a PC - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
-| Pung on an Ableton Move beside Schwung: a sync participant with no engine, **experimental and unannounced** (the owner, 2026-12-06: no release note, post, manual section or page names it until he says); the installer offers it after a hidden gesture | `docs/PUNG-MOVE.md`, `src/place_move.go`, `installer/move.go`, `move/` |
+| **Pung Sync for Ableton Move** (a beta, public since 0.14.0; a background service of Schwung 1.10 since 0.16.0): Pung beside Schwung on a Move, a sync participant with no engine; the installer offers it | `docs/PUNG-MOVE.md`, `src/place_move.go`, `installer/move.go`, `move/` |
 | A Set's stack and a device's patch, as one deployment answers them | `src/setstack.go`, `src/stacks.go` (the plans are the site's: `site/docs/`) |
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
-| The open instrument network: between DIFFERENT players, modules by default, stacks and presets by opt-in, pung.live seeding as a member | `docs/OPEN-NETWORK.md`, `src/network.go` (its head says the whole) |
+| The open instrument network: between DIFFERENT players, modules by default, stacks and presets by opt-in (only what was made with Pung, since 0.16.0), pung.live seeding as a member | `docs/OPEN-NETWORK.md`, `src/network.go` (its head says the whole) |
+| Makers on pung.live (2026-12-15, branches `makers`, not released): a maker's page, Get, a maker's name, takedowns that reach Pungs, "Who may have it", collections and stacks from a maker's things; selling postponed | CLAUDE.md "Makers, and Get from pung.live", `docs/OPEN-NETWORK.md` from "Get, from a page of pung.live" on, `src/wants.go`, `netdown.go`, `keepfor.go`, `stackplays.go` |
 | pung.live's seeder: every instrument of every platform always (to build), and presets and stacks only while their maker shares them (design only; a legal look first) | `docs/SEEDER.md` |
 | Architecture and history | `docs/DESIGN-v2.md`, `docs/DESIGN.md` |
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |
@@ -39,8 +40,9 @@ What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOW
 
 - **The layout of folders** (paths beside core matter: `scripts/local-sources.json` names them):
   `<dir>/push-hack-pung` (core, `github.com/rgeissen/push-hack-pung`, branch `main`); inside it `site/`, a
-  clone of the private `github.com/rgeissen/pung-extended` (branch `pung-0.9.0` is what pung.live shows and
-  `main` is the same; `network` is the development branch, which also holds work not published yet);
+  clone of the private `github.com/rgeissen/pung-extended` (branch `publish-2026-12-05` holds what pung.live shows,
+  the pages of 0.16.1, and is pushed; `main` lags behind it at 0.15.0's pages; `makers` is the development branch
+  since 2026-12-15, the published pages plus work not published yet; `pung-0.9.0` and `network` are history);
   beside it `../pung-forks/<name>` and `../schwung-je8086`, `../schwung-jv880`, `../schwung-stacks`,
   `../schwung-surge` (the modules' forks, each on its remote), `../ableton-push-hack` (the owner's fork of
   Push Hack; upstream `federico-pepe/ableton-push-hack`; branch `feat/livedevice-param-ids` is the
@@ -420,8 +422,8 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   `~/Library/Logs/Bitwig/BitwigStudio.log`), so the controller's edits reach the host. The demo cannot
   save; a state restore was seen in Reaper only. Bitwig has no way in without a pointer that I found (a
   controller script needs a press in its settings): the owner drives, I watch `/api/devices` and Pung's
-  log (the scratch `bitwig/watch.sh`). Not a host yet: Logic and GarageBand (Audio Units only; the VST3
-  SDK's AU wrapper is the way), Pro Tools (AAX). Not tried: Cubase, Studio One, FL Studio.
+  log (the scratch `bitwig/watch.sh`). Not a host of the VST3: Logic and GarageBand (Audio Units only: built
+  on branch `audio-unit`, below), Pro Tools (AAX). Not tried: Cubase, Studio One, FL Studio.
 - Live on the Mac is asked to quit with `osascript -e 'tell application "Ableton Live 13 Beta" to quit'`.
   With unsaved changes it asks about saving and stays: never answer that for the owner. With the owner's
   word that the Set may go (given 2026-11-28 for a test Set): end Live's process and move `BaseFiles`, `Undo`,
@@ -969,8 +971,8 @@ could take your Push into theirs. The owner: *"I want to be consistent - so we h
   picture (`places.js` `go`, `PungPlaces.open`; a deployment's page sends a computer's press through
   pung.live, `#open=<fingerprint>`). Held by `TestAComputersPageOnTheHomeNetworkIsItsPlayersAlone`,
   `TestAComputersPageIsOnTheHomeNetworkOnlyAtHomeInAnAccount`, the site's
-  `TestATicketToAComputersPageIsTheAccountsOwn` and `site/tests/places-test.py`. Needs the account service
-  redeployed and a site publish; not seen between two real machines yet.
+  `TestATicketToAComputersPageIsTheAccountsOwn` and `site/tests/places-test.py`. Released with 0.10.0 (the
+  account service and the site with it).
 - **An account is let in once, by a press at the machine** (`src/peerclaim.go`). Until then
   `POST /api/peers/register` reads the grant and does nothing else: no roster, no peers, no files. After
   it, every later registration of that account goes straight through, so it is one press in a
@@ -1219,7 +1221,7 @@ approved a working mockup the same day. The design, its decisions and its build 
   peers directly and to pung.live rarely. Fixed (the last reading of a router stands for an hour while the
   table has nothing, and the router is nudged with a datagram; `TestARouterForgottenByTheTableIsStillTheSameNetwork`),
   the gate's log now says which of the two it was, and a peer whose calls were failing is tried again the
-  moment it calls here (`answerExchange`, `bumpLocked`). The owner's Mac runs 0.7.1 until the release.
+  moment it calls here (`answerExchange`, `bumpLocked`); released with 0.8.0.
   **The whole flow is held in a browser** (scratch `p2p/claim-e2e.py` against `p2p/claimstage.sh up`: a
   staging copy of the site on 7794 with the staging account service on 7793, a stand-in Push in a container
   on 7735 that says this Mac's address with `PUNG_PEER_SAYS`, a stand-in Mac under a launch agent on 7751;
@@ -1236,12 +1238,15 @@ The owner's commercial infrastructure for makers (his words and the plan: the no
 mockup he approved, https://claude.ai/artifact/NPtEF8gayMQAn9PeuEJSBo): a page for every player who shares, things
 that are "Only my Pungs", "Everyone" or "For sale", collections and stacks built from a maker's own things, sold and
 delivered on pung.live itself. **Friction first**: every step a maker or a player must take is counted and cut.
+**Selling is postponed** (the owner, 2026-12-15: "Let's just prepare - and delay the commercial aspects until we
+have sufficient pull on the platform"): everything below is free, nothing "for sale" is built or shown, and the
+commercial decisions (who sells, the payment partner) are not raised again until he does.
 
 - **A maker's page** (`site/parts/maker.html`, `maker.js`, `maker.html?m=<name>`; **Makers** in pung.live's bar since
   2026-12-15, `maker.html` without a name lists them): made of what the index holds under that name, with nothing
   set up. "Get everything" asks for all of it in one press. The finder (core's `network.js`) narrowed to the maker (`narrow({all, still})`); a
   maker's name on a thing leads there (`makerLink`, `data-makers`). `site/tests/maker-test.py`.
-- **Get** (`docs/OPEN-NETWORK.md`, its last section): the site's `account/wants.go`, core's `src/wants.go`, the page's
+- **Get** (`docs/OPEN-NETWORK.md`, "Get, from a page of pung.live" and the sections after it): the site's `account/wants.go`, core's `src/wants.go`, the page's
   `netpublic.js` (`GETS`) and `getHTML` in `network.js`. pung.live's rows have the action column now (`--nb-cols`).
   **The page never makes a browser ask about the home network**: it tells a known Pung to ask at once only where
   that is already allowed. `site/tests/get-test.py`.
@@ -1461,9 +1466,9 @@ this network by letting pung core participate as a client."*
   the DiskStation's seeder on 0.8.3 `wanted` TinySID's package for good while the same bytes lay in `catalog/`
   beside its binary (on a fresh release the own pack and the served one are the same, so a seeder goes by its
   own, whose base is `file://`). Every other package in its store had been put there by hand, which is why it
-  never showed. `TestASeederHoldsItsOwnReleasesPackages` (pung.live unreachable, the package on disk only).
-  Until the seeder runs a Pung with the fix, a package new in a release is copied into its store by hand
-  (`data/packages/<sha>.pkg`, checked by `sha256sum -c`); the store sees it at once, no restart.
+  never showed. `TestASeederHoldsItsOwnReleasesPackages` (pung.live unreachable, the package on disk only);
+  released with 0.9.0. A package can still be put into a store by hand (`data/packages/<sha>.pkg`, checked by
+  `sha256sum -c`); the store sees it at once, no restart.
 - **Earned by sharing, a switch that is off** (2026-11-30; `docs/OPEN-NETWORK.md`, its last section): the
   signed pack may name sources (`"earned"` in `scripts/catalog-policy.json`, into `catalog.json`) whose
   modules go only to players who share both stacks and presets - no tarball, no open download, through
@@ -1588,9 +1593,9 @@ this network by letting pung core participate as a client."*
   the credit sections, the name of the source (the filter, a sheet, the picture, a table), the licence
   notice, and paths, variables and file names a developer types (`SCHWUNG=`, `../schwung`,
   `/data/UserData/schwung`, `schwung-remote-api.js`, `schwung-manager`, the repository's address). Code
-  and its comments are not swept, and neither are these notes, which keep the history. **Owed still**:
-  makers named on the Modules page's cards (the sheet has them); a design for the place in the code where
-  a source plugs in. The two paragraphs above this one ("The Open Instrument format", "Schwung is a
+  and its comments are not swept, and neither are these notes, which keep the history. **Owed still**: a
+  design for the place in the code where a source plugs in (the makers are named on the Instruments page's
+  cards since, `byLine` in `modules.js`). The two paragraphs above this one ("The Open Instrument format", "Schwung is a
   format…") are the history of 2026-11-27 and 28; where they differ from this one, this one holds.
   **The word is "source", and it has one definition with two sides** (settled with the owner the same
   day; I had chosen "Channel" and renamed the filter for an hour: "I tend to vote for source - as it
@@ -1622,7 +1627,8 @@ this network by letting pung core participate as a client."*
   currently saying the pung vst is limited to Ableton - I think we are undermining the value of pung"):
   every public text says "in Ableton Live, Reaper, Bitwig or any VST3 host" for the Mac, and "a device in
   Live" for the Push, where there is no other host. **Never "any DAW"**: Logic and GarageBand take Audio
-  Units only (named as "next"), Pro Tools AAX. A host joins the list the day it is seen playing a device
+  Units only (named as "next" until the Audio Unit is released: then GarageBand may be named, having been seen
+  playing, and Logic not until it is; the wording is the owner's), Pro Tools AAX. A host joins the list the day it is seen playing a device
   ("Pung on macOS" above says how Reaper and Bitwig were). The search titles keep "Ableton Push 3" (what
   people type) and say "VST3 hosts" beside it.
 - **The first section is called Live everywhere** (the owner, 2026-12-08, replacing "named after the host" of
@@ -1769,7 +1775,8 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   waves are neither in its ROM nor in DSP memory, so they are named, not drawn. OsTIrus reads the TI's
   tables from DSP memory after boot.
 
-- **Vivace on a Move** (built 2026-12-08, unreleased, unannounced; `docs/NATIVE-MODULES.md`, "Vivace on a Move"): the
+- **Vivace on a Move** (built 2026-12-08; on a Move since 0.16.1, through Schwung's custom install and Pung Sync's
+  Instruments page; `docs/NATIVE-MODULES.md`, "Vivace on a Move"): the
   same instrument within a small machine's means, by a build switch (`VIVACE_MOVE`; nothing of it on in any other
   build): the engine's own 1x in blocks of 128, a vectorised FFT, a router that runs only the processors that are on
   (the same samples, held by `move/check-vivace.sh`), a rest in silence, voices held to what fits.

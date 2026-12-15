@@ -1,6 +1,7 @@
 # The governor: performance and energy in one place
 
-Status: **built and measured on a Push 3 (2026-11-25 and 26).** Not released: it is on branch `governor`.
+Status: **built and measured on a Push 3 (2026-11-25 and 26), released in Pung 0.4.9.** On a Mac and a PC since
+0.13.0 the room is kept by what an emulator was seen to take on that very machine (`govcost.go`, below).
 
 Pung runs many modules beside Live on a four-core Push. Two things must both hold: a device that plays
 never drops a block, and a device that nobody hears costs next to nothing. Both are the same resource

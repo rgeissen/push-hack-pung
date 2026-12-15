@@ -3,7 +3,9 @@
 *A design, 2026-12-06, before any work. The owner's idea: "the seeder on pung.live is a super seeder that always
 seeds all available objects on the network". Agreed with him the same day: every instrument now; presets and
 stacks only while their maker shares them, and only after a look at the legal side. Part 1 is built in core
-(`src/netseed.go`, the same day) and in the directory (`site/account/net.go`); Part 2 is not.*
+(`src/netseed.go`, the same day) and in the directory (`site/account/net.go`), released with Pung 0.11.0; Part 2 is
+not. What the seeder holds of presets today it holds as their maker (Lucy Blake's, Alan Yu's: put on it by hand and
+certified), not as a mirror of what others share; a takedown reaches it as it reaches every Pung (`src/netdown.go`).*
 
 ## What the seeder is today
 
@@ -18,7 +20,7 @@ directory as a seeder and serves. Three limits follow from it being one Pung of 
   it runs whatever Pung was last put in its container. It was two releases behind on 2026-12-06.
 - **A root step for every change.** Its container is changed by the owner through DSM's Task Scheduler.
 
-## Part 1: every instrument of every platform, always (built 2026-12-06, not released yet)
+## Part 1: every instrument of every platform, always (built 2026-12-06, released with Pung 0.11.0)
 
 **A seeder follows pung.live's published packs, not its own release.** Every platform's signed pack
 (`catalog/catalog.json`, `catalog/macos-arm64/`, `catalog/windows-x86_64/`, and a Move's when one exists) and

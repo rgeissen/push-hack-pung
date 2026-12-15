@@ -672,7 +672,7 @@ Vivace's own, written by the engine at build time (`vivace-export factory`, `dsp
 - **Heard without Live**: `scripts/render-check.sh vivace <empty dir> 3 preset=2` (Sync Lead: peak
   -16.3 dB); all 12 factory sounds pass (peaks -3.4 to -20 dB).
 
-### Vivace on a Move (built 2026-12-08, not released, not announced)
+### Vivace on a Move (built 2026-12-08; on a Move through Schwung's custom install and Pung Sync's Instruments page since Pung 0.16.1)
 
 The same instrument and the same sounds on an Ableton Move (a Cortex-A72 at 1.5 GHz, four cores, about a sixth
 of a Push's core for this engine), in the module format Schwung loads there. Unchanged, it built for the Move
@@ -888,7 +888,7 @@ throttling (`rt_time` per core), the transport clock (`render-check` `RENDER_CLO
 `ui_dbg` in the state says how Vivace runs there, and the page's head shows any dropout.
 **Not seen yet**: a second browser beside it, a knob turned on the Move while the page is open.
 
-### Tables and samples stored once (Vivace 0.1.6, built 2026-12-10, not released)
+### Tables and samples stored once (Vivace 0.1.6, built 2026-12-10, released with Pung 0.15.0)
 
 A Vivace sound carries its wavetables and its sample whole, so the same "Basic Shapes" stood in most presets of a
 library: on the owner's machines 153 sounds took 138 MB for 56 distinct tables and 80 samples (~61 MB stored once), on

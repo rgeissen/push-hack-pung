@@ -533,7 +533,16 @@ a browser only when the page that sends it is Pung's own or pung.live making a c
 (`sitecors.go`); and a Mac's Pung answers only to the computer's own names, so a name pointed at 127.0.0.1
 is no way round it (`TestGuard`).
 
-### A Mac's page on the home network (a design, 2026-12-01; not built)
+### A Mac's page on the home network (designed 2026-12-01; built otherwise 2026-12-04, released with 0.10.0)
+
+**What was built** (`src/pagehome.go`; the owner, 2026-12-04: "we are already synchronizing ... why do i need a second
+switch?"): no switch. Where a Mac or a PC is in an account and at home (the peer port's own test), Pung answers its
+page on its home addresses too, but only to a browser pung.live vouches for: one signed in to THAT account arrives
+with a ticket the account service signs (`POST /v1/deployments/{id}/page`, the grant's key under `pung-page-v1`, two
+minutes, taken once) and is given a cookie for thirty days. A guest on the home network is shown the way to
+pung.live; pung.live's own reads stay open, as on a Push. Being let into an account stays a press at the computer
+itself (`fromThisMachine`). The place switcher and Deployments open such a page with one press. The design below
+is kept as it was written; where it differs, this paragraph holds.
 
 **The need.** A Mac that runs as a service, such as a Mac mini that seeds the pack, is managed through
 Screen Sharing every time: its page is on that Mac alone, and pung.live's Deployments page on another
@@ -578,8 +587,9 @@ reached from a browser at its home address and from the Push's roster address; t
 network listener and taken from loopback; the listener closed when the router's reading changes
 (`netid_test.go` has the way to fake a café). Then the owner's mini, from the Air.
 
-**Size.** About a day for core and the site together. **The owner's word (2026-12-01): it waits for the
-Audio Unit and ships with it in 0.9.0**, not in a release of its own.
+**Size.** About a day for core and the site together. The owner's word of 2026-12-01 (it waits for the Audio Unit
+and ships with it in 0.9.0) was overtaken: it shipped in 0.10.0 without a switch (above), and the Audio Unit was
+built on 2026-12-15 ("Audio Units", above).
 
 ### What the page says on a Mac
 

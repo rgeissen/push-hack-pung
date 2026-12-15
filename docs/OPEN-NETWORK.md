@@ -5,6 +5,13 @@ player, that carries **modules and their updates by default** and **stacks and p
 word**. pung.live is in it as a member like any other - the one that seeds what the registry builds -
 and not as the thing in the middle.
 
+**What has changed since that first sentence** (each in a section of its own further down): only what was made
+with Pung is offered to other players (2026-12-13, 0.16.0: "Only what was created with the network"); a taken thing is held for
+its maker as the same object (2026-12-08, 0.13.1); and, on branch `makers`, not released (2026-12-15): Get from a
+page of pung.live, a maker's name that is one account's, takedowns that reach every Pung in two kinds, a choice
+for each thing (My Pungs / Everyone), a collection as one thing on pung.live, and a stack that names the maker's
+sounds it was made with. Selling is postponed (the owner, 2026-12-15).
+
 The owner's word, 2026-11-30: *"a professional peer to peer network for signed in users where when
 activated, modules and module update are shared/received by default and stacks and preset sharing can be
 opted in/out. If opted out, also nothing is received - this is the opt in motivation. The intent is to
@@ -43,7 +50,7 @@ modules for signed users with your in option for stacks/presets."*
 | | Who | What travels | What it costs |
 |---|---|---|---|
 | **Own deployments** (`docs/`, `src/peers.go`, 0.7.0) | one player's own Pungs | firmware and the sounds beside it; from 0.8.0 the player's own presets, stacks and racks; from 2026-12-06 every instrument's files (samples, libraries, banks), never Live's User Library (the hosted tier's) | free, core |
-| **The network** (this document) | every signed-in player | modules and their updates; stacks and presets by opt-in | free, core |
+| **The network** (this document) | every signed-in player | modules and their updates; stacks, presets and collections by opt-in, only what was made with Pung, each thing for everybody or kept to its player's own Pungs | free, core |
 | **Hosted** (the site's) | pung.live for a player | a library kept for them, what needs a place beyond their own machines | sold, private |
 
 The first tier is the only place a **firmware, a ROM or a factory bank** ever travels, and it never
@@ -413,6 +420,10 @@ much a peer may take an hour. A member that misbehaves is dropped and not asked 
 
 ## What the player sees
 
+*As built on 2026-11-30. Since: the panel is Setup's "two circles" (0.8.2, core's `CLAUDE.md`, "Setup's Sharing"),
+and the finder lives in the Global halves of Presets and Stacks on Pung's own page and on pung.live (0.12.0,
+`PungFinder.mount`; the site's `docs/LIBRARY-UX.md`). What the finder does is still as below.*
+
 **The panel**, a section of its own on Pung's own page: the switch, what the deployment is in the
 network (its nickname, its fingerprint's first characters), whether it is reachable and how (mapped
 port, directory, home), the two sharing switches with the sentence that says opting out stops
@@ -632,8 +643,8 @@ account service** in a container with its directory, and a staging registry serv
 **Not seen here, and owed**: the network between two real Pushes (the Mac and the Push hold packs for
 different machines, so they never exchange a package: that is correct and means a Push-to-Push test
 needs two Pushes); a member reached through a router that does map a port; a hole punched between two
-routers (not built); and the directory on pung.live itself, which is a publish away and the owner's
-word.
+routers (not built). (The directory on pung.live itself, owed when this was written, is live since Pung 0.8.0:
+`site/account/net.go`.)
 
 ## The browser, and the hierarchy (2026-11-30, the owner asked for both)
 
@@ -662,8 +673,7 @@ word.
   takes the same lock, so a deployment whose player was not signed in hung on its own page. Found with
   a goroutine dump, fixed, and `TestTheStatusNeverHangs` reads the status in each of the three states.
 
-**Still owed**: the browser on pung.live (the deployment's own page has it; the site's Deployments page
-does not), a way to see *who* rated something (only counts travel today, by design), and the network
+**Still owed**: a way to see *who* rated something (only counts travel today, by design), and the network
 between two real Pushes.
 
 ## Since it was built (2026-11-30, a review before the release)
