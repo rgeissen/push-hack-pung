@@ -65,6 +65,7 @@ func peerWorld(t *testing.T) {
 		// for a round, or runs the loop with waits of its own
 		// (peerstanding_test.go)
 		standingFirst, standingEvery, standingAgain, standingWait = time.Hour, time.Hour, 10*time.Millisecond, 4*time.Second
+		wantsFirst = time.Hour // (no deployment of a test asks pung.live for wants by itself: wants_test.go runs the look)
 	})
 }
 

@@ -771,3 +771,30 @@ by the sharer's Pung.
   and nothing is made twice, a real instrument with no hole), `netcert_test.go`
   (`TestADeskCertificationReachesTheFinder`), the index's `clip_test.go`, and the pages with a pointer: the
   site's `tests/finder-play-test.py`.
+
+## Get, from a page of pung.live (built 2026-12-15, not released)
+
+A page of pung.live shows the network's things and cannot reach a Pung, so "taking one is a press on your own
+Pung" meant finding the thing a second time there. The owner, 2026-12-15, of the makers' pages: removing friction
+is the first principle, for whoever provides a thing and for whoever takes it. So a signed-in player presses **Get**
+on a preset, a collection or a stack, and their own Pungs take it by themselves.
+
+- **The press is kept with the account** (the site's `account/wants.go`): kind, id, name. Nothing is sent to a Pung.
+- **Each Pung of the account asks for the list** (`src/wants.go`, `POST /v1/wants/ask`), with the proof it gives for
+  the standing question under a context of its own: every minute and a half, sooner while something is on its
+  way, and at once when a page that reaches it says so (`POST /api/wants/check`, which pung.live's page may call:
+  it carries nothing, and what is taken is what the account's own list says, never what a page says).
+- **What it is handed it takes as a press on its own page would** (`takeOneJob`, `takeCollectionJob`): the same
+  rules, the bytes held to their id. It then says what it has, and what it could not take and why, in its own
+  page's words ("Share your presets and you can take others' (it is both ways or neither)"); the page shows them.
+- **One Pung takes a thing, never two.** pung.live hands a want to the Pung that asks first and to no other for
+  three minutes; the player's other Pungs have the thing from that one through the inner circle. A Pung that finds
+  the thing here already (taken before, or a copy that came from another of its player's Pungs) says so and
+  fetches nothing.
+
+Held by `src/wants_test.go` (a maker and a player in one network, a stand-in for pung.live that checks the proof),
+the site's `account/wants_test.go` (two Pungs of one account, a second player who must learn nothing, a Pung that
+cannot) and `site/tests/get-test.py` (the page, in a browser). **Not seen: the real service with real Pungs**, and
+a holder the taking Pung never met: the index's answer to "who holds this" names members without their grant or
+version, and a Pung takes only from members it knows (found by reading, 2026-12-15; to be looked into before this
+is released, since a press that finds nobody is a press that fails).

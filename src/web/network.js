@@ -511,8 +511,20 @@
     return o.kind === "module" ? true : o.kind === "stack" ? !!sh.stacks : !!sh.presets;
   }
 
+  // getHTML: on pung.live, what a signed-in player asks for is taken by their own Pungs (the site's netpublic.js,
+  // core's wants.go): the press, and how it stands
+  function getHTML(o, big) {
+    const G = SRC && SRC.gets;
+    if (!G || !G.can(o)) return big ? "" : `<span class="nb-look" aria-hidden="true"></span>`;
+    const w = G.state(o.id);
+    if (w && w.state === "got") return `<span class="nb-here"${w.by ? ` title="${esc("Taken by " + w.by + "; your other Pungs have it from there")}"` : ""}>on your Pungs</span>`;
+    if (w && w.why) return `<span class="nb-locked nb-why" title="${esc((w.why_by ? w.why_by + ": " : "") + w.why)}">not yet${big ? ": " + esc(w.why) : ""}</span>`;
+    if (w) return `<span class="nb-coming">on its way</span>`;
+    return `<button type="button" class="btn${big ? " primary" : ""}" data-get="${esc(o.id)}">Get${big ? " it" : ""}</button>`;
+  }
+
   function act(o) {
-    if (PUBLIC) return `<span class="nb-look" aria-hidden="true"></span>`;
+    if (PUBLIC) return getHTML(o, false);
     if (loadable(o)) return `<button type="button" class="btn primary" data-load="${esc(o.id)}">${loadWord()}</button>`;
     if (TAKES.has(o.id)) return takingHTML(o.id); // (a take running, of any kind: Pung's state, not this page's)
     if (o.kind === "collection" && o.here && o.missing > 0) return `<button type="button" class="btn" data-take="collection/${esc(o.id)}" title="${esc(plural(o.missing, "preset"))} of it could not be had when it was taken">${missingWord(o.missing)}</button>`;
@@ -800,6 +812,11 @@
         if (hearable(o)) { B.at = i; hear(o, i); } else sheet(o);
       };
     });
+    document.querySelectorAll("#nb-list [data-get]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const o = rowAt(+b.closest(".nb-row").dataset.i);
+      if (o && SRC && SRC.gets) { b.disabled = true; SRC.gets.get(o).finally(() => { b.disabled = false; }); }
+    }));
     document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); take(b, b.dataset.take); }));
     document.querySelectorAll("#nb-list [data-load]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
@@ -873,7 +890,7 @@
       <header class="sheet-head ${cls}">
         <p class="kind"><span>${esc(KINDS[o.kind] || o.kind)}</span>${o.here ? '<span class="nb-here">here</span>' : ""}${o.flags ? `<span class="nb-flagged">⚑ ${o.flags} flagged</span>` : ""}</p>
         <h2 id="nb-sheet-title">${esc(o.name || o.id.slice(0, 8))}</h2>
-        <p class="by">${[o.by ? "from <b>" + esc(o.by) + "</b>" : "", o.kind === "preset" && names[0] ? "for " + esc(names[0]) : ""].filter(Boolean).join(" · ")}</p>
+        <p class="by">${[o.by ? "from " + makerLink(o.by) : "", o.kind === "preset" && names[0] ? "for " + esc(names[0]) : ""].filter(Boolean).join(" · ")}</p>
       </header>
       ${stage}${holds}
       <div class="nb-sheet-facts">
@@ -902,9 +919,11 @@
       <div class="sheet-actions">
         ${stage ? "" : playBig(o)}
         ${PUBLIC
-          ? `<p class="note nb-where">This page shows what the network holds. ${o.kind === "module"
+          ? (SRC && SRC.gets && SRC.gets.can(o)
+            ? `${getHTML(o, true)}<span class="note nb-where">It arrives on your Pungs by itself: nothing to download, nothing to find again there.</span>`
+            : `<p class="note nb-where">This page shows what the network holds. ${o.kind === "module"
               ? `Install it on one of your deployments, on its own page.`
-              : `Take it in on the deployment that is to hold it, on its own page.`}</p>`
+              : `Take it in on the deployment that is to hold it, on its own page.`}</p>`)
           : `${loadable(o) ? `<button type="button" class="btn primary" data-sheet-load>${loadWord()}</button>` : ""}${o.kind === "collection" && o.here && o.missing > 0
           ? `<button type="button" class="btn primary" data-sheet-take="collection/${esc(o.id)}">${missingWord(o.missing)}</button><span class="note">${esc(plural(o.missing, "preset"))} of it could not be had when it was taken.</span>`
           : o.here ? '<span class="nb-here">in your library</span>'
@@ -923,6 +942,8 @@
     const drawWf = () => { if (wf && PL) { const c = PL.css(PL.hueVar(o.tags)) || "#8b929b"; PL.wave(wf, o.wave || "", 1, c, c); } };
     const ld = body.querySelector("[data-sheet-load]");
     if (ld) ld.onclick = async () => { await loadIt(ld, o); dlg.close(); };
+    const gt = body.querySelector("[data-get]");
+    if (gt) gt.onclick = async () => { gt.disabled = true; await SRC.gets.get(o); if (dlg.open) sheet(o); };
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
     if (body.querySelector("[data-sheet-flag]")) body.querySelector("[data-sheet-flag]").onclick = async () => {
@@ -984,9 +1005,17 @@
     if (wired || !$("nb-q")) return;
     wired = true;
     wireBar();
+    if (PUBLIC && SRC && SRC.gets) SRC.gets.on(() => draw()); // (what was asked for here, as it comes to stand: getHTML)
     if (MOVE) { slotsDraw(); slotsRead(); }
     const close = $("nb-sheet-close");
     if (close) close.onclick = () => $("nb-sheet").close();
+  }
+
+  // makerLink: a maker's name, leading to their page where the page that shows it knows of one (pung.live's
+  // pages say where in data-makers; a deployment's own page has no such page and shows the name alone)
+  function makerLink(by) {
+    const at = document.body && document.body.dataset.makers;
+    return at ? `<a class="maker" href="${esc(at + encodeURIComponent(by))}"><b>${esc(by)}</b></a>` : `<b>${esc(by)}</b>`;
   }
 
   // PungFinder: the finder, mounted in a section's Global half with its kind
@@ -995,13 +1024,20 @@
   window.PungFinder = {
     // narrow: the finder narrowed to one maker's sounds and, where asked, the first of them heard (pung.live's
     // spotlight on a maker: site/netpublic.js)
+    // all: everything that maker offers, certified or not (a maker's own page on pung.live: site/maker.js);
+    // still: the page stays where it is (the finder is what the page is, not something to be led to)
     async narrow(by) {
       B.maker = (by && by.maker) || ""; B.tag = ""; B.q = (by && by.q) || ""; // (q: one thing by its name: the stack in the spotlight)
+      if (by && by.all) {
+        B.cert = false;
+        const sw = $("nb-cert");
+        if (sw) sw.checked = false;
+      }
       const q = $("nb-q");
       if (q) q.value = B.q;
       await fresh(true);
       const sc = $("nb-scroll");
-      if (sc) sc.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (sc && !(by && by.still)) sc.scrollIntoView({ block: "center", behavior: "smooth" });
       const o = rowAt(0);
       if (by && by.play && hearable(o)) { B.at = 0; draw(); hear(o, 0); }
     },

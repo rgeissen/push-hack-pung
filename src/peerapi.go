@@ -35,6 +35,8 @@ type peerLayer struct {
 	srv    *http.Server // the peer port (nil: this Pung only calls)
 	claims *claimStore  // which accounts somebody at this machine let in (peerclaim.go)
 	stood  atomic.Bool  // pung.live has confirmed this deployment's standing since this start (peerstanding.go)
+	// wantNow: a page said something is on its way to this account's Pungs: asked for now (wants.go)
+	wantNow chan struct{}
 	// bg: every goroutine of this layer that is not the syncer's own (the home gate, the standing and pairing checks,
 	// the router's port): counted, so that a layer stopped (stop) has nothing of its left writing into its folder.
 	// Uncounted, a deployment's background work outlived it in the tests and wrote into a folder being removed
@@ -306,7 +308,7 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 		}
 	}
 	ps.allowed = claims.allows // (a grant of an account let in at the machine is taken: peers.go, takeGrantLocked)
-	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: claims}
+	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: claims, wantNow: make(chan struct{}, 1)}
 	// the open instrument network answers on the same port, with an
 	// authorization of its own: a stranger with pung.live's network grant
 	// (network.go). One identity, one certificate, two tiers.
@@ -318,7 +320,8 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 	// being taken out of an account is a fact this deployment establishes
 	// for itself, not a message it has to receive (peerstanding.go)
 	h.peers.background(func() { h.peers.watchStanding(ctx) })
-	h.peers.background(func() { h.peers.watchPair(ctx) }) // (the code on the screen, said to pung.live: pair.go)
+	h.peers.background(func() { h.peers.watchPair(ctx) })  // (the code on the screen, said to pung.live: pair.go)
+	h.peers.background(func() { h.peers.watchWants(ctx) }) // (what its player asked for on pung.live: wants.go)
 	go h.netw.run(ctx)
 	h.peers.background(func() { h.netw.keepReachable(ctx) }) // a port from the router, where it gives one (portmap.go)
 	return nil
@@ -483,6 +486,12 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, 200, pl.sync.status())
+	}))
+	// a page of pung.live says something is on its way to this account's Pungs: pung.live is asked now, not at
+	// the next look (wants.go). The call carries nothing: what is taken is what the account's own list says.
+	mux.HandleFunc("POST /api/wants/check", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		pl.wantsKick()
+		writeJSON(w, 202, map[string]any{"ok": true})
 	}))
 	// one of them no longer does
 	mux.HandleFunc("POST /api/peers/dismiss", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {

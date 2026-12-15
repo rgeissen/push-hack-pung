@@ -25,6 +25,8 @@ func TestSiteRegistersAndNothingMore(t *testing.T) {
 		{"GET", "/api/peers/identity", true},
 		{"POST", "/api/peers/register", true},
 		{"POST", "/api/peers/dismiss", true},
+		{"POST", "/api/wants/check", true},   // (ask pung.live now: it carries nothing)
+		{"POST", "/api/network/take", false}, // (what is taken is never the page's to say)
 		{"POST", "/api/peers/leave", false},
 		{"POST", "/api/peers/again", false},
 		{"GET", "/api/assets", false},

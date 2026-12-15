@@ -1230,6 +1230,26 @@ approved a working mockup the same day. The design, its decisions and its build 
   the Mac's "not at home" first (the stand-in Mac closed its port 15 s after opening it), which is how the
   route reading was found to fail too, not only the table.
 
+## Makers, and Get from pung.live (begun 2026-12-15, branches `makers` in core and the site; not released)
+
+The owner's commercial infrastructure for makers (his words and the plan: the notes' `maker-marketplace`, and the
+mockup he approved, https://claude.ai/artifact/NPtEF8gayMQAn9PeuEJSBo): a page for every player who shares, things
+that are "Only my Pungs", "Everyone" or "For sale", collections and stacks built from a maker's own things, sold and
+delivered on pung.live itself. **Friction first**: every step a maker or a player must take is counted and cut.
+
+- **A maker's page** (`site/parts/maker.html`, `maker.js`, `maker.html?m=<name>`): made of what the index holds under
+  that name, with nothing set up. The finder (core's `network.js`) narrowed to the maker (`narrow({all, still})`); a
+  maker's name on a thing leads there (`makerLink`, `data-makers`). `site/tests/maker-test.py`.
+- **Get** (`docs/OPEN-NETWORK.md`, its last section): the site's `account/wants.go`, core's `src/wants.go`, the page's
+  `netpublic.js` (`GETS`) and `getHTML` in `network.js`. pung.live's rows have the action column now (`--nb-cols`).
+  **The page never makes a browser ask about the home network**: it tells a known Pung to ask at once only where
+  that is already allowed. `site/tests/get-test.py`.
+- **Owed before anything is released**: the real service with real Pungs; a holder the taking Pung never met (the
+  index's holders answer carries no grant or version); "On your Pungs" for what was taken on a Pung itself; unique
+  maker names; the takedown that reaches Pungs; then "For sale" and the checkout, which need the owner's decisions
+  (who the seller is, the payment partner). The account service's change goes live only by the owner's hand
+  (`docker-compose up -d` as admin).
+
 ## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
 
 **The review of 2026-12-01 (two independent reads of the code, 27 findings, every fix with its test:

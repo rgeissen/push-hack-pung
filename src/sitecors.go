@@ -57,7 +57,8 @@ func sitePeerCall(method, path string) bool {
 	case http.MethodGet:
 		return path == "/api/peers" || path == "/api/peers/identity"
 	case http.MethodPost:
-		return path == "/api/peers/register" || path == "/api/peers/dismiss"
+		// (and "ask pung.live now for what this account asked for": wants.go)
+		return path == "/api/peers/register" || path == "/api/peers/dismiss" || path == "/api/wants/check"
 	}
 	return false
 }
