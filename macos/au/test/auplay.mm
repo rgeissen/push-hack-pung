@@ -183,7 +183,24 @@ int main(int argc, char** argv) {
         // what a project keeps: a control set, the state taken, a second unit made from it
         int stateOK = 1;
         if (!ids.empty()) {
+            // a control that has more than one setting: one whose only setting has one name (a table
+            // selector with no table but "Init", Tablor's) can show nothing about a state
             AudioUnitParameterID id = ids[ids.size() > 1 ? 1 : 0];
+            for (size_t k = 0; k < ids.size() && k < 16; k++) {
+                AudioUnitParameterID c = ids[(k + 1) % ids.size()];
+                AudioUnitParameterInfo ci{};
+                UInt32 csz = sizeof ci;
+                if (AudioUnitGetProperty(u.au, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, c, &ci, &csz)) continue;
+                AudioUnitParameterValue lo = ci.minValue, hi = ci.maxValue;
+                AudioUnitParameterStringFromValue a{c, &lo, nullptr}, b{c, &hi, nullptr};
+                UInt32 ssz2 = sizeof a;
+                bool named = !AudioUnitGetProperty(u.au, kAudioUnitProperty_ParameterStringFromValue, kAudioUnitScope_Global, 0, &a, &ssz2) &&
+                             !AudioUnitGetProperty(u.au, kAudioUnitProperty_ParameterStringFromValue, kAudioUnitScope_Global, 0, &b, &ssz2);
+                bool same = named && a.outString && b.outString && CFStringCompare(a.outString, b.outString, 0) == kCFCompareEqualTo;
+                if (a.outString) CFRelease(a.outString);
+                if (b.outString) CFRelease(b.outString);
+                if (!same) { id = c; break; }
+            }
             AudioUnitParameterInfo info{};
             UInt32 isz = sizeof info;
             AudioUnitGetProperty(u.au, kAudioUnitProperty_ParameterInfo, kAudioUnitScope_Global, id, &info, &isz);

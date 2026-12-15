@@ -433,8 +433,15 @@ the unit reaches Pung's socket and shared memory: the one thing that could not b
 A project saved and opened again brought Braids back as it was left (another engine, Timbre at 0.867:
 "restored in 4ms" in Pung's log).
 
+**The owner's own Pung on that Air, the same day** (this build put in place of 0.16.1): thirteen components
+written at its start, and all thirteen units hold in `check.py`, the three emulators with the player's
+firmware among them (Xenia, OsTIrus, JE-8086: validated, sounding, a control back with the state). Two things
+the check itself had wrong first: it set a control that has one setting only (Tablor's table selector with no
+table but "Init"), so `auplay` now takes the first control whose two ends have different names; and TinySID
+is silent in it by design (it plays while a host's transport runs, and the test runs none).
+
 **Not seen: Logic and MainStage** (neither is on that Mac), and in GarageBand not yet: an audio effect and
-an emulator (it needs the player's firmware). What only Logic can show: a MIDI
+an emulator. What only Logic can show: a MIDI
 device in its MIDI FX slot (GarageBand has no such slot) and its validation with many instruments. **A public
 text names a host the day it was seen playing a device: GarageBand may be named, Logic not yet**, and the
 wording is the owner's to decide.

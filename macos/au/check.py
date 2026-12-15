@@ -16,6 +16,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 AUPLAY = os.path.join(ROOT, "build/macos/auplay")
 
 
+# silent in a host test by its own design, and held by its state alone here: it plays its tune only while
+# the host's transport runs (CLAUDE.md, the pack update of 2026-12-02), and auplay runs none
+NEEDS_TRANSPORT = {"TinySID"}
+
+
 def units():
     out = subprocess.run(["auval", "-a"], capture_output=True, text=True).stdout
     return [(m.group(1), m.group(2), m.group(3)) for m in re.finditer(r"^(au\w\w) (\S{4}) Pung\s+-\s+Pung: (.+)$", out, re.M)]
@@ -33,7 +38,7 @@ def main():
         valid = v.returncode == 0 and "AU VALIDATION SUCCEEDED" in v.stdout
         p = subprocess.run([AUPLAY, typ, code, "Pung", "300"], capture_output=True, text=True)
         said = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if ": " in l]
-        ok = valid and p.returncode == 0
+        ok = valid and (p.returncode == 0 or (p.returncode == 3 and name in NEEDS_TRANSPORT and any("kept" in x and "NOT" not in x for x in said)))
         bad += not ok
         print("%-4s %s %s  %-22s %s; %s  (%.0f s)" % ("ok" if ok else "FAIL", typ, code, name, "validated" if valid else "NOT validated",
                                                      "; ".join(said[1:]) or (p.stderr.strip() or "nothing said"), time.time() - t))

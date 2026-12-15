@@ -350,8 +350,9 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
   Pung's path in "Pung Wrapper"). **Seen in GarageBand 10.4.15 by the owner's hand the same day**: its start went
   through nine units in twelve seconds, it asked to lower its security settings (the unit says it is not
   sandbox-safe), then Braids played, its window showed Pung's page, and a saved project brought it back as left; GarageBand hosts a unit in Apple's
-  `AUHostingServiceXPC`, which reaches Pung's socket and shared memory. **Not seen: Logic** (not on the
-  owner's Air), an emulator as a unit: no public text names Logic
+  `AUHostingServiceXPC`, which reaches Pung's socket and shared memory. All thirteen units of the owner's own Pung hold in `check.py`, the three
+  emulators among them. **Not seen: Logic** (not on the
+  owner's Air), an emulator in GarageBand: no public text names Logic
   until it was seen playing a device. The installer's removal takes the components
   and the wrapper along: a changed installer needs a new `installer/VERSION` at the release.
 - `macos/build.sh` builds the plugin, Steinberg's validator, a host test and Pung for this Mac into
