@@ -571,6 +571,13 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 	// saved here, by its player: and whether what it was saved from was brought in or came from the network (origin.go)
 	meta.Made = lib.h.madeHere()
 	meta.Brought, meta.OnNet = lib.h.lineage(d.c.module, from)
+	// a sound saved from one its player keeps for their own Pungs is kept the same way: what is made of a thing
+	// that was held back is not given to everybody by being saved under another name (keepfor.go)
+	if from != nil && from.Source == "user" {
+		if _, was, err := lib.store.Read(d.c.module, from.Name); err == nil && was != nil && was.For == forMine {
+			meta.For = forMine
+		}
+	}
 	got, err := lib.store.SaveAs(d.c.module, name, st, meta)
 	lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 	if err != nil {

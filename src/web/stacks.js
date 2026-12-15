@@ -261,11 +261,32 @@
 
   // shareCell: whether other players are offered a stack, in a column of its own, as a preset's in My library
   // (library.js, shareOf): only what was created with the network is, and the reason is the cell's title
+  // One of the player's own, which could be offered, has a choice there instead of a word, as a preset has
+  // (library.js; keepfor.go): their own Pungs alone, or everybody.
   const SHARE = { shared: ["shared", "on"], can: ["not shared", "can"], home: ["stays with you", "home"], maker: ["its maker's", "mk"] };
   function shareCell(r) {
+    if (r.share === "shared" || r.share === "mine") {
+      const mine = r.share === "mine";
+      return `<span class="lib-share lib-for stk-share" role="group" aria-label="Who may have ${esc(r.name)}">` +
+        `<button type="button" data-for="mine" data-name="${esc(r.name)}" aria-pressed="${mine}" title="Only your own Pungs have it">My Pungs</button>` +
+        `<button type="button" data-for="" data-name="${esc(r.name)}" aria-pressed="${!mine}" title="Other players can take it">Everyone</button></span>`;
+    }
     const s = SHARE[r.share];
     return s ? `<span class="lib-share stk-share ${s[1]}" title="${esc(r.why)}">${s[0]}</span>` : `<span class="lib-share stk-share"></span>`;
   }
+  // (heard before the row's own press, which would show the stack: this is a choice about it, not a look at it)
+  document.addEventListener("click", async (e) => {
+    const b = e.target && e.target.closest && e.target.closest("#stk-list .lib-for [data-for]");
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (b.getAttribute("aria-pressed") === "true") return;
+    const mine = b.dataset.for === "mine", name = b.dataset.name;
+    b.disabled = true;
+    const r = (await post("/api/stacks/for", { name, for: mine ? "mine" : "" })) || { ok: false };
+    if (r.ok === false) { toast(r.error || "That did not work.", true); b.disabled = false; return; }
+    toast(mine ? `“${name}” is for your own Pungs alone now` : `“${name}” is for everybody again`);
+    read();
+  }, true);
   const shareSays = (r) => (r.share === "home" && r.why ? `<p class="sub stk-home"><b>Stays with you.</b> ${esc(r.why)}</p>` : "");
 
   function rowHTML(r) {
@@ -303,7 +324,7 @@
           <div class="nb-facet"><p class="kicker">Made on</p><ul id="stk-ons"></ul></div>
         </div>
         <div class="nb-pane">
-          <div class="nb-cols stk-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span class="num">Tracks</span><span class="num">Devices</span><span>Made on</span><span>Made</span><span>Network</span><span>Plays here</span><span></span></div>
+          <div class="nb-cols stk-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span class="num">Tracks</span><span class="num">Devices</span><span>Made on</span><span>Made</span><span>Who may have it</span><span>Plays here</span><span></span></div>
           <div class="nb-scroll stk-scroll" style="height: auto"><div class="stk-rows" id="stk-rows" role="listbox" aria-label="The stacks kept here"></div></div>
           <p class="nb-foot" id="stk-foot"></p>
         </div>

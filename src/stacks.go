@@ -879,6 +879,22 @@ func (h *Host) stackRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, out)
 	})
+	// who may have a stack kept here: everybody ("") or the player's own Pungs alone ("mine"): keepfor.go
+	mux.HandleFunc("POST /api/stacks/for", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name string `json:"name"`
+			For  string `json:"for"`
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&b) != nil || b.Name == "" {
+			fail(w, 400, "which stack, and for whom?")
+			return
+		}
+		if err := h.keepStackFor(b.Name, b.For); err != nil {
+			fail(w, 400, "%v", err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
 	// a stack this device should keep no longer
 	mux.HandleFunc("POST /api/stacks/remove", func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ ID, Name string }

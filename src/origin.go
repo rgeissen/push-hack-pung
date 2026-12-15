@@ -108,6 +108,9 @@ func (h *Host) stackShare(path string) (string, string) {
 		f := factsOfStack(raw, h.playerSpecs)
 		f.Net = validSHA(mark.From) || (n != nil && n.came(path))
 		if why := h.staysHome(f, fi.ModTime()); why != "" {
+			if why == homeMine {
+				return "mine", forMineWords
+			}
 			words := stackHomeWords[why]
 			if words == "" {
 				words = homeWords[why]
@@ -142,6 +145,9 @@ func factsOfPreset(module string, specs []assetSpec, meta *pungMeta, state []byt
 		}
 		f.Net = meta.OnNet || (meta.From != nil && meta.From.Source == "network")
 		f.Home = meta.Brought
+		if f.Home == "" && meta.For == forMine {
+			f.Home = homeMine // (its player keeps it for their own Pungs: keepfor.go)
+		}
 	}
 	if f.Home == "" && !f.Net && stateLeans(specs, state) {
 		f.Home = homeLeans
@@ -402,6 +408,9 @@ func factsOfStack(raw []byte, specs func(module string) []assetSpec) originFacts
 		return f
 	}
 	f.MadeBy, f.Created, f.Home = doc.MadeOn["by"], doc.Taken, doc.Brought
+	if f.Home == "" && stackFor(raw) == forMine {
+		f.Home = homeMine // (its player keeps it for their own Pungs: keepfor.go)
+	}
 	leans := func(id string, state json.RawMessage) {
 		if f.Home == "" && id != "" && len(state) > 0 && stateLeans(specs(id), state) {
 			f.Home = homeLeans
@@ -485,7 +494,8 @@ func (h *Host) lineage(module string, from *soundRef) (brought string, onNet boo
 			}
 		}
 		// (what stays home for where it was saved or how it is kept is not thereby brought in)
-		if why := h.staysHome(f, mod); why != "" && why != homeOlder && why != homeOther && why != homePoint {
+		// (nor is one its player keeps for their own Pungs: that is a choice, not an origin - keepfor.go)
+		if why := h.staysHome(f, mod); why != "" && why != homeOlder && why != homeOther && why != homePoint && why != homeMine {
 			return homeFrom, false
 		}
 	case "factory":

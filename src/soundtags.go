@@ -288,6 +288,9 @@ func (lib *soundLib) shareOf(module, name string, made *userMade) (string, strin
 	f.Net = f.Net || (n != nil && n.came(c.path))
 	if n == nil || !n.seeder() {
 		if why := lib.h.staysHome(f, c.mod); why != "" {
+			if why == homeMine {
+				return "mine", forMineWords
+			}
 			return "home", homeWords[why] + " It stays with you and your own Pungs."
 		}
 	}

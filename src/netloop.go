@@ -142,6 +142,7 @@ func (n *network) round(ctx context.Context) {
 	}
 	// pung.live's words that a thing is not to be offered, heard and acted on (netdown.go): before anything is
 	// said or handed over in this round
+	n.sayWithdrawals(ctx) // (what this player took back from everybody, or gave back: keepfor.go)
 	n.hearDowns(ctx)
 	if !n.live() {
 		return

@@ -1693,7 +1693,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .lx-spot-stack .sub b { color: var(--stage-fg); }
 /* the Stacks section's Local view: pung.live's Stacks page for this deployment
    (stacks.js) - the spotlight above, the finder's list below, in columns of its own */
-:root { --stk-cols: 36px minmax(70px, 120px) minmax(0, 1fr) 64px 64px minmax(90px, 140px) 76px 104px 150px 28px; }
+:root { --stk-cols: 36px minmax(70px, 120px) minmax(0, 1fr) 64px 64px minmax(90px, 140px) 76px 152px 150px 28px; }
 .nb-cols.stk-cols { grid-template-columns: var(--stk-cols); }
 .stk-rows .nb-row.stk-row { grid-template-columns: var(--stk-cols); }
 .stk-rows { position: static; }
@@ -1744,10 +1744,10 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .view.library .lib-list { display: grid; gap: 18px; }
 
 /* a preset of yours, in columns: play, its waveform, its name, its tags, what can be done, the star */
-.view.library .lib-sounds li.cols, .view.library .lib-cols { display: grid; grid-template-columns: 36px 200px minmax(120px, 1fr) minmax(0, 1.2fr) minmax(84px, 140px) 104px 230px 32px; gap: 12px; align-items: center; }
+.view.library .lib-sounds li.cols, .view.library .lib-cols { display: grid; grid-template-columns: 36px 200px minmax(120px, 1fr) minmax(0, 1.2fr) minmax(84px, 140px) 152px 230px 32px; gap: 12px; align-items: center; }
 /* an instrument it can be loaded on (a device in Live, a slot on a Move: library.js, loadControl): the last column
    holds the load button or menu beside Collect, Rename and Delete, all in one line */
-.view.library .lib-mod.has-load .lib-sounds li.cols, .view.library .lib-mod.has-load .lib-cols { grid-template-columns: 36px 160px minmax(100px, 1fr) minmax(140px, 1.2fr) minmax(84px, 120px) 104px 372px 32px; }
+.view.library .lib-mod.has-load .lib-sounds li.cols, .view.library .lib-mod.has-load .lib-cols { grid-template-columns: 36px 160px minmax(100px, 1fr) minmax(140px, 1.2fr) minmax(84px, 120px) 152px 372px 32px; }
 .view.library .lib-acts { white-space: nowrap; }
 .view.library select.lib-load { width: auto; max-width: 140px; }
 /* who made it (library.js, madeBy): the maker of one taken from the network as it came, marked; "you" quiet */
@@ -1759,6 +1759,13 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
    is the cell's title */
 .lib-share { font: 500 11.5px var(--mono); letter-spacing: .04em; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lib-share.on { color: var(--fg); }
+/* the player's choice for a thing of their own (library.js, stacks.js; keepfor.go): two, one of them pressed */
+.lib-share.lib-for { display: inline-flex; overflow: visible; border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; background: var(--raise, transparent); width: max-content; max-width: 100%; }
+.lib-for button { font: 500 11px var(--mono); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-radius: 6px; padding: 5px 8px; min-height: 26px; cursor: pointer; white-space: nowrap; }
+.lib-for button:hover { color: var(--fg); }
+.lib-for button[aria-pressed="true"] { background: var(--fg); color: var(--ink, var(--panel)); cursor: default; }
+.lib-for button:focus-visible { outline: 2px solid var(--accent, var(--fg)); outline-offset: 1px; }
+.lib-for button:disabled { opacity: .6; }
 .lib-share.home { color: var(--muted); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .lib-share:focus-visible { outline: 2px solid var(--accent, var(--fg)); outline-offset: 2px; border-radius: 4px; }
 .view.library .lib-cols { padding: 8px 12px 6px; font: 500 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); border-bottom: 1px solid var(--line); }
@@ -1775,7 +1782,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
   .view.library .lib-sounds li.cols .lib-made { grid-column: 2 / -1; }
   .view.library .lib-sounds li.cols .lib-made:is(.you, .fac) { display: none; }   /* (narrow: only a maker who is not you is said) */
   .view.library .lib-sounds li.cols .lib-share { grid-column: 2 / -1; }
-  .view.library .lib-sounds li.cols .lib-share:not(.home) { display: none; }   /* (narrow: only what stays with you is said) */
+  .view.library .lib-sounds li.cols .lib-share:not(.home):not(.lib-for) { display: none; }   /* (narrow: only what stays with you is said, and the choice is kept) */
 }
 
 /* a maker in the spotlight (pung.live's Presets: site/build.py, spotlight_in): their name, their own words, and a

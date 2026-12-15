@@ -218,6 +218,18 @@ func (lib *soundLib) libraryRoutes(mux *http.ServeMux) {
 		_, err := lib.renameAll(r.PathValue("module"), b.Name, b.To)
 		ok(w, err)
 	})
+	// who may have one of the player's own sounds: everybody ("") or their own Pungs alone ("mine"): keepfor.go
+	mux.HandleFunc("POST /api/library/{module}/for", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Name string `json:"name"`
+			For  string `json:"for"`
+		}
+		if body(r, &b) != nil || b.Name == "" {
+			fail(w, 400, `body must be {"name":...,"for":"mine" or ""}`)
+			return
+		}
+		ok(w, lib.keepSoundFor(r.PathValue("module"), b.Name, b.For))
+	})
 	mux.HandleFunc("POST /api/library/{module}/delete", func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Name string }
 		if body(r, &b) != nil || b.Name == "" {

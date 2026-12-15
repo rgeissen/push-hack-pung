@@ -73,7 +73,9 @@ type pungMeta struct {
 	// own). OnNet: it is built on something taken from the network.
 	Made    *soundMade `json:"made,omitempty"`
 	Brought string     `json:"brought,omitempty"`
-	OnNet   bool       `json:"on_network,omitempty"`
+	// For: who may have it, where its player chose: "mine", only their own Pungs ("" everybody: keepfor.go)
+	For   string `json:"for,omitempty"`
+	OnNet bool   `json:"on_network,omitempty"`
 }
 
 type soundStore struct {

@@ -1276,6 +1276,12 @@ delivered on pung.live itself. **Friction first**: every step a maker or a playe
   aside for thirty days, said on the Pung's page, back by themselves if the word is lifted). **Only an admin's
   press with who asked makes the second**, and the admin desk's question says which is which. A Pung hears at its
   round (five minutes at the most, and no oftener than every three: `downsEvery`).
+- **"Who may have it"** (`docs/OPEN-NETWORK.md`, "One choice for each thing"; `src/keepfor.go`, `library.js`,
+  `stacks.js`): each preset and stack of a player's own is for everybody or for their own Pungs alone, said in the
+  thing's own file (`"for": "mine"`). **A new kind of thing that can be offered reads that mark where it decides
+  what stays home** (`factsOfPreset`, `factsOfStack`), or its player's choice is not kept. A thing kept after it
+  was out is withdrawn through pung.live (`POST /v1/net/withdraw`), the maker's word about their own thing only.
+  Collections keep their own switch (`shared`). "For sale" is not in the interface until selling exists.
 - **A test that points Pungs at a stand-in makes the stand-in BEFORE the deployments** (`newStandInWants`,
   `newStandInWho`): their loops read `netDirAddress` and `netIndexAddress` from their first moment, and a test
   that set them afterwards was a race of its own making which only `-race` showed. Other tests leave

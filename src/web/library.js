@@ -135,9 +135,19 @@
   // shareOf: whether other players are offered a preset, in a column of its own (the owner, 2026-12-13: only what
   // was created with the network is shared, and Pung decides it by itself): "shared", "not shared" while the player
   // shares no presets, "stays with you" with the reason for what was brought in, and its maker's for a copy
+  // One of the player's own, which could be offered, has a CHOICE there instead of a word (the owner, 2026-12-15:
+  // one choice for each thing you made, who may have it): their own Pungs alone, or everybody, as it starts
+  // (keepfor.go). What stays home for another reason, or is its maker's, has no choice to make and says why.
   const SHARE = { shared: ["shared", "on"], can: ["not shared", "can"], home: ["stays with you", "home"], maker: ["its maker's", "mk"] };
-  function shareOf(r) {
-    const s = r.kind === "user" && r.u && SHARE[r.u.share];
+  function shareOf(r, k) {
+    const sh = r.kind === "user" && r.u && r.u.share;
+    if (sh === "shared" || sh === "mine") {
+      const mine = sh === "mine";
+      return `<span class="lib-share lib-for" role="group" aria-label="Who may have ${esc(r.name)}">` +
+        `<button type="button" data-act="for" data-for="mine" data-k="${esc(k)}" aria-pressed="${mine}" title="Only your own Pungs have it">My Pungs</button>` +
+        `<button type="button" data-act="for" data-for="" data-k="${esc(k)}" aria-pressed="${!mine}" title="Other players can take it">Everyone</button></span>`;
+    }
+    const s = sh && SHARE[sh];
     if (!s) return `<span class="lib-share"></span>`;
     return `<span class="lib-share ${s[1]}" title="${esc(r.u.share_why || "")}" tabindex="0">${s[0]}</span>`;
   }
@@ -341,7 +351,7 @@
         `<span class="acts">${m.user.length ? `<a class="tool" href="/api/sounds/${encodeURIComponent(m.id)}/export" download>Export</a>` : ""}` +
         `<label class="tool file">Import…<input type="file" data-import="${esc(m.id)}" accept=".zip,.json,application/zip,application/json" multiple></label></span></header>`;
       if (!rows.length) { html += `<p class="sub">No presets of yours yet: ${MOVE_LIB ? "one saved in Schwung on this Move, or on another of your Pungs, appears here." : "Save As in the device's Preset section, or on the Push, keeps one."}</p></section>`; return; }
-      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span>Made by</span><span>Network</span><span></span><span></span></div><ul class="lib-sounds">`;
+      html += `<div class="lib-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span>Tags</span><span>Made by</span><span>Who may have it</span><span></span><span></span></div><ul class="lib-sounds">`;
       rows.forEach((r) => {
         const k = key(m.id, r.ref.source === "user" ? r.name : `f:${r.ref.bank}:${r.ref.index}`);
         const loadBtns = loadControl(k, r, devs, MOVE_LIB && r.kind === "user" ? slotsOf(m.id) : []);
@@ -366,7 +376,7 @@
               (r.kind === "user" ? `<canvas class="lib-wf" data-k="${esc(k)}" aria-hidden="true"></canvas>` : `<span class="lib-wf"></span>`) : "";
           // a row in columns: play, waveform, name, its tags, what can be done, the star
           line = `${hear || '<span></span><span></span>'}<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>` +
-            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}${madeBy(r)}${shareOf(r)}<span class="lib-acts">${loadBtns}` +
+            `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}${madeBy(r)}${shareOf(r, k)}<span class="lib-acts">${loadBtns}` +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Its collections">Collect</button>` : "") +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Rename</button>` +
                                  `<button type="button" class="ico" data-act="delete" data-k="${esc(k)}" title="Delete" aria-label="Delete ${esc(r.name)}">Delete</button>` : "") +
@@ -432,6 +442,12 @@
         renaming = "";
         if (v.trim() && v.trim() !== r.name) return act(`/api/library/${encodeURIComponent(m)}/rename`, { name: r.name, to: v.trim() }, "Renamed");
         return render();
+      }
+      case "for": {
+        const mine = b.dataset.for === "mine";
+        if ((r.u && r.u.share === "mine") === mine) return; // (as it is)
+        return act(`/api/library/${encodeURIComponent(m)}/for`, { name: r.name, for: mine ? "mine" : "" },
+          mine ? `${r.name} is for your own Pungs alone now` : `${r.name} is for everybody again`);
       }
       case "delete": ask = k; renaming = ""; return render();
       case "delete-no": ask = ""; return render();

@@ -885,6 +885,33 @@ lifted (they get it again). Paid copies are a question for when things are sold.
 `src/netdown_test.go`; the site's `index/down_test.go`, `account/admin_test.go`, `tests/desk-takedown-test.py`;
 on the stage `tests/stage/takedown.py`.
 
+### One choice for each thing a player made (2026-12-15)
+
+A thing made with the network is for everybody from the moment it is saved, as before. Its player may keep it for
+their own Pungs instead, thing by thing: the library's and the stacks list's column "Who may have it" is that
+choice for a preset or a stack of their own (`src/keepfor.go`; `POST /api/library/{module}/for`,
+`POST /api/stacks/for`). What stays home for another reason has no choice to make and says why. "For sale", the
+third choice of the mockup the owner approved, comes with selling and is not in the interface.
+
+- **The choice is in the thing's own file** (`"for": "mine"`), not in a list beside it: a list goes by a name, and
+  a thing that is renamed, edited, or reaches the player's other Pung before the list does would be offered while
+  its player thinks it is kept. In the file it travels with the thing to every Pung of theirs.
+- **Given to everybody again, the file is what it was to the byte**, so it is the same thing on the network, with
+  its stars.
+- **A sound saved from one that is kept is kept the same way**, and is not thereby "brought in".
+- **A thing that was out already is withdrawn for real**: the Pungs of whoever took it hold it for its maker, so
+  the maker's own Pungs no longer offering it would change nothing. The maker's Pung tells pung.live
+  (`POST /v1/net/withdraw`, the site's `account/withdraw.go`), which signs the word every Pung hears: cause
+  `maker`, a withdrawal - no longer offered by anybody, and whoever took a copy keeps it. Only about a thing the
+  index knows as that account's, and never over a word of pung.live's own; given to everybody again, the word is
+  lifted by the same road. Kept until pung.live was told (`withdrawals.json`).
+
+On the stage (`tests/stage/keep.py`): pung.live stopped listing a preset five to seven seconds after the press on
+the maker's own page and listed it again, as the same thing, five seconds after it was given back; the player's
+Pungs stopped passing it on at their next round and kept their copies.
+
+`src/keepfor_test.go`; the site's `account/withdraw_test.go`, `index/down_test.go` (whose a thing is).
+
 ### What else the stage found (2026-12-15)
 
 The whole of it was run for real on one Mac: the account service and the index as their images, the site, a
