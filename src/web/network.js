@@ -1132,9 +1132,17 @@
   function wire() {
     const nick = $("net-nick");
     if (nick) {
+      // The name is the account's, one for all of the player's Pungs and nobody else's: pung.live says whether
+      // it is free, and this Pung asks it at the press (a second or two: the field waits, and says so).
       const save = async () => {
-        const v = await post("/api/network/nick", { nick: nick.value });
-        if (v.ok !== false) { S.n = v; toast("You are called " + (v.nick || "nothing") + " in the network"); }
+        nick.disabled = true; nick.setAttribute("aria-busy", "true");
+        let v;
+        try { v = await post("/api/network/nick", { nick: nick.value }); } finally { nick.disabled = false; nick.removeAttribute("aria-busy"); }
+        if (v.ok === false) return;
+        S.n = v;
+        nick.value = v.nick || ""; // (the name this Pung has now: the one asked for, or the account's where that was not free)
+        if (v.nick_error) toast(v.nick_error, true);
+        else toast("You are called " + (v.nick || "nothing") + " in the network, on every Pung of yours");
       };
       nick.onchange = save;
       nick.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); nick.blur(); } };

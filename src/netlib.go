@@ -111,6 +111,12 @@ type netLibIndex struct {
 	Mods  map[string]int     // module -> how many sounds and stacks name it
 	Root  string             // over every item: it changes when anything did
 	Trim  bool               // there is more here than is offered
+	// Sharer: the player's name when this was read. An item says whose it is (By), and for the player's own
+	// that is their name as it was then: read under another name, the index is read again (library), or a
+	// player who renamed themselves would go on announcing their own things as made by the name before -
+	// credited to somebody who is not the one announcing, which pung.live takes from nobody (found on the
+	// stage, 2026-12-15: a renamed maker's things stood under the old name).
+	Sharer string
 }
 
 func (ix *netLibIndex) items(kind string) []netItem {
@@ -300,12 +306,13 @@ func (n *network) scanLibrary() {
 	was := n.lib
 	n.libMu.Unlock()
 	old := map[string]*libDir{}
-	if was != nil {
+	sharer := n.nick()
+	if was != nil && was.Sharer == sharer { // (read under another name: nothing of it is kept, Sharer says why)
 		for k, d := range was.Dirs {
 			old[k] = d
 		}
 	}
-	ix := &netLibIndex{At: time.Now(), Dirs: map[string]*libDir{},
+	ix := &netLibIndex{At: time.Now(), Dirs: map[string]*libDir{}, Sharer: sharer,
 		Count: map[string]int{"stack": 0, "preset": 0, kindCollection: 0}, Mods: map[string]int{}}
 	total := 0
 	// a sound's folder is the instrument it is for
@@ -701,6 +708,9 @@ func (n *network) library() *netLibIndex {
 	ix := n.lib
 	stale := ix == nil || time.Since(ix.At) > libFresh
 	n.libMu.Unlock()
+	if !stale && ix.Sharer != n.nick() {
+		stale = true // (the player has another name now: Sharer)
+	}
 	if stale {
 		n.scanLibrary()
 		n.libMu.Lock()

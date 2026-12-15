@@ -22,6 +22,7 @@ type standInWants struct {
 	in    bool                  // whether the asker is in the account
 	fails int                   // questions whose proof did not hold
 	down  bool                  // pung.live is not answering
+	name  *string               // the account's name in the network, where this pung.live says one
 }
 
 func newStandInWants(t *testing.T) *standInWants {
@@ -73,7 +74,11 @@ func newStandInWants(t *testing.T) *standInWants {
 			}
 		}
 		s.list = left
-		json.NewEncoder(w).Encode(map[string]any{"ok": true, "in": true, "wants": s.list, "wait": 15}) //nolint:errcheck
+		out := map[string]any{"ok": true, "in": true, "wants": s.list, "wait": 15}
+		if s.name != nil {
+			out["name"] = *s.name
+		}
+		json.NewEncoder(w).Encode(out) //nolint:errcheck
 	}))
 	// (made before any deployment of the test, and put back after the last has ended: their loops read it)
 	was := netDirAddress
@@ -297,5 +302,45 @@ func TestAPungAsksForItsOwnAccountsWantsOnly(t *testing.T) {
 	live.mu.Unlock()
 	if wait := in.pl.wantsRound(ctx); wait != wantsEvery {
 		t.Errorf("with pung.live silent the next look is in %v", wait)
+	}
+}
+
+// THE ACCOUNT'S NAME COMES WITH THE WANTS' ANSWER, which a Pung asks for every minute and a half: a name its
+// player changed on another Pung or on their account page is this Pung's then, not ten minutes on. A name its
+// player just set HERE is not undone by it, and "the account has no name" wipes nothing (an account from before
+// names were the account's takes the one its Pung has, with that Pung's next announcement).
+func TestTheAccountsNameComesWithTheWants(t *testing.T) {
+	netWorld(t)
+	live := newStandInWants(t)
+	d := newDep(t, "B", true)
+	joinNetwork(t, d, "Bo", netShares{Stacks: true, Presets: true})
+	n := d.h.netw
+	n.mu.Lock()
+	n.self.NickSet = false // (pung.live has heard the name this Pung has)
+	n.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	say := func(name string) {
+		live.mu.Lock()
+		live.name = &name
+		live.mu.Unlock()
+		d.pl.wantsRound(ctx)
+	}
+	d.pl.wantsRound(ctx) // (a pung.live that says no name at all)
+	if n.nick() != "Bo" {
+		t.Fatalf("with nothing said of a name, the Pung is called %q", n.nick())
+	}
+	say("")
+	if n.nick() != "Bo" {
+		t.Fatalf("told the account has no name yet, the Pung lost its own: %q", n.nick())
+	}
+	say("Bo Diddley")
+	if n.nick() != "Bo Diddley" {
+		t.Fatalf("the name changed elsewhere is not this Pung's: %q", n.nick())
+	}
+	n.setNick("Bo D") // (set here, and not heard by pung.live yet)
+	say("Bo Diddley")
+	if n.nick() != "Bo D" {
+		t.Fatalf("a name set here was undone by the account's older one: %q", n.nick())
 	}
 }

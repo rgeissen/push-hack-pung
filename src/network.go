@@ -26,6 +26,7 @@ package main
 // their own tier, inside one player's own deployments (peers.go).
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -287,6 +288,11 @@ type netSelf struct {
 	Nick    string      `json:"nick,omitempty"`
 	Joined  time.Time   `json:"joined,omitempty"`
 	Account string      `json:"account,omitempty"`
+	// NickSet: the player set Nick HERE and pung.live has not taken it as the account's yet. The name is the
+	// account's (the site: account/maker.go): what a Pung has is what the directory last told it, except a name
+	// its player just set on it, which the next announcement says is a change (netdir.go). Kept with the name:
+	// a Pung that restarts between the two has not forgotten that its player meant it.
+	NickSet bool `json:"nick_set,omitempty"`
 }
 
 type network struct {
@@ -353,6 +359,7 @@ type network struct {
 	changed      chan struct{} // the player saved, renamed or removed something (netloop.go, libraryChanged)
 	dirNick      string        // the name the directory was last told (netdir.go, announce), once dirSaid
 	dirSaid      bool
+	nickErr      string        // why the name its player set here is not the account's (the directory's words)
 	done         chan struct{} // closed when its loop has ended (a test waits for it)
 	mapDone      chan struct{} // the same for the port the router gave (portmap.go)
 }
@@ -643,6 +650,9 @@ func (n *network) setNick(s string) {
 	n.mu.Lock()
 	changed := n.self.Nick != s
 	n.self.Nick = s
+	if changed {
+		n.self.NickSet, n.nickErr = true, "" // (set here by its player: the directory is told it is a change)
+	}
 	n.saveLocked()
 	n.mu.Unlock()
 	n.helloChanged()
@@ -660,11 +670,62 @@ func (n *network) setNick(s string) {
 	}
 }
 
+// rename: the player sets their name on this Pung, and is told at once how it ended. The name is their
+// account's, one for all their Pungs and nobody else's: pung.live says whether it is free (the site:
+// account/maker.go). It answers the name this Pung has afterwards and, where that is not the one asked for, why,
+// in pung.live's words. Out of the network, or with pung.live not answering, the name is kept here and said the
+// moment it can be.
+func (n *network) rename(ctx context.Context, name string) (string, string) {
+	n.mu.Lock()
+	n.nickErr = "" // (a new try: what was said of the last one is over)
+	n.mu.Unlock()
+	n.setNick(name)
+	if n.on() {
+		n.mu.Lock()
+		var want []string
+		if n.lastWant != "" {
+			want = strings.Split(n.lastWant, ",")
+		}
+		n.mu.Unlock()
+		c, cancel := context.WithTimeout(ctx, 8*time.Second)
+		n.dir.announce(c, want) //nolint:errcheck // (not heard: the round says it again, nameUnsaid)
+		cancel()
+		n.helloChanged()
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.self.Nick, n.nickErr
+}
+
+// accountsName: pung.live says what the account is called now (wants.go: asked every minute and a half). This
+// Pung takes the name, unless its player set another here that pung.live has not heard yet. The directory is
+// then told at the next round, which brings the membership that carries the name (nameUnsaid).
+//
+// Only a name, never the lack of one: an account that has none yet takes the first its Pungs ANNOUNCE (the
+// site: makerFor), and this question comes more often than an announcement - taken here, "no name" would wipe
+// the name a player has had on this Pung all along, a moment before it became their account's. A name taken
+// away elsewhere reaches this Pung with its next announcement.
+func (n *network) accountsName(name string) {
+	name = cleanNick(name)
+	if name == "" {
+		return
+	}
+	n.mu.Lock()
+	if n.self.NickSet || n.self.Nick == name {
+		n.mu.Unlock()
+		return
+	}
+	n.self.Nick, n.nickErr = name, ""
+	n.saveLocked()
+	n.mu.Unlock()
+	n.helloChanged()
+}
+
 // nameUnsaid: the directory was told another name than this deployment has now
 func (n *network) nameUnsaid() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.dirSaid && n.dirNick != n.self.Nick
+	return n.dirSaid && (n.dirNick != n.self.Nick || n.self.NickSet)
 }
 
 // ---- the members this deployment knows -------------------------------------

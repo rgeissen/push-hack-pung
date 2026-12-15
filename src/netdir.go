@@ -51,10 +51,16 @@ const netProofContext = "pung-net-announce-v1\n"
 type netDirectory struct {
 	n    *network
 	http *http.Client
+	// one: one announcement at a time. Two on their way at once (the round's, and the one a player's press
+	// waits for) were answered in either order: the answer that came last decided the name this Pung has and
+	// the membership it holds, and it could be the OLDER one's - a player who renamed themselves stood on
+	// pung.live under the name before for ten minutes, and was told a name had not taken that had (found on
+	// the stage, 2026-12-15). In turn, the second says what the first's answer left to say.
+	one chan struct{}
 }
 
 func newNetDirectory(n *network) *netDirectory {
-	return &netDirectory{n: n, http: &http.Client{Timeout: 20 * time.Second}}
+	return &netDirectory{n: n, http: &http.Client{Timeout: 20 * time.Second}, one: make(chan struct{}, 1)}
 }
 
 // netAnnounce: what a deployment tells the directory. Nothing of its player
@@ -76,6 +82,9 @@ type netAnnounce struct {
 	// Platforms: a seeder's, every platform it serves packages of (netseed.go)
 	Platforms []string `json:"platforms,omitempty"`
 	Version   string   `json:"version,omitempty"`
+	// Rename: Nick was just set on this deployment by its player: it is their account's name from now. Without
+	// it Nick is only what this deployment has, and the account's name is what the directory tells it back.
+	Rename bool `json:"rename,omitempty"`
 }
 
 // netAnnounced: what the directory answers
@@ -87,6 +96,10 @@ type netAnnounced struct {
 	Members []netMember  `json:"members,omitempty"` // some members, each with its own grant
 	Wait    int          `json:"wait,omitempty"`    // seconds before announcing again
 	Joined  bool         `json:"joined"`            // the account says this deployment is in the network
+	// Name: the account's name in the network, which is this deployment's (nil: a directory from before names
+	// were the account's, which says nothing of it); NameError: why the name this deployment said is not it
+	Name      *string `json:"name,omitempty"`
+	NameError string  `json:"name_error,omitempty"`
 }
 
 // sign: the proof that this is the deployment the fingerprint names. The
@@ -135,11 +148,18 @@ func verifyProof(context, certPEM string, body []byte, sig string) (string, erro
 // and its player has the network switched on for it) and with members.
 func (d *netDirectory) announce(ctx context.Context, want []string) (*netAnnounced, error) {
 	n := d.n
+	select {
+	case d.one <- struct{}{}:
+		defer func() { <-d.one }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	n.mu.Lock()
 	port, public := n.port, n.public
+	nick, rename := n.self.Nick, n.self.NickSet
 	n.mu.Unlock()
 	held, _ := n.st.count()
-	a := netAnnounce{V: 1, Member: n.id.Fingerprint, At: time.Now().UTC(), Nick: n.nick(),
+	a := netAnnounce{V: 1, Member: n.id.Fingerprint, At: time.Now().UTC(), Nick: nick, Rename: rename,
 		Port: port, Seeder: n.seeder(), Shares: n.shares(), Store: held,
 		Platform: n.platform(), Platforms: n.seedPlatforms(), Version: buildVersion}
 	if public != "" {
@@ -220,6 +240,27 @@ func (d *netDirectory) announce(ctx context.Context, want []string) (*netAnnounc
 	n.mu.Lock()
 	n.lastDir, n.dirErr = time.Now(), ""
 	n.dirNick, n.dirSaid = a.Nick, true // (the name it was told: the one sent, not the one held now)
+	// THE NAME IS THE ACCOUNT'S, and the directory says which it is. It is taken here, unless the player has
+	// set another on this Pung since this announcement left: then that one is theirs to say, with the next.
+	renamed := false
+	if out.Name != nil && out.Joined && n.self.Nick == a.Nick {
+		if got := cleanNick(*out.Name); got != n.self.Nick || n.self.NickSet {
+			renamed = got != n.self.Nick
+			n.self.Nick, n.self.NickSet = got, false
+			n.saveLocked()
+		}
+		// (why a name did not take stands until the player sets one again: the announcement after the one
+		// that was refused says the account's name and is answered without a word, which is no news)
+		if out.NameError != "" {
+			n.nickErr = out.NameError
+		}
+		n.dirNick = n.self.Nick
+	} else if out.Name == nil && out.Joined && n.self.NickSet && n.self.Nick == a.Nick {
+		// (a directory from before names were the account's: it took the name as said, and that is all there
+		// is to say to it. The day it knows better, an account with no name takes the one its Pung has.)
+		n.self.NickSet = false
+		n.saveLocked()
+	}
 	if !out.Joined {
 		// the directory answered, and says this deployment is in no account
 		// yet: its page says so in those words (netapi.go, the page)
@@ -230,6 +271,9 @@ func (d *netDirectory) announce(ctx context.Context, want []string) (*netAnnounc
 	}
 	n.stats.Announce++
 	n.mu.Unlock()
+	if renamed {
+		n.helloChanged() // (the members hear the name this Pung has now)
+	}
 	if took > 0 {
 		log.Printf("network: the directory named %d member(s)", took)
 	}

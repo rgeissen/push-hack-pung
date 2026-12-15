@@ -1237,8 +1237,9 @@ mockup he approved, https://claude.ai/artifact/NPtEF8gayMQAn9PeuEJSBo): a page f
 that are "Only my Pungs", "Everyone" or "For sale", collections and stacks built from a maker's own things, sold and
 delivered on pung.live itself. **Friction first**: every step a maker or a player must take is counted and cut.
 
-- **A maker's page** (`site/parts/maker.html`, `maker.js`, `maker.html?m=<name>`): made of what the index holds under
-  that name, with nothing set up. The finder (core's `network.js`) narrowed to the maker (`narrow({all, still})`); a
+- **A maker's page** (`site/parts/maker.html`, `maker.js`, `maker.html?m=<name>`; **Makers** in pung.live's bar since
+  2026-12-15, `maker.html` without a name lists them): made of what the index holds under that name, with nothing
+  set up. "Get everything" asks for all of it in one press. The finder (core's `network.js`) narrowed to the maker (`narrow({all, still})`); a
   maker's name on a thing leads there (`makerLink`, `data-makers`). `site/tests/maker-test.py`.
 - **Get** (`docs/OPEN-NETWORK.md`, its last section): the site's `account/wants.go`, core's `src/wants.go`, the page's
   `netpublic.js` (`GETS`) and `getHTML` in `network.js`. pung.live's rows have the action column now (`--nb-cols`).
@@ -1248,7 +1249,9 @@ delivered on pung.live itself. **Friction first**: every step a maker or a playe
   `press.py`): pung.live's account service and index as their images, the site, a maker's Pung and a player's two
   on this Mac, each under a launch agent of its own, in `~/Library/Application Support/PungStage`. **Run it after
   any change to Get, the directory or the index**: it found five faults the stand-in tests had passed
-  (2026-12-15; `docs/OPEN-NETWORK.md`, "What else the stage found"). What it taught about testing: **a stand-in
+  (2026-12-15; `docs/OPEN-NETWORK.md`, "What else the stage found"), and three more the same evening with names
+  (`names.py`: two announcements answered out of order, a renamed player's own things credited to the name before,
+  a name wiped by "the account has none yet"). `everything.py` presses "Get everything". What it taught about testing: **a stand-in
   written from the code agrees with the code** (the stand-in index handed grants the real one never did; the
   stand-in browser had the note of a sign-in a real session need not have; the stand-in page had a toast the real
   pages lack). A `grep` or a pipe after `stage.sh up` waits for whatever the script left running: the site's
@@ -1258,6 +1261,16 @@ delivered on pung.live itself. **Friction first**: every step a maker or a playe
   introduces nobody. Core treats a directory from before the question (404) as saying nothing, so **the account
   service goes live first, then the Pung that asks**; a Pung released before the service still takes from members
   it happens to know, as every Pung up to 0.16.1 does.
+- **A maker's name is the account's, one for all its Pungs and nobody else's** (`docs/OPEN-NETWORK.md`, "A name is
+  one account's"; the site's `account/maker.go`, core's `rename`, `NickSet`, `nameUnsaid`). The names kept back are
+  `site/account/reserved_makers.txt`, written by `reserved.py` from the site's `makers.json` and its own few (the
+  makers pung.live's seeder carries): **a maker newly carried by the seeder is added there**, and given to their
+  account by an admin when they come (`POST /v1/admin/maker`). **Going live: the account service first, then the
+  index** (it honours a credit only from a membership the account service marked), then any Pung.
+- **Stacks kept before 2026-12-15 are rewritten once without their machine's name** (`src/stackunname.go`, at each
+  start, a player's own only, the same bytes on each of their Pungs). A stack that was shared is a new thing on the
+  network afterwards: **what pung.live's seeder carries of the owner's (House Starter) keeps the old bytes, with the
+  name, until it is seeded again from a rewritten file and certified again, which is the owner's word.**
 - **A test that points Pungs at a stand-in makes the stand-in BEFORE the deployments** (`newStandInWants`,
   `newStandInWho`): their loops read `netDirAddress` and `netIndexAddress` from their first moment, and a test
   that set them afterwards was a race of its own making which only `-race` showed. Other tests leave

@@ -797,6 +797,9 @@ on a preset, a collection or a stack, and their own Pungs take it by themselves.
   "share yours and you can take others'" on pung.live and switched sharing on waited ten minutes.
 - **An account with no Pung in it yet keeps what was asked for**: the row says "kept for you" and leads to
   Deployments, never "on its way".
+- **"Get everything" on a maker's page** is one press and one question to the account for all the maker offers
+  (`items` in `POST /v1/wants`, up to 200); what is on its way or there already is not asked for again, and the
+  button says what is left. On the stage: six things on both of a player's Pungs four seconds after the press.
 
 Held by `src/wants_test.go` (a maker and a player in one network, a stand-in for pung.live that checks the proof),
 the site's `account/wants_test.go` (two Pungs of one account, a second player who must learn nothing, a Pung that
@@ -818,6 +821,38 @@ the Pung they run, and the grant, which the asker checks as every member's (`net
 `holders`). Only members in the directory now are named; a directory that does not hold the asker itself (it
 started anew) is announced to and asked once more; one from before the question answers 404, which says nothing.
 `src/netwho_test.go`, the site's `account/who_test.go`.
+
+### A name is one account's (2026-12-15)
+
+A maker's page is addressed by a name, and what a maker offers is found, credited and one day paid for under it.
+The name was a word each Pung kept for itself and the network took as said: two players could have the same, and
+anybody could go by a known maker's. Now:
+
+- **The name is the account's**, one for all of a player's Pungs (the site's `account/maker.go`). No two accounts
+  have names that read alike (letters and digits, without case); a name an account gave up stays its own; the
+  names of makers whose work pung.live carries, and of everybody the site credits for an instrument, are kept back
+  until an admin gives one to its account.
+- **Three doors, one name**: the field on a Pung's Setup (`rename`: asked of pung.live at the press, and the field
+  says whether it took, `nick_error`), the account page (`POST /v1/maker`), and nothing at all: the first name an
+  account's Pungs say is the account's where it is free, so a player from before this has their name without a
+  step. A Pung is told the account's name with every announcement and takes it, unless its player set another
+  there since (`NickSet`), which the next announcement says is a change.
+- **The membership carries the account's name** and nothing a Pung said by itself, so the index, which names a
+  thing's maker by the membership, has one name per account by construction.
+- **Only pung.live's own word credits somebody else** (the site's `index/store.go`, `madeBy`; the membership's
+  `credits`): a member that credits another maker is a holder, and says nothing of who made the thing.
+- **A rename is everywhere in seconds**: the Pung it was set on asks pung.live at the press; the player's other
+  Pungs are told the account's name with the answer to their wants question (every minute and a half:
+  `accountsName`; only a name, never the lack of one, which would wipe the name of a player whose account has not
+  taken it yet); and the player's own things are announced as theirs under the new name (the offer index is read
+  again when the name it was read under is no longer the player's: `Sharer`). **One announcement at a time**
+  (`netDirectory.one`): two on their way at once were answered in either order, and the older answer could be the
+  last word on the name and the membership.
+- A Pung from before this takes the account's name from its membership as it always did; one whose name is
+  another maker's has none on pung.live and is not told why (its Setup cannot say it).
+
+`src/netname_test.go`, `netchanged_test.go`; the site's `account/maker_test.go`, `index/maker_test.go`,
+`tests/maker-name-test.py`; and on the stage, `tests/stage/names.py` (fourteen checks with the real services).
 
 ### What else the stage found (2026-12-15)
 

@@ -250,7 +250,8 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			fail(w, 400, "a nickname")
 			return
 		}
-		n.setNick(in.Nick)
+		// (asked of pung.live at once: the name is the account's, and the field says whether it took)
+		n.rename(r.Context(), in.Nick)
 		writeJSON(w, 200, n.status())
 	}))
 

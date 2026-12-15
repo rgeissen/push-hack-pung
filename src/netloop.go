@@ -708,7 +708,7 @@ func (n *network) status() map[string]any {
 	on, seeder, shares, signedIn := n.on(), n.seeder(), n.shares(), n.signedIn()
 	n.mu.Lock()
 	out := map[string]any{
-		"ok": true, "on": on, "member": g != nil, "nick": n.self.Nick,
+		"ok": true, "on": on, "member": g != nil, "nick": n.self.Nick, "nick_error": n.nickErr,
 		"id": n.id.Fingerprint, "short": n.id.Fingerprint[:8],
 		"seeder": seeder, "shares": shares, "port": n.port,
 		"public": n.public, "mapped": n.mapped, "listens": n.port > 0,

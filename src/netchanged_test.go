@@ -68,11 +68,17 @@ func TestAPlayersNewNameReachesTheIndexAtOnce(t *testing.T) {
 	dir := newStandInDirectory(t)
 	inner := dir.serve()
 	var mu sync.Mutex
-	var names []string // the name in the grant each announcement of the library came with
+	var names []string   // the name in the grant each announcement of the library came with
+	var credits []string // and whom each announcement credited its records to, where it credited anybody
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/index/announce" {
 			var env struct {
 				Grant signedGrant `json:"grant"`
+				Body  struct {
+					Records []struct {
+						Credit string `json:"credit"`
+					} `json:"records"`
+				} `json:"body"`
 			}
 			raw, _ := io.ReadAll(r.Body)
 			json.Unmarshal(raw, &env) //nolint:errcheck
@@ -80,8 +86,13 @@ func TestAPlayersNewNameReachesTheIndexAtOnce(t *testing.T) {
 			if g, err := readNetGrant(env.Grant, time.Now()); err == nil {
 				name = g.Nick
 			}
+			credit := ""
+			for _, rec := range env.Body.Records {
+				credit += rec.Credit
+			}
 			mu.Lock()
 			names = append(names, name)
+			credits = append(credits, credit)
 			mu.Unlock()
 		}
 		if strings.HasPrefix(r.URL.Path, "/v1/index/") {
@@ -140,6 +151,24 @@ func TestAPlayersNewNameReachesTheIndexAtOnce(t *testing.T) {
 	time.Sleep(4 * netRound)
 	if again := said(); len(again) != len(got) {
 		t.Fatalf("the same name set again announced the library again: %q", again)
+	}
+
+	// renamed again: the player's own preset is announced as THEIRS under the new name, not credited to the name
+	// before (their library is read again under the name they have now; pung.live takes a credit from nobody but
+	// its own seeder, so a thing "made by the name before" stood under the old name for good)
+	// (a preset saved while the player was called "Mara", in a folder that has stood still since: its reading is
+	// the one that is kept, with the name of that day in it)
+	givePreset(t, d, "free", "Low Tide")
+	time.Sleep(dirSettled + 200*time.Millisecond)
+	n.scanLibrary()
+	n.setNick("Mara Lind")
+	n.round(ctx)
+	time.Sleep(4 * netRound)
+	mu.Lock()
+	lastName, lastCredit := names[len(names)-1], credits[len(credits)-1]
+	mu.Unlock()
+	if lastName != "Mara Lind" || lastCredit != "" {
+		t.Fatalf("renamed, the library was announced under %q with its player's own preset credited to %q", lastName, lastCredit)
 	}
 
 	// A NAME SET WHILE AN ANNOUNCEMENT WAS ON ITS WAY STAYS: that announcement's answer brings a grant with the

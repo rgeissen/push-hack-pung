@@ -418,6 +418,7 @@ func main() {
 	}
 	h.prov = newProvider(h, sclasses)
 	go h.stacks.syncRacks() // the stacks this device keeps, as racks beside the sounds' (stacks.go)
+	go h.unnameStacks()     // stacks kept before 2026-12-15 lose their machine's name (stackunname.go)
 	devs := livedevice.NewServer(livedevice.Config{Name: "pung", Socket: *socket}, h.prov, classes)
 	mux.Handle("GET /api/devices", devs.Handler())
 	devStats = devs.Stats // (the report says them: report.go)

@@ -83,6 +83,8 @@ type wantsSaid struct {
 	Wants []wantHanded `json:"wants"`
 	Wait  int          `json:"wait"` // seconds until the next question
 	Error string       `json:"error"`
+	// Name: the account's name in the network (nil: a pung.live from before names were the account's)
+	Name *string `json:"name"`
 }
 
 // wantsKick: ask now (a page said something is on its way). Never blocks.
@@ -146,6 +148,11 @@ func (pl *peerLayer) wantsRound(ctx context.Context) time.Duration {
 			pl.wantAnew.Store(true) // (it was not heard: said again with the next question)
 		}
 		return wantsEvery // (silence says nothing: an older pung.live does not know this question)
+	}
+	// the account's name in the network, changed on another of the player's Pungs or on their account page: this
+	// Pung has it now, not at its next announcement to the directory (up to ten minutes on)
+	if said.Name != nil && pl.h != nil && pl.h.netw != nil {
+		pl.h.netw.accountsName(*said.Name)
 	}
 	var have []string
 	var cannot []wantCannot
