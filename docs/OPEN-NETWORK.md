@@ -912,6 +912,20 @@ Pungs stopped passing it on at their next round and kept their copies.
 
 `src/keepfor_test.go`; the site's `account/withdraw_test.go`, `index/down_test.go` (whose a thing is).
 
+### A collection is one thing (2026-12-15)
+
+pung.live's index knew a collection's name and its maker, and nothing of what is in it: a page could say neither
+how many presets it holds, nor show them, nor play them through. Its maker's Pung now says them with the
+collection's record (`Parts`, `Count` in `netregistry.go`: the presets' ids in the collection's order, up to 500,
+and how many in all); the index keeps them (the site's `index/schema/008`), on its maker's word and no holder's,
+and answers a collection's presets in the collection's order (`GET /v1/index/public?collection=<id>`). On a
+maker's page each collection is a card with its number, **Hear it** (its presets one after another), **Show it**
+(the list narrowed to them, with the way back) and **Get it** (one press: the collection and its presets on every
+Pung of the player's; what they have already is not taken twice).
+
+`src/collnet_test.go` (the announcement); the site's `index/kinds_test.go`, `tests/maker-test.py`; on the stage
+`tests/stage/collection.py`.
+
 ### What else the stage found (2026-12-15)
 
 The whole of it was run for real on one Mac: the account service and the index as their images, the site, a

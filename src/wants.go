@@ -210,7 +210,12 @@ func (pl *peerLayer) takeWanted(ctx context.Context, w wantHanded) (string, erro
 		}
 		done := make(chan res, 1)
 		go func() {
-			name, _, err := n.takeCollectionJob(w.ID) // (its own time: a large collection goes on after this look)
+			name, missed, err := n.takeCollectionJob(w.ID) // (its own time: a large collection goes on after this look)
+			if err == nil && len(missed) > 0 {
+				// not all of it yet (a preset nobody within reach had just now): said so, and pung.live hands it
+				// again later - the next press completes it, as on this Pung's own page (collnet.go)
+				err = fmt.Errorf("%d of its presets could not be had just now: it is completed at the next try", len(missed))
+			}
 			done <- res{name, err}
 		}()
 		select {
@@ -228,8 +233,12 @@ func (pl *peerLayer) takeWanted(ctx context.Context, w wantHanded) (string, erro
 // Pungs (which took it)
 func (n *network) wantedHere(kind, id string) (string, bool) {
 	if kind == kindCollection {
-		if col, ok := n.takenCollection(id); ok {
-			return col.Name, true
+		// (here when ALL of it is: a collection of which a preset could not be had is taken again, which
+		// completes it - collnet.go. Until 2026-12-15 one that had come in part was said to be had.)
+		if col, ok := n.takenCollection(id); ok && n.collectionMissing(id) == 0 {
+			if raw, _ := n.keptCollectionDoc(id); raw != nil {
+				return col.Name, true
+			}
 		}
 		return "", false
 	}

@@ -247,7 +247,7 @@
     asked: 0, answered: 0, gen: -1, want: 0, first: 0, hold: 0, said: "", rest: 0 };
 
   function filterKey() {
-    return [B.q, B.kind, B.sort, B.module, B.maker, B.tag, B.plays, B.stars, B.days, B.cert].join("\u0001");
+    return [B.q, B.kind, B.sort, B.module, B.maker, B.tag, B.plays, B.stars, B.days, B.cert, B.collection || ""].join("\u0001");
   }
 
   function params(offset, extra) {
@@ -258,6 +258,7 @@
     if (B.module) p.set("module", B.module);
     if (B.tag) p.set("tag", B.tag);
     if (B.maker) p.set("maker", B.maker);
+    if (B.collection) p.set("collection", B.collection); // (what one collection holds, in its order: pung.live's index)
     if (B.plays) p.set("plays", "1");
     if (B.cert) p.set("certified", "1");
     if (B.stars) p.set("stars", String(B.stars));
@@ -559,7 +560,7 @@
     const G = SRC && SRC.gets;
     if (!G || !G.can(o)) return big ? "" : `<span class="nb-look" aria-hidden="true"></span>`;
     const w = G.state(o.id);
-    if (w && w.state === "got") return `<span class="nb-here"${w.by ? ` title="${esc("Taken by " + w.by + "; your other Pungs have it from there")}"` : ""}>on your Pungs</span>`;
+    if (w && w.state === "got") return `<span class="nb-here"${w.with ? ` title="${esc("It came with " + w.with)}"` : w.by ? ` title="${esc("Taken by " + w.by + "; your other Pungs have it from there")}"` : ""}>on your Pungs</span>`;
     if (w && w.why) return `<span class="nb-locked nb-why" title="${esc((w.why_by ? w.why_by + ": " : "") + w.why)}">not yet${big ? ": " + esc(w.why) : ""}</span>`;
     // (an account with no Pung in it yet: the thing is kept, and "on its way" would be to nowhere)
     if (w && G.kept && G.kept()) return `<a class="nb-coming nb-kept" href="deployments.html" title="It is kept for you. Add a Pung to your account, and it arrives there by itself.">kept for you${big ? ": add a Pung to your account and it arrives there" : ""}</a>`;
@@ -779,6 +780,13 @@
   function certLine() {
     const el = $("nb-cert-line");
     if (!el) return;
+    // (narrowed to what one collection holds: the line says so, with the way back to everything)
+    if (B.collection) {
+      el.hidden = false;
+      el.innerHTML = `The presets of <b>${esc(B.collName || "this collection")}</b>, in its own order. <button type="button" id="nb-coll-all">Show everything</button>`;
+      $("nb-coll-all").onclick = () => { B.collection = ""; B.collName = ""; fresh(true); };
+      return;
+    }
     if (!B.rest) { el.hidden = true; return; }
     el.hidden = false;
     el.innerHTML = B.cert
@@ -1071,8 +1079,10 @@
     // spotlight on a maker: site/netpublic.js)
     // all: everything that maker offers, certified or not (a maker's own page on pung.live: site/maker.js);
     // still: the page stays where it is (the finder is what the page is, not something to be led to)
+    // collection, name: the presets one collection holds, in its order (a maker's page: site/maker.js)
     async narrow(by) {
       B.maker = (by && by.maker) || ""; B.tag = ""; B.q = (by && by.q) || ""; // (q: one thing by its name: the stack in the spotlight)
+      B.collection = (by && by.collection) || ""; B.collName = (by && by.name) || "";
       if (by && by.all) {
         B.cert = false;
         const sw = $("nb-cert");

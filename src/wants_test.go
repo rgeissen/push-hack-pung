@@ -344,3 +344,64 @@ func TestTheAccountsNameComesWithTheWants(t *testing.T) {
 		t.Fatalf("a name set here was undone by the account's older one: %q", n.nick())
 	}
 }
+
+// A COLLECTION OF WHICH NOT EVERYTHING CAME IS NOT YET HAD: the Pung says how many of its presets could not be had,
+// pung.live keeps it wanted, and the next try completes it - then it is had, once.
+func TestACollectionAskedForIsHadWhenAllOfItCame(t *testing.T) {
+	netWorld(t)
+	live := newStandInWants(t)
+	maker, mine := newDep(t, "A", true), newDep(t, "B", true)
+	joinNetwork(t, maker, "Mara", netShares{Stacks: true, Presets: true})
+	joinNetwork(t, mine, "Bo", netShares{Stacks: true, Presets: true})
+	givePreset(t, maker, "free", "Worn Reel")
+	givePreset(t, maker, "free", "Spool")
+	col, err := maker.h.colls.create("Night Tape", "violet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Worn Reel", "Spool"} {
+		if err := maker.h.colls.put(col.ID, collItem{Kind: "preset", Module: "free", Name: name}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := maker.h.colls.share(col.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	id := idOf(t, maker, kindCollection, "Night Tape")
+	meet(t, maker, mine)
+	meet(t, mine, maker)
+	greetBoth(t, maker, mine)
+	time.Sleep(5 * netChangedIn) // (the maker's library is read and said: what follows happens behind its back)
+	// one of its presets is not to be had just now (its file is away, as a disk would lose it)
+	var away string
+	var raw []byte
+	for _, it := range maker.h.netw.library().items("preset") {
+		if it.Name == "Spool" {
+			away = it.path
+			raw, _ = os.ReadFile(away)
+			os.Remove(away) //nolint:errcheck
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	live.want(wantHanded{Kind: kindCollection, ID: id})
+	mine.pl.wantsRound(ctx)
+	have, cannot, _ := live.said(mine)
+	if len(have) != 0 || !strings.Contains(cannot[id], "1 of its presets could not be had just now") {
+		t.Fatalf("with one preset not to be had, the Pung said it has %v and cannot %v", have, cannot)
+	}
+	if got := presetFiles(mine, "Worn Reel"); len(got) != 1 {
+		t.Fatalf("the preset that could be had is here %d times", len(got))
+	}
+	// it is to be had again: the next try completes the collection, and nothing is there twice
+	os.WriteFile(away, raw, 0o644) //nolint:errcheck
+	live.want(wantHanded{Kind: kindCollection, ID: id})
+	mine.pl.wantsRound(ctx)
+	have, _, _ = live.said(mine)
+	if len(have) != 1 || have[0] != id {
+		t.Fatalf("completed, the Pung said it has %v", have)
+	}
+	if a, b := presetFiles(mine, "Worn Reel"), presetFiles(mine, "Spool"); len(a) != 1 || len(b) != 1 {
+		t.Fatalf("completed, its presets are here %d and %d times", len(a), len(b))
+	}
+}

@@ -8,9 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -365,5 +369,88 @@ func TestACollectionLandsWithThePresetsThatCouldBeHad(t *testing.T) {
 	}
 	if got := strings.Join(presetNames(t, b, "free"), ","); got != "Fat Brass" {
 		t.Fatalf("B's presets: %s", got)
+	}
+}
+
+// A COLLECTION'S RECORD SAYS WHAT IT HOLDS: the ids of its presets, in its order, and how many. Until 2026-12-15
+// pung.live's index was told a collection's name and nothing of what is in it, so a page could neither say how
+// many presets it has nor show or play them.
+func TestACollectionIsAnnouncedWithWhatItHolds(t *testing.T) {
+	netWorld(t)
+	var mu sync.Mutex
+	var recs []netIndexRecord
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/index/announce" {
+			var env struct {
+				Body struct {
+					Records []netIndexRecord `json:"records"`
+				} `json:"body"`
+			}
+			raw, _ := io.ReadAll(r.Body)
+			json.Unmarshal(raw, &env) //nolint:errcheck
+			mu.Lock()
+			recs = env.Body.Records
+			mu.Unlock()
+		}
+		if strings.HasPrefix(r.URL.Path, "/v1/index/") {
+			w.Write([]byte(`{"ok":true}`)) //nolint:errcheck
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	// (before any deployment is made, and put back after the last has ended: their loops read both)
+	was, wasIndex := netDirAddress, netIndexAddress
+	netDirAddress, netIndexAddress = srv.URL, srv.URL
+	t.Cleanup(func() { netDirAddress, netIndexAddress = was, wasIndex; srv.Close() })
+
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
+	givePreset(t, a, "free", "Fat Brass")
+	givePreset(t, a, "free", "Thin Lead")
+	col, err := a.h.colls.create("Tuesday Gig", "violet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Thin Lead", "Fat Brass"} { // (its own order)
+		if err := a.h.colls.put(col.ID, collItem{Kind: "preset", Module: "free", Name: name}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.h.colls.share(col.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	a.h.netw.scanLibrary()
+	ids := map[string]string{}
+	for _, it := range a.h.netw.library().items("preset") {
+		ids[it.Name] = it.ID
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := a.h.netw.reg.announceLibrary(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	var got *netIndexRecord
+	for i := range recs {
+		switch recs[i].Kind {
+		case kindCollection:
+			got = &recs[i]
+		default:
+			if recs[i].Count != 0 || len(recs[i].Parts) != 0 {
+				t.Fatalf("a %s was announced as holding presets: %+v", recs[i].Kind, recs[i])
+			}
+		}
+	}
+	if got == nil {
+		t.Fatalf("the collection was not announced: %+v", recs)
+	}
+	if got.Count != 2 || len(got.Parts) != 2 {
+		t.Fatalf("the collection was announced with %d presets, %d of them named", got.Count, len(got.Parts))
+	}
+	// (each named by the id it is offered under itself, whatever order the collection keeps them in)
+	named := map[string]bool{got.Parts[0]: true, got.Parts[1]: true}
+	if !named[ids["Thin Lead"]] || !named[ids["Fat Brass"]] {
+		t.Fatalf("its presets were named %v, and are offered as %v", got.Parts, ids)
 	}
 }

@@ -73,14 +73,15 @@ func indexAddress() string {
 // index at the account's host, as before: netWorld in the tests sets both)
 
 var (
-	indexWait    = 8 * time.Second  // one call to the index
-	indexAnnWait = 75 * time.Second // a whole library announced to it
-	indexAnnEver = 6 * time.Hour    // the whole library announced again, even unchanged
-	indexQuiet   = 2 * time.Minute  // the index is left alone this long after it failed
-	indexMaxRows = 500              // objects one answer carries
-	indexMaxAnn  = 2000             // records one announcement carries
-	indexBodyMax = int64(8 << 20)   //
-	errNoIndex   = errors.New("the index did not answer")
+	indexWait     = 8 * time.Second  // one call to the index
+	indexAnnWait  = 75 * time.Second // a whole library announced to it
+	indexAnnEver  = 6 * time.Hour    // the whole library announced again, even unchanged
+	indexMaxParts = 500              // presets of a collection named with its record
+	indexQuiet    = 2 * time.Minute  // the index is left alone this long after it failed
+	indexMaxRows  = 500              // objects one answer carries
+	indexMaxAnn   = 2000             // records one announcement carries
+	indexBodyMax  = int64(8 << 20)   //
+	errNoIndex    = errors.New("the index did not answer")
 )
 
 // netIndexRecord: one thing this deployment offers, at the lowest
@@ -96,6 +97,10 @@ type netIndexRecord struct {
 	Tags    []string  `json:"tags,omitempty"`
 	Size    int64     `json:"size,omitempty"`
 	Made    time.Time `json:"made,omitempty"`
+	// Parts, Count: a collection's own: the ids of the presets it holds, in its order (up to indexMaxParts), and
+	// how many it holds in all - so that a page can say the number, show them and play them through
+	Parts []string `json:"parts,omitempty"`
+	Count int      `json:"count,omitempty"`
 	// Credit: who made it, where that is not the member announcing it (a sound whose file names its maker:
 	// pungMeta.Maker). The index shows it as the sound's "by".
 	Credit string `json:"credit,omitempty"`
@@ -310,7 +315,18 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 			if len(ann.Records) >= indexMaxAnn {
 				break
 			}
-			ann.Records = append(ann.Records, recordOf(it.netLibraryItem, acct, n.nick()))
+			rec := recordOf(it.netLibraryItem, acct, n.nick())
+			if kind == kindCollection {
+				if doc, _, err := readCollShare(it.raw); err == nil {
+					rec.Count = len(doc.Presets)
+					for _, p := range doc.Presets {
+						if len(rec.Parts) < indexMaxParts {
+							rec.Parts = append(rec.Parts, strings.ToLower(p.ID))
+						}
+					}
+				}
+			}
+			ann.Records = append(ann.Records, rec)
 		}
 	}
 	// the factory presets it can name, where its player said yes

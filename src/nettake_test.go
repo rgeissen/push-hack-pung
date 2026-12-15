@@ -54,6 +54,10 @@ func bankWorld(t *testing.T, n int, maker string) (a, b *dep, bankID string) {
 	if bankID == "" {
 		t.Fatal("Bo does not see the bank")
 	}
+	// (what A's player just made is read and said a moment after their hand is still - netloop.go, libraryChanged.
+	// Tests of this world take files away behind A's back, as a disk would lose them: after that reading, not
+	// under it, or A offers the collection anew without them and under another id.)
+	time.Sleep(5 * netChangedIn)
 	return a, b, bankID
 }
 
