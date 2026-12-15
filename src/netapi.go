@@ -240,6 +240,12 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, n.status())
 	}))
 
+	// what pung.live's word that a thing comes down did here: the copies set aside, and the player's own things
+	// that are no longer offered (netdown.go)
+	mux.HandleFunc("GET /api/network/recalled", need(func(w http.ResponseWriter, r *http.Request, n *network) {
+		writeJSON(w, 200, n.recalledList())
+	}))
+
 	// what the player calls themselves in the network (their word, and it
 	// may be nothing at all)
 	mux.HandleFunc("POST /api/network/nick", own(func(w http.ResponseWriter, r *http.Request, n *network) {

@@ -48,6 +48,7 @@ func netWorld(t *testing.T) {
 		netRound, netFirstRound = 200*time.Millisecond, 50*time.Millisecond
 		netGreetIn, netAnnounceIn = 0, 10*time.Millisecond
 		netChangedIn = 60 * time.Millisecond
+		downsEvery = 0 // (pung.live's words about objects are asked for whenever a test asks)
 		netGetWait, netCallWait = 10*time.Second, 5*time.Second
 		netDirAddress = "http://127.0.0.1:1" // (no directory in these tests unless one is set up)
 		// and the index at the directory's address, a stand-in's or nobody's: until 2026-12-02 every

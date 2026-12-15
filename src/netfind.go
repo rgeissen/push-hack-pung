@@ -596,6 +596,9 @@ func (n *network) browse(w browseWant) browseResult {
 		// what is counted for the facets is what passes every filter but
 		// that facet's own, so a count never promises an empty list
 		pass := func(skip string) bool {
+			if n.down(o.Kind, o.ID) != nil {
+				return false // (pung.live took it down: in nobody's list, whoever still says they have it)
+			}
 			if skip != "kind" && w.Kind != "" && o.Kind != w.Kind {
 				return false
 			}

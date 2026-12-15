@@ -155,6 +155,9 @@ func (n *network) fetchItem(ctx context.Context, kind, id string) ([]byte, error
 // fetchItemFrom: the same, with members known to hold it beside the ones
 // the index names (a collection's holders hold its presets: collnet.go)
 func (n *network) fetchItemFrom(ctx context.Context, kind, id string, also []string) ([]byte, error) {
+	if d := n.down(kind, id); d != nil {
+		return nil, downSays(d) // (taken down: not fetched, to be heard or to be kept)
+	}
 	mine := n.shares()
 	if (kind == "stack" && !mine.Stacks) || ((kind == "preset" || kind == kindCollection) && !mine.Presets) {
 		return nil, errors.New("share yours and you can take others' (it is both ways or neither)")

@@ -77,6 +77,43 @@
     S.n = v;
     show(true);
     render();
+    recalled();
+  }
+
+  // WHAT PUNG.LIVE'S WORD DID HERE, SAID. A thing that was not its sharer's to share is taken back from whoever
+  // took it (netdown.go): the copy is set aside, not deleted, and a file that goes without a word is what ends
+  // the trust in a library. So it is said at the head of the page, whatever section the player is in, with the
+  // reason and until when the copy is kept; and a player whose own thing is no longer offered is told that too.
+  // Read once, it stays away until something more happens.
+  let recalledAsk = 0;
+  async function recalled() {
+    const n = S.n, main = document.getElementById("main");
+    const mine = ++recalledAsk;
+    let box = document.getElementById("net-recalled");
+    if (!n || !main || (!n.set_aside && !n.not_offered)) { if (box) box.remove(); return; }
+    const v = await api("/api/network/recalled");
+    if (!v || v.ok === false || mine !== recalledAsk) return; // (asked again meanwhile: that one draws it, once)
+    box = document.getElementById("net-recalled");
+    const aside = v.set_aside || [], own = v.not_offered || [];
+    const sig = JSON.stringify([aside.map((e) => e.kind + "/" + e.name + "/" + e.set), own.map((e) => e.kind + "/" + e.name)]);
+    let seen = "";
+    try { seen = localStorage.getItem("pung.recalled.seen") || ""; } catch (e) { /* no storage: said every time */ }
+    if (seen === sig || (!aside.length && !own.length)) { if (box) box.remove(); return; }
+    const list = (xs) => xs.slice(0, 6).map((e) => `<b>${esc(e.name)}</b>`).join(", ") + (xs.length > 6 ? ` and ${xs.length - 6} more` : "");
+    const whys = (xs) => [...new Set(xs.map((e) => e.why).filter(Boolean))].map(esc).join("; ");
+    const day = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "long" }); };
+    const until = aside.length ? day(aside.map((e) => e.until).sort()[0]) : "";
+    const parts = [];
+    if (aside.length) {
+      parts.push(`<p><strong>pung.live took down ${aside.length === 1 ? "something" : aside.length + " things"} you had from the network:</strong> ${list(aside)}.${whys(aside) ? " Why: " + whys(aside) + "." : ""}
+        ${aside.length === 1 ? "It is" : "They are"} set aside, not deleted: kept here${until ? " until " + esc(until) : ` for ${v.kept_days || 30} days`}, and back by ${aside.length === 1 ? "itself" : "themselves"} if pung.live changes its word. A sound you changed since you took it is yours and was not touched.</p>`);
+    }
+    if (own.length) {
+      parts.push(`<p><strong>${own.length === 1 ? "One of your own is" : own.length + " of your own are"} no longer offered to other players:</strong> ${list(own)}.${whys(own) ? " Why: " + whys(own) + "." : ""} ${own.length === 1 ? "It is" : "They are"} still yours, on your Pungs.</p>`);
+    }
+    if (!box) { box = document.createElement("aside"); box.id = "net-recalled"; box.className = "net-recalled"; box.setAttribute("role", "status"); main.prepend(box); }
+    box.innerHTML = `<div>${parts.join("")}</div><button type="button" class="btn" id="net-recalled-ok">Understood</button>`;
+    box.querySelector("#net-recalled-ok").onclick = () => { try { localStorage.setItem("pung.recalled.seen", sig); } catch (e) { /* said again next time */ } box.remove(); };
   }
 
   // the network is part of Setup (the owner, 2026-11-30): what it HOLDS is

@@ -1002,6 +1002,13 @@ body { padding-bottom: var(--dock-h); }
 .nb-coming { font: 500 11.5px var(--mono); color: var(--amber-hi, var(--amber)); white-space: nowrap; }
 .nb-row .nb-coming { justify-self: end; min-width: 104px; text-align: right; }
 a.nb-kept { text-decoration: underline; text-underline-offset: 3px; }
+/* what pung.live's word that a thing comes down did here (network.js, recalled): at the head of every section */
+.net-recalled { display: flex; gap: 18px; align-items: flex-start; margin: 0 0 22px; padding: 16px 18px; border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 12px; background: var(--panel); color: var(--fg); }
+.net-recalled > div { flex: 1 1 auto; min-width: 0; }
+.net-recalled p { margin: 0 0 8px; max-width: 86ch; line-height: 1.5; }
+.net-recalled p:last-child { margin-bottom: 0; }
+.net-recalled .btn { flex: 0 0 auto; }
+@media (max-width: 640px) { .net-recalled { flex-direction: column; } }
 .nb-why { cursor: help; }
 .nb-flagged { font: 500 11px var(--mono); color: var(--warn); }
 .nb-row .btn { padding: 5px 11px; min-height: 32px; min-width: 104px; border-radius: 8px; font: 650 12.5px var(--sans); text-transform: none; letter-spacing: 0; }

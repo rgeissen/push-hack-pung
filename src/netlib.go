@@ -117,6 +117,9 @@ type netLibIndex struct {
 	// credited to somebody who is not the one announcing, which pung.live takes from nobody (found on the
 	// stage, 2026-12-15: a renamed maker's things stood under the old name).
 	Sharer string
+	// Down: what would be offered here and is not, because pung.live took it down (netdown.go): the player's own
+	// things among it are said to them
+	Down []netItem
 }
 
 func (ix *netLibIndex) items(kind string) []netItem {
@@ -412,6 +415,28 @@ func (n *network) scanLibrary() {
 			ix.Dirs[kindCollection+":"+ld.Dir] = ld
 			total += len(ld.Items)
 		}
+	}
+	// what pung.live took down is offered by nobody (netdown.go): out of the offer, whoever made it. The
+	// player's own things among it are kept apart, to be said to them.
+	for _, d := range ix.Dirs {
+		// (worked out of what stands in d.Items now. For a folder of sounds that is this scan's own reckoning,
+		// above; for a folder of stacks, whose reading is kept from scan to scan, it is the whole reading, All -
+		// or a word that is lifted would not put the thing back before the folder moved.)
+		from := d.Items
+		if d.Kind == "stack" && d.All != nil {
+			from = d.All
+		}
+		kept := from[:0:0]
+		for _, it := range from {
+			if n.down(it.Kind, it.ID) != nil {
+				if !it.held {
+					ix.Down = append(ix.Down, it)
+				}
+				continue
+			}
+			kept = append(kept, it)
+		}
+		d.Items = kept
 	}
 	// the counts, the instruments there is something for, and the root
 	ids := make([]string, 0, total)

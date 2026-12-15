@@ -1271,6 +1271,11 @@ delivered on pung.live itself. **Friction first**: every step a maker or a playe
   start, a player's own only, the same bytes on each of their Pungs). A stack that was shared is a new thing on the
   network afterwards: **what pung.live's seeder carries of the owner's (House Starter) keeps the old bytes, with the
   name, until it is seeded again from a rewritten file and certified again, which is the owner's word.**
+- **A takedown reaches every Pung, and is one of two kinds** (`docs/OPEN-NETWORK.md`, "Taken down"; `src/netdown.go`):
+  withdrawn (no longer offered, copies stay) or for somebody's rights (the untouched copies players took are set
+  aside for thirty days, said on the Pung's page, back by themselves if the word is lifted). **Only an admin's
+  press with who asked makes the second**, and the admin desk's question says which is which. A Pung hears at its
+  round (five minutes at the most, and no oftener than every three: `downsEvery`).
 - **A test that points Pungs at a stand-in makes the stand-in BEFORE the deployments** (`newStandInWants`,
   `newStandInWho`): their loops read `netDirAddress` and `netIndexAddress` from their first moment, and a test
   that set them afterwards was a race of its own making which only `-race` showed. Other tests leave

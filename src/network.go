@@ -300,6 +300,7 @@ type network struct {
 	id    *peerIdentity
 	dir   *netDirectory
 	certs *certStore // pung.live's certifications, as heard (netcert.go)
+	downs *downStore // and its words that a thing is not to be offered (netdown.go)
 	pn    *peerNet
 	st    *packStore
 	reg   *netRegistry // pung.live's index of the network (netregistry.go)
@@ -402,6 +403,7 @@ func newNetwork(h *Host, id *peerIdentity, pn *peerNet, port int) *network {
 	// what pung.live has looked at and signed, which travels between members
 	// and is the finder's default filter (netcert.go)
 	n.certs = newCertStore(filepath.Join(h.dataDir, "peer"))
+	n.downs = newDownStore(filepath.Join(h.dataDir, "network"))
 	return n
 }
 

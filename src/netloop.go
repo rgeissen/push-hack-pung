@@ -140,6 +140,9 @@ func (n *network) round(ctx context.Context) {
 		}
 		cancel()
 	}
+	// pung.live's words that a thing is not to be offered, heard and acted on (netdown.go): before anything is
+	// said or handed over in this round
+	n.hearDowns(ctx)
 	if !n.live() {
 		return
 	}
@@ -667,6 +670,9 @@ func (n *network) takeObject(ctx context.Context, kind, id string) (string, erro
 	if !validSHA(id) {
 		return "", errors.New("that is not an item")
 	}
+	if d := n.down(kind, id); d != nil {
+		return "", downSays(d)
+	}
 	// taken before, and still here: the same press again makes no copy
 	if name, ok := n.takenHere(kind, id); ok {
 		return name, nil
@@ -741,6 +747,15 @@ func (n *network) status() map[string]any {
 	}
 	out["members"] = members
 	out["incoming"] = n.incomingItems()
+	// what pung.live's word that a thing comes down did here (netdown.go): how many copies are set aside, and how
+	// many of the player's own things are no longer offered (GET /api/network/recalled says which, and why)
+	n.libMu.Lock()
+	notOffered := 0
+	if n.lib != nil {
+		notOffered = len(n.lib.Down)
+	}
+	n.libMu.Unlock()
+	out["set_aside"], out["not_offered"] = len(n.recalledNotes()), notOffered
 	out["index"] = n.indexStatus()
 	out["signed_in"] = signedIn
 	if doc := n.signedPackDoc(); doc != nil {

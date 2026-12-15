@@ -854,6 +854,37 @@ anybody could go by a known maker's. Now:
 `src/netname_test.go`, `netchanged_test.go`; the site's `account/maker_test.go`, `index/maker_test.go`,
 `tests/maker-name-test.py`; and on the stage, `tests/stage/names.py` (fourteen checks with the real services).
 
+### Taken down: pung.live's word, heard by every Pung (2026-12-15)
+
+pung.live could take a thing out of its own pages' sight and no Pung heard of it: a copy kept for the thing's
+maker went on being offered and handed over, and a copy a player had taken stayed where it was whatever the
+reason. Now a Pung asks for pung.live's words about objects at every round (`src/netdown.go`,
+`GET /v1/index/downs?since=`), believes each by its signature alone, and acts on it. What is down is offered by
+nobody (out of the offer, not handed over, not taken, in no list), and its maker is told that theirs is no longer
+offered and why.
+
+**Two kinds, said in what is signed** (the owner, 2026-12-15):
+
+- **Withdrawn**: no longer offered. Whoever took a copy keeps it: they took it under the terms it was offered on,
+  and a maker who could pull things out of people's libraries would end the trust in anything free.
+- **For somebody's rights**: it was never the sharer's to share, so the copies come back too. **Set aside, not
+  deleted** (`<data>/network/recalled`, kept thirty days; a word that is lifted puts them back by themselves,
+  the same bytes). **Said**: at the head of the Pung's own page, with the reason and until when. **Only the
+  untouched copy**: a sound the player changed since is theirs and stays. **On nobody's word but pung.live's**:
+  no member, index or page can make one, and the admin's press is refused without who asked and on what ground.
+
+**The register** (the site's `account/admin.go`, `GET /v1/admin/rights`): what stands taken back for somebody's
+rights, who asked, whose it was, and how often by sharer. Who asked is kept there and is in no signed word.
+
+**What it cannot do**: a Pung that is off or older than this never hears; what a player made out of a thing that
+came down is theirs and is not judged; the same sound saved again under another name is another thing to the
+network and is not caught (a register of sounds, by what they hold and not by their bytes, is not built).
+A taken collection that comes down is taken out of the player's collections and is not put back when the word is
+lifted (they get it again). Paid copies are a question for when things are sold.
+
+`src/netdown_test.go`; the site's `index/down_test.go`, `account/admin_test.go`, `tests/desk-takedown-test.py`;
+on the stage `tests/stage/takedown.py`.
+
 ### What else the stage found (2026-12-15)
 
 The whole of it was run for real on one Mac: the account service and the index as their images, the site, a
