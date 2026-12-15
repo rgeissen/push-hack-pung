@@ -74,17 +74,21 @@ type stackFirmware struct {
 }
 
 type stackDoc struct {
-	Format  int               `json:"pung_stack"`
-	ID      string            `json:"id,omitempty"` // given by pung.live's library; a device keeps one stack per id
-	Name    string            `json:"name"`
-	MadeOn  map[string]string `json:"made_on,omitempty"`
-	Taken   string            `json:"taken,omitempty"`
-	Sound   string            `json:"sound,omitempty"` // the sound it was taken as, by name
-	Modules []stackModule     `json:"modules"`
-	Mod     json.RawMessage   `json:"mod,omitempty"` // Pung's modulation (pungmod.go), as a device's state keeps it
-	OutCh   int               `json:"out_ch,omitempty"`
-	Chain   map[string]any    `json:"chain,omitempty"` // what else the chain holds (its knob mappings)
-	Needs   *stackNeeds       `json:"needs,omitempty"`
+	Format int               `json:"pung_stack"`
+	ID     string            `json:"id,omitempty"` // given by pung.live's library; a device keeps one stack per id
+	Name   string            `json:"name"`
+	MadeOn map[string]string `json:"made_on,omitempty"`
+	Taken  string            `json:"taken,omitempty"`
+	Sound  string            `json:"sound,omitempty"` // the sound it was taken as, by name
+	// SoundFrom: where that sound stood (soundRef.Source: factory | user | network), from 2026-12-15: a stack
+	// says which of its maker's own sounds it was made with (stackplays.go), and a factory sound of the same
+	// name is not one of them. A stack kept before says nothing, and is taken by the name alone.
+	SoundFrom string          `json:"sound_from,omitempty"`
+	Modules   []stackModule   `json:"modules"`
+	Mod       json.RawMessage `json:"mod,omitempty"` // Pung's modulation (pungmod.go), as a device's state keeps it
+	OutCh     int             `json:"out_ch,omitempty"`
+	Chain     map[string]any  `json:"chain,omitempty"` // what else the chain holds (its knob mappings)
+	Needs     *stackNeeds     `json:"needs,omitempty"`
 	// FromNet, TakenSum: a stack taken from the network says so, and what it
 	// held then (netlib.go, markNetCopy): kept through a rename
 	FromNet  string `json:"from_network,omitempty"`
@@ -166,6 +170,9 @@ func stackFromState(state string) (*stackDoc, error) {
 	}
 	if st.Sound != nil {
 		out.Sound = st.Sound.Name
+		if out.Sound != "" {
+			out.SoundFrom = st.Sound.Source
+		}
 	}
 	return out, nil
 }

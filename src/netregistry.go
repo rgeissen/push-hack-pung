@@ -98,7 +98,8 @@ type netIndexRecord struct {
 	Size    int64     `json:"size,omitempty"`
 	Made    time.Time `json:"made,omitempty"`
 	// Parts, Count: a collection's own: the ids of the presets it holds, in its order (up to indexMaxParts), and
-	// how many it holds in all - so that a page can say the number, show them and play them through
+	// how many it holds in all - so that a page can say the number, show them and play them through. A stack's:
+	// the sounds offered beside it that its devices were kept with (stackplays.go), and how many those are.
 	Parts []string `json:"parts,omitempty"`
 	Count int      `json:"count,omitempty"`
 	// Credit: who made it, where that is not the member announcing it (a sound whose file names its maker:
@@ -310,6 +311,7 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 	// pung.live can certify one or take it down; an index before that leaves the kind
 	// out, record by record. Finding them stays the members' (netfind.go): the index
 	// keeps no count of a collection's presets.
+	offered := offeredSounds(ix)
 	for _, kind := range []string{"preset", "stack", kindCollection} {
 		for _, it := range ix.items(kind) {
 			if len(ann.Records) >= indexMaxAnn {
@@ -325,6 +327,11 @@ func (r *netRegistry) announceLibrary(ctx context.Context, force bool) error {
 						}
 					}
 				}
+			}
+			if kind == "stack" {
+				// which of the sounds offered here it was made with (stackplays.go): a page shows them under it
+				rec.Parts = madeWith(it, offered)
+				rec.Count = len(rec.Parts)
 			}
 			ann.Records = append(ann.Records, rec)
 		}

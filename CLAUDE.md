@@ -1286,11 +1286,21 @@ delivered on pung.live itself. **Friction first**: every step a maker or a playe
   `newStandInWho`): their loops read `netDirAddress` and `netIndexAddress` from their first moment, and a test
   that set them afterwards was a race of its own making which only `-race` showed. Other tests leave
   `netIndexAddress` at a stand-in that is gone: a test that needs the index sets it itself.
-- **Owed before anything is released**: a real Push or Move taking a want; "On your Pungs" for what was taken on a
-  Pung itself; unique maker names; the takedown that reaches Pungs; whether stacks kept before 2026-12-15 are
-  rewritten without their machine's name (the owner's decision); then "For sale" and the checkout, which need the
-  owner's decisions (who the seller is, the payment partner). The account service's change (`/v1/wants`,
-  `/v1/net/who`) goes live only by the owner's hand (`docker-compose up -d` as admin).
+- **Three more, 2026-12-15 (the owner's "Go"), each run on the stage**: several presets ticked in a Pung's library
+  become a collection with one name (`library.js`, `paintChosen`; `tests/stage/collect.py`); **a stack says which
+  of its maker's sounds it was made with** (`src/stackplays.go`: named when the Pung announces, by the sound's
+  name against what is offered NOW, nothing written into the stack but `sound_from`; the index keeps it as the
+  maker's latest word and answers `?madewith=<id>`; `tests/stage/madewith.py`; the word is "made with", never
+  "plays"); and **"on your Pungs" with nothing pressed** (the page asks the account service which of the things
+  it shows the session's own account holds, `POST /v1/wants/held`, the index's `admin/held`;
+  `tests/stage/held.py`). **A stage test's browser needs the note a signed-in browser carries**
+  (`localStorage pung.account = 1`): without it the page never asks who is here, by design, and a cookie alone
+  shows a visitor's page.
+- **Owed before anything is released**: a real Push or Move taking a want and hearing a takedown; two homes; the
+  recall notice on the Push's own screen; a collection's takedown on the stage. Selling is postponed on the
+  owner's word (2026-12-15: prepare only, until the platform has pull): nothing "for sale" is built or shown.
+  The account service and the index go live only by the owner's hand (`docker-compose up -d` as admin), the
+  account service first, then the index, then any Pung.
 
 ## The open instrument network (built 2026-11-30, branch `network`; `docs/OPEN-NETWORK.md`)
 

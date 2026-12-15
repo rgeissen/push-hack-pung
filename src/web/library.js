@@ -30,6 +30,59 @@
   let colls = [], mode = "inst", collAt = "favourites", collPanel = "", collRen = "", collAsk = "";
   const COLOUR = { white: "#eceef0", red: "#ff5a4e", orange: "#ff8a1f", yellow: "#f5d33c", green: "#33d1a4", cyan: "#3cc8e6", violet: "#a391ff", pink: "#ff7ae2", grey: "#8b929b" };
   const collsOf = (module, name) => colls.filter((c) => c.items.some((it) => it.kind === "preset" && it.module === module && it.name === name));
+  // CHOOSING SEVERAL AT ONCE (the mockup the owner approved, 2026-12-15: "tick what belongs together, name it
+  // once"). A tick on each preset that belongs together, and a bar at the foot of the list makes a collection of
+  // them or adds them to one: until then a collection was built one preset at a time, each through its own
+  // panel. What is chosen stays chosen while the list is searched and narrowed (chosen: key -> what it is).
+  const chosen = new Map();
+  let chosenNaming = false;
+  function paintChosen() {
+    let bar = $("lib-chosen");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "lib-chosen"; bar.className = "lib-chosen";
+      bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Chosen presets");
+      $("lib-list").insertAdjacentElement("afterend", bar);
+      const make = async () => {
+        const inp = $("lib-chosen-name"), name = inp && inp.value.trim();
+        if (!name) { if (inp) inp.focus(); return; }
+        const items = [...chosen.values()], n = items.length;
+        chosenNaming = false;
+        if (await collAct("/api/collections", { name, items }, `${name}, with ${n} preset${n === 1 ? "" : "s"} in it`)) { chosen.clear(); render(); }
+      };
+      bar.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-chosen]");
+        if (!b) return;
+        switch (b.dataset.chosen) {
+          case "new": chosenNaming = true; paintChosen(); { const i = $("lib-chosen-name"); if (i) i.focus(); } break;
+          case "back": chosenNaming = false; paintChosen(); break;
+          case "make": make(); break;
+          case "clear": chosen.clear(); chosenNaming = false; render(); break;
+        }
+      });
+      bar.addEventListener("keydown", (e) => {
+        if (e.target.id !== "lib-chosen-name") return;
+        if (e.key === "Enter") { e.preventDefault(); make(); }
+        if (e.key === "Escape") { e.preventDefault(); chosenNaming = false; paintChosen(); }
+      });
+      bar.addEventListener("change", async (e) => {
+        if (e.target.id !== "lib-chosen-to" || !e.target.value) return;
+        const c = colls.find((x) => x.id === e.target.value), items = [...chosen.values()], n = items.length;
+        if (!c) return;
+        if (await collAct(`/api/collections/${encodeURIComponent(c.id)}/items`, { add: items }, `${n} preset${n === 1 ? "" : "s"} added to ${c.name}`)) { chosen.clear(); render(); }
+      });
+    }
+    const n = chosen.size;
+    bar.hidden = !n || mode === "coll";
+    if (bar.hidden) return;
+    const own = colls.filter((c) => !c.by && !c.deleted); // (the player's own: one taken from a maker is that maker's)
+    bar.innerHTML = `<b>${n} chosen</b>` + (chosenNaming
+      ? `<input type="text" id="lib-chosen-name" maxlength="60" placeholder="Name the collection" aria-label="Name of the new collection" autocomplete="off">` +
+        `<button type="button" class="btn primary" data-chosen="make">Make it</button><button type="button" class="btn" data-chosen="back">Cancel</button>`
+      : `<button type="button" class="btn primary" data-chosen="new">New collection</button>` +
+        (own.length ? `<select id="lib-chosen-to" aria-label="Add them to a collection"><option value="">Add to…</option>${own.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>` : "") +
+        `<button type="button" class="btn" data-chosen="clear">Clear</button>`);
+  }
   const mark = (c) => c.id === "favourites" ? `<span class="cmark star" title="Favourites" aria-label="In Favourites"></span>` : `<span class="cmark" style="background:${COLOUR[c.colour] || COLOUR.grey}" title="${esc(c.name)}" aria-label="In ${esc(c.name)}"></span>`;
   const GROUPS = ["Sounds", "Character", "Type"];
   const groupOf = (t) => t.split("|")[0];
@@ -317,7 +370,7 @@
     ["lib-list", "lib-filter", "lib-waiting"].forEach((id) => { const el = $(id); if (el) el.style.display = byColl ? "none" : ""; });
     const cbox = $("lib-colls");
     if (cbox) cbox.hidden = !byColl;
-    if (byColl) { renderColls(); return; }
+    if (byColl) { renderColls(); paintChosen(); return; }
     rowsByKey = {};
     const list = $("lib-list");
     const needle = q.trim().toLowerCase();
@@ -375,7 +428,8 @@
             ? `<button type="button" class="nb-pp lib-pp" data-act="play" data-k="${esc(k)}" aria-label="Hear ${esc(r.name)}">${PL.key() === "lib/" + k && PL.active() ? PL.PAUSE : PL.PLAY}</button>` +
               (r.kind === "user" ? `<canvas class="lib-wf" data-k="${esc(k)}" aria-hidden="true"></canvas>` : `<span class="lib-wf"></span>`) : "";
           // a row in columns: play, waveform, name, its tags, what can be done, the star
-          line = `${hear || '<span></span><span></span>'}<span class="nm">${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>` +
+          const tick = r.kind === "user" ? `<input type="checkbox" class="lib-pick" data-pick="${esc(k)}"${chosen.has(k) ? " checked" : ""} aria-label="Choose ${esc(r.name)}" title="Choose it, to make a collection of several">` : "";
+          line = `${hear || '<span></span><span></span>'}<span class="nm">${tick}${esc(r.name)}${cs.length ? `<span class="cmarks">${cs.map(mark).join("")}</span>` : ""}${r.src ? `<span class="src">${esc(r.src)}</span>` : ""}</span>` +
             `${r.u ? tagChips(m.id, r.u, k) : '<span class="lib-tags"></span>'}${madeBy(r)}${shareOf(r, k)}<span class="lib-acts">${loadBtns}` +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="colls" data-k="${esc(k)}" aria-expanded="${collPanel === k}" aria-label="Collections of ${esc(r.name)}" title="Its collections">Collect</button>` : "") +
             (r.kind === "user" ? `<button type="button" class="ico" data-act="rename" data-k="${esc(k)}" title="Rename" aria-label="Rename ${esc(r.name)}">Rename</button>` +
@@ -414,6 +468,7 @@
     if (inp) { inp.focus(); inp.select(); }
     const no = $("lib-no");
     if (no) no.focus();
+    paintChosen();
     paintWaves();
     clipTries = 0;
     askClips();
@@ -623,6 +678,13 @@
     });
     $("lib-list").addEventListener("change", async (e) => {
       const t = e.target;
+      if (t.matches("input.lib-pick")) { // (a tick: chosen, to be made a collection of with the others)
+        const it = rowsByKey[t.dataset.pick];
+        if (t.checked && it) chosen.set(t.dataset.pick, { kind: "preset", module: it.module, name: it.row.name });
+        else chosen.delete(t.dataset.pick);
+        paintChosen();
+        return;
+      }
       if (t.matches("select.lib-load") && t.value) {
         // the menu of where to load it: a device in Live, or a slot on a Move (loadControl)
         const [kind, n, comp] = t.value.split(":"), k = t.dataset.k, it = rowsByKey[k];

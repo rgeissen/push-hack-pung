@@ -1011,6 +1011,9 @@ a.nb-kept { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) { .net-recalled { flex-direction: column; } }
 .nb-why { cursor: help; }
 .nb-flagged { font: 500 11px var(--mono); color: var(--warn); }
+/* a stack's "made with n sounds": a quiet press in the row's second line (network.js, madeWith) */
+.nb-with { font: inherit; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.nb-with:hover, .nb-with:focus-visible { color: var(--accent); text-decoration-color: currentColor; }
 .nb-row .btn { padding: 5px 11px; min-height: 32px; min-width: 104px; border-radius: 8px; font: 650 12.5px var(--sans); text-transform: none; letter-spacing: 0; }
 .nb-row .nb-here, .nb-row .nb-locked { min-width: 104px; text-align: right; }
 .nb-play-big.on { border-color: var(--amber); color: var(--amber); }
@@ -1759,6 +1762,16 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
    is the cell's title */
 .lib-share { font: 500 11.5px var(--mono); letter-spacing: .04em; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lib-share.on { color: var(--fg); }
+/* several presets chosen at once (library.js, paintChosen): a bar at the foot of the list, to make a collection of
+   them. It stays in sight while the list is scrolled. */
+.lib-chosen { position: sticky; bottom: 14px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px auto 0; padding: 10px 12px 10px 20px; max-width: 760px; border-radius: 14px; background: var(--fg); color: var(--ink); box-shadow: 0 8px 28px rgba(0, 0, 0, .22); }
+.lib-chosen[hidden] { display: none; }
+.lib-chosen b { font: 700 14px var(--sans); margin-right: auto; }
+.lib-chosen .btn { min-height: 40px; }
+.lib-chosen .btn:not(.primary) { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.lib-chosen input[type="text"], .lib-chosen select { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); background: var(--panel); color: var(--fg); font: 500 14px var(--sans); }
+.lib-chosen input[type="text"] { flex: 1 1 200px; min-width: 0; }
+.view.library .lib-sounds .nm input.lib-pick { width: 16px; height: 16px; margin: 0 10px 0 0; vertical-align: -2px; accent-color: var(--fg); cursor: pointer; }
 /* the player's choice for a thing of their own (library.js, stacks.js; keepfor.go): two, one of them pressed */
 .lib-share.lib-for { display: inline-flex; overflow: visible; border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; background: var(--raise, transparent); width: max-content; max-width: 100%; }
 .lib-for button { font: 500 11px var(--mono); letter-spacing: .02em; color: var(--muted); background: transparent; border: 0; border-radius: 6px; padding: 5px 8px; min-height: 26px; cursor: pointer; white-space: nowrap; }

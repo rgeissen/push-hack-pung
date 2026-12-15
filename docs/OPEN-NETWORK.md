@@ -926,6 +926,50 @@ Pung of the player's; what they have already is not taken twice).
 `src/collnet_test.go` (the announcement); the site's `index/kinds_test.go`, `tests/maker-test.py`; on the stage
 `tests/stage/collection.py`.
 
+### Several presets chosen at once (2026-12-15)
+
+A collection was made one preset at a time (a star, a menu on each row). On a Pung's own page each of the
+player's presets now has a box to tick; a bar at the foot says how many are chosen and makes them a collection
+with one name, or adds them to one of the player's own (`src/web/library.js`, `paintChosen`; the calls are the
+collections' own, `POST /api/collections` with `items`, `POST /api/collections/<id>/items` with `add`). On the
+stage: `tests/stage/collect.py`.
+
+### A stack says which sounds it was made with (2026-12-15)
+
+A maker offers sounds, and stacks built from them. A stack already says, for each device, the sound that device
+was when the stack was kept (`sound`, by name, for the instrument it leads with), and from this day where that
+sound stood (`sound_from`: `user`, `factory`, `network`). Nothing else is written into a stack and nothing is
+asked of its maker: when a Pung tells the index what it offers, it names beside each stack the presets it
+offers too that the stack's devices were kept with, by the ids they are offered under NOW (`src/stackplays.go`;
+`Parts` and `Count` of the stack's record). So a sound edited since is still named, one its maker keeps for
+their own Pungs is not, and a stack kept before this was written is read the same way, by the name alone.
+
+The index keeps it as a collection's presets, with one difference: a collection is its bytes and holds what it
+held, while a stack's sounds are its maker's latest word, an empty one too (`index/store.go`, the upsert). It
+answers them with `GET /v1/index/public?madewith=<stack id>`, in the stack's order. On pung.live the stack's row
+and its sheet say "made with n sounds of <maker>'s": one press narrows the list to them, each to hear and to get
+by itself, with the way back (`network.js`, `madeWith`; on pung.live's pages only: a Pung's own finder asks the
+members too, who answer no such question). **"Made with", never "plays"**: a device may have been turned further
+after its sound was loaded, and the stack carries what it sounded like then.
+
+`src/stackplays_test.go`; the site's `index/kinds_test.go`, `tests/get-test.py`; on the stage
+`tests/stage/madewith.py` (5 s from keeping the stack to pung.live naming its sound, 5 s for a sound kept back or
+given again).
+
+### "On your Pungs", with nothing pressed (2026-12-15)
+
+A page of pung.live knew what a player had only from what they had pressed Get on. A thing taken on a Pung's own
+page, or one the player made, offered Get, and a maker's own page offered its maker everything on it. The page
+now asks, for the things it shows, which of them the signed-in player's Pungs hold already (`POST
+/v1/wants/held` at the account service, which asks the index `POST /v1/index/admin/held` for THAT session's
+account and no other; the index answers from what the account's Pungs last announced). A collection all of whose
+presets are held says so too, and "Get everything" counts what is left. Who else holds a thing is still answered
+to nobody. An index that does not answer says nothing: the page offers Get as before, and a Pung that has the
+thing says so at the press. A Pung that shares nothing announces nothing, so what it holds is not known this way.
+
+The site's `account/wants_test.go`, `index/down_test.go`, `tests/get-test.py`; on the stage `tests/stage/held.py`
+(3 s from a take on the Pung to the maker's page saying so).
+
 ### What else the stage found (2026-12-15)
 
 The whole of it was run for real on one Mac: the account service and the index as their images, the site, a

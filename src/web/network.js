@@ -294,6 +294,8 @@
     B.gen = (v.index || {}).gen;
     const rows = (v.objects || []).filter((o) => !B.maker || o.by === B.maker);
     B.pages.set(Math.floor(offset / PAGE), rows);
+    // (pung.live: which of these the player's own Pungs hold already is asked once, and said in their rows)
+    if (PUBLIC && SRC && SRC.gets && SRC.gets.seen) SRC.gets.seen(rows);
     if (B.pages.size > 40) { // (what was scrolled past is asked again if needed)
       for (const k of B.pages.keys()) { if (B.pages.size <= 40) break; if (k !== Math.floor(offset / PAGE)) B.pages.delete(k); }
     }
@@ -637,6 +639,16 @@
     return `<span class="nb-tag" title="${esc(t)}">${esc(leaf)}</span>`;
   }
 
+  // madeWith: a stack that says which sounds it was made with (core: stackplays.go). Shown where the index is
+  // asked directly (pung.live's pages): a Pung's own finder asks the members too, who answer no such question.
+  const madeWith = (o) => PUBLIC && o && o.kind === "stack" && o.count > 0;
+  function showMadeWith(o) {
+    B.collection = o.id; B.collName = o.name || "this stack"; B.collStack = true;
+    const dlg = $("nb-sheet");
+    if (dlg && dlg.open) dlg.close();
+    fresh(true);
+  }
+
   function rowHTML(o, i) {
     if (!o) return `<article class="nb-row" data-i="${i}"><span class="nb-kind"> </span><span class="nb-name"><b style="opacity:.35">…</b></span></article>`;
     const key = `${o.kind}/${o.id}`, on = !!PL && PL.key() === key;
@@ -645,6 +657,8 @@
       : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map((m) => esc(modName(m))).join(", ");
     if (o.kind === "collection" && o.count) what = `${esc(plural(o.count, "preset"))} · ${what}`;
     if (o.kind !== "module" && o.by) what += ` · from ${esc(o.by)}`;
+    // (a stack whose maker offers the sounds it was made with: one press shows them, each to hear and to get)
+    if (madeWith(o)) what += ` · <button type="button" class="nb-with" data-with>made with ${esc(plural(o.count, "sound"))}${o.by ? " of " + esc(o.by) + "’s" : ""}</button>`;
     const name = o.name || o.id.slice(0, 8), leaf = PL ? PL.leaf(o.tags) : "";
     const first = hearable(o)
       ? `<button type="button" class="nb-pp" data-play aria-label="Hear ${esc(name)}">${on && PL.active() ? PL.PAUSE : PL.PLAY}</button><canvas class="nb-wf" data-wf="${i}" aria-hidden="true"></canvas>`
@@ -783,8 +797,10 @@
     // (narrowed to what one collection holds: the line says so, with the way back to everything)
     if (B.collection) {
       el.hidden = false;
-      el.innerHTML = `The presets of <b>${esc(B.collName || "this collection")}</b>, in its own order. <button type="button" id="nb-coll-all">Show everything</button>`;
-      $("nb-coll-all").onclick = () => { B.collection = ""; B.collName = ""; fresh(true); };
+      el.innerHTML = B.collStack
+        ? `The sounds <b>${esc(B.collName)}</b> was made with, each to hear and to have by itself. <button type="button" id="nb-coll-all">Show everything</button>`
+        : `The presets of <b>${esc(B.collName || "this collection")}</b>, in its own order. <button type="button" id="nb-coll-all">Show everything</button>`;
+      $("nb-coll-all").onclick = () => { B.collection = ""; B.collName = ""; B.collStack = false; fresh(true); };
       return;
     }
     if (!B.rest) { el.hidden = true; return; }
@@ -859,6 +875,7 @@
       el.onclick = (e) => {
         const i = +el.dataset.i, o = rowAt(i);
         if (!o) return;
+        if (e.target.closest("[data-with]")) { showMadeWith(o); return; }
         if (e.target.closest("[data-more]")) { sheet(o); return; }
         if (e.target.closest("button, a") && !e.target.closest("[data-play]")) return;
         if (hearable(o)) { B.at = i; hear(o, i); } else sheet(o);
@@ -952,6 +969,7 @@
           : "Not yet"}</dd></div>
         ${o.kind === "module" ? "" : `<div><dt>Held by</dt><dd>${o.offers || 0} member${o.offers === 1 ? "" : "s"}</dd></div>`}
         ${o.kind === "collection" && o.count ? `<div><dt>Presets</dt><dd>${o.count}</dd></div>` : ""}
+        ${madeWith(o) ? `<div><dt>Made with</dt><dd><button type="button" class="nb-with" data-sheet-with>${esc(plural(o.count, "sound"))}${o.by ? " of " + esc(o.by) + "’s" : ""}</button></dd></div>` : ""}
         ${names.length && !holds ? `<div><dt>${o.kind === "preset" ? "For" : "Instruments"}</dt><dd>${names.map(esc).join(", ")}</dd></div>` : ""}
         ${holds ? `<div><dt>Instruments</dt><dd>${names.length}</dd></div>` : ""}
         ${o.size ? `<div><dt>Size</dt><dd>${esc(bytes(o.size))}</dd></div>` : ""}
@@ -999,6 +1017,8 @@
     if (gt) gt.onclick = async () => { gt.disabled = true; await SRC.gets.get(o); if (dlg.open) sheet(o); };
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
+    const mw = body.querySelector("[data-sheet-with]");
+    if (mw) mw.onclick = () => showMadeWith(o);
     if (body.querySelector("[data-sheet-flag]")) body.querySelector("[data-sheet-flag]").onclick = async () => {
       if (!(await ask("Say this should not be in the network? Every member hears it, with your account behind it.", "Report it", true))) return;
       const v = await post("/api/network/flag", { kind: o.kind, object: o.id, why: "wrong" });
@@ -1082,7 +1102,7 @@
     // collection, name: the presets one collection holds, in its order (a maker's page: site/maker.js)
     async narrow(by) {
       B.maker = (by && by.maker) || ""; B.tag = ""; B.q = (by && by.q) || ""; // (q: one thing by its name: the stack in the spotlight)
-      B.collection = (by && by.collection) || ""; B.collName = (by && by.name) || "";
+      B.collection = (by && by.collection) || ""; B.collName = (by && by.name) || ""; B.collStack = false;
       if (by && by.all) {
         B.cert = false;
         const sw = $("nb-cert");
