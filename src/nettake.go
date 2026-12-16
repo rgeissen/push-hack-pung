@@ -24,6 +24,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -267,6 +268,37 @@ func (n *network) presetHere(p collSharePreset) (string, bool) {
 	if n.h != nil && n.h.sounds != nil {
 		if name, ok := n.ownPreset(p.Module, p.ID); ok {
 			return name, true
+		}
+		if name, ok := n.copyHere(p.Module, p.ID); ok {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// copyHere: the name of a preset here that is a copy of the network's object id, where this Pung did not take it
+// itself: another Pung of the player's took it, and its copy came through the inner circle (peersync.go). Without
+// this a collection taken here fetched such a preset again and filed it as "Name 2", and the inner circle carried
+// the second copy back (seen on the stage, 2026-12-16: a preset got from pung.live on one Pung, then its collection
+// on the other). wantedHere answers the same question for a single thing.
+func (n *network) copyHere(module, id string) (string, bool) {
+	ix := n.library()
+	for _, d := range ix.Dirs {
+		if d.Kind != "preset" || d.Module != module || !slices.Contains(d.Copies, id) {
+			continue
+		}
+		list, _ := n.h.sounds.store.List(module)
+		for _, s := range list {
+			raw, err := os.ReadFile(filepath.Join(d.Dir, s.File))
+			if err != nil {
+				continue
+			}
+			var f struct {
+				Pung *pungMeta `json:"pung"`
+			}
+			if json.Unmarshal(raw, &f) == nil && f.Pung != nil && f.Pung.TakenID == id {
+				return s.Name, true
+			}
 		}
 	}
 	return "", false

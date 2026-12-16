@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -452,5 +453,63 @@ func TestACollectionIsAnnouncedWithWhatItHolds(t *testing.T) {
 	named := map[string]bool{got.Parts[0]: true, got.Parts[1]: true}
 	if !named[ids["Thin Lead"]] || !named[ids["Fat Brass"]] {
 		t.Fatalf("its presets were named %v, and are offered as %v", got.Parts, ids)
+	}
+}
+
+// A PRESET THE PLAYER'S OTHER PUNG TOOK IS NOT TAKEN AGAIN WITH ITS COLLECTION (the stage, 2026-12-16): pung.live
+// handed a preset to one of the player's Pungs, its copy reached the other through the inner circle, and when that
+// other Pung took the collection holding it, it fetched the preset again and filed it as "Fat Brass 2" - which the
+// inner circle then carried back. The copy is the preset: the collection names it, nothing is fetched.
+func TestAPresetThePlayersOtherPungTookIsNotTakenAgainWithItsCollection(t *testing.T) {
+	a, b, _ := collWorld(t, netShares{Stacks: true, Presets: true})
+	other := newDep(t, "C", true)
+	joinNetwork(t, other, "Bo", netShares{Stacks: true, Presets: true})
+	meet(t, a, other)
+	meet(t, other, a)
+	greetBoth(t, a, other)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a.h.netw.sayRound(ctx)
+	other.h.netw.sayRound(ctx)
+	var id string
+	for _, it := range a.h.netw.offer("preset").Items {
+		if it.Name == "Fat Brass" {
+			id = it.ID
+		}
+	}
+	if id == "" {
+		t.Fatal("A does not offer Fat Brass")
+	}
+	if _, err := other.h.netw.takeOneJob(ctx, "preset", id); err != nil {
+		t.Fatal(err)
+	}
+	took := presetFiles(other, "Fat Brass")
+	if len(took) != 1 {
+		t.Fatalf("the other Pung holds %v", took)
+	}
+	// the inner circle: the file as it is, into the same folder on B (peersync.go takeOwn)
+	rel, _ := filepath.Rel(other.h.dataDir, took[0])
+	raw, _ := os.ReadFile(took[0])
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(b.h.dataDir, rel)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(b.h.dataDir, rel), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b.h.netw.scanLibrary()
+
+	o := findCollection(t, b, "Tuesday Gig")
+	if _, missed, err := b.h.netw.takeCollection(ctx, o.ID); err != nil || len(missed) != 0 {
+		t.Fatalf("B takes the collection: %v (missed %v)", err, missed)
+	}
+	if got := strings.Join(presetNames(t, b, "free"), ","); got != "Fat Brass,Thin Lead" {
+		t.Fatalf("B's presets after taking the collection: %s (a preset it had was taken again)", got)
+	}
+	col, ok := b.h.netw.takenCollection(o.ID)
+	if !ok || len(col.Items) != 2 || col.Items[0].Name != "Fat Brass" {
+		t.Fatalf("the collection on B: %+v", col)
+	}
+	if n := b.h.netw.collectionMissing(o.ID); n != 0 {
+		t.Fatalf("B's collection lacks %d presets it holds", n)
 	}
 }
