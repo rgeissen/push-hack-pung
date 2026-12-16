@@ -365,7 +365,7 @@ view in Pung does not know where its frames are drawn. What a host draws nativel
   control is drawn.
 - Pung kept running on a Mac without a hand (no supervisor there; an installer's work).
 
-## Audio Units: GarageBand and Logic (built 2026-12-15, not released)
+## Audio Units: GarageBand and Logic (built 2026-12-15, released in Pung 0.17.0)
 
 Logic, GarageBand and MainStage take Audio Units and no VST3. Pung's instruments reach them as Audio Units
 that are the same plugin underneath: nothing of the device layer is written twice, and a device made through
@@ -443,8 +443,9 @@ is silent in it by design (it plays while a host's transport runs, and the test 
 **Not seen: Logic and MainStage** (neither is on that Mac), and in GarageBand not yet: an audio effect and
 an emulator. What only Logic can show: a MIDI
 device in its MIDI FX slot (GarageBand has no such slot) and its validation with many instruments. **A public
-text names a host the day it was seen playing a device: GarageBand may be named, Logic not yet**, and the
-wording is the owner's to decide.
+text names a host the day it was seen playing a device: GarageBand may be named, Logic not yet**; the owner
+decided on 2026-12-16 that 0.17.0's release note announces them in that wording (GarageBand and Reaper seen,
+Logic and MainStage not yet), with the advice to export a project that plays an emulator in real time.
 
 ## Installing, and what a player must never do
 

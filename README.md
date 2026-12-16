@@ -9,7 +9,8 @@ under your hands, in your DAW, or standalone.
 Today it runs on **Ableton Push 3**, in Ableton Live: more than 130 instruments, each a device in Live
 with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
 **Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
-VST3 host, a device's window showing what the Push shows, played with the pointer. And, from 0.10.0, on a
+VST3 host, a device's window showing what the Push shows, played with the pointer; from 0.17.0 every instrument
+there is an Audio Unit as well, for the hosts that take Audio Units only (seen in GarageBand). And, from 0.10.0, on a
 **PC with Windows** (10 or 11, Intel or AMD): the same, in Ableton Live, Reaper, Bitwig or any VST3 host. On a Mac or a PC it also plays
 **without a DAW at all** — the Pung
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every

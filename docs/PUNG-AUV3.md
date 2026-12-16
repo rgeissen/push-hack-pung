@@ -6,7 +6,7 @@ section), and none of the design below is to be built on before its question is 
 
 **Where it stands (2026-12-15).** The Mac half was answered another way first: an **AUv2** (a component per
 instrument, the VST3 SDK's wrapper around Pung's own plugin, not sandboxed, a door into the running Pung like the
-VST3) was built on branch `audio-unit`, not released yet (`docs/PUNG-MACOS.md`, "Audio Units"). It answers the Mac's
+VST3) was built on branch `audio-unit` and released in Pung 0.17.0 (`docs/PUNG-MACOS.md`, "Audio Units"). It answers the Mac's
 need without an app extension: validated by `auval`, played in Reaper and, by the owner's hand, in GarageBand
 (which hosts it in Apple's `AUHostingServiceXPC` and reaches Pung's socket and shared memory from there); Logic not
 seen. So A1 to A3 below are no longer what the Mac waits for, and the sandbox questions of section 1 are an AUv3's
@@ -18,7 +18,7 @@ stands as written: an AUv2 does not run there.
 Two things are owed or asked for, and one plugin format serves both:
 
 - **Logic and GarageBand on a Mac** take Audio Units only. "Next" on pung.live, in the README and in the
-  0.8.1 note; settled for 0.9.0 on 2026-12-01 and not started then (built as an AUv2 on 2026-12-15: above).
+  0.8.1 note; settled for 0.9.0 on 2026-12-01 and not started then (built as an AUv2 on 2026-12-15 and released in 0.17.0: above).
 - **An iPad** (the owner, 2026-12-05: "could pung run on ios?"). Its hosts (Logic Pro for iPad, GarageBand,
   AUM, Loopy Pro, Cubasis, Drambo) take AUv3 and nothing else.
 
