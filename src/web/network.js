@@ -180,8 +180,16 @@
       <span>${n.member ? "a member" : n.on ? "waiting for pung.live" : "not in it"}</span>
       <span><b>${(n.members || []).length}</b> within reach</span>
       <span>known as <code>${esc(n.short || "")}</code></span>
-      <span class="nick">name: <input type="text" id="net-nick" maxlength="40" spellcheck="false" placeholder="a name, or nothing" value="${esc(n.nick || "")}" aria-label="What you are called in the network"></span>${port}
-    </div>`;
+      <span class="nick">name: <input type="text" id="net-nick" maxlength="40" spellcheck="false" placeholder="${n.nick || !n.shown ? "a name, or nothing" : "choose a name"}" value="${esc(n.nick || "")}" aria-label="What you are called in the network"></span>${port}
+    </div>${unnamed(n)}`;
+  }
+
+  // a player who shares under no name: what others see instead, and the field above to change it (pung.live shows
+  // them by a pseudonym worked out from their account, netpseudonym.go; the owner, 2026-12-16)
+  function unnamed(n) {
+    const sh = n.shares || {};
+    if (n.nick || !n.shown || !n.member || !(sh.presets || sh.stacks)) return "";
+    return `<p class="unnamed">Other players see what you share under <b>${esc(n.shown)}</b>. Give yourself a name above, and it stands on everything you share, on every Pung of yours.</p>`;
   }
 
   // seeding: the last, quiet line of the circle (for a machine that is always on)
@@ -1209,7 +1217,8 @@
         S.n = v;
         nick.value = v.nick || ""; // (the name this Pung has now: the one asked for, or the account's where that was not free)
         if (v.nick_error) toast(v.nick_error, true);
-        else toast("You are called " + (v.nick || "nothing") + " in the network, on every Pung of yours");
+        else if (v.nick) toast("You are called " + v.nick + " in the network, on every Pung of yours");
+        else toast(v.shown ? "You have no name of your own now: other players see you as " + v.shown : "You have no name in the network now");
       };
       nick.onchange = save;
       nick.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); nick.blur(); } };

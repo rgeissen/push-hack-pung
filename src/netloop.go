@@ -733,6 +733,12 @@ func (n *network) status() map[string]any {
 		out["account"] = g.Account
 		out["expires"] = g.Expires
 		_ = sg
+		// what other players see on what this player shares: their name, or pung.live's pseudonym for them
+		if nick, _ := out["nick"].(string); nick != "" {
+			out["shown"] = nick
+		} else {
+			out["shown"] = netPseudonym(g.Account)
+		}
 	}
 	members := []map[string]any{}
 	for _, m := range n.known() {

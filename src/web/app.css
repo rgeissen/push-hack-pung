@@ -1176,6 +1176,8 @@ body[data-public] .nb-rail .dot { display: none; }
 .circle .status b { color: var(--ok); font-weight: 600; }
 .circle .status code { font: 500 11.5px var(--mono); color: var(--fg); background: var(--raise); padding: 1px 5px; }
 .circle .status .nick input { font: 500 12px var(--mono); letter-spacing: .04em; text-transform: none; color: var(--fg); background: var(--raise); border: 1px solid var(--line); padding: 3px 8px; width: 16ch; }
+.circle .unnamed { margin: 10px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.circle .unnamed b { color: var(--fg); font-weight: 600; }
 .circle .quiet { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font: 400 13px/1.55 var(--sans); }
 .circle .quiet b { color: var(--fg); font-weight: 600; }
 .circle details.lately { margin-top: 10px; }
