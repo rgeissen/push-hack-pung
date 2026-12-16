@@ -226,7 +226,9 @@ int main(int argc, char** argv) {
                 e = AudioUnitSetProperty(v.au, kAudioUnitProperty_ClassInfo, kAudioUnitScope_Global, 0, &state, sizeof state);
                 if (e) { std::printf("%s: the state was refused (%d)\n", name.UTF8String, (int)e); stateOK = 0; }
                 if (!v.start()) return 1;
-                wait(1500 * 1000L);
+                // (an emulator takes its state in once its firmware has started: JE-8086 needs about 6 s on an M-series
+                // Mac, as it needs RENDER_LATE on a Push; AUPLAY_SETTLE_MS gives it that time)
+                wait((getenv("AUPLAY_SETTLE_MS") ? atol(getenv("AUPLAY_SETTLE_MS")) : 1500) * 1000L);
                 for (int b = 0; b < 60; b++) { v.block(); wait(blockUs); }
                 AudioUnitGetParameter(v.au, id, kAudioUnitScope_Global, 0, &after);
                 char pname[128] = "?";

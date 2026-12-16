@@ -20,6 +20,10 @@ AUPLAY = os.path.join(ROOT, "build/macos/auplay")
 # the host's transport runs (CLAUDE.md, the pack update of 2026-12-02), and auplay runs none
 NEEDS_TRANSPORT = {"TinySID"}
 
+# an emulator whose state is read back only once its firmware has started (the state was always kept: read at 1.5 s
+# JE-8086 still answered its defaults, at 6 s the state's value; found 2026-12-15)
+SETTLE_MS = {"JE-8086": 9000}
+
 
 def units():
     out = subprocess.run(["auval", "-a"], capture_output=True, text=True).stdout
@@ -36,7 +40,8 @@ def main():
         t = time.time()
         v = subprocess.run(["auval", "-v", typ, code, "Pung"], capture_output=True, text=True)
         valid = v.returncode == 0 and "AU VALIDATION SUCCEEDED" in v.stdout
-        p = subprocess.run([AUPLAY, typ, code, "Pung", "300"], capture_output=True, text=True)
+        env = dict(os.environ, AUPLAY_SETTLE_MS=str(SETTLE_MS.get(name, 1500)))
+        p = subprocess.run([AUPLAY, typ, code, "Pung", "300"], capture_output=True, text=True, env=env)
         said = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if ": " in l]
         ok = valid and (p.returncode == 0 or (p.returncode == 3 and name in NEEDS_TRANSPORT and any("kept" in x and "NOT" not in x for x in said)))
         bad += not ok
