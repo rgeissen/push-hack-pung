@@ -1,7 +1,10 @@
-# Pung UX guidelines: the Push and the web, hand in hand
+# Pung UX guidelines: the instrument's screen and the web, hand in hand
 
-For anyone who draws a Pung interface: Pung itself (the default view), module authors writing a
-`push_ui.js`, and module authors whose `web_ui.html` sits beside it. The design principles these rules
+For anyone who draws a Pung interface: Pung itself (the default view), makers writing an instrument's
+screen (`push_ui.js`, shown by every kind of hardware interface: a Push 3, a device's window in any VST3 host,
+Live's device chain, a Push 3 in Control mode; `OPEN-INSTRUMENT.md`), and makers whose `web_ui.html` sits
+beside it. Where these rules speak of the Push, its encoders and its buttons, they speak of the screen's own
+controls, which every other kind reaches in its own way ("One grammar of gestures"). The design principles these rules
 serve are in `DESIGN-v2.md` ("Design principles"); how to write the code is in `overrides.md`. This file
 says what good looks like, and what a review checks.
 

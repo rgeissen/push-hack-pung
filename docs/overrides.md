@@ -1,16 +1,27 @@
-# Module pictures on the Push (`push_ui.js`)
+# An instrument's screen (`push_ui.js`)
 
-A module gets a native Push page with no Push code: Pung builds it from the module's
-`chain_params` and `ui_hierarchy`. A module can also draw its own widgets on that page. This file is for
-module authors. What good looks like, on the Push and the web page together: `UX-GUIDELINES.md`.
+An instrument's screen is its designed hardware interface (`OPEN-INSTRUMENT.md`, "The hardware interface"):
+written once, and shown by every kind of hardware interface Pung has, a Push 3, a device's window in any VST3
+host on a Mac or a PC, Live's device chain and a Push 3 in Control mode, and by any kind that comes later. The
+file is named after the first hardware that drew it; nothing in it is that hardware's alone. The screen is
+960 x 160 with eight controls under it and a row of buttons above and below; each kind reaches them in its
+own way (an encoder, a pointer, a key). Where this document says "encoder", read "the control under the
+screen", whichever way it is turned.
+
+A module gets a complete page with no code at all: Pung builds it from the module's `chain_params` and
+`ui_hierarchy`. A module can also draw its own widgets on that page. This file is for makers. What good looks
+like, on the screen and the web page together: `UX-GUIDELINES.md`.
 
 ## Where the file goes
 
 The first file found wins:
 
 1. `push_ui.js` in the module's own folder, next to `module.json`. Move ignores this file.
-2. `/data/push-hack/data/pung/overrides/<module id>/push_ui.js`: your own overlay.
-3. `overrides/<module id>/push_ui.js` in the Pung hack: overlays that ship with Pung.
+2. `overrides/<module id>/push_ui.js` in Pung's data folder: your own overlay. The data folder is
+   `~/Library/Application Support/Pung` on a Mac, `%LOCALAPPDATA%\Pung` on a PC, `/data/push-hack/data/pung` on a
+   Push.
+3. `overrides/<module id>/push_ui.js` beside Pung's program: the screens that ship with Pung (or a newer one the
+   instrument catalog carries).
 
 ## A widget
 
@@ -63,7 +74,7 @@ script into Pung costs time, and the screen is drawn many times a second.
 ## Compartments (`push.compartment`)
 
 A module's interface is cut into compartments (`DESIGN-v2.md`, "Design principles"): one compartment is one
-screen on the Push and one section of the web page. Declare them in order:
+screen, on every hardware interface, and one section of the web page. Declare them in order:
 
 ```js
 push.compartment({

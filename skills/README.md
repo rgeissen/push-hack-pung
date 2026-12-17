@@ -6,8 +6,8 @@ seen Pung can help design and build for it.
 
 | Skill | For |
 |---|---|
-| `pung-interface` | A module's interface on the Push: its `push_ui.js`, from a theme to a front panel with segments |
-| `pung-module` | Making or porting a module: the format, the build for the Push, checking it without a Push, the instrument catalog |
+| `pung-interface` | An instrument's screen: its `push_ui.js`, from a theme to a front panel with segments, written once and shown by every hardware interface (a Push 3, a window in any VST3 host, Live's device chain, a Push 3 in Control mode) |
+| `pung-module` | Making or porting a module: the format, the reference build, checking it with no hardware, the instrument catalog |
 
 - **In this repository** they are ready: Claude Code finds them through `.claude/skills/`.
 - **Anywhere else**: `scripts/build-skills.sh` writes each as a folder and a zip into `build/skills/`, with

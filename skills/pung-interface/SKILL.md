@@ -1,28 +1,32 @@
 ---
 name: pung-interface
-description: Design and write the Ableton Push 3 interface of a Pung module, its push_ui.js file - the instrument's theme, readable values, pages and compartments, widgets, band screens, front panels with segments, Pung's live envelope, filter and LFO pictures and modulation display. Use when asked to create, improve or review a module's screen, front panel, widget, theme or page layout for Pung, or to check one against Pung's UX guidelines.
+description: Design and write an instrument's screen for Pung, its screen file (push_ui.js) - its designed hardware interface, written once and shown by every hardware interface Pung has (a Push 3, a device's window in any VST3 host on a Mac or a PC, Live's device chain, a Push 3 in Control mode) - the instrument's theme, readable values, pages and compartments, widgets, band screens, front panels with segments, Pung's live envelope, filter and LFO pictures and modulation display. Use when asked to create, improve or review a module's screen, front panel, widget, theme or page layout for Pung, or to check one against Pung's UX guidelines.
 ---
 
-# A Pung module's interface on the Push
-
-Pung runs open instrument modules as Ableton Live devices on a Push 3 and draws them on the Push's
-screen (960 x 160 pixels, eight encoders under it, a row of buttons above and below). A module gets a
-complete, playable page from Pung with no Push code at all: **Pung Default**. A file named `push_ui.js`
-adds to it, up to a front panel that draws the whole instrument: **Pung Custom**.
+# An instrument's screen
 
 In the **Open Instrument format** an instrument is an engine with two interfaces on it: a hardware
-interface, one per kind of hardware, and a web interface. This file is the instrument's **hardware
-interface for the Push**. Two of the format's rules decide most questions here: an interface adds no
-meaning (every name, section and control it shows is the engine's), and what belongs to this hardware
-(a panel's layout, its segments) is never something a Set or a sound may depend on.
+interface, one per kind of hardware, and a web interface. Pung has four kinds of hardware interface today, and
+more may come: **a Push 3**, **a device's window in any VST3 host** on a Mac or a PC, **Live's device chain**
+(through Pung's Max for Live device) and **a Push 3 in Control mode** beside a Mac or a PC. Every one of them
+shows the same thing: **the instrument's screen**, 960 x 160 pixels, with eight controls under it and a row of
+buttons above and below, each kind reaching them in its own way (an encoder, a pointer, a key).
 
-Your work is that one file. It only draws: Pung owns every encoder, button and value.
+An instrument gets a complete, playable screen from Pung with no code at all: **Pung Default**. A screen file
+named `push_ui.js` (the name is the first hardware's, kept) adds to it, up to a front panel that draws the
+whole instrument: **Pung Custom**. It is the instrument's **designed hardware interface**, written once: you
+write nothing for any one kind, and a kind that comes later shows it too. Two of the format's rules decide
+most questions here: an interface adds no meaning (every name, section and control it shows is the engine's),
+and what belongs to an interface (a panel's layout, its segments) is never something a Set or a sound may
+depend on.
 
-The same file draws the instrument wherever Pung shows it: on a Push 3 by itself, in a device's window on a
-Mac or a PC, in Live's device chain through Pung's Max for Live device, and on a Push 3 in Control mode beside
-a Mac or a PC.
-You write nothing for those; in Control mode, outside the Push's edit mode, the frame is squeezed into the
-140 rows above Live's track names, so keep the smallest text and lines readable (UX-GUIDELINES, section 3).
+Your work is that one file. It only draws: Pung owns every control and value.
+
+Say "the instrument's screen" or "its screen file" for it, never "the Push's screen": the Push is one kind of
+hardware interface, named where a sentence is true of it alone (its encoders, putting a file onto one). One
+kind asks something of the drawing: a Push in Control mode, outside the Push's edit mode, squeezes the frame
+into the 140 rows above Live's track names, so keep the smallest text and lines readable (UX-GUIDELINES,
+section 3).
 
 ## Read first
 
@@ -49,27 +53,27 @@ Its parameters (`chain_params`: each key with its name, type, range, options) an
 - the module's source code (it builds these two answers), or
 - `scripts/screens/probes.json` in Pung's repository, which holds both for every module of Pung's instrument catalog
   (`<id>` > `probe` > `meta`), or
-- a Push that has the module: `/data/push-hack/data/pung/module-screen.json`, the same shape.
+- a Pung that has the module: `module-screen.json` in its data folder ("On a Pung", below), the same shape.
 
 And the instrument itself: how the original is laid out and how it speaks of its parts.
 
 ## Look at the default first
 
-Before writing anything, see what the module already has. In a clone of Pung, with Docker
+Before writing anything, see what the module already has. In a clone of Pung, on a Mac, a PC or Linux, with Docker
 (`make image` once builds the image):
 
 ```sh
-mkdir -p overrides/<id> && [ -f overrides/<id>/push_ui.js ] || echo "// <name> on Push" > overrides/<id>/push_ui.js
+mkdir -p overrides/<id> && [ -f overrides/<id>/push_ui.js ] || echo "// <name>" > overrides/<id>/push_ui.js
 docker run --rm --platform linux/amd64 -v "$PWD":/w -v push-hack-pung-gomod:/root/go/pkg/mod \
   -w /w/src push-hack-pung-builder sh -c 'PUNG_GALLERY=/w/build/gallery \
   PUNG_GALLERY_CACHE=/w/scripts/screens/probes.json PUNG_GALLERY_ONLY=<id> \
   CGO_ENABLED=1 go test -count=1 -run "TestGallery\$" .'
 ```
 
-It writes every page of the module as the Push shows it (`build/gallery/<id>-NN-<PAGE>.png`, the whole
+It writes every page of the module as every hardware interface shows it (`build/gallery/<id>-NN-<PAGE>.png`, the whole
 960 x 160 frame, the module's real parameters and the values it starts with). A module is drawn only
 if it has a `push_ui.js` (a comment is enough) and a record in the cache file; for a module that is not
-in `probes.json`, give a Push's `module-screen.json` as `PUNG_GALLERY_CACHE`.
+in `probes.json`, give a Pung's `module-screen.json` as `PUNG_GALLERY_CACHE`.
 `PUNG_GALLERY_VALUES=<dir>` with a `<id>.json` (`{"key": "raw value"}`) draws other values: use it to
 look at the ends of the ranges.
 
@@ -126,7 +130,7 @@ measure it, stop at 4: a picture that lies is worse than knobs.
   it silently reads as a default.
 - **`g.layer(key, fn)` replaces everything drawn so far**: one layer per frame, drawn first, with
   everything it depends on in its key.
-- **Budget: 8 ms a frame for a band screen, 14 ms for a front panel**, measured on the Push. One
+- **Budget: 8 ms a frame for a band screen, 14 ms for a front panel**, measured on a Push, the slowest kind. One
   `g.poly` per curve; what never changes goes into the layer; thousands of `g.fill` calls only inside
   it. Three slow frames in a row switch the picture off.
 - **A front panel draws the encoder row**: each encoder's name and value, the touched one, which page
@@ -139,7 +143,7 @@ measure it, stop at 4: a picture that lies is worse than knobs.
   its rect free of text.
 - 16-bit colour: flat colours and 2-pixel lines, no gradients.
 
-## Looking at a screen without a Push
+## Looking at a screen with no hardware
 
 The gallery above draws screens too, in Pung's whole frame. A second test draws each screen and widget
 alone, with made-up values, and fails on a script error:
@@ -155,22 +159,31 @@ touched), `-true.png` (a key touched), `-mod.png` (every value moved by modulati
 page's own screen), `<id>-widgetN-...png`. A file with no screen or widget writes no picture here; that
 it loaded without an error is what the test says of it. The values are numbers where the module would
 give names, so a filter type or an LFO shape may draw empty: the test's limit, not the screen's.
-Timing on a computer says nothing about the Push.
+Timing on a computer says nothing about a Push, the slowest kind.
 
 Look at every picture: text that is cut, overlaps, an empty shape where a value was expected.
 
-## On a Push
+## On a Pung
 
-- Put the file at `/data/push-hack/data/pung/overrides/<id>/push_ui.js` (your own overlay; it wins over
-  the one Pung ships) or beside the module's `module.json`.
-- **Restart Pung** (`/etc/init.d/push-hack-pung restart`): it keeps a screen file loaded.
-- The screen as the Push shows it: `GET http://<push>:7701/api/display/mirror/frame` (a 1920 x 320 PNG).
-  How long your draw takes: `module_ui_draw_us` in `GET http://<push>:7720/api/surface/state`.
-- Walk every page, turn every encoder, play a note through the pages that should move.
+Your own screen file wins over the one Pung ships. Put it in Pung's data folder, at `overrides/<id>/push_ui.js`,
+and **restart Pung**: it keeps a screen file loaded.
+
+| Where Pung runs | Its data folder | Restart |
+|---|---|---|
+| A Mac | `~/Library/Application Support/Pung` | `launchctl kickstart -k gui/$(id -u)/live.pung` |
+| A PC | `%LOCALAPPDATA%\Pung` | `%LOCALAPPDATA%\Pung\app\pung.exe -agent restart` |
+| A Push | `/data/push-hack/data/pung` | `/etc/init.d/push-hack-pung restart` |
+
+- On a Mac or a PC, open the device's window in any VST3 host, or its screen in Live's device chain: walk
+  every page, drag every control, play a note through the pages that should move.
+- On a Push, the screen as it shows it: `GET http://<push>:7701/api/display/mirror/frame` (a 1920 x 320 PNG);
+  how long your draw takes: `module_ui_draw_us` in `GET http://<push>:7720/api/surface/state`. Walk every page,
+  turn every encoder, play a note through the pages that should move.
 
 ## When you hand it over
 
-Describe the instrument's hardware interface as the format does ("default" or "designed", for the
-Push). Say what step you stopped at and why, the one sentence for each screen, what you rendered and looked
-at, and what you could not check without a Push (timing, real values, motion with sound). Then go
+Describe the instrument's hardware interface as the format does ("default" or "designed": one screen,
+shown by every kind). Say what step you stopped at and why, the one sentence for each screen, what you
+rendered and looked at, on which kinds you saw it, and what you could not check (timing on a Push, real
+values, motion with sound). Then go
 through the review checklist (UX-GUIDELINES section 8) and name the lines you could not verify.

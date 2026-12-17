@@ -1,7 +1,13 @@
-# Building a source's catalogue for Push 3
+# Building a source's catalogue: the reference build
 
-Every module in a source's catalogue (today Schwung's: `../schwung/module-catalog.json`) is built
-from its own source code for Push 3: x86_64 and glibc 2.35, the same as AbletonOS.
+Every module is built from its own source code for every kind of Pung. This document is the **reference
+build**, a Push 3's: x86_64 and glibc 2.35, the same as AbletonOS. It is the one a maker runs
+(`scripts/dev-module.sh`) and the strictest, and its recipes are the ones the other builds use: a Mac's
+(`macos/build-pack.py`, arm64) and a PC's (`windows/build-pack.py`, x86_64 Windows) build the same recipes,
+and what only Linux has goes into their `compat/` folders, never into a module's source. A module is offered
+wherever its code builds.
+
+Every module in a source's catalogue (today Schwung's: `../schwung/module-catalog.json`) is built here.
 The output is packaged for provisioning, so a web service can hand modules out
 later. Nothing here touches a Push.
 

@@ -1,11 +1,11 @@
 ---
 name: pung-module
-description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module for the Push (x86_64, glibc 2.35), checking what it answers and how it sounds without a Push, and what a module needs to be offered in Pung's instrument catalog. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build for the Push, or prepare it for the instrument catalog.
+description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module as Pung's instrument catalog builds it (the reference build, a Push's x86_64 Linux with glibc 2.35; the catalog builds the same recipe for a Mac and a PC), checking what it answers and how it sounds with no hardware, and what a module needs to be offered in Pung's instrument catalog. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build, or prepare it for the instrument catalog.
 ---
 
 # A module for Pung
 
-Pung runs instruments as devices in Ableton Live on a Push 3, and as a VST3 on a Mac or a PC, and distributes them. An instrument is built in the
+Pung runs instruments as a VST3 in any VST3 host on a Mac or a PC, and as devices in Ableton Live on a Push 3, and distributes them. An instrument is built in the
 **Open Instrument format**: an **engine**, which is the same wherever Pung runs, and two interfaces on
 it, a hardware interface and a web interface. Pung gives every engine both interfaces for nothing. This
 skill is about the engine.
@@ -23,8 +23,10 @@ The engine has five layers, each resting on the one below; it may stop at any an
 (what the sound is doing now). What of each layer comes from the module and what Pung adds is said
 layer by layer in `references/OPEN-INSTRUMENT.md`.
 
-The Push is an x86_64 computer with glibc 2.35. A module built for Move (ARM) has to be built again;
-its source code usually needs no change.
+A module is built from its source code for every kind of Pung. The reference build is a Push's (an x86_64
+Linux computer with glibc 2.35): it is the one you run, and the strictest. The catalog builds the same recipe
+for a Mac and a PC, and offers a module wherever its code builds. A module built for Move (ARM) has to be
+built again; its source code usually needs no change.
 
 ## Read first
 
@@ -36,8 +38,9 @@ its source code usually needs no change.
   kind of module, parameters and state; `PARAM_PAGES.md`; `REALTIME_SAFETY.md`. What does not: Move's
   own interface (`ui.js`, `ui_chain.js`, the shadow UI, overtake modules, LEDs). Those files travel in
   a package and Pung does not run them: on Pung a module's interface is its parameters and, where it
-  has one, a hardware interface of its own (on a Push a `push_ui.js`: the `pung-interface` skill).
-- `references/push-module-builds.md`: how Pung builds a module for the Push, what the check refuses,
+  has one, a designed hardware interface: the instrument's screen, one file shown by every hardware interface
+  Pung has (the `pung-interface` skill).
+- `references/push-module-builds.md`: how Pung builds a module (the reference build), what the check refuses,
   the known limits (hard-coded Move paths among them).
 - `references/plugin_api_v1.h`: the plugin interface Pung's host is built with (v1, and the
   instance-based v2 that modules should use). A module that carries its own copy of this header is
@@ -63,7 +66,7 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   `{key, name, type, min, max, step, default, unit, options, short}`. Pung asks through the chain
   host: it gets the plugin's own `get_param("chain_params")`, and where the plugin answers none, the
   parameter objects of `module.json`'s `ui_hierarchy`. **Its pages** are `ui_hierarchy`'s levels. Pung
-  builds the whole Push page, the web page and the device in Live from these two, so they are the
+  builds the instrument's screen, its web page and its device in every host from these two, so they are the
   module's interface:
 
   ```json
@@ -105,7 +108,7 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 - **A licence that allows shipping**: its text as a file in the repository (Pung's instrument catalog reads the
   file and withholds a module without one), and what the code derives from, said in the description.
 
-## Building for the Push
+## Building it
 
 In a clone of Pung (https://github.com/rgeissen/push-hack-pung), with Docker, and the module format's source code for
 the host headers beside that clone (`git clone --depth 1 https://github.com/charlesvestal/schwung` as
@@ -131,8 +134,11 @@ and `package:`. `[id]` says which module when the working copy holds several.
 - Refused by the check: fix the build, never the check.
 - A working copy that is not a git repository builds, and its package names no commit. The catalog needs
   one: commit before offering it.
+- This is the reference build. The Mac's and the PC's are the maintainers', from the same recipe, when the
+  instrument enters the catalog; what does not build there yet is said in the hand-over, never patched in the
+  module's source for one machine.
 
-## What it answers, and how it sounds, without a Push
+## What it answers, and how it sounds, with no hardware
 
 ```sh
 mkdir -p /tmp/empty
@@ -167,7 +173,12 @@ Look before treating a module as new: `src/registry.json` (its parameters' place
 stay, a new parameter needs its place in the registry, and its version must differ from the one in the
 instrument catalog (a fork's build carries a fourth number).
 
-## On a Push
+## On a Pung
+
+The reference build plays on a Push. On a Mac or a PC a module plays once the catalog has built it for that
+machine.
+
+On a Push:
 
 - Reach it: `ssh root@<the Push's address>`, once your key is on the Push (its page
   `http://push.local/ssh`, confirmed on the Push with Shift + Select + Preferences).
@@ -190,7 +201,7 @@ pull request or an issue in Pung's repository.
 ## When you hand it over
 
 Say what you built and from which commit, what the build printed after `checked:`, the render check's
-peak and RMS, the result of the state round trip, and what was not verified on a Push. And describe
+peak and RMS, the result of the state round trip, and what was not verified on a Pung. And describe
 the instrument as the format does: how far its engine goes and what its interfaces are, for example
-"engine to layer 3 (no compartments, no live signals) · default hardware interface for the Push ·
-default web interface".
+"engine to layer 3 (no compartments, no live signals) · default hardware interface · default web
+interface".

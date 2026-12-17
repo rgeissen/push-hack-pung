@@ -96,7 +96,7 @@ Everything a project must bring back.
 The instrument's own sections and pages, in its own words and order.
 
 **Comes from** the module: its pages. From Pung: its compartments, where the module names none (today they are
-stated in the Push's screen file: "What holds today").
+stated in the instrument's screen file: "What holds today").
 
 - **Compartments** are the instrument's sections (oscillators, filter, envelopes): each has an identity, a
   name, a place in the order and the controls that belong to it. **Pages** divide a compartment.
@@ -123,11 +123,32 @@ Pung did in its build of that module.
 
 One per kind of hardware. It is made for that hardware's screen and controls and for nothing else.
 
-- **Default**: built by the platform from layers 2 to 5. On a Push this is *Pung Default*: pages of eight,
+**The kinds Pung has today** (2026-12-17; the owner: "we must do this abstraction consistent, as more hardware
+interfaces may come in future"), each a hardware interface of its own:
+
+| Kind | Where | Since |
+|---|---|---|
+| A Push 3 | Pung's own view on the Push, standalone | the first release |
+| A computer in a host: a window | the device's window in any VST3 host on a Mac or a PC (Live, Reaper, Bitwig) | 0.6.6 (Mac), 0.10.0 (PC) |
+| A computer in a host: Live's device chain | inline in the chain, through Pung's Max for Live device (`docs/PUNG-LIVE-WRAPPER.md`) | 0.9.0 |
+| A Push 3 in Control mode | the Push's display beside a Mac or a PC, through the same Max for Live device (Live 13) | 0.9.0 |
+
+A new kind joins this table, and nothing an instrument's maker wrote changes for it.
+
+**One screen, shown by every kind.** What a maker designs is **the instrument's screen**: written once, in a
+screen file (`push_ui.js`, `docs/overrides.md`; the name is the first hardware's, which drew it first, and is kept),
+for a screen 960 x 160 with eight controls under it and a row of buttons above and below. That geometry is the
+format's screen, not one machine's: each kind shows the screen and reaches its controls in its own way (an
+encoder, a pointer, a key; the frame squeezed into 140 rows where a Push in Control mode shows Live's track
+names). **In every public text and every skill the thing a maker writes is "the instrument's screen" or "its
+screen file", never "the Push's screen" or "a screen for the Push"**; the Push is named where a sentence is
+true of the Push alone (its processor, its encoders, putting a file onto one).
+
+- **Default**: built by the platform from layers 2 to 5. On every kind this is *Pung Default*: pages of eight,
   real names and units, live pictures of the envelopes, filters and LFOs it recognizes.
-- **Designed**: made for one instrument on one kind of hardware. On a Push this is *Pung Custom*, a
-  `push_ui.js` (`docs/overrides.md`): from the instrument's own colours on the default pages up to a front
-  panel.
+- **Designed**: made for one instrument. Today that is *Pung Custom*, the instrument's screen file
+  (`docs/overrides.md`): from the instrument's own colours on the default pages up to a front panel, shown by
+  every kind. A kind may one day take a design of its own (a large window laid out otherwise); none does yet.
 - **A computer in a host is a kind of hardware too** (2026-11-28): a screen of any size, a pointer and a
   keyboard, in the window the host opens for a device. That it is drawn by a web view there is the
   technique, not the part: it is sized as the instrument's panel, takes the host's gestures (a drag is one
@@ -201,7 +222,7 @@ described by how far it goes:
 - **the hardware interface**, for each kind of hardware: default or designed;
 - **the web interface**: default or designed.
 
-> Engine to layer 5 · designed hardware interface for the Push · default web interface
+> Engine to layer 5 · designed hardware interface (its own screen) · default web interface
 
 ## Makers and sources
 
@@ -241,9 +262,9 @@ not change that interface and does not call it its own.
 | Sound | Holds. Every engine is written in one module format today ("Makers and sources", Credit). |
 | Parameters | Keys hold. The numbers hold where a module is in the registry (`src/registry.json`): `docs/SET-CONTRACT.md`. A module the registry does not name yet keeps a local order. |
 | State | Holds for most modules; nothing checks the round trip for every module of the instrument catalog. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
-| Structure | Pages come from the engine. **Compartments are declared in the Push's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
+| Structure | Pages come from the engine. **Compartments are declared in the instrument's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
-| Hardware interface | A Push: default for every module, designed for some. A computer in a host: Ableton Live or any VST3 host on a Mac, from Pung 0.6.6 (`docs/PUNG-MACOS.md`, "The device's window"), and on a PC, from Pung 0.10.0 (`docs/PUNG-WINDOWS.md`): the Push's screens in the device's window, with the pointer and the keys. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). |
+| Hardware interface | Four kinds ("The hardware interface"): a Push 3, a device's window in any VST3 host on a Mac (`docs/PUNG-MACOS.md`, "The device's window") or a PC (`docs/PUNG-WINDOWS.md`), Live's device chain and a Push 3 in Control mode (`docs/PUNG-LIVE-WRAPPER.md`). Default for every module, designed for some: one screen, the same on every kind, with the pointer and the keys where there are no encoders. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). |
 | Web interface | A module's own page keeps rule 1 (it talks to the remote interface its source defines, which Pung serves unchanged). **Pung's default page does not**: it talks to Pung's own interface. |
 | What stands around | The governor knows which instruments rest, which run one at a time and what each costs from **a list of its own, by module** (`src/limits.go`), not from what the instrument says. |
 | Describing a module | No tool yet says how far a module goes. `scripts/dev-module.sh` and `scripts/render-check.sh` build one, play it and round-trip its state. |
@@ -253,7 +274,7 @@ not change that interface and does not call it its own.
 - Whether sounds are part of the state layer, as written here, or a layer of their own.
 - The part's name: "hardware interface" here; "device" is avoided because it is a host's word for what a
   module becomes on a track.
-- Segments and a segment's modulation destinations are stated in the Push's screen file today, with the
+- Segments and a segment's modulation destinations are stated in the instrument's screen file today, with the
   compartments; they are meaning (the same on every hardware interface) and belong beside the structure.
 - Where an instrument says whether it may rest and how many of it may run: in its package, or in its engine.
 - A check that reads a module and states its description.

@@ -1522,6 +1522,19 @@ this network by letting pung core participate as a client."*
   file names and these notes it stays the pack (`modpack.go`, `publish-catalog.sh`, `own_pack_only`,
   "the Mac's pack"). The sweep after a public text changes: `grep -rniE "module pack|the pack\b|'s pack"`
   over README, `docs/OPEN-INSTRUMENT.md`, `skills/`, `src/web/` and the site's pages.
+- **The instrument's screen, and the kinds of hardware interface** (the owner, 2026-12-17: "we must do this
+  abstraction consistent, as more hardware interfaces may come in future"). What a maker designs is **the
+  instrument's screen** (its screen file, `push_ui.js`: the first hardware's name, kept), written once and shown
+  by every kind of hardware interface: today a Push 3, a device's window in any VST3 host on a Mac or a PC,
+  Live's device chain and a Push 3 in Control mode (`docs/OPEN-INSTRUMENT.md`, "The hardware interface", has the
+  table; a new kind joins it). **Never "the Push's screen", "a screen for the Push" or "the interface on the Push"
+  for what a maker writes**; the Push is named only where a sentence is true of it alone (its processor, its
+  encoders, putting a file onto one). The build a maker runs is **the reference build** (a Push's x86_64
+  Linux); the Mac's and the PC's build the same recipes. The way on pung.live follows the format's parts:
+  the engine, then its interfaces if wanted. **The sweep, after any change to a public text**: `grep -rniE
+  "screen (for|on) the push|push's screen|interface (for|on) the push|for the push\b|without a push|what the
+  push shows"` over README, `docs/OPEN-INSTRUMENT.md`, `docs/overrides.md`, `skills/` and the site's sources: each
+  hit must be a sentence about the Push alone.
 - **Module**: what an instrument is called in the code, the catalog and the API (above). In the format
   document and the skills, where the reader is a developer, it is still the word: one instrument, audio
   effect or MIDI effect, as a package.

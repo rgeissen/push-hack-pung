@@ -7,9 +7,9 @@ them in step across your machines, and gives each one a designed interface where
 under your hands, in your DAW, or standalone.
 
 Today it runs on **Ableton Push 3**, in Ableton Live: more than 130 instruments, each a device in Live
-with its automation, a playable page on the Push, and the same page in a browser. And, from 0.6.6, on a
+with its automation, its screen under your hands, and a page in a browser. And, from 0.6.6, on a
 **Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
-VST3 host, a device's window showing what the Push shows, played with the pointer; from 0.17.0 every instrument
+VST3 host, a device's window showing the instrument's screen, played with the pointer; from 0.17.0 every instrument
 there is an Audio Unit as well, for the hosts that take Audio Units only (seen in GarageBand). And, from 0.10.0, on a
 **PC with Windows** (10 or 11, Intel or AMD): the same, in Ableton Live, Reaper, Bitwig or any VST3 host. On a Mac or a PC it also plays
 **without a DAW at all** — the Pung
@@ -90,12 +90,14 @@ is the way in.
   web interface. Pung gives every engine both interfaces for nothing; a designed one replaces the default.
 - **A module** is how an instrument travels: a small folder with a description, the compiled engine and
   what it needs beside it.
-- **Its hardware interface on a Push** is one file, `push_ui.js`: from the instrument's own colours on
-  Pung's pages up to a front panel with its sections under your hands ([docs/overrides.md](docs/overrides.md)).
+- **Its designed hardware interface** is its screen, one file (`push_ui.js`): from the instrument's own colours
+  on Pung's pages up to a front panel with its sections under your hands, written once and shown by every kind
+  of hardware interface: a Push 3, a device's window in any VST3 host, Live's device chain, a Push 3 in Control
+  mode, and any that comes later ([docs/overrides.md](docs/overrides.md)).
 - **Skills for your AI assistant** are in [`skills/`](skills/): what an assistant needs to know to design an
-  interface on the Push (`pung-interface`) or to make, port and check an engine (`pung-module`). Opened with Claude Code,
+  instrument's screen (`pung-interface`) or to make, port and check an engine (`pung-module`). Opened with Claude Code,
   this repository has them in place.
-- **One module, built and heard without a Push**: `scripts/dev-module.sh <the module's working copy>`, then
+- **One module, built and heard with no hardware**: `scripts/dev-module.sh <the module's working copy>`, then
   `scripts/render-check.sh` ([docs/push-module-builds.md](docs/push-module-builds.md)).
 
 Pull requests are welcome. A module keeps its own licence and its author's name. No firmware, ROMs or factory
