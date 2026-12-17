@@ -672,7 +672,7 @@
       ? (o.by ? esc(o.by) : "")
       : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map((m) => esc(modName(m))).join(", ");
     if (o.kind === "collection" && o.count) what = `${esc(plural(o.count, "preset"))} · ${what}`;
-    if (o.kind !== "module" && o.by && !(B.side && B.maker)) what += ` · from ${esc(o.by)}`; // (narrowed to one maker, the page says whose)
+    if (o.kind !== "module" && o.by && !(B.side && B.maker)) what += ` · from ${makerLink(o.by, true)}`; // (narrowed to one maker, the page says whose; the name leads to their page where there is one)
     // (a stack whose maker offers the sounds it was made with: one press shows them, each to hear and to get)
     if (madeWith(o)) what += ` · <button type="button" class="nb-with" data-with>made with ${esc(plural(o.count, "sound"))}${o.by ? " of " + esc(o.by) + "’s" : ""}</button>`;
     const name = o.name || o.id.slice(0, 8), leaf = PL ? PL.leaf(o.tags) : "";
@@ -1118,9 +1118,11 @@
 
   // makerLink: a maker's name, leading to their page where the page that shows it knows of one (pung.live's
   // pages say where in data-makers; a deployment's own page has no such page and shows the name alone)
-  function makerLink(by) {
+  // plain: in a row's second line, where the thing's own name is the row's one bold word (and is read as such)
+  function makerLink(by, plain) {
     const at = document.body && document.body.dataset.makers;
-    return at ? `<a class="maker" href="${esc(at + encodeURIComponent(by))}"><b>${esc(by)}</b></a>` : `<b>${esc(by)}</b>`;
+    const name = plain ? esc(by) : `<b>${esc(by)}</b>`;
+    return at ? `<a class="maker" href="${esc(at + encodeURIComponent(by))}">${name}</a>` : name;
   }
 
   // PungFinder: the finder, mounted in a section's Global half with its kind

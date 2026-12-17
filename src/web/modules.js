@@ -415,11 +415,27 @@
     if (k) return { maker: k[1], port: "", note: k[2] };
     return { maker: by, port: "" };
   }
-  function byLine(x) {
+  // On pung.live every maker named is a link to their page there (the owner, 2026-12-17: "on all the assets in the
+  // player pages for instruments, presets, stacks i must be able to link to the makers page"). The site's catalog
+  // data names each instrument's makers as its credits spell them (x.makers, site/makers.json); who of them brought
+  // it over is whoever the catalog's "port" names. A deployment's own page has no makers' pages: the names alone.
+  const MAKERS_AT = String((document.body && document.body.dataset.makers) || "");
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const maker = (n) => (MAKERS_AT ? `<a class="maker" href="${esc(MAKERS_AT + encodeURIComponent(n))}"><b>${esc(n)}</b></a>` : `<b>${esc(n)}</b>`);
+  function whoMade(x) {
     const k = makers(x.author);
     if (!k.maker) return "";
-    return `by <b>${esc(k.maker)}</b>${k.note ? ", " + esc(k.note) : ""}${k.port ? (k.pung ? ` · a Pung instrument by ${esc(k.port)}` : ` · brought over by ${esc(k.port)}`) : ""}`;
+    const names = Array.isArray(x.makers) ? x.makers : [];
+    if (names.length) {
+      // (who brought it over: the site works it out, aliases and all: build.py, brought_over)
+      const p = norm(k.port);
+      const port = Array.isArray(x.brought) ? names.filter((n) => x.brought.includes(n)) : p ? names.filter((n) => p.includes(norm(n))) : [];
+      const made = names.filter((n) => !port.includes(n));
+      return `${(made.length ? made : names).map(maker).join(", ")}${k.note ? ", " + esc(k.note) : ""}${port.length && made.length ? (k.pung ? " · a Pung instrument by " : " · brought over by ") + port.map(maker).join(", ") : ""}`;
+    }
+    return `<b>${esc(k.maker)}</b>${k.note ? ", " + esc(k.note) : ""}${k.port ? (k.pung ? ` · a Pung instrument by ${esc(k.port)}` : ` · brought over by ${esc(k.port)}`) : ""}`;
   }
+  const byLine = (x) => { const w = whoMade(x); return w ? "by " + w : ""; };
 
   // ---- hearing an instrument, and the hero (site/docs/LIBRARY-UX.md) -------------------------------------------
   // The network's presets for an instrument are what it sounds like: a card says how many there are and plays
@@ -462,7 +478,7 @@
     const sig = [x.id, own.map((r) => r.id).join(","), presetsOf(x), shotsV].join("|");
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
-    const k = makers(x.author), t = TYPE[x.component_type] || { label: "" };
+    const t = TYPE[x.component_type] || { label: "" };
     const pic = (r) => (HEROPICS ? `${HEROPICS}${encodeURIComponent(r.id)}.png` : shotURL(r, shotsOf(r).panel));
     const first = String(x.description || "").split(":")[0].split(" (")[0];
     box.innerHTML = `<div class="lx-hero-top">
@@ -470,7 +486,7 @@
           <p class="kicker">Pung native · ${esc(t.label)}</p>
           <h2>${esc(x.name)}</h2>
           <p class="lede">${esc(first)}.</p>
-          <p class="mk">${k.note ? `<b>${esc(k.maker)}</b>, ${esc(k.note)}` : `<b>${esc(k.maker)}</b>${k.port ? ` · a Pung instrument by ${esc(k.port)}` : ""}`}</p>
+          <p class="mk">${whoMade(x)}</p>
           <div class="lx-hero-act">${hearBtn(x, "btn primary")}<button type="button" class="btn on-stage" data-open="${esc(x.id)}">Open ${esc(x.name)}</button>
             <span class="has">${presetsOf(x) ? `${presetsOf(x)} presets in the network` : needsFiles(x) ? "its sounds are your own firmware's" : ""}</span></div>
         </div>
@@ -515,6 +531,7 @@
 
   function wireCard(el, x) {
     el.addEventListener("click", (e) => {
+      if (e.target.closest("a.maker")) return; // (a maker's name goes to their page)
       const hb = e.target.closest("button[data-hear]");
       if (hb) { e.stopPropagation(); hear(x.id); return; }
       const b = e.target.closest("button[data-act]");
