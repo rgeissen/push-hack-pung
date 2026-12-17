@@ -21,7 +21,8 @@
   "use strict";
   if (window.PungPlayer) return;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  // (read where the page's colours are set: a page may set its own on its body, pung.live's makers' pages do)
+  const css = (v) => getComputedStyle(document.body || document.documentElement).getPropertyValue(v).trim();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const json = async (path, body) => {
     try {
@@ -159,7 +160,7 @@
   function paint() {
     const it = P.item;
     if (!it || !el) return;
-    wave(document.getElementById("pd-canvas"), it.wave || "", frac(), "#ff8a1f", "#4a4f57");
+    wave(document.getElementById("pd-canvas"), it.wave || "", frac(), css("--amber") || "#ff8a1f", "#4a4f57");
     const t = document.getElementById("pd-time");
     if (t) t.textContent = P.dur ? `${pos().toFixed(1)} / ${P.dur.toFixed(1)} s` : "";
     P.frames.forEach((f) => { try { f(); } catch (e) { /* a section's own trouble */ } });

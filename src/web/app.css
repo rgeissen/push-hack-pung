@@ -15,6 +15,10 @@
   --amber: #ff8a1f; --slot: #ff8a1f; --native: #ff4a2b; --steel: #8ea3ba;
   --midi: #a391ff; --inst: #ff8a1f; --afx: #33d1a4; --warn: #ff5a4e; --ok: #33d1a4;
   --mod: #3cc8e6; --live: #3cc8e6;
+  /* caution: something wants the player's attention (missing, lacking, late). The same orange as the accent here, under
+     a name of its own, so that a page whose accent is another colour (pung.live's makers' pages: site/persp.css) still
+     says caution in orange. Worked out here, where --amber is this theme's own. */
+  --caution: var(--amber);
   /* pung.live's typefaces (fonts/faces.css: served by the Push itself, nothing asked of another host) */
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -32,12 +36,14 @@
   --fg: #15171a; --muted: #565d66; --faint: #7d858e;
   --amber: #d6600a; --slot: #d6600a; --inst: #d6600a; --native: #c8381c; --steel: #4d6680;
   --midi: #5b46c9; --afx: #12805c; --warn: #c2352a; --ok: #12805c; --mod: #08809f; --live: #08809f;
+  --caution: #a84c05;   /* (the light theme's caution is text on a light ground: the darker orange reads, 5.6:1) */
   --amber-hi: #a84c05; --on-amber-hi: #fff; --dots: #0000000d; --barbg: rgba(255, 255, 255, .94); color-scheme: light; }
 }
 :root[data-theme="light"] { --ink: #eef0f1; --panel: #ffffff; --raise: #e9ecef; --raise2: #dde1e5; --line: #d3d8dd; --line2: #b9c0c7;
   --fg: #15171a; --muted: #565d66; --faint: #7d858e;
   --amber: #d6600a; --slot: #d6600a; --inst: #d6600a; --native: #c8381c; --steel: #4d6680;
   --midi: #5b46c9; --afx: #12805c; --warn: #c2352a; --ok: #12805c; --mod: #08809f; --live: #08809f;
+  --caution: #a84c05;   /* (the light theme's caution is text on a light ground: the darker orange reads, 5.6:1) */
   --amber-hi: #a84c05; --on-amber-hi: #fff; --dots: #0000000d; --barbg: rgba(255, 255, 255, .94); color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -88,7 +94,7 @@ a { color: var(--amber); text-underline-offset: 3px; }
 .health .row { display: flex; align-items: center; gap: 8px; text-transform: uppercase; }
 .led { width: 7px; height: 7px; flex: none; background: var(--faint); }
 .led.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-.led.warn { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.led.warn { background: var(--caution); box-shadow: 0 0 6px var(--caution); }
 .led.bad { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
 .rail-link { font: 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
 .rail-link:hover { color: var(--fg); }
@@ -105,7 +111,7 @@ main { flex: 1 0 auto; min-width: 0; padding: 28px clamp(16px, 3vw, 40px) 72px;
 .view-head h1, .unit-id h2, .sheet-head h2, .snd-head h2, .empty-state h2 { font-family: var(--display); font-stretch: 112%; font-variation-settings: "wdth" 112; }
 .lede { color: var(--muted); max-width: 80ch; }
 .mod-status { color: var(--muted); font: 11.5px var(--mono); letter-spacing: .04em; }
-.mod-status .warn { color: var(--amber); }
+.mod-status .warn { color: var(--caution); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
 .toolbar input[type=search] { flex: 1 1 240px; min-width: 200px; }
 
@@ -499,7 +505,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .pill { font-size: 10.5px; color: var(--muted); padding: 1px 0; }
 .pill::before { content: "#"; color: var(--faint); }
 .tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; font-size: 10px; letter-spacing: .06em; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line2); }
-.tag.need { color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.tag.need { color: var(--caution); box-shadow: inset 0 0 0 1px var(--caution); }
 .tag.limit { color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); cursor: help; }
 .mod .by { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12.5px; }
 .mod .by span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -567,7 +573,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .facts dt { color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; padding-top: 3px; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .links { font-size: 13.5px; }
-.req { color: var(--amber); font-size: 13.5px; }
+.req { color: var(--caution); font-size: 13.5px; }
 .assets { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .assets h3 { font: 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .asset { display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--raise); border: 1px solid var(--line); }
@@ -577,7 +583,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .files li { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .files .dot { width: 7px; height: 7px; background: var(--line2); flex: none; }
-.files li.ok .dot { background: var(--ok); } .files li.miss .dot { background: var(--amber); } .files li.bad .dot { background: var(--warn); }
+.files li.ok .dot { background: var(--ok); } .files li.miss .dot { background: var(--caution); } .files li.bad .dot { background: var(--warn); }
 .files .fname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .files .fstate { color: var(--muted); font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .files li.bad .fstate { color: var(--warn); }
@@ -974,7 +980,7 @@ body { padding-bottom: var(--dock-h); }
 .nb-row:hover .nb-pp, .nb-row.on .nb-pp { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
 .nb-wf { width: 100%; height: 38px; display: block; }
 .nb-kind { grid-column: 1 / span 2; font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: grid; gap: 1px; }
-.nb-kind.module { color: var(--amber); }
+.nb-kind.module { color: var(--inst); }   /* (an instrument, in its type's colour on every page) */
 .nb-kind small { font: 400 11px var(--mono); letter-spacing: 0; text-transform: none; color: var(--faint); }
 .nb-name { min-width: 0; display: grid; }
 .nb-name b { font: 650 15px var(--sans); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1715,7 +1721,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .stk-on, .stk-at { font: 500 12.5px var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .stk-plays { display: inline-flex; align-items: center; gap: 0; font: 500 11.5px var(--mono); white-space: nowrap; color: var(--muted); min-width: 0; }
 .stk-plays.ok { color: var(--ok); }
-.stk-plays.lack { color: var(--amber); }
+.stk-plays.lack { color: var(--caution); }
 .stk-plays.asleep { color: var(--faint); }
 .stk-plays .lx-meter i { width: 8px; height: 6px; }
 .stk-plays.going { gap: 8px; }
@@ -1870,7 +1876,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .wt-safe { font-size: 13px; line-height: 1.45; background: var(--raise); border-radius: 8px; padding: 9px 11px; }
 .wt-safe b { color: var(--ok); } .wt-safe .no { color: var(--amber); }
 .wt-time { display: flex; justify-content: space-between; margin-top: 12px; font: 500 12px var(--mono, "IBM Plex Mono", monospace); font-variant-numeric: tabular-nums; color: var(--muted); }
-.wt-time .late { color: var(--amber); }
+.wt-time .late { color: var(--caution); }
 .wt-track { height: 4px; background: var(--raise2); border-radius: 2px; margin-top: 6px; overflow: hidden; }
 .wt-track i { display: block; height: 100%; background: var(--amber); transition: width .5s; }
 .wt-result { display: flex; gap: 9px; align-items: flex-start; margin-top: 12px; font-size: 13.5px; line-height: 1.45; }
