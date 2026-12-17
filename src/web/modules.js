@@ -61,7 +61,7 @@
   // 2026-11-29, after Schwung's author asked that Schwung be named clearly on pung.live: "a distribution
   // channel filter on the module page"; "we could also call it Source". Two today; more sources later.
   // (A module's code is "source code" on this page, never "source" alone: the two stand side by side.)
-  const m = { data: null, filter: "all", show: "all", source: "all", runs: "all", q: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
+  const m = { data: null, filter: "all", show: "all", source: "all", runs: "all", q: "", by: "", mq: "", open: null, timer: null, down: false, busy: {}, shots: {}, face: 0 };
 
   async function api(path, opts) {
     const r = await fetch(path, opts);
@@ -82,8 +82,11 @@
     fetch(DBASE + "screens/index.json", { cache: "no-cache" }).then((r) => {
       shotsV = ((r.headers.get("etag") || r.headers.get("last-modified") || "").match(/[0-9a-z]+/gi) || []).join("").slice(-16);
       return r.ok ? r.json() : {};
-    }).then((j) => { m.shots = j || {}; render(); }).catch(() => {});
+    }).then((j) => { m.shots = j || {}; render(); }).catch(() => {}).finally(() => shotsNow());
   }
+  // (what asks which instrument has a screen of its own waits for the pictures' index too: PungCatalog.of)
+  let shotsNow;
+  const shotsRead = new Promise((r) => (shotsNow = r));
   let shotsV = "";
   const shotsOf = (x) => m.shots[x.id];
   // a module with a front panel of its own ("custom interface"), against one Pung draws its own pages for
@@ -130,6 +133,7 @@
       (m.source === "all" || (m.source === "pung") === native(x)) &&
       (m.runs === "all" || (x.runs_on || []).includes(m.runs)) &&
       (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x))) &&
+      (!m.by || madeBy(x, m.by)) &&
       (!q || [x.name, x.id, x.author, x.description, x.license && x.license.spdx].join(" ").toLowerCase().includes(q)));
   }
 
@@ -188,6 +192,7 @@
       });
     }
     if ($("mod-count-face")) $("mod-count-face").textContent = all.filter((x) => customOf(x)).length || "";
+    renderMade(all);
     $("mod-search").placeholder = `Search ${all.length} instruments`;
     askCounts();
     if (d) renderHero(all);
@@ -195,7 +200,9 @@
     // (on pung.live the grid's cards stand in the page before this runs - a crawler's grid, site/build.py - and stay until the catalog is read)
     if (!d) { if (!(PUBLIC && grid.querySelector(".mod"))) grid.innerHTML = `<div class="empty">${PUBLIC && m.tried ? "The catalog could not be read." : "Reading the catalog…"}</div>`; return; }
     if (!list.length) {
-      grid.innerHTML = `<div class="empty">${all.length ? "No instrument matches." : "The catalog is empty or could not be read."}</div>`;
+      grid.innerHTML = `<div class="empty">${!all.length ? "The catalog is empty or could not be read."
+        : SIDE.on && m.by && m.by === SIDE.you && !m.q.trim() && m.filter === "all" && m.show === "all" && m.source === "all" && m.runs === "all" ? esc(SIDE.emptyYou)
+        : m.by ? `No instrument by ${esc(m.by)} matches.` : "No instrument matches."}</div>`;
     } else {
       // keep the cards (and the focus) where they are; replace what changed
       const keep = new Map([...grid.querySelectorAll(".mod")].map((el) => [el.dataset.id, el]));
@@ -223,6 +230,7 @@
 
   function renderStatus(d) {
     const s = $("mod-status");
+    if (!s) return; // (the makers' Instruments has the maker's numbers in its head instead: site/way.js)
     if (PUBLIC) {
       const c = (d && d.catalog) || {};
       s.textContent = d ? `${c.pung ? "Pung " + c.pung + " · " : ""}${(d.modules || []).length} modules · catalog of ${c.generated_at ? fmtDate(c.generated_at.slice(0, 10)) : "?"}` : "";
@@ -274,6 +282,7 @@
 
   function renderBanner(d) {
     const b = $("mod-banner");
+    if (!b) return;
     if (!b) return;
     if (PUBLIC) { b.hidden = true; return; }
     const ap = d && d.apply;
@@ -437,6 +446,75 @@
   }
   const byLine = (x) => { const w = whoMade(x); return w ? "by " + w : ""; };
 
+  // ---- the makers' side of pung.live (site/makers.js, make.html) ----------------------------------------------------
+  // The players' Instruments page seen from a maker's side, as the makers' Presets and Stacks are the players'
+  // finder seen from there (the owner, 2026-12-17: "it should show the makers specific perspective - as the makers
+  // preset page and stacks page are"; "Consistency is key across pages"). "Made by" heads the narrowing, in the
+  // finder's own form (a row of pills: You, All makers, then each maker with how many), and the page opens on the
+  // player's own. An instrument is a maker's when the maker is among the names its credits give (x.makers, and who
+  // brought it over, x.brought): a maker's name in the catalog is kept for that maker's account (the account
+  // service's reserved names), so "You" can go by the name.
+  const SIDE = { on: false, you: "", changed: null, emptyYou: "" };
+  const INST_AT = String((document.body && document.body.dataset.instruments) || "");
+  const creditsOf = (x) => {
+    const names = (Array.isArray(x.makers) ? x.makers : []).concat(Array.isArray(x.brought) ? x.brought : []);
+    if (names.length) return names;
+    const k = makers(x.author);
+    return [k.maker, k.port].filter(Boolean);
+  };
+  const madeBy = (x, name) => { const n = norm(name); return !!n && creditsOf(x).some((c) => norm(c) === n); };
+  function renderMade(all) {
+    const box = $("mod-made"), ul = $("mod-makers");
+    if (!box || !ul) return;
+    const tally = new Map();
+    all.forEach((x) => [...new Set(creditsOf(x))].forEach((c) => tally.set(c, (tally.get(c) || 0) + 1)));
+    const mine = SIDE.you ? all.filter((x) => madeBy(x, SIDE.you)).length : 0;
+    const q = m.mq.trim().toLowerCase();
+    const others = [...tally.entries()].filter(([c]) => !SIDE.you || norm(c) !== norm(SIDE.you))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).filter(([c]) => !q || c.toLowerCase().includes(q));
+    // (a maker chosen by the address and not among the first shown still has their pill)
+    const shown = others.slice(0, q ? 60 : 24);
+    if (m.by && (!SIDE.you || norm(m.by) !== norm(SIDE.you)) && !shown.some(([c]) => c === m.by)) shown.unshift([m.by, all.filter((x) => madeBy(x, m.by)).length]);
+    const head = (SIDE.on && SIDE.you ? `<li class="nb-you"><button type="button" data-maker="${esc(SIDE.you)}" aria-pressed="${m.by === SIDE.you}"><span>You <small>${esc(SIDE.you)}</small></span><span class="n">${mine}</span></button></li>` : "")
+      + `<li class="nb-all"><button type="button" data-maker="" aria-pressed="${!m.by}"><span>All makers</span><span class="n"></span></button></li>`;
+    const sig = head + JSON.stringify(shown) + m.by;
+    if (ul.dataset.sig === sig) return;
+    ul.dataset.sig = sig;
+    ul.innerHTML = head + shown.map(([c, n]) => `<li><button type="button" data-maker="${esc(c)}" aria-pressed="${m.by === c}"><span>${esc(c)}</span><span class="n">${n}</span></button></li>`).join("")
+      + (q && !shown.length ? `<li><span class="n" style="padding:4px 6px">no maker by that name</span></li>` : "");
+    ul.querySelectorAll("[data-maker]").forEach((b) => (b.onclick = () => choose(b.dataset.maker)));
+  }
+  function choose(by) {
+    m.by = by;
+    render();
+    if (SIDE.changed) SIDE.changed(m.by);
+  }
+  // what site/makers.js drives, in the finder's own words (network.js: mount, you, maker)
+  window.PungCatalog = {
+    mount(kind, o) {
+      o = o || {};
+      SIDE.on = true;
+      SIDE.you = o.you || "";
+      SIDE.changed = o.changed || null;
+      SIDE.emptyYou = o.emptyYou || "";
+      m.by = o.by || "";
+      const mq = $("mod-mq");
+      if (mq) mq.oninput = (e) => { m.mq = e.target.value; render(); };
+      render();
+    },
+    you(name, choose) {
+      SIDE.you = name || "";
+      if (choose !== undefined) m.by = choose || "";
+      render();
+    },
+    maker: () => m.by,
+    // of: what a maker has in the catalog, once it is read (site/way.js: where they stand, their numbers)
+    of: (name) => Promise.all([loaded, shotsRead]).then(() => (m.data && m.data.modules || []).filter((x) => x.supported && madeBy(x, name))
+      .map((x) => ({ id: x.id, name: x.name, version: x.version, updated: x.updated || x.released || "", custom: !!customOf(x) }))),
+  };
+  let readyNow;
+  const loaded = new Promise((r) => (readyNow = r));
+
   // ---- hearing an instrument, and the hero (site/docs/LIBRARY-UX.md) -------------------------------------------
   // The network's presets for an instrument are what it sounds like: a card says how many there are and plays
   // them (the dock, player.js). The page opens on one of Pung's own instruments, its screen large: on pung.live
@@ -459,7 +537,7 @@
     let box = $("mod-hero");
     const own = all.filter((x) => native(x) && customOf(x));
     const plain = !m.q.trim() && m.filter === "all" && m.show === "all" && m.source === "all" && m.runs === "all";
-    if (!tb || !own.length || !plain || MOVE) { if (box) box.hidden = true; return; }
+    if (!tb || !own.length || !plain || MOVE || SIDE.on) { if (box) box.hidden = true; return; }
     if (!box) {
       box = document.createElement("section");
       box.id = "mod-hero"; box.className = "lx-hero lx-stage";
@@ -494,7 +572,7 @@
           ${own.map((r) => `<button type="button" data-hero="${esc(r.id)}" aria-pressed="${r.id === x.id}"><img src="${pic(r)}" alt="" onerror="this.src='${shotURL(r, shotsOf(r).panel)}'; this.onerror=null">${esc(r.name)}</button>`).join("")}
         </div>
       </div>
-      <div><div class="lx-screen"><img src="${pic(x)}" alt="${esc(x.name)} on the Push's screen" onerror="this.src='${shotURL(x, shotsOf(x).panel)}'; this.onerror=null">${HEROFILMS ? `<video src="${HEROFILMS}${encodeURIComponent(x.id)}.mp4" muted loop playsinline autoplay aria-hidden="true" onerror="this.remove()"></video>` : ""}</div>
+      <div><div class="lx-screen"><img src="${pic(x)}" alt="${esc(x.name)}'s screen" onerror="this.src='${shotURL(x, shotsOf(x).panel)}'; this.onerror=null">${HEROFILMS ? `<video src="${HEROFILMS}${encodeURIComponent(x.id)}.mp4" muted loop playsinline autoplay aria-hidden="true" onerror="this.remove()"></video>` : ""}</div>
         <div class="lx-encoders" aria-hidden="true">${"<i></i>".repeat(8)}</div></div>`;
   }
 
@@ -513,9 +591,9 @@
     // its own interface on the Push, edge to edge: what it looks like is the first thing told
     const pic = sh && (sh.panel || sh.default);
     const second = pic && ((sh.pages || []).map((pg) => pg.file).find((f) => f !== pic));
-    const face = pic ? `<figure class="face"><img src="${shotURL(x, pic)}" alt="${esc(x.name)} on the Push: ${sh.panel ? "its front panel" : "its first page"}" width="960" height="160" loading="lazy" decoding="async">${second ? `<img class="f2" src="${shotURL(x, second)}" alt="" width="960" height="160" loading="lazy" decoding="async">` : ""}</figure>` : "";
+    const face = pic ? `<figure class="face"><img src="${shotURL(x, pic)}" alt="${esc(x.name)}'s screen: ${sh.panel ? "its front panel" : "its first page"}" width="960" height="160" loading="lazy" decoding="async">${second ? `<img class="f2" src="${shotURL(x, second)}" alt="" width="960" height="160" loading="lazy" decoding="async">` : ""}</figure>` : "";
     return `<article class="mod ${t.cls}${native(x) ? " native" : ""}${pic ? " has-face" : ""}" data-id="${esc(x.id)}" tabindex="0" aria-label="${esc(x.name)}, ${esc(t.label)}${native(x) ? ", Pung native" : ""}${sh && sh.panel ? ", custom interface" : ""}">
-      ${face}<div class="top"><h3>${PUBLIC ? `<a class="mod-link" href="${encodeURIComponent(x.id)}/">${esc(x.name)}</a>` : esc(x.name)}</h3><span class="chips">${surfaceChip(x)}${originChip(x)}</span></div>
+      ${face}<div class="top"><h3>${PUBLIC ? `<a class="mod-link" href="${esc(INST_AT)}${encodeURIComponent(x.id)}/">${esc(x.name)}</a>` : esc(x.name)}</h3><span class="chips">${surfaceChip(x)}${originChip(x)}</span></div>
       <span class="badges"><span class="badge kind">${esc(t.label)}</span>${cat ? `<span class="badge cat">${esc(cat)}</span>` : ""}</span>
       <p class="by"><span title="${esc(x.author || "")}">${byLine(x)}</span><span class="ver">v${esc(String(x.installed && x.status !== "update" ? x.installed : x.version).replace(/^v/, ""))}</span></p>
       <p class="desc" title="${esc(x.description || "")}">${esc(x.description || "")}</p>
@@ -646,8 +724,8 @@
     if (!l.length) return "";
     if (m.face >= l.length) m.face = 0;
     const cur = l[m.face];
-    return `<section class="faces" aria-label="${esc(x.name)} on the Push">
-      <figure class="face-main"><img id="face-main" src="${shotURL(x, cur.file)}" alt="${esc(x.name)} on the Push: ${esc(cur.label)}" width="960" height="160">
+    return `<section class="faces" aria-label="${esc(x.name)}'s screen">
+      <figure class="face-main"><img id="face-main" src="${shotURL(x, cur.file)}" alt="${esc(x.name)}'s screen: ${esc(cur.label)}" width="960" height="160">
         <figcaption><b id="face-label">${esc(cur.label)}</b> <span id="face-count">${m.face + 1} of ${l.length}</span><span id="face-note">${esc(cur.note)}</span></figcaption></figure>
       ${l.length > 1 ? `<div class="face-strip" role="listbox" aria-label="Its screens" tabindex="0">${l.map((f, i) =>
         `<button type="button" role="option" class="thumb" data-face="${i}" aria-selected="${i === m.face}" title="${esc(f.label)}"><img src="${shotURL(x, f.file)}" alt="" width="960" height="160" loading="lazy" decoding="async"><span>${esc(f.label)}</span></button>`).join("")}</div>` : ""}
@@ -660,7 +738,7 @@
       m.face = (i + l.length) % l.length;
       const f = l[m.face];
       $("face-main").src = shotURL(x, f.file);
-      $("face-main").alt = `${x.name} on the Push: ${f.label}`;
+      $("face-main").alt = `${x.name}'s screen: ${f.label}`;
       $("face-label").textContent = f.label;
       $("face-count").textContent = `${m.face + 1} of ${l.length}`;
       $("face-note").textContent = f.note;
@@ -916,6 +994,7 @@
     loadShots();
     load(false).then(() => {
       m.tried = true; render();
+      readyNow();
       // a visitor sent here by a deployment's own page: that one joins the place switcher's list; nothing else is asked
       if (PP && CONNECT) PP.resume("arrival");
     });

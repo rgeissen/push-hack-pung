@@ -1892,3 +1892,8 @@ body.wt-holding #offline { display: none !important; }
 .wt-rows th { text-align: left; font-weight: 600; padding: 3px 12px 3px 0; white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .wt-rows td { color: var(--muted); padding: 3px 0; }
 .wt-rows tr.bad td { color: var(--warn); }
+
+/* the makers' Instruments on pung.live (site/parts/make-instruments.html, modules.js renderMade): "Made by" in the
+   finder's own form, under the toolbar, as the makers' Presets and Stacks have it in their rail */
+.view.modules .mod-made { margin: 14px 0 4px; }
+.view.modules .mod-made .kicker { min-width: 0; }
