@@ -201,6 +201,12 @@
     return r && r.pt && r.ps ? r : null;
   }
   let said = "";   // why the last press went nowhere, under the list
+  // toward: the section of a deployment's page the next press opens (pung.live's makers' pages: a step of the way
+  // names the place on the player's Pung where it is done, PungPlaces.choose). "" opens where the visitor last was.
+  // A deployment's page opens the section its address names (modules.js, route); one older than that opens its own.
+  let toward = "";
+  const TOWARD = { setup: "Setup", library: "Presets, My library", stacks: "Stacks", devices: "Live" };
+  const aim = (url) => (toward ? url.split("#")[0] + "#" + toward : url);
   let saidTo = "";  // and where it would have gone (a browser that may not ask, Safari, may still go there)
   // go: to a deployment's page, by its entry in the list
   async function go(d, all) {
@@ -212,7 +218,7 @@
       if (!onSite) { location.href = `${SITE}deployments.html#open=${encodeURIComponent(d.fp || "")}`; return; }
       const t = d.fp ? await ticket(d.fp) : null;
       if (!t) { said = `Sign in to pung.live with the account ${d.name} is in, then press it again.`; open = true; draw(); return; }
-      const to = `${toDeployment(d, all)}&pt=${encodeURIComponent(t.pt)}&ps=${encodeURIComponent(t.ps)}`;
+      const to = aim(`${toDeployment(d, all)}&pt=${encodeURIComponent(t.pt)}&ps=${encodeURIComponent(t.ps)}`);
       // (a computer whose Pung opens no page on the home network, or that is away: said, not a browser's error).
       // Where this browser may not ask (Safari, an iPad), a failed ping says nothing, and opening the page is
       // allowed all the same: it is opened, not doubted ("try anyway" was every press on an iPad)
@@ -223,7 +229,7 @@
       location.href = to;
       return;
     }
-    location.href = toDeployment(d, all);
+    location.href = aim(toDeployment(d, all));
   }
   // pung.live's Deployments, with "#open=<fingerprint>": a deployment's page sent the visitor here for the
   // ticket a computer's page needs; and the same for the fleet's own links (deployments.js)
@@ -232,8 +238,23 @@
     if (d) { go(d, deployments()); return true; }
     return false;
   }
+  // choose: a step of the makers' way sends the player to a place on their Pung (section: setup, library,
+  // stacks, devices). One Pung that pung.live knows where to find is gone to at once; with more, the list opens
+  // and says what will open. False where there is nothing to choose from (the page then says where to add one).
+  function choose(section) {
+    toward = TOWARD[section] ? section : "";
+    const all = deployments(), ds = all.filter((d) => !d.self && d.addr);
+    if (!all.length) { toward = ""; return false; }
+    if (ds.length === 1 && all.length === 1) { go(ds[0], all); return true; }
+    open = true; find = ""; said = ""; saidTo = "";
+    ask();
+    draw();
+    const b = box.querySelector(".pls-btn");
+    if (b) { b.scrollIntoView({ block: "nearest" }); b.focus({ preventScroll: true }); }
+    return true;
+  }
   if (onSite) {
-    window.PungPlaces = { open: openByFp };
+    window.PungPlaces = { open: openByFp, choose };
     const m = /^#open=([0-9a-f]{64})$/.exec(location.hash);
     if (m) {
       history.replaceState(null, "", location.pathname + location.search);
@@ -363,7 +384,7 @@
         ${onSite ? GLOBE : led("on")}<span class="pls-name">${esc(onSite ? "pung.live" : here.name)}</span>${CARET}</button>
       <div class="pls-menu" role="menu" ${open ? "" : "hidden"}>
         <p class="pls-k">Switch to</p>${siteRow}
-        <hr><p class="pls-k">Your deployments</p>
+        <hr><p class="pls-k">Your deployments</p>${toward ? `<p class="pls-note pls-toward">Its ${esc(TOWARD[toward])} opens.</p>` : ""}
         ${ds.length > 6 ? `<input class="pls-find" type="search" placeholder="Find a deployment" aria-label="Find a deployment" value="${esc(find)}">` : ""}
         ${greyForLan() ? lan === "denied"
           ? `<p class="pls-note pls-lan">This browser keeps pung.live off your home network, so it cannot tell which ones are on. To change that: the icon left of the address, Site settings, Local network access.</p>`
@@ -372,7 +393,7 @@
         <hr><a class="pls-item" role="menuitem" href="${onSite ? esc((box.dataset.up || "") + "deployments.html") : SITE + "deployments.html"}"><span></span><span><b>Add a deployment</b><small>On pung.live, Deployments</small></span><span></span></a>
       </div>`;
     const btn = box.querySelector(".pls-btn"), menu = box.querySelector(".pls-menu");
-    btn.onclick = (e) => { e.stopPropagation(); open = !open; find = ""; said = ""; saidTo = ""; if (open) ask(); draw(); };
+    btn.onclick = (e) => { e.stopPropagation(); open = !open; find = ""; said = ""; saidTo = ""; toward = ""; if (open) ask(); draw(); };
     if (open) place(btn, menu);
     const lanBtn = box.querySelector("[data-lan]");
     if (lanBtn) lanBtn.onclick = (e) => { e.stopPropagation(); lanBtn.disabled = true; lanBtn.querySelector("small").textContent = "Answer your browser's question"; letLan(); };
@@ -394,7 +415,7 @@
     menu.style.top = r.bottom + 8 + "px";
     menu.style.maxHeight = Math.max(160, innerHeight - r.bottom - 20) + "px";
   }
-  const shut = () => { if (open) { open = false; draw(); } };
+  const shut = () => { if (open) { open = false; toward = ""; draw(); } };
   document.addEventListener("click", (e) => { if (!e.target.closest("[data-places]")) shut(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
   addEventListener("resize", shut);

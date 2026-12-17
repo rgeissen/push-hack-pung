@@ -252,7 +252,11 @@
   const B = { q: "", kind: "all", sort: "rank", module: "", maker: "", tag: "", mq: "",
     plays: true, stars: 0, days: 0, cert: true,
     pages: new Map(), total: 0, kinds: {}, mods: [], makers: [], tags: [], at: -1,
-    asked: 0, answered: 0, gen: -1, want: 0, first: 0, hold: 0, said: "", rest: 0 };
+    asked: 0, answered: 0, gen: -1, want: 0, first: 0, hold: 0, said: "", rest: 0,
+    // the makers' side of pung.live (site/makers.js): "Made by" is headed by You and All makers, and says
+    // where it stands (side: the options mount was given; you: the name the signed-in player shares under)
+    side: null, you: "" };
+  const byYou = () => !!(B.side && B.you && B.maker === B.you);
 
   function filterKey() {
     return [B.q, B.kind, B.sort, B.module, B.maker, B.tag, B.plays, B.stars, B.days, B.cert, B.collection || ""].join("\u0001");
@@ -578,7 +582,11 @@
     return `<button type="button" class="btn${big ? " primary" : ""}" data-get="${esc(o.id)}">Get${big ? " it" : ""}</button>`;
   }
 
+  // (the makers' side, and a maker's own page: a thing the signed-in player made is theirs, nothing to get. Their name
+  // is their account's alone, the pseudonym too, so the name says it. B.you is set there alone: PungFinder.you)
+  const yours = (o) => !!(B.you && o.by === B.you);
   function act(o) {
+    if (yours(o)) return `<span class="nb-here nb-yours">yours</span>`;
     if (PUBLIC) return getHTML(o, false);
     if (loadable(o)) return `<button type="button" class="btn primary" data-load="${esc(o.id)}">${loadWord()}</button>`;
     if (TAKES.has(o.id)) return takingHTML(o.id); // (a take running, of any kind: Pung's state, not this page's)
@@ -664,7 +672,7 @@
       ? (o.by ? esc(o.by) : "")
       : (o.modules && o.modules.length ? o.modules : [o.module]).filter(Boolean).map((m) => esc(modName(m))).join(", ");
     if (o.kind === "collection" && o.count) what = `${esc(plural(o.count, "preset"))} · ${what}`;
-    if (o.kind !== "module" && o.by) what += ` · from ${esc(o.by)}`;
+    if (o.kind !== "module" && o.by && !(B.side && B.maker)) what += ` · from ${esc(o.by)}`; // (narrowed to one maker, the page says whose)
     // (a stack whose maker offers the sounds it was made with: one press shows them, each to hear and to get)
     if (madeWith(o)) what += ` · <button type="button" class="nb-with" data-with>made with ${esc(plural(o.count, "sound"))}${o.by ? " of " + esc(o.by) + "’s" : ""}</button>`;
     const name = o.name || o.id.slice(0, 8), leaf = PL ? PL.leaf(o.tags) : "";
@@ -702,7 +710,10 @@
     set("collection", B.kinds.collection);
     const word = { preset: "preset", stack: "stack", module: "instrument", collection: "collection" }[B.kind] || "thing";
     $("nb-count").textContent = B.total ? `${B.total.toLocaleString()} ${word}${B.total === 1 ? "" : "s"}` : "nothing to show";
-    tall.style.height = `${Math.max(0, B.total) * ROWH}px`;
+    // (nothing to show: the sentence is the whole list, so the box is as tall as the sentence. Held at 0 px with the
+    // rows laid over it, the words were never seen, on any page: found 2026-12-17 with a maker's empty list)
+    tall.style.height = B.total ? `${B.total * ROWH}px` : "";
+    box.classList.toggle("nb-said", !B.total);
     if (!B.total) {
       box.style.transform = "translateY(0)";
       box.innerHTML = `<p class="note nb-none">${esc(empty())}</p>`;
@@ -762,6 +773,7 @@
   function empty() {
     if (B.said) return B.said;
     if (!PUBLIC && (!S.n || !S.n.member)) return "This deployment is not a member yet.";
+    if (byYou() && !(B.q || B.module || B.tag || B.stars || B.days)) return (B.side && B.side.emptyYou) || "Nothing you made is shared yet.";
     if (B.q || B.module || B.maker || B.tag || B.stars || B.days) return "Nothing here answers that. Try fewer words, or let go of a filter.";
     if (B.cert && B.rest) return "Nothing certified answers that. There is more that nobody at pung.live has looked at.";
     if (!PUBLIC && B.plays && B.kind === "preset") return "No presets yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
@@ -817,6 +829,8 @@
       ? `Showing what pung.live has certified. <b>${B.rest.toLocaleString()} more</b>
          ${B.rest === 1 ? "has" : "have"} not been looked at.
          <button type="button" id="nb-cert-all">Show ${B.rest === 1 ? "it" : "them"} too</button>`
+      : byYou() ? `Everything you share, certified or not: pung.live has not looked at <b>${B.rest.toLocaleString()}</b> of these yet.
+         <button type="button" id="nb-cert-all">Certified only</button>`
       : `Everything the network holds, certified or not: <b>${B.rest.toLocaleString()}</b> of these
          ${B.rest === 1 ? "has" : "have"} not been looked at by anybody at pung.live.
          <button type="button" id="nb-cert-all">Certified only</button>`;
@@ -865,16 +879,26 @@
       <span class="dot${m.here ? "" : " no"}" title="${m.here ? "installed here" : "not installed here"}"></span>
       <span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
       || `<li><span class="n" style="padding:4px 6px">nothing to narrow by</span></li>`;
-    makers.innerHTML = B.makers.slice(0, 24).map((m) => `<li><button type="button" data-maker="${esc(m.id)}" aria-pressed="${B.maker === m.id}">
+    // on the makers' side the list is headed by the player themselves and by everybody (the owner, 2026-12-17:
+    // "a switch in made by you to show all makers"): one control for mine, everyone's and one maker's
+    const others = B.side && B.you ? B.makers.filter((m) => m.id !== B.you) : B.makers;
+    const mine = B.makers.find((m) => m.id === B.you);
+    const youN = mine ? mine.count : byYou() ? B.total : "";
+    const head = !B.side ? "" : (B.you ? `<li class="nb-you"><button type="button" data-maker="${esc(B.you)}" aria-pressed="${byYou()}">
+      <span>You <small>${esc(B.you)}</small></span><span class="n">${youN === "" ? "" : youN}</span></button></li>` : "")
+      + `<li class="nb-all"><button type="button" data-maker="" aria-pressed="${!B.maker}"><span>All makers</span><span class="n"></span></button></li>`;
+    makers.innerHTML = head + (others.slice(0, 24).map((m) => `<li><button type="button" data-maker="${esc(m.id)}" aria-pressed="${B.maker === m.id}">
       <span>${esc(m.name)}</span><span class="n">${m.count}</span></button></li>`).join("")
-      || `<li><span class="n" style="padding:4px 6px">nobody yet</span></li>`;
+      || (B.side ? "" : `<li><span class="n" style="padding:4px 6px">nobody yet</span></li>`));
     mods.querySelectorAll("[data-mod]").forEach((b) => (b.onclick = () => {
       B.module = B.module === b.dataset.mod ? "" : b.dataset.mod;
       fresh(true);
     }));
     makers.querySelectorAll("[data-maker]").forEach((b) => (b.onclick = () => {
-      B.maker = B.maker === b.dataset.maker ? "" : b.dataset.maker;
+      // (the makers' side: a press chooses, as a switch does; elsewhere a second press lets go)
+      B.maker = B.side ? b.dataset.maker : B.maker === b.dataset.maker ? "" : b.dataset.maker;
       fresh(false);
+      if (B.side && B.side.changed) B.side.changed(B.maker);
     }));
   }
 
@@ -1152,11 +1176,23 @@
       PL.play(q[0], q);
       return q.length;
     },
-    mount(kind) {
+    // side: the makers' side of pung.live (site/makers.js): { you: the name the signed-in player shares under,
+    // by: the maker to begin with ("" for all),
+    // changed(maker): told when the player chooses another, emptyYou: what an empty list of their own says }.
+    // Everything is shown, certified or not: a maker looks at their own work, and at others', as it stands.
+    mount(kind, side) {
       wireBarOnce();
       if (PUBLIC) B.plays = false; // nothing plays "here": there is no deployment
       B.kind = kind || "all";
       B.module = B.maker = B.tag = "";
+      B.side = side || null;
+      if (B.side) {
+        B.maker = B.side.by || "";
+        B.you = B.side.you || "";
+        B.cert = false;
+        const sw = $("nb-cert");
+        if (sw) sw.checked = false;
+      }
       B.q = "";
       const q = $("nb-q");
       if (q) q.value = "";
@@ -1177,6 +1213,19 @@
       B.pages.clear();
       fresh(true);
     },
+    // you: the name the signed-in player shares under ("" when nobody is signed in); by: choose a maker ("" for
+    // all of them), as a press in the list does. Both for the makers' side (site/makers.js).
+    you(name, choose) {
+      B.you = name || "";
+      if (choose !== undefined) B.maker = choose;
+      fresh(true);
+    },
+    by(maker) {
+      if (B.maker === (maker || "")) return;
+      B.maker = maker || "";
+      fresh(true);
+    },
+    maker: () => B.maker,
   };
 
   // browse: called when the panel was read. The finder asks for itself.
