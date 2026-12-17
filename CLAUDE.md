@@ -1545,7 +1545,7 @@ this network by letting pung core participate as a client."*
   is not Pung's: it is Schwung's plugin ABI (`plugin_api_v1.h`), unchanged; Pung's layers sit above it and
   are optional for a module** (reworded 2026-11-28 on the owner's yes, after Schwung's author asked for it:
   before, the wording made the interface "the format's own"). If the ABI needs to grow, that is talked about
-  with Schwung, never written here. **Schwung on a Move is a platform, not "a hardware interface"**. The
+  with Schwung, never written here. **Schwung on a Move is a platform, not "a hardware interface"**; the MOVE is a kind of hardware interface since 2026-12-17 (the owner: "we must also introduce Schwung/Move as a hardware interface - in order to give back to the schwung community"): a row in the format's table, "An Ableton Move, under Schwung", which draws there itself; Pung draws nothing on a Move. Charles's conditions of 2026-12-10 hold for every word of it (factual credit, nothing joint or endorsed, problems to Pung). The
   picture is `docs/open-instrument/picture.html`, rendered to `picture.png` (WebKit at 1160 px, twice the
   size: the scratch `render-picture.py`). README, the skills and the site follow this wording.
 - **The Pung stack** (the owner's ambition, 2026-11-27): the modules, the host, how they appear in a DAW and
@@ -1588,7 +1588,7 @@ this network by letting pung core participate as a client."*
   Instrument format, Pung's own: no layer of it is any source's). **Where Schwung and its author are
   named, and nowhere else in what is public** (my choice, left to me): the README's second paragraph and
   its "Standing on"; on pung.live the foot and the Vision's credit paragraph; the Source filter and a
-  module's sheet; the format document's section on sources and its "What holds today" (every engine is
+  module's sheet; the format document's section on sources, its table of hardware interfaces (the Move's row, 2026-12-17) and its "What holds today" (every engine is
   loaded today through the plugin interface Schwung defined, `plugin_api_v1.h`, MIT: a fact, said once);
   the module skill where it names the header a module is compiled against; every licence notice; and,
   since 2026-12-01, each instrument's own page on pung.live (`instruments/<id>/`), whose "Made by" credits

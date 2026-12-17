@@ -132,10 +132,15 @@ interfaces may come in future"), each a hardware interface of its own:
 | A computer in a host: a window | the device's window in any VST3 host on a Mac or a PC (Live, Reaper, Bitwig) | 0.6.6 (Mac), 0.10.0 (PC) |
 | A computer in a host: Live's device chain | inline in the chain, through Pung's Max for Live device (`docs/PUNG-LIVE-WRAPPER.md`) | 0.9.0 |
 | A Push 3 in Control mode | the Push's display beside a Mac or a PC, through the same Max for Live device (Live 13) | 0.9.0 |
+| An Ableton Move | under Schwung (built on Schwung, MIT), the platform where the module format began: Schwung draws the instrument there, with the module's own Move interface (`ui.js`, in Schwung's format) or Schwung's default. Pung draws nothing on a Move | before Pung |
 
-A new kind joins this table, and nothing an instrument's maker wrote changes for it.
+A new kind joins this table, and nothing an instrument's maker wrote changes for it. The owner added the Move on
+2026-12-17: an engine in the module format plays there as it is, so whatever a maker builds for Pung can reach
+Move players through Schwung. Schwung is the platform on the Move, not one of Pung's interfaces: what it draws, and
+how a module is built and installed there, are Schwung's (its own documents), and a problem with Pung on a Move is
+Pung's to hear of.
 
-**One screen, shown by every kind.** What a maker designs is **the instrument's screen**: written once, in a
+**One screen, shown by every kind Pung draws.** What a maker designs is **the instrument's screen**: written once, in a
 screen file (`push_ui.js`, `docs/overrides.md`; the name is the first hardware's, which drew it first, and is kept),
 for a screen 960 x 160 with eight controls under it and a row of buttons above and below. That geometry is the
 format's screen, not one machine's: each kind shows the screen and reaches its controls in its own way (an
@@ -264,7 +269,7 @@ not change that interface and does not call it its own.
 | State | Holds for most modules; nothing checks the round trip for every module of the instrument catalog. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the instrument's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
-| Hardware interface | Four kinds ("The hardware interface"): a Push 3, a device's window in any VST3 host on a Mac (`docs/PUNG-MACOS.md`, "The device's window") or a PC (`docs/PUNG-WINDOWS.md`), Live's device chain and a Push 3 in Control mode (`docs/PUNG-LIVE-WRAPPER.md`). Default for every module, designed for some: one screen, the same on every kind, with the pointer and the keys where there are no encoders. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). |
+| Hardware interface | Five kinds ("The hardware interface"): four that Pung draws, a Push 3, a device's window in any VST3 host on a Mac (`docs/PUNG-MACOS.md`, "The device's window") or a PC (`docs/PUNG-WINDOWS.md`), Live's device chain and a Push 3 in Control mode (`docs/PUNG-LIVE-WRAPPER.md`), and an Ableton Move under Schwung, which draws there itself. On Pung's four: default for every module, designed for some: one screen, the same on every kind, with the pointer and the keys where there are no encoders. Segments, and modulation by segment, where a front panel declares them (56 of 132 modules). |
 | Web interface | A module's own page keeps rule 1 (it talks to the remote interface its source defines, which Pung serves unchanged). **Pung's default page does not**: it talks to Pung's own interface. |
 | What stands around | The governor knows which instruments rest, which run one at a time and what each costs from **a list of its own, by module** (`src/limits.go`), not from what the instrument says. |
 | Describing a module | No tool yet says how far a module goes. `scripts/dev-module.sh` and `scripts/render-check.sh` build one, play it and round-trip its state. |

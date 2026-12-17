@@ -25,8 +25,10 @@ layer by layer in `references/OPEN-INSTRUMENT.md`.
 
 A module is built from its source code for every kind of Pung. The reference build is a Push's (an x86_64
 Linux computer with glibc 2.35): it is the one you run, and the strictest. The catalog builds the same recipe
-for a Mac and a PC, and offers a module wherever its code builds. A module built for Move (ARM) has to be
-built again; its source code usually needs no change.
+for a Mac and a PC, and offers a module wherever its code builds. The same engine plays on an Ableton Move under
+Schwung (built on Schwung, MIT), where the module format began: there it is built for the Move's ARM processor and
+installed as Schwung's documents say, and a module built for Move has to be built again for Pung; its source code
+usually needs no change.
 
 ## Read first
 
