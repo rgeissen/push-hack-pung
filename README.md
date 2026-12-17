@@ -81,7 +81,7 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 ## Develop
 
 Pung is open, and every module on it is somebody's work. [pung.live/make.html](https://pung.live/make.html)
-is the way in, and [the maker's guide](https://pung.live/make-guide.html) has every step in detail.
+is the way in, and its guides have every step in detail: [instruments](https://pung.live/guide-instruments.html), [presets](https://pung.live/guide-presets.html) and [stacks](https://pung.live/guide-stacks.html).
 
 - **An instrument comes from a source**: a catalogue, a module format, or both. A module from a source Pung
   knows is played as it is, so one codebase can serve Pung and where it came from.
