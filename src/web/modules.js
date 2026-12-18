@@ -992,6 +992,12 @@
     if (kind && TYPE[kind]) {
       m.filter = kind;
       document.querySelectorAll("#mod-types button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.type === kind)));
+      // and the page's own cards (built in, until the catalog is read) narrow at once: no other kind shows meanwhile
+      const g = $("mod-grid");
+      if (g) {
+        g.querySelectorAll(".mod-kind").forEach((h) => h.remove());
+        g.querySelectorAll(".mod").forEach((el) => { if ((el.classList.contains("afx") ? "audio_fx" : el.classList.contains("midi") ? "midi_fx" : "sound_generator") !== kind) el.remove(); });
+      }
     }
     document.querySelectorAll("#mod-shows button").forEach((b) => (b.onclick = () => {
       m.show = m.show === b.dataset.show ? "all" : b.dataset.show;
