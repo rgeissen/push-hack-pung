@@ -167,6 +167,17 @@ def licence_of(mid, src):
         sp = spdx_of_text(text)
         if sp:
             return sp, noncommercial(sp, text), "licence file", files
+    # a repository of several modules, a folder each named by its id, keeps each module's licence in that folder
+    # (legsmechanical's suites: schwung-plank/plank, plank-player, plank-amp; the root holds none, 2026-12-17)
+    own = [f for f in files if f[0].count("/") == 1 and f[0].split("/")[0] == mid]
+    if own:
+        otext = "".join(open(p, errors="ignore").read(20000) for _, p in own)
+        declared = module_json(os.path.join(src, mid)).get("license", "")
+        if declared:
+            return declared, noncommercial(declared, otext), f"{mid}/src/module.json", files
+        sp = spdx_of_text(otext)
+        if sp:
+            return sp, noncommercial(sp, otext), f"licence file in {mid}/", files
     for p in glob.glob(os.path.join(src, "README*")):
         t = open(p, errors="ignore").read()
         m = re.search(r"(?im)^#+\s*licen[sc]e\s*\n+\s*(?:this project is licen[sc]ed under (?:the )?)?([A-Za-z0-9.+-]+)", t)
