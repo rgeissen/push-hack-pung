@@ -66,7 +66,7 @@
  },
  "frodhes": {
   "path": "../pung-forks/frodhes",
-  "why": "rgeissen's fork, branch pung-live-mod: live_mod, where the synth's own modulation has its controls now (Pung's live pictures); proposed upstream",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: live_mod, where the synth's own modulation has its controls now (Pung's live pictures); proposed upstream",
   "github_repo": "rgeissen/frodhes"
  },
  "move-anything-plaits": {
@@ -206,7 +206,7 @@
  },
  "TinyHouse": {
   "path": "../pung-forks/TinyHouse",
-  "why": "rgeissen's fork, branch pung-live-mod: live_mod, where the synth's own modulation has its controls now (Pung's live pictures); proposed upstream",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: live_mod, where the synth's own modulation has its controls now (Pung's live pictures); proposed upstream; and live_keys wt1..3_frame (the cycle each oscillator plays) and smp1..3_grains (the live grains) for its front panel (2026-12-17)",
   "github_repo": "rgeissen/TinyHouse"
  },
  "TinyK": {
@@ -226,7 +226,27 @@
  },
  "schwung-vial": {
   "path": "../pung-forks/schwung-vial",
-  "why": "rgeissen's fork, branch pung-live-mod: live_mod, every routed control from the engine's modulation readouts (as Vivace); proposed upstream",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: live_mod, every routed control from the engine's modulation readouts (as Vivace); proposed upstream",
   "github_repo": "rgeissen/schwung-vial"
+ },
+ "schwung-fivefold": {
+  "path": "../pung-forks/schwung-fivefold",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: in_peak (the folder's input peak) for the screen's live fold; not upstream",
+  "github_repo": "rgeissen/schwung-fivefold"
+ },
+ "orbit-rooms": {
+  "path": "../pung-forks/orbit-rooms",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: live_position, where the engine has the sound now (Pung's live pictures); not upstream",
+  "github_repo": "rgeissen/orbit-rooms"
+ },
+ "schwung-plank": {
+  "path": "../pung-forks/schwung-plank",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: live_string (where the string is stopped, its swing, the last pluck) for Plank's live screen; PLAYER and AMP unchanged; not upstream",
+  "github_repo": "rgeissen/schwung-plank"
+ },
+ "schwung-hatchet": {
+  "path": "../pung-forks/schwung-hatchet",
+  "why": "rgeissen's fork, branch pung-live-mod-2026-12-17: live_strings (each string's note, level and pick point, the hand) for Hatchet's live screen; PLAYER and AMP unchanged; not upstream",
+  "github_repo": "rgeissen/schwung-hatchet"
  }
 }

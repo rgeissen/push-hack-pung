@@ -130,7 +130,7 @@
     const q = m.q.trim().toLowerCase();
     return all.filter((x) =>
       (m.filter === "all" || x.component_type === m.filter) &&
-      (m.source === "all" || (m.source === "pung") === native(x)) &&
+      (m.source === "all" || (m.source === "pung") === fromPung(x)) &&
       (m.runs === "all" || (x.runs_on || []).includes(m.runs)) &&
       (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x))) &&
       (!m.by || madeBy(x, m.by)) &&
@@ -139,7 +139,10 @@
 
   // Written for Pung itself. Only that is marked (the owner, 2026-11-27: where a module's code came from is its
   // credit, in its sheet, not a category of the page; a module from another source carries no mark).
-  const native = (x) => x.origin === "pung";
+  // (a catalog from 2026-12-17 says it: an instrument Pung's catalog takes from its maker is source Pung, not native)
+  const native = (x) => (x.native !== undefined ? !!x.native : x.origin === "pung");
+  // its source, as the Source filter counts it: Pung's catalog (native, or from its maker) or Schwung's
+  const fromPung = (x) => x.origin === "pung";
   // a takeover: its surface on the Push is an app of its own
   const surfaceChip = (x) => (x.surface_app
     ? `<span class="surface-kind${x.surface_app_installed ? "" : " missing"}" title="${x.surface_app_installed ? "Its surface on the Push is the " + esc(x.surface_app) + " app" : "Its surface is the " + esc(x.surface_app) + " app, which is not installed on this Push: Pung's own view opens"}">Takeover</span>`
@@ -178,8 +181,8 @@
     const all = (d && d.modules || []).filter((x) => x.supported);
     const counts = { installed: all.filter((x) => x.installed).length, updates: all.filter((x) => x.status === "update").length };
     setText("mod-count-installed", counts.installed);
-    setText("mod-count-pung", all.filter(native).length);
-    setText("mod-count-schwung", all.filter((x) => !native(x)).length);
+    setText("mod-count-pung", all.filter(fromPung).length);
+    setText("mod-count-schwung", all.filter((x) => !fromPung(x)).length);
     setText("mod-count-updates", counts.updates);
     // Runs on (pung.live): a button for each platform whose pack was read, the group only when there is a choice
     const plats = (d && d.catalog && d.catalog.platforms) || [];

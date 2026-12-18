@@ -1,5 +1,5 @@
 {
- "_about": "Schwung modules that are not in Schwung's own catalog yet, built from their repositories like every other. Same entry shape as Schwung's module-catalog.json. component_type is what Pung files the module as; a module that is something else on Move says so in its module.json (\"pung\": {\"component_type\": ...}, docs/push-module-builds.md).",
+ "_about": "Schwung modules that are not in Schwung's own catalog yet, built from their repositories like every other. Same entry shape as Schwung's module-catalog.json. component_type is what Pung files the module as; a module that is something else on Move says so in its module.json (\"pung\": {\"component_type\": ...}, docs/push-module-builds.md). An entry with \"pending\" is in an open pull request to Schwung's catalog (its maker has released it): it leaves this list when the pull request is merged, and the merge script refuses an id both lists hold. An entry with \"source\": \"maker\" is an instrument Pung's catalog takes from its maker directly, outside Schwung's catalog (source Pung, not Pung native: the owner, 2026-12-17).",
  "modules": [
   {
    "id": "stacks",
@@ -13,6 +13,155 @@
    "tags": [
     "chords"
    ]
+  },
+  {
+   "id": "plank",
+   "name": "Plank",
+   "description": "Physically modeled electric bass, ported from OneTrick CHONK (Punk Labs LLC): a waveguide string with a movable pickup, finger, pick and slap, mute, legato, glide, slides and alternate picking.",
+   "author": "legsmechanical",
+   "component_type": "sound_generator",
+   "subcategory": "physical-modeling",
+   "tags": [
+    "bass",
+    "mono"
+   ],
+   "github_repo": "legsmechanical/schwung-plank",
+   "default_branch": "main",
+   "asset_name": "plank-module.tar.gz",
+   "min_host_version": "1.7.3",
+   "pending": "charlesvestal/schwung#761"
+  },
+  {
+   "id": "plank-player",
+   "name": "Plank PLAYER",
+   "description": "A bass player for Plank: hold a chord and it plays a genre's bass line, or play and it plays your line the way that genre's bassist would (finger, pick or slap, mutes, ghosts, slides). Its presets set up the whole rig. Installs Plank and Plank AMP with it.",
+   "author": "legsmechanical",
+   "component_type": "midi_fx",
+   "subcategory": "arpeggiator",
+   "tags": [
+    "bass",
+    "generative"
+   ],
+   "github_repo": "legsmechanical/schwung-plank",
+   "default_branch": "main",
+   "asset_name": "plank-player-module.tar.gz",
+   "min_host_version": "1.7.3",
+   "requires_modules": [
+    "plank",
+    "plank-amp"
+   ],
+   "pending": "charlesvestal/schwung#761"
+  },
+  {
+   "id": "plank-amp",
+   "name": "Plank AMP",
+   "description": "A light bass amp: an Ampeg SVT preamp, a SansAmp Bass Driver DI, a Microtubes-style drive, Clean, Vintage and Sub, with 8x10, 4x10 and 1x15 cabinets, Blend, Comp, Width and Room.",
+   "author": "legsmechanical",
+   "component_type": "audio_fx",
+   "subcategory": "distortion-saturation",
+   "tags": [
+    "bass",
+    "vintage-emulation"
+   ],
+   "github_repo": "legsmechanical/schwung-plank",
+   "default_branch": "main",
+   "asset_name": "plank-amp-module.tar.gz",
+   "min_host_version": "1.7.3",
+   "pending": "charlesvestal/schwung#761"
+  },
+  {
+   "id": "hatchet",
+   "name": "Hatchet",
+   "description": "Physically modeled six-string electric guitar: waveguide strings derived from OneTrick CHONK (Punk Labs LLC), eleven pickup configurations, palm mute, hammer-ons, slides and string noise.",
+   "author": "legsmechanical",
+   "component_type": "sound_generator",
+   "subcategory": "physical-modeling",
+   "tags": [
+    "polyphonic"
+   ],
+   "github_repo": "legsmechanical/schwung-hatchet",
+   "default_branch": "main",
+   "asset_name": "hatchet-module.tar.gz",
+   "min_host_version": "1.7.3",
+   "pending": "charlesvestal/schwung#761"
+  },
+  {
+   "id": "hatchet-player",
+   "name": "Hatchet PLAYER",
+   "description": "A guitarist for Hatchet: hold a chord and it plays a genre's patterns, or play and it strums, voices and mutes the way that genre's guitarist would. Its presets set up the whole rig. Installs Hatchet and Hatchet AMP with it.",
+   "author": "legsmechanical",
+   "component_type": "midi_fx",
+   "subcategory": "arpeggiator",
+   "tags": [
+    "chord",
+    "generative"
+   ],
+   "github_repo": "legsmechanical/schwung-hatchet",
+   "default_branch": "main",
+   "asset_name": "hatchet-player-module.tar.gz",
+   "min_host_version": "1.7.3",
+   "requires_modules": [
+    "hatchet",
+    "hatchet-amp"
+   ],
+   "pending": "charlesvestal/schwung#761"
+  },
+  {
+   "id": "hatchet-amp",
+   "name": "Hatchet AMP",
+   "description": "A light guitar amp and cabinet from Guitarix's tube, tone-stack and cabinet models: Clean, Chime, Crunch, Lead, Metal and Heavy, with Width and Room.",
+   "author": "legsmechanical",
+   "component_type": "audio_fx",
+   "subcategory": "distortion-saturation",
+   "tags": [
+    "vintage-emulation"
+   ],
+   "github_repo": "legsmechanical/schwung-hatchet",
+   "default_branch": "main",
+   "asset_name": "hatchet-amp-module.tar.gz",
+   "min_host_version": "1.7.3",
+   "pending": "charlesvestal/schwung#761"
+  },
+  {
+   "id": "fivefold",
+   "name": "5Fold",
+   "description": "West coast wavefolder modeled on the Buchla 259: five folding cells in parallel, with input drive, symmetry, a clean low band and a tone filter. Light on CPU.",
+   "author": "legsmechanical",
+   "component_type": "audio_fx",
+   "subcategory": "distortion-saturation",
+   "github_repo": "legsmechanical/schwung-fivefold",
+   "default_branch": "main",
+   "asset_name": "fivefold-module.tar.gz",
+   "min_host_version": "1.5.0",
+   "pending": "charlesvestal/schwung#760"
+  },
+  {
+   "id": "esspee",
+   "name": "Esspee",
+   "description": "48 performance effects for Schwung, powered by the dm-404 software models.",
+   "author": "James Draper",
+   "component_type": "audio_fx",
+   "subcategory": "multi-fx",
+   "github_repo": "draperjames/esspee",
+   "default_branch": "main",
+   "asset_name": "esspee-module.tar.gz",
+   "min_host_version": "1.9.4",
+   "pending": "charlesvestal/schwung#746"
+  },
+  {
+   "id": "orbit-rooms",
+   "name": "Orbit Rooms",
+   "description": "Fixed spatial positioning, stereo motion, Doppler and room effects: a sound placed or moving around you, in a room",
+   "author": "OnjMusic",
+   "component_type": "audio_fx",
+   "github_repo": "OnjLouis/orbit-rooms",
+   "default_branch": "main",
+   "subcategory": "modulation",
+   "tags": [
+    "stereo",
+    "spatial"
+   ],
+   "source": "maker"
   }
  ]
 }

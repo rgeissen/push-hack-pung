@@ -30,7 +30,8 @@ if [ "${1:-}" = fetch ]; then
     python3 - "$CATALOG" > build/repos.txt <<'EOF'
 import json, sys
 seen = set()
-for m in json.load(open(sys.argv[1]))["modules"]:
+# Schwung's catalog, and what Pung adds beside it (scripts/extra-catalog.json: pending pull requests, makers' own)
+for m in json.load(open(sys.argv[1]))["modules"] + json.load(open("scripts/extra-catalog.json"))["modules"]:
     r = m.get("github_repo")
     if r and r not in seen:
         seen.add(r)

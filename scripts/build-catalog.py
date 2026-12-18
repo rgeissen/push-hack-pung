@@ -72,6 +72,15 @@ try:
         SCHWUNG_CAT[_x["id"]] = _x
 except (OSError, ValueError, KeyError):
     pass
+# Schwung modules its catalog does not list yet, and instruments Pung's catalog takes from their makers directly
+# (scripts/extra-catalog.json): their category and tags, and which of them come from their maker
+EXTRA = {}
+try:
+    for _x in json.load(open(os.path.join(ROOT, "scripts", "extra-catalog.json")))["modules"]:
+        EXTRA[_x["id"]] = _x
+        SCHWUNG_CAT.setdefault(_x["id"], _x)
+except (OSError, ValueError, KeyError):
+    pass
 RELEASES = {}
 _rel = os.path.join(WORK, "schwung-release-metadata.json")
 try:
@@ -444,7 +453,11 @@ for m in mods:
 
     entry = {k: m[k] for k in ("id", "name", "version", "component_type", "install_subdir", "description", "author", "requires", "requires_modules")}
     # a module written for the Push (native/), or one built from a Schwung module
-    entry["origin"] = "pung" if m["source"].get("native") else "schwung"
+    # source Pung: written for Pung (native/), or taken from its maker directly (extra-catalog.json "source": "maker");
+    # only the first is Pung native (the owner, 2026-12-17: Orbit Rooms). A Pung before this read origin "pung" as native.
+    maker_direct = EXTRA.get(mid, {}).get("source") == "maker"
+    entry["origin"] = "pung" if m["source"].get("native") or maker_direct else "schwung"
+    entry["native"] = bool(m["source"].get("native"))
     # a takeover module: its surface on Push is a Push Hack app (module.json "pung": {"surface_app"})
     if (mj.get("pung") or {}).get("surface_app"):
         entry["surface_app"] = mj["pung"]["surface_app"]
