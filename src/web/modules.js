@@ -35,6 +35,7 @@
     midi_fx: { label: "MIDI FX", plural: "MIDI FX", cls: "midi" },
   };
   const STATE = { queued: "Waiting", downloading: "Downloading", verifying: "Checking", unpacking: "Unpacking", testing: MAC ? `Testing on this ${HERE}` : "Testing on the Push" };
+  const KIND_ORDER = ["sound_generator", "audio_fx", "midi_fx"];   // (the order every page names the three types in)
   const PUBLIC = document.body.dataset.public === "1";
   // MOVE: Pung Sync on an Ableton Move beside Schwung (docs/PUNG-MOVE.md). The instruments are Schwung's:
   // installed, updated and removed in Schwung Manager, where each has its page; Pung lists them and keeps
@@ -210,7 +211,26 @@
       // keep the cards (and the focus) where they are; replace what changed
       const keep = new Map([...grid.querySelectorAll(".mod")].map((el) => [el.dataset.id, el]));
       grid.innerHTML = "";
-      list.forEach((x) => {
+      // by kind, while every kind is shown (the owner, 2026-12-18: the Instruments pages and a maker's page "by kind",
+      // "make it a worldclass ux experience"): a section each, the kind in its colour with how many, the cards by name.
+      // One kind chosen is its own heading already: no section then.
+      const grouped = m.filter === "all";
+      const byName = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: "base" });
+      const order = grouped
+        ? KIND_ORDER.concat([...new Set(list.map((x) => x.component_type))].filter((k) => !KIND_ORDER.includes(k)))
+          .flatMap((k) => list.filter((x) => x.component_type === k).sort(byName))
+        : list.slice().sort(byName);
+      let kindNow = null;
+      order.forEach((x) => {
+        if (grouped && x.component_type !== kindNow) {
+          kindNow = x.component_type;
+          const t = TYPE[kindNow] || { plural: String(kindNow || "Other"), cls: "" };
+          const n = list.filter((y) => y.component_type === kindNow).length;
+          const h = document.createElement("h3");
+          h.className = "mod-kind " + t.cls;
+          h.innerHTML = `<span>${esc(t.plural)}</span><em>${n}</em>`;
+          grid.appendChild(h);
+        }
         const html = card(x);
         let el = keep.get(x.id);
         if (!el || el.dataset.sig !== html) {

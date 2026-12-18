@@ -13,7 +13,7 @@
   --ink: #0b0c0d; --panel: #121416; --raise: #181b1e; --raise2: #1f2327; --line: #2a2f34; --line2: #3a4047;
   --fg: #eceef0; --muted: #8b929b; --faint: #5c636b;
   --amber: #ff8a1f; --slot: #ff8a1f; --native: #ff4a2b; --steel: #8ea3ba;
-  --midi: #a391ff; --inst: #ff8a1f; --afx: #33d1a4; --warn: #ff5a4e; --ok: #33d1a4;
+  --midi: #a391ff; --inst: #ff8a1f; --inst-ink: #ffa451; --afx: #33d1a4; --warn: #ff5a4e; --ok: #33d1a4;
   --mod: #3cc8e6; --live: #3cc8e6;
   /* caution: something wants the player's attention (missing, lacking, late). The same orange as the accent here, under
      a name of its own, so that a page whose accent is another colour (pung.live's makers' pages: site/persp.css) still
@@ -34,14 +34,14 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) { --ink: #eef0f1; --panel: #ffffff; --raise: #e9ecef; --raise2: #dde1e5; --line: #d3d8dd; --line2: #b9c0c7;
   --fg: #15171a; --muted: #565d66; --faint: #7d858e;
-  --amber: #d6600a; --slot: #d6600a; --inst: #d6600a; --native: #c8381c; --steel: #4d6680;
+  --amber: #d6600a; --slot: #d6600a; --inst: #d6600a; --inst-ink: #a84c05; --native: #c8381c; --steel: #4d6680;
   --midi: #5b46c9; --afx: #12805c; --warn: #c2352a; --ok: #12805c; --mod: #08809f; --live: #08809f;
   --caution: #a84c05;   /* (the light theme's caution is text on a light ground: the darker orange reads, 5.6:1) */
   --amber-hi: #a84c05; --on-amber-hi: #fff; --dots: #0000000d; --barbg: rgba(255, 255, 255, .94); color-scheme: light; }
 }
 :root[data-theme="light"] { --ink: #eef0f1; --panel: #ffffff; --raise: #e9ecef; --raise2: #dde1e5; --line: #d3d8dd; --line2: #b9c0c7;
   --fg: #15171a; --muted: #565d66; --faint: #7d858e;
-  --amber: #d6600a; --slot: #d6600a; --inst: #d6600a; --native: #c8381c; --steel: #4d6680;
+  --amber: #d6600a; --slot: #d6600a; --inst: #d6600a; --inst-ink: #a84c05; --native: #c8381c; --steel: #4d6680;
   --midi: #5b46c9; --afx: #12805c; --warn: #c2352a; --ok: #12805c; --mod: #08809f; --live: #08809f;
   --caution: #a84c05;   /* (the light theme's caution is text on a light ground: the darker orange reads, 5.6:1) */
   --amber-hi: #a84c05; --on-amber-hi: #fff; --dots: #0000000d; --barbg: rgba(255, 255, 255, .94); color-scheme: light; }
@@ -1897,3 +1897,14 @@ body.wt-holding #offline { display: none !important; }
    finder's own form, under the toolbar, as the makers' Presets and Stacks have it in their rail */
 .view.modules .mod-made { margin: 14px 0 4px; }
 .view.modules .mod-made .kicker { min-width: 0; }
+
+/* the catalog's cards by kind (modules.js, render): a section each across the grid, the kind in its colour with how
+   many, a hairline under it; the first one sits close under the toolbar */
+.mod-grid > .mod-kind { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; margin: 26px 0 0; padding: 0 2px 10px;
+  border-bottom: 1px solid var(--line); font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+.mod-grid > .mod-kind:first-child { margin-top: 6px; }
+.mod-grid > .mod-kind { scroll-margin-top: calc(var(--barh, 57px) + 16px); }   /* (under the sticky bar, never behind it) */
+.mod-grid > .mod-kind span { color: var(--inst-ink); }   /* (the orange as text: it reads on the light ground, 4.5:1) */
+.mod-grid > .mod-kind.afx span { color: var(--afx); }
+.mod-grid > .mod-kind.midi span { color: var(--midi); }
+.mod-grid > .mod-kind em { font-style: normal; color: var(--muted); letter-spacing: .06em; }
