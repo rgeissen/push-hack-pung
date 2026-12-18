@@ -43,6 +43,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
@@ -66,6 +67,13 @@ type registry struct {
 	Contract int                            `json:"contract"`
 	MidiFX   []string                       `json:"midi_fx"` // the selector's steps after "none"
 	Modules  map[string]map[string][]string `json:"modules"` // module -> kind -> its parameters' keys, in order
+	// Varies: the parameters whose meaning follows the module's sound (its
+	// controls change with it: follow.go), each with the name a host shows
+	// for it for good ("": one made of its key). Module -> key -> name. A
+	// host is given such a parameter as a neutral one (0 to 100 %, that
+	// name), and Pung turns its value into the control it is now. Only ever
+	// grows, as the rest does.
+	Varies map[string]map[string]string `json:"varies,omitempty"`
 }
 
 //go:embed registry.json
@@ -110,12 +118,22 @@ func (a *registry) appends(b *registry) bool {
 			}
 		}
 	}
+	for mod, keys := range a.Varies {
+		for k, name := range keys {
+			if now, ok := b.Varies[mod][k]; !ok || now != name {
+				return false // what a host is shown of a parameter changes
+			}
+		}
+	}
 	return true
 }
 
 // size: how much a registry holds (to tell the further grown of two)
 func (r *registry) size() int {
 	n := len(r.MidiFX)
+	for _, keys := range r.Varies {
+		n += len(keys)
+	}
 	for _, kinds := range r.Modules {
 		for _, keys := range kinds {
 			n += 1 + len(keys)
@@ -222,7 +240,10 @@ func contractClass(reg *registry, name, kind, category, module, folder string, c
 	}
 	// its own parameters at their registry numbers
 	at := map[int]int{} // index in ps -> position
+	varies := reg.Varies[module]
+	var follows []int // the positions of the ones that follow the sound
 	for _, k := range keys {
+		vname, varying := varies[k]
 		switch i, has := byKey[k]; {
 		case k == outChIdentity && kind == livedevice.MIDI:
 			ch := livedevice.Param{Name: "MIDI Out Ch", Key: "outch", Type: "enum", Role: "outch", Max: 15}
@@ -230,6 +251,24 @@ func contractClass(reg *registry, name, kind, category, module, folder string, c
 				ch.Options = append(ch.Options, fmt.Sprintf("Ch. %d", n))
 			}
 			add(ch, nil, "outch")
+		case varying:
+			// a neutral parameter, the same whatever the sound: the module's
+			// control of the moment is what its value is turned into
+			// (devices.go, metaOf); here, as the probe has it, or none
+			p, m := neutralParam(prefix, k, vname, module)
+			var now *paramMeta
+			if has {
+				p.Default, now = ps[i].Default, ps[i].meta // (the value a fresh instance has)
+			}
+			pos := add(p, m, "")
+			if has {
+				at[i] = pos
+			}
+			if sc.base == nil {
+				sc.base = map[string]*paramMeta{}
+			}
+			sc.base[p.Key] = now
+			follows = append(follows, pos)
 		case has:
 			at[i] = add(ps[i].Param, ps[i].meta, "")
 		default:
@@ -257,6 +296,25 @@ func contractClass(reg *registry, name, kind, category, module, folder string, c
 		if len(row) > 0 {
 			pages = append(pages, row)
 		}
+	}
+	// the ones that follow the sound and are no control of the probe's go
+	// beside the first of them that is (Esspee: its six on one page, though
+	// the effect it starts with has three), while that page has room
+	for pi, row := range pages {
+		has := false
+		for _, pos := range row {
+			has = has || slices.Contains(follows, pos)
+		}
+		if !has {
+			continue
+		}
+		for _, pos := range follows {
+			if !seen[pos] && len(pages[pi]) < 8 {
+				seen[pos] = true
+				pages[pi] = append(pages[pi], pos)
+			}
+		}
+		break
 	}
 	var rest []int
 	for pos, p := range c.Params {
@@ -355,6 +413,28 @@ func contractClass(reg *registry, name, kind, category, module, folder string, c
 		}
 	}
 	return out, true
+}
+
+// neutralParam: a parameter whose meaning follows the module's sound, as a
+// host is given it for good: a name that holds for every sound (the
+// registry's, else one made of its key), 0 to 100 %. Its meta is the same
+// neutral range: what it sets is the module's control of the moment
+// (devices.go, metaOf).
+func neutralParam(prefix, key, name, module string) (livedevice.Param, *paramMeta) {
+	if name == "" {
+		name = nameOfKey(key)
+	}
+	m := &paramMeta{Key: key, Name: name, Type: "float", Min: 0, Max: 1, Unit: "%", module: module}
+	return livedevice.Param{Name: name, Key: prefix + ":" + key, Type: "float", Min: 0, Max: 1, Unit: "%"}, m
+}
+
+// nameOfKey: "control_1" -> "Control 1"
+func nameOfKey(key string) string {
+	words := strings.FieldsFunc(key, func(r rune) bool { return r == '_' || r == '-' })
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
 }
 
 // legacySuffix: how a device from before the contract is named, on the

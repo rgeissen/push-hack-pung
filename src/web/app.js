@@ -1010,6 +1010,9 @@
     if (!state.info || !state.info.module || document.hidden || state.dev < 0 || document.body.dataset.view !== "devices") return;
     let r;
     try { r = await api(`${state.base}/component/${state.comp}/values`); } catch (e) { return; }
+    // the module said other controls (its sound chose them: Esspee's effect, a PLAYER's style): the
+    // panel is built again from them, as the Push's view is
+    if ((r.contract || 0) !== (state.info.contract || 0)) { loadPanel(); return; }
     const changed = {};
     Object.entries(r.values || {}).forEach(([k, v]) => {
       if (state.values[k] !== v && !(k in pending)) { state.values[k] = v; changed[k] = v; }

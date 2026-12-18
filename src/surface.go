@@ -177,8 +177,13 @@ type surface struct {
 	// segAt: where the shown panel drew its segments this frame (g.segment)
 	segAt map[string][4]int
 
-	meta      map[string]*compMeta // slot|prefix|module
-	vals      map[string]string    // slot|prefix:key
+	meta map[string]*compMeta // slot|prefix|module
+	// devMeta: by chain slot, a device's own metadata where its controls
+	// have followed its sound (follow.go), for the reading it was built from
+	devMeta map[int]devMetaEntry
+	// shownDev: Pung's device for the device the view shows (refreshLive)
+	shownDev  *device
+	vals      map[string]string // slot|prefix:key
 	positions []position
 	lastVals  time.Time
 	lastPos   time.Time
@@ -612,7 +617,8 @@ func (u *surface) selected() (position, bool) {
 	return position{}, false
 }
 
-// metaFor returns the component's metadata, read once per loaded module.
+// metaFor returns the component's metadata: the module's, read once per
+// module, or the shown device's own where its controls follow its sound.
 func (u *surface) metaFor(p position) *compMeta {
 	if p.Module == "" || p.Kind == "add" {
 		return nil
@@ -620,26 +626,70 @@ func (u *surface) metaFor(p position) *compMeta {
 	if p.Kind == "other" {
 		return nil
 	}
-	if u.liveActive() { // a Live device: the module's metadata, read once per module
+	if u.liveActive() { // a Live device
 		m, ok := findModule(u.h.modulesDir, p.Module)
 		if !ok {
 			return nil
 		}
-		k := "live|" + m.ID
-		if cm, ok := u.meta[k]; ok {
-			return cm
-		}
-		cm, ok := u.h.probeMeta(m)
-		cm = liveBanks(cm)
-		if set := u.ov.get(u.h.modulesDir, m.ID); set != nil && set.failed == "" && len(set.compartments) > 0 {
-			cm = withCompartments(cm, set.compartments, set.unused)
-		}
-		if ok { // a probe that could not run is asked again
-			u.meta[k] = cm
-		}
+		cm, _ := u.liveMeta(m, u.metaDevice())
 		return cm
 	}
 	return nil
+}
+
+// devMetaEntry: a device's own metadata as the view works from it
+type devMetaEntry struct {
+	d   *device
+	gen uint64
+	cm  *compMeta
+}
+
+// metaDevice: the device whose controls the view shows (a window's own, or
+// the one selected in Live), nil where none is known
+func (u *surface) metaDevice() *device {
+	if u.win != nil {
+		return u.win
+	}
+	return u.shownDev
+}
+
+// liveMeta: the metadata the view works from for a device of module m: its
+// pages as its device in Live has them, its compartments in. The module's,
+// read once per module (false: its probe could not run, and is asked again)
+// while d's controls are what the module said first; d's own, as they are
+// now, where they have followed its sound since (follow.go). Caller holds u.mu.
+func (u *surface) liveMeta(m ModuleInfo, d *device) (*compMeta, bool) {
+	set := u.ov.get(u.h.modulesDir, m.ID)
+	withComps := set != nil && set.failed == "" && len(set.compartments) > 0
+	if d != nil && d.c != nil && d.s != nil && d.c.module == m.ID {
+		if cur, gen := d.controls(); cur != nil {
+			if e, ok := u.devMeta[d.s.Index]; ok && e.d == d && e.gen == gen {
+				return e.cm, true
+			}
+			cm := liveBanks(cur)
+			if withComps {
+				cm = withCompartments(cm, set.compartments, set.unused)
+			}
+			if u.devMeta == nil {
+				u.devMeta = map[int]devMetaEntry{}
+			}
+			u.devMeta[d.s.Index] = devMetaEntry{d: d, gen: gen, cm: cm}
+			return cm, true
+		}
+	}
+	k := "live|" + m.ID
+	if cm, ok := u.meta[k]; ok {
+		return cm, true
+	}
+	cm, ok := u.h.probeMeta(m)
+	cm = liveBanks(cm)
+	if withComps {
+		cm = withCompartments(cm, set.compartments, set.unused)
+	}
+	if ok { // a probe that could not run is asked again
+		u.meta[k] = cm
+	}
+	return cm, ok
 }
 
 // liveBanks: the module's banks as its device in Live has them. A key with
@@ -771,12 +821,14 @@ type compartmentPage struct {
 	Screen bool `json:"screen,omitempty"`
 }
 
-// compartmentsOf: a module's compartments, declared ones else its banks (a
-// generic bank is a compartment too), and the one the Push shows for this
-// module now ("" when the Pung view shows something else).
-func (u *surface) compartmentsOf(module string) ([]compartmentInfo, string) {
+// compartmentsOf: a device's compartments, its module's declared ones else
+// its banks (a generic bank is a compartment too: the device's own where its
+// controls follow its sound), and the one the Push shows for this module now
+// ("" when the Pung view shows something else).
+func (u *surface) compartmentsOf(d *device) ([]compartmentInfo, string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	module := d.c.module
 	var out []compartmentInfo
 	if set := u.ov.get(u.h.modulesDir, module); set != nil && set.failed == "" && len(set.compartments) > 0 {
 		for _, c := range set.compartments {
@@ -792,8 +844,8 @@ func (u *surface) compartmentsOf(module string) ([]compartmentInfo, string) {
 			// (a page's own screen does not make the compartment's web section a screen)
 		}
 	} else if m, ok := findModule(u.h.modulesDir, module); ok {
-		if cm, _ := u.h.probeMeta(m); cm != nil {
-			for i, b := range liveBanks(cm).Banks {
+		if cm, _ := u.liveMeta(m, d); cm != nil {
+			for i, b := range cm.Banks {
 				out = append(out, compartmentInfo{ID: fmt.Sprintf("bank%d", i+1), Label: b.Name, Keys: b.Keys})
 			}
 		}
@@ -1477,7 +1529,7 @@ func (u *surface) jogPress() {
 }
 
 // forgetMeta drops cached metadata after a module changed.
-func (u *surface) forgetMeta() { u.meta = map[string]*compMeta{} }
+func (u *surface) forgetMeta() { u.meta, u.devMeta = map[string]*compMeta{}, nil }
 
 func (u *surface) turn(enc, delta int) {
 	tracef("the view: encoder %d turned by %d", enc, delta)
@@ -2292,6 +2344,8 @@ func (u *surface) refreshLive() {
 		return // nothing of another device's: the frame holds (holdFrame)
 	}
 	u.liveReady = true
+	pd, pprefix := u.pungDevice() // once: it is the same device for every parameter
+	u.shownDev = pd               // (whose controls the view shows: metaFor)
 	cm := u.metaFor(sel)
 	if cm == nil {
 		return
@@ -2313,7 +2367,6 @@ func (u *surface) refreshLive() {
 			}
 		}
 	}
-	pd, pprefix := u.pungDevice() // once: it is the same device for every parameter
 	for _, lp := range dev.Params {
 		if lp.Max <= lp.Min {
 			continue
@@ -2381,8 +2434,10 @@ func (u *surface) refreshLive() {
 func liveParamKey(d *device, prefix string, sel position, cm *compMeta, lp liveParam) string {
 	if d != nil && d.c.module == sel.Module && lp.I >= 1 && lp.I-1 < len(d.c.order) {
 		if pi := d.c.order[lp.I-1]; pi < len(d.c.Params) {
+			// (the name Live lists is the class's: a control that follows its
+			// sound has a neutral one there, and its own here: follow.go)
 			if k, ok := strings.CutPrefix(d.c.Params[pi].Key, prefix+":"); ok {
-				if m := cm.Params[k]; m != nil && m.Name == lp.Name {
+				if cm.Params[k] != nil && d.c.Params[pi].Name == lp.Name {
 					return k
 				}
 			}
@@ -2428,7 +2483,8 @@ func (u *surface) pungDevice() (*device, string) {
 // band. The same overlay as the Push's draws it, so it is drawn under u.mu.
 // page: a page of the compartment with a screen of its own (Nodal Red's
 // Morph pages), or -1 for the compartment's.
-func (u *surface) compartmentScreen(module, id string, page int, get func(string) (string, bool)) (*image.NRGBA, error) {
+func (u *surface) compartmentScreen(d *device, id string, page int, get func(string) (string, bool)) (*image.NRGBA, error) {
+	module := d.c.module
 	m, ok := findModule(u.h.modulesDir, module)
 	if !ok {
 		return nil, fmt.Errorf("no module %s", module)
@@ -2450,7 +2506,10 @@ func (u *surface) compartmentScreen(module, id string, page int, get func(string
 	if scr == nil {
 		return nil, fmt.Errorf("%s has no screen %q", module, id)
 	}
-	cm, _ := u.h.probeMeta(m)
+	cm, _ := d.controls() // the device's controls where they have followed its sound (follow.go)
+	if cm == nil {
+		cm, _ = u.h.probeMeta(m)
+	}
 	if cm == nil {
 		return nil, fmt.Errorf("no metadata for %s", module)
 	}

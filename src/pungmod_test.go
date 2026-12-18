@@ -18,6 +18,7 @@ type fakeChain struct {
 	mu     sync.Mutex
 	vals   map[string]string
 	onGet  func(k string)
+	onSet  func(f *fakeChain, k, v string) // what the module does when written to (under mu)
 	writes int
 }
 
@@ -52,6 +53,9 @@ func useFakeChain(t *testing.T, vals map[string]string) *fakeChain {
 			defer f.mu.Unlock()
 			f.vals[k] = v
 			f.writes++
+			if f.onSet != nil {
+				f.onSet(f, k, v)
+			}
 		}
 		chainGetAround = func(i int, key string, keys, before, after []string) (string, bool) {
 			for j := range keys {

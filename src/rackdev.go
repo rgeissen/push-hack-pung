@@ -77,6 +77,7 @@ func (p *provider) newRackDevice(module, kind string) (*device, error) {
 	for i, prm := range sc.Class.Params {
 		d.norms[i].Store(math.Float64bits(prm.Default))
 	}
+	d.follow()
 	p.mu.Lock()
 	if p.rackDevs == nil {
 		p.rackDevs = map[int]*device{}

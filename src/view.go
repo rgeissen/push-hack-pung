@@ -819,7 +819,7 @@ func ovValuesOf(cm *compMeta, keys []string, get func(string) (string, bool)) ma
 			e.Name = m.Name
 			e.Display, e.Unit = m.display(raw, ok)
 			e.Frac = m.frac(raw)
-			e.Type, e.Min, e.Max = m.Type, m.Min, m.Max
+			e.Type, e.Min, e.Max, e.Options = m.Type, m.Min, m.Max, m.Options
 		}
 		vals[k] = e
 	}

@@ -128,6 +128,10 @@ measure it, stop at 4: a picture that lies is worse than knobs.
 - **The touched control** (`v.$touched`) is drawn in the slot's colour (`"slot"`), and the slot's colour is
   used for nothing else.
 - **Unknown is shown as unknown**: check `v[key].known` and draw a neutral shape until a value arrives.
+- **A module whose controls follow its sound** (Esspee's six knobs are other controls with each effect):
+  `v[key]` is the control the sound has now (`name`, `type`, `min`, `max`, `options`), and a key the sound
+  lacks has no `type`. Draw what you find on every frame, never one meaning of a key; `push.display(key,
+  raw, control)` is handed the control of the moment as its third argument (`docs/overrides.md`, *Values*).
 - **Every value is readable as text somewhere** on the screen; fit every text by measuring (`g.text` and
   `g.value` with a width, `g.measure`).
 - **A screen gets only its own pages' keys.** A key from another page must be named in `extra_keys`, or

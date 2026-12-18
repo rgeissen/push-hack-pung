@@ -643,6 +643,14 @@ func (h *Host) probeMeta(m ModuleInfo) (*compMeta, bool) {
 	return cm, true
 }
 
+// probeKnown: a module's metadata as a probe has read it, nil where none has
+// (no probe is run for it here: it is asked with a device's locks held)
+func (h *Host) probeKnown(id string) *compMeta {
+	h.probeMu.Lock()
+	defer h.probeMu.Unlock()
+	return h.probeCache[id]
+}
+
 // ---- values: Live's normalized 0..1 <-> the module's own values --------------
 // The same formulas as Pung.vst3's ParamMeta (vst3/source/params.h).
 

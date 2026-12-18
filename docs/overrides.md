@@ -227,13 +227,16 @@ push.display(function (key, raw) {
 });
 ```
 
-`raw` is the module's own answer, a string. The function returns a text (the whole reading, as it is to
+`raw` is the module's own answer, a string. A third argument, where Pung knows it, is the control as the
+device has it now: `{name, type, min, max, unit, options}`. A module whose controls follow its sound (Esspee's
+six are other controls with each effect: see *Values*) reads one raw value one way under one sound and another
+under the next; read `p.name` or `p.options` rather than assuming one meaning of a key. The function returns a text (the whole reading, as it is to
 stand), or `{ value, unit }` (the two apart, as Pung has them for its own values: `v[k].display` and
 `v[k].unit`; Pung sets the unit small beside the value, in capitals whatever its case here), or nothing
 for Pung's own text. Pung shows a unit by itself only where `chain_params` states one or the parameter's
 name and range tell it: a unit that stands only in `ui_hierarchy` needs this.
 
-It is asked once per key and value (remembered), never while a frame of the module's own is being
+It is asked once per key, value and control (remembered), never while a frame of the module's own is being
 drawn (then Pung's own text stands), and a script error means Pung's own text.
 
 ### What the encoders are called (`push.short`)
@@ -242,7 +245,8 @@ In the row under a band screen a value shares its column with the name, so a lon
 Pitch" reads "KICK PI."). Where the page already says what its knobs belong to, the screen file names
 them: `push.short(function (key, name) { ... })` returns the name for that row and for Pung's default
 pages, or nothing for the module's own (its `short` name in the row, else its name). The detail of a
-touched knob keeps the module's full name. Asked once per key, like `push.display`.
+touched knob keeps the module's full name. Asked once per key and name (a control that follows its sound is
+asked again when its name changes), like `push.display`.
 
 ```js
 // SIMIAN: a drum's band says "KICK / BD TONE", so its knobs are PITCH, DECAY, ...
@@ -288,9 +292,20 @@ its sections, and a strip over a module's own `web_ui.html`. On Pung's own page 
 ## Values (`v`)
 
 `v[key]` has `value` (the raw string from the module), `frac` (0..1 in its range), `display` and `unit` (as
-the native page shows them), `name`, `type` (`float`, `int`, `enum`...), `min` and `max` (the range the module states), and `known` (false until a value has been read: then `frac` is 0 and
+the native page shows them), `name`, `type` (`float`, `int`, `enum`...), `min` and `max` (the range the module states), `options` (an enum's choices, in order), and `known` (false until a value has been read: then `frac` is 0 and
 means nothing, so draw a neutral shape). `v.$touched` is the key under a finger, or `""`. `t` is a time in
 seconds, for motion.
+
+**The device's controls, as they are now.** Name, type, range and options are what the device's module
+says now, not what it said when it was first read. Nearly every module says its controls once; a few say
+them anew with the sound (Esspee: the effect chosen from its list decides what each of its six controls is,
+its range, whether it is a switch, and how many there are; a PLAYER's Style decides the list its Pattern Name
+chooses from). Pung reads a device's controls again after a sound, a state or a list choice, and where the
+module answers `is_loading`, on its fall from 1 to 0 (`src/follow.go`); the screen is then drawn from them.
+So a screen for such a module reads `v[k].name`, `v[k].max` and `v[k].options` on every frame and draws the
+control it finds. A key the current sound does not have comes with no `type` (only `value`, `name` = the key,
+`known`): leave its place empty. Pung's own pages show only the controls the sound has, and a compartment's
+key the sound lacks gets no encoder.
 
 **The sound, live (`v.$live`)**: a widget or a screen is told what the device's sound is doing (see
 UX-GUIDELINES.md, "Live pictures"). `known` (false: no device sound to tell of); `level` (the output,

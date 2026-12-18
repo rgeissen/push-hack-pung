@@ -394,6 +394,7 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 			return errNotLoaded
 		}
 		d.SetOutside(key, val)
+		d.s.follow.Load().selected(prefix) // a sound may be other controls (follow.go), whatever its list is called
 		return nil
 	}
 	switch r.Source {

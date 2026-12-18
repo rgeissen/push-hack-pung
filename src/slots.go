@@ -57,6 +57,10 @@ type Slot struct {
 	// first use; emulator: its module is one (fewer writes a second)
 	pm       atomic.Pointer[pungMod]
 	emulator bool
+
+	// follow: the device's watch over its controls, where they may change
+	// with its sound (follow.go); nil: none (a slot of no device)
+	follow atomic.Pointer[follower]
 }
 
 // Host owns the slots and the transport.
@@ -228,6 +232,9 @@ func (s *Slot) Set(key, val string) {
 		cWarm(s.Index, 2) // a module's first render may be slow: take it here, not on the engine
 	}
 	s.own.Unlock()
+	if f := s.follow.Load(); f != nil {
+		f.wrote(key) // what it chose may be other controls (follow.go)
+	}
 	s.dirty.Store(true)
 }
 
@@ -288,6 +295,25 @@ func (s *Slot) Meta(comp, key string) (string, bool) {
 	s.meta[ck] = metaEntry{module: module, value: v, ok: ok}
 	s.metaMu.Unlock()
 	return v, ok
+}
+
+// contractGen: which reading of a component's controls the slot's device is
+// at (0: what its module said first; follow.go)
+func (s *Slot) contractGen(comp string) uint64 {
+	_, gen := s.follow.Load().current(comp)
+	return gen
+}
+
+// metaForget: a component's metadata is read again when next asked (its
+// module said other controls: follow.go)
+func (s *Slot) metaForget(comp string) {
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	for k := range s.meta {
+		if strings.HasPrefix(k, comp+":") {
+			delete(s.meta, k)
+		}
+	}
 }
 
 func (s *Slot) Get(key string) (string, bool) {

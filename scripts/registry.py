@@ -12,6 +12,11 @@ position in the device and its id, on every Pung, in every host.
     registry.py check OLD NEW                       NEW keeps every entry of OLD where it was (append-only):
                                                     what the catalog build asks before a pack goes out
 
+"varies" (module -> key -> name) names the parameters whose meaning follows the module's sound (Esspee's six
+controls are other controls with each effect): a host is given each as a neutral parameter under that name for
+good, and Pung turns its value into the module's control of the moment (src/follow.go). Written by hand; it only
+grows, and a name once there stays.
+
 The registry holds names of controls, never anything of a firmware.
 """
 import json
@@ -50,6 +55,17 @@ def check(old, new):
                 at = next((i for i, k in enumerate(keys) if i >= len(now) or now[i] != k), len(keys))
                 bad.append(f"{mod} as {kind}: entry {at} was {keys[at]!r} and is {now[at]!r}" if at < len(now)
                            else f"{mod} as {kind}: it lost entries from {at} on")
+    for mod, keys in old.get("varies", {}).items():
+        for key, name in keys.items():
+            now = new.get("varies", {}).get(mod, {}).get(key)
+            if now is None:
+                bad.append(f"{mod}: {key} no longer follows the sound (a host would be shown another parameter)")
+            elif now != name:
+                bad.append(f"{mod}: {key} was named {name!r} for hosts and is {now!r}")
+    for mod, keys in new.get("varies", {}).items():
+        for key in keys:
+            if not any(key in ks for ks in new.get("modules", {}).get(mod, {}).values()):
+                bad.append(f"{mod}: {key} follows the sound but is no parameter of the registry's")
     return bad
 
 

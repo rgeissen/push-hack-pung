@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 	"github.com/federico-pepe/ableton-push-hack/core/push3"
 )
 
@@ -373,7 +374,7 @@ func TestSegmentMode(t *testing.T) {
 	}
 
 	// the web page lists the segments
-	comps, _ := u.compartmentsOf("seg")
+	comps, _ := u.compartmentsOf(&device{c: &sclass{Class: &livedevice.Class{}, module: "seg"}, s: &Slot{}})
 	var segs []string
 	for _, c := range comps {
 		for _, s := range c.Segments {

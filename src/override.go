@@ -210,9 +210,9 @@ type overrideSet struct {
 	envTimes   goja.Callable       // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
 	display    goja.Callable       // push.display: how the module's values read (nil: Pung's own)
 	dispMu     sync.Mutex
-	dispMemo   map[string][2]string // key|raw -> value, unit ("\x00" in [0]: Pung's own)
+	dispMemo   map[string][2]string // key|raw[|the control's shape] -> value, unit ("\x00" in [0]: Pung's own)
 	short      goja.Callable        // push.short: the encoders' names under a screen (nil: the module's)
-	shortMemo  map[string]string    // key -> name ("\x00": the module's own)
+	shortMemo  map[string]string    // key|the module's name -> name ("\x00": the module's own)
 	mu         sync.Mutex           // the VM is one goroutine's at a time: the Push's draw, a web page's
 	// themeSpec: push.theme's object; themes: it resolved, by slot colour
 	themeSpec map[string]any
@@ -604,9 +604,10 @@ func (s *overrideSet) place(keys []string) []placement {
 type ovValue struct {
 	Value, Display, Unit, Name string
 	Frac                       float64
-	Type                       string  // the parameter's (float, int, enum, ...)
-	Min, Max                   float64 // its range, as the module states it
-	Known                      bool    // a value has been read (else Frac is 0 and means nothing)
+	Type                       string   // the parameter's (float, int, enum, ...)
+	Min, Max                   float64  // its range, as the module states it
+	Options                    []string // an enum's choices, in order
+	Known                      bool     // a value has been read (else Frac is 0 and means nothing)
 	// Now: where modulation puts it this frame (0..1 of the range), when
 	// HasNow: the module's live_mod (livemod.go)
 	Now    float64
@@ -1267,6 +1268,9 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		o.Set("type", e.Type) // "float", "int", "enum", ...: a screen need not guess from the text
 		o.Set("min", e.Min)
 		o.Set("max", e.Max)
+		if e.Options != nil {
+			o.Set("options", e.Options)
+		}
 		if e.HasNow {
 			o.Set("now", e.Now) // where modulation puts it now, 0..1 (livemod.go)
 		}
@@ -1697,6 +1701,16 @@ var (
 // script runs only when its set is free (TryLock): never waits on a frame
 // being drawn, and never deadlocks a draw that asks.
 func overlayDisplay(module, key, raw string) (string, string, bool) {
+	return overlayDisplayOf(module, key, raw, nil)
+}
+
+// overlayDisplayOf: overlayDisplay, with the control as the device has it
+// now (m; nil: not known). The function is handed it as its third argument
+// ({name, type, min, max, unit, options}), and what it answered is
+// remembered for that control: a module whose controls follow its sound
+// (Esspee's six are other controls with each effect: follow.go) reads one
+// raw value one way under one effect and another under the next.
+func overlayDisplayOf(module, key, raw string, m *paramMeta) (string, string, bool) {
 	displaySetsMu.Lock()
 	s := displaySets[module]
 	displaySetsMu.Unlock()
@@ -1704,6 +1718,9 @@ func overlayDisplay(module, key, raw string) (string, string, bool) {
 		return "", "", false
 	}
 	mk := key + "|" + raw
+	if m != nil {
+		mk += "|" + m.shape()
+	}
 	s.dispMu.Lock()
 	if r, ok := s.dispMemo[mk]; ok {
 		s.dispMu.Unlock()
@@ -1717,7 +1734,11 @@ func overlayDisplay(module, key, raw string) (string, string, bool) {
 	if s.failed == "" && !s.off {
 		func() {
 			defer func() { recover() }() //nolint:errcheck // a script error: Pung's own text
-			out, err := s.display(goja.Undefined(), s.vm.ToValue(key), s.vm.ToValue(raw))
+			ctl := goja.Undefined()
+			if m != nil {
+				ctl = s.vm.ToValue(m.jsControl())
+			}
+			out, err := s.display(goja.Undefined(), s.vm.ToValue(key), s.vm.ToValue(raw), ctl)
 			if err != nil || out == nil || goja.IsUndefined(out) || goja.IsNull(out) {
 				return
 			}
@@ -1745,8 +1766,9 @@ func overlayDisplay(module, key, raw string) (string, string, bool) {
 }
 
 // overlayShort: an encoder's name as the module's screen file has it
-// (push.short), remembered per key; false: the module's own. Like
-// overlayDisplay, it never waits on a frame being drawn.
+// (push.short), remembered per key and the module's name for it (a control
+// that follows its sound is named anew with it: follow.go); false: the
+// module's own. Like overlayDisplay, it never waits on a frame being drawn.
 func overlayShort(module, key, name string) (string, bool) {
 	displaySetsMu.Lock()
 	s := displaySets[module]
@@ -1754,8 +1776,9 @@ func overlayShort(module, key, name string) (string, bool) {
 	if s == nil || s.short == nil {
 		return "", false
 	}
+	mk := key + "|" + name
 	s.dispMu.Lock()
-	if r, ok := s.shortMemo[key]; ok {
+	if r, ok := s.shortMemo[mk]; ok {
 		s.dispMu.Unlock()
 		return r, r != "\x00"
 	}
@@ -1779,9 +1802,9 @@ func overlayShort(module, key, name string) (string, bool) {
 		s.shortMemo = map[string]string{}
 	}
 	if out != "" {
-		s.shortMemo[key] = out
+		s.shortMemo[mk] = out
 	} else {
-		s.shortMemo[key] = "\x00"
+		s.shortMemo[mk] = "\x00"
 	}
 	s.dispMu.Unlock()
 	return out, out != ""

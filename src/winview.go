@@ -777,6 +777,21 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 				pages = append(pages, bk.Name)
 			}
 			st["pages"] = pages
+			// the encoders' controls as the view shows them: a device's controls of the moment (follow.go)
+			if b != nil {
+				p, _ := u.selected()
+				ctl := []map[string]string{}
+				for _, k := range u.encKeys(b) {
+					c := map[string]string{"key": k}
+					if m := cm.Params[k]; m != nil {
+						v, ok := u.vals[u.valKey(p, k)]
+						c["name"] = m.pageName()
+						c["value"], c["unit"] = m.display(v, ok)
+					}
+					ctl = append(ctl, c)
+				}
+				st["controls"] = ctl
+			}
 		}
 		if u.tagShown() { // the sound's tag: its three parts (the sound before, the name, the next one)
 			tag := [][4]int{}

@@ -32,6 +32,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"math"
 	"math/rand"
 	"regexp"
@@ -288,6 +289,36 @@ func (pm *pungMod) setRoute(key, src string, amount float64, bipolar bool, m *pa
 			c.Routes = append(c.Routes, pmodRoute{Src: src, Key: key, Amount: amount, Bipolar: bipolar, Min: m.Min, Max: m.Max, Int: m.Type == "int"})
 		}
 	})
+}
+
+// controlsChanged: comp's module says other controls (follow.go). A route
+// on a control that is a level now takes its range as it is now; one on a
+// control the sound does not have, or has as a choice, is gone (it would
+// move what is no level, or nothing); its root goes back as it would. (A
+// root is the module's value as Pung last found it: the runner took the new
+// sound's when it saw the module's value change under it.)
+// now: a control of comp by its bare key, as it is now (nil: none).
+func (pm *pungMod) controlsChanged(comp string, now func(bare string) *paramMeta) {
+	pre := comp + ":"
+	gone := 0
+	pm.update(func(c *pmodConf) {
+		kept := c.Routes[:0]
+		for _, r := range c.Routes {
+			if bare, ok := strings.CutPrefix(r.Key, pre); ok {
+				m := now(bare)
+				if !pmodLevel(m) {
+					gone++
+					continue
+				}
+				r.Min, r.Max, r.Int = m.Min, m.Max, m.Type == "int"
+			}
+			kept = append(kept, r)
+		}
+		c.Routes = kept
+	})
+	if gone > 0 {
+		log.Printf("%s: %d of Pung's modulation routes ended: their controls are no levels of the sound now", pm.s.Name, gone)
+	}
 }
 
 // adopt: the configuration a device's state carried (nil: the default);

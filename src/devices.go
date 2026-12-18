@@ -61,6 +61,12 @@ type sclass struct {
 	// ahead: a contract device the host that runs does not know yet
 	// (contractWaits): written for its next start, offered nowhere until then
 	ahead bool
+	// base: the parameters whose meaning follows the module's sound (the
+	// registry's "varies": contract.go), each as the module's probe has it
+	// (nil: no control of the probe's). The host knows them as neutral
+	// parameters (meta); a device turns their values into what they are now
+	// (metaOf). nil: none
+	base map[string]*paramMeta
 	// inCh: the channel Live's MIDI reaches the module on (0-15), or -1 to
 	// keep Live's channel. Live sends each note on its own channel (MPE
 	// style); a module listening on one channel (the Virus) heard nothing.
@@ -626,6 +632,7 @@ func (p *provider) New(c *livedevice.Class) (livedevice.Device, error) {
 	for i, prm := range c.Params {
 		d.norms[i].Store(math.Float64bits(prm.Default))
 	}
+	d.follow()
 	p.mu.Lock()
 	p.devs[slot] = d
 	p.mu.Unlock()
@@ -704,6 +711,12 @@ type device struct {
 	mark atomic.Uint64
 
 	snd devSounds // which sound it is, and the browser's audition (sounds_device.go)
+	// cur: what its controls are now, where that is not what the class says
+	// (by chain key; nil: the module has no such control now): the ones that
+	// follow the sound by the registry, and every control of a component
+	// whose module has said other controls since (follow.go). Read by
+	// metaOf; replaced whole, never changed in place. nil: the class's
+	cur atomic.Pointer[map[string]*paramMeta]
 	// win: the device's window, while one is open (winview.go): told when the host sets a value, so that
 	// the window shows it at once
 	win atomic.Pointer[winView]
@@ -1081,28 +1094,40 @@ func (d *device) applyParam(idx int, norm float64) {
 	}
 	if d.c.role[idx] == slotRole {
 		if t := d.slotTarget(idx); t != nil {
-			cur, _ := cGet(d.s.Index, t.key) // (the slot's lock is held here: cGet, as below)
-			v := t.meta.fromNormAs(norm, cur)
+			m := d.metaOf(t.key, t.meta)
+			if m == nil {
+				return // the generator has no such control now: it takes nothing
+			}
+			cur, _ := chainGet(d.s.Index, t.key) // (the slot's lock is held here: the chain's own call, as below)
+			v := m.fromNormAs(norm, cur)
 			if pm := d.s.pm.Load(); pm != nil && pm.conf.Load().routed(t.key) {
 				v = pm.setRoot(t.key, v)
 			}
-			cSet(d.s.Index, t.key, v)
+			chainSet(d.s.Index, t.key, v)
+			d.followWrote(t.key)
 		}
 		return
 	}
-	if m := d.c.meta[idx]; m != nil {
-		// the slot's lock is held here (rtloop.go): cGet, not s.Get, which
-		// takes it again and stood Pung still (2026-11-22)
+	if cm := d.c.meta[idx]; cm != nil {
 		key := d.c.Params[idx].Key
-		cur, _ := cGet(d.s.Index, key)
+		// what the control is now: the class's, or what the sound made it
+		// (follow.go). None: the sound has no such control, and it takes nothing
+		m := d.metaOf(key, cm)
+		if m == nil {
+			return
+		}
+		// the slot's lock is held here (rtloop.go): the chain's own call, not
+		// s.Get, which takes it again and stood Pung still (2026-11-22)
+		cur, _ := chainGet(d.s.Index, key)
 		v := m.fromNormAs(norm, cur)
 		if pm := d.s.pm.Load(); pm != nil && pm.conf.Load().routed(key) {
 			v = pm.setRoot(key, v) // Pung modulates it: Live set the knob, the modulation goes on around it
 		}
-		cSet(d.s.Index, key, v)
+		chainSet(d.s.Index, key, v)
 		if m.Selector {
 			d.wantResync.Store(true) // the other parameters read something else now (keepLiveInSync)
 		}
+		d.followWrote(key)
 	}
 	if w := d.win.Load(); w != nil {
 		w.u.wake() // the device's window shows it now (automation, a knob of the host's), not a quarter second on
@@ -1152,9 +1177,11 @@ func (d *device) SetOutside(key, value string) {
 		}
 	}
 	if idx, ok := d.c.keyIdx[key]; ok && idx < len(d.c.meta) && d.c.meta[idx] != nil {
-		norm := d.c.meta[idx].toNormValue(value)
-		d.norms[idx].Store(math.Float64bits(norm))
-		d.reports[idx] = norm
+		if m := d.metaOf(key, d.c.meta[idx]); m != nil {
+			norm := m.toNormValue(value)
+			d.norms[idx].Store(math.Float64bits(norm))
+			d.reports[idx] = norm
+		}
 	}
 	// and whatever else it moved, once the writes stop (even a key Live
 	// does not have: an action like loading a preset)
@@ -1192,9 +1219,10 @@ func (d *device) reportValues(all bool) {
 		if idx < len(d.c.role) && d.c.role[idx] == slotRole {
 			// a general slot: the selected generator's parameter of that number
 			if t := d.slotTarget(idx); t != nil {
-				if v, ok := d.s.Get(t.key); ok {
-					n := t.meta.toNormValue(v)
-					if all || t.meta.fromNorm(n) != t.meta.fromNorm(math.Float64frombits(d.norms[idx].Load())) {
+				tm := d.metaOf(t.key, t.meta)
+				if v, ok := d.s.Get(t.key); ok && tm != nil {
+					n := tm.toNormValue(v)
+					if all || tm.fromNorm(n) != tm.fromNorm(math.Float64frombits(d.norms[idx].Load())) {
 						d.norms[idx].Store(math.Float64bits(n))
 						d.reports[idx] = n
 					}
@@ -1204,6 +1232,9 @@ func (d *device) reportValues(all bool) {
 		}
 		if m == nil || d.c.role[idx] != "" || d.c.gateIdx[idx] != 0 {
 			continue // selectors, and a switchable MIDI effect's (its key was reported)
+		}
+		if m = d.metaOf(d.c.Params[idx].Key, m); m == nil {
+			continue // a control the sound does not have: the host's value stays as it is
 		}
 		v, ok := d.s.Get(d.c.Params[idx].Key)
 		if !ok {
@@ -1308,8 +1339,10 @@ func (d *device) matches(liveParams []liveParam) float64 {
 		}
 		mine := math.Float64frombits(d.norms[idx].Load())
 		if idx < len(d.c.meta) && d.c.meta[idx] != nil && d.c.role[idx] == "" {
-			if v, ok := d.s.Get(d.c.Params[idx].Key); ok {
-				mine = d.c.meta[idx].toNormValue(v)
+			if m := d.metaOf(d.c.Params[idx].Key, d.c.meta[idx]); m != nil {
+				if v, ok := d.s.Get(d.c.Params[idx].Key); ok {
+					mine = m.toNormValue(v)
+				}
 			}
 		}
 		live := (p.V - p.Min) / (p.Max - p.Min)
@@ -1537,6 +1570,9 @@ func (d *device) Close() {
 		d.resync.Stop()
 	}
 	d.repMu.Unlock()
+	if f := d.s.follow.Load(); f != nil {
+		f.close() // nothing more is read of its controls: its chain slot may be another device's soon
+	}
 	// a state loading into this chain finishes first: once released, the
 	// chain slot can be another device's
 	d.loadMu.Lock()

@@ -126,6 +126,15 @@ travels in the module pack beside the catalog, signed with it.
   registry does not is reached in Pung's view and is not Live's until a release appends it. A module with no
   registry (installed by hand, a maker's build) gets a local order, and its stack says "not portable yet".
 - The MIDI generators' place in the selector is a registry of the same kind.
+- **Parameters that follow the sound** (`varies`: module, key, the name a host shows). An instrument that is
+  several in one says other controls with each sound (Esspee's six controls, a PLAYER's Pattern Name, whose
+  list is the Style's). Such a key keeps its number, and a host is given it as a neutral parameter, 0 to
+  100 %, under that name for good ("Control 1"; "Pattern Name"), whatever the sound. A value the host sets
+  goes into the module's control of the moment, over its range (Ko-Da-Ma's TIME: 16 steps; the filter's
+  CUTOFF: 0 to 255); a key the sound lacks takes nothing; what Pung reports to the host is the control's
+  value over its range as it is now (`src/follow.go`, `devices.go` `metaOf`). An automation lane therefore
+  moves what the sound has in that place: switching the sound under it moves another control. Written by
+  hand into `src/registry.json`; it only grows and a name in it stays (`scripts/registry.py check`).
 
 ### 3. A new identity for these devices, and the old ones kept
 

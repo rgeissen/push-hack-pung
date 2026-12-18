@@ -246,34 +246,20 @@ func lfoSet(s *Slot, i int, rate *float64, div, shape *int) bool {
 	return true
 }
 
-// moduleMeta: a module's metadata as its device in Live has it, with its
+// deviceMeta: a device's metadata as the view works from it (liveMeta: its
+// module's, or its own where its controls follow its sound), with its
 // compartments' pages in, and what its screen file declares (nil: nothing,
 // or its screens are off). Caller holds u.mu.
-func (u *surface) moduleMeta(module string) (*compMeta, []*ovCompartment) {
-	m, ok := findModule(u.h.modulesDir, module)
+func (u *surface) deviceMeta(d *device) (*compMeta, []*ovCompartment) {
+	m, ok := findModule(u.h.modulesDir, d.c.module)
 	if !ok {
 		return nil, nil
 	}
-	set := u.ov.get(u.h.modulesDir, m.ID)
-	if set != nil && (set.failed != "" || len(set.compartments) == 0) {
-		set = nil
-	}
 	var shown []*ovCompartment
-	if set != nil && !set.off {
+	if set := u.ov.get(u.h.modulesDir, m.ID); set != nil && set.failed == "" && len(set.compartments) > 0 && !set.off {
 		shown = set.compartments
 	}
-	k := "live|" + m.ID
-	if cm, ok := u.meta[k]; ok {
-		return cm, shown
-	}
-	cm, ok := u.h.probeMeta(m)
-	cm = liveBanks(cm)
-	if set != nil {
-		cm = withCompartments(cm, set.compartments, set.unused)
-	}
-	if ok { // a probe that could not run is asked again
-		u.meta[k] = cm
-	}
+	cm, _ := u.liveMeta(m, d)
 	return cm, shown
 }
 
@@ -281,7 +267,7 @@ func (u *surface) moduleMeta(module string) (*compMeta, []*ovCompartment) {
 // and further pages are wanted ("": the first)
 func (u *surface) ifaceOf(d *device, src string) map[string]any {
 	u.mu.Lock()
-	cm, comps := u.moduleMeta(d.c.module)
+	cm, comps := u.deviceMeta(d)
 	u.mu.Unlock()
 	prefix := d.c.component()
 	return ifaceDescribe(cm, comps, modMapOf(d.s, prefix), d.s.pmod().conf.Load().LFO, prefix, src)
@@ -389,7 +375,7 @@ func (h *Host) ifaceRoutes(mux *http.ServeMux) {
 			return
 		}
 		h.ui.mu.Lock()
-		cm, _ := h.ui.moduleMeta(d.c.module)
+		cm, _ := h.ui.deviceMeta(d)
 		h.ui.mu.Unlock()
 		m, took, why := modSet(d.s, d.c.component(), cm, body.Src, body.Dst, *body.Amount, body.Bipolar, d.SetOutside)
 		if took {

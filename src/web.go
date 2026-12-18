@@ -71,6 +71,7 @@ func (h *Host) componentInfo(s *Slot, comp string) map[string]any {
 	}
 	out["chain_params"] = cp
 	out["hierarchy"] = hier
+	out["contract"] = s.contractGen(comp) // (a page that sees another one reads this again: follow.go)
 	out["values"] = h.componentValues(s, comp, cp)
 	out["bypassed"] = s.bypassed(comp) == 1
 	if m, ok := findModule(h.modulesDir, module); ok {
@@ -320,7 +321,7 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 		if raw, ok := d.s.Meta(comp, "chain_params"); ok && raw != "" {
 			json.Unmarshal([]byte(raw), &cp)
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "values": h.componentValues(d.s, comp, cp)})
+		writeJSON(w, 200, map[string]any{"ok": true, "values": h.componentValues(d.s, comp, cp), "contract": d.s.contractGen(comp)})
 	})
 	// a device's compartments (DESIGN-v2, "Design principles"): the same
 	// screens the Push shows, and which one it shows now
@@ -333,7 +334,7 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 			writeJSON(w, 200, map[string]any{"ok": true, "compartments": []compartmentInfo{}, "shown": ""})
 			return
 		}
-		comps, shown := h.ui.compartmentsOf(d.c.module)
+		comps, shown := h.ui.compartmentsOf(d)
 		if comps == nil {
 			comps = []compartmentInfo{}
 		}
@@ -350,7 +351,7 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 		if p := r.URL.Query().Get("page"); p != "" {
 			page, _ = strconv.Atoi(p)
 		}
-		img, err := h.ui.compartmentScreen(d.c.module, r.PathValue("id"), page, func(k string) (string, bool) {
+		img, err := h.ui.compartmentScreen(d, r.PathValue("id"), page, func(k string) (string, bool) {
 			return d.s.Get(comp + ":" + k)
 		})
 		if err != nil {
@@ -525,7 +526,7 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 		if raw, ok := s.Meta(comp, "chain_params"); ok && raw != "" {
 			json.Unmarshal([]byte(raw), &cp)
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "values": h.componentValues(s, comp, cp)})
+		writeJSON(w, 200, map[string]any{"ok": true, "values": h.componentValues(s, comp, cp), "contract": s.contractGen(comp)})
 	})
 
 	// a module's own files (web_ui.html and what it loads), never its DSP

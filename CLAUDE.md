@@ -1804,6 +1804,20 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   only Pung's pictures move with the sound (note dots, the spectrum, an LFO playhead or restart flash).
   `color` keeps an instrument's palette; `still: true` for an envelope that does not run as a held note
   would. A screen that draws its own curve is still (Vavra and Xenia shipped that way once).
+- **A device's controls can follow its sound** (`src/follow.go`, 2026-12-18; the owner: "fix this properly by a
+  change to Pung's core"): Esspee's effect decides what its six controls are (name, range, switch, one to six),
+  a PLAYER's Style the list its Pattern Name chooses from. Pung reads a device's `chain_params`/`ui_hierarchy`
+  again, per device, as Schwung's own pages do: 500 ms after a selection Pung makes (a state, a sound, a list's
+  `list_param`/`select_param`/`mode_param`, a `selector`), until two readings agree; and on `is_loading`'s fall
+  from 1 to 0 where a module answers it (watched after any write, the host's too; a stand-in Push renders
+  nothing, so a PLAYER there says 1 for good and is read when its 20 s watch ends). Never on a poll: a static
+  module costs two readings after a sound, one `is_loading` read per device, nothing else
+  (`TestAStaticModuleReadsItsControlsAsBefore`). The view, a screen's `v[k]` (now with `options`),
+  `push.display(key, raw, control)`, the window, the web page (`"contract"` in its calls) and the host's values
+  (`metaOf`) use the device's controls of the moment. **For the host** such keys are named in the registry's
+  `varies` and given as neutral parameters ("Control 1", "Pattern Name", 0..100 %) for good; Live never sees
+  TIME or CUTOFF (restartComponent is not used: docs/OPEN-INSTRUMENT.md, *Open*). A route of Pung's
+  modulation on a control that is no level of the new sound ends.
 - **`g.layer(key, fn)` replaces the whole frame drawn so far**: one layer per frame, drawn first, with
   everything it depends on in its key. A second layer wipes the first.
 - A screen gets only its page's keys plus `extra_keys` (a compartment screen: all its pages' keys). A

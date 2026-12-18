@@ -77,6 +77,12 @@ and a readable name or unit where a module's own cannot be shown.
 - A parameter has a **number** that is the same on every installation, in every host
   (`docs/SET-CONTRACT.md`): what a host stores against a control still points at it elsewhere.
 - New parameters are added at the end. One that is gone leaves its place empty.
+- **A control may follow the sound**, where an instrument is several in one: Esspee's six keys are other
+  controls with each of its 48 effects (a name, a range, a switch, one to six of them), a PLAYER's Pattern
+  Name lists the patterns of the Style chosen. The module answers its controls anew (`chain_params`,
+  `ui_hierarchy`) and, where it can, says so by `is_loading` falling from 1 to 0, as Schwung's own pages
+  expect. The key stays the slot; what is in it is the sound's. A host is given such a key as a neutral
+  parameter whose name holds for every sound (the registry's `varies`: `docs/SET-CONTRACT.md`).
 
 ### 3. State
 
@@ -265,7 +271,8 @@ not change that interface and does not call it its own.
 | | Today |
 |---|---|
 | Sound | Holds. Every engine is written in one module format today ("Makers and sources", Credit). |
-| Parameters | Keys hold. The numbers hold where a module is in the registry (`src/registry.json`): `docs/SET-CONTRACT.md`. A module the registry does not name yet keeps a local order. |
+| Parameters | Keys hold. The numbers hold where a module is in the registry (`src/registry.json`): `docs/SET-CONTRACT.md`. A module the registry does not name yet keeps a local order. **Controls that follow the sound** are read again per device (`src/follow.go`): after a sound, a state, a list choice or a selector Pung makes (500 ms after the last, until two readings agree), and on `is_loading`'s fall where a module answers it (after a write from any side, the host's automation too). Pung's view, a screen's `v`, the device's window and web page, the API and the host's values follow; a module whose controls never change costs two readings after a sound and nothing more. **A host shows such a parameter under its neutral name**, 0 to 100 %: the module's name of the moment (TIME, CUTOFF) is not carried to it (below, *Open*). |
+| Structure (with the sound) | A device's pages are its module's as they are now: a page of an effect with three controls shows three, and the compartments a screen file declares keep only the keys the sound has. |
 | State | Holds for most modules; nothing checks the round trip for every module of the instrument catalog. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the instrument's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
@@ -286,3 +293,8 @@ not change that interface and does not call it its own.
 - A second module format: what it takes to play an engine that is not written in today's (the place in
   Pung's code where a source plugs in).
 - Makers by name on every page that shows an instrument: today the Modules page's sheet has them in one line.
+- A host's name for a control that follows the sound. VST3 has the means (`IComponentHandler::restartComponent`
+  with `kParamTitlesChanged`, and with `kParamValuesChanged` for the values), but the plugin Pung's devices are
+  (core's `livedevice`, upstream's) reads its classes once and never calls it, nothing carries a name from Pung
+  to it, and whether Live 13 honours it is not known: Live 13 crashed once when parameters moved under their
+  ids (`docs/NATIVE-MODULES.md`, rule 6). Until it is tried there, the names stay neutral.

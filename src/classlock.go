@@ -146,7 +146,7 @@ func keepLayout(sc *sclass, live *livedevice.Class) *sclass {
 	c.Params = append([]livedevice.Param(nil), live.Params...)
 	c.Banks = live.Banks
 	out := &sclass{Class: &c, module: sc.module, midiFX: sc.midiFX, inCh: sc.inCh, keyIdx: map[string]int{},
-		contract: sc.contract, slots: sc.slots, legacy: sc.legacy, ahead: sc.ahead}
+		contract: sc.contract, slots: sc.slots, legacy: sc.legacy, ahead: sc.ahead, base: sc.base}
 	for i, p := range c.Params {
 		var m *paramMeta
 		role, gate := "", 0

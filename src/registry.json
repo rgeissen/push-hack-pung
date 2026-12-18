@@ -13,7 +13,9 @@
   "midi-player",
   "pixel-walkers",
   "superarp",
-  "maze_seq_lite"
+  "maze_seq_lite",
+  "hatchet-player",
+  "plank-player"
  ],
  "modules": {
   "303": {
@@ -2047,6 +2049,16 @@
     "v_mod_dest"
    ]
   },
+  "esspee": {
+   "effect": [
+    "control_1",
+    "control_2",
+    "control_3",
+    "control_4",
+    "control_5",
+    "control_6"
+   ]
+  },
   "eucalypso": {
    "midi": [
     "play_mode",
@@ -2291,6 +2303,17 @@
     "lfo_sync",
     "output",
     "model"
+   ]
+  },
+  "fivefold": {
+   "effect": [
+    "in",
+    "fold",
+    "sym",
+    "tone",
+    "low",
+    "out",
+    "mix"
    ]
   },
   "fizzik": {
@@ -3059,6 +3082,92 @@
     "glide",
     "pitch",
     "volume"
+   ]
+  },
+  "hatchet": {
+   "instrument": [
+    "pickup",
+    "tone",
+    "bright",
+    "loose",
+    "pickpos",
+    "sustain",
+    "strike",
+    "gain",
+    "stroke",
+    "strum",
+    "strum_spd",
+    "strum_rng",
+    "up_rng",
+    "roll",
+    "drones",
+    "mute",
+    "mute_dep",
+    "dead",
+    "choke",
+    "legato",
+    "handpos",
+    "position",
+    "vib",
+    "vib_rate",
+    "vib_dly",
+    "noise",
+    "slide_ms",
+    "vel_bite",
+    "depth",
+    "ring",
+    "pw_range",
+    "sens",
+    "bend_to"
+   ]
+  },
+  "hatchet-amp": {
+   "effect": [
+    "voice",
+    "gain",
+    "bass",
+    "mid",
+    "treble",
+    "presence",
+    "cab",
+    "level",
+    "width",
+    "room"
+   ]
+  },
+  "hatchet-player": {
+   "midi": [
+    "mode",
+    "style",
+    "pattern",
+    "groove",
+    "intensity",
+    "swing",
+    "style_snd",
+    "latch",
+    "tempo_src",
+    "bpm",
+    "key",
+    "scale",
+    "swing_on",
+    "change_q",
+    "speed",
+    "stroke",
+    "voicing",
+    "voicing_hi",
+    "voice_split",
+    "lift",
+    "legato",
+    "humanize",
+    "mute_rule",
+    "mute_dep",
+    "accent",
+    "split",
+    "ghost",
+    "ghost_vel",
+    "choke",
+    "choke_on",
+    "@outch"
    ]
   },
   "helm": {
@@ -4698,6 +4807,31 @@
     "cmpdr"
    ]
   },
+  "orbit-rooms": {
+   "effect": [
+    "motion",
+    "speed",
+    "depth",
+    "doppler",
+    "listening",
+    "width",
+    "mix",
+    "output",
+    "placement",
+    "azimuth",
+    "source_distance",
+    "elevation",
+    "extra_curve",
+    "room",
+    "room_mix",
+    "size",
+    "decay",
+    "early",
+    "tail",
+    "damping",
+    "distance"
+   ]
+  },
   "osirus": {
    "instrument": [
     "cutoff",
@@ -5109,6 +5243,88 @@
     "legato",
     "velocity_sensitivity",
     "octave_transpose"
+   ]
+  },
+  "plank": {
+   "instrument": [
+    "pickup",
+    "bright",
+    "tone",
+    "thump",
+    "sustain",
+    "ring",
+    "sat",
+    "gain",
+    "style",
+    "strike",
+    "mute",
+    "altpick",
+    "depth",
+    "noise",
+    "legato",
+    "glide",
+    "glide_ms",
+    "frets",
+    "retrig",
+    "slide_ms",
+    "pan",
+    "eq1",
+    "eq2",
+    "eq3",
+    "eq4",
+    "eq5",
+    "fine",
+    "pw_range",
+    "at_range",
+    "sens"
+   ]
+  },
+  "plank-amp": {
+   "effect": [
+    "voice",
+    "gain",
+    "bass",
+    "mid",
+    "treble",
+    "blend",
+    "comp",
+    "cab",
+    "level",
+    "width",
+    "room"
+   ]
+  },
+  "plank-player": {
+   "midi": [
+    "mode",
+    "style",
+    "pattern",
+    "groove",
+    "intensity",
+    "swing",
+    "style_snd",
+    "latch",
+    "tempo_src",
+    "bpm",
+    "key",
+    "scale",
+    "swing_on",
+    "change_q",
+    "speed",
+    "tech",
+    "stroke",
+    "register",
+    "length",
+    "legato",
+    "slides",
+    "humanize",
+    "mute",
+    "mute_rule",
+    "accent",
+    "ghost",
+    "ghost_vel",
+    "pop_split",
+    "@outch"
    ]
   },
   "psxverb": {
@@ -6888,7 +7104,26 @@
     "freeze",
     "freeze_rec",
     "freeze_save",
-    "demo"
+    "demo",
+    "sp_character",
+    "sp_shape",
+    "sp_color",
+    "sp_formant",
+    "sp_resolution",
+    "sp_harmony",
+    "sp_freeze",
+    "sp_mix",
+    "sp_root",
+    "sp_scale",
+    "sp_retune",
+    "sp_speed",
+    "sp_tilt",
+    "sp_breath",
+    "sp_width",
+    "sp_detune",
+    "sp_pitch",
+    "sp_blur",
+    "sp_volume"
    ]
   },
   "trance-gate": {
@@ -8042,6 +8277,22 @@
     "rnd_voice",
     "rnd_fx"
    ]
+  }
+ },
+ "varies": {
+  "esspee": {
+   "control_1": "Control 1",
+   "control_2": "Control 2",
+   "control_3": "Control 3",
+   "control_4": "Control 4",
+   "control_5": "Control 5",
+   "control_6": "Control 6"
+  },
+  "hatchet-player": {
+   "groove": "Pattern Name"
+  },
+  "plank-player": {
+   "groove": "Pattern Name"
   }
  }
 }

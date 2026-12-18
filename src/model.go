@@ -14,6 +14,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"math"
 	"path/filepath"
 	"strconv"
@@ -91,6 +92,10 @@ type compMeta struct {
 	// from the probe. A Live device starts from these: most modules declare
 	// no "default", and a guessed 0 is volume 0 (Braids, 2026-11-14).
 	Initial map[string]string
+	// fp: what it was built from (chain_params and ui_hierarchy as the
+	// module answered them), to tell a module's controls as they are now
+	// from the ones it said before (follow.go)
+	fp uint64
 }
 
 func num(v any) (float64, bool) {
@@ -196,7 +201,11 @@ func metaFromObj(o map[string]any) *paramMeta {
 // buildMeta reads a component's metadata through get (a slot read).
 func buildMeta(module string, get func(string) (string, bool)) *compMeta {
 	cm := &compMeta{Module: module, Params: map[string]*paramMeta{}}
-	if raw, ok := get("chain_params"); ok && raw != "" {
+	fp := fnv.New64a()
+	raw, ok := get("chain_params")
+	fp.Write([]byte(raw)) //nolint:errcheck
+	fp.Write([]byte{0})   //nolint:errcheck
+	if ok && raw != "" {
 		var list []map[string]any
 		if json.Unmarshal([]byte(raw), &list) == nil {
 			for _, o := range list {
@@ -211,7 +220,10 @@ func buildMeta(module string, get func(string) (string, bool)) *compMeta {
 		}
 	}
 	resolveLabels(cm, get)
-	if raw, ok := get("ui_hierarchy"); ok && raw != "" {
+	raw, ok = get("ui_hierarchy")
+	fp.Write([]byte(raw)) //nolint:errcheck
+	cm.fp = fp.Sum64()
+	if ok && raw != "" {
 		var hier struct {
 			Levels    map[string]map[string]any `json:"levels"`
 			Modes     []string                  `json:"modes"`
@@ -551,6 +563,21 @@ func (m *paramMeta) label(f float64) (string, bool) {
 	return m.Labels[i], true
 }
 
+// shape: what a control is, in a few words: two controls of a key with the
+// same shape read a value alike (overlayDisplayOf)
+func (m *paramMeta) shape() string {
+	return fmt.Sprintf("%s|%s|%g|%g|%s|%s", m.Name, m.Type, m.Min, m.Max, m.Unit, strings.Join(m.Options, "\x1f"))
+}
+
+// jsControl: a control as a screen file's push.display is handed it
+func (m *paramMeta) jsControl() map[string]any {
+	o := map[string]any{"name": m.Name, "type": m.Type, "min": m.Min, "max": m.Max, "unit": m.Unit}
+	if m.Options != nil {
+		o["options"] = m.Options
+	}
+	return o
+}
+
 // pageName: what an encoder is called on Pung's default pages: the screen
 // file's name for it (push.short), else the module's.
 func (m *paramMeta) pageName() string {
@@ -579,7 +606,7 @@ func (m *paramMeta) display(v string, ok bool) (val, unit string) {
 	// the module's screen file says how this value reads (push.display):
 	// Surge's attack in ms where the module answers a log2 of seconds
 	if m.module != "" {
-		if t, u, ok := overlayDisplay(m.module, m.Key, v); ok {
+		if t, u, ok := overlayDisplayOf(m.module, m.Key, v, m); ok {
 			return t, u
 		}
 	}

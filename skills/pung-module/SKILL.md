@@ -93,6 +93,13 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   page. Pung makes pages of leftovers for keys no page names.
 - **One key for one control.** Two keys that set the same thing fight in the state: whichever is
   restored last wins.
+- **Controls that change with the sound** (an instrument that is several in one: an effect chosen from
+  its list decides what its knobs are): answer `chain_params` and `ui_hierarchy` anew for the sound in
+  place, choose the sound through a level's `list_param` or the state, and where the change is not
+  immediate, answer `is_loading` "1" until the new controls stand and "0" after (Schwung's host and Pung
+  re-read a module on that fall; Pung also 500 ms after a sound or a list choice). Keep each key a fixed
+  slot (`control_1` .. `control_6`); for a host such keys become neutral parameters under one name for
+  good (the registry's `varies`, `docs/SET-CONTRACT.md`): say which keys vary when you offer the module.
 - **A key never changes its name or its meaning** between versions: Sets, automation and saved sounds
   name it. New parameters are added at the end; old ones stay.
 - **Every call can hold up the sound.** Pung makes all calls into an instance one after another, under
