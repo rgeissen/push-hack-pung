@@ -155,7 +155,7 @@
   const RUNS = {
     push: { name: "Push", says: "Ableton Push 3, as a device in Live",
       icon: '<rect x="1.75" y="0.9" width="12.5" height="14.2" rx="1.6"/><g fill="currentColor" stroke="none"><rect x="3.95" y="2.9" width="8.1" height="1.4" rx=".4"/><rect x="3.95" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="5.4" width="1.5" height="1.5" rx=".3"/><rect x="3.95" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="7.6" width="1.5" height="1.5" rx=".3"/><rect x="3.95" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="9.8" width="1.5" height="1.5" rx=".3"/><rect x="3.95" y="12" width="1.5" height="1.5" rx=".3"/><rect x="6.15" y="12" width="1.5" height="1.5" rx=".3"/><rect x="8.35" y="12" width="1.5" height="1.5" rx=".3"/><rect x="10.55" y="12" width="1.5" height="1.5" rx=".3"/></g>' },
-    mac: { name: "Mac", says: "a Mac, in Ableton Live, Reaper, Bitwig or any VST3 host",
+    mac: { name: "Mac", says: "a Mac, in Ableton Live, Reaper, Bitwig, GarageBand or any VST3 or Audio Unit host",
       icon: '<path d="M3.25 4.25h9.5v6.5h-9.5zM1 12.75h14"/>' },
     pc: { name: "PC", says: "a PC, in Ableton Live or any VST3 host",
       icon: '<path d="M1.75 3.25h12.5v8.5H1.75zM5.5 14.25h5M8 11.75v2.5"/>' },
@@ -987,6 +987,12 @@
       document.querySelectorAll("#mod-types button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
       render();
     }));
+    // ?kind=audio_fx opens the catalog on one kind (the front page's kinds lead here, 2026-12-18)
+    const kind = new URLSearchParams(location.search).get("kind");
+    if (kind && TYPE[kind]) {
+      m.filter = kind;
+      document.querySelectorAll("#mod-types button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.type === kind)));
+    }
     document.querySelectorAll("#mod-shows button").forEach((b) => (b.onclick = () => {
       m.show = m.show === b.dataset.show ? "all" : b.dataset.show;
       document.querySelectorAll("#mod-shows button").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.show === m.show)));
