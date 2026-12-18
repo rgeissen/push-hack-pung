@@ -1,5 +1,5 @@
 {
- "_about": "Schwung modules that are not in Schwung's own catalog yet, built from their repositories like every other. Same entry shape as Schwung's module-catalog.json. component_type is what Pung files the module as; a module that is something else on Move says so in its module.json (\"pung\": {\"component_type\": ...}, docs/push-module-builds.md). An entry with \"pending\" is in an open pull request to Schwung's catalog (its maker has released it): it leaves this list when the pull request is merged, and the merge script refuses an id both lists hold. An entry with \"source\": \"maker\" is an instrument Pung's catalog takes from its maker directly, outside Schwung's catalog (source Pung, not Pung native: the owner, 2026-12-17).",
+ "_about": "Schwung modules that are not in Schwung's own catalog yet, built from their repositories like every other. Same entry shape as Schwung's module-catalog.json. component_type is what Pung files the module as; a module that is something else on Move says so in its module.json (\"pung\": {\"component_type\": ...}, docs/push-module-builds.md). An entry with \"pending\" is in an open pull request to Schwung's catalog (its maker has released it): it leaves this list when the pull request is merged, and the merge script refuses an id both lists hold. An entry with \"source\": \"maker\" is an instrument Pung's catalog takes from its maker directly, outside Schwung's catalog (source Pung, not Pung native: the owner, 2026-12-17). \"move\": true says an instrument from its maker also runs on an Ableton Move (its maker releases a Move build): pung.live marks it so, as it marks every instrument from Schwung's catalog.",
  "modules": [
   {
    "id": "stacks",
@@ -161,7 +161,8 @@
     "stereo",
     "spatial"
    ],
-   "source": "maker"
+   "source": "maker",
+   "move": true
   }
  ]
 }
