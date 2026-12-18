@@ -52,10 +52,16 @@ function filterNow(g, x, y, w, h, knobAt, soundAt, ink) {   // a g.filter given 
 function lerp(a, b, t) { return a + (b - a) * t; }
 function idiv(a, b) { var q = a / b; return q < 0 ? Math.ceil(q) : Math.floor(q); } // C's integer division
 
-var TYPES = ["ST77", "SUIT", "FELT", "DYNO", "VIBE", "MRMB"];
-var TYPE_LONG = ["STAGE 77", "SUITCASE", "EARLY FELT", "BELL DYNO", "VIBES", "MARIMBA"];
-function typeOf(v) { return known(v, "p_type") ? clamp(Math.round(num(v, "p_type", 0)), 0, 5) : -1; }
-function isBars(ty) { return ty >= 4; }
+var TYPES = ["ST77", "SUIT", "FELT", "DYNO", "VIBE", "MRMB", "WHRL"];
+var TYPE_LONG = ["STAGE 77", "SUITCASE", "EARLY FELT", "BELL DYNO", "VIBES", "MARIMBA", "WHURLI"];
+// the order the module shows them in (engine.c TYPE_ORDER: the four pianos, WHURLI, VIBES, MARIMBA);
+// a TYPE keeps its id (WHURLI is 6, appended in 0.9.x)
+var TYPE_ORDER = [0, 1, 2, 3, 6, 4, 5];
+function typeOf(v) { return known(v, "p_type") ? clamp(Math.round(num(v, "p_type", 0)), 0, 6) : -1; }
+function isBars(ty) { return ty === 4 || ty === 5; }
+// WHURLI (TYPE 6): struck steel reeds and an electrostatic comb pickup, on the Rhodes engine with tables
+// of its own (rhodes.c, reed_tables.h): the tine's physics drawn here are not its, so it is not drawn as one
+function isReed(ty) { return ty === 6; }
 
 // the engine's knob (0..127) behind a key: the bar types' keys are the same
 // parameters (move_ui.h: p_strike is TONE + 64, p_mallet BARK, p_tube BELL,
@@ -74,6 +80,8 @@ function r10(x) { var t = idiv(x * 100 + 63, 127); return t >= 100 ? "10.0" : id
 function bip(x) { var t = idiv((x - 64) * 50 + (x >= 64 ? 31 : -31), 63), a = Math.abs(t); return (t < 0 ? "-" : "+") + idiv(a, 10) + "." + (a % 10); }
 function db10(t10, t1) { var a = Math.abs(t10); return a >= 100 ? (t10 < 0 ? "-" : "+") + Math.abs(t1) : (t10 < 0 ? "-" : "+") + idiv(a, 10) + "." + (a % 10); }
 function lfoHz(x) { return 0.5 * Math.pow(24, x / 127); }  // FX_LFO_INC
+function flfoHz(x) { return 0.01 * Math.pow(1200, x / 127); }  // FX_FLFO_INC: the FILTER LFO's RATE (0.9.17, #68)
+function fmtLHz(h) { var c = Math.round(h * 100); return c >= 100 ? fmtHz(h) : "0." + (c < 10 ? "0" : "") + c; } // fmt_lhz
 function fmtHz(h) { var t = Math.round(h * 10); return t >= 100 ? String(Math.round(h)) : idiv(t, 10) + "." + (t % 10); }
 function hzText(hz) {
   var c = idiv(hz + 50, 100);
@@ -107,7 +115,8 @@ function fmtRaw(k, x) {
     return [db10(idiv(e * 150 + (e >= 0 ? 31 : -31), 63), idiv(e * 15 + (e >= 0 ? 31 : -31), 63)), "dB"];
   case "p_eq_freq": return hzText(eqHz(x));
   case "p_fl_freq": return hzText(flHz(x));
-  case "p_tw_rate": case "p_lfo_rate": return [fmtHz(lfoHz(x)), "Hz"];
+  case "p_tw_rate": return [fmtHz(lfoHz(x)), "Hz"];
+  case "p_lfo_rate": return [fmtLHz(flfoHz(x)), "Hz"];
   case "p_mot_rate": return [fmtHz(lfoHz(Math.min(120, x))), "Hz"];
   case "p_cp_speed": case "p_ph_speed": return [fmtHz(lfoHz(x) / 2), "Hz"];
   case "p_dl_time":
@@ -307,7 +316,7 @@ function relT60(ty, n) {
   return n <= 33 ? 0.25 : n <= 60 ? 0.18 : n <= 83 ? 0.14 : 0.12;
 }
 function decayS(d7) { return Math.pow(2, (d7 - 64) / 32); }                                       // DECAY_K: S
-function releaseS(r7, ty) { return ty < 4 && r7 > 64 ? Math.pow(2, 3 * (r7 - 64) / 63) : Math.pow(2, (r7 - 64) / 32); } // rel_k
+function releaseS(r7, ty) { return !isBars(ty) && r7 > 64 ? Math.pow(2, 3 * (r7 - 64) / 63) : Math.pow(2, (r7 - 64) / 32); } // rel_k
 
 // the note sounding now, from Pung's notes: its key, velocity, and how far its
 // swing has died (the key's own T60s, held then let go); null: none
@@ -554,10 +563,10 @@ function panelGround(g, ty, seg) {
   g.dot(x + 4, 10, 3, ORANGE);
   var secs = [SEC_A, SEC_B, SEC_C];
   for (var s = 0; s < 3; s++) g.fill(secs[s][0], secs[s][1], secs[s][2], secs[s][3], CARD);
-  g.text(SEC_A[0] + 8, 33, isBars(ty) ? "HOW THE MALLET STRIKES" : "HOW THE TINE IS STRUCK", LEG, -1);
+  g.text(SEC_A[0] + 8, 33, strikeHead(ty), LEG, -1);
   g.text(SEC_B[0] + 8, 33, "HOW NOTES DIE AWAY", LEG, -1);
   // the strike's chain: its parts' names, the arrows between
-  var parts = isBars(ty) ? PARTS_BAR : PARTS_EP;
+  var parts = isReed(ty) ? [] : isBars(ty) ? PARTS_BAR : PARTS_EP;
   for (var p = 0; p < parts.length; p++) {
     g.text(parts[p][0], 46, parts[p][2], DIM, -1);
     if (p) g.text(parts[p][0] - 8, 70, ">", DIM, 0);
@@ -581,10 +590,10 @@ function panel(g, v, t) {
   var px = 156;
   if (code) { g.value(px, 16, code, ORANGE, -1); px += g.measure(code, "value") + 8; }
   g.text(px, 15, (name || "--").toUpperCase(), INK, -1, 470 - px);
-  for (i = 0; i < 6; i++) {
-    var tx = 484 + i * 50, on = i === ty, th = touched === "p_type";
-    if (on) g.fill(tx - 4, 3, 46, 15, th ? "slot" : "#262626");
-    g.text(tx + 19, 14, TYPES[i], on ? (th ? "#000000" : ORANGE) : DIM, 0);
+  for (i = 0; i < TYPE_ORDER.length; i++) {
+    var tid = TYPE_ORDER[i], tx = 482 + i * 44, on = tid === ty, th = touched === "p_type";
+    if (on) g.fill(tx - 3, 3, 42, 15, th ? "slot" : "#262626");
+    g.text(tx + 18, 14, TYPES[tid], on ? (th ? "#000000" : ORANGE) : DIM, 0);
   }
   var sus = num(v, "s_sustain", 0) > 0, fxo = num(v, "s_fx", 1) > 0;
   led(g, 800, 10, sus); g.text(808, 14, "SUS", sus ? INK : DIM, -1);
@@ -594,7 +603,7 @@ function panel(g, v, t) {
 
   // the active section's heading lit (segment mode)
   var segId = v.$segmode === "segment" ? v.$segment : "";
-  if (segId === "strike") g.text(SEC_A[0] + 8, 33, isBars(ty) ? "HOW THE MALLET STRIKES" : "HOW THE TINE IS STRUCK", INK, -1);
+  if (segId === "strike") g.text(SEC_A[0] + 8, 33, strikeHead(ty), INK, -1);
   if (segId === "ring") g.text(SEC_B[0] + 8, 33, "HOW NOTES DIE AWAY", INK, -1);
 
   drawStrike(g, v, ty, touched, held);
@@ -616,7 +625,13 @@ function panel(g, v, t) {
   }
 }
 
+function strikeHead(ty) { return isBars(ty) ? "HOW THE MALLET STRIKES" : isReed(ty) ? "HOW THE REED IS STRUCK" : "HOW THE TINE IS STRUCK"; }
 function drawStrike(g, v, ty, touched, held) {
+  if (isReed(ty)) {   // WHURLI: its own physics, not the tine's; said, not drawn
+    g.text(SEC_A[0] + 8, 58, "STRUCK STEEL REEDS, AN ELECTROSTATIC PICKUP", INK, -1, SEC_A[2] - 16);
+    g.text(SEC_A[0] + 8, 74, "THE REED'S OWN PHYSICS: NOT DRAWN HERE", DIM, -1, SEC_A[2] - 16);
+    return;
+  }
   var tone = eng(v, "tone"), bark = eng(v, "bark"), bell = eng(v, "bell"), ham = eng(v, "hammer");
   var d7 = eng(v, "decay"), r7 = eng(v, "release");
   var ok = ty >= 0 && tone !== null && bark !== null && bell !== null && ham !== null;
@@ -699,8 +714,9 @@ push.compartment({
 
 // ---- Pung's envelope runs on the engine's own times, at middle C -------------------------------------
 push.envelopeTimes(function (env) {
-  var ty = clamp(Math.round(+(env.value("p_type") || 0)), 0, 5);
+  var ty = clamp(Math.round(+(env.value("p_type") || 0)), 0, 6);
   return env.stages.map(function (s) {
+    if (isReed(ty)) return s.role === "attack" ? 0.002 : null;   // WHURLI's times are its tables': Pung's estimate
     if (s.raw === null || s.raw === undefined) return s.role === "attack" ? 0.002 : null;
     var x = +s.raw;
     if (/^p_(decay|ring)$/.test(s.key)) return ringT60(ty, 60) * decayS(x);
@@ -746,7 +762,7 @@ var PAGE_INST = ["piano", "vibe", "vibe", "mrmb"];
 // the page's knobs are the same engine parameters on every TYPE (move_ui.h): a page whose instrument
 // is not the one playing draws its own instrument, and says so
 var PAGE_OTHER = { piano: "DRAWN AS ON ST77", vibe: "DRAWN AS ON VIBE", mrmb: "DRAWN AS ON MRMB" };
-function instOf(ty) { return ty === 4 ? "vibe" : ty === 5 ? "mrmb" : ty >= 0 ? "piano" : ""; }
+function instOf(ty) { return ty === 4 ? "vibe" : ty === 5 ? "mrmb" : ty === 6 ? "reed" : ty >= 0 ? "piano" : ""; }
 function voiceScreen(g, v, t) {
   var ty = typeOf(v), touched = v.$touched || "", pg = clamp(v.$page || 0, 0, 3), motorPage = pg === 2;
   var inst = PAGE_INST[pg], plays = instOf(ty) === inst, bars = inst !== "piano";
