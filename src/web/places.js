@@ -147,8 +147,16 @@
       // this page asked (below); never "not answering" for one this page has not asked
       const ids = known("pung.account.ids", {});   // (which deployment each entry of this browser's is: deployments.js)
       let mine;
-      if (PP) mine = PP.devices.map((d) => ({ id: d.id, fp: ids[d.id] || "", name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
+      // (an entry set aside while somebody is signed in, another account's or one of long ago, is not offered: pushlink.js, foreign)
+      if (PP) mine = PP.devices.filter((d) => !(PP.foreign && PP.foreign(d))).map((d) => ({ id: d.id, fp: ids[d.id] || "", name: PP.nameOf(d), kind: d.kind, label: PP.kindLabel ? PP.kindLabel(d.kind) : "", addr: d.addr, state: d.state === "on" || d.state === "trying" ? d.state : reach[d.id] || "", version: d.version, behind: PP.behind(d) }));
       else mine = clean(known("pung.devices", [])).map((d) => ({ ...d, fp: ids[d.id] || "", name: d.name || "Your " + kindInfo(d).short, state: reach[d.id] || "" }));
+      // (the same rule where pushlink.js is not on the page: signed in, an entry is offered when the account holds it
+      // or it answered here; another account's, or an address of long ago, is not)
+      const me = AC();
+      if (!PP && me && me.signed_in) {
+        const theirs = new Set((me.deployments || []).map((x) => x.id));
+        mine = mine.filter((d) => (d.fp && theirs.has(d.fp)) || d.state === "on");
+      }
       return unique([...mine, ...ofAccount(mine)]).map(vouched);
     }
     const mine = kept.list.find((d) => d.id === kept.self) || kept.list.find((d) => baseOf(d) === location.origin) ||
