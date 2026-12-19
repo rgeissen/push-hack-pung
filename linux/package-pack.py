@@ -4,7 +4,8 @@
 The instrument catalog for a Linux computer, made from the Push's (as macos/package-pack.py makes a Mac's): for every
 module of build/catalog (the catalog a release carries) the Push's package is taken as it is.
   - x86-64 ("linux-x86_64"): the Push's package unchanged: a Push is an x86-64 Linux machine with glibc 2.35, and its
-    files load on any computer with that glibc or later (docs/PUNG-LINUX.md, point 5).
+    files load on any computer with that glibc or later (docs/PUNG-LINUX.md, point 5). Taken where Pung's own probe
+    loaded it here (linux/build-pack.py --arch amd64 --from-catalog).
   - arm64 ("linux-aarch64"): each compiled file is replaced by the one of the same name that linux/build-pack.py built
     for this processor, and only modules Pung's own probe loaded there are taken. A note beside the Push's says how
     (PUNG-BUILD-LINUX).
@@ -42,25 +43,25 @@ def main():
     out = os.path.join(ROOT, "build/linux", arch, "catalog")
     cat = json.load(open(os.path.join(SRC, "catalog.json")))
     summary = {}
-    if arch == "arm64":
-        sp = os.path.join(pack, "summary.json")
-        if not os.path.exists(sp):
-            sys.exit("no %s: run linux/build-pack.py first" % os.path.relpath(sp, ROOT))
-        summary = {r["id"]: r for r in json.load(open(sp))}
+    sp = os.path.join(pack, "summary.json")
+    if not os.path.exists(sp):
+        sys.exit("no %s: run linux/build-pack.py%s first" % (os.path.relpath(sp, ROOT), "" if arch == "arm64" else " --arch amd64 --from-catalog"))
+    summary = {r["id"]: r for r in json.load(open(sp))}
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     shutil.rmtree(os.path.join(out, "modules"), ignore_errors=True)
     os.makedirs(os.path.join(out, "modules"))
     made, left = [], []
     for m in cat["modules"]:
         mid = m["id"]
-        if arch == "arm64":
-            r = summary.get(mid) or {}
-            if not r.get("built"):
-                left.append((mid, m["name"], "not built for this processor: " + (r.get("why") or "not tried")))
-                continue
-            if not r.get("loads"):
-                left.append((mid, m["name"], "does not load in Pung here: " + (r.get("why") or "not loaded")))
-                continue
+        # (both processors: only what was built here and loaded in Pung here)
+        r = summary.get(mid) or {}
+        if not r.get("built"):
+            left.append((mid, m["name"], "not built for this processor: " + (r.get("why") or "not tried")))
+            continue
+        if not r.get("loads"):
+            w = r.get("why") or "not loaded"
+            left.append((mid, m["name"], w if w.startswith("not loaded here") else "does not load in Pung here: " + w))
+            continue
         own = os.path.join(pack, "modules", m["install_subdir"], mid)
         push = tarfile.open(os.path.join(SRC, m["asset"]))
         buf, why = io.BytesIO(), ""
