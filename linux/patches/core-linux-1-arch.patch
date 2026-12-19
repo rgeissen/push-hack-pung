@@ -1,26 +1,18 @@
-# core's livedevice on a Linux computer: the bundle's binary in the folder of this processor (linux/build.sh applies it
-# to core at the commit src/go.mod names; on x86-64 nothing changes)
+# core's livedevice on a Linux computer: the bundle's binary in the folder of this processor. linux/build.sh applies it
+# after macos/patches/core-darwin.patch (the computer's port of the device layer); on x86-64 nothing changes
 diff -ru a/core/livedevice/bundle.go b/core/livedevice/bundle.go
---- a/core/livedevice/bundle.go	2026-11-21 18:45:24
-+++ b/core/livedevice/bundle.go	2026-12-18 23:02:23
-@@ -7,6 +7,7 @@
- 	"os"
- 	"path/filepath"
- 	"regexp"
-+	"runtime"
- 	"strings"
- )
- 
-@@ -63,7 +64,7 @@
+--- a/core/livedevice/bundle.go	2026-12-19 09:22:34
++++ b/core/livedevice/bundle.go	2026-12-19 09:22:34
+@@ -79,7 +79,7 @@
  		return "", cfg, false, err
  	}
  	root := filepath.Join(BundleDir(dir, name), "Contents")
 -	soPath := filepath.Join(root, "x86_64-linux", name+".so")
 +	soPath := filepath.Join(root, linuxArch()+"-linux", name+".so")
  	changed := false
- 	if old, err := os.ReadFile(soPath); err != nil || !bytes.Equal(old, so) {
- 		if err := writeAtomic(soPath, so, 0o755); err != nil {
-@@ -114,4 +115,13 @@
+ 	if runtime.GOOS == "darwin" {
+ 		// a Mac's bundle: the binary in Contents/MacOS, named by an Info.plist
+@@ -194,4 +194,13 @@
  		}
  	}
  	os.Remove(dir) // only if empty

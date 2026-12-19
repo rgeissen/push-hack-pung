@@ -211,9 +211,42 @@ else
   echo "no Move package in this release ($MOV/move.json: none)"
 fi
 
-python3 - "$VERSION" "$SITE_URL" "$MACJSON" "$WINJSON" "$MOVJSON" > dist/release.json <<'PY'
+# The same release for a Linux computer (linux/package.sh, one package for each processor, built from this very
+# commit), where one was made: release.json names them ("linux": {"version", "x86_64", "aarch64"}: the Pung Installer
+# and a Linux computer's Pung read it, and pung.live names Linux on its pages from then on: site/build.py, LINUX). A
+# release without one has no "linux" at all and says so.
+LINJSON=""
+rm -f dist/pung-linux-*.tar.gz
+[ "${PUNG_NO_LINUX:-}" = 1 ] && echo "no Linux package in this release (PUNG_NO_LINUX=1)"
+for LA in amd64 arm64; do
+  [ "${PUNG_NO_LINUX:-}" = 1 ] && break
+  case $LA in amd64) LM=x86_64 ;; arm64) LM=aarch64 ;; esac
+  LD=build/linux/$LA
+  [ -f "$LD/linux-$LM.json" ] && [ -f "$LD/package/pung-linux-$LM.tar.gz" ] || continue
+  ONE=$(python3 - "$LD" "$LM" "$VERSION" "$SITE_URL" "$(git rev-parse HEAD)" "${PUNG_ALLOW_DIRTY:-}" <<'PY'
+import hashlib, json, os, sys
+d, mach, version, site, head, loose = sys.argv[1:7]
+m = json.load(open(os.path.join(d, "linux-%s.json" % mach)))
+data = open(os.path.join(d, "package", "pung-linux-%s.tar.gz" % mach), "rb").read()
+if m.get("version") != version:
+    sys.exit("the Linux package (%s) is Pung %s, this release is %s: linux/build.sh and linux/package.sh" % (mach, m.get("version"), version))
+if hashlib.sha256(data).hexdigest() != m.get("sha256") or len(data) != m.get("size"):
+    sys.exit("the Linux package (%s) is not the one linux-%s.json names: linux/package.sh" % (mach, mach))
+if m.get("commit") != head and loose != "1":
+    sys.exit("the Linux package (%s) was built from %s, this release is %s: build it again from the committed tree" % (mach, str(m.get("commit"))[:12], head[:12]))
+m["download_url"] = "%s/releases/v%s/pung-linux-%s.tar.gz" % (site, version, mach)
+print(json.dumps({k: m[k] for k in ("version", "download_url", "sha256", "size", "min_os", "arch")}))
+PY
+) || exit 1
+  cp "$LD/package/pung-linux-$LM.tar.gz" "dist/pung-linux-$LM.tar.gz"
+  echo "dist/pung-linux-$LM.tar.gz: $(($(wc -c < "dist/pung-linux-$LM.tar.gz") / 1048576)) MB, the same Pung for a Linux computer ($LM)"
+  LINJSON=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1] or "{}"); one=json.loads(sys.argv[2]); d["version"]=one["version"]; d[sys.argv[3]]=one; print(json.dumps(d))' "$LINJSON" "$ONE" "$LM")
+done
+[ -n "$LINJSON" ] || [ "${PUNG_NO_LINUX:-}" = 1 ] || echo "no Linux package in this release (linux/package.sh: none)"
+
+python3 - "$VERSION" "$SITE_URL" "$MACJSON" "$WINJSON" "$MOVJSON" "$LINJSON" > dist/release.json <<'PY'
 import datetime, json, sys
-version, site, mac, win, move = sys.argv[1:6]
+version, site, mac, win, move, lin = sys.argv[1:7]
 r = {"version": version, "download_url": "%s/releases/v%s/pung.tar.gz" % (site, version),
      "released_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 if mac:
@@ -222,6 +255,8 @@ if win:
     r["windows"] = json.loads(win)
 if move:
     r["move"] = json.loads(move)
+if lin:
+    r["linux"] = json.loads(lin)
 print(json.dumps(r, indent=2))
 PY
 
@@ -262,6 +297,13 @@ if [ -f dist/pung-windows-x86_64.tar.gz ]; then
   echo "$(shasum -a 256 dist/pung-windows-x86_64.tar.gz | cut -d' ' -f1)  pung-windows-x86_64.tar.gz" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
   live_check "$SITE_URL/releases/v$VERSION/pung-windows-x86_64.tar.gz" "$WSIZE"
 fi
+for LF in dist/pung-linux-*.tar.gz; do
+  [ -f "$LF" ] || continue
+  LN=$(basename "$LF"); LSIZE=$(wc -c < "$LF" | tr -d ' ')
+  live_put "$LF" "releases/v$VERSION/$LN"
+  echo "$(shasum -a 256 "$LF" | cut -d' ' -f1)  $LN" | $LIVE_SSH "$LIVE_HOST" "cd $LIVE_DIR/releases/v$VERSION && sha256sum -c --quiet -"
+  live_check "$SITE_URL/releases/v$VERSION/$LN" "$LSIZE"
+done
 if [ -f dist/pung-move-aarch64.tar.gz ]; then
   VSIZE=$(wc -c < dist/pung-move-aarch64.tar.gz | tr -d ' ')
   live_put dist/pung-move-aarch64.tar.gz "releases/v$VERSION/pung-move-aarch64.tar.gz"

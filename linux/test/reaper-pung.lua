@@ -7,7 +7,7 @@
 --                      PUNG_HOLD=<s> keeps it open that much longer
 --   PUNG_REAPER=play   the saved project opened and played from the start for three seconds, in real time
 --
--- PUNG_CLASS names the instrument ("Braids"). Everything said goes to $PUNG_OUT/log.txt; Reaper quits at the end.
+-- PUNG_CLASS names the instrument ("Braids"), PUNG_NOTES the notes played ("48 55 60 64"). Everything said goes to $PUNG_OUT/log.txt; Reaper quits at the end.
 -- (A script given at start waits two seconds before it builds: Reaper's own start replaces the project before that.)
 local out = os.getenv("PUNG_OUT") or "/tmp/reaper-pung"
 local class = os.getenv("PUNG_CLASS") or "Braids"
@@ -58,7 +58,9 @@ local function make()
   local item = reaper.CreateNewMIDIItemInProj(tr, 0, 2.5, false)
   local take = reaper.GetActiveTake(item)
   local stop = reaper.MIDI_GetPPQPosFromProjTime(take, 2.0)
-  for _, n in ipairs({48, 55, 60, 64}) do
+  local notes = {}
+  for n in (os.getenv("PUNG_NOTES") or "48 55 60 64"):gmatch("%d+") do notes[#notes + 1] = tonumber(n) end
+  for _, n in ipairs(notes) do
     reaper.MIDI_InsertNote(take, false, false, 0, stop, 0, n, 110, true)
   end
   reaper.MIDI_Sort(take)

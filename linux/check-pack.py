@@ -209,6 +209,9 @@ def main():
     json.dump(hj, open(os.path.join(app, "hack.json"), "w"))
     shutil.copytree(os.path.join(ROOT, "overrides"), os.path.join(app, "overrides"))
     os.symlink("/modules", os.path.join(app, "modules"))
+    image = "pung-linux-modules:" + arch
+    if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode != 0:
+        image = "pung-linux-builder:" + arch  # (enough to play: the modules image only adds what builds)
     firmware = []
     if roms:
         for mid in sorted(os.listdir(roms)):
@@ -223,7 +226,7 @@ def main():
            "-v", pack + ":/pack", "-v", os.path.join(pack, "tmp") + ":/run", "-v", base + ":/tools:ro",
            "-v", os.path.join(ROOT, "build/catalog/catalog.json") + ":/catalog.json:ro",
            "-v", os.path.abspath(__file__) + ":/check.py:ro", "-e", "CHECK_MALLOC=" + os.environ.get("CHECK_MALLOC", ""),
-           "pung-linux-modules:" + arch,
+           image,
            "python3", "-u", "/check.py", "--inside"] + argv
     sys.exit(subprocess.run(cmd).returncode)
 

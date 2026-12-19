@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""linux/build-pack.py [-j N] [--arch arm64] [--no-load] [id ...]
+"""linux/build-pack.py [-j N] [--arch arm64] [--no-load] [--from-catalog] [id ...]
 
 Builds the modules of Pung's instrument catalog for a Linux computer, from the very recipes the Push builds use
 (scripts/recipes/<id>.sh, hand-written, and build/recipes/<id>.sh, read from each module's own build script by
@@ -13,7 +13,8 @@ says for each one whether it built and whether Pung's own probe loads it. Nothin
 A recipe runs as written: its fixed folders (/modsrc, /out, /schwung, /deps, /hand) are the container's. What is the
 Push's processor's in it is turned into this one's: gcc, g++, cc and c++ are stand-ins that leave out x86's own flags
 (-march=x86-64-v2, -msse*, -mavx*, -mfma), and the shared hand helpers (zig's target, Rust's CPU) are given in a copy.
-On x86-64 a Push's package loads as it is, so this is for arm64 above all.
+On x86-64 a Push's package loads as it is: --from-catalog (with --arch amd64) builds nothing and unpacks the catalog's own
+packages (build/catalog), then probes them as above, so what is checked is what a player gets.
 
 Needs: the module sources as the Push build fetched them (build/modsrc: scripts/build-push-modules.sh fetch),
 build/catalog/catalog.json, Schwung's source for the headers (SCHWUNG, default build/deps/schwung-vst), and for the
@@ -70,6 +71,8 @@ class Pack:
         self.out, self.logs, self.tmp, self.shim, self.hand, self.recipes = (
             os.path.join(self.pack, d) for d in ("modules", "logs", "tmp", "shim", "hand", "recipes"))
         self.image = "pung-linux-modules:" + arch
+        if subprocess.run(["docker", "image", "inspect", self.image], capture_output=True).returncode != 0:
+            self.image = "pung-linux-builder:" + arch  # (enough to probe and play; building needs the modules image)
         self.schwung = os.path.abspath(os.environ.get("SCHWUNG", os.path.join(ROOT, "build/deps/schwung-vst")))
         self.dist = os.path.join(ROOT, "build/linux", arch, "dist")
         self.chain = os.path.join(ROOT, "build/linux", arch, "modules/chain")
@@ -138,6 +141,24 @@ class Pack:
             r["why"] = why(log, code, libs, whole)
         return r
 
+    def unpack(self, m):
+        """a catalog package as it ships, unpacked where Pung installs it (--from-catalog)"""
+        import tarfile
+        mid = m["id"]
+        r = {"id": mid, "recipe": "the catalog's own package", "built": False, "loads": None, "why": "", "type": m["install_subdir"]}
+        d = os.path.join(self.out, m["install_subdir"])
+        shutil.rmtree(os.path.join(d, mid), ignore_errors=True)
+        os.makedirs(d, exist_ok=True)
+        with tarfile.open(os.path.join(ROOT, "build/catalog", m["asset"])) as t:
+            t.extractall(d)
+        libs = [f for f in os.listdir(os.path.join(d, mid)) if f.endswith(".so")] if os.path.isdir(os.path.join(d, mid)) else []
+        want = {"arm64": b"ARM aarch64", "amd64": b"x86-64"}[self.arch]
+        whole = [f for f in libs if want in subprocess.run(["file", "-b", os.path.join(d, mid, f)], capture_output=True).stdout]
+        r["built"] = bool(whole)
+        if not r["built"]:
+            r["why"] = "its package holds no library for this processor"
+        return r
+
     def load(self, r):
         """Pung's own probe, as its start runs it for every module: a child that loads the module through the chain
         host, here in the builder for this processor (the paths library preloaded, as on the computer)"""
@@ -185,7 +206,7 @@ def why(log, code, libs, whole):
 
 def main():
     args = sys.argv[1:]
-    jobs, do_load, ids, arch = 4, True, [], "arm64"
+    jobs, do_load, ids, arch, from_cat = 4, True, [], "arm64", False
     while args:
         a = args.pop(0)
         if a == "-j":
@@ -194,6 +215,8 @@ def main():
             arch = args.pop(0)
         elif a == "--no-load":
             do_load = False
+        elif a == "--from-catalog":
+            from_cat = True
         else:
             ids.append(a)
     pk = Pack(arch)
@@ -206,8 +229,10 @@ def main():
     pk.prepare()
     print("%d modules for %s, %d at a time; logs in %s" % (len(ids), arch, jobs, os.path.relpath(pk.logs, ROOT)), flush=True)
     res = []
+    byid = {m["id"]: m for m in cat["modules"]}
+    work = (lambda mid: pk.unpack(byid[mid])) if from_cat else pk.build
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
-        for r in ex.map(pk.build, ids):
+        for r in ex.map(work, ids):
             res.append(r)
             print("  %-18s %-9s %4ss %s" % (r["id"], "built" if r["built"] else "NOT built", r.get("seconds", "-"), r["why"]), flush=True)
     can_load = do_load and os.path.exists(os.path.join(pk.dist, "pung")) and os.path.isdir(pk.chain)

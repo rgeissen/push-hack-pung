@@ -26,7 +26,8 @@ def samples(path):
         raise SystemExit("%s: %d-bit format %d is not read here" % (path, bits, tag))
     return v, ch, rate
 
-for p in sys.argv[1:]:
+if __name__ == "__main__":
+  for p in sys.argv[1:]:
     v, ch, rate = samples(p)
     peak = max((abs(x) for x in v), default=0.0)
     rms = (sum(x * x for x in v) / max(len(v), 1)) ** 0.5

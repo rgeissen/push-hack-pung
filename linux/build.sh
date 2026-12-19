@@ -28,6 +28,11 @@ COMMIT=$(sed -n 's/.*ableton-push-hack\/core v[^ ]*-\([0-9a-f]\{12\}\)$/\1/p' sr
 core() {
   rm -rf build/linux/core && mkdir -p build/linux
   git -C "$CORE_REPO" archive "$COMMIT" core | tar -x -C build/linux
+  # first the computer's port of the device layer, the Mac's (macos/patches): what is a computer's and not the Push's
+  # (the host's sample rate told to Pung, the device's window, the which-device question); its macOS-only parts are
+  # behind __APPLE__ and runtime.GOOS. Without it a host at 48 kHz played every instrument 151 cents sharp (2026-12-19).
+  # Then Linux's own.
+  (cd build/linux && patch -s -p1 --fuzz=0 < "$ROOT/macos/patches/core-darwin.patch")
   for p in linux/patches/core-*.patch; do (cd build/linux && patch -s -p1 --fuzz=0 < "$ROOT/$p"); done
   cp src/go.mod build/linux/pung.go.mod; cp src/go.sum build/linux/pung.go.sum
   echo 'replace github.com/federico-pepe/ableton-push-hack/core => ../build/linux/core' >> build/linux/pung.go.mod

@@ -11,6 +11,9 @@
 #   scripts/publish-catalog.sh --move [--prune]  a Move's catalog (move/package-pack.py: build/move/catalog): what Pung
 #                                                itself offers there, an instrument of its own built for the Move,
 #                                                to pung.live/catalog/move-aarch64/ (src/place_move.go)
+#   scripts/publish-catalog.sh --linux-arm64 | --linux-x86_64 [--prune]  a Linux computer's pack for that processor
+#                                                (linux/package-pack.py: build/linux/<arch>/catalog) to
+#                                                pung.live/catalog/linux-aarch64/ or linux-x86_64/ (src/place_desktop.go)
 #   scripts/publish-catalog.sh --mac [--prune]   the Mac's pack (macos/package-pack.py: build/macos/catalog)
 #                                                to pung.live/catalog/macos-arm64/: a Mac's Pung asks there
 #                                                (src/place_darwin.go). Its sources are the Push pack's, which
@@ -34,6 +37,8 @@ case "${1:-}" in
   --mac) MAC=1; shift; SRC=build/macos/catalog; PLATFORM=macos-arm64; MAKER="macos/package-pack.py --only-checked" ;;
   --windows) MAC=1; shift; SRC=build/windows/catalog; PLATFORM=windows-x86_64; MAKER="windows/package-pack.py --only-checked" ;;
   --move) MAC=1; shift; SRC=build/move/catalog; PLATFORM=move-aarch64; MAKER="move/package-pack.py" ;;
+  --linux-arm64) MAC=1; shift; SRC=build/linux/arm64/catalog; PLATFORM=linux-aarch64; MAKER="linux/package-pack.py --arch arm64" ;;
+  --linux-x86_64) MAC=1; shift; SRC=build/linux/amd64/catalog; PLATFORM=linux-x86_64; MAKER="linux/package-pack.py --arch amd64" ;;
 esac
 if [ $MAC = 1 ]; then
   DEST="$LIVE_DIR/catalog/$PLATFORM"
@@ -125,7 +130,8 @@ fi
 # pack as it was just published.
 if [ $MAC = 1 ] && [ -f site/build.py ]; then
   curl -sf -m 60 -o build/site-push-catalog.json "$LIVE_URL/catalog/catalog.json"     || { echo "the Push pack on $LIVE_URL could not be read: the Modules page keeps its marks until the next publish" >&2; exit 1; }
-  case "$PLATFORM" in macos-arm64) export PUNG_PACK_MAC="$SRC/catalog.json" ;; windows-x86_64) export PUNG_PACK_PC="$SRC/catalog.json" ;; esac
+  case "$PLATFORM" in macos-arm64) export PUNG_PACK_MAC="$SRC/catalog.json" ;; windows-x86_64) export PUNG_PACK_PC="$SRC/catalog.json" ;;
+    linux-aarch64) export PUNG_PACK_LINUX_AARCH64="$SRC/catalog.json" ;; linux-x86_64) export PUNG_PACK_LINUX_X86_64="$SRC/catalog.json" ;; esac
   python3 site/build.py --modules-data build/site-modules.json build/site-push-catalog.json
   live_put build/site-modules.json modules/catalog.json
 elif [ $MAC = 1 ]; then

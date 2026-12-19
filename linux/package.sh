@@ -25,7 +25,7 @@ if [ -n "$(git status --porcelain -- src linux overrides native scripts hack.jso
   echo "the tree has changes that are not committed: a package names the commit it was built from (PUNG_ALLOW_DIRTY=1 for a rehearsal)" >&2; exit 1
 fi
 for f in $L/dist/pung $L/dist/livedevice.so $L/dist/libpungpaths.so; do
-  [ -z "$(find src linux/paths linux/patches -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
+  [ -z "$(find src linux/paths linux/patches macos/patches -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
     echo "$f is older than its source: linux/build.sh $ARCH (and plugin)" >&2; exit 1; }
 done
 rm -rf "$D" && mkdir -p "$D/pung/catalog/modules" "$D/pung/modules"
