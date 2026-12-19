@@ -20,6 +20,7 @@ release, and native instruments built from gearmulator (`native/`).
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
 | Pung on a Mac (released with 0.6.6): Sets that cross between a Push and a Mac, the same experience there, the window, the pack; Audio Units for GarageBand and Logic (built 2026-12-15, branch `audio-unit`, not released) | `docs/PUNG-MACOS.md` |
+| Pung on a Linux computer, the Rack included: a `desktop` build tag (`-tags desktop`; the Push's files carry `!desktop`), the Push's folders by a preloaded library (`linux/paths`), the Rack through ALSA and the sequencer, realtime through rtkit; built and heard in a UTM guest on 2026-12-19 (`linux/build.sh`, `linux/vm.sh`), no host, catalog or installer yet | `docs/PUNG-LINUX.md` |
 | Pung as an AUv3, for an iPad (a design, nothing built; on a Mac the AUv2 of 2026-12-15 stands in for its first half) | `docs/PUNG-AUV3.md` |
 | Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (Pung 0.9.0; needs Max for Live) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
 | The Pung Rack: playing without a DAW on a Mac or a PC - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |

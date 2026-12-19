@@ -145,7 +145,7 @@ struct sb_dirent64 { unsigned long long d_ino; long long d_off; unsigned short d
 static void sb_close_inherited_locks(void) {
     size_t plen = strlen(g_lock_dir);
     if (!plen) return;
-    int dfd = (int)syscall(SYS_open, "/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    int dfd = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (dfd < 0) return;
     char buf[2048], link[600], path[64];
     for (;;) {
@@ -165,7 +165,7 @@ static void sb_close_inherited_locks(void) {
             while (pre[pl]) { path[pl] = pre[pl]; pl++; }
             for (const char *c = e->d_name; *c && pl < 60; c++) path[pl++] = *c;
             path[pl] = 0;
-            long ll = syscall(SYS_readlink, path, link, sizeof link - 1);
+            long ll = syscall(SYS_readlinkat, AT_FDCWD, path, link, sizeof link - 1);
             if (ll <= 5) continue;
             link[ll] = 0;
             if ((size_t)ll <= plen || memcmp(link, g_lock_dir, plen) != 0 || memcmp(link + ll - 5, ".lock", 5) != 0)

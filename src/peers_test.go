@@ -868,7 +868,7 @@ func TestAComputerListensOnNoNetworkUntilItIsAtHome(t *testing.T) {
 // deployments listed the owner's PC as a Push (seen on the Mac's /api/peers after 0.10.0, 2026-12-05).
 func TestAPCIsAPCInTheRoster(t *testing.T) {
 	id := strings.Repeat("ab", 32)
-	for kind, want := range map[string]string{"pc": "pc", "mac": "mac", "push": "push", "move": "move", "": "push", "toaster": "push"} {
+	for kind, want := range map[string]string{"pc": "pc", "mac": "mac", "push": "push", "move": "move", "linux": "linux", "": "push", "toaster": "push"} {
 		p, err := cleanPeer(peer{ID: id, Kind: kind})
 		if err != nil {
 			t.Fatal(err)
@@ -879,6 +879,9 @@ func TestAPCIsAPCInTheRoster(t *testing.T) {
 	}
 	if p, _ := cleanPeer(peer{ID: id, Kind: "pc"}); p.Name != "PC" {
 		t.Errorf("a PC without a name is called %q", p.Name)
+	}
+	if p, _ := cleanPeer(peer{ID: id, Kind: "linux"}); p.Name != "Linux" {
+		t.Errorf("a Linux computer without a name is called %q", p.Name)
 	}
 }
 

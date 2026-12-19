@@ -206,6 +206,11 @@ func TestASampleIsCollectedInMovesWords(t *testing.T) {
 		userLib, core, sets = docs+`\User Library`, docs+`\Live 12 Core Library`, docs+`\Sets`
 		moveUserLibrary, abletonDir = userLib, docs
 	}
+	if onDesktop { // (a Linux computer's: the player's samples in ~/Music/Pung, no Live: place_desktop.go)
+		music := "/home/player/Music"
+		userLib, core, sets = music+"/Pung", music+"/Ableton/Live 12 Core Library", music+"/Ableton/Sets"
+		moveUserLibrary, abletonDir, userLibraryAt = userLib, music+"/Ableton", userLib
+	}
 	if it, ok := sampleItem(filepath.Join(userLib, "Samples", "Kick.wav"), "mrsample"); !ok ||
 		it.Path != "/data/UserData/UserLibrary/Samples/Kick.wav" || it.Name != "Kick.wav" || it.Module != "mrsample" {
 		t.Fatalf("a file of the User Library as a collection keeps it: %+v %v", it, ok)

@@ -433,7 +433,8 @@ func validFingerprint(id string) bool {
 // knownKinds: the kinds a roster's entry may say, and a deployment's name where it has none. Any other is a
 // Push's: a Pung before 0.10.1 made a PC a Push, and one before the Move was a kind made a Move one; each
 // deployment puts its own entry right (ownKindLocked), and the others take that.
-var knownKinds = map[string]string{"push": "Push", "mac": "Mac", "pc": "PC", "move": "Move"}
+// (a Pung older than a kind takes its entries for a Push's, in what it shows; the entry stays the deployment's own word)
+var knownKinds = map[string]string{"push": "Push", "mac": "Mac", "pc": "PC", "move": "Move", "linux": "Linux"}
 
 // cleanPeer: a roster's entry, as far as Pung goes by it
 func cleanPeer(p peer) (peer, error) {

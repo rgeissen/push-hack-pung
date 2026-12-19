@@ -11,10 +11,10 @@
  * schwung-manager's remote-ui.js does. */
 (function () {
   "use strict";
-  // MAC: this Pung runs on a computer, a Mac or a PC (web.go says so in the page it serves): there is no Push to name or to turn
-  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc";
-  // HERE: the computer's name in a sentence ("this Mac", "this PC"), and in the page's .here-name
-  const HERE = ON === "pc" ? "PC" : "Mac";
+  // MAC: this Pung runs on a computer, a Mac, a PC or a Linux computer (web.go says so in the page it serves): there is no Push to name or to turn
+  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc" || ON === "linux";
+  // HERE: the computer's name in a sentence ("this Mac", "this PC", "this Linux computer"), and in the page's .here-name
+  const HERE = ON === "pc" ? "PC" : ON === "linux" ? "Linux computer" : "Mac";
   document.querySelectorAll(".here-name").forEach((e) => (e.textContent = HERE));
   // WHAT: this deployment in a sentence ("this Push", "this Move", "this Mac")
   const WHAT = MAC ? HERE : ON === "move" ? "Move" : "Push";

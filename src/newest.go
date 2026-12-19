@@ -90,6 +90,7 @@ func newestIn(raw []byte, kind string) string {
 		Version string `json:"version"`
 		Macos   *pkg   `json:"macos"`
 		Windows *pkg   `json:"windows"`
+		Linux   *pkg   `json:"linux"`
 	}
 	if json.Unmarshal(raw, &r) != nil {
 		return ""
@@ -102,6 +103,8 @@ func newestIn(raw []byte, kind string) string {
 		own = r.Macos
 	case "pc":
 		own = r.Windows
+	case "linux":
+		own = r.Linux
 	}
 	if own == nil {
 		return ""

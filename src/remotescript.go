@@ -54,7 +54,7 @@ func installRemoteScript(lib string) (int, error) {
 
 // putRemoteScript: on a computer, at the start: the script in the User Library Live uses
 func putRemoteScript() {
-	if !onComputer {
+	if !onComputer || onDesktop { // (no Live for a Linux computer: docs/PUNG-LINUX.md, point 7)
 		return
 	}
 	lib := liveUserLibrary()

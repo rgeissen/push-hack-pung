@@ -27,6 +27,19 @@ var userDataDir, shmDir string
 // moveFolder: one of Move's folders in Move's words, and where it is here
 type moveFolder struct{ words, disk string }
 
+// moveFolders: Move's folders and where they are where nothing answers Move's paths for Pung's own side (a PC; a
+// Linux computer, whose Go makes its own system calls): the same table pushFolders hands to modules
+// (PUNG_SCHWUNG, PUNG_USERLIBRARY, PUNG_USERDATA, PUNG_SHM; windows/compat and linux/paths map the same words to
+// the same folders)
+func moveFolders() []moveFolder {
+	return []moveFolder{
+		{"/data/UserData/schwung", moveSchwungDir},
+		{"/data/UserData/UserLibrary", moveUserLibrary},
+		{"/data/UserData", userDataDir},
+		{"/dev/shm", shmDir},
+	}
+}
+
 // moveWords: a path in Move's words where it lies in one of Move's folders
 // (the longest that holds it), else as it is
 func moveWords(p string) string {

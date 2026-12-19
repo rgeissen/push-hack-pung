@@ -606,6 +606,10 @@ finish:
     keep_max(&rt->proc_max, now_ns() - t0);
 }
 
+/* rt_raise_hook: where the kernel refused a thread SCHED_FIFO, the way a Linux computer raises it all the same
+ * (rtprio_desktop.c: rtkit); none on a Push, whose Pung runs as root */
+int (*rt_raise_hook)(int);
+
 static void *rt_main(void *arg) {
     rtloop *rt = arg;
 #if defined(_WIN32)
@@ -616,6 +620,9 @@ static void *rt_main(void *arg) {
     rt_realtime();
 #else
     pthread_setname_np(pthread_self(), "pung-rt");
+    int pol;
+    struct sched_param sp;
+    if (rt_raise_hook && pthread_getschedparam(pthread_self(), &pol, &sp) == 0 && pol != SCHED_FIFO) rt_raise_hook(70);
 #endif
     uint32_t *req = u32(rt->mem, LD_OFF_REQ), *done = u32(rt->mem, LD_OFF_DONE);
     uint32_t *alive = u32(rt->mem, LD_OFF_ALIVE);

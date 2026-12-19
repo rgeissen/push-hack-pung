@@ -322,9 +322,14 @@ func main() {
 		return
 	}
 
-	alsaseq.WaitForBootSettle()
-	if err := h.openPort(); err != nil && !onComputer { // (a computer has no such port: Live reaches a device through the plugin)
-		log.Printf("midi: %v (slots play, but Live cannot reach them)", err)
+	// the Push's own sequencer port, for Live there, after its USB-A port has settled. A Linux computer has the
+	// sequencer too, but no Live on it: its keyboards are the rack's (rackaudio_desktop.c), and a port of Pung's own
+	// would only stand among them
+	if !onDesktop {
+		alsaseq.WaitForBootSettle()
+		if err := h.openPort(); err != nil && !onComputer { // (a computer has no such port: Live reaches a device through the plugin)
+			log.Printf("midi: %v (slots play, but Live cannot reach them)", err)
+		}
 	}
 	for i := 0; i < *nslots; i++ {
 		s, err := h.openSlot(i)

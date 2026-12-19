@@ -1,4 +1,4 @@
-//go:build !darwin && !windows && !move
+//go:build !darwin && !windows && !move && !desktop
 
 package main
 

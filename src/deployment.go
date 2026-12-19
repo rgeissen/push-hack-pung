@@ -47,6 +47,9 @@ var (
 	// kindMove: an Ableton Move beside Schwung, which synchronizes and plays nothing (place_move.go):
 	// no engine, so nothing to limit. Chosen by the build (deployment_move.go), not by the system.
 	kindMove = deploymentKind{Kind: "move", Name: "Move"}
+	// kindLinux: a Linux computer (docs/PUNG-LINUX.md): a computer as a Mac and a PC are, with no count; chosen by
+	// the build (deployment_desktop.go), since a Push is a Linux machine too
+	kindLinux = deploymentKind{Kind: "linux", Name: "Linux", RoomLearned: true, FreeShare: 100}
 )
 
 // here: the kind this Pung runs on. (A variable: the tests look at a Mac's limits from a Push's build.)
@@ -69,9 +72,9 @@ var onMac = runtime.GOOS == "darwin"
 // means "a computer, not a Push", it asks onComputer.
 var onWindows = runtime.GOOS == "windows"
 
-// onComputer: a Mac or a Windows PC: Pung beside a host on the player's own
-// machine, answering that machine alone (place_*.go), not a Push.
-var onComputer = onMac || onWindows
+// onComputer: a Mac, a Windows PC or a Linux computer (onDesktop, a build's: deployment_desktop.go): Pung beside a
+// host on the player's own machine, answering that machine alone (place_*.go), not a Push.
+var onComputer = onMac || onWindows || onDesktop
 
 // limits: what this deployment carries, as /api/system answers it.
 func (k deploymentKind) limits() map[string]any {

@@ -101,8 +101,17 @@ func TestOwnThreadServesBlocks(t *testing.T) {
 		}
 	}
 
+	// Pung's report to Live rides on whichever block comes after the pump queued it: the first one too, where the
+	// thread took a moment to start (a Linux computer's asks rtkit to raise it first: rtprio_desktop.c)
+	reported := false
+	carried := func() {
+		if *u32(tONPar) == 1 && *u32(tOParams) == 0 && *f32(tOParams + 4) == 0.25 {
+			reported = true
+		}
+	}
 	// the first block may come the moment Loop returns
 	block(map[int]float32{0: 0.5}, [][]byte{{0x90, 60, 100}})
+	carried()
 	if got := *f32(tOutL + 4*5); got != 0 {
 		t.Fatalf("a skipped block is not silent: %v", got)
 	}
@@ -113,14 +122,11 @@ func TestOwnThreadServesBlocks(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	// the report is queued by the pump; a later block carries it to Live
-	reported := false
-	for i := 0; i < 200 && !reported; i++ {
+	// the report is queued by the pump; a block after that carries it to Live
+	for i := 0; i < 200 && (i == 0 || !reported); i++ { // (one block at least: the stats below count two)
 		time.Sleep(time.Millisecond)
 		block(nil, nil)
-		if *u32(tONPar) == 1 {
-			reported = *u32(tOParams) == 0 && *f32(tOParams + 4) == 0.25
-		}
+		carried()
 	}
 	if !reported {
 		t.Fatal("Pung's report never reached Live")

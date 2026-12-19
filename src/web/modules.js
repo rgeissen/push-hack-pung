@@ -12,8 +12,8 @@
   "use strict";
   // MAC: this page is a Pung's own, on a computer, a Mac or a PC (web.go says so in the page it serves; never
   // on pung.live); HERE: its name in a sentence
-  const MAC = document.documentElement.dataset.kind === "mac" || document.documentElement.dataset.kind === "pc";
-  const HERE = document.documentElement.dataset.kind === "pc" ? "PC" : "Mac";
+  const MAC = ["mac", "pc", "linux"].includes(document.documentElement.dataset.kind);
+  const HERE = { pc: "PC", linux: "Linux computer" }[document.documentElement.dataset.kind] || "Mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // THE WORDS (the owner, 2026-11-30). An INSTRUMENT is the thing that is

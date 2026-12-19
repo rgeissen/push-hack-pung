@@ -14,7 +14,7 @@ set -euo pipefail
 
 S=/schwung/src
 OUT=/out
-CC=x86_64-linux-gnu-gcc
+CC=${CC:-x86_64-linux-gnu-gcc} # (a Linux computer's build gives its own: linux/build.sh)
 mkdir -p "$OUT"
 
 # Pung's changes to the chain host, on a copy of Schwung's source (scripts/patches/chain-host-*.patch,
@@ -75,7 +75,7 @@ if [ -d /modsrc ]; then
         [ -x "$repo/scripts/build.sh" ] || continue
         echo "== $(basename "$repo")"
         rm -rf "$repo/build" "$repo/dist"
-        if ! (cd "$repo" && CROSS_PREFIX=x86_64-linux-gnu- ./scripts/build.sh >/tmp/build.log 2>&1); then
+        if ! (cd "$repo" && CROSS_PREFIX=${CROSS_PREFIX-x86_64-linux-gnu-} ./scripts/build.sh >/tmp/build.log 2>&1); then
             echo "   FAILED, last lines:"; tail -15 /tmp/build.log | sed 's/^/   /'
             continue
         fi

@@ -10,18 +10,6 @@ import (
 	"unsafe"
 )
 
-// moveFolders: Move's folders and where they are on this PC: the same table
-// pushFolders hands to modules (PUNG_SCHWUNG, PUNG_USERLIBRARY, PUNG_USERDATA,
-// PUNG_SHM; windows/compat maps the same words to the same folders)
-func moveFolders() []moveFolder {
-	return []moveFolder{
-		{"/data/UserData/schwung", moveSchwungDir},
-		{"/data/UserData/UserLibrary", moveUserLibrary},
-		{"/data/UserData", userDataDir},
-		{"/dev/shm", shmDir},
-	}
-}
-
 func moveWordsTable() []moveFolder { return moveFolders() }
 func moveDiskTable() []moveFolder  { return moveFolders() }
 

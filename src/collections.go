@@ -101,8 +101,8 @@ func (it collItem) norm() collItem {
 // the same on every Pung; Live's own folders (Core Library, Packs, Sets) are
 // not, and are not collected.
 func collSampleRoot() string {
-	if onWindows {
-		return "/data/UserData" // (moveUserLibrary is the folder on this PC there: movepaths_windows.go)
+	if onWindows || onDesktop {
+		return "/data/UserData" // (moveUserLibrary is the folder on this PC or Linux computer there: movepaths_*.go)
 	}
 	return path.Dir(filepath.ToSlash(moveUserLibrary))
 }
