@@ -1,7 +1,7 @@
 #!/bin/sh
 # linux/package.sh [arm64|amd64]: Pung for a Linux computer as the Pung Installer fetches it (installer/mac_linux.go),
 # as macos/package.sh makes the Mac's: build/linux/<arch>/package/pung-linux-<x86_64|aarch64>.tar.gz, one folder pung/
-# (the program, its paths library, the plugin, the chain host and the built-in modules, the instrument catalog with its
+# (the program, its paths library, the plugin, the device's window (pung-window), the chain host and the built-in modules, the instrument catalog with its
 # packages, the licences), and linux-<arch>.json, the release's entry for that processor (release.json "linux").
 #
 # Before it: linux/build.sh <arch>, linux/build.sh <arch> plugin, linux/build.sh <arch> modules, linux/build-pack.py,
@@ -13,10 +13,10 @@ case $ARCH in arm64) MACH=aarch64; ELF="ARM aarch64" ;; amd64) MACH=x86_64; ELF=
 VERSION=$(python3 -c 'import json; print(json.load(open("hack.json"))["version"])')
 SITE_URL="${PUNG_LIVE_URL:-https://pung.live}"
 L=build/linux/$ARCH; D=$L/package; CAT=$L/catalog
-for f in $L/dist/pung $L/dist/libpungpaths.so $L/dist/livedevice.so $L/modules/chain/dsp.so $CAT/catalog.json build/screens/index.json; do
+for f in $L/dist/pung $L/dist/libpungpaths.so $L/dist/livedevice.so $L/dist/pung-window $L/modules/chain/dsp.so $CAT/catalog.json build/screens/index.json; do
   [ -e "$f" ] || { echo "missing $f (see the head of this script)" >&2; exit 1; }
 done
-for f in $L/dist/pung $L/dist/libpungpaths.so $L/dist/livedevice.so $L/modules/chain/dsp.so; do
+for f in $L/dist/pung $L/dist/libpungpaths.so $L/dist/livedevice.so $L/dist/pung-window $L/modules/chain/dsp.so; do
   file -b "$f" | grep -q "$ELF" || { echo "$f is not for $ARCH" >&2; exit 1; }
 done
 [ "$(cat VERSION)" = "$VERSION" ] || { echo "VERSION and hack.json differ" >&2; exit 1; }
@@ -24,12 +24,12 @@ COMMIT=$(git rev-parse HEAD)
 if [ -n "$(git status --porcelain -- src linux overrides native scripts hack.json VERSION)" ] && [ "${PUNG_ALLOW_DIRTY:-}" != 1 ]; then
   echo "the tree has changes that are not committed: a package names the commit it was built from (PUNG_ALLOW_DIRTY=1 for a rehearsal)" >&2; exit 1
 fi
-for f in $L/dist/pung $L/dist/livedevice.so $L/dist/libpungpaths.so; do
-  [ -z "$(find src linux/paths linux/patches macos/patches -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
+for f in $L/dist/pung $L/dist/livedevice.so $L/dist/libpungpaths.so $L/dist/pung-window; do
+  [ -z "$(find src linux/paths linux/patches linux/window macos/patches -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
     echo "$f is older than its source: linux/build.sh $ARCH (and plugin)" >&2; exit 1; }
 done
 rm -rf "$D" && mkdir -p "$D/pung/catalog/modules" "$D/pung/modules"
-cp $L/dist/pung $L/dist/libpungpaths.so $L/dist/livedevice.so LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
+cp $L/dist/pung $L/dist/libpungpaths.so $L/dist/livedevice.so $L/dist/pung-window LICENSE THIRD_PARTY_LICENSES.md "$D/pung/"
 cp -R licenses overrides "$D/pung/"
 cp -R build/screens "$D/pung/screens"
 [ -d build/patches ] && cp -R build/patches "$D/pung/patches"
@@ -85,7 +85,7 @@ with open(os.path.join(d, "pung-linux-%s.tar.gz" % mach), "wb") as raw:
                     tar.add(os.path.join(root, f), arcname=os.path.join(rel, f), recursive=False, filter=norm)
 PY
 T=$D/pung-linux-$MACH.tar.gz
-for need in pung/pung pung/libpungpaths.so pung/hack.json pung/livedevice.so pung/modules/chain/dsp.so pung/catalog/catalog.json; do
+for need in pung/pung pung/libpungpaths.so pung/pung-window pung/hack.json pung/livedevice.so pung/modules/chain/dsp.so pung/catalog/catalog.json; do
   tar tzf "$T" "$need" >/dev/null 2>&1 || { echo "the package has no $need" >&2; exit 1; }
 done
 SIZE=$(wc -c < "$T" | tr -d ' ')
