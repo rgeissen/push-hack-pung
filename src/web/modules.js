@@ -159,10 +159,12 @@
       icon: '<path d="M3.25 4.25h9.5v6.5h-9.5zM1 12.75h14"/>' },
     pc: { name: "PC", says: "a PC, in Ableton Live or any VST3 host",
       icon: '<path d="M1.75 3.25h12.5v8.5H1.75zM5.5 14.25h5M8 11.75v2.5"/>' },
+    linux: { name: "Linux", says: "a Linux computer, in Reaper",
+      icon: '<path d="M1.75 3.25h12.5v8.5H1.75zM5.5 14.25h5M8 11.75v2.5M4.25 5.5l1.75 1.5-1.75 1.5M7.25 8.75h3.5"/>' },
     move: { name: "Move", says: "Ableton Move",
       icon: '<rect x="0.75" y="4.25" width="14.5" height="7.5" rx="1.5"/><g fill="currentColor" stroke="none"><rect x="2.4" y="5.6" width="2.9" height="1.2" rx=".3"/><circle cx="7" cy="6.2" r=".6"/><circle cx="8.65" cy="6.2" r=".6"/><circle cx="10.3" cy="6.2" r=".6"/><circle cx="11.95" cy="6.2" r=".6"/><circle cx="13.6" cy="6.2" r=".6"/><rect x="2.55" y="8" width="1.4" height="1.05" rx=".25"/><rect x="4.45" y="8" width="1.4" height="1.05" rx=".25"/><rect x="6.35" y="8" width="1.4" height="1.05" rx=".25"/><rect x="8.25" y="8" width="1.4" height="1.05" rx=".25"/><rect x="10.15" y="8" width="1.4" height="1.05" rx=".25"/><rect x="12.05" y="8" width="1.4" height="1.05" rx=".25"/><rect x="2.55" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="4.45" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="6.35" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="8.25" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="10.15" y="9.7" width="1.4" height="1.05" rx=".25"/><rect x="12.05" y="9.7" width="1.4" height="1.05" rx=".25"/></g>' },
   };
-  const RUN_ORDER = ["mac", "pc", "push", "move"]; // (computers first, then the devices: the owner, 2026-12-10; build.py the same)
+  const RUN_ORDER = ["mac", "pc", "linux", "push", "move"]; // (computers first, then the devices: the owner, 2026-12-10; build.py the same)
   const runsOf = (x) => RUN_ORDER.filter((k) => (x.runs_on || []).includes(k));
   const runIcon = (k) => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4">${RUNS[k].icon}</svg>`;
   // the card's marks: icons, each named in its title; the group says them all to a screen reader
@@ -361,7 +363,7 @@
 
   function badges(x) {
     const out = [];
-    if (customOf(x)) out.push(`<span class="tag iface" title="On the Push it opens on a front panel of its own, drawn in its own design language">Custom interface</span>`);
+    if (customOf(x)) out.push(`<span class="tag iface" title="It opens on a front panel of its own, drawn in its own design language: the same on a Push, in Live's device chain and in a plug-in's window">Custom interface</span>`);
     if (x.license && x.license.spdx) out.push(`<span class="tag" title="Licence: ${esc(x.license.from || "")}">${esc(shortLicence(x.license.spdx))}</span>`);
     if (x.license && x.license.noncommercial) out.push(`<span class="tag" title="May not be sold or used commercially">Non-commercial</span>`);
     if (needsFiles(x)) out.push(`<span class="tag need" title="${esc(needText(x))}">${x.installed && !x.assets_ready ? "ROM missing" : "Needs ROM"}</span>`);
@@ -611,7 +613,7 @@
     const cat = catLabel(x);
     const tags = (x.tags || []).filter((g) => g !== "needs-assets").slice(0, 3);
     const sh = shotsOf(x);
-    // its own interface on the Push, edge to edge: what it looks like is the first thing told
+    // its own interface, edge to edge, as every interface shows it: what it looks like is the first thing told
     const pic = sh && (sh.panel || sh.default);
     const second = pic && ((sh.pages || []).map((pg) => pg.file).find((f) => f !== pic));
     const face = pic ? `<figure class="face"><img src="${shotURL(x, pic)}" alt="${esc(x.name)}'s screen: ${sh.panel ? "its front panel" : "its first page"}" width="960" height="160" loading="lazy" decoding="async">${second ? `<img class="f2" src="${shotURL(x, second)}" alt="" width="960" height="160" loading="lazy" decoding="async">` : ""}</figure>` : "";
