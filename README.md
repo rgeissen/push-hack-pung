@@ -6,7 +6,7 @@
 them in step across your machines, and gives each one a designed interface wherever it plays: on the hardware
 under your hands, in your DAW, or standalone.
 
-Today it runs on **Ableton Push 3**, in Ableton Live: more than 130 instruments, each a device in Live
+Today it runs on **Ableton Push 3**, in Ableton Live: more than 140 instruments, each a device in Live
 with its automation, its screen under your hands, and a page in a browser. And, from 0.6.6, on a
 **Mac as a VST3 plugin** (Apple silicon): the same instruments as devices in Ableton Live, Reaper, Bitwig or any
 VST3 host, a device's window showing the instrument's screen, played with the pointer; from 0.17.0 every instrument
@@ -16,7 +16,7 @@ there is an Audio Unit as well, for the hosts that take Audio Units only (seen i
 Rack: chains with their own MIDI channel and key zone, the audio device opened by Pung itself, and every
 instrument's panel in a band under them. From 0.9.0, with Max for Live, every instrument is also a Max for Live
 device whose Pung screen stands in Live's device chain and, with a Push 3 connected to the computer in Control
-mode, on the Push. And beside Schwung on an **Ableton Move**, as **Pung Sync for Ableton Move** (a beta): it plays nothing
+mode, on the Push. And beside Schwung on an **Ableton Move**, as **Pung Sync for Ableton Move**: it plays nothing
 itself (Schwung does), keeps the instruments' files and the player's presets in step with their other Pungs, and
 opens a Move Set in Live with its Schwung slots. Pung Sync is Pung's own project, built on Schwung (MIT): it is not part
 of Schwung, and not endorsed or supported by Schwung or its author.

@@ -1,6 +1,6 @@
-# Pung Sync for Ableton Move: Pung on Ableton Move, a sync participant (beta)
+# Pung Sync for Ableton Move: Pung on Ableton Move, a sync participant
 
-**Status**: **Pung Sync for Ableton Move, a beta** (the owner, 2026-12-09: "make the installer official and qualify it as
+**Status**: **Pung Sync for Ableton Move, no longer a beta** (the owner, 2026-12-19: "remove also the beta from the move integration": gone from pung.live and Pung's own page; the Pung Installer's "beta" on its Move choice goes with its next version). **A beta from 2026-12-09** (the owner, 2026-12-09: "make the installer official and qualify it as
 beta ... no need to hide it anymore"; the name his, "Pung Sync for Move"; written "Pung Sync for Ableton Move" in every title, heading and first mention from the same evening, his word, and "Pung Sync" after it). From Pung Installer 0.7.0 the first question
 offers "An Ableton Move" marked beta wherever the release has a package for it, on every computer the installer runs on
 (Linux included, which until then went straight to a Push). Its public documents are pung.live's guide (`move.html`) and

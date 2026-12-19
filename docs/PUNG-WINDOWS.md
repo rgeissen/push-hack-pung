@@ -455,7 +455,10 @@ way. The Mac's check leaves such a one to a comparison with a Push (`macos/parit
   TinyScratch, Mini-JV (the player's firmware). On the Mac these went in by parity with a Push; **here that
   comparison is owed** (a `parity-with-push.py` for the PC, with the Push on).
 - **Faults found, not explained** (both are in the Mac's pack: the fault is the PC's): **Structor** ends Pung
-  with an access violation (0xC0000005) while an older device of it plays on after a newer one was closed;
+  with an access violation (0xC0000005) while an older device of it plays on after a newer one was closed
+  (**explained 2026-12-19**, by the Linux check and AddressSanitizer: its copy of pffft writes past its FFT buffer
+  after every spectral estimate, on every platform; "the fault is the PC's" was wrong. Fixed in Pung's recipe,
+  `scripts/recipes/structor.sh`, revision 2: docs/PUNG-LINUX.md);
   **Gresil** ends Pung with exit status 2 and no word in its output before its first device is logged.
   `PUNG_CHECK_LLDB=1` runs the check's Pung under lldb, `PUNG_CHECK_KEEP=1` keeps the run's folder; under lldb
   the output goes to a console of its own and was lost (next: `process launch -o/-e` in place of `run`).
