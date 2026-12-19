@@ -172,7 +172,9 @@ That is the same rule as for the Mac's hosts.
 **First to see:**
 - **Reaper:** it runs from the command line with a Lua script, which is how the Mac's Reaper test went, and
   under `Xvfb` it needs no screen at all.
-- **Bitwig:** the owner's hand, as on the Mac.
+- **Bitwig:** the owner's hand, as on the Mac. **Left out of the Linux release** (the owner, 2026-12-19): its demo asks
+  for its licence to be accepted, which is the owner's to do, and he chose to skip it. Bitwig is not named for Linux
+  until somebody has seen it there; the installer names REAPER alone as a host it found.
 - **Ardour:** open source, in every distribution.
 
 There is no Live on Linux, so no Max for Live devices and no Push in Control mode there.
@@ -332,9 +334,34 @@ touches both; this was true on a Mac too).
 - The helper fills whatever area the host keeps (REAPER on a screen narrower than the panel had left a strip of its own
   ground under it).
 
-**Owed before the Linux release**: the x86-64 catalog played (`check-pack.py --arch amd64`, slow under
-emulation); the walk-through in an x86-64 desktop guest, Bitwig there; the seeder's `seedPacks` naming the Linux packs
-when they are published; a preview for Linux players before any announcement; the installer's new version.
+**The x86-64 desktop, 2026-12-19** (a second UTM guest, "Pung Linux x86": Ubuntu 24.04 emulated, a lean Xfce desktop
+on X11 with PipeWire, no browser and no WebKitGTK at first; `PUNG_VM="Pung Linux x86" PUNG_VM_IP=<its address>
+linux/vm.sh ...`):
+- **The installer** (pressed with a real pointer through a tunnel): "This Linux computer", the Rack ticked, installed in
+  25 s, REAPER found. Its last screen said "modules" where a player reads "instruments": fixed for every kind.
+- **Three faults of the package, found by installing it rather than putting the build in place**: `pung-window` was not
+  in it (the window was only there where `vm.sh put` had copied the whole build); `package.sh` judged every binary by
+  every source; the x86-64 catalog took all 145, where Arm takes only what loaded (now both: 141, the four that reach
+  for the network left out, as on a Mac).
+- **The Rack** played Braids through PipeWire and the sound server's output carried it. Without rtkit (a lean desktop
+  has none) the Rack's thread runs as an ordinary one; with it, `pung-rack` is round robin at 20 beside PipeWire's
+  own. The chain host's "SCHED_FIFO unavailable" line is about module loads, which are never raised.
+- **REAPER 7.86 x86-64**: made, rendered (peak 0.548), saved, reopened with Timbre at 0.83, and Braids' window shown
+  with the project's values. An instrument installed on Pung's page reaches the Rack and the hosts after Apply, as on
+  every deployment.
+- **The window without WebKitGTK** (a lean desktop has none: Xubuntu's core, no recommends): it said nothing before,
+  the helper could not start. It now takes WebKitGTK at run time, says what to install (Ubuntu, Fedora, Arch) and
+  offers the device's window in the browser (`window.html?device=<id>`, seen there with the project's values).
+- **The catalog played** (`check-pack.py --arch amd64`): 117 of 141 sound; the rest are silent as on the Arm machine
+  and a Push (line inputs, instruments that want a sample, a pattern or their player's firmware). **Structor ended
+  Pung**: the Push's catalog still carries Structor 0.3.2 as built before the FFT fix (`scripts/recipes/structor.sh`,
+  revision 2 in `module-revisions.json`, never built into the Push's package). The x86-64 catalog takes the Push's
+  package, so this is every platform's: it is built before any release.
+
+**Owed before the Linux release**: Structor's revision 2 built into the Push's catalog (and from it every platform's);
+the Arm package made again with the window and the catalog rule; the seeder's `seedPacks` naming the Linux packs when
+they are published; a preview for Linux players before any announcement; the installer's new version (its `VERSION`,
+and Deployments' line).
 
 Not yet: publishing the catalog (pung.live, signed, the seeder's list in `netseed.go`: a platform is named there when
 pung.live serves it), the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
