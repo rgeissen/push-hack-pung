@@ -1,8 +1,7 @@
 package main
 
-// mac.go: Pung on the computer the installer runs on, where that is a Mac
-// (docs/PUNG-MACOS.md, "Installing"). What is the same on every system is
-// here; what asks macOS is in mac_darwin.go.
+// mac.go: Pung on the computer the installer runs on: a Mac (docs/PUNG-MACOS.md, "Installing"), a PC
+// (mac_windows.go) or a Linux computer (mac_linux.go). What is the same on every system is here.
 
 import "errors"
 
@@ -15,6 +14,14 @@ type macRelease struct {
 	MinOS       string `json:"min_os"`
 }
 
+// linuxRelease: a release's Linux packages (release.json, "linux"): the version (what a Linux computer's Pung reads to
+// know of a newer one: Pung's src/newest.go) and a package for each processor
+type linuxRelease struct {
+	Version string      `json:"version"`
+	X86_64  *macRelease `json:"x86_64,omitempty"`
+	Aarch64 *macRelease `json:"aarch64,omitempty"`
+}
+
 // macInfo: this Mac, as the page shows it
 type macInfo struct {
 	Supported bool   `json:"supported"` // Pung can run here
@@ -23,9 +30,10 @@ type macInfo struct {
 	Pung      string `json:"pung"`      // the Pung installed here ("": none)
 	Running   bool   `json:"running"`   // it answers
 	Port      int    `json:"port"`      // where its page is
-	Live      string `json:"live"`      // a Live found on this Mac ("": none)
+	Live      string `json:"live"`      // a Live found on this Mac or PC; on a Linux computer a VST3 host ("": none)
 	LiveOpen  bool   `json:"live_open"` // Live runs now
 	WebView   string `json:"webview"`   // a PC: the WebView2 runtime a device's window needs ("": none)
+	Arch      string `json:"arch"`      // a Linux computer: the release's name for its processor (x86_64, aarch64)
 }
 
 var errNotMac = errors.New("this computer is not a Mac")

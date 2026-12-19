@@ -1,8 +1,8 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && !linux
 
 package main
 
-// mac_other.go: this computer is no Mac: the installer puts Pung on a Push only.
+// mac_other.go: a computer Pung does not run on: the installer puts Pung on a Push only.
 
 const onComputer = false
 

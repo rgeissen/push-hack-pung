@@ -55,7 +55,9 @@
   // this computer, as the page calls it: a Mac or a PC (the code's "mac" target is either)
   const here = () => S.computer || "Mac";
   const pc = () => here() === "PC";
-  // a Move: an Ableton Move beside Schwung (move.go). Pung Sync for Ableton Move, a beta: offered wherever the
+  // a Linux computer (mac_linux.go): no Live there, a VST3 host such as REAPER or the Rack (Pung's docs/PUNG-LINUX.md)
+  const lx = () => here() === "Linux computer";
+  // a Move: an Ableton Move beside Schwung (move.go). Pung Sync for Ableton Move (a beta until 2026-12-19): offered wherever the
   // release has a package for it
   const move = () => S.target === "move";
   const moveV = () => (S.latest && S.latest.move && S.latest.move.version) || "";
@@ -131,11 +133,11 @@
     switch (S.phase) {
       case "choose":
         return `<p class="kicker">Pung Installer</p><h1>Where should Pung go?</h1>
-          <p class="lead">Pung runs on an Ableton Push 3${S.on_computer ? `, and on a ${pc() ? "PC" : "Mac"} beside Ableton Live` : ""}${moveOn() ? ", and keeps an Ableton Move with Schwung in step" : ""}. The installer does one at a time; run it again for another.</p>
+          <p class="lead">Pung runs on an Ableton Push 3${S.on_computer ? (lx() ? ", and on a Linux computer, in a VST3 host such as REAPER or without a DAW" : `, and on a ${pc() ? "PC" : "Mac"} beside Ableton Live`) : ""}${moveOn() ? ", and keeps an Ableton Move with Schwung in step" : ""}. The installer does one at a time; run it again for another.</p>
           <div class="choice">
             <button class="pick" id="pick-push" type="button"><b>An Ableton Push 3</b><span>In Standalone mode, on your home network. Pung's instruments and effects become devices in Live on the Push, played from its screen and encoders.</span></button>
-            ${S.on_computer ? `<button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were.</span></button>` : ""}
-            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move <span class="tag">beta</span></b><span>With Schwung on it. Pung Sync for Ableton Move runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs, and your Move Sets open in Live with their Schwung slots. It plays nothing itself: Schwung does.</span></button>` : ""}
+            ${S.on_computer ? `<button class="pick" id="pick-mac" type="button"><b>This ${here()}</b><span>${lx() ? "Pung's instruments and effects as plugins in a VST3 host such as REAPER on this computer, and played without a DAW in the Pung Rack." : "Pung's instruments and effects as devices in Ableton Live on this computer. A Set made on a Push opens here with its Pung devices as they were."}</span></button>` : ""}
+            ${moveOn() ? `<button class="pick" id="pick-move" type="button"><b>An Ableton Move</b><span>With Schwung on it. Pung Sync for Ableton Move runs beside Schwung and keeps your instruments' firmware, samples and presets in step with your other Pungs, and your Move Sets open in Live with their Schwung slots. It plays nothing itself: Schwung does.</span></button>` : ""}
           </div>`;
       case "find":
       case "finding": {
@@ -275,6 +277,8 @@
   function share(kind) {
     const ask = kind === "pc"
       ? `<p><b>Why Windows asks.</b> Two things need its approval, once: the plugin goes where Live and every other VST3 host look for one, and Pung gets its own rule in Windows' firewall, so your other Pungs (your Push, a Mac) reach this PC at home and your instruments' firmware, sounds and presets stay in step by themselves &mdash; nothing to copy by hand. Pung opens that door only on a network you registered as home, and only to your own Pungs.</p>`
+      : kind === "linux"
+        ? `<p><b>Your other Pungs.</b> Once you sign in on pung.live on this computer, it joins your account, and your other Pungs (your Push, a Mac, a PC) and this one keep your instruments' firmware, sounds and presets in step by themselves &mdash; nothing to copy by hand. Pung opens its door only on a network you registered as home, and only to your own Pungs. A firewall of your own (ufw, firewalld) may need to let Pung's port through, as for any program that is called at home.</p>`
       : kind === "mac"
         ? `<p><b>Why macOS may ask.</b> Once you sign in, macOS may ask whether Pung may find devices on your local network. Allow it: that is how your other Pungs (your Push, a PC) and this Mac keep your instruments' firmware, sounds and presets in step by themselves &mdash; nothing to copy by hand. Pung opens its door only on a network you registered as home, and only to your own Pungs.</p>`
         : `<p><b>Your other Pungs.</b> When you sign in on pung.live and add this Push, it joins your account. Only a Push that belongs to another account already asks first, on its own screen, so that nobody else on your network can take yours; press Yes there. From then on your other Pungs (a Mac, a PC) and the Push keep your instruments' firmware, sounds and presets in step by themselves &mdash; nothing to copy by hand.</p>`;
@@ -349,7 +353,7 @@
 
   // ---- this Mac --------------------------------------------------------------------------------
   function readyMac(err) {
-    const m = S.mac || {}, l = S.latest, lm = l && (pc() ? l.windows : l.macos);
+    const m = S.mac || {}, l = S.latest, lm = l && (pc() ? l.windows : lx() ? (l.linux && l.linux[m.arch] && Object.assign({ version: l.linux.version }, l.linux[m.arch])) : l.macos);
     const back = `<button class="btn ghost" id="where" type="button">A Push instead</button>`;
     if (!m.supported) {
       return `<p class="kicker">Step 1</p><h1>Pung does not run on this ${here()}</h1>
@@ -358,10 +362,15 @@
     }
     const act = !m.pung ? "install" : lm && lm.version !== m.pung ? "update" : "reinstall";
     const rows = [];
-    rows.push(pc()
+    rows.push(lx()
+      ? `<div><span class="dot ok">✓</span><span><b>Linux</b> <span class="sub">64-bit Intel, AMD or Arm, glibc ${esc("2.35")} or later</span></span><span class="v">${esc(m.os)}</span></div>`
+      : pc()
       ? `<div><span class="dot ok">✓</span><span><b>Windows</b> <span class="sub">64-bit Intel or AMD, Windows 10 (1809) or later</span></span><span class="v">${esc(m.os)}</span></div>`
       : `<div><span class="dot ok">✓</span><span><b>macOS</b> <span class="sub">Apple silicon, ${esc("14.4")} or later</span></span><span class="v">${esc(m.os)}</span></div>`);
-    rows.push(m.live
+    if (lx()) rows.push(m.live
+      ? `<div><span class="dot ok">✓</span><span><b>A VST3 host</b> <span class="sub">where Pung's instruments appear as plugins</span></span><span class="v">${esc(m.live)}</span></div>`
+      : `<div><span class="dot">–</span><span><b>A VST3 host</b> <span class="sub">none found, such as REAPER: until there is one, the Rack plays Pung's instruments without a DAW</span></span><span class="v"></span></div>`);
+    else rows.push(m.live
       ? `<div><span class="dot ok">✓</span><span><b>Ableton Live</b> <span class="sub">${m.live_open ? "open now" : "where Pung's devices appear"}</span></span><span class="v">${esc(m.live.replace(/^Ableton /, ""))}</span></div>`
       : `<div><span class="dot">–</span><span><b>Ableton Live</b> <span class="sub">${pc() ? "not found" : "not found in Applications"}: Pung's devices need it</span></span><span class="v"></span></div>`);
     if (pc()) rows.push(m.webview
@@ -381,16 +390,19 @@
     return `<p class="kicker">Step 1</p><h1>This ${here()}</h1>
       <p class="lead">${pc()
         ? "Pung goes into your own folders. Windows asks for your approval once, when you press Install (below: why)."
+        : lx() ? "Pung goes into your own home folder; nothing asks for a password."
         : "Pung goes into your own Library folder; nothing asks for a password."} This is what the installer will do:</p>
       <div class="have">${rows.join("")}</div>
       ${gone}${none}${err}
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
       ${m.pung ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
         <span><b>Play without a DAW too.</b> The Rack is already in the Pung being installed &mdash; nothing more to fetch.
-        This decides whether it <b>takes this ${here()}'s audio device when it starts</b>, so that you can play any MIDI keyboard
+        ${lx() ? `This decides whether it <b>starts playing through this computer's sound when Pung starts</b>, beside your other
+        programs (PipeWire or PulseAudio share it), so that you can play any MIDI keyboard without a DAW. Say no and the Rack is
+        simply off, with its switch on Pung's own page.` : `This decides whether it <b>takes this ${here()}'s audio device when it starts</b>, so that you can play any MIDI keyboard
         without a DAW. While it holds the device, Live may not have it; say no and the Rack is simply off, with its switch on
-        Pung's own page.</span></label>`}
-      ${share(pc() ? "pc" : "mac")}
+        Pung's own page.`}</span></label>`}
+      ${share(pc() ? "pc" : lx() ? "linux" : "mac")}
       ${l ? "" : `<p class="sub">${spin} Asking pung.live for the newest Pung…</p>`}
       <div class="row"><button class="btn primary" id="install" type="button" ${lm ? "" : "disabled"}>${label}</button>
         ${m.pung ? `<button class="btn ghost" id="remove-mac" type="button">Remove Pung from this ${here()}</button>` : ""}${back}</div>`;
@@ -400,14 +412,18 @@
     const m = S.mac || {};
     const port = m.port || 7720;
     const items = [];
-    items.push(`<div class="item"><span class="n">1</span><div><p><b>${m.live_open ? "Restart Live once." : "Start Ableton Live."}</b> Pung's devices are in Live's browser under Plug-Ins, in the folder Pung: one for every module.${m.live_open ? " Save your Set first." : ""}</p>
+    if (lx()) items.push(`<div class="item"><span class="n">1</span><div><p><b>${m.live ? "Open " + esc(m.live) + "." : "Open a VST3 host, such as REAPER."}</b> Pung's instruments are in its list of plugins, each as &ldquo;&hellip; (Pung)&rdquo;: VST3 hosts look in your <code>~/.vst3</code> folder.</p>
+      <p class="sub">Not there? Ask the host to scan its plugins again (in REAPER: Preferences, Plug-ins, VST, Re-scan).</p></div></div>`);
+    else items.push(`<div class="item"><span class="n">1</span><div><p><b>${m.live_open ? "Restart Live once." : "Start Ableton Live."}</b> Pung's devices are in Live's browser under Plug-Ins, in the folder Pung: one for every module.${m.live_open ? " Save your Set first." : ""}</p>
       <p class="sub">Not there? In Live's Settings, under Plug-Ins, turn on "Use VST3 Plug-In System Folders" and press Rescan.</p></div></div>`);
     items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this ${here()} installs them in one press; pung.live shows every one.</p>
       <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this ${here()} ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
     // Pung.app goes into ~/Applications whether or not the Rack was asked
     // for (mac_darwin.go), so it is said either way: an application that
     // appears unannounced is one the player did not install on purpose.
-    if (!pc()) items.push(S.rack
+    if (lx()) items.push(`<div class="item"><span class="n">3</span><div><p><b>Play without a DAW.</b> ${S.rack ? "The Rack is on: plug in a MIDI keyboard, add a chain, and play. It also has a keyboard of its own." : "The Rack is off: switch it on in Pung's own page when you want to play without a DAW."}</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#rack" target="_blank" rel="noopener">The Rack ↗</a></div></div></div>`);
+    else if (!pc()) items.push(S.rack
       ? `<div class="item"><span class="n">3</span><div><p><b>Play without a DAW.</b> The Rack is on: plug in a MIDI keyboard, add a chain, and play. It also has a keyboard of its own.</p>
       <p><b>Pung is in your Applications folder.</b> Open it there and the Rack is the window; Pung itself goes on playing in the background when you close it.</p>
       <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#rack" target="_blank" rel="noopener">The Rack in a browser ↗</a></div></div></div>`
@@ -415,7 +431,7 @@
       <p class="sub">It is also the way to play without a DAW, if you change your mind: <b>Rack on</b> in that window, or on Pung's own page.</p>
       <div class="row"><a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">Pung on this ${here()} ↗</a></div></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung ${esc(m.pung)} is on this ${here()}</h1>${steps()}
-      <div class="alert ok"><p>Pung runs in the background and ${pc() ? "starts when you sign in to Windows" : "starts with your Mac"}. You can close the installer.</p></div>
+      <div class="alert ok"><p>Pung runs in the background and ${pc() ? "starts when you sign in to Windows" : lx() ? "starts when you sign in" : "starts with your Mac"}. You can close the installer.</p></div>
       <div class="next">${items.join("")}</div>
       <div class="row"><button class="btn ghost" id="quit" type="button">Close the installer</button></div>`;
   }

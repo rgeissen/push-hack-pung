@@ -301,7 +301,7 @@ func (h *Host) rewriteClassFile(keep func(*livedevice.Class) bool, more []*lived
 			out = append(out, k)
 		}
 	}
-	_, err = livedevice.WriteClasses(c.file, c.so, out)
+	_, err = writeClasses(c.file, c.so, out)
 	return err
 }
 

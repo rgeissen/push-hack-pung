@@ -604,9 +604,30 @@ func openBrowser(u string) {
 	case "windows":
 		c = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
 	default:
-		c = exec.Command("xdg-open", u)
+		c = linuxBrowser(u)
 	}
-	_ = c.Start()
+	if c != nil {
+		_ = c.Start()
+	}
+}
+
+// linuxBrowser: the page in a web browser on a Linux desktop. xdg-open where the desktop names a browser for web
+// addresses; where it names none (an Ubuntu put together from a cloud image, a window manager of one's own), xdg-open
+// hands the address to whatever opens files, and the page came up as raw HTML in a text editor (2026-12-19). Then a
+// browser that is installed, by its usual name; nil where there is none (the address is printed in any case).
+func linuxBrowser(u string) *exec.Cmd {
+	if b, err := exec.Command("xdg-settings", "get", "default-web-browser").Output(); err == nil && strings.TrimSpace(string(b)) != "" {
+		return exec.Command("xdg-open", u)
+	}
+	if b, err := exec.Command("xdg-mime", "query", "default", "x-scheme-handler/http").Output(); err == nil && strings.TrimSpace(string(b)) != "" {
+		return exec.Command("xdg-open", u)
+	}
+	for _, name := range []string{"x-www-browser", "sensible-browser", "firefox", "google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave-browser", "epiphany"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return exec.Command(p, u)
+		}
+	}
+	return nil
 }
 
 func main() {

@@ -387,7 +387,7 @@ func main() {
 	}
 	// a removed module's class stays known to Live (modroutes.go, withRetired)
 	allClasses := withRetired(*data, classes)
-	if _, err := livedevice.WriteClasses(bcfg.Classes, so, allClasses); err != nil {
+	if _, err := writeClasses(bcfg.Classes, so, allClasses); err != nil {
 		log.Printf("devices: %v", err)
 	}
 	// and every instrument as an Audio Unit, for a Mac's hosts that take no VST3 (audiounit.go). Beside the

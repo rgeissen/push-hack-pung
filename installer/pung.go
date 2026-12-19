@@ -25,6 +25,8 @@ type release struct {
 	Macos *macRelease `json:"macos,omitempty"`
 	// Windows: the same release's package for a PC (mac_windows.go), where it has one
 	Windows *macRelease `json:"windows,omitempty"`
+	// Linux: the same release's packages for a Linux computer, one per processor (mac_linux.go), where it has them
+	Linux *linuxRelease `json:"linux,omitempty"`
 	// Move: the same release's Pung for an Ableton Move beside Schwung (move.go; move/build.sh), where
 	// it has one: Pung Sync for Move, offered as a beta wherever the release has its package.
 	Move *macRelease `json:"move,omitempty"`
