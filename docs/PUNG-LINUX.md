@@ -273,7 +273,35 @@ x86-64 nothing changes), `linux/build.sh arm64 plugin`. Steinberg's validator: 2
 host test (`playtest`) through it: Braids peak 0.282, Vivace 0.180, Freeverb 0.432, the Arpeggiator 6 notes in, 8 out.
 And Reaper ("Hosts", above).
 
-Not yet: the instrument catalog for `linux-*`, the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
+**The instrument catalog for Arm Linux, the same night** (point 5): `linux/build-pack.py` runs the Push's own recipes in
+the Linux module builder (`linux/Dockerfile.modules`: the builder with Rust and zig), with stand-in compilers that leave
+out x86's flags and the hand helpers in this processor's words; `linux/package-pack.py` makes each package from the
+Push's (the same files, the compiled ones replaced: `PUNG-BUILD-LINUX` says how); `linux/check-pack.py` plays each in
+a Pung of its own, as `macos/check-pack.py` does. **All 145 of the catalog's modules built** (the Mac's pack: 116),
+**141 load** (the four that reach for the network are not loaded, as on a Mac) and are packaged (145 MB,
+`linux-aarch64`). **Played** (every module, freed memory scribbled over, an older device outliving two newer): 121
+sound, pass sound or give notes, the emulators JE-8086, OsTIrus and Xenia among them with their player's firmware
+(`--roms`, mounted read-only for the check alone); 15 are silent as they are on a Push (they want a sample, a pattern
+or firmware first: the Mac's check keeps the Push's verdict); 5 could not be judged here: Nodal Red, Vavra, frodhes and
+Osirus have no firmware on this Mac to check with, and the Multisampler has no sample. No module ended Pung.
+`build/linux/arm64/catalog/REPORT.md` says it module by module. One installed from the catalog in the guest, the way a
+player does (Dexed: Instruments, then Apply, which restarts Pung alone on a computer), and played through the Rack:
+heard at PipeWire's output.
+- **Structor wrote past the end of its FFT buffer on every platform**, found by this check: its copy of pffft lost
+  four pairs of brackets (`(v4sf *) out + N`), so the reorder after every spectral estimate writes N vectors into N
+  floats. glibc stopped Pung at "corrupted size vs. prev_size" when another module's allocation came next to it, which
+  is why it came and went; AddressSanitizer named it, on arm64 and on x86-64 alike; it is the Windows build's
+  "Structor ends Pung". Fixed in Pung's recipe on a copy of the source (`scripts/recipes/structor.sh`, revision 2);
+  AddressSanitizer clean, and the run that failed passes three times over. **Owed**: the Push's, the Mac's and the
+  PC's packages built with it at the next release, and the fix offered to its maker.
+- **`linux/check-pack.py` has two tools for such a fault**: `--repeat N` (each module N times in one Pung) and
+  `CHECK_MALLOC=1` (glibc's checking allocator, which stops at the first damaged free).
+- **Docker's `/dev/shm` is 64 MB**, a computer's half its memory: an emulator's engine shares its sound with Pung there,
+  and OsTIrus's ended with SIGBUS in Docker's. The check runs with 2 GB. Pung's devices leave nothing behind there (the
+  check says what is left at its end).
+
+Not yet: publishing the catalog (pung.live, signed, the seeder's list in `netseed.go`: a platform is named there when
+pung.live serves it), the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
 plays, and every measurement of time (the guest's sound goes through macOS).
 
 ## A first route

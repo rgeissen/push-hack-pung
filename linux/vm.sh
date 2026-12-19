@@ -20,6 +20,10 @@ put)
   $SSH "$GUI"' systemctl --user stop live.pung.service 2>/dev/null; mkdir -p ~/.local/share/Pung/app'
   (cd $OUT/dist && COPYFILE_DISABLE=1 tar --no-xattrs -cf - .) | $SSH 'cd ~/.local/share/Pung/app && rm -rf overrides && tar -xf -'
   (cd $OUT && COPYFILE_DISABLE=1 tar --no-xattrs -cf - modules) | $SSH 'cd ~/.local/share/Pung/app && rm -rf modules && tar -xf -'
+  # the instrument catalog beside the program, as a release carries it (linux/package-pack.py)
+  if [ -f $OUT/catalog/catalog.json ]; then
+    (cd $OUT && COPYFILE_DISABLE=1 tar --no-xattrs -cf - catalog) | $SSH 'cd ~/.local/share/Pung/app && rm -rf catalog && tar -xf -'
+  fi
   $SSH "$GUI"' ~/.local/share/Pung/app/pung -agent install && sleep 2 && ~/.local/share/Pung/app/pung -agent status && tail -5 ~/.local/state/Pung/pung.log' ;;
 ssh) shift; $SSH "$GUI $*" ;;
 shot)

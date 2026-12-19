@@ -1,0 +1,21 @@
+# Module builder for a Linux computer (linux/build-pack.py): the Linux builder (linux/Dockerfile) plus what the Push's
+# module builder adds (docker/Dockerfile.modules): Rust at the nightly sfz pins, and zig, whose clang builds the
+# modules written for one. For either processor.
+#   docker build --platform linux/arm64 --build-arg ARCH=arm64 -f linux/Dockerfile.modules -t pung-linux-modules:arm64 linux/
+ARG ARCH=arm64
+FROM pung-linux-builder:${ARCH}
+ARG ARCH
+ARG RUST_NIGHTLY=nightly-2026-05-18
+ENV RUSTUP_HOME=/opt/rustup PATH=/opt/cargo/bin:$PATH
+RUN wget -q https://sh.rustup.rs -O /tmp/rustup.sh \
+    && CARGO_HOME=/opt/cargo sh /tmp/rustup.sh -y --profile minimal --default-toolchain ${RUST_NIGHTLY} --no-modify-path \
+    && rm /tmp/rustup.sh && chmod -R a+rX /opt/rustup /opt/cargo \
+    && rustc --version
+ARG ZIG=0.15.2
+# (ziglang.org/download/index.json; the x86-64 one is docker/Dockerfile.modules')
+RUN case ${ARCH} in arm64) Z=aarch64; S=958ed7d1e00d0ea76590d27666efbf7a932281b3d7ba0c6b01b0ff26498f667f ;; \
+      *) Z=x86_64; S=02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239 ;; esac \
+    && wget -q https://ziglang.org/download/${ZIG}/zig-$Z-linux-${ZIG}.tar.xz -O /tmp/zig.tar.xz \
+    && echo "$S  /tmp/zig.tar.xz" | sha256sum -c - \
+    && tar -C /opt -xJf /tmp/zig.tar.xz && mv /opt/zig-$Z-linux-${ZIG} /opt/zig && rm /tmp/zig.tar.xz \
+    && ln -s /opt/zig/zig /usr/local/bin/zig && zig version
