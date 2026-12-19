@@ -89,7 +89,10 @@ for f in LICENSE; do cp "$f" "$OUT/bin/"; done
 cp installer/NOTICE "$OUT/bin/NOTICE.txt"
 (cd "$OUT/bin" && cp pung-installer-windows-amd64.exe pung-installer.exe && zip -q "../Pung-Installer-Windows.zip" pung-installer.exe LICENSE NOTICE.txt && rm pung-installer.exe)
 for a in amd64:x86_64 arm64:arm64; do
-  (cd "$OUT/bin" && cp "pung-installer-linux-${a%%:*}" pung-installer && tar -czf "../Pung-Installer-Linux-${a##*:}.tar.gz" pung-installer LICENSE NOTICE.txt && rm pung-installer)
+  # (macOS's tar packs the files' extended attributes, and GNU tar on Linux warns about each one as it unpacks: no
+  # attributes, no owner of this Mac)
+  (cd "$OUT/bin" && cp "pung-installer-linux-${a%%:*}" pung-installer && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata \
+    --uid 0 --gid 0 --uname "" --gname "" -czf "../Pung-Installer-Linux-${a##*:}.tar.gz" pung-installer LICENSE NOTICE.txt && rm pung-installer)
 done
 rm -rf "$ICON"
 ls -la "$OUT"/*.dmg "$OUT"/*.zip "$OUT"/*.tar.gz
