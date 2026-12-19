@@ -311,11 +311,24 @@ as raw HTML in the text editor (xdg-open; now a browser found by name), and **RE
 after its last scan** (it judges a VST3 bundle by the folder's time, and Pung touched only the binary: `hostscan.go`
 touches both; this was true on a Mac too).
 
-**Owed before the Linux release**, in the owner's order: the x86-64 build and its catalog check; the release's and the
-catalog's scripts taught Linux (`release.sh`, `release-check.py`, `publish-catalog.sh --linux`, the seeder's
-`seedPacks`); the walk-through in an x86-64 desktop guest; **the window** (point 11, a `pung-window` helper on WebKitGTK
-in the host's X11 window, REAPER and Bitwig); a preview for Linux players before any announcement; the installer's new
-version.
+**The same day, after the installer**:
+- **Instruments were 151 cents sharp in a Linux host at 48 kHz** (an A rendered in REAPER: 480 Hz): the plugin never
+  told Pung the host's rate. The Linux build now applies the computer's port of the device layer, the Mac's
+  (`macos/patches/core-darwin.patch`), before Linux's own patches: 440.4 Hz after, in REAPER and in the Rack
+  (`linux/test/pitch.py`).
+- **The window** (point 11): `core-linux-2-window.patch` (`editor_linux.cpp`) and `linux/window/pung-window.c`; REAPER
+  showed Braids' front panel with the project's values. Two lessons: a GtkPlug, not a top-level window moved in (that
+  stayed blank), and WebKit in software (its GPU path drew nothing there). REAPER on a Wayland desktop must run
+  through XWayland (`GDK_BACKEND=x11`), as for every plugin's window.
+- **x86-64**: everything builds (`linux/build.sh amd64`, plugin, modules); the catalog's own packages, unpacked
+  (`build-pack.py --arch amd64 --from-catalog`): 145, 141 load.
+- **The release's scripts**: `release.sh` names a Linux package per processor in `release.json` ("linux"),
+  `PUNG_NO_LINUX=1` leaves it out; `publish-catalog.sh --linux-arm64 | --linux-x86_64`.
+
+**Owed before the Linux release**: a control turned in the window reaching the host as its own automation (as on a Mac);
+the panel's size where a host will not resize; the x86-64 catalog played (`check-pack.py --arch amd64`, slow under
+emulation); the walk-through in an x86-64 desktop guest, Bitwig there; the seeder's `seedPacks` naming the Linux packs
+when they are published; a preview for Linux players before any announcement; the installer's new version.
 
 Not yet: publishing the catalog (pung.live, signed, the seeder's list in `netseed.go`: a platform is named there when
 pung.live serves it), the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
