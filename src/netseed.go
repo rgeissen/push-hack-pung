@@ -42,6 +42,8 @@ var seedPacks = map[string]string{
 	"push3-x86_64":   "https://pung.live/catalog/catalog.json",
 	"macos-arm64":    "https://pung.live/catalog/macos-arm64/catalog.json",
 	"windows-x86_64": "https://pung.live/catalog/windows-x86_64/catalog.json",
+	"linux-x86_64":   "https://pung.live/catalog/linux-x86_64/catalog.json",
+	"linux-aarch64":  "https://pung.live/catalog/linux-aarch64/catalog.json",
 }
 
 func init() {

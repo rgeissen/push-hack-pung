@@ -76,7 +76,7 @@ func bigPackage(what string, size int) (string, []byte) {
 // the platforms that are not this build's
 func otherPlatforms() []string {
 	var out []string
-	for _, p := range []string{"push3-x86_64", "macos-arm64", "windows-x86_64"} {
+	for _, p := range []string{"push3-x86_64", "macos-arm64", "windows-x86_64", "linux-x86_64", "linux-aarch64"} {
 		if p != packPlatform {
 			out = append(out, p)
 		}
@@ -313,6 +313,22 @@ func TestAPackageIsAskedOfWhoServesThePlatform(t *testing.T) {
 		}
 		if got := c.m.packOf(packPlatform); got != c.pack {
 			t.Errorf("case %d: pack %q, want %q", i, got, c.pack)
+		}
+	}
+}
+
+// Every platform a release carries a pack for is one a seeder reads (the Linux packs came in 0.19.0, and without them
+// here a Linux player's instruments had nobody on the network to seed them): the names are publish-catalog.sh's and
+// the URL the place where it puts each.
+func TestASeederReadsEveryReleasedPlatformsPack(t *testing.T) {
+	for _, p := range []string{"push3-x86_64", "macos-arm64", "windows-x86_64", "linux-x86_64", "linux-aarch64"} {
+		u, ok := seedPacks[p]
+		if !ok {
+			t.Errorf("a seeder does not read %s's pack", p)
+			continue
+		}
+		if p != "push3-x86_64" && u != "https://pung.live/catalog/"+p+"/catalog.json" {
+			t.Errorf("%s's pack is read from %s, not where publish-catalog.sh puts it", p, u)
 		}
 	}
 }
