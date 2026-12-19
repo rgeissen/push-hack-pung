@@ -6,7 +6,8 @@
 --   PUNG_REAPER=open   the saved project opened again: what that control says now (state restored by the host);
 --                      PUNG_HOLD=<s> keeps it open that much longer
 --   PUNG_REAPER=play   the saved project opened and played from the start for three seconds, in real time
---   PUNG_REAPER=show   the saved project opened and the instrument's own window shown, floating, for PUNG_HOLD seconds
+--   PUNG_REAPER=show   the saved project opened and the instrument's own window shown, floating, for PUNG_HOLD seconds;
+--                      PUNG_LATCH=1 plays meanwhile with the track in latch, and says what automation was written
 --
 -- PUNG_CLASS names the instrument ("Braids"), PUNG_NOTES the notes played ("48 55 60 64"). Everything said goes to $PUNG_OUT/log.txt; Reaper quits at the end.
 -- (A script given at start waits two seconds before it builds: Reaper's own start replaces the project before that.)
@@ -119,9 +120,26 @@ local function step()
     local tr = reaper.GetTrack(0, 0)
     reaper.TrackFX_Show(tr, 0, 3) -- (its own window, floating)
     log("window shown: " .. tostring(reaper.TrackFX_GetOpen(tr, 0)))
+    if os.getenv("PUNG_LATCH") then -- (automation written while it plays: a drag in the window is the host's own move)
+      reaper.SetMediaTrackInfo_Value(tr, "I_AUTOMODE", 4)
+      reaper.SetEditCurPos(0, false, false)
+      reaper.OnPlayButton()
+      log("playing, the track in latch")
+    end
     stage = 31
   elseif stage == 31 and t > 4 + hold then
-    reaper.TrackFX_Show(reaper.GetTrack(0, 0), 0, 2)
+    local tr = reaper.GetTrack(0, 0)
+    local i, pname = control(tr, 0)
+    local _, undo = reaper.Undo_CanUndo2(0)
+    if os.getenv("PUNG_LATCH") then
+      reaper.OnStopButton()
+      local env = reaper.GetFXEnvelope(tr, 0, i, false)
+      log("Timbre's automation: " .. (env and reaper.CountEnvelopePoints(env) or 0) .. " points written")
+    end
+    local ok, ttr, tfx, tpar = reaper.GetLastTouchedFX()
+    local _, tname = reaper.TrackFX_GetParamName(tr, 0, tpar or 0, "")
+    log(string.format("before closing: %s = %.2f, REAPER's last undo step: %s, last touched: %s", pname, reaper.TrackFX_GetParamNormalized(tr, 0, i), tostring(undo), ok and tname or "nothing"))
+    reaper.TrackFX_Show(tr, 0, 2)
     log("window closed")
     stage = 99
   elseif stage == 99 then
