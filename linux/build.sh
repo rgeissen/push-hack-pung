@@ -45,6 +45,14 @@ modules)
   rm -rf "$OUT/modules"; mkdir -p "$OUT/modules"
   $RUN -e CC=gcc -v "$SCHWUNG":/schwung:ro -v "$ROOT/$OUT/modules":/out -w /w $IMAGE bash /w/scripts/build-modules.sh
   exit 0 ;;
+vet|test)
+  # the desktop build against core as it builds it (the computer's port and Linux's patches), as the Push's is vetted
+  # against core as it is: make vet runs this
+  core
+  if [ "$1" = vet ]; then WHAT="go vet -modfile=/w/build/linux/pung.go.mod -tags desktop ."
+  else WHAT="go test -modfile=/w/build/linux/pung.go.mod -tags desktop ${GOTEST:-.}"; fi
+  $RUN -w /w/src $IMAGE sh -ec "CGO_ENABLED=1 GOFLAGS=-mod=mod $WHAT"
+  exit 0 ;;
 check)
   $RUN -w /w/linux/paths $IMAGE sh -ec "
     $PATHS_CC -o /tmp/lib.so pungpaths.c -ldl
@@ -75,7 +83,8 @@ core
 echo "== pung ($ARCH, desktop)"
 $RUN -w /w/src $IMAGE sh -ec "
   CGO_ENABLED=1 GOFLAGS=-mod=mod go build -modfile=/w/build/linux/pung.go.mod -trimpath -tags desktop -ldflags '-s -w -X main.buildVersion=$(cat VERSION)' -o /w/$DIST/pung .
-  $PATHS_CC -o /w/$DIST/libpungpaths.so /w/linux/paths/pungpaths.c -ldl"
+  $PATHS_CC -o /w/$DIST/libpungpaths.so /w/linux/paths/pungpaths.c -ldl
+  gcc -O2 -Wall -o /w/$DIST/pung-window /w/linux/window/pung-window.c \$(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1 x11)"
 python3 -c "import json;d=json.load(open('hack.json'));d['port']=7720;json.dump(d,open('$DIST/hack.json','w'),indent=1)"
 cp -R overrides "$DIST/overrides"
 echo "   $DIST: $(ls $DIST | tr '\n' ' ')"

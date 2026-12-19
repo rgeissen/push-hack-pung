@@ -6,6 +6,7 @@
 --   PUNG_REAPER=open   the saved project opened again: what that control says now (state restored by the host);
 --                      PUNG_HOLD=<s> keeps it open that much longer
 --   PUNG_REAPER=play   the saved project opened and played from the start for three seconds, in real time
+--   PUNG_REAPER=show   the saved project opened and the instrument's own window shown, floating, for PUNG_HOLD seconds
 --
 -- PUNG_CLASS names the instrument ("Braids"), PUNG_NOTES the notes played ("48 55 60 64"). Everything said goes to $PUNG_OUT/log.txt; Reaper quits at the end.
 -- (A script given at start waits two seconds before it builds: Reaper's own start replaces the project before that.)
@@ -81,9 +82,9 @@ local function step()
       reaper.Audio_Init()
       audio("started")
     end
-    if mode == "open" or mode == "play" then
+    if mode == "open" or mode == "play" or mode == "show" then
       reaper.Main_openProject("noprompt:" .. out .. "/pung.rpp")
-      stage = mode == "play" and 20 or 10
+      stage = mode == "play" and 20 or mode == "show" and 30 or 10
     elseif make() then
       stage = 1
     else
@@ -113,6 +114,15 @@ local function step()
   elseif stage == 21 and t > 7 then
     reaper.OnStopButton()
     log("stopped")
+    stage = 99
+  elseif stage == 30 and t > 4 then
+    local tr = reaper.GetTrack(0, 0)
+    reaper.TrackFX_Show(tr, 0, 3) -- (its own window, floating)
+    log("window shown: " .. tostring(reaper.TrackFX_GetOpen(tr, 0)))
+    stage = 31
+  elseif stage == 31 and t > 4 + hold then
+    reaper.TrackFX_Show(reaper.GetTrack(0, 0), 0, 2)
+    log("window closed")
     stage = 99
   elseif stage == 99 then
     log("done")

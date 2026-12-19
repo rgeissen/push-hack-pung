@@ -1,0 +1,402 @@
+# A device's window on a Linux computer (docs/PUNG-LINUX.md, point 11): the page Pung serves for the device, shown by
+# Pung's helper (linux/window/pung-window.c) inside the X11 window a VST3 host gives (editor_linux.cpp), as a Mac shows it
+# in a web view (editor_mac.mm). Applied by linux/build.sh after macos/patches/core-darwin.patch and core-linux-1-arch.patch.
+diff -ruN a/core/livedevice/bundle.go b/core/livedevice/bundle.go
+--- a/core/livedevice/bundle.go	2026-12-19 09:30:06
++++ b/core/livedevice/bundle.go	2026-12-19 09:30:06
+@@ -30,6 +30,9 @@
+ 	// where the plugin has one (macOS). The plugin adds "embed=1" and
+ 	// "device=<the device's id>". Empty: no window.
+ 	Page string `json:"page,omitempty"`
++	// Window: on a Linux computer, the hack's program that shows Page inside the host's window (the plugin starts it
++	// there: editor_linux.cpp). Empty: no window.
++	Window string `json:"window,omitempty"`
+ 	// Classes is the class file (WriteClasses). Empty: ClassesPath, inside
+ 	// the bundle, where it outlives the hack (see InstallBundle).
+ 	Classes string `json:"classes"`
+diff -ruN a/core/livedevice/vst3/CMakeLists.txt b/core/livedevice/vst3/CMakeLists.txt
+--- a/core/livedevice/vst3/CMakeLists.txt	2026-12-19 09:30:06
++++ b/core/livedevice/vst3/CMakeLists.txt	2026-12-19 09:30:06
+@@ -26,7 +26,10 @@
+ smtg_add_vst3plugin(livedevice
+     source/proxy.cpp
+     source/params.cpp
++    source/editor_linux.cpp
+ )
++# a Linux computer's device window (editor_linux.cpp: the page in a helper program inside the host's X11 window)
++target_compile_definitions(livedevice PRIVATE LD_WINDOW=1)
+ target_link_libraries(livedevice PRIVATE sdk pthread dl)
+ 
+ # playtest: hosts a bundle like Live and checks real sound through its hack
+diff -ruN a/core/livedevice/vst3/source/classes.h b/core/livedevice/vst3/source/classes.h
+--- a/core/livedevice/vst3/source/classes.h	2026-12-19 09:30:06
++++ b/core/livedevice/vst3/source/classes.h	2026-12-19 09:30:06
+@@ -34,7 +34,7 @@
+ // the plugin belongs to. $LIVEDEVICE_CONFIG, $LIVEDEVICE_SOCKET and
+ // $LIVEDEVICE_CLASSES override it (tests).
+ struct Config {
+-    std::string vendor, url, email, socket, classes, page;
++    std::string vendor, url, email, socket, classes, page, window; // window: the helper that shows the page (Linux)
+ };
+ const Config& config();
+ 
+diff -ruN a/core/livedevice/vst3/source/editor_linux.cpp b/core/livedevice/vst3/source/editor_linux.cpp
+--- a/core/livedevice/vst3/source/editor_linux.cpp	1969-12-31 19:30:00
++++ b/core/livedevice/vst3/source/editor_linux.cpp	2026-12-19 09:30:06
+@@ -0,0 +1,315 @@
++// editor_linux.cpp: a device's window on a Linux computer: the hack's own page for that device, as on a Mac
++// (editor_mac.mm), in the window a VST3 host gives (an X11 window: kPlatformTypeX11EmbedWindowID).
++//
++// The page is shown by a helper program of the hack's (its "window" setting: Pung's pung-window, WebKitGTK), not in
++// the host's process: a web engine and its toolkit loaded into a host that has a toolkit of its own (REAPER's SWELL on
++// GTK, Bitwig's Java) can clash with it and take the host down. The helper puts its window inside the host's and
++// says over a pipe what the page says; this side answers on the host's own thread, through the host's run loop
++// (Steinberg::Linux::IRunLoop): a plugin on Linux has no event loop of its own.
++//
++//   to the helper, a line each:   url <address> | size <w> <h> | quit
++//   from the helper, a line each: the page's message as JSON ({"op":"begin"|"set"|"end","i":..,"v":..},
++//                                 {"op":"size","w":..,"h":..,"s":..}, {"op":"look"}) or {"op":"failed"}
++#include "classes.h"
++#include "public.sdk/source/common/pluginview.h"
++#include "pluginterfaces/gui/iplugview.h"
++
++#include <cerrno>
++#include <cmath>
++#include <csignal>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <fstream>
++#include <functional>
++#include <map>
++#include <spawn.h>
++#include <string>
++#include <sys/stat.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++extern char** environ;
++
++using namespace Steinberg;
++
++namespace {
++
++using LDGesture = std::function<void(int op, unsigned param, double value)>; // op: 0 begin, 1 set, 2 end
++constexpr double kMinScale = 0.75, kMaxScale = 2.0;
++
++// a handler the host's run loop calls: one for the helper's pipe, one for the timer
++class FdHandler : public Linux::IEventHandler {
++public:
++    explicit FdHandler(std::function<void()> fn) : fn_(std::move(fn)) { FUNKNOWN_CTOR }
++    virtual ~FdHandler() { FUNKNOWN_DTOR }
++    void PLUGIN_API onFDIsSet(Linux::FileDescriptor) override { if (fn_) fn_(); }
++    void stop() { fn_ = nullptr; }
++    DECLARE_FUNKNOWN_METHODS
++private:
++    std::function<void()> fn_;
++};
++IMPLEMENT_FUNKNOWN_METHODS(FdHandler, Linux::IEventHandler, Linux::IEventHandler::iid)
++
++class Ticker : public Linux::ITimerHandler {
++public:
++    explicit Ticker(std::function<void()> fn) : fn_(std::move(fn)) { FUNKNOWN_CTOR }
++    virtual ~Ticker() { FUNKNOWN_DTOR }
++    void PLUGIN_API onTimer() override { if (fn_) fn_(); }
++    void stop() { fn_ = nullptr; }
++    DECLARE_FUNKNOWN_METHODS
++private:
++    std::function<void()> fn_;
++};
++IMPLEMENT_FUNKNOWN_METHODS(Ticker, Linux::ITimerHandler, Linux::ITimerHandler::iid)
++
++// a number from a flat JSON object ("key":<number>), or def
++double num(const std::string& j, const char* key, double def) {
++    std::string k = std::string("\"") + key + "\"";
++    size_t at = j.find(k);
++    if (at == std::string::npos) return def;
++    at = j.find(':', at + k.size());
++    if (at == std::string::npos) return def;
++    char* end = nullptr;
++    double v = std::strtod(j.c_str() + at + 1, &end);
++    return end == j.c_str() + at + 1 ? def : v;
++}
++// a string from a flat JSON object ("key":"<word>")
++std::string word(const std::string& j, const char* key) {
++    std::string k = std::string("\"") + key + "\"";
++    size_t at = j.find(k);
++    if (at == std::string::npos) return "";
++    at = j.find('"', j.find(':', at + k.size()) + 1);
++    if (at == std::string::npos) return "";
++    size_t end = j.find('"', at + 1);
++    return end == std::string::npos ? "" : j.substr(at + 1, end - at - 1);
++}
++
++// The size each class's window was left at, kept for the player (~/.config/Pung/windows), as a Mac keeps it
++std::string sizesPath() {
++    const char* x = std::getenv("XDG_CONFIG_HOME");
++    std::string base = x && *x == '/' ? x : std::string(std::getenv("HOME") ? std::getenv("HOME") : "/tmp") + "/.config";
++    return base + "/Pung/windows";
++}
++std::map<std::string, std::pair<int, int>> readSizes() {
++    std::map<std::string, std::pair<int, int>> m;
++    std::ifstream f(sizesPath());
++    std::string k;
++    int w, h;
++    while (f >> k >> w >> h) m[k] = {w, h};
++    return m;
++}
++void writeSizes(const std::map<std::string, std::pair<int, int>>& m) {
++    std::string p = sizesPath();
++    ::mkdir(p.substr(0, p.rfind('/')).c_str(), 0755);
++    std::ofstream f(p + ".tmp");
++    for (auto& [k, v] : m) f << k << ' ' << v.first << ' ' << v.second << '\n';
++    f.close();
++    ::rename((p + ".tmp").c_str(), p.c_str());
++}
++
++class LinuxEditor : public CPluginView {
++public:
++    LinuxEditor(std::function<std::string()> url, LDGesture gesture, std::string key, std::string vendor)
++        : url_(std::move(url)), gesture_(std::move(gesture)), key_(std::move(key)), vendor_(std::move(vendor)) {
++        // the device's screen, 960 x 160 at 150 per cent, until the player has left it otherwise (as on a Mac)
++        ViewRect r(0, 0, 1440, 240);
++        baseW_ = 960;
++        baseH_ = 160;
++        auto was = readSizes().find(key_);
++        if (was != readSizes().end() && was->second.first >= 200 && was->second.second >= 60) r = ViewRect(0, 0, was->second.first, was->second.second);
++        setRect(r);
++    }
++    ~LinuxEditor() override { stop(); }
++
++    tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
++        return type && strcmp(type, kPlatformTypeX11EmbedWindowID) == 0 ? kResultTrue : kResultFalse;
++    }
++    tresult PLUGIN_API attached(void* parent, FIDString type) override {
++        if (isPlatformTypeSupported(type) != kResultTrue || !plugFrame) return kResultFalse;
++        if (plugFrame->queryInterface(Linux::IRunLoop::iid, (void**)&loop_) != kResultTrue || !loop_) return kResultFalse;
++        const std::string& helper = livedevice::config().window;
++        if (helper.empty() || ::access(helper.c_str(), X_OK) != 0) {
++            loop_->release();
++            loop_ = nullptr;
++            return kResultFalse;
++        }
++        int in[2], out[2];
++        if (::pipe2(in, O_CLOEXEC) != 0) return kResultFalse;
++        if (::pipe2(out, O_CLOEXEC) != 0) {
++            ::close(in[0]);
++            ::close(in[1]);
++            return kResultFalse;
++        }
++        posix_spawn_file_actions_t fa;
++        posix_spawn_file_actions_init(&fa);
++        posix_spawn_file_actions_adddup2(&fa, in[0], 0);
++        posix_spawn_file_actions_adddup2(&fa, out[1], 1);
++        std::string xid = std::to_string((unsigned long)(uintptr_t)parent), w = std::to_string(rect.getWidth()),
++                    h = std::to_string(rect.getHeight());
++        const char* argv[] = {helper.c_str(), "--parent", xid.c_str(), "--width", w.c_str(), "--height", h.c_str(), nullptr};
++        int rc = posix_spawn(&pid_, helper.c_str(), &fa, nullptr, (char* const*)argv, environ);
++        posix_spawn_file_actions_destroy(&fa);
++        ::close(in[0]);
++        ::close(out[1]);
++        if (rc != 0) {
++            ::close(in[1]);
++            ::close(out[0]);
++            pid_ = 0;
++            return kResultFalse;
++        }
++        to_ = in[1];
++        from_ = out[0];
++        ::fcntl(from_, F_SETFL, ::fcntl(from_, F_GETFL) | O_NONBLOCK);
++        ::signal(SIGPIPE, SIG_IGN); // (a helper that went away must not take the host with it)
++        reader_ = new FdHandler([this] { readHelper(); });
++        ticker_ = new Ticker([this] { look(); });
++        loop_->registerEventHandler(reader_, from_);
++        loop_->registerTimer(ticker_, 1000); // the page's address asked for now and then (the device as numbered now)
++        shown_.clear();
++        failed_ = false;
++        look();
++        return CPluginView::attached(parent, type);
++    }
++    tresult PLUGIN_API removed() override {
++        stop();
++        return CPluginView::removed();
++    }
++    tresult PLUGIN_API canResize() override { return kResultTrue; }
++    tresult PLUGIN_API onSize(ViewRect* r) override {
++        if (!r) return kInvalidArgument;
++        setRect(*r);
++        say("size " + std::to_string(r->getWidth()) + " " + std::to_string(r->getHeight()));
++        remember();
++        return kResultTrue;
++    }
++    tresult PLUGIN_API checkSizeConstraint(ViewRect* r) override {
++        if (!r) return kInvalidArgument;
++        if (baseW_ > 0) { // a panel: its proportions, by the width asked for
++            double w = r->getWidth();
++            w = w < baseW_ * kMinScale ? baseW_ * kMinScale : w > baseW_ * kMaxScale ? baseW_ * kMaxScale : w;
++            r->right = r->left + (int32)llround(w);
++            r->bottom = r->top + (int32)llround(w * baseH_ / baseW_);
++            return kResultTrue;
++        }
++        if (r->getWidth() < 640) r->right = r->left + 640;
++        if (r->getHeight() < 400) r->bottom = r->top + 400;
++        return kResultTrue;
++    }
++
++private:
++    void say(const std::string& line) {
++        if (to_ < 0) return;
++        std::string l = line + "\n";
++        if (::write(to_, l.data(), l.size()) != (ssize_t)l.size()) { /* the helper went: the next look starts nothing */ }
++    }
++    void readHelper() {
++        char buf[4096];
++        for (;;) {
++            ssize_t n = ::read(from_, buf, sizeof buf);
++            if (n > 0) {
++                got_.append(buf, (size_t)n);
++                continue;
++            }
++            if (n == 0) { // the helper ended: the window is empty until the host opens it again
++                if (loop_ && reader_) loop_->unregisterEventHandler(reader_);
++                break;
++            }
++            break; // (EAGAIN: all read)
++        }
++        size_t nl;
++        while ((nl = got_.find('\n')) != std::string::npos) {
++            std::string m = got_.substr(0, nl);
++            got_.erase(0, nl + 1);
++            heard(m);
++        }
++    }
++    void heard(const std::string& m) {
++        std::string op = word(m, "op");
++        if (op == "begin" || op == "set" || op == "end") {
++            double i = num(m, "i", -1);
++            if (i >= 0 && gesture_) gesture_(op == "begin" ? 0 : op == "set" ? 1 : 2, (unsigned)i, num(m, "v", 0));
++        } else if (op == "size") {
++            pageSize(num(m, "w", 0), num(m, "h", 0), num(m, "s", 1.5));
++        } else if (op == "look") {
++            look();
++        } else if (op == "failed") {
++            failed_ = true;
++        }
++    }
++    // the page said its panel's size: the window becomes it, at that scale (as on a Mac)
++    void pageSize(double w, double h, double scale) {
++        if (w <= 0) {
++            bool was = baseW_ > 0;
++            baseW_ = baseH_ = 0;
++            auto s = readSizes();
++            if (s.erase(key_)) writeSizes(s);
++            ViewRect r(0, 0, 1040, 700);
++            if ((was || rect.getHeight() < 400) && plugFrame) plugFrame->resizeView(this, &r);
++            return;
++        }
++        if (!(w >= 100 && w <= 8000 && h >= 40 && h <= 8000) || scale != scale) return;
++        scale = scale < kMinScale ? kMinScale : scale > kMaxScale ? kMaxScale : scale;
++        baseW_ = w;
++        baseH_ = h;
++        ViewRect r(0, 0, (int32)llround(w * scale), (int32)llround(h * scale));
++        if (r.getWidth() == rect.getWidth() && r.getHeight() == rect.getHeight()) {
++            remember();
++            return;
++        }
++        if (plugFrame && plugFrame->resizeView(this, &r) == kResultTrue) remember();
++    }
++    // the page's address as it is now; the page is loaded again when it changed, or when it did not load
++    void look() {
++        if (to_ < 0 || !url_) return;
++        std::string want = url_();
++        if (want.empty()) want = "-";
++        if (want == shown_ && !failed_) return;
++        if (failed_ && want == shown_ && ++again_ < 2) return;
++        again_ = 0;
++        failed_ = false;
++        shown_ = want;
++        say(want == "-" ? "wait " + (vendor_.empty() ? std::string("The device's service") : vendor_) : "url " + want);
++    }
++    void remember() {
++        if (key_.empty() || baseW_ <= 0) return;
++        auto s = readSizes();
++        s[key_] = {rect.getWidth(), rect.getHeight()};
++        writeSizes(s);
++    }
++    void stop() {
++        if (loop_) {
++            if (reader_) loop_->unregisterEventHandler(reader_);
++            if (ticker_) loop_->unregisterTimer(ticker_);
++        }
++        if (reader_) { reader_->stop(); reader_->release(); reader_ = nullptr; }
++        if (ticker_) { ticker_->stop(); ticker_->release(); ticker_ = nullptr; }
++        if (to_ >= 0) { say("quit"); ::close(to_); to_ = -1; }
++        if (from_ >= 0) { ::close(from_); from_ = -1; }
++        if (pid_ > 0) { // (a helper that does not end in a second is ended)
++            for (int i = 0; i < 20 && ::waitpid(pid_, nullptr, WNOHANG) == 0; i++) ::usleep(50000);
++            if (::waitpid(pid_, nullptr, WNOHANG) == 0) { ::kill(pid_, SIGKILL); ::waitpid(pid_, nullptr, 0); }
++            pid_ = 0;
++        }
++        if (loop_) { loop_->release(); loop_ = nullptr; }
++    }
++
++    std::function<std::string()> url_;
++    LDGesture gesture_;
++    std::string key_, vendor_;
++    std::string shown_, got_;
++    bool failed_ = false;
++    int again_ = 0;
++    double baseW_ = 0, baseH_ = 0;
++    Linux::IRunLoop* loop_ = nullptr;
++    FdHandler* reader_ = nullptr;
++    Ticker* ticker_ = nullptr;
++    pid_t pid_ = 0;
++    int to_ = -1, from_ = -1;
++};
++
++} // namespace
++
++Steinberg::IPlugView* ldMakeView(std::function<std::string()> url, LDGesture gesture, const std::string& key, const std::string& vendor) {
++    return new LinuxEditor(std::move(url), std::move(gesture), key, vendor);
++}
+diff -ruN a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
+--- a/core/livedevice/vst3/source/params.cpp	2026-12-19 09:30:06
++++ b/core/livedevice/vst3/source/params.cpp	2026-12-19 09:30:06
+@@ -211,6 +211,7 @@
+                 c.socket = strOf(root, "socket");
+                 c.classes = strOf(root, "classes");
+                 c.page = strOf(root, "page");
++                c.window = strOf(root, "window");
+             }
+         }
+         // a test runs a bundle against its own hack
+diff -ruN a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
+--- a/core/livedevice/vst3/source/proxy.cpp	2026-12-19 09:30:06
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-19 09:30:06
+@@ -49,7 +49,7 @@
+ 
+ #define LD_PLUGIN_VERSION "0.1.0"
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(LD_WINDOW) // (a computer's window: editor_mac.mm, editor_linux.cpp)
+ #include <functional>
+ #include <memory>
+ // editor_mac.mm. gesture: what the page says while a control is held (0 begin, 1 set, 2 end)
+@@ -653,7 +653,7 @@
+         return kResultFalse;
+     }
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(LD_WINDOW) // (a computer's window: editor_mac.mm, editor_linux.cpp)
+     // The device's window (macOS): the hack's own page for this device, in a
+     // web view (editor_mac.mm). Without a page in the bundle's settings the
+     // device has no window, as on a Push.
+@@ -725,7 +725,7 @@
+     const ClassInfo* ci_;
+     int deviceId_ = 0;   // the device this controller's processor made, as it answered (the window's)
+     int deviceMade_ = 0; // and how many times it has made one (again after the service started again)
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(LD_WINDOW) // (a computer's window: editor_mac.mm, editor_linux.cpp)
+     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+ #endif
+ };

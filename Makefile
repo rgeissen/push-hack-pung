@@ -42,7 +42,8 @@ test-visuals:
 # file that imports "C"): vetted here too, so a C call added without its stub
 # fails before a release and not in move/build.sh (rtResting, 0.13.2)
 vet:
-	$(DOCKER) -w /w/src $(IMAGE) sh -c "CGO_ENABLED=1 go vet ./... && CGO_ENABLED=0 GOARCH=arm64 go vet -tags move . && CGO_ENABLED=1 go vet -tags desktop ."
+	$(DOCKER) -w /w/src $(IMAGE) sh -c "CGO_ENABLED=1 go vet ./... && CGO_ENABLED=0 GOARCH=arm64 go vet -tags move ."
+	linux/build.sh amd64 vet   # (a Linux computer's build, against core with the computer's port: linux/patches)
 
 # the pictures the Modules page shows of each module's own interface (its
 # card and sheet): front panel, segments, band screens, from the probe
