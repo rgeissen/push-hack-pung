@@ -55,6 +55,10 @@
   // this computer, as the page calls it: a Mac or a PC (the code's "mac" target is either)
   const here = () => S.computer || "Mac";
   const pc = () => here() === "PC";
+  // "Play without a DAW too": ticked on every computer until the player unticks it (the owner, 2026-12-19: "it should
+  // be ticked on all deployment options"); the player's own choice outlives the page drawing itself again
+  let rackPick = null;
+  document.addEventListener("change", (e) => { if (e.target && e.target.id === "opt-rack") rackPick = e.target.checked; });
   // a Linux computer (mac_linux.go): no Live there, a VST3 host such as REAPER or the Rack (Pung's docs/PUNG-LINUX.md)
   const lx = () => here() === "Linux computer";
   // a Move: an Ableton Move beside Schwung (move.go). Pung Sync for Ableton Move (a beta until 2026-12-19): offered wherever the
@@ -395,7 +399,7 @@
       <div class="have">${rows.join("")}</div>
       ${gone}${none}${err}
       ${notes.length ? `<div class="alert note">${notes.join("")}</div>` : ""}
-      ${m.pung ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${S.rack === false ? "" : " checked"}>
+      ${m.pung ? "" : `<label class="opt"><input type="checkbox" id="opt-rack"${rackPick === false ? "" : " checked"}>
         <span><b>Play without a DAW too.</b> The Rack is already in the Pung being installed &mdash; nothing more to fetch.
         ${lx() ? `This decides whether it <b>starts playing through this computer's sound when Pung starts</b>, beside your other
         programs (PipeWire or PulseAudio share it), so that you can play any MIDI keyboard without a DAW. Say no and the Rack is
