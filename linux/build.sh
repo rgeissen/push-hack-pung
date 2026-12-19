@@ -84,7 +84,7 @@ echo "== pung ($ARCH, desktop)"
 $RUN -w /w/src $IMAGE sh -ec "
   CGO_ENABLED=1 GOFLAGS=-mod=mod go build -modfile=/w/build/linux/pung.go.mod -trimpath -tags desktop -ldflags '-s -w -X main.buildVersion=$(cat VERSION)' -o /w/$DIST/pung .
   $PATHS_CC -o /w/$DIST/libpungpaths.so /w/linux/paths/pungpaths.c -ldl
-  gcc -O2 -Wall -o /w/$DIST/pung-window /w/linux/window/pung-window.c \$(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1 x11)"
+  gcc -O2 -Wall -o /w/$DIST/pung-window /w/linux/window/pung-window.c \$(pkg-config --cflags gtk+-3.0 webkit2gtk-4.1) \$(pkg-config --libs gtk+-3.0 x11) -ldl"
 python3 -c "import json;d=json.load(open('hack.json'));d['port']=7720;json.dump(d,open('$DIST/hack.json','w'),indent=1)"
 cp -R overrides "$DIST/overrides"
 echo "   $DIST: $(ls $DIST | tr '\n' ' ')"

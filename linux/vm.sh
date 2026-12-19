@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The Linux guest in UTM on this Mac ("Pung Linux", docs/PUNG-LINUX.md, "Machines to test on"):
+# The Linux guest in UTM on this Mac ("Pung Linux", docs/PUNG-LINUX.md, "Machines to test on"; the x86-64 one with
+# PUNG_VM="Pung Linux x86", and PUNG_VM_IP while its guest agent does not say its address):
 #
 #   linux/vm.sh put [arch]     the build (build/linux/<arch>/dist and modules) into ~/.local/share/Pung/app there,
 #                              and Pung started under its user service
@@ -27,6 +28,8 @@ put)
   $SSH "$GUI"' ~/.local/share/Pung/app/pung -agent install && sleep 2 && ~/.local/share/Pung/app/pung -agent status && tail -5 ~/.local/state/Pung/pung.log' ;;
 ssh) shift; $SSH "$GUI $*" ;;
 shot)
-  $SSH "$GUI"' gnome-screenshot -f /tmp/shot.png' && scp -q pung@$IP:/tmp/shot.png "${2:?a file}" ;;
+  # GNOME's own tool where it is there (Wayland), else the X11 display's root window (an Xfce desktop: the x86-64 guest)
+  $SSH "$GUI"' if command -v gnome-screenshot >/dev/null; then gnome-screenshot -f /tmp/shot.png;
+    else DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority import -window root /tmp/shot.png; fi' && scp -q pung@$IP:/tmp/shot.png "${2:?a file}" ;;
 *) sed -n 2,8p "$0" >&2; exit 1 ;;
 esac

@@ -10,7 +10,12 @@
 // Its own process: a web engine and its toolkit inside a host with a toolkit of its own can take the host down.
 // It ends when the plugin says quit or closes the pipe, and when the host's window goes.
 //
-//   cc -O2 -o pung-window pung-window.c $(pkg-config --cflags --libs gtk+-3.0 webkit2gtk-4.1 x11)
+// WebKitGTK is taken at run time (dlopen): a desktop without it still gets a window, which says what is missing and
+// opens the device's page in the browser instead. GTK 3 and X11 are all it is linked against; every VST3 host on Linux
+// that shows a plugin's window has them.
+//
+//   cc -O2 -o pung-window pung-window.c $(pkg-config --cflags gtk+-3.0 webkit2gtk-4.1) $(pkg-config --libs gtk+-3.0 x11) -ldl
+#include <dlfcn.h>
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
 #include <gtk/gtkx.h>
@@ -21,9 +26,46 @@
 #include <X11/Xlib.h>
 
 static GtkWidget* win;
-static WebKitWebView* web;
+static WebKitWebView* web;   // (NULL without WebKitGTK: then the two below)
+static GtkLabel* note;
+static GtkWidget* browse;
+static gchar* page_url;
 static Window parent_xid;
 static GString* pending;
+
+// WebKitGTK's calls, found at run time
+#define WK(f) static __typeof__(f)* p_##f
+WK(webkit_javascript_result_get_js_value);
+WK(jsc_value_to_json);
+WK(webkit_web_view_load_html);
+WK(webkit_web_view_load_uri);
+WK(webkit_user_content_manager_new);
+WK(webkit_user_content_manager_register_script_message_handler);
+WK(webkit_web_view_new_with_user_content_manager);
+WK(webkit_web_view_set_background_color);
+WK(webkit_web_view_get_settings);
+WK(webkit_settings_set_enable_developer_extras);
+WK(webkit_settings_set_hardware_acceleration_policy);
+#undef WK
+
+static int load_webkit(void) {
+    void* h = dlopen("libwebkit2gtk-4.1.so.0", RTLD_NOW | RTLD_GLOBAL);
+    if (!h) return 0;
+#define WK(f) if (!(p_##f = (__typeof__(f)*)dlsym(h, #f))) return 0
+    WK(webkit_javascript_result_get_js_value);
+    WK(jsc_value_to_json);
+    WK(webkit_web_view_load_html);
+    WK(webkit_web_view_load_uri);
+    WK(webkit_user_content_manager_new);
+    WK(webkit_user_content_manager_register_script_message_handler);
+    WK(webkit_web_view_new_with_user_content_manager);
+    WK(webkit_web_view_set_background_color);
+    WK(webkit_web_view_get_settings);
+    WK(webkit_settings_set_enable_developer_extras);
+    WK(webkit_settings_set_hardware_acceleration_policy);
+#undef WK
+    return 1;
+}
 
 static void say(const char* json) {
     fputs(json, stdout);
@@ -35,8 +77,8 @@ static void say(const char* json) {
 static void on_message(WebKitUserContentManager* m, WebKitJavascriptResult* r, gpointer u) {
     (void)m;
     (void)u;
-    JSCValue* v = webkit_javascript_result_get_js_value(r);
-    char* json = jsc_value_to_json(v, 0);
+    JSCValue* v = p_webkit_javascript_result_get_js_value(r);
+    char* json = p_jsc_value_to_json(v, 0);
     if (json) {
         if (!strchr(json, '\n')) say(json);
         g_free(json);
@@ -62,7 +104,13 @@ static void wait_page(const char* who) {
         "b{color:#d8d8dc;font-weight:600;display:block;margin-bottom:6px;font-size:14px}</style>"
         "<div><b>%s is not running</b>It starts by itself. This window shows the device again as soon as it is back.</div>",
         esc);
-    webkit_web_view_load_html(web, page, NULL);
+    if (web) p_webkit_web_view_load_html(web, page, NULL);
+    else {
+        gchar* m = g_strdup_printf("<b>%s is not running</b>\nIt starts by itself.", esc);
+        gtk_label_set_markup(note, m);
+        gtk_widget_set_sensitive(browse, FALSE);
+        g_free(m);
+    }
     g_free(page);
     g_free(esc);
 }
@@ -74,9 +122,42 @@ static void resize_to(int w, int h) {
     if (g) XResizeWindow(gdk_x11_display_get_xdisplay(gdk_display_get_default()), gdk_x11_window_get_xid(g), w, h);
 }
 
+// without WebKitGTK: what is missing, and the device's window in the player's browser instead
+static const char* no_webkit =
+    "<b>This window needs WebKitGTK</b>\n"
+    "Install it once and open the window again:\n"
+    "<tt>sudo apt install libwebkit2gtk-4.1-0</tt>  (Ubuntu, Debian, Mint)\n"
+    "<tt>sudo dnf install webkit2gtk4.1</tt>  (Fedora)  \u00b7  <tt>sudo pacman -S webkit2gtk-4.1</tt>  (Arch)";
+
+static void on_browse(GtkButton* b, gpointer u) {
+    (void)b;
+    (void)u;
+    if (!page_url) return;
+    // the device's own window page, as a browser opens one (Pung's web/window.js): window.html?device=<id> at the
+    // address the plugin gave (http://127.0.0.1:<port>/?embed=1&device=<id>...)
+    const char* rest = strstr(page_url, "://");
+    const char* slash = rest ? strchr(rest + 3, '/') : NULL;
+    const char* dev = strstr(page_url, "device=");
+    gchar* id = dev ? g_strndup(dev + 7, strcspn(dev + 7, "&#")) : g_strdup("");
+    gchar* origin = slash ? g_strndup(page_url, (gsize)(slash - page_url)) : g_strdup(page_url);
+    gchar* url = *id ? g_strdup_printf("%s/window.html?device=%s", origin, id) : g_strdup_printf("%s/", origin);
+    gchar* argv[] = {"xdg-open", url, NULL};
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL,
+                  NULL, NULL);
+    g_free(url);
+    g_free(origin);
+    g_free(id);
+}
+
 static void heard(const char* line) {
     if (strncmp(line, "url ", 4) == 0) {
-        webkit_web_view_load_uri(web, line + 4);
+        g_free(page_url);
+        page_url = g_strdup(line + 4);
+        if (web) p_webkit_web_view_load_uri(web, line + 4);
+        else {
+            gtk_label_set_markup(note, no_webkit);
+            gtk_widget_set_sensitive(browse, TRUE);
+        }
     } else if (strncmp(line, "wait ", 5) == 0) {
         wait_page(line + 5);
     } else if (strncmp(line, "size ", 5) == 0) {
@@ -155,22 +236,54 @@ int main(int argc, char** argv) {
     XSetErrorHandler(x_error);
     pending = g_string_new("");
 
-    WebKitUserContentManager* ucm = webkit_user_content_manager_new();
-    g_signal_connect(ucm, "script-message-received::device", G_CALLBACK(on_message), NULL);
-    webkit_user_content_manager_register_script_message_handler(ucm, "device");
-    web = WEBKIT_WEB_VIEW(webkit_web_view_new_with_user_content_manager(ucm));
-    GdkRGBA ground = {0.055, 0.055, 0.06, 1}; // (no white while a page loads: the window's ground is the screen's)
-    webkit_web_view_set_background_color(web, &ground);
-    g_signal_connect(web, "load-failed", G_CALLBACK(on_failed), NULL);
-    WebKitSettings* s = webkit_web_view_get_settings(web);
-    webkit_settings_set_enable_developer_extras(s, FALSE);
-    webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER); // (embedded: no GL surprises)
+    GtkWidget* body;
+    if (getenv("PUNG_WINDOW_NO_WEBKIT") == NULL && load_webkit()) {
+        WebKitUserContentManager* ucm = p_webkit_user_content_manager_new();
+        g_signal_connect(ucm, "script-message-received::device", G_CALLBACK(on_message), NULL);
+        p_webkit_user_content_manager_register_script_message_handler(ucm, "device");
+        web = (WebKitWebView*)p_webkit_web_view_new_with_user_content_manager(ucm);
+        GdkRGBA ground = {0.055, 0.055, 0.06, 1}; // (no white while a page loads: the window's ground is the screen's)
+        p_webkit_web_view_set_background_color(web, &ground);
+        g_signal_connect(web, "load-failed", G_CALLBACK(on_failed), NULL);
+        WebKitSettings* s = p_webkit_web_view_get_settings(web);
+        p_webkit_settings_set_enable_developer_extras(s, FALSE);
+        p_webkit_settings_set_hardware_acceleration_policy(s, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER); // (no GL surprises)
+        body = GTK_WIDGET(web);
+    } else { // what is missing, in the screen's colours, and the way round it
+        GtkCssProvider* css = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(css,
+            "#pung{background:#0e0e0f} #pung label{color:#b4b4b9;font-size:12px} #pung label b{color:#e2e2e6}"
+            " #pung button{background:#e8622c;color:#fff;border:0;border-radius:4px;padding:6px 14px;font-weight:600}"
+            " #pung button:disabled{background:#3a3a3e;color:#8b8b90}", -1, NULL);
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css),
+                                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+        gtk_widget_set_name(body, "pung");
+        gtk_widget_set_valign(body, GTK_ALIGN_FILL);
+        GtkWidget* inner = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+        gtk_widget_set_valign(inner, GTK_ALIGN_CENTER);
+        gtk_widget_set_halign(inner, GTK_ALIGN_CENTER);
+        gtk_widget_set_vexpand(inner, TRUE);
+        note = GTK_LABEL(gtk_label_new(NULL));
+        gtk_label_set_justify(note, GTK_JUSTIFY_CENTER);
+        gtk_label_set_line_wrap(note, TRUE);
+        gtk_label_set_selectable(note, TRUE); // (the command can be copied)
+        gtk_label_set_markup(note, no_webkit);
+        browse = gtk_button_new_with_label("Open the device in the browser");
+        gtk_widget_set_halign(browse, GTK_ALIGN_CENTER);
+        gtk_widget_set_sensitive(browse, FALSE);
+        g_signal_connect(browse, "clicked", G_CALLBACK(on_browse), NULL);
+        gtk_box_pack_start(GTK_BOX(inner), GTK_WIDGET(note), FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(inner), browse, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(body), inner, TRUE, TRUE, 0);
+        fprintf(stderr, "pung-window: no WebKitGTK (libwebkit2gtk-4.1.so.0): the window offers the browser\n");
+    }
 
     // a GtkPlug: GTK's own window that lives inside another program's (it reparents itself into the host's window
     // and GTK goes on drawing it; a top-level window moved in behind GTK's back stayed blank, 2026-12-19)
     win = gtk_plug_new(parent_xid);
-    gtk_widget_set_size_request(GTK_WIDGET(web), 50, 20);
-    gtk_container_add(GTK_CONTAINER(win), GTK_WIDGET(web));
+    gtk_widget_set_size_request(body, 50, 20);
+    gtk_container_add(GTK_CONTAINER(win), body);
     gtk_widget_show_all(win);
     resize_to(w, h);
     XFlush(gdk_x11_display_get_xdisplay(gdk_display_get_default()));
