@@ -177,6 +177,20 @@ That is the same rule as for the Mac's hosts.
 
 There is no Live on Linux, so no Max for Live devices and no Push in Control mode there.
 
+**Reaper 7.86 for Arm Linux, seen on 2026-12-19** in the UTM guest, unpacked in the player's home and driven by
+`linux/test/reaper-pung.lua` (no hand): Reaper's scan lists `Pung.vst3` as a VST3i per class ("VST3i: Braids (Pung)",
+all 263 parameters, as on the Mac); Braids on a track with a chord rendered offline (peak 0.523) and played in real
+time, heard at PipeWire's output (peak 0.481), no late block in 972; the project saved with Timbre at 0.83 and
+reopened with it. **Not seen: its window**: the plugin has no window on Linux yet (point 11), so Reaper shows its own
+list of controls. What it took, for whoever does it next:
+- **A fresh Reaper on Linux has no audio device** until one is chosen in its preferences, and does not open one when
+  asked (`Audio_Init`). `linux/test/reaper-audio.py` chooses ALSA's `default` (PipeWire) in `reaper.ini`:
+  `linux_audio_mode` 0 is JACK, 1 ALSA, 2 Dummy Audio, 3 PulseAudio, as Reaper reports them.
+- **A host that runs no audio shows a restored device's controls at their defaults**, in any host and on every
+  platform: the plugin's controller cannot be told a state, and learns its values from what Pung reports with the
+  blocks after it (`holdHostValues`). Pung's device had Timbre at 0.83 all along; Reaper's view said 0.50 until it
+  played.
+
 ## Machines to test on (the owner, 2026-12-18: "i just have access to my macbook air right now")
 
 - **The player's experience: Ubuntu 24.04 Desktop for Arm in UTM on the MacBook Air.** It runs at full speed
@@ -253,8 +267,13 @@ under its user service, nothing pressed by hand:
 - **The page** in Firefox in the guest: Live, the Rack, Instruments, Presets, Stacks, Setup, the Rack's dock drawing
   Vivace's panel. Without a device the Live section says to open the Rack.
 
-Not yet: the plugin (`livedevice.so` for arm64, core's `aarch64-linux` folder), a host, the instrument catalog for
-`linux-*`, the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
+The plugin for Arm Linux, the same day: core's `livedevice` built from its source at go.mod's commit with
+`linux/patches/core-linux.patch` (the bundle's binary in `aarch64-linux`, Steinberg's folder for the processor; on
+x86-64 nothing changes), `linux/build.sh arm64 plugin`. Steinberg's validator: 235 tests passed, none failed. Core's
+host test (`playtest`) through it: Braids peak 0.282, Vivace 0.180, Freeverb 0.432, the Arpeggiator 6 notes in, 8 out.
+And Reaper ("Hosts", above).
+
+Not yet: the instrument catalog for `linux-*`, the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
 plays, and every measurement of time (the guest's sound goes through macOS).
 
 ## A first route

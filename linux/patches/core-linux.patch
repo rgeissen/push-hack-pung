@@ -1,0 +1,36 @@
+# core's livedevice on a Linux computer: the bundle's binary in the folder of this processor (linux/build.sh applies it
+# to core at the commit src/go.mod names; on x86-64 nothing changes)
+diff -ru a/core/livedevice/bundle.go b/core/livedevice/bundle.go
+--- a/core/livedevice/bundle.go	2026-11-21 18:45:24
++++ b/core/livedevice/bundle.go	2026-12-18 23:02:23
+@@ -7,6 +7,7 @@
+ 	"os"
+ 	"path/filepath"
+ 	"regexp"
++	"runtime"
+ 	"strings"
+ )
+ 
+@@ -63,7 +64,7 @@
+ 		return "", cfg, false, err
+ 	}
+ 	root := filepath.Join(BundleDir(dir, name), "Contents")
+-	soPath := filepath.Join(root, "x86_64-linux", name+".so")
++	soPath := filepath.Join(root, linuxArch()+"-linux", name+".so")
+ 	changed := false
+ 	if old, err := os.ReadFile(soPath); err != nil || !bytes.Equal(old, so) {
+ 		if err := writeAtomic(soPath, so, 0o755); err != nil {
+@@ -114,4 +115,13 @@
+ 		}
+ 	}
+ 	os.Remove(dir) // only if empty
++}
++
++// linuxArch: the folder a VST3 host looks in for the binary of this processor ("x86_64-linux" on a Push and an
++// x86-64 computer, "aarch64-linux" on an Arm one: Steinberg's module_linux.cpp)
++func linuxArch() string {
++	if runtime.GOARCH == "arm64" {
++		return "aarch64"
++	}
++	return "x86_64"
+ }
