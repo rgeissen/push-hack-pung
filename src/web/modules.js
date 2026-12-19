@@ -737,11 +737,11 @@
     if (!sh.panel) {
       // Pung's own pages for it: its controls, eight to a page
       return (sh.pages || []).map((p, i) => ({ file: p.file, label: p.label || "Page " + (i + 1),
-        note: i ? "A page of its controls: turn to it with Page < > or the lower buttons." : (MAC ? "What the device's window shows when it opens" : "What the Push shows when the device opens") + ": its first eight controls on the encoders, in Pung's own view." }));
+        note: i ? "A page of its controls." : "What the instrument shows when its device opens: its first eight controls, in Pung's own view." }));
     }
-    const l = [{ file: sh.panel, label: "Front panel", note: (MAC ? "What the device's window shows when it opens" : "What the Push shows when the device opens") + ". The encoders play the row along its foot." }];
-    if (sh.segments) l.push({ file: sh.segments, label: "Segment mode", note: "Nudge the jog wheel right: the panel's sections are named over the lower buttons, and the encoders play the one chosen. Nudge left to leave." });
-    (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "A page of its own: turn to it with Page < > or the lower buttons." }));
+    const l = [{ file: sh.panel, label: "Front panel", note: "What the instrument shows when its device opens. The row along its foot is its eight controls." }];
+    if (sh.segments) l.push({ file: sh.segments, label: "Segment mode", note: "The panel's sections, each named: the eight controls play the one chosen." });
+    (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "A page of its own." }));
     return l;
   }
   function facesSection(x) {
