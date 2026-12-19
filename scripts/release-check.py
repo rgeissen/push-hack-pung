@@ -147,6 +147,34 @@ if os.path.exists(vp):
     if mv.get("commit") != git("rev-parse", "HEAD"):
         problems.append(f"the Move's package was built from {str(mv.get('commit'))[:12]}: move/build.sh from the committed tree")
 
+# the Linux packages (linux/package.sh, one for each processor), where they were built: held to this release's version
+# and commit, and each to a Linux pack made from this release's pack (linux/package-pack.py). None: the release has no
+# Linux package (release.sh says so); PUNG_NO_LINUX=1 leaves them out on purpose.
+if os.environ.get("PUNG_NO_LINUX") != "1":
+    for arch, mach in (("arm64", "aarch64"), ("amd64", "x86_64")):
+        lp = os.path.join(ROOT, "build/linux", arch, "linux-%s.json" % mach)
+        if not os.path.exists(lp):
+            continue
+        lx = json.load(open(lp))
+        if lx.get("version") != version:
+            problems.append(f"the Linux package ({mach}) is Pung {lx.get('version')}, this release is {version}: "
+                            f"linux/build.sh {arch} and linux/package.sh {arch}")
+        if lx.get("commit") != git("rev-parse", "HEAD"):
+            problems.append(f"the Linux package ({mach}) was built from {str(lx.get('commit'))[:12]}: linux/package.sh {arch} "
+                            "from the committed tree")
+        lc = os.path.join(ROOT, "build/linux", arch, "catalog/catalog.json")
+        if os.path.exists(lc) and os.path.exists(cat_path):
+            ldoc = json.load(open(lc))
+            if ldoc.get("push_pack") != json.load(open(cat_path)).get("generated_at"):
+                problems.append(f"the Linux pack ({mach}) was made from another pack than build/catalog: "
+                                f"linux/package-pack.py --arch {arch}")
+            push = {m["id"]: (m["version"], m.get("sha256")) for m in mods}
+            for m in ldoc["modules"]:
+                if push.get(m["id"], (None,))[0] != m["version"]:
+                    problems.append(f"the Linux pack ({mach}) has {m['id']} {m['version']}, this release's pack "
+                                    f"{push.get(m['id'], (None,))[0]}")
+            print(f"the Linux pack ({mach}): {len(ldoc['modules'])} of {len(mods)} modules")
+
 # the Mac's package (macos/package.sh, on a Mac): the same Pung, from this very commit, with the Mac's
 # pack made from this release's pack. PUNG_NO_MAC=1: a release for the Push alone, on purpose.
 if os.environ.get("PUNG_NO_MAC") != "1":

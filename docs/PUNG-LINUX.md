@@ -358,10 +358,12 @@ linux/vm.sh ...`):
   revision 2 in `module-revisions.json`, never built into the Push's package). The x86-64 catalog takes the Push's
   package, so this is every platform's: it is built before any release.
 
-**Owed before the Linux release**: Structor's revision 2 built into the Push's catalog (and from it every platform's);
-the Arm package made again with the window and the catalog rule; the seeder's `seedPacks` naming the Linux packs when
-they are published; a preview for Linux players before any announcement; the installer's new version (its `VERSION`,
-and Deployments' line).
+**Done for 0.19.0** (the owner: "do everything necessary so we can do a production grade publish"): Structor's
+revision 2 in the Push's catalog (the only change against 0.18.0's; Surge pinned to the build 0.18.0 shipped, byte for
+byte), played three times through the x86-64 crash check with Pung the same process after; the seeder reads both Linux
+packs (`TestASeederReadsEveryReleasedPlatformsPack`); `release-check.py` holds the Linux packages to the release's
+version, commit and pack. **Not seen for 0.19.0**: a real Linux computer; Bitwig on Linux (left out); anything on the
+Push or the PC (away: the site's `docs/WHEN-HOME.md`).
 
 Not yet: publishing the catalog (pung.live, signed, the seeder's list in `netseed.go`: a platform is named there when
 pung.live serves it), the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
