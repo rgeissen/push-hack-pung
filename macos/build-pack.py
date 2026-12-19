@@ -110,8 +110,9 @@ MAC_EXTRA = {
 def for_this_mac(text):
     """the recipe with its Linux folders pointed at this checkout"""
     where = {"modsrc": os.path.join(ROOT, "build/modsrc"), "out": OUT, "schwung": SCHWUNG,
-             "deps": os.path.join(ROOT, "build/deps"), "hand": os.path.join(ROOT, "scripts/recipes")}
-    text = re.sub(r"(^|(?<=[\s=\"'I:(]))/(modsrc|out|schwung|deps|hand)(?=/|\b)", lambda m: where[m.group(2)], text, flags=re.M)
+             "deps": os.path.join(ROOT, "build/deps"), "hand": os.path.join(ROOT, "scripts/recipes"),
+             "recipes": os.path.join(TMP, "recipes")}
+    text = re.sub(r"(^|(?<=[\s=\"'I:(]))/(modsrc|out|schwung|deps|hand|recipes)(?=/|\b)", lambda m: where[m.group(2)], text, flags=re.M)
     text = text.replace("/tmp/b-", TMP + "/b-")
     text = text.replace("-G Ninja", '-G "Unix Makefiles"')
     return text
@@ -126,7 +127,19 @@ def build(mid):
     src = open(path).read()
     r["how"] = "+".join(k for k, hit in (("cmake", "cmake " in src), ("rust", "cargo" in src), ("make", re.search(r"(^|\s)make\s", src) is not None and "cmake" not in src), ("deps", "/deps/" in src)) if hit) or "compiler"
     m = re.search(r"D=/out/([a-z_]+)/([A-Za-z0-9_.-]+)", src)
+    for gen in [] if m else re.findall(r"/recipes/([A-Za-z0-9_.-]+)\.sh", src):  # (where the generated recipe says it)
+        g = os.path.join(ROOT, "build/recipes", gen + ".sh")
+        m = re.search(r"D=/out/([a-z_]+)/([A-Za-z0-9_.-]+)", open(g).read()) if os.path.exists(g) else None
+        if m:
+            break
     r["type"] = m.group(1) if m else "?"
+    # a hand recipe that runs the generated one (/recipes/<id>.sh: structor, which changes the source first) is given
+    # that one too, pointed at this checkout in the same way
+    for gen in sorted(set(re.findall(r"/recipes/([A-Za-z0-9_.-]+)\.sh", src))):
+        g = os.path.join(ROOT, "build/recipes", gen + ".sh")
+        if os.path.exists(g):
+            os.makedirs(os.path.join(TMP, "recipes"), exist_ok=True)
+            open(os.path.join(TMP, "recipes", gen + ".sh"), "w").write(for_this_mac(open(g).read()))
     run = os.path.join(TMP, mid + ".recipe.sh")
     open(run, "w").write(for_this_mac(MAC_EXTRA.get(mid, lambda t: t)(src)))
     log = os.path.join(LOGS, mid + ".log")
