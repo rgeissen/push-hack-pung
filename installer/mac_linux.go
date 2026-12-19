@@ -116,12 +116,12 @@ func glibc() string {
 	return ""
 }
 
-// vst3Host: a VST3 host found on this computer, as the page names it ("": none: the Rack plays without one)
+// vst3Host: a VST3 host found on this computer, as the page names it ("": none: the page says "a VST3 host, such as
+// REAPER", and the Rack plays without one). Only a host seen playing Pung on Linux is named (the owner, 2026-12-19:
+// Bitwig is not named for Linux until somebody has seen it there): today REAPER.
 func vst3Host() string {
-	for _, h := range []struct{ name, bin string }{{"REAPER", "reaper"}, {"Bitwig Studio", "bitwig-studio"}, {"Ardour", "ardour"}, {"Carla", "carla"}} {
-		if _, err := exec.LookPath(h.bin); err == nil {
-			return h.name
-		}
+	if _, err := exec.LookPath("reaper"); err == nil {
+		return "REAPER"
 	}
 	for _, g := range []string{"opt/REAPER/reaper", "opt/reaper*/REAPER/reaper", ".local/share/REAPER/reaper"} {
 		if m, _ := filepath.Glob(filepath.Join(macHome(), g)); len(m) > 0 {
