@@ -325,8 +325,12 @@ touches both; this was true on a Mac too).
 - **The release's scripts**: `release.sh` names a Linux package per processor in `release.json` ("linux"),
   `PUNG_NO_LINUX=1` leaves it out; `publish-catalog.sh --linux-arm64 | --linux-x86_64`.
 
-**Owed before the Linux release**: a control turned in the window reaching the host as its own automation (as on a Mac);
-the panel's size where a host will not resize; the x86-64 catalog played (`check-pack.py --arch amd64`, slow under
+- **A control turned in the window is the host's own move**, as on a Mac: a drag on Braids' Timbre with a real pointer
+  (xdotool) is REAPER's last touched parameter and, with the track in latch while it plays, writes Timbre's automation
+  (`reaper-pung.lua`, show mode, `PUNG_LATCH=1`). REAPER keeps no undo step for a plugin's parameter by default.
+
+**Owed before the Linux release**: the panel's size where a host keeps its window taller than the panel (REAPER on a
+screen narrower than the panel: a strip of REAPER's ground under it); the x86-64 catalog played (`check-pack.py --arch amd64`, slow under
 emulation); the walk-through in an x86-64 desktop guest, Bitwig there; the seeder's `seedPacks` naming the Linux packs
 when they are published; a preview for Linux players before any announcement; the installer's new version.
 
