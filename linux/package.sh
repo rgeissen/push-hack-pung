@@ -24,8 +24,11 @@ COMMIT=$(git rev-parse HEAD)
 if [ -n "$(git status --porcelain -- src linux overrides native scripts hack.json VERSION)" ] && [ "${PUNG_ALLOW_DIRTY:-}" != 1 ]; then
   echo "the tree has changes that are not committed: a package names the commit it was built from (PUNG_ALLOW_DIRTY=1 for a rehearsal)" >&2; exit 1
 fi
-for f in $L/dist/pung $L/dist/livedevice.so $L/dist/libpungpaths.so $L/dist/pung-window; do
-  [ -z "$(find src linux/paths linux/patches linux/window macos/patches -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
+# each binary newer than what it is built from (the program takes core as the plugin does)
+for fs in "pung:src linux/patches macos/patches" "libpungpaths.so:linux/paths" "livedevice.so:linux/patches macos/patches" \
+          "pung-window:linux/window"; do
+  f=$L/dist/${fs%%:*}
+  [ -z "$(find ${fs#*:} -newer "$f" -type f | head -1)" ] || [ "${PUNG_ALLOW_DIRTY:-}" = 1 ] || {
     echo "$f is older than its source: linux/build.sh $ARCH (and plugin)" >&2; exit 1; }
 done
 rm -rf "$D" && mkdir -p "$D/pung/catalog/modules" "$D/pung/modules"
