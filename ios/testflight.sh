@@ -1,0 +1,30 @@
+#!/bin/sh
+# ios/testflight.sh [--no-upload]: the Pung app with the Pung Rack, for an iPad, to App Store Connect (TestFlight first;
+# docs/PUNG-IOS.md). The iPad's parts (ios/build-proof.sh device, ios/build-engine.sh device), the project
+# (ios/gen-project.py, the build number from ios/BUILD_NUMBER: raise it for every upload), a clean archive without
+# signing (an incremental build left the extension's seal stale, 2026-12-19), and the export: signed there by Xcode's
+# automatic signing for the App Store (no device needed) and uploaded. Needs Xcode signed in to team LA65YP49P3.
+set -eu
+cd "$(dirname "$0")/.."
+ios/build-proof.sh device >/dev/null
+ios/build-engine.sh device >/dev/null
+python3 ios/gen-project.py
+B=build/ios; rm -rf $B/Pung.xcarchive $B/dd-archive $B/export
+xcodebuild -project ios/Pung.xcodeproj -scheme Pung -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath $B/dd-archive -archivePath $B/Pung.xcarchive CODE_SIGNING_ALLOWED=NO archive 2>&1 | grep -E "error|ARCHIVE" | tail -3
+[ -d $B/Pung.xcarchive ] || { echo "no archive" >&2; exit 1; }
+DEST=upload; [ "${1:-}" = --no-upload ] && DEST=export
+cat > $B/export.plist <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>method</key><string>app-store-connect</string><key>destination</key><string>$DEST</string>
+<key>signingStyle</key><string>automatic</string><key>teamID</key><string>LA65YP49P3</string>
+<key>uploadSymbols</key><true/>
+</dict></plist>
+PL
+xcodebuild -exportArchive -archivePath $B/Pung.xcarchive -exportOptionsPlist $B/export.plist -exportPath $B/export \
+  -allowProvisioningUpdates > $B/export.log 2>&1 || true
+grep -E "error|Upload succeeded|EXPORT|Exported" $B/export.log | sed 's/[A-Za-z0-9._%+-]*@[A-Za-z0-9.-]*/<apple-id>/g' | tail -6
+grep -q "EXPORT SUCCEEDED" $B/export.log || { echo "Pung $(cat VERSION) ($(cat ios/BUILD_NUMBER)): NOT $( [ $DEST = upload ] && echo uploaded || echo exported )" >&2; exit 1; }
+echo "Pung $(cat VERSION) ($(cat ios/BUILD_NUMBER)) $( [ $DEST = upload ] && echo uploaded || echo exported to $B/export )"

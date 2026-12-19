@@ -1,0 +1,3 @@
+# Xcode keeps per-user state beside a project: never committed
+xcuserdata/
+*.xcuserstate

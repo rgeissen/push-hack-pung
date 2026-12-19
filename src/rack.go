@@ -169,9 +169,12 @@ var rackRestAfter = func() time.Duration {
 	return 3 * time.Minute
 }()
 
+// rackNeverRests: a rack whose host decides when audio runs (an iPad's AUv3: rack_audio_ios.go) never gives it back
+var rackNeverRests = false
+
 // restTick: once a second (watchAudio), the rack held
 func (r *rack) restTick(now time.Time) {
-	if !r.on || r.trying || r.resting || !audioRunning() || audioOpening.Load() {
+	if rackNeverRests || !r.on || r.trying || r.resting || !audioRunning() || audioOpening.Load() {
 		r.quietSince = now
 		r.lastPlayed = midiPlayed()
 		return

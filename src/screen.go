@@ -319,10 +319,31 @@ func probeModuleMain(h *Host, id, out string) {
 		fmt.Println("no such module")
 		os.Exit(3)
 	}
-	const probe = maxSlots - 1
-	if err := cSlotCreate(probe); err != nil {
+	rec, n, err := probeInSlot(m, false)
+	if err != nil {
 		fmt.Println(err)
 		os.Exit(3)
+	}
+	raw, _ := json.Marshal(rec)
+	if err := os.WriteFile(out, raw, 0o644); err != nil {
+		fmt.Println(err)
+		os.Exit(3)
+	}
+	fmt.Printf("ok: %d parameters, ready after %.1f s (%s)\n", n, rec.Waited, rec.Status)
+	os.Exit(0)
+}
+
+// probeInSlot loads one module in the hidden last chain instance, waits until it is ready and records what buildMeta
+// reads and every parameter's first value: the child's work (probeModuleMain), and on an iPad, where a process may not
+// start another, Pung's own in-process probe (screen_ios.go). free: give the instance back afterwards (the child ends
+// instead).
+func probeInSlot(m ModuleInfo, free bool) (probeRecord, int, error) {
+	const probe = maxSlots - 1
+	if err := cSlotCreate(probe); err != nil {
+		return probeRecord{}, 0, err
+	}
+	if free {
+		defer cSlotDestroy(probe)
 	}
 	prefix := probePrefix(m)
 	cSet(probe, prefix+":module", m.ID)
@@ -346,17 +367,11 @@ func probeModuleMain(h *Host, id, out string) {
 		}
 	}
 	cSet(probe, prefix+":module", "") // unload: its own processes end with it
-	raw, _ := json.Marshal(rec)
-	if err := os.WriteFile(out, raw, 0o644); err != nil {
-		fmt.Println(err)
-		os.Exit(3)
-	}
 	n := 0
 	if cm != nil {
 		n = len(cm.Params)
 	}
-	fmt.Printf("ok: %d parameters, ready after %.1f s (%s)\n", n, rec.Waited, status)
-	os.Exit(0)
+	return rec, n, nil
 }
 
 // waitModuleReady waits until a module in a hidden instance has finished

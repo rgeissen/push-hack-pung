@@ -1,4 +1,4 @@
-//go:build !darwin && !windows && !desktop
+//go:build (!darwin || ios) && !windows && !desktop
 
 package main
 

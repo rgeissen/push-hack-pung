@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -491,10 +492,13 @@ func main() {
 	}
 
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+	if runtime.GOOS != "ios" { // (on an iPad Pung lives in the app's or the extension's process: its signals are theirs)
+		signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+	}
 	restart := false
 	select {
-	case <-sig:
+	case s := <-sig:
+		log.Printf("signal: %v", s)
 	case <-stopRequests(*data, supervisedBy() == 0): // (Windows: asked by the agent or the watcher, stop_windows.go)
 	case <-restartCh: // Apply (modroutes.go): stop, and start again as the same process
 		restart = true

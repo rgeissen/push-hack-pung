@@ -24,6 +24,16 @@
 
 #include "third_party/schwung/host/plugin_api_v1.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+#define PUNG_ON_IOS 1
+#include "iosdl.h"
+#else
+#define PUNG_ON_IOS 0
+#endif
+
 /* Move's SPI mailbox layout, as modules expect it (CLAUDE.md, SPI Protocol):
  * audio out at 256, audio in at 2304, 128 stereo int16 frames each. */
 #define MB_SIZE 4096
@@ -201,7 +211,11 @@ int sb_init(const char *chain_dir) {
     char path[1200];
     snprintf(g_chain_dir, sizeof g_chain_dir, "%s", chain_dir);
     snprintf(path, sizeof path, "%s/dsp.so", chain_dir);
+#if PUNG_ON_IOS
+    g_lib = pung_ios_dlopen(path, RTLD_NOW | RTLD_LOCAL); /* (the app's framework for it: iosdl.h) */
+#else
     g_lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+#endif
     if (!g_lib) { set_err("dlopen %s: %s", path, dlerror()); return -1; }
     move_plugin_init_v2_fn init = (move_plugin_init_v2_fn)dlsym(g_lib, MOVE_PLUGIN_INIT_V2_SYMBOL);
     if (!init) { set_err("%s missing in %s", MOVE_PLUGIN_INIT_V2_SYMBOL, path); return -1; }

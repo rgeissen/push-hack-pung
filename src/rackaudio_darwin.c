@@ -1,3 +1,5 @@
+//go:build !ios
+
 /* rackaudio_darwin.c: see rackaudio_darwin.h */
 #include "rackaudio_darwin.h"
 

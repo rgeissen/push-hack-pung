@@ -140,9 +140,9 @@ func scanModulesNow(root string) []ModuleInfo {
 			info.Help = exists(filepath.Join(dir, "help.json"))
 			// the chain host loads audio_fx/<id>/<id>.so and dsp.so for the rest
 			if typ == "audio_fx" {
-				info.Loadable = exists(filepath.Join(dir, m.ID+".so")) || exists(filepath.Join(dir, "dsp.so"))
+				info.Loadable = libExists(filepath.Join(dir, m.ID+".so")) || libExists(filepath.Join(dir, "dsp.so"))
 			} else {
-				info.Loadable = exists(filepath.Join(dir, "dsp.so"))
+				info.Loadable = libExists(filepath.Join(dir, "dsp.so"))
 			}
 			moduleRemember(dir, info, true)
 			out = append(out, info)
@@ -167,6 +167,13 @@ func findModule(root, id string) (ModuleInfo, bool) {
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// libExists: a module's library is there, where it is or (on an iPad) as the app's framework for it (iosLibrary,
+// place_ios.go; src/iosdl.h opens it)
+func libExists(p string) bool { return exists(p) || (iosLibrary != nil && exists(iosLibrary(p))) }
+
+// iosLibrary: on an iPad, the framework that stands for a module's library (place_ios.go); nil everywhere else
+var iosLibrary func(path string) string
 
 // ---- a module's description, remembered ----------------------------------------
 //
