@@ -110,7 +110,8 @@ static gboolean on_stdin(GIOChannel* ch, GIOCondition c, gpointer u) {
     return TRUE;
 }
 
-// the host's window: when it goes, this goes too
+// the host's window: when it goes, this goes too; while it stays, this fills it (a host may keep its area taller or
+// wider than the size it was told: REAPER on a screen narrower than the panel left a strip of its own ground under it)
 static int x_error(Display* d, XErrorEvent* e) {
     (void)d;
     (void)e;
@@ -124,6 +125,9 @@ static gboolean watch_parent(gpointer u) {
         gtk_main_quit();
         return FALSE;
     }
+    int w = 0, h = 0;
+    gtk_window_get_size(GTK_WINDOW(win), &w, &h);
+    if (a.width > 0 && a.height > 0 && (a.width != w || a.height != h)) resize_to(a.width, a.height);
     return TRUE;
 }
 
@@ -175,7 +179,7 @@ int main(int argc, char** argv) {
     g_io_channel_set_encoding(in, NULL, NULL);
     g_io_channel_set_flags(in, G_IO_FLAG_NONBLOCK, NULL);
     g_io_add_watch(in, G_IO_IN | G_IO_HUP | G_IO_ERR, on_stdin, NULL);
-    g_timeout_add(1000, watch_parent, NULL);
+    g_timeout_add(250, watch_parent, NULL);
     gtk_main();
     return 0;
 }
