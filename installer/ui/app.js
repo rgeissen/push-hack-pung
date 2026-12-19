@@ -388,7 +388,7 @@
     const label = !lm ? "Install Pung" : act === "install" ? `Install Pung ${esc(lm.version)}` : act === "update" ? `Update Pung to ${esc(lm.version)}` : `Install Pung ${esc(lm.version)} again`;
     const notes = [];
     if (m.pung && m.live_open) notes.push(`<p>Live is open. Pung restarts while it is replaced: its devices in your Set pause for a few seconds and come back by themselves, as they were.</p>`);
-    else if (m.pung) notes.push(`<p>Your sounds, samples, installed modules and settings stay.</p>`);
+    else if (m.pung) notes.push(`<p>Your sounds, samples, installed instruments and settings stay.</p>`);
     const gone = S.removed ? `<div class="alert ok"><p>Pung was removed from this ${here()}. Your sounds and settings are still in its folder, for the next time; its place in your Pung account went with it (a new install joins by your sign-in). Take it out of your account on <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">Deployments ↗</a>, where it is still listed.</p></div>` : "";
     const none = l && !lm ? `<div class="alert" role="alert"><p>Pung ${esc(l.version)} has no package for a ${here()}. Try again when a newer Pung is out.</p></div>` : "";
     return `<p class="kicker">Step 1</p><h1>This ${here()}</h1>
@@ -420,8 +420,8 @@
       <p class="sub">Not there? Ask the host to scan its plugins again (in REAPER: Preferences, Plug-ins, VST, Re-scan).</p></div></div>`);
     else items.push(`<div class="item"><span class="n">1</span><div><p><b>${m.live_open ? "Restart Live once." : "Start Ableton Live."}</b> Pung's devices are in Live's browser under Plug-Ins, in the folder Pung: one for every module.${m.live_open ? " Save your Set first." : ""}</p>
       <p class="sub">Not there? In Live's Settings, under Plug-Ins, turn on "Use VST3 Plug-In System Folders" and press Rescan.</p></div></div>`);
-    items.push(`<div class="item"><span class="n">2</span><div><p><b>Add modules.</b> Pung's page on this ${here()} installs them in one press; pung.live shows every one.</p>
-      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this ${here()} ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
+    items.push(`<div class="item"><span class="n">2</span><div><p><b>Add instruments.</b> Pung's page on this ${here()} installs them in one press; pung.live shows every one.</p>
+      <div class="row"><a class="btn" href="http://127.0.0.1:${port}/#modules" target="_blank" rel="noopener">Pung on this ${here()} ↗</a><a class="btn" href="https://pung.live/instruments/" target="_blank" rel="noopener">Instruments on pung.live ↗</a></div></div></div>`);
     // Pung.app goes into ~/Applications whether or not the Rack was asked
     // for (mac_darwin.go), so it is said either way: an application that
     // appears unannounced is one the player did not install on purpose.
@@ -492,8 +492,8 @@
     const at = p.ip4 || p.addr, here = at + (port !== 7720 ? ":" + port : "");
     items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Connect it on pung.live.</b> Your Push answers at <b>${esc(at)}</b>, port ${port}: keep that address, it is what the Deployments page asks for. This button hands it over, nothing to type.</p>
       <div class="row"><a class="btn primary" href="https://pung.live/deployments.html#add=${encodeURIComponent(here)}" target="_blank" rel="noopener">Connect it on pung.live ↗</a></div></div></div>`);
-    items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Add modules.</b> Pung's page on your Push, or pung.live, installs them in one press.</p>
-      <div class="row"><a class="btn" href="http://${esc(p.addr)}:${port}/#modules" target="_blank" rel="noopener">Pung on your Push ↗</a><a class="btn" href="https://pung.live/modules/" target="_blank" rel="noopener">Modules on pung.live ↗</a></div></div></div>`);
+    items.push(`<div class="item"><span class="n">${items.length + 1}</span><div><p><b>Add instruments.</b> Pung's page on your Push, or pung.live, installs them in one press.</p>
+      <div class="row"><a class="btn" href="http://${esc(p.addr)}:${port}/#modules" target="_blank" rel="noopener">Pung on your Push ↗</a><a class="btn" href="https://pung.live/instruments/" target="_blank" rel="noopener">Instruments on pung.live ↗</a></div></div></div>`);
     return `<p class="kicker">Done</p><h1>Pung ${esc(p.pung)} is on your Push</h1>${steps()}
       <div class="alert ok"><p>Pung runs on your Push${p.push_hack ? `, on Push Hack ${esc(p.push_hack)}` : ""}. You can close the installer, or keep it for the steps below.</p></div>
       <div class="next">${items.join("")}</div>
