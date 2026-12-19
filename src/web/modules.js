@@ -680,7 +680,7 @@
     if (MOVE) facts.push(["On this Move", x.installed ? "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."
       : "Not on this Move yet. It is one of Pung's own instruments, built for the Move: Install puts it among Schwung's instruments, and Schwung plays it in its slots."]);
     if (MOVE && x.restart) facts.push(["Updated", MOVE_RESTART]);
-    else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it on your Move and in Pung move between the two, with Pung Sync for Ableton Move (beta)."]);
+    else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it on your Move and in Pung move between the two, with Pung Sync for Ableton Move."]);
     else if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
     const links = [];
     if (src.repo) links.push(`<a href="${esc(src.repo)}" target="_blank" rel="noopener">Repository</a>`);
