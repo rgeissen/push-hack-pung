@@ -300,6 +300,23 @@ heard at PipeWire's output.
   and OsTIrus's ended with SIGBUS in Docker's. The check runs with 2 GB. Pung's devices leave nothing behind there (the
   check says what is left at its end).
 
+**The Pung Installer on Linux, 2026-12-19** (point 13, `installer/mac_linux.go`, the owner's "finish, then release",
+window included): "This Linux computer" installs the release's package for this processor (`release.json` "linux":
+`{"version", "x86_64", "aarch64"}`, each written by `linux/package.sh`) into the player's home, starts Pung under its
+user service, updates it in place and removes it. It refuses root and a glibc older than 2.35, and names a VST3 host it
+finds. Seen in the guest against a release staged on the Mac: installed with the Rack on, updated keeping the
+instruments installed, Vivace, Braids and Dexed installed from the catalog in the package, the Rack heard, REAPER
+rendering Dexed. Two faults found that way, both fixed: an Ubuntu with no default browser opened the installer's page
+as raw HTML in the text editor (xdg-open; now a browser found by name), and **REAPER did not see an instrument installed
+after its last scan** (it judges a VST3 bundle by the folder's time, and Pung touched only the binary: `hostscan.go`
+touches both; this was true on a Mac too).
+
+**Owed before the Linux release**, in the owner's order: the x86-64 build and its catalog check; the release's and the
+catalog's scripts taught Linux (`release.sh`, `release-check.py`, `publish-catalog.sh --linux`, the seeder's
+`seedPacks`); the walk-through in an x86-64 desktop guest; **the window** (point 11, a `pung-window` helper on WebKitGTK
+in the host's X11 window, REAPER and Bitwig); a preview for Linux players before any announcement; the installer's new
+version.
+
 Not yet: publishing the catalog (pung.live, signed, the seeder's list in `netseed.go`: a platform is named there when
 pung.live serves it), the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
 plays, and every measurement of time (the guest's sound goes through macOS).
