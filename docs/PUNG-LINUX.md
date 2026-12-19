@@ -329,8 +329,10 @@ touches both; this was true on a Mac too).
   (xdotool) is REAPER's last touched parameter and, with the track in latch while it plays, writes Timbre's automation
   (`reaper-pung.lua`, show mode, `PUNG_LATCH=1`). REAPER keeps no undo step for a plugin's parameter by default.
 
-**Owed before the Linux release**: the panel's size where a host keeps its window taller than the panel (REAPER on a
-screen narrower than the panel: a strip of REAPER's ground under it); the x86-64 catalog played (`check-pack.py --arch amd64`, slow under
+- The helper fills whatever area the host keeps (REAPER on a screen narrower than the panel had left a strip of its own
+  ground under it).
+
+**Owed before the Linux release**: the x86-64 catalog played (`check-pack.py --arch amd64`, slow under
 emulation); the walk-through in an x86-64 desktop guest, Bitwig there; the seeder's `seedPacks` naming the Linux packs
 when they are published; a preview for Linux players before any announcement; the installer's new version.
 
