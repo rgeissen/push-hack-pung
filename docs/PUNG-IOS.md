@@ -385,3 +385,6 @@ steps: the listing, the privacy answers, the age rating).
   (`/api/rack/chains/{id}/duplicate`, `TestADuplicatedChainIsTheSameChainAgain`; Duplicate in the swipe and the menu,
   ⌘D). The factory sound names are walked in the process on an iPad (`scoutInSlot`, one at a time with the probe:
   `hiddenSlot`); the preset clips (for the network) are not made on an iPad yet.
+- **TestFlight build 4 uploaded (2026-12-20, 00:16)**: everything above (racks per instance, no port, transport,
+  automation, presets, the native face, an iPad no longer a Push). On the owner's iPad not yet seen. The next upload is
+  build 5 (`ios/BUILD_NUMBER`).
