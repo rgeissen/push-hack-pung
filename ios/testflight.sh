@@ -6,12 +6,17 @@
 # automatic signing for the App Store (no device needed) and uploaded. Needs Xcode signed in to team LA65YP49P3.
 set -eu
 cd "$(dirname "$0")/.."
-ios/build-proof.sh device >/dev/null
-ios/build-engine.sh device >/dev/null
+[ "${PUNG_IOS_SKIP_PARTS:-}" = 1 ] || ios/build-proof.sh device >/dev/null
+[ "${PUNG_IOS_SKIP_PARTS:-}" = 1 ] || ios/build-engine.sh device >/dev/null
 python3 ios/gen-project.py
 B=build/ios; rm -rf $B/Pung.xcarchive $B/dd-archive $B/export
 xcodebuild -project ios/Pung.xcodeproj -scheme Pung -configuration Release -destination 'generic/platform=iOS' \
   -derivedDataPath $B/dd-archive -archivePath $B/Pung.xcarchive CODE_SIGNING_ALLOWED=NO archive 2>&1 | grep -E "error|ARCHIVE" | tail -3
+# an unsigned archive carries no entitlements, so the App Group would not reach the export, which signs for the App Store
+# with what the archive asks for: the two parts signed ad hoc with their entitlements here, the extension first
+A=$B/Pung.xcarchive/Products/Applications/Pung.app
+[ -d "$A" ] && codesign --force --sign - --entitlements ios/rack-au/rack-au.entitlements "$A/PlugIns/PungRack.appex" \
+  && codesign --force --sign - --entitlements ios/app/app.entitlements "$A"
 [ -d $B/Pung.xcarchive ] || { echo "no archive" >&2; exit 1; }
 DEST=upload; [ "${1:-}" = --no-upload ] && DEST=export
 cat > $B/export.plist <<PL

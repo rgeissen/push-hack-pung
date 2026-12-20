@@ -100,7 +100,15 @@ func screenKey(m ModuleInfo) string {
 			return filepath.SkipDir
 		}
 		if fi, err := e.Info(); err == nil && !e.IsDir() {
-			fmt.Fprintf(h, "|%s:%d:%d", rel, fi.Size(), fi.ModTime().Unix())
+			if screenKeyPortable {
+				// (an iPad: names and sizes only, and no library, which is the app's framework there: the key a probe
+				// record made when the app was built has, whatever an install does to the files' times)
+				if !strings.HasSuffix(rel, ".so") {
+					fmt.Fprintf(h, "|%s:%d", rel, fi.Size())
+				}
+			} else {
+				fmt.Fprintf(h, "|%s:%d:%d", rel, fi.Size(), fi.ModTime().Unix())
+			}
 		}
 		return nil
 	})
@@ -118,6 +126,13 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 	cache := map[string]screenVerdict{}
 	if raw, err := os.ReadFile(cachePath); err == nil {
 		json.Unmarshal(raw, &cache) //nolint:errcheck
+	}
+	if screenShipped != nil { // (an iPad: the records the app came with, for what this cache does not know as it is)
+		for id, v := range screenShipped(h.modulesDir) {
+			if c, ok := cache[id]; !ok || c.Key != v.Key {
+				cache[id] = v
+			}
+		}
 	}
 	var todo []int
 	for i, m := range mods {
@@ -220,6 +235,11 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 
 // probeChild: runProbeChild, a var for the tests
 var probeChild = runProbeChild
+
+// screenKeyPortable and screenShipped: an iPad's (screen_ios.go): a key that survives an install, and the probe records
+// that came with the app
+var screenKeyPortable = false
+var screenShipped func(modulesDir string) map[string]screenVerdict
 
 // runProbeChild probes one module in a child process group: the module may
 // start processes of its own (an emulator's DSP), and a timeout kills them all.

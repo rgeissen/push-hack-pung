@@ -170,3 +170,17 @@ steps: the listing, the privacy answers, the age rating).
   Rack ("Ok it works").
 - **Seen on the owner's iPad, 2026-12-20: build 2 works** ("it works"): the Pung Rack from TestFlight in a host on his
   iPad, Pung inside the extension, Braids on a chain, played. The first Pung on iOS.
+- **Build 3 (uploaded 2026-12-20): 84 instruments.** `ios/build-pack.py [sim|device]` builds the catalog's App
+  Store-ready instruments (MIT, BSD...; the GPL's wait for their makers) by loading macos/build-pack.py with the iOS
+  compiler in its stand-ins, and in the simulator opens each library and plays each instrument through the render check:
+  88 wanted, 85 built (Bizar, Quark need zig, Chimera Rust, as on a Mac), 84 load (Concat references
+  pthread_timedjoin_np, which nothing gives it on iOS; a sample player, silent without one, left out for now), the sound
+  generators that make sound by themselves played; the silent ones are silent as on a Push (line inputs, sample
+  players). TinyPro5's build helper is built for this Mac (it runs during the build). The app carries them as 86
+  frameworks (99 MB in the simulator). **Probe records come with the app** (`ios/probe-pack.sh` -> `build/ios/probes.json`
+  -> `Pung.app/probes.json`): probing 84 instruments one after another in the extension took many minutes (one that
+  never says ready holds its probe two minutes); on iOS the key leaves out file times and libraries
+  (`screenKeyPortable`), and the shipped records are merged before probing (`screenShipped`). In the simulator the Rack
+  offered all 84 eight seconds after the host started (44 instruments, 31 audio effects, 9 MIDI effects), Braids heard.
+  **The App Group** is in both parts' App Store signatures (the archive's parts signed ad hoc with their entitlements
+  before the export).

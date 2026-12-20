@@ -6,11 +6,25 @@ package main
 // instruments in its own process, one at a time. The instruments are built into the app and checked when it is built
 // (docs/PUNG-IOS.md): what the separate process guards against elsewhere, a module that crashes Pung, is caught there.
 
-import "sync"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+)
 
 var probeInProcess sync.Mutex
 
 func init() {
+	screenKeyPortable = true
+	// the records made when the app was built (ios/probe-pack.sh), beside the instruments: <app>/probes.json
+	screenShipped = func(modulesDir string) map[string]screenVerdict {
+		out := map[string]screenVerdict{}
+		if raw, err := os.ReadFile(filepath.Join(filepath.Dir(modulesDir), "probes.json")); err == nil {
+			json.Unmarshal(raw, &out) //nolint:errcheck
+		}
+		return out
+	}
 	probeChild = func(exe, modulesDir string, m ModuleInfo) screenVerdict {
 		probeInProcess.Lock()
 		defer probeInProcess.Unlock()

@@ -13,6 +13,27 @@ APP="$TARGET_BUILD_DIR/$WRAPPER_NAME"
 M="$APP/modules"; F="$APP/Frameworks"
 rm -rf "$M"; mkdir -p "$F"; rm -rf "$F"/PM_*.framework
 cp -R "$SRC" "$M"
+# the catalog's instruments built for iOS (ios/build-pack.py) that opened in the simulator's check, beside the chain host
+PACK="$PROJECT_DIR/../build/ios/$W/pack/modules"; SUM="$PROJECT_DIR/../build/ios/sim/pack/summary.json"
+if [ -d "$PACK" ] && [ -f "$SUM" ]; then
+  python3 - "$PACK" "$M" "$SUM" <<'PY'
+import json, os, shutil, sys
+pack, m, summ = sys.argv[1:4]
+ok = {r["id"] for r in json.load(open(summ)) if r.get("built") and r.get("loads")}
+n = 0
+for kind in sorted(os.listdir(pack)):
+    kd = os.path.join(pack, kind)
+    if kind == "chain" or not os.path.isdir(kd):
+        continue
+    for mid in sorted(os.listdir(kd)):
+        if mid in ok and os.path.isdir(os.path.join(kd, mid)):
+            dst = os.path.join(m, kind, mid)
+            shutil.rmtree(dst, ignore_errors=True)
+            shutil.copytree(os.path.join(kd, mid), dst, symlinks=True)
+            n += 1
+print("instruments from the iOS pack: %d" % n)
+PY
+fi
 find "$M" -name '*.dSYM' -type d -prune -exec rm -rf {} +   # (debug symbols: a "dsp.so" inside one is no library)
 MINOS=${IPHONEOS_DEPLOYMENT_TARGET:-17.4}
 find "$M" -name '*.so' -type f -not -path '*.dSYM/*' | while read -r so; do
@@ -44,4 +65,6 @@ PL
   codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --identifier "live.pung.ios.$(echo "$name" | tr '_' '-')" \
     --timestamp=none "$fw"
 done
+# the probe records the app starts with (ios/probe-pack.sh), where Pung on iOS looks for them: <app>/probes.json
+P="$PROJECT_DIR/../build/ios/probes.json"; [ -f "$P" ] && cp "$P" "$APP/probes.json"
 echo "instruments embedded: $(ls "$F" | grep -c '^PM_') frameworks"
