@@ -8,8 +8,9 @@ import WebKit
 
 final class PungScheme: NSObject, WKURLSchemeHandler {
     static let shared = PungScheme()
-    /// the Rack's page
+    /// the Rack's page: the process's own rack (the app's), or a plugin instance's (racks.go)
     static let rack = URL(string: "pung://pung/#rack")!
+    static func rack(_ instance: Int32) -> URL { URL(string: "pung://pung/?rack=\(instance)#rack")! }
 
     /// a web view that reaches Pung through pung://
     static func webView(frame: CGRect) -> WKWebView {

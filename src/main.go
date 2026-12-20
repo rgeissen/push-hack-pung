@@ -457,6 +457,8 @@ func main() {
 			log.Printf("rack: it does not play: %v", err)
 		}
 	}
+	// an Audio Unit instance may have a rack of its own from here on: the devices' provider is there (racks.go)
+	hostUp.Store(h)
 
 	go runEngine(h, stop)
 	lv := newLive(h)

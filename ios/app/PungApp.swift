@@ -11,7 +11,7 @@ import WebKit
 @main
 struct PungApp: App {
     init() {
-        PungEngine.start(data: "PungApp", appBundle: Bundle.main.bundleURL, port: 7812, offline: false)
+        PungEngine.start(data: "PungApp", appBundle: Bundle.main.bundleURL, port: 7812, offline: false, playsDefaultRack: true)
         RackAudio.shared.start()
         RackMIDI.shared.start()
     }

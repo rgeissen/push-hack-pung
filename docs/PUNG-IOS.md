@@ -74,7 +74,7 @@ the PC's and Linux's; the iPad's Rack speaks to the same Pung API, so what a cha
 
 The render block allocates nothing and takes no lock Go holds (as `rack_rt.c` already does); host block sizes from 16 to
 4096 frames; sample-rate changes; transport and tempo from the host (`AUHostMusicalContextBlock`, as the Linux and Mac
-builds tell Pung theirs); MIDI with sample offsets inside a block, not at its start; MIDI 2.0/UMP from hosts that send
+builds tell Pung theirs); MIDI with sample offsets inside a block, not at its start (the rack gets each note where the host put it; an instrument takes it at the start of its own next block of 128 frames, at most 2.9 ms later: the module interface has no offset for a note); MIDI 2.0/UMP from hosts that send
 it; the 16-chain parameter tree with stable addresses for automation and MIDI learn. The extension's memory limit is
 measured on the iPad with a full rack, not assumed. In the app: background audio, interruptions, route changes
 (headphones, AirPlay, Bluetooth), 44.1 and 48 kHz, Bluetooth MIDI keyboards paired from inside the app
@@ -312,3 +312,16 @@ steps: the listing, the privacy answers, the age rating).
   says it). `ios/hosttest` now drives Pung itself through that door (Braids put on the Rack's first chain, the
   device's window stream read and ended, the chord), and `ios/probe-pack.sh` asks it the same way ("probes").
   Held by `TestAPageIsServedInTheProcess` (a plain answer, a 404, an endless stream read part by part and ended).
+- **The plugin, one rack per instance (2026-12-20).** Each instance of the Pung Rack asks Pung in the extension for a
+  rack of its own (`PungRackOpen`, once Pung's device provider is up: asked earlier, making an instrument crashed the
+  extension's Pung, `hostUp` in `racks.go` is set after it), renders it in its own render block (`ios/rack-au/RackRender.m`,
+  C: the block rendered in parts between the host's events, one atomic pointer, nothing allocated), and keeps it in the
+  host's project (`fullState["pungRack"]`: the rack as a stack; a state given before the rack is there, or while one is
+  going in, is kept and answered as it was given). Its window is its own rack (`pung://pung/?rack=<n>#rack`; `rack.js`
+  addresses `/api/racks/<n>` then). The extension plays no default rack; the app does. **Held in the simulator by
+  `ios/hosttest-app`** (out of process, three instances): A given Braids through its state, peak 0.380; B, empty, silent;
+  A's state given to a new C, peak 0.382; a note scheduled 300 frames into a block sounded 389 frames after one at the
+  block's start (within one instrument block, never early). Not yet: the parameter tree, host presets, the host's
+  transport and tempo; an iPad host (AUM, GarageBand) by hand.
+- **A race in a test, older than this work** (`TestAComputersPageIsOnTheHomeNetworkOnlyAtHomeInAnAccount`): it put back
+  `homeAddrs` while the page gate it started still read it; it now waits for the gate to end.

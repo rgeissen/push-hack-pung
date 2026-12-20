@@ -12,6 +12,7 @@ package main
 import "C"
 
 import (
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -97,3 +98,74 @@ var serveLeft = struct {
 	sync.Mutex
 	m map[int][]byte
 }{m: map[int][]byte{}}
+
+// PungRackOpen: a rack of its own for a new Audio Unit instance (racks.go), one chain ready for an instrument. Its
+// number, 0 while Pung is not up yet (the instance asks again).
+//
+//export PungRackOpen
+func PungRackOpen() C.int {
+	h := hostUp.Load()
+	if h == nil {
+		return 0
+	}
+	id, _ := h.newInstanceRack()
+	return C.int(id)
+}
+
+// PungRackRT: the rack's realtime half, for the instance's render block (ios/rack-au/RackRender.m); NULL for none.
+// Valid until PungRackClose, and the render block lets go of it before that (deallocateRenderResources, deinit).
+//
+//export PungRackRT
+func PungRackRT(id C.int) unsafe.Pointer {
+	h := hostUp.Load()
+	if h == nil {
+		return nil
+	}
+	r := h.instanceRack(int(id))
+	if r == nil {
+		return nil
+	}
+	return r.rt.ptr()
+}
+
+// PungRackClose: the instance went; its devices go, its realtime half a moment later (racks.go)
+//
+//export PungRackClose
+func PungRackClose(id C.int) {
+	if h := hostUp.Load(); h != nil {
+		h.freeInstanceRack(int(id))
+	}
+}
+
+// PungRackState: the rack as the stack it is, for the host's project (the Audio Unit's fullState): its length, the
+// bytes in *out (malloc'd, the caller frees them); -1 for no such rack.
+//
+//export PungRackState
+func PungRackState(id C.int, out *unsafe.Pointer) C.int {
+	h := hostUp.Load()
+	if h == nil {
+		return -1
+	}
+	b, err := h.rackState(int(id))
+	if err != nil {
+		return -1
+	}
+	*out = C.CBytes(b)
+	return C.int(len(b))
+}
+
+// PungRackSetState: the rack a host's project kept, given back to the instance (it waits while the instruments are
+// made). 0 when taken, -1 when not.
+//
+//export PungRackSetState
+func PungRackSetState(id C.int, b unsafe.Pointer, n C.int) C.int {
+	h := hostUp.Load()
+	if h == nil || b == nil || n <= 0 {
+		return -1
+	}
+	if err := h.setRackState(int(id), C.GoBytes(b, n)); err != nil {
+		log.Printf("rack %d: the host's state was not taken: %v", id, err)
+		return -1
+	}
+	return 0
+}

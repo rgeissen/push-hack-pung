@@ -157,9 +157,12 @@ func TestAComputersPageIsOnTheHomeNetworkOnlyAtHomeInAnAccount(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
-	stop := make(chan struct{})
-	defer close(stop)
-	go a.pl.pageGate(stop, port, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "page") }), nil)
+	stop, gone := make(chan struct{}), make(chan struct{})
+	defer func() { close(stop); <-gone }() // (the gate has ended before what it reads is put back above)
+	go func() {
+		defer close(gone)
+		a.pl.pageGate(stop, port, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "page") }), nil)
+	}()
 	open := func() bool {
 		c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 100*time.Millisecond)
 		if err == nil {

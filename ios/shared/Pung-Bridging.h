@@ -9,3 +9,10 @@ int PungServeStart(const char *method, const char *target, const void *body, int
 int PungServeHead(int id, char **ctype);                   // waits for the status; *ctype malloc'd
 int PungServeRead(int id, void *buf, int size);            // the next part, waiting for it; 0 at the end
 void PungServeEnd(int id);                                 // done with it (read to the end, or the page stopped it)
+#include "../rack-au/RackRender.h"                       // the Rack instance's render block (the extension)
+// a plugin instance's own rack (racks.go): opened, its realtime half for the render block, its state for the project
+int PungRackOpen(void);                                    // its number; 0 while Pung is not up yet
+void *PungRackRT(int id);                                  // for RackRender (pung_rr_set); NULL for none
+void PungRackClose(int id);
+int PungRackState(int id, void **out);                     // the rack as a stack (JSON); *out malloc'd; -1: none
+int PungRackSetState(int id, const void *b, int n);        // 0: taken

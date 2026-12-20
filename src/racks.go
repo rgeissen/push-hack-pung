@@ -13,8 +13,13 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+// hostUp: this process's Pung once its handlers are all there (main), for what reaches it from outside Go: an Audio
+// Unit instance asking for its rack (pungios.go)
+var hostUp atomic.Pointer[Host]
 
 type instRacks struct {
 	mu   sync.Mutex

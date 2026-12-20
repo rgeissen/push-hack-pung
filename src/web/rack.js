@@ -13,8 +13,14 @@
 //     page never draws a second one.
 (function () {
   const $ = (id) => document.getElementById(id);
+  // a plugin instance's rack (an iPad's Pung Rack: racks.go) when the page is opened with ?rack=<n>; Pung's own rack else
+  const RACK = (() => {
+    const n = new URLSearchParams(location.search).get("rack");
+    return n && /^\d+$/.test(n) ? `/api/racks/${n}` : "/api/rack";
+  })();
+  const at = (path) => (path === "/api/rack" || path.startsWith("/api/rack/") ? RACK + path.slice(9) : path);
   const api = async (path, opts) => {
-    const r = await fetch(path, opts);
+    const r = await fetch(at(path), opts);
     const j = await r.json().catch(() => ({ ok: false, error: r.statusText }));
     if (!r.ok && j.ok !== false) j.ok = false;
     return j;
@@ -429,7 +435,7 @@
     box.hidden = false;
     box.innerHTML = `${rec.on ? `<p class="kicker rec-now"><i class="led bad"></i> Recording · ${rec.seconds.toFixed(1)} s · peak ${(20 * Math.log10(Math.max(1e-6, rec.peak))).toFixed(1)} dB</p>` : ""}
       ${list.length ? `<h4>Recorded</h4><ul class="rk-takes">${list.slice(0, 8).map((t) => `
-        <li><a href="/api/rack/takes/${encodeURIComponent(t.name)}" download>${esc(t.name)}</a>
+        <li><a href="${at("/api/rack/takes/" + encodeURIComponent(t.name))}" download>${esc(t.name)}</a>
         <span>${t.seconds.toFixed(1)} s · ${(t.bytes / 1048576).toFixed(1)} MB</span>
         <button class="rk-sq" data-take="${esc(t.name)}" title="Delete it">✕</button></li>`).join("")}</ul>` : ""}`;
     box.querySelectorAll("[data-take]").forEach((b) => (b.onclick = async () => {

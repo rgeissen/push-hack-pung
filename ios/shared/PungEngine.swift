@@ -18,8 +18,9 @@ enum PungEngine {
     /// starts Pung once in this process. data: its folder's name in the group (the extension's "Pung", the app's
     /// "PungApp"); appBundle: the Pung app's bundle (its modules and Frameworks); port: Pung's number, which opens no
     /// port for the page (pung://, PungScheme.swift) and gives the peers theirs (+2); offline: Pung calls nothing and
-    /// nobody (the extension: the app synchronizes for it).
-    static func start(data name: String, appBundle: URL, port p: Int, offline: Bool) {
+    /// nobody (the extension: the app synchronizes for it); playsDefaultRack: this process plays Pung's own rack (the
+    /// app, through the iPad's output), where the extension plays one rack per instance instead.
+    static func start(data name: String, appBundle: URL, port p: Int, offline: Bool, playsDefaultRack: Bool) {
         if started { return }
         started = true
         let fm = FileManager.default
@@ -37,7 +38,7 @@ enum PungEngine {
                 }
             }
         }
-        if !fm.fileExists(atPath: data.appendingPathComponent("rack.json").path) {
+        if playsDefaultRack && !fm.fileExists(atPath: data.appendingPathComponent("rack.json").path) {
             try? "the Pung Rack on an iPad plays from the start\n".write(to: data.appendingPathComponent("rack-on"),
                                                                         atomically: true, encoding: .utf8)
         }

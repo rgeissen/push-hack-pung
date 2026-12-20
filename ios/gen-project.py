@@ -52,7 +52,7 @@ TARGETS = [
      # no Frameworks of its own (the Rack's reads them from its containing app)
      "script": "\"$PROJECT_DIR/embed-instruments.sh\""},
     {"name": "PungRack", "dir": "rack-au", "type": "com.apple.product-type.app-extension", "product": "PungRack.appex",
-     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift"],
+     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "RackRender.m", "../shared/PungEngine.swift", "../shared/PungScheme.swift"],
      "entitlements": "rack-au/rack-au.entitlements",
      "settings": {"INFOPLIST_FILE": "rack-au/Info.plist", "GENERATE_INFOPLIST_FILE": "NO", "SKIP_INSTALL": "YES",
                   "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks",
@@ -92,10 +92,10 @@ def main():
             if not s:
                 continue
             f = oid("file", n, s)
-            kind = "sourcecode.swift" if s.endswith(".swift") else "text.plist.entitlements" if s.endswith(".entitlements") else "text.plist.xml"
+            kind = "sourcecode.swift" if s.endswith(".swift") else "sourcecode.c.c" if s.endswith(".c") else "sourcecode.c.objc" if s.endswith(".m") else "text.plist.entitlements" if s.endswith(".entitlements") else "text.plist.xml"
             objs[f] = {"isa": "PBXFileReference", "lastKnownFileType": kind, "path": s, "sourceTree": '"<group>"'}
             children.append(f)
-            if s.endswith(".swift"):
+            if s.endswith((".swift", ".c", ".m")):
                 b = oid("build", n, s)
                 objs[b] = {"isa": "PBXBuildFile", "fileRef": f}
                 files.append(b)
