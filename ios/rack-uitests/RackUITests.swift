@@ -16,8 +16,74 @@ final class RackUITests: XCTestCase {
             // the largest text: the chain's view is then taller than the screen, so a drag it took would leave it scrolled
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
+        // the ride, once per new Pung (LaunchRide.swift): a test names the start it plays
+        if name.contains("FirstStart") { app.launchArguments += ["-pung-ride-first"] }
+        if name.contains("AnUpdate") { app.launchArguments += ["-pung-ride-update"] }
+        if name.contains("Light") { app.launchArguments += ["-pung-look", "light"] }
         XCUIDevice.shared.orientation = .portrait   // (whatever an earlier run left: a turned simulator draws half a window)
         app.launch()
+    }
+
+    // ---- Pung's own picture: the ride once per new Pung, the welcome, the mark (the mockups of 2026-12-20) ----------
+
+    /// the first start: the ride plays while the instruments wake, says what it waits for, and goes by itself once the
+    /// Rack is ready (no press); the Rack is then the welcome, and the rail is headed by Pung's logo
+    func testTheFirstStartRidesAndOpensTheWelcome() throws {
+        let ride = app.otherElements["launch.ride"]
+        XCTAssertTrue(ride.waitForExistence(timeout: 10), "the first start plays the ride")
+        let status = app.staticTexts["launch.status"].exists ? app.staticTexts["launch.status"] : app.otherElements["launch.status"]
+        Thread.sleep(forTimeInterval: 0.8); shot("ride 1 the dot comes to be")
+        print("ride status: \(status.label)")
+        Thread.sleep(forTimeInterval: 1.4); shot("ride 2 riding")
+        Thread.sleep(forTimeInterval: 1.6); shot("ride 3 landing")
+        XCTAssertFalse(app.otherElements["launch.news"].exists, "a first start has no news")
+        // gone by itself: nobody pressed anything
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: ride)
+        waitForExpectations(timeout: 60)
+        let welcome = app.descendants(matching: .any)["rack.welcome"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 20), "the first Rack is the welcome")
+        XCTAssertTrue(app.staticTexts["Pick a Sound. Play."].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["rail.mark"].exists, "Pung's logo heads the rail")
+        Thread.sleep(forTimeInterval: 1); shot("welcome")
+        try audit("welcome")
+        // the welcome's way on: a Sound, and the keyboard below plays it
+        let braids = app.buttons["Choose Braids"]
+        if braids.waitForExistence(timeout: 10) {
+            braids.tap()
+            XCTAssertTrue(app.staticTexts["Waking Braids…"].waitForExistence(timeout: 10) || app.descendants(matching: .any)["rack.playkeys.last"].exists)
+            Thread.sleep(forTimeInterval: 3); shot("welcome 2 Braids chosen")
+        }
+        // folded, the mark alone heads the icons
+        app.buttons["section.fold"].tap()
+        Thread.sleep(forTimeInterval: 0.6); shot("rail folded, the mark")
+        app.buttons["section.fold"].tap()
+    }
+
+    /// the first start after an update: the ride, and what this Pung brings, said once; then the Rack
+    func testAnUpdateSaysWhatIsNew() throws {
+        XCTAssertTrue(app.otherElements["launch.ride"].waitForExistence(timeout: 10))
+        let news = app.descendants(matching: .any)["launch.news"]
+        XCTAssertTrue(news.waitForExistence(timeout: 5), "an update says what is new")
+        Thread.sleep(forTimeInterval: 2.5); shot("update")
+        try audit("update")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.otherElements["launch.ride"])
+        waitForExpectations(timeout: 60)
+    }
+
+    /// an ordinary start opens straight on the Rack: no ride
+    func testAnOrdinaryStartOpensTheRack() {
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(app.otherElements["launch.ride"].exists, "an ordinary start plays no ride")
+    }
+
+    /// the same in light
+    func testTheFirstStartRidesInLight() throws {
+        XCTAssertTrue(app.otherElements["launch.ride"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2.2); shot("light ride")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.otherElements["launch.ride"])
+        waitForExpectations(timeout: 60)
+        Thread.sleep(forTimeInterval: 1); shot("light welcome")
+        try audit("light welcome")
     }
 
     private func shot(_ name: String) {
@@ -71,7 +137,7 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(braids.waitForExistence(timeout: 20), "Braids is not offered in the add sheet")
         braids.tap()
 
-        let loading = app.staticTexts["Loading Braids…"]
+        let loading = app.staticTexts["Waking Braids…"]
         let panel = app.webViews.firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 60), "no panel for the new chain")
         let gone = NSPredicate(format: "exists == false")
@@ -117,7 +183,14 @@ final class RackUITests: XCTestCase {
 
         // an Audio FX on Braids 2 with the sections' rail open beside the Rack, the narrowest the Rack gets (build 7 in
         // landscape beside the sidebar: the path pushed level, M, S and the way in out of the window, 2026-12-20)
-        app.buttons["Add an Audio FX to Braids 2"].tap()
+        // (into Braids 2 and "Add an Audio FX" there: the plus on the unit's path is inside its sideways scroller since
+        // build 10, which a test cannot reach into; VoiceOver has it as the unit's action "Add an Audio FX")
+        let into = app.buttons["Open Braids 2"].firstMatch
+        for _ in 0..<4 where !(into.exists && into.isHittable) { units.firstMatch.swipeUp(velocity: .slow) }
+        into.tap()
+        let addFx = app.buttons["Add an Audio FX"].firstMatch
+        XCTAssertTrue(addFx.waitForExistence(timeout: 15), "Braids 2's chain has no Add an Audio FX")
+        addFx.tap()
         let fxSearch = app.searchFields.firstMatch
         XCTAssertTrue(fxSearch.waitForExistence(timeout: 20), "no add sheet for an Audio FX")
         fxSearch.tap(); fxSearch.typeText("Ducker")
@@ -126,7 +199,9 @@ final class RackUITests: XCTestCase {
         ducker.tap()
         sleep(3)
         view.buttons["Rack"].tap()
-        XCTAssertTrue(until(30) { self.app.staticTexts["Ducker"].exists }, "no Ducker in Braids 2's unit")
+        // (the unit says its whole path as one: VoiceOver's label, "Braids 2, …, Braids, Ducker")
+        let withDucker = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.unit.' AND label CONTAINS 'Ducker'"))
+        XCTAssertTrue(until(30) { withDucker.count > 0 }, "no Ducker in Braids 2's unit")
         let win = app.windows.firstMatch.frame
         let ways = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open '")).allElementsBoundByIndex
         XCTAssertGreaterThanOrEqual(ways.count, 3, "every unit has its way in")
@@ -341,7 +416,7 @@ final class RackUITests: XCTestCase {
         braids.tap()
         let panel = app.webViews.firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 60), "no panel for the new chain")
-        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Loading Braids…"])
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Braids…"])
         waitForExpectations(timeout: 90)
         sleep(2)
         // first the chain's view scrolled from beside the panel until the panel is on screen (at this text size it starts

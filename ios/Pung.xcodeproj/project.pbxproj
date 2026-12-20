@@ -32,6 +32,16 @@
 			isa = PBXBuildFile;
 			fileRef = ED07DD88834F835B86762C5B;
 		};
+		0D0361CDF5AD545516C7C5B3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = LaunchRide.swift;
+			sourceTree = "<group>";
+		};
+		3BDAFDA74465B2DA5D9B43C9 = {
+			isa = PBXBuildFile;
+			fileRef = "0D0361CDF5AD545516C7C5B3";
+		};
 		37D6897C0C28ED70982CA058 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -192,6 +202,16 @@
 			isa = PBXBuildFile;
 			fileRef = EECE61D8324F6576C9977AB1;
 		};
+		22556C5A7770F420188B9690 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/PungBrand.swift";
+			sourceTree = "<group>";
+		};
+		96460EACBCA6F64264743BF6 = {
+			isa = PBXBuildFile;
+			fileRef = "22556C5A7770F420188B9690";
+		};
 		771F416CCE24F434A73CCE86 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -209,6 +229,7 @@
 			children = (
 				"50D57689D9B6E37A035A7002",
 				ED07DD88834F835B86762C5B,
+				"0D0361CDF5AD545516C7C5B3",
 				"37D6897C0C28ED70982CA058",
 				"596A6237040410668AEB6D74",
 				D8D3CED51E8BF27BE0716914,
@@ -225,6 +246,7 @@
 				"44556CB12D332872B80D954A",
 				A0777460793452F1AF716C58,
 				EECE61D8324F6576C9977AB1,
+				"22556C5A7770F420188B9690",
 				"771F416CCE24F434A73CCE86",
 				"0476C6C48A09767E4F2D1FF8",
 			);
@@ -236,6 +258,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				"059E26CD2EAAFDDD03132206",
+				"3BDAFDA74465B2DA5D9B43C9",
 				"284EB710D75733063EB2B8A0",
 				A4EC51F3460080F83048B1E1,
 				EB30143A7B5E7FE99C718979,
@@ -252,6 +275,7 @@
 				A273F7617178FFFA84DA4ED8,
 				CD11406B408176E11A6E1BB4,
 				D53DDFB575395F8FA684769B,
+				"96460EACBCA6F64264743BF6",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -287,7 +311,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = NO;
 				INFOPLIST_KEY_CFBundleDisplayName = Pung;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_FILE = "app/Info.plist";
@@ -320,7 +344,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = NO;
 				INFOPLIST_KEY_CFBundleDisplayName = Pung;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_FILE = "app/Info.plist";
@@ -500,6 +524,16 @@
 			isa = PBXBuildFile;
 			fileRef = "982DE26479E6DD6305ABE257";
 		};
+		E1FA963851FE169655EE0E63 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/PungBrand.swift";
+			sourceTree = "<group>";
+		};
+		1E0605CD3ACE4481B2A42372 = {
+			isa = PBXBuildFile;
+			fileRef = E1FA963851FE169655EE0E63;
+		};
 		A17E81AB04E57C69B51A7D31 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -530,6 +564,7 @@
 				"3074F16E61A21B759790C693",
 				"0C7CF60CBEACD9F7ED47893C",
 				"982DE26479E6DD6305ABE257",
+				E1FA963851FE169655EE0E63,
 				A17E81AB04E57C69B51A7D31,
 				C59723793C94C4BFA1CF1358,
 			);
@@ -555,6 +590,7 @@
 				"889339E68149D928B5232C9D",
 				B22C2CFA5944962EDC9FE378,
 				AE76356AB7253FB7A5A1513A,
+				"1E0605CD3ACE4481B2A42372",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

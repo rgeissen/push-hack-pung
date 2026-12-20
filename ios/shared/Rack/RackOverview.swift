@@ -52,6 +52,11 @@ struct RackBar: View {
 
     private func bar(wide: Bool) -> some View {
         HStack(spacing: wide ? 12 : 8) {
+            // in a host's window the mark heads the bar, quiet (the app's rail has it there): its dot turns with the level
+            // and rides while the Rack works; no ride, no welcome (the mockups' "In a host")
+            if store.base != "/api/rack" {
+                PungMark(size: wide ? 30 : 26, turn: store.masterLevel.squareRoot(), working: store.doing != nil)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 // (never cut: a short name is never squeezed, a long one takes a second line)
                 let name = store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack"
@@ -180,7 +185,8 @@ struct RackPathScroller<Content: View>: View {
                 })
         }
         .coordinateSpace(name: "path")
-        .accessibilityElement(children: .contain)   // (each device in it is reached as before, scrolled or not)
+        // (no container of its own: the path's devices and its places to add stay where they were for VoiceOver, Voice
+        // Control and a test, scrolled or not; as a container the unit's "Add an Audio FX to …" could no longer be found)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollIndicators(overflows ? .visible : .hidden)
         .onPreferenceChange(RackPathOffset.self) { offset = $0 }
@@ -388,6 +394,11 @@ struct RackUnit: View {
         }
     }
 
+    /// the places to add on the path, as VoiceOver's actions (what the two pluses do)
+    private var afterName: String { chain.instrument == nil ? "Choose a Sound" : "Add an Audio FX" }
+    private func addMidi() { adding(.device(chain.id, .midi)) }
+    private func addAfter() { adding(.device(chain.id, chain.instrument == nil ? RackKind.sound : RackKind.audio)) }
+
     /// one element for VoiceOver, with what a hand does on it as its actions (the overview's whole meaning)
     private func spokenAs<V: View>(_ v: V) -> some View {
         v.accessibilityElement(children: .ignore)
@@ -400,12 +411,23 @@ struct RackUnit: View {
             .accessibilityAction(named: "Open") { open() }
             .accessibilityAction(named: chain.mute ? "Unmute" : "Mute") { set("mute", !chain.mute) }
             .accessibilityAction(named: chain.solo ? "Unsolo" : "Solo") { set("solo", !chain.solo) }
-            .accessibilityAction(named: "Move up") { move(by: -1) }
-            .accessibilityAction(named: "Move down") { move(by: 1) }
-            .accessibilityAdjustableAction { dir in
-                let step: Double = dir == .increment ? 1 : -1
-                set("gain_db", Swift.max(-60.0, Swift.min(12.0, chain.gainDb + step)))
-            }
+            .modifier(MoreActions(unit: self))
+    }
+
+    /// the rest of the unit's actions (in two steps: one chain of them was more than the compiler would check in time)
+    private struct MoreActions: ViewModifier {
+        let unit: RackUnit
+        func body(content: Content) -> some View {
+            content
+                .accessibilityAction(named: Text("Add a MIDI FX")) { unit.addMidi() }
+                .accessibilityAction(named: Text(unit.afterName)) { unit.addAfter() }
+                .accessibilityAction(named: Text("Move up")) { unit.move(by: -1) }
+                .accessibilityAction(named: Text("Move down")) { unit.move(by: 1) }
+                .accessibilityAdjustableAction { dir in
+                    let step: Double = dir == .increment ? 1 : -1
+                    unit.set("gain_db", Swift.max(-60.0, Swift.min(12.0, unit.chain.gainDb + step)))
+                }
+        }
     }
 
     private func set(_ key: String, _ value: Any) { Task { await store.set(chain.id, [key: value]) } }
@@ -764,63 +786,114 @@ struct RackZoneStrip: View {
 
 // ---- an empty rack ---------------------------------------------------------------------------------------------------
 
-/// a rack with nothing in it yet: what to do first, with a few Sounds to start from, one press each
+/// a rack with nothing in it yet is the welcome (the mockups' "The first Rack is the welcome"): no screen of its own, no
+/// tour, nothing to press through. What the player came for, a Sound to play, is one press away, the keyboard below
+/// plays it at once, and everything else waits until it is wanted
 struct RackEmpty: View {
     let store: RackStore
     let chain: RackChain?
     var adding: (AddTarget) -> Void
+    @State private var inAccount = RackEmpty.registered()
 
-    /// a first rack's Sounds: a few that show the range (synths, a drum machine, a sampler), then the rest by name
+    /// a first rack's Sounds: two to start from, the rest one press away (the mockup: two and the way to all of them)
     private var sounds: [RackModule] {
         let all = store.modules.filter { $0.kind == "instrument" }
-        let first = ["braids", "plaits", "tablor", "krautdrums", "moog", "hush1"]
+        let first = ["braids", "plaits", "krautdrums", "tablor", "moog", "hush1"]
         let picked = first.compactMap { id in all.first { $0.module == id } }
-        return Array((picked + all.filter { !first.contains($0.module) }).prefix(6))
+        return Array((picked + all.filter { !first.contains($0.module) }).prefix(2))
     }
+    private var app: Bool { store.base == "/api/rack" }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("THIS RACK · \(chain?.name.uppercased() ?? "CHAIN 1")").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.soundInk)
-                Text("Ready for its first instrument.").font(.largeTitle.weight(.heavy))
-                Text("The first chain plays on every MIDI channel and every key until you say otherwise. Choose its Sound; MIDI FX go before it, Audio FX after it.")
-                    .font(.body).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10, alignment: .top)], spacing: 10) {
-                    ForEach(sounds) { m in
-                        Button {
-                            Task {
-                                if let c = chain { await store.add(m, to: c.id); store.arrived = c.id } else { await store.newChain(m) }
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                RackPicture(module: m.module)
-                                Text(m.name).font(.headline)
-                                if let mk = m.maker, !mk.isEmpty { Text("Made by \(mk)").font(.caption).foregroundStyle(RackLook.muted).fixedSize(horizontal: false, vertical: true) }
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(RackLook.line))
-                        }
-                        .buttonStyle(.plain)
-                        // (one element for VoiceOver, the card as a whole: its name and its maker)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Choose \(m.name)")
-                        .accessibilityValue(m.maker.map { $0.isEmpty ? "" : "Made by \($0)" } ?? "")
-                        .accessibilityAddTraits(.isButton)
-                    }
+            VStack(alignment: .leading, spacing: 14) {
+                Text(app ? "YOUR RACK · READY" : "THIS RACK · READY").font(.caption.monospaced().weight(.semibold)).tracking(1.2)
+                    .foregroundStyle(RackLook.soundInk)
+                Text("Pick a Sound. Play.").font(.system(.largeTitle, weight: .heavy)).accessibilityAddTraits(.isHeader)
+                Text("\(store.modules.count) instruments are on this iPad. The keyboard below plays the first you choose.")
+                    .font(.title3).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 8)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12, alignment: .top)], spacing: 12) {
+                    ForEach(sounds) { m in card(m) }
+                    browse
                 }
-                Button {
-                    if let c = chain { adding(.device(c.id, .sound)) } else { adding(.newChain) }
-                } label: {
-                    Text("All \(store.modules.filter { $0.kind == "instrument" }.count) Sounds").font(.headline).frame(minHeight: 36)
+                if app && !inAccount {
+                    Label("Your other Pungs: sign in with pung.live in Setup, whenever you like.", systemImage: "point.3.connected.trianglepath.dotted")
+                        .font(.subheadline).foregroundStyle(RackLook.muted).padding(.top, 10)
                 }
-                .buttonStyle(.borderedProminent).tint(RackLook.sound).foregroundStyle(RackLook.onSound)
             }
-            .frame(maxWidth: 760, alignment: .leading)
-            .padding(24)
+            .frame(maxWidth: 900, alignment: .leading)
+            .padding(28)
             .frame(maxWidth: .infinity)
         }
+        .accessibilityIdentifier("rack.welcome")
+    }
+
+    private func card(_ m: RackModule) -> some View {
+        Button {
+            Task {
+                if let c = chain { await store.add(m, to: c.id); store.arrived = c.id } else { await store.newChain(m) }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                RackPicture(module: m.module)
+                HStack(spacing: 6) {
+                    KindDot(kind: "instrument")
+                    Text("SOUND").font(.caption.monospaced().weight(.semibold)).tracking(1).foregroundStyle(RackLook.soundInk)
+                }
+                Text(m.name).font(.title3.weight(.bold))
+                if let mk = m.maker, !mk.isEmpty { Text("Made by \(mk)").font(.caption).foregroundStyle(RackLook.muted).fixedSize(horizontal: false, vertical: true) }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.lift)
+        // (one element for VoiceOver, the card as a whole: its name and its maker)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Choose \(m.name)")
+        .accessibilityValue(m.maker.map { $0.isEmpty ? "" : "Made by \($0)" } ?? "")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var browse: some View {
+        Button {
+            if let c = chain { adding(.device(c.id, .sound)) } else { adding(.newChain) }
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("All \(store.modules.count) instruments").font(.title3.weight(.bold))
+                Text("Sounds, Audio FX and MIDI FX, each with its maker. Search by name or by what it is.")
+                    .font(.subheadline).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
+                HStack(spacing: 6) {
+                    Text("BROWSE").font(.caption.monospaced().weight(.semibold)).tracking(1.2)
+                    Image(systemName: "arrow.right").font(.caption.weight(.bold))
+                }
+                .foregroundStyle(RackLook.soundInk)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity, alignment: .topLeading)
+            .background(RackLook.soundBack, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.sound.opacity(0.45)))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.lift)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("All \(store.modules.count) instruments")
+        .accessibilityHint("Sounds, Audio FX and MIDI FX, each with its maker")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("rack.welcome.browse")
+    }
+
+    /// whether this Pung is in the player's account (the app writes it where the plugin reads it too: SyncMark.swift)
+    private static func registered() -> Bool {
+        let url = PungEngine.group.appendingPathComponent("Pung/sync.json")
+        guard let d = try? Data(contentsOf: url), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return false }
+        return o["registered"] as? Bool ?? false
     }
 }
 

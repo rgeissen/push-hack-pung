@@ -22,7 +22,9 @@ struct RackPlayKeys: View {
             HStack(spacing: 10) {
                 Text(chain.map { "KEYS · PLAYS \($0.name.uppercased())" } ?? "KEYS · PLAYS THE RACK BY ITS ZONES")
                     .font(.caption.monospaced().weight(.medium)).foregroundStyle(RackLook.muted)
-                    .lineLimit(1).truncationMode(.tail)
+                    // (never cut: where the window is narrow a long chain's name takes a second line; build 10's audit
+                    // found "KEYS · PLAYS BRAIDS 11" cut beside the open sections)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
                 Spacer(minLength: 8)
                 // the last key Pung heard, from any keyboard (the rack's own record: RackMoving.played)
                 if let last = store.struck.last {

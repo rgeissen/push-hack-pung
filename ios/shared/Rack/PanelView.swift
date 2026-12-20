@@ -16,7 +16,9 @@ struct PanelView: View {
         ZStack {
             PanelWeb(device: device, sounds: sounds, drawn: $drawn)
             if !drawn {   // (Pung makes the device and draws its first frame: a moment, said)
-                Label("Loading \(name)…", systemImage: "hourglass").font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                // (in place of iOS's spinner, where the panel will be: the mark's dot rides while Pung wakes it)
+                Label { Text("Waking \(name)…") } icon: { PungWait(size: 20) }
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark)
             }
         }
         .onChange(of: device) { _, _ in drawn = false }

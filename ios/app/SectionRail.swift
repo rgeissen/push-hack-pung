@@ -8,6 +8,9 @@ import SwiftUI
 struct SectionRail: View {
     @Binding var tab: AppRoot.Tab
     @Binding var open: Bool
+    /// the app's Rack: the mark's dot turns with its level and rides while it works (PungBrand.swift)
+    var store: RackStore? = nil
+    @ObservedObject private var sync = SyncMonitor.shared
     @Environment(\.dynamicTypeSize) private var size
     /// at the accessibility text sizes the rail is icons alone, its names shown large when an icon is held (as iOS's own
     /// tab bars do): the names at that size took the Rack's room and pushed its bar out of the window (build 8's test)
@@ -22,17 +25,21 @@ struct SectionRail: View {
 
     var body: some View {
         VStack(alignment: names ? .leading : .center, spacing: 4) {
-            if !size.isAccessibilitySize {
-            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
-                Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).foregroundStyle(RackLook.soft)
-            .frame(maxWidth: .infinity, alignment: open ? .trailing : .center)
-            .padding(.bottom, 10)
-            .keyboardShortcut("s", modifiers: [.control, .command])
-            .accessibilityLabel(open ? "Fold the sections to icons" : "Show the sections' names")
-            .accessibilityIdentifier("section.fold")
-            .help(open ? "Fold to icons" : "Show names")
+            // Pung's head: the logo where the rail is open, the mark alone where it is folded (the mockups' "Every day")
+            if names {
+                HStack(alignment: .center, spacing: 0) {
+                    head.padding(.leading, 12)
+                    Spacer(minLength: 8)
+                    if !size.isAccessibilitySize { fold }
+                }
+                .padding(.bottom, 10)
+            } else {
+                VStack(spacing: 6) {
+                    head
+                    if !size.isAccessibilitySize { fold }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 6)
             }
             ForEach(Array(Self.items.enumerated()), id: \.element.key) { i, it in row(it, number: i + 1) }
             Spacer(minLength: 0)
@@ -46,6 +53,38 @@ struct SectionRail: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RackLook.panel.ignoresSafeArea())
         .overlay(alignment: .trailing) { Rectangle().fill(RackLook.line).frame(width: 1).ignoresSafeArea() }
+    }
+
+    private var fold: some View {
+        Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+            Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(RackLook.soft)
+        .keyboardShortcut("s", modifiers: [.control, .command])
+        .accessibilityLabel(open ? "Fold the sections to icons" : "Show the sections' names")
+        .accessibilityIdentifier("section.fold")
+        .help(open ? "Fold to icons" : "Show names")
+    }
+
+    /// the dot is alive (the mockups' "The dot is alive"): turned down the bowl by the Rack's level, riding while Pung
+    /// works (waking, adding, bringing files in), dim while one of the player's other Pungs is out of reach
+    private var turn: Double { (store?.masterLevel ?? 0).squareRoot() }
+    private var working: Bool { (store.map { !$0.ready || $0.doing != nil } ?? false) || sync.doing != nil }
+    private var dim: Bool { sync.registered && sync.on && sync.symbol == "exclamationmark.icloud" }
+
+    @ViewBuilder private var head: some View {
+        Group {
+            if names {
+                PungRailLogo(turn: turn, working: working, dim: dim).frame(height: 26)
+            } else {
+                PungMark(size: 34, turn: turn, working: working, dim: dim)
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement()
+        .accessibilityLabel("Pung")
+        .accessibilityValue(working ? "working" : dim ? "one of your Pungs is out of reach" : "")
+        .accessibilityIdentifier("rail.mark")
     }
 
     private func row(_ it: Item, number: Int) -> some View {

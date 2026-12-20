@@ -562,7 +562,33 @@ steps: the listing, the privacy answers, the age rating).
   does, and so may a host exporting a song): its spare buffers were 4096. They are as large as the host says it will
   ask now; the rack renders a large block in pieces as before. `ios/run-hosttest.sh` holds after the change.
   **Not seen**: Live with GarageBand or AUM on the owner's iPad (which host it is cannot be asked of iOS: "in a host").
-- **Build 10 (2026-12-20, not uploaded yet): a rack saved as a stack, chains that scroll, the player's switches.**
+- **Build 10 (2026-12-21): Pung's own picture, a rack saved as a stack, chains that scroll, the player's switches.**
+  - *Pung's own picture* (the owner: "bringing in the pung corp identity to the app - welcome screen, pung animation, pung
+    logo ... without introducing friction"; the mockups of 2026-12-20, https://claude.ai/artifact/Xe8XtWdNcVzcfnm8iwnfVq).
+    The rule: the brand lives in the waits and adds none. **The ride** (`ios/app/LaunchRide.swift`) plays on the first
+    start and the first after an update, as the Push shows it once per new Pung, while the instruments wake ("WAKING 84
+    INSTRUMENTS", then "READY · OPENING YOUR RACK"); it goes by itself once the ride is through and the Rack ready (a
+    press ends it as soon as the Rack is), after an update with "New in this Pung" (`WhatsNew`) read for two seconds
+    more. An ordinary start opens on the Rack. The ride is pung.live's, ported line by line (`PungRide` in
+    `ios/shared/Rack/PungBrand.swift`: site/ride.js's way, speeds, landing and twist; checked outside the app against
+    the site's numbers: 5.21 s, the same points), drawn from the logo's geometry (`PungGeometry`), never a picture.
+    Where motion is turned down the logo stands as drawn. **The start** is Pung's ground, light or dark (a launch screen
+    colour, `LaunchGround`): before, the app opened on white even in dark. **The rail** is headed by the logo, and folded
+    by the mark alone; **the mark's dot is alive** (`PungMark`, `PungRailLogo`): it turns down the P's bowl with the
+    Rack's level as a hand turns an encoder, rides while Pung works (waking, adding, bringing files in), dims while
+    one of the player's other Pungs is out of reach. **In a host** the mark heads the Rack's bar, quiet: no ride, no
+    welcome. **The waits** in the Rack are the mark riding in place of iOS's spinner ("Waking Braids…", "Adding …",
+    Pung waking its instruments). **The welcome** is the first Rack itself ("Pick a Sound. Play.": two Sounds with their
+    makers and the way to all instruments; the keyboard below plays the first one chosen; "Your other Pungs: sign in
+    with pung.live in Setup, whenever you like" while the iPad is in no account). **The icon** is the mark on Pung's
+    ground, drawn anew from its geometry with iOS's dark and tinted versions: the icon of builds 1 to 9 had the P's
+    stroke cut flat on both sides (the brand file's mask had no region of its own, and SVG's default region is the
+    path's box without its stroke; the same mask is in `site/brand`'s mark files, said to the owner). Never a sound.
+    Held by `testTheFirstStartRidesAndOpensTheWelcome`, `testAnUpdateSaysWhatIsNew`, `testAnOrdinaryStartOpensTheRack`,
+    `testTheFirstStartRidesInLight` (the welcome and the update audited by Apple's audit); the ride in flight was seen
+    in frames taken from outside the app (XCTest waits for an animation to end before its own screenshot).
+    **Not taken from the mockups**: the Waiting board's riding mark as a rule for every Pung (a proposal that changes
+    WAITING.md: the iPad's native Rack uses it, nothing else does), and the makers' side colours in the app's Presets.
   - *Save the rack* (the owner: "can you save a rack configuration as a stack?"): Save in the Rack's bar (⌘S), in the
     app and in every plugin instance. A sheet of Pung's own (iOS's alert read below Apple's contrast and text sizes):
     the rack's name offered, or its first Sound's ("Braids rack"); the racks kept here listed, a press takes a name;

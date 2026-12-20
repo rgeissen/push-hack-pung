@@ -364,7 +364,7 @@ struct ChainDetail: View {
                     .id(d.n)
             } else {
                 RoundedRectangle(cornerRadius: 10).fill(RackLook.screen).aspectRatio(6, contentMode: .fit)
-                    .overlay { Label("Loading \(d.name)…", systemImage: "hourglass").foregroundStyle(.white.opacity(0.7)) }
+                    .overlay { Label { Text("Waking \(d.name)…") } icon: { PungWait(size: 18) }.foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark) }
             }
             Text("Touch its controls as you would a hardware panel; its pages, sounds and Pung's modulation are in it. A controller mapped by the host turns its first eight controls.")
                 .font(.footnote).foregroundStyle(RackLook.muted)
@@ -773,9 +773,9 @@ struct RackKeepSheet: View {
 struct RackWaiting: View {
     var body: some View {
         VStack(spacing: 14) {
-            ProgressView().controlSize(.large)
-            Text("Pung is starting").font(.headline)
-            Text("Its instruments are being made ready. The first time takes a little longer.")
+            PungMark(size: 56, working: true)
+            Text("Pung is waking its instruments").font(.headline)
+            Text("The Rack opens as soon as they are ready. The first time takes a little longer.")
                 .font(.subheadline).foregroundStyle(RackLook.muted).multilineTextAlignment(.center)
         }
         .padding(40)
@@ -790,7 +790,7 @@ struct RackNotice: View {
     var body: some View {
         Group {
             if let d = store.doing {
-                Label { Text(d + "…") } icon: { ProgressView() }
+                Label { Text(d + "…") } icon: { PungWait(size: 18) }
             } else if let p = store.problem {
                 Label(p, systemImage: "exclamationmark.triangle").foregroundStyle(RackLook.warn)
                     .onTapGesture { store.problem = nil }

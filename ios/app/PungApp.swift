@@ -18,11 +18,16 @@ struct PungApp: App {
         if testing { try? FileManager.default.removeItem(at: PungEngine.group.appendingPathComponent("PungAppUITest")) }
         // (offline in a test, unless the test gives it a stage to join: ios/rack-uitests, testAnIPadJoinsItsPlayersAccount)
         let staged = ProcessInfo.processInfo.environment["PUNG_ACCOUNT_URL"] != nil
+        // (the first start, or the first after an update, plays the ride: decided before Pung writes its rack)
+        Self.moment = LaunchMoment.decide(dataFolder: PungEngine.group.appendingPathComponent(testing ? "PungAppUITest" : "PungApp"))
         PungEngine.start(data: testing ? "PungAppUITest" : "PungApp", appBundle: Bundle.main.bundleURL, port: 7812,
                          offline: testing && !staged, playsDefaultRack: true)
         RackAudio.shared.start()
         RackMIDI.shared.start()
     }
+    /// this start: the first, the first after an update (both ride: LaunchRide.swift), or an ordinary one
+    static var moment = LaunchMoment.ordinary
+
     /// a UI test's look (-pung-look dark|light): the simulator's own setting did not reach the app in a test run
     /// (ios/rack-uitests, testTheRackOverviewForTheOwner); a player's iPad decides it as always (nil)
     static var testLook: ColorScheme? {
@@ -49,12 +54,20 @@ struct AppRoot: View {
     @ObservedObject private var join = SyncJoin.shared
     /// the sections' rail open (names) or folded (icons alone), as the player left it
     @AppStorage("pung.sections.open") private var railOpen = true
+    /// the ride over everything, once per new Pung (LaunchRide.swift)
+    @State private var launch = PungApp.moment
 
     var body: some View {
         HStack(spacing: 0) {
-            SectionRail(tab: $tab, open: $railOpen)
+            SectionRail(tab: $tab, open: $railOpen, store: store)
             tabs
         }
+            .accessibilityHidden(launch != .ordinary)   // (while the ride covers it, VoiceOver reads the ride alone)
+            .overlay {
+                if launch != .ordinary {
+                    LaunchRide(moment: launch, store: store) { launch = .ordinary }
+                }
+            }
             .tint(RackLook.sound)
             .sheet(isPresented: Binding(get: { join.step == .explaining || join.step == .joining }, set: { if !$0 && join.step == .explaining { join.cancel() } })) {
                 SyncExplain()

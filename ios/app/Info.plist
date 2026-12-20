@@ -4,6 +4,9 @@
      the local network, said in the player's words; the background refresh that keeps the library in step. -->
 <plist version="1.0">
 <dict>
+	<!-- the start in Pung's own ground, light or dark as the iPad is (the ride grows out of it: LaunchRide.swift) -->
+	<key>UILaunchScreen</key>
+	<dict><key>UIColorName</key><string>LaunchGround</string></dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pung keeps your presets, stacks, racks and instrument files in step with your other Pungs on this network.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
