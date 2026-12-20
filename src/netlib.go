@@ -452,10 +452,21 @@ func (n *network) scanLibrary() {
 	sort.Strings(ids)
 	sum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
 	ix.Root = hex.EncodeToString(sum[:12])
-	n.libMu.Lock()
-	n.lib = ix
-	n.libMu.Unlock()
+	n.keepLib(ix)
 	n.sums().save()
+}
+
+// keepLib: a scan's index, kept unless a scan that began later has kept its own already. Two scans can run at once (the
+// network's loop and a page's browse), and the one that began first may end last: it stored what the library was
+// before the newest files, and the browser's count of the player's own presets went from three to one between two
+// reads (TestTheCertifiedFilterAndWhatItHides, under a full suite's load, 2026-12-20).
+func (n *network) keepLib(ix *netLibIndex) {
+	n.libMu.Lock()
+	defer n.libMu.Unlock()
+	if n.lib != nil && n.lib.At.After(ix.At) {
+		return
+	}
+	n.lib = ix
 }
 
 // scanDir: one folder of the library, read again only where it has moved
