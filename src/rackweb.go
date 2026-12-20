@@ -58,6 +58,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 			Name   string `json:"name"`
 			Kind   string `json:"kind"`
 			Tags   string `json:"tags,omitempty"`
+			Maker  string `json:"maker,omitempty"` // who made it (and brought it over), as its module.json says
 		}
 		seen := map[string]bool{}
 		var out []mod
@@ -75,6 +76,13 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 				out = append(out, mod{Module: c.module, Name: c.Class.Name, Kind: kind, Tags: c.Class.Category})
 			}
 			h.prov.mu.Unlock()
+		}
+		makers := map[string]string{}
+		for _, m := range scanModules(h.modulesDir) {
+			makers[m.ID] = m.Author
+		}
+		for i := range out {
+			out[i].Maker = makers[out[i].Module]
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 		writeJSON(w, 200, map[string]any{"ok": true, "modules": out})

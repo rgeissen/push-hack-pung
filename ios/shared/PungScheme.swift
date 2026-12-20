@@ -4,7 +4,17 @@
 // and the answer is handed to the web view part by part as Pung writes it, so the live pictures and a window's frames
 // (Server-Sent Events) stream as they do over a socket.
 import Foundation
+import os
 import WebKit
+
+/// what a page of Pung's says went wrong, into the process's log
+final class PageLog: NSObject, WKScriptMessageHandler {
+    static let shared = PageLog()
+    static let log = Logger(subsystem: "live.pung", category: "page")
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        PageLog.log.error("pung page: \(String(describing: m.body), privacy: .public)")
+    }
+}
 
 final class PungScheme: NSObject, WKURLSchemeHandler {
     static let shared = PungScheme()
@@ -16,7 +26,17 @@ final class PungScheme: NSObject, WKURLSchemeHandler {
     static func webView(frame: CGRect) -> WKWebView {
         let c = WKWebViewConfiguration()
         c.setURLSchemeHandler(shared, forURLScheme: "pung")
+        // a page's script errors go to this process's log (Console.app, `log stream`): a page that draws nothing says why
+        let tell = WKUserScript(source: """
+            addEventListener('error', e => webkit.messageHandlers.pung.postMessage('error: ' + e.message + ' at ' + e.filename + ':' + e.lineno));
+            addEventListener('unhandledrejection', e => webkit.messageHandlers.pung.postMessage('rejected: ' + (e.reason && e.reason.message || e.reason)));
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        c.userContentController.addUserScript(tell)
+        c.userContentController.add(PageLog.shared, name: "pung")
         let w = WKWebView(frame: frame, configuration: c)
+        #if DEBUG
+        w.isInspectable = true
+        #endif
         w.isOpaque = false
         w.backgroundColor = UIColor(red: 0.055, green: 0.055, blue: 0.06, alpha: 1)
         return w
@@ -59,6 +79,7 @@ final class PungScheme: NSObject, WKURLSchemeHandler {
             }
             var ctype: UnsafeMutablePointer<CChar>?
             let code = PungServeHead(id, &ctype)
+            PageLog.log.debug("pung scheme: \(method, privacy: .public) \(target, privacy: .public) -> \(code)")
             let type = ctype.map { String(cString: $0) } ?? ""
             free(ctype)
             let resp = HTTPURLResponse(url: url, statusCode: Int(code), httpVersion: "HTTP/1.1",

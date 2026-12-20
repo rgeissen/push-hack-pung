@@ -143,7 +143,7 @@ func (h *Host) reportPlacesHere() reportPlaces {
 		p.PungLog = filepath.Join(os.Getenv("LOCALAPPDATA"), "Pung", "Logs", "pung.log")
 	case onDesktop:
 		p.PungLog = filepath.Join(home, ".local", "state", "Pung", "pung.log") // (agent_desktop.go, where XDG_STATE_HOME is not set)
-	case onMove:
+	case onMove, onIOS:
 		p.PungLog = filepath.Join(h.dataDir, "pung.log")
 		// as a service of Schwung's (Schwung 1.10 on: move/tool/service.sh) the log is Schwung Manager's
 		if id := os.Getenv("SCHWUNG_MODULE_ID"); id != "" {
@@ -171,7 +171,7 @@ func (h *Host) reportPlacesHere() reportPlaces {
 		if roaming, err := os.UserConfigDir(); err == nil {
 			p.LiveConf, p.LiveSub = filepath.Join(roaming, "Ableton"), "Preferences"
 		}
-	case onMove, onDesktop: // (no Live, no push-manager)
+	case onMove, onDesktop, onIOS: // (no Live, no push-manager)
 	default:
 		p.LiveConf, p.PushManager, p.RemoteScript = liveConfigDir, "127.0.0.1:7701", liveAddr
 	}

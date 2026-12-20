@@ -1,8 +1,8 @@
 // The Pung app on an iPad (docs/PUNG-IOS.md): the Pung Rack playing without a host, as Pung.app is the Rack's door on a
 // Mac. Pung runs in this process (its own data folder "PungApp"; presets, stacks, racks and samples shared with the
 // Rack's extension: PungEngine.swift); the iPad's audio output plays the Rack (pung_host_render from an
-// AVAudioSourceNode), every MIDI keyboard the iPad sees plays its chains (pung_host_midi), and the window is Pung's
-// own page on the Rack.
+// AVAudioSourceNode), every MIDI keyboard the iPad sees plays its chains (pung_host_midi), and the window is the Rack,
+// native (ios/shared/Rack), as the plugin's is.
 import AVFoundation
 import CoreMIDI
 import SwiftUI
@@ -16,18 +16,8 @@ struct PungApp: App {
         RackMIDI.shared.start()
     }
     var body: some Scene {
-        WindowGroup { PungPage().ignoresSafeArea(edges: .bottom).background(Color(red: 0.055, green: 0.055, blue: 0.06)) }
+        WindowGroup { RackScreen(store: RackStore(base: "/api/rack")) }
     }
-}
-
-/// Pung's own page, on the Rack (pung://: no port, PungScheme.swift)
-struct PungPage: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView {
-        let w = PungScheme.webView(frame: .zero)
-        w.load(URLRequest(url: PungScheme.rack))
-        return w
-    }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
 /// the iPad's audio output: the Rack is rendered block by block on the output's own thread

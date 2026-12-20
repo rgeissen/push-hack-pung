@@ -50,6 +50,9 @@ var (
 	// kindLinux: a Linux computer (docs/PUNG-LINUX.md): a computer as a Mac and a PC are, with no count; chosen by
 	// the build (deployment_desktop.go), since a Push is a Linux machine too
 	kindLinux = deploymentKind{Kind: "linux", Name: "Linux", RoomLearned: true, FreeShare: 100}
+	// kindIPad: an iPad (docs/PUNG-IOS.md): Pung inside the app and inside the Pung Rack's plugin, beside its host on
+	// the player's own device, as on a computer; no Live, no Push surface, no Max for Live. Go names its system "ios".
+	kindIPad = deploymentKind{Kind: "ipad", Name: "iPad", RoomLearned: true, FreeShare: 100}
 )
 
 // here: the kind this Pung runs on. (A variable: the tests look at a Mac's limits from a Push's build.)
@@ -61,6 +64,9 @@ func kindOf(goos string) deploymentKind {
 	}
 	if goos == "windows" {
 		return kindPC
+	}
+	if goos == "ios" {
+		return kindIPad
 	}
 	return kindPush
 }
@@ -74,7 +80,13 @@ var onWindows = runtime.GOOS == "windows"
 
 // onComputer: a Mac, a Windows PC or a Linux computer (onDesktop, a build's: deployment_desktop.go): Pung beside a
 // host on the player's own machine, answering that machine alone (place_*.go), not a Push.
-var onComputer = onMac || onWindows || onDesktop
+var onComputer = onMac || onWindows || onDesktop || onIOS
+
+// onIOS: an iPad (kindIPad). A computer in every way the Push is not (onComputer), and like a Linux computer it has no
+// Live: no Remote Script to put in place, no sequencer port of Pung's own, no Max for Live faces. Before this, Go's
+// "ios" fell through to a Push: the app's Pung said a pairing code to pung.live, looked for push-manager and Live's
+// Remote Script (seen in the simulator, 2026-12-20).
+var onIOS = runtime.GOOS == "ios"
 
 // limits: what this deployment carries, as /api/system answers it.
 func (k deploymentKind) limits() map[string]any {

@@ -52,6 +52,46 @@
 			isa = PBXBuildFile;
 			fileRef = A9410DCDC453B8582421EDD6;
 		};
+		CBDCC149F779DCA578148F30 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackStore.swift";
+			sourceTree = "<group>";
+		};
+		55CC0B6DB87917BCD5F8DD81 = {
+			isa = PBXBuildFile;
+			fileRef = CBDCC149F779DCA578148F30;
+		};
+		C298FA61E85D001B5B09C66E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackLook.swift";
+			sourceTree = "<group>";
+		};
+		C579C8520A2798E05F8E0907 = {
+			isa = PBXBuildFile;
+			fileRef = C298FA61E85D001B5B09C66E;
+		};
+		F222449577AE1B4E659CBDE0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/PanelView.swift";
+			sourceTree = "<group>";
+		};
+		6451BBA752565704CED5F875 = {
+			isa = PBXBuildFile;
+			fileRef = F222449577AE1B4E659CBDE0;
+		};
+		E2175A1F9064F20804AE2D06 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackScreen.swift";
+			sourceTree = "<group>";
+		};
+		9BAEF74D442CC4D5FB513751 = {
+			isa = PBXBuildFile;
+			fileRef = E2175A1F9064F20804AE2D06;
+		};
 		771F416CCE24F434A73CCE86 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -65,6 +105,10 @@
 				ED07DD88834F835B86762C5B,
 				A9E37E3CE1595DBF2F4DD155,
 				A9410DCDC453B8582421EDD6,
+				CBDCC149F779DCA578148F30,
+				C298FA61E85D001B5B09C66E,
+				F222449577AE1B4E659CBDE0,
+				E2175A1F9064F20804AE2D06,
 				"771F416CCE24F434A73CCE86",
 			);
 			path = app;
@@ -77,6 +121,10 @@
 				"059E26CD2EAAFDDD03132206",
 				"6D26405CD795234B7FDF8F98",
 				BB680045FAB45E07BD497664,
+				"55CC0B6DB87917BCD5F8DD81",
+				C579C8520A2798E05F8E0907,
+				"6451BBA752565704CED5F875",
+				"9BAEF74D442CC4D5FB513751",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -225,6 +273,46 @@
 			isa = PBXBuildFile;
 			fileRef = AD7EED212E4D3B07D3DCAB56;
 		};
+		D4F1392FFC5FD6F3C5B566DB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackStore.swift";
+			sourceTree = "<group>";
+		};
+		39D9F55AEDA17383237D5CF7 = {
+			isa = PBXBuildFile;
+			fileRef = D4F1392FFC5FD6F3C5B566DB;
+		};
+		58217762A75A92F407673C68 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackLook.swift";
+			sourceTree = "<group>";
+		};
+		4C684DD680333508C1042E83 = {
+			isa = PBXBuildFile;
+			fileRef = "58217762A75A92F407673C68";
+		};
+		C24D031F568A8D892F699F95 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/PanelView.swift";
+			sourceTree = "<group>";
+		};
+		7C7D2D9F1E8662C2154BE413 = {
+			isa = PBXBuildFile;
+			fileRef = C24D031F568A8D892F699F95;
+		};
+		0AB478A13C71488E65372544 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackScreen.swift";
+			sourceTree = "<group>";
+		};
+		5237F21DDE218C14C74389A6 = {
+			isa = PBXBuildFile;
+			fileRef = "0AB478A13C71488E65372544";
+		};
 		A17E81AB04E57C69B51A7D31 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -245,6 +333,10 @@
 				ADA0EFEE2D9FD4088694AE4D,
 				B8FD68F2FF37CBA89DD131AD,
 				AD7EED212E4D3B07D3DCAB56,
+				D4F1392FFC5FD6F3C5B566DB,
+				"58217762A75A92F407673C68",
+				C24D031F568A8D892F699F95,
+				"0AB478A13C71488E65372544",
 				A17E81AB04E57C69B51A7D31,
 				C59723793C94C4BFA1CF1358,
 			);
@@ -260,6 +352,10 @@
 				B01B57E06A52529FCAC2330A,
 				AECE7FD318A0B32E5B8EEE5C,
 				"459CEE5D1F5E24B0F5A00A05",
+				"39D9F55AEDA17383237D5CF7",
+				"4C684DD680333508C1042E83",
+				"7C7D2D9F1E8662C2154BE413",
+				"5237F21DDE218C14C74389A6",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

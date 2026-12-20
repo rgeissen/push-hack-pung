@@ -180,3 +180,53 @@ func TestAnInstrumentsFirstEightControlsAreLivesFirstBank(t *testing.T) {
 		t.Fatalf("controls %v, want %v", got, want)
 	}
 }
+
+// A chain is moved in the list as a hand drags it (the iPad's Rack: its list's handle), and keeps what it is.
+func TestAChainMovesToItsNewPlace(t *testing.T) {
+	h := &Host{dataDir: t.TempDir()}
+	id, r := h.newInstanceRack()
+	defer h.freeInstanceRack(id)
+	for i := 0; i < 2; i++ {
+		if _, err := r.addChain(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.mu.Lock()
+	for i, n := range []string{"Lead", "Pad", "Bass"} {
+		r.chains[i].Name = n
+	}
+	bass := r.chains[2].ID
+	r.mu.Unlock()
+	names := func() string {
+		var out []string
+		for _, c := range r.view().Chains {
+			out = append(out, c.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	to := 0
+	if err := r.setChain(bass, rackChainSet{To: &to}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "Bass,Lead,Pad" {
+		t.Fatalf("after moving Bass first: %s", got)
+	}
+	to = 9 // (beyond the end: the last place)
+	if err := r.setChain(bass, rackChainSet{To: &to}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "Lead,Pad,Bass" {
+		t.Fatalf("after moving Bass last: %s", got)
+	}
+}
+
+// An iPad is an iPad: Go names its system "ios", which once fell through to a Push, and the app's Pung said a pairing
+// code to pung.live and looked for push-manager and Live (docs/PUNG-IOS.md).
+func TestAnIPadIsNotTakenForAPush(t *testing.T) {
+	if k := kindOf("ios"); k.Kind != "ipad" {
+		t.Fatalf("ios is %q", k.Kind)
+	}
+	if k := kindOf("linux"); k.Kind != "push" {
+		t.Fatalf("a Push's build is %q", k.Kind)
+	}
+}

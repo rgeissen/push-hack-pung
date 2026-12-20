@@ -1,0 +1,229 @@
+// The Pung Rack's native face on an iPad (docs/PUNG-IOS.md, "The design", 3; the owner chose Split, 2026-12-20): what it
+// shows comes from Pung in this process (pung://, PungScheme.call), the same calls the Rack's page makes (src/rackweb.go,
+// src/rackstack.go): the rack as it stands, what moves (levels, keys held, load) ten times a second, the instruments that
+// may stand in a chain. Nothing about an instrument is decided here: its panel, its sounds and its modulation are Pung's
+// own drawing (PanelView), as on every other hardware.
+import Foundation
+import Observation
+
+struct RackDevice: Decodable, Identifiable, Hashable {
+    let id: Int
+    let n: Int            // the device number the rest of Pung's API knows it by (-1: not made yet)
+    let module: String
+    let kind: String      // midi_fx | instrument | audio_fx
+    let name: String
+    let bypass: Bool
+    let sound: String?
+}
+
+struct RackChain: Decodable, Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let devices: [RackDevice]
+    let source: Int
+    let channel: Int      // -1: any
+    let keyLo: Int
+    let keyHi: Int
+    let velLo: Int
+    let velHi: Int
+    let transpose: Int
+    let gainDb: Double
+    let pan: Double
+    let mute: Bool
+    let solo: Bool
+    let limiter: Bool?
+
+    var instrument: RackDevice? { devices.first { $0.kind == "instrument" } }
+}
+
+struct RackLoad: Decodable, Hashable {
+    let share: Double
+    let voices: Int?
+}
+
+struct RackDoc: Decodable {
+    let possible: Bool?
+    let on: Bool?
+    let name: String?
+    let tempo: Double?
+    let chains: [RackChain]?
+    let master: RackChain?
+    let load: RackLoad?
+    let error: String?
+}
+
+struct RackMoving: Decodable {
+    struct Chain: Decodable { let id: Int; let meter: Double; let notes: Int; let held: [Int]? }
+    let gen: UInt64?
+    let chains: [Chain]?
+    let master: Double?
+    let load: RackLoad?
+}
+
+struct RackModule: Decodable, Identifiable, Hashable {
+    let module: String
+    let name: String
+    let kind: String
+    let tags: String?
+    let maker: String?
+    var id: String { module + "/" + kind }
+}
+
+/// the three kinds, in the words a player reads (CLAUDE.md, "Words": Sound, Audio FX, MIDI FX)
+enum RackKind: String, CaseIterable, Identifiable {
+    case midi = "midi_fx", sound = "instrument", audio = "audio_fx"
+    var id: String { rawValue }
+    var title: String { switch self { case .midi: "MIDI FX"; case .sound: "Sound"; case .audio: "Audio FX" } }
+}
+
+@MainActor @Observable
+final class RackStore {
+    /// "/api/rack" (the app's own rack) or "/api/racks/<n>" (a plugin instance's)
+    let base: String
+    private(set) var doc: RackDoc?
+    private(set) var levels = [Int: Double]()       // chain id -> its meter now (0..1)
+    private(set) var held = [Int: Int]()            // chain id -> keys held now
+    private(set) var masterLevel = 0.0
+    private(set) var load = 0.0
+    private(set) var modules = [RackModule]()
+    /// the chain shown on the right
+    var selection: Int?
+    /// what Pung refused last, said where the player looks (cleared by the next thing that works)
+    var problem: String?
+    /// a long change under way ("Adding Braids"): said while it runs, and the controls that would queue behind it wait
+    private(set) var doing: String?
+    private var gen: UInt64 = .max
+    private var loop: Task<Void, Never>?
+
+    init(base: String) { self.base = base }
+
+    var chains: [RackChain] { doc?.chains ?? [] }
+    var ready: Bool { doc != nil }
+    func chain(_ id: Int?) -> RackChain? { chains.first { $0.id == id } }
+
+    /// starts reading (while shown) and stops when the view goes
+    func start() {
+        guard loop == nil else { return }
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.tick()
+                try? await Task.sleep(for: .milliseconds(self.doc == nil ? 400 : 100))
+            }
+        }
+    }
+
+    func stop() { loop?.cancel(); loop = nil }
+
+    // ---- reading ----------------------------------------------------------------------------------------------
+
+    private func tick() async {
+        guard let m: RackMoving = await Self.get(base + "/moving") else { return }
+        var lv = [Int: Double](), hd = [Int: Int]()
+        for c in m.chains ?? [] { lv[c.id] = c.meter; hd[c.id] = c.held?.count ?? 0 }
+        levels = lv
+        held = hd
+        masterLevel = m.master ?? 0
+        load = m.load?.share ?? 0
+        if let g = m.gen, g != gen || doc == nil {
+            gen = g
+            await refresh()
+        }
+        if modules.isEmpty, doc != nil {
+            struct List: Decodable { let modules: [RackModule]? }
+            if let l: List = await Self.get(base + "/modules") { modules = l.modules ?? [] }
+        }
+    }
+
+    func refresh() async {
+        guard let d: RackDoc = await Self.get(base) else { return }
+        doc = d
+        if chain(selection) == nil { selection = chains.first?.id }
+    }
+
+    // ---- changing ---------------------------------------------------------------------------------------------
+
+    /// one change of the rack: said while it runs if it is a long one, its refusal said after, the rack read again
+    @discardableResult
+    private func change(_ say: String?, _ method: String, _ path: String, _ body: [String: Any] = [:]) async -> [String: Any]? {
+        if let say {
+            if doing != nil { return nil }   // (one long change at a time: a second would queue behind it)
+            doing = say
+        }
+        defer { if say != nil { doing = nil } }
+        let (code, reply) = await Self.send(method, base + path, body)
+        if code != 200 {
+            problem = (reply["error"] as? String) ?? (code == 0 ? "Pung is still starting." : "That did not work (\(code)).")
+            return nil
+        }
+        problem = nil
+        await refresh()
+        return reply
+    }
+
+    func set(_ chain: Int, _ fields: [String: Any]) async { await change(nil, "POST", "/chains/\(chain)", fields) }
+    func setMaster(_ fields: [String: Any]) async { await change(nil, "POST", "/chains/0", fields) }
+
+    /// a new chain, with an instrument when one is given; it is shown at once
+    func newChain(_ module: RackModule? = nil) async {
+        let before = Set(chains.map(\.id))
+        await change(module.map { "Adding \($0.name)" } ?? "Adding a chain", "POST", "/chains", ["module": module?.module ?? ""])
+        if let new = chains.first(where: { !before.contains($0.id) }) { selection = new.id }
+    }
+
+    func add(_ module: RackModule, to chain: Int) async {
+        await change("Adding \(module.name)", "POST", "/chains/\(chain)/devices", ["module": module.module, "kind": module.kind])
+    }
+
+    func remove(_ device: RackDevice) async { await change("Removing \(device.name)", "DELETE", "/devices/\(device.id)") }
+    func bypass(_ device: RackDevice, _ on: Bool) async { await change(nil, "POST", "/devices/\(device.id)", ["bypass": on]) }
+    func move(_ device: RackDevice, to: Int) async { await change(nil, "POST", "/devices/\(device.id)", ["to": to]) }
+    func move(chain: Int, to: Int) async { await change(nil, "POST", "/chains/\(chain)", ["to": to]) }
+    func delete(chain: Int) async { await change("Removing the chain", "DELETE", "/chains/\(chain)") }
+
+    // ---- the calls, off the main thread ------------------------------------------------------------------------
+
+    nonisolated private static func get<T: Decodable>(_ path: String) async -> T? {
+        await Task.detached(priority: .userInitiated) {
+            let (code, body) = PungScheme.call("GET", path)
+            guard code == 200 else { return nil }
+            let d = JSONDecoder()
+            d.keyDecodingStrategy = .convertFromSnakeCase
+            return try? d.decode(T.self, from: body)
+        }.value
+    }
+
+    nonisolated private static func send(_ method: String, _ path: String, _ body: [String: Any]) async -> (Int, [String: Any]) {
+        let data = (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)
+        return await Task.detached(priority: .userInitiated) {
+            let (code, reply) = PungScheme.call(method, path, data)
+            return (code, ((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]) ?? [:])
+        }.value
+    }
+}
+
+// ---- how the rack's facts read --------------------------------------------------------------------------------
+
+enum RackText {
+    static let noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+    /// a key as a player names it (C3 is 60, as Ableton has it)
+    static func note(_ n: Int) -> String { noteNames[((n % 12) + 12) % 12] + String(n / 12 - 2) }
+
+    static func zone(_ c: RackChain) -> String {
+        let ch = c.channel < 0 ? "Any channel" : "Ch \(c.channel + 1)"
+        let keys = (c.keyLo == 0 && c.keyHi == 127) ? "all keys" : "\(note(c.keyLo))–\(note(c.keyHi))"
+        return "\(ch) · \(keys)"
+    }
+
+    static func db(_ v: Double) -> String { v <= -60 ? "−∞ dB" : String(format: "%@%.1f dB", v < 0 ? "−" : "", abs(v)).replacingOccurrences(of: ".0 dB", with: " dB") }
+    static func pan(_ v: Double) -> String { abs(v) < 0.01 ? "C" : (v < 0 ? "L" : "R") + "\(Int((abs(v) * 50).rounded()))" }
+
+    /// what VoiceOver says of a chain
+    static func spoken(_ c: RackChain) -> String {
+        var s = "\(c.name), \(zone(c)), level \(db(c.gainDb))"
+        if let i = c.instrument { s += ", \(i.name)" }
+        if c.mute { s += ", muted" }
+        if c.solo { s += ", solo" }
+        return s
+    }
+}

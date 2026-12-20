@@ -888,6 +888,7 @@ type rackChainSet struct {
 	Mute      *bool    `json:"mute"`
 	Solo      *bool    `json:"solo"`
 	Limiter   *bool    `json:"limiter"` // the master's
+	To        *int     `json:"to"`      // its new place among the chains (0: the first), as a list is reordered by hand
 }
 
 func clampi(v, lo, hi int) int {
@@ -965,6 +966,16 @@ func (r *rack) setChain(id int, s rackChainSet) error {
 	}
 	if s.Solo != nil {
 		c.Solo = *s.Solo
+	}
+	if s.To != nil {
+		to := clampi(*s.To, 0, len(r.chains)-1)
+		for i, x := range r.chains {
+			if x == c && i != to {
+				r.chains = append(r.chains[:i], r.chains[i+1:]...)
+				r.chains = append(r.chains[:to], append([]*rackChain{c}, r.chains[to:]...)...)
+				break
+			}
+		}
 	}
 	r.publishLocked()
 	r.saveSoon()

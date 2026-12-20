@@ -6,6 +6,7 @@
 import AudioToolbox
 import AVFoundation
 import CoreAudioKit
+import SwiftUI
 import WebKit
 
 // the Rack's own Pung: its folder "Pung", the containing app's instruments (Pung.app/PlugIns/PungRack.appex -> Pung.app).
@@ -230,8 +231,8 @@ public class PungRackAudioUnit: AUAudioUnit {
 }
 
 public class PungRackViewController: AUViewController, AUAudioUnitFactory {
-    private var web: WKWebView?
     private var unit: PungRackAudioUnit?
+    private var shown: UIViewController?
 
     public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
         let u = try PungRackAudioUnit(componentDescription: componentDescription, options: [])
@@ -239,19 +240,29 @@ public class PungRackViewController: AUViewController, AUAudioUnitFactory {
         return u
     }
 
-    // the window is this instance's rack on the Rack's own page (its chains, the dock, an instrument's panel), served by
-    // Pung in this process (pung://pung/?rack=<n>#rack)
+    // the window: this instance's rack, native (ios/shared/Rack: Split, the owner's choice), Pung's own panel for each
+    // instrument inside it; while Pung starts, that is said
     public override func viewDidLoad() {
         super.viewDidLoad()
-        let w = PungScheme.webView(frame: view.bounds)
-        w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(w)
-        web = w
+        view.backgroundColor = UIColor(hex: 0x0b0c0d)
+        put(UIHostingController(rootView: RackWaiting()))
         show()
     }
 
     private func show() {
-        guard let w = web, let u = unit else { return }
-        u.whenRack { id in w.load(URLRequest(url: PungScheme.rack(id))) }
+        guard isViewLoaded, let u = unit else { return }
+        u.whenRack { [weak self] id in
+            self?.put(UIHostingController(rootView: RackScreen(store: RackStore(base: "/api/racks/\(id)"))))
+        }
+    }
+
+    private func put(_ vc: UIViewController) {
+        if let old = shown { old.willMove(toParent: nil); old.view.removeFromSuperview(); old.removeFromParent() }
+        addChild(vc)
+        vc.view.frame = view.bounds
+        vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(vc.view)
+        vc.didMove(toParent: self)
+        shown = vc
     }
 }

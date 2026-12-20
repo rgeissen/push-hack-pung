@@ -19,6 +19,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -65,7 +66,12 @@ type scoutResult struct {
 var scoutSem = make(chan struct{}, 1) // (a survey runs its children itself)
 
 // scoutExe: the binary a walk runs (tests replace it).
-var scoutExe = func() (string, error) { return os.Executable() }
+var scoutExe = func() (string, error) {
+	if onIOS { // (an iPad's process may not start another, and Pung's program there is the whole app: docs/PUNG-IOS.md)
+		return "", errors.New("an iPad starts no other process")
+	}
+	return os.Executable()
+}
 
 // scoutJobFor: the walk that names the device's list as it is now.
 func (lib *soundLib) scoutJobFor(d *device, pl presetList, fv *factoryView) scoutJob {

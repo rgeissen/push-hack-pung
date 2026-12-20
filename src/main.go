@@ -245,7 +245,7 @@ func main() {
 	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
-	if onComputer {
+	if onComputer && !onIOS {
 		// a device's frames and the Push's controls for the Max for Live devices (face.go, livewrap.go):
 		// a computer's alone. On a Push the page answers the whole home network, and anybody there could
 		// keep it encoding and writing frames to its flash (the review of 2026-12-03)
@@ -283,8 +283,8 @@ func main() {
 	} else {
 		log.Printf("http: no port; the page is served in the process (inproc.go)")
 	}
-	// a face's turns over UDP (face.go): a computer's Max for Live devices
-	if onComputer {
+	// a face's turns over UDP (face.go): a computer's Max for Live devices (none on an iPad)
+	if onComputer && !onIOS {
 		go h.serveFaceUDP(cfg.Port)
 	}
 	// the same over https, where this deployment has a certificate (secure.go)
@@ -340,7 +340,7 @@ func main() {
 	// the Push's own sequencer port, for Live there, after its USB-A port has settled. A Linux computer has the
 	// sequencer too, but no Live on it: its keyboards are the rack's (rackaudio_desktop.c), and a port of Pung's own
 	// would only stand among them
-	if !onDesktop {
+	if !onDesktop && !onIOS {
 		alsaseq.WaitForBootSettle()
 		if err := h.openPort(); err != nil && !onComputer { // (a computer has no such port: Live reaches a device through the plugin)
 			log.Printf("midi: %v (slots play, but Live cannot reach them)", err)

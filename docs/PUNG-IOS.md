@@ -349,3 +349,24 @@ steps: the listing, the privacy answers, the age rating).
   - The whole of it runs with `ios/run-hosttest.sh` (builds, puts the kept rack in place, runs the host, ends 0 when
     everything held). Not yet: an iPad host by hand (AUM, GarageBand, Logic for iPad), MIDI 2.0 from a host, a host
     asking the plugin's latency (`latency`: the rate converter's few frames, not said yet).
+- **The Rack's native face, first build (2026-12-20; Split, the owner's choice).** `ios/shared/Rack/`: `RackStore`
+  (the rack and what moves ten times a second, the instruments that may stand in a chain with their makers, every
+  change through Pung's in-process calls, a long one said while it runs, a refusal said after), `RackScreen` (the chains
+  in a sidebar list: zone, signal path with the kinds' colours, meter, swipe to delete, drag to reorder, a context menu;
+  the chain on the right: name and zone, Channel & keys, the signal path as cards with their makers, the instrument's
+  own panel at the whole width, its level and pan with a detent at 0 dB and the centre, mute and solo; the Mixer one tap
+  away; the add sheet by kind with search; Channel & keys as a form; keyboard: ⌘N, ⌘K, ⌘1, ⌘2), `PanelView` (Pung's own
+  drawing of the instrument, its sounds and modulation in it, "Loading …" said until its first frame), `RackLook`
+  (Pung's colours, light and dark). The plugin's window and the app both show it. New in core for it: the maker in
+  `/api/rack/modules`, a chain moved with `to` (`TestAChainMovesToItsNewPlace`). **Seen in the simulator** with four
+  chains (screenshots). Not yet: duplicating a chain, the pictures in the add sheet (asked of `/screens`, not seen),
+  Stage's pages stacked under the panel (the panel shows one page at a time, with its own tabs), VoiceOver walked by ear.
+- **A fault the face found (2026-12-20): an iPad taken for a Push, and the app starting itself again and again.** Go
+  names an iPad's system "ios", which fell through to a Push (`kindOf`): the app's Pung said a pairing code to pung.live
+  (answered 429), looked for push-manager and Live's Remote Script. And the sound-list walk and the clip render start
+  Pung's own program as a child (`scout.go`, `clips.go`): on an iPad that program is the whole app, so every child was a
+  whole Pung, with children of its own: 101 of them ran in the simulator, all saying their code to pung.live. Fixed: an
+  iPad is `kindIPad` and `onComputer` with no Live, no Remote Script, no sequencer port, no Max for Live faces
+  (`onIOS`); `scoutExe` refuses on an iPad, so the walk and the clips step aside there (to be done in the process, as
+  the probe is). `TestAnIPadIsNotTakenForAPush`. The simulator's orphans were ended by their own pids (the Mac's own
+  Pung left alone). Seen after: one process, one start, no call to pung.live.
