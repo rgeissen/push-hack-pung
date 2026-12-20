@@ -18,6 +18,14 @@ A=$B/Pung.xcarchive/Products/Applications/Pung.app
 [ -d "$A" ] && codesign --force --sign - --entitlements ios/rack-au/rack-au.entitlements "$A/PlugIns/PungRack.appex" \
   && codesign --force --sign - --entitlements ios/app/app.entitlements "$A"
 [ -d $B/Pung.xcarchive ] || { echo "no archive" >&2; exit 1; }
+# what the app starts with must be its own (build 5, 2026-12-20: two stale probe records, so two instruments were probed
+# at every start, and neither screen files nor pictures): the records match every instrument, and each has its pictures
+STALE=$(python3 ios/probe-check.py "$A" build/ios/probes.json "$(cat VERSION)")
+[ -z "$STALE" ] || { echo "probe records older than their instruments: $STALE (ios/probe-pack.sh after a simulator build)" >&2; exit 1; }
+NOPIC=$(python3 -c "import json,os,sys;a=sys.argv[1];i=json.load(open(a+'/screens/index.json'));r=a+'/modules';sysm=lambda d:json.load(open(d+'/module.json')).get('component_type')=='system';print(' '.join(sorted(m for k in os.listdir(r) if k!='chain' and os.path.isdir(r+'/'+k) for m in os.listdir(r+'/'+k) if os.path.isdir(r+'/'+k+'/'+m) and not sysm(r+'/'+k+'/'+m) and m not in i)))" "$A" 2>&1)
+# a MIDI FX plays through Pung's MIDI sink: without it no chain with a MIDI FX makes a sound (build 5)
+[ -d "$A/modules/sound_generators/midi-sink" ] && ls "$A/Frameworks" | grep -q '^PM_midi_sink' || { echo "the app has no MIDI sink" >&2; exit 1; }
+[ -z "$NOPIC" ] || { echo "instruments without pictures in the app: $NOPIC (make screens in core)" >&2; exit 1; }
 DEST=upload; [ "${1:-}" = --no-upload ] && DEST=export
 cat > $B/export.plist <<PL
 <?xml version="1.0" encoding="UTF-8"?>

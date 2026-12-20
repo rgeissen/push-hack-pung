@@ -28,7 +28,7 @@ final class SyncFacts: ObservableObject {
     var symbol: String {
         guard let d = doc, d.registered, d.on else { return "icloud.slash" }
         if d.summary == "Bringing in" { return "arrow.triangle.2.circlepath" }
-        return d.summary == "In step" || d.summary == "Alone" ? "checkmark.icloud" : "exclamationmark.icloud"
+        return d.summary == "In step" || d.summary == "In your account" ? "checkmark.icloud" : "exclamationmark.icloud"
     }
 
     /// what the mark says, with when the app last looked (the plugin's view of it may be older)

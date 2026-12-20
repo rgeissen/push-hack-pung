@@ -517,6 +517,24 @@ func (w *winView) input(ev winEvent) {
 		}
 		u.sel = ev.Meta || (ev.Ctrl && ev.E != "down")
 	}
+	if ev.E == "sounds" { // the list, or the panel, as a switch outside the window says (the iPad's Panel | Sounds, the
+		// Rack dock's Sounds): only what is not so already, so a switch pressed again, or its page loaded again, never
+		// turns it the other way (Enter does: it opens the list from the panel and keeps a sound in the list; build 5)
+		in := u.view == "sounds" && u.sb != nil
+		openIt := ev.On && !in && (u.view == "chain" || u.view == "") && u.hasSounds()
+		if !ev.On && in {
+			u.closeSounds(true) // (the sound heard is kept, as Enter keeps it; Escape in the list is the sound from before)
+		}
+		if openIt && (!u.open || u.view == "") {
+			u.open = true
+		}
+		u.mu.Unlock()
+		if openIt {
+			w.press(push3.CCJogPress)
+		}
+		u.wake()
+		return
+	}
 	// the pointer is in the window while it says where it is (the sound's tag is shown then: sounds_win.go)
 	switch ev.E {
 	case "down", "move", "wheel":

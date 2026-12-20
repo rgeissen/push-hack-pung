@@ -43,6 +43,14 @@ for src in braids/macro_oscillator.cc braids/analog_oscillator.cc braids/digital
 done
 $CXX -dynamiclib -o "$OUT/modules/sound_generators/braids/dsp.so" "$OBJ"/braids/*.o -lm
 for f in module.json help.json; do [ -f "$B/src/$f" ] && cp "$B/src/$f" "$OUT/modules/sound_generators/braids/"; done
+echo "== midi-sink ($WHERE)"
+# Pung's own MIDI sink (src/sink): the instrument a MIDI FX device's chain plays into, which hands its notes on to the
+# chain's Sound (devices.go, sinkModule; the Rack: rack_rt.c take_out). Build 5 carried none, so a chain with a MIDI FX
+# made no sound on the owner's iPad (2026-12-20)
+mkdir -p "$OUT/modules/sound_generators/midi-sink"
+$CC -g -O2 -dynamiclib "$ROOT/src/sink/midi_sink.c" -o "$OUT/modules/sound_generators/midi-sink/dsp.so" -I"$S/src"
+cp "$ROOT/src/sink/module.json" "$OUT/modules/sound_generators/midi-sink/"
+codesign -s - -f "$OUT/modules/sound_generators/midi-sink/dsp.so" 2>/dev/null
 echo "== render-check ($WHERE)"
 $CC -O2 -o "$OUT/render-check" scripts/render-check.c -I"$S/src" -lm -lpthread -ldl
 codesign -s - -f "$OUT/render-check" "$OUT/modules/chain/dsp.so" "$OUT/modules/sound_generators/braids/dsp.so" 2>/dev/null

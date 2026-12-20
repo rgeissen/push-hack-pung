@@ -477,3 +477,36 @@ steps: the listing, the privacy answers, the age rating).
     reports "Dynamic Type partially unsupported" once per tab with no element (it shows the Large Content Viewer
     instead), said and not counted. Once in three runs the add sheet reported two "Dynamic Type unsupported" findings
     with no element, gone in the two runs after: not explained, and counted if they come back.
+- **Build 5 on the owner's iPad (2026-12-20), and what was wrong with it.** Five faults the stage never showed, each
+  fixed with the test that would have caught it:
+  - *"Pung is starting" for about two minutes, at every start.* Two instruments (Magneto, Streamrtsp) write into their
+    own folder when they load (a `.meta`, a log). A probe record's key was read AFTER the probe, so it named files the
+    app's read-only folder on an iPad never has: the shipped records never matched, those two were probed at every
+    start in Pung's own process, and a stale shipped record also replaced the good one the cache had written. Now the
+    key is the instrument's from before its probe (`TestAnInstrumentThatWritesIntoItsFolderIsProbedOnce`), an iPad never
+    probes at a start what the app has a record of (`TestTheAppsProbeRecordsSpareEveryStart`), `ios/probe-pack.sh` sets
+    the app's own records aside while it makes new ones, and `ios/testflight.sh` refuses records that do not match the
+    archive's instruments (`ios/probe-check.py`, the same key as Pung's). Measured in the simulator: no probe at a start,
+    over build 5's data, again, and fresh; the Rack playing 0.5 to 1.3 s after Pung starts. The key holds the version:
+    a new Pung version needs `ios/probe-pack.sh` again (the check says so).
+  - *No pictures when choosing an instrument, and no instrument's own faceplate.* The app carried neither the pictures
+    (`build/screens`) nor the screen files (`overrides/<id>/push_ui.js`): every instrument played on Pung's default
+    pages, and pictures came only once Pung had drawn them, 45 s after a start. `ios/embed-instruments.sh` puts both in
+    the app for its instruments (38 screen files, pictures of all 84), Pung on an iPad looks for them beside `modules/`
+    (`shippedDir`, the plugin runs from a bundle of its own), and `ios/testflight.sh` refuses an instrument without
+    pictures.
+  - *Panel | Sounds stuck.* The switch loaded the page again with `?sounds=1`, which pressed Enter: Enter opens the list
+    from the panel and KEEPS a sound in the list, and Pung holds the window's state, so from the second press on the
+    switch worked the other way round. A window event `sounds` (`winview.go`) shows the list or the panel whatever it
+    shows now; the switch and the Rack dock's Sounds on a Mac use it (`TestWindowSoundsSwitchNeverTurnsItBack`; the UI
+    test compares the panel's pictures over Sounds, Panel, Sounds, Panel).
+  - *A turn of a control scrolled the chain's view with it.* The panel stands in a SwiftUI `ScrollView`, whose pan took
+    the same drag (the page's `touch-action: none` cannot reach it). A drag that starts on the panel is the instrument's:
+    the scroll views around it wait for it (`PanelView.swift`, `holder`).
+  - *"This iPad could not join (200)".* The owner's account held no other Pung: the iPad joined, and Pung's
+    `registered` means "in an account WITH another of its Pungs". The register call answers `in_account` as well, and
+    the app judges joining and its mark by it (`TestAnAccountsFirstPungIsInItAlone`); the stage always had two Macs.
+  - *A chain with a MIDI FX made no sound.* A MIDI FX device plays into Pung's MIDI sink (`src/sink`), which hands its
+    notes to the chain's Sound; the app carried no sink. `ios/build-proof.sh` builds it, `ios/testflight.sh` refuses an
+    app without it, and `HOSTTEST_MIDIFX=<id>` puts a MIDI FX before Braids in the host test (Super Arp: silent on
+    build 5's modules, peak 0.000, where Braids alone gave 0.379).

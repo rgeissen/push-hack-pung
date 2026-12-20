@@ -689,3 +689,38 @@ func TestWindowSoundsPressShape(t *testing.T) {
 		}
 	}
 }
+
+// A switch outside the window (the iPad's Panel | Sounds, the Rack dock's Sounds) says what the window shows, whatever it
+// shows now: Sounds again leaves the list standing, Panel closes it once and then does nothing. Build 5 on the owner's
+// iPad pressed Enter for Sounds, which in the list keeps the sound and closes it: the switch worked the other way round
+// from the second time on (2026-12-20).
+func TestWindowSoundsSwitchNeverTurnsItBack(t *testing.T) {
+	w, u, _ := winBrowser(t)
+	kept := make(chan bool, 4)
+	stub := soundsKept
+	defer func() { soundsKept = stub }()
+	soundsKept = func(*soundLib, *device, *soundRef) error { kept <- true; return nil } // (Panel keeps the sound heard: no device here to load it on)
+	u.view = "sounds"
+	for i := 0; i < 2; i++ {
+		w.input(winEvent{E: "sounds", On: true, X: -1, Y: -1})
+		if u.view != "sounds" || u.sb == nil {
+			t.Fatalf("Sounds pressed while the list shows (%d): the view is %q", i+1, u.view)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		w.input(winEvent{E: "sounds", On: false, X: -1, Y: -1})
+		if u.view != "chain" || u.sb != nil {
+			t.Fatalf("Panel pressed (%d): the view is %q, the list %v", i+1, u.view, u.sb != nil)
+		}
+	}
+	select {
+	case <-kept:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the sound heard was not kept as the list closed")
+	}
+	select {
+	case <-kept:
+		t.Fatal("the sound heard was kept twice (want once, as the list closed)")
+	case <-time.After(50 * time.Millisecond):
+	}
+}

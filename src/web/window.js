@@ -256,7 +256,10 @@
       put({ e: "key", k, on: true, x: -1, y: -1 });
       setTimeout(() => put({ e: "key", k, on: false, x: -1, y: -1 }), 40);
     };
-    if (opts.sounds) setTimeout(() => tap("Enter"), 300);
+    // sounds: the list (true) or the panel (false), whatever it shows now (winview.go, "sounds"): a switch outside the
+    // window, never a key that turns it the other way
+    const sounds = (on) => put({ e: "sounds", on: !!on, x: -1, y: -1 });
+    if (opts.sounds) setTimeout(() => sounds(true), 300);
 
     if (page) tell({ op: "size", w: W, h: H, s: scaleOf(dev.module) || 1.5 });
     fit();
@@ -269,6 +272,7 @@
       stats,
       fit,
       tap,
+      sounds,
       focus: () => canvas.focus(),
       stop() {
         if (dead) return;
@@ -308,6 +312,7 @@
       else if (saidHeld) say("");
     }
     document.title = dev.name || "Pung";
-    mount({ canvas, device: dev, faces: await faces(), say, page: true, sounds: Q.get("sounds") === "1" });
+    // (window.pungWindow: the page's window, for its host: the iPad's Panel | Sounds switch, ios/shared/Rack/PanelView.swift)
+    window.pungWindow = mount({ canvas, device: dev, faces: await faces(), say, page: true, sounds: Q.get("sounds") === "1" });
   })().catch((e) => say("This window could not start: " + ((e && e.message) || e)));
 })();

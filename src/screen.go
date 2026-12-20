@@ -127,22 +127,40 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 	if raw, err := os.ReadFile(cachePath); err == nil {
 		json.Unmarshal(raw, &cache) //nolint:errcheck
 	}
-	if screenShipped != nil { // (an iPad: the records the app came with, for what this cache does not know as it is)
-		for id, v := range screenShipped(h.modulesDir) {
-			if c, ok := cache[id]; !ok || c.Key != v.Key {
-				cache[id] = v
-			}
-		}
+	// an iPad: the records the app came with (ios/probe-pack.sh; ios/testflight.sh refuses records that do not match
+	// the app's instruments). Taken for an instrument this cache does not know as it is now, and on an iPad never
+	// probed at a start while the app has a record of it: a probe there runs in Pung's own process, one at a time, and
+	// one that never says it is ready holds the start for two minutes (probeReadyWait), at every start, since a timeout
+	// is not kept. That was build 5 on the owner's iPad, 2026-12-20: two instruments' records were older than their
+	// files, and a stale record also replaced the good one this cache had written, so they were probed at every start.
+	var shipped map[string]screenVerdict
+	if screenShipped != nil {
+		shipped = screenShipped(h.modulesDir)
+	}
+	known := func(v screenVerdict, ok bool, key string) bool {
+		return ok && v.Key == key && (!v.OK || v.Probe != nil)
 	}
 	var todo []int
+	stale := 0
 	for i, m := range mods {
 		if !m.Loadable {
 			continue
 		}
-		if v, ok := cache[m.ID]; ok && v.Key == screenKey(m) && (!v.OK || v.Probe != nil) {
+		key := screenKey(m)
+		if v, ok := cache[m.ID]; known(v, ok, key) {
 			continue // known, and (if good) recorded
 		}
+		if v, ok := shipped[m.ID]; ok && (!v.OK || v.Probe != nil) {
+			if v.Key != key {
+				stale++
+			}
+			cache[m.ID] = v // (its key as the app has it: the next start takes it again, and asks nothing)
+			continue
+		}
 		todo = append(todo, i)
+	}
+	if stale > 0 {
+		log.Printf("modules: %d of the app's probe records do not match their instrument's files; taken as they are", stale)
 	}
 	if len(todo) > 0 {
 		log.Printf("modules: probing %d new or changed module(s) in child processes", len(todo))
@@ -150,8 +168,12 @@ func (h *Host) screenModules(mods []ModuleInfo) []ModuleInfo {
 	var mu sync.Mutex
 	probe := func(i int) {
 		m := mods[i]
+		// the key of the instrument as it was BEFORE its probe: some write into their own folder when they load
+		// (Magneto a .meta, Streamrtsp a log), and a key read after the probe was one the next start never saw, so they
+		// were probed at every start; on an iPad, whose app is read-only, the shipped records never matched (2026-12-20)
+		key := screenKey(m)
 		v := probeChild(exe, h.modulesDir, m)
-		v.Key = screenKey(m)
+		v.Key = key
 		mu.Lock()
 		cache[m.ID] = v
 		mu.Unlock()

@@ -67,4 +67,36 @@ PL
 done
 # the probe records the app starts with (ios/probe-pack.sh), where Pung on iOS looks for them: <app>/probes.json
 P="$PROJECT_DIR/../build/ios/probes.json"; [ -f "$P" ] && cp "$P" "$APP/probes.json"
+# what a release ships beside Pung, for the app's instruments only (src/main.go: on an iPad Pung looks beside modules/):
+# each instrument's own screen file (overrides/<id>/push_ui.js: its front panel, its theme, its words) and its pictures
+# (core's build/screens from `make screens`, as the instrument catalog has them). Build 5 carried neither: Pung's default
+# pages for every instrument, and pictures only when Pung had drawn them, 45 s after a start (2026-12-20)
+python3 - "$M" "$PROJECT_DIR/.." "$APP" <<'PY'
+import json, os, shutil, sys
+m, core, app = sys.argv[1:4]
+def system(d):
+    try:
+        return json.load(open(os.path.join(d, "module.json"))).get("component_type") == "system"   # (the MIDI sink)
+    except (OSError, ValueError):
+        return False
+ids = {i for k in os.listdir(m) if k != "chain" and os.path.isdir(os.path.join(m, k)) for i in os.listdir(os.path.join(m, k))
+       if os.path.isdir(os.path.join(m, k, i)) and not system(os.path.join(m, k, i))}
+for d in ("overrides", "screens"):
+    shutil.rmtree(os.path.join(app, d), ignore_errors=True)
+ov = 0
+for i in sorted(ids):
+    src = os.path.join(core, "overrides", i)
+    if os.path.isdir(src):
+        shutil.copytree(src, os.path.join(app, "overrides", i)); ov += 1
+sd = os.path.join(core, "build", "screens")
+idx = json.load(open(os.path.join(sd, "index.json"))) if os.path.isfile(os.path.join(sd, "index.json")) else {}
+mine = {i: v for i, v in idx.items() if i in ids and os.path.isdir(os.path.join(sd, i))}
+for i in mine:
+    shutil.copytree(os.path.join(sd, i), os.path.join(app, "screens", i))
+if mine:
+    json.dump(mine, open(os.path.join(app, "screens", "index.json"), "w"), indent=1)
+print("screen files: %d, pictures: %d of %d instruments" % (ov, len(mine), len(ids)))
+if len(mine) < len(ids):
+    print("warning: no pictures for %s (make screens in core)" % ", ".join(sorted(ids - set(mine))))
+PY
 echo "instruments embedded: $(ls "$F" | grep -c '^PM_') frameworks"

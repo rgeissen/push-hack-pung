@@ -4,6 +4,7 @@
 //
 //   xcodebuild test -project ios/Pung.xcodeproj -scheme RackUITests -destination 'platform=iOS Simulator,name=Pung iPad'
 import XCTest
+import UIKit
 
 final class RackUITests: XCTestCase {
     let app = XCUIApplication()
@@ -11,6 +12,11 @@ final class RackUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true   // (an audit's findings are all said; a step that cannot go on stops by its own guard)
         app.launchArguments = ["-pung-uitest"]   // (a rack of its own, fresh: the app's own is left alone)
+        if name.contains("Drag") {
+            // the largest text: the chain's view is then taller than the screen, so a drag it took would leave it scrolled
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        XCUIDevice.shared.orientation = .portrait   // (whatever an earlier run left: a turned simulator draws half a window)
         app.launch()
     }
 
@@ -73,6 +79,24 @@ final class RackUITests: XCTestCase {
         waitForExpectations(timeout: 90)
         shot("3 the chain with Braids")
 
+        // Panel | Sounds, back and forth: each shows what it names, however often it is pressed (build 5 reloaded the page
+        // with Enter, which turned the list the other way from the second press on: 2026-12-20)
+        let show = app.segmentedControls.containing(.button, identifier: "Panel").firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 10), "no Panel | Sounds switch")
+        func seen(_ which: String) -> [UInt8] {
+            show.buttons[which].tap()
+            sleep(3)   // (Pung draws the list or the panel; the window's stream carries it)
+            return pixels(panel.screenshot().image)
+        }
+        let s1 = seen("Sounds"); shot("3b the sounds")
+        let p1 = seen("Panel"); shot("3c the panel again")
+        let s2 = seen("Sounds")
+        let p2 = seen("Panel")
+        XCTAssertGreaterThan(apart(s1, p1), 0.05, "Sounds and Panel show the same")
+        XCTAssertLessThan(apart(s1, s2), apart(s1, p1) / 3, "Sounds the second time is not the list")
+        XCTAssertLessThan(apart(p1, p2), apart(s1, p1) / 3, "Panel the second time is not the panel")
+
+
         // duplicated from its row's menu
         let row = app.cells.containing(.staticText, identifier: "Braids").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -85,6 +109,39 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Master"].waitForExistence(timeout: 10))
         shot("5 the mixer")
         try audit("the mixer")
+    }
+
+    /// a drag that starts on an instrument's panel turns its control and moves nothing else: the chain's view around it
+    /// stays where it is (build 5 scrolled it with every turn: the owner on his iPad, 2026-12-20). With the largest text,
+    /// so that the view can scroll at all; a drag beside the panel shows it does.
+    func testADragOnThePanelIsTheInstruments() throws {
+        let newChain = app.buttons["New chain"]
+        XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        newChain.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap()
+        search.typeText("Braids")
+        let braids = app.descendants(matching: .any)["rack.add.braids"].firstMatch
+        XCTAssertTrue(braids.waitForExistence(timeout: 20), "Braids is not offered in the add sheet")
+        braids.tap()
+        let panel = app.webViews.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 60), "no panel for the new chain")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Loading Braids…"])
+        waitForExpectations(timeout: 90)
+        sleep(2)
+        let before = panel.frame
+        let on = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7))
+        on.press(forDuration: 0.15, thenDragTo: on.withOffset(CGVector(dx: 0, dy: -260)))
+        sleep(1)
+        shot("drag on the panel")
+        XCTAssertEqual(panel.frame.minY, before.minY, accuracy: 1, "a drag on the panel moved the view around it")
+        // the same drag beside the panel scrolls the view: the check above could have seen it move
+        let b = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: -0.6))   // (above the panel: its card's title)
+        b.press(forDuration: 0.15, thenDragTo: b.withOffset(CGVector(dx: 0, dy: -260)))
+        sleep(1)
+        shot("drag beside the panel")
+        XCTAssertLessThan(panel.frame.minY, before.minY - 20, "the chain's view does not scroll here: the drag check proves nothing")
     }
 
     /// the iPad's own deployment site: the sections of Pung's own page, as every Pung has them, beside the Rack; Setup's
@@ -198,5 +255,22 @@ final class RackUITests: XCTestCase {
             while Date() < end && !FileManager.default.fileExists(atPath: done) { sleep(2) }
         }
         shot("sync 5 after the checks")
+    }
+
+    /// the picture's pixels, small (grey, 96 x 16: the panel's shape), for comparing what a view shows
+    private func pixels(_ img: UIImage) -> [UInt8] {
+        let w = 96, h = 16
+        var out = [UInt8](repeating: 0, count: w * h)
+        guard let cg = img.cgImage, let ctx = CGContext(data: &out, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return out }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return out
+    }
+
+    /// how far apart two pictures are: the mean difference of their pixels, 0 to 1
+    private func apart(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        guard a.count == b.count, !a.isEmpty else { return 1 }
+        return Double(zip(a, b).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }) / Double(a.count) / 255
     }
 }

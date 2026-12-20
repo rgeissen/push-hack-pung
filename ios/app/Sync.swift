@@ -82,7 +82,8 @@ final class SyncJoin: NSObject, ObservableObject, ASWebAuthenticationPresentatio
                                                                       "name": doc["name"] as Any])) ?? Data()
             let (code, reply) = await Task.detached { PungScheme.call("POST", "/api/peers/register", body) }.value
             let r = ((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]) ?? [:]
-            if code == 200, r["registered"] as? Bool == true {
+            // (in the account, with other Pungs or alone: an account's first Pung has nobody to be in step with yet)
+            if code == 200, r["in_account"] as? Bool == true || r["registered"] as? Bool == true {
                 handed = nil
                 step = .joined((doc["name"] as? String) ?? "your account")
                 PageHost.shared.reload()
@@ -143,7 +144,7 @@ final class SyncMonitor: ObservableObject {
         if !registered { return "Not in step" }
         if !on { return "Switched off" }
         if doing != nil { return "Bringing in" }
-        if peers.isEmpty { return "Alone" }
+        if peers.isEmpty { return "In your account" }   // (its first Pung: the others join when they sign in)
         let inStep = peers.filter { $0.state == "in step" || $0.state == "calls" }.count
         return inStep == peers.count ? "In step" : inStep > 0 ? "\(inStep) of \(peers.count) in step" : "Reaching"
     }
@@ -165,7 +166,7 @@ final class SyncMonitor: ObservableObject {
         Task {
             let (code, body) = await Task.detached { PungScheme.call("GET", "/api/peers") }.value
             guard code == 200, let st = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return }
-            registered = st["registered"] as? Bool ?? false
+            registered = st["in_account"] as? Bool ?? st["registered"] as? Bool ?? false   // (in the account, alone or not)
             on = st["on"] as? Bool ?? false
             peers = ((st["peers"] as? [[String: Any]]) ?? []).map { Peer(name: $0["name"] as? String ?? "?", state: $0["state"] as? String ?? "") }
             doing = (st["doing"] as? [String: Any])?["name"] as? String

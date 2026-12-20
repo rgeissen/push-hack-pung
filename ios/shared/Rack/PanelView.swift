@@ -46,19 +46,53 @@ private struct PanelWeb: UIViewRepresentable {
         w.layer.cornerRadius = 10
         w.layer.masksToBounds = true
         w.accessibilityLabel = "The instrument's panel"
+        w.addGestureRecognizer(context.coordinator.holder)
         load(w, context.coordinator)
         return w
     }
 
     func updateUIView(_ w: WKWebView, context: Context) {
-        if context.coordinator.shown != key { load(w, context.coordinator) }
+        DispatchQueue.main.async { context.coordinator.holdScrolling(around: w) }
+        if context.coordinator.shown != key { load(w, context.coordinator); return }
+        // Panel | Sounds: told to the window, which shows the list or the panel whatever it shows now (src/winview.go,
+        // "sounds"). Loading the page again with ?sounds=1 pressed Enter, which turns the list the other way: build 5
+        // stayed in the list for Panel and closed it for Sounds (2026-12-20)
+        if context.coordinator.sounds != sounds {
+            context.coordinator.sounds = sounds
+            w.evaluateJavaScript("window.pungWindow && window.pungWindow.sounds(\(sounds))")
+        }
     }
 
     func makeCoordinator() -> Shown { Shown(drawn: $drawn) }
-    final class Shown: NSObject, WKScriptMessageHandler {
+    final class Shown: NSObject, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         var shown = ""
+        var sounds = false
         let drawn: Binding<Bool>
-        init(drawn: Binding<Bool>) { self.drawn = drawn }
+        /// a drag that starts on the panel is the instrument's: the scroll views around it wait for this one, which
+        /// begins with every drag on the panel and takes nothing from the page (it only holds them). Without it, turning
+        /// a control scrolled the chain's view with it (the owner on his iPad, build 5, 2026-12-20)
+        let holder = UIPanGestureRecognizer()
+        private var held = Set<ObjectIdentifier>()
+        init(drawn: Binding<Bool>) {
+            self.drawn = drawn
+            super.init()
+            holder.cancelsTouchesInView = false
+            holder.delaysTouchesBegan = false
+            holder.delaysTouchesEnded = false
+            holder.delegate = self
+        }
+        func holdScrolling(around w: UIView) {
+            var v = w.superview
+            while let s = v {
+                if let sv = s as? UIScrollView, !held.contains(ObjectIdentifier(sv)) {
+                    held.insert(ObjectIdentifier(sv))
+                    sv.panGestureRecognizer.require(toFail: holder)
+                }
+                v = s.superview
+            }
+        }
+        // (the page's own touches go on as they are)
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
             DispatchQueue.main.async { self.drawn.wrappedValue = true }
         }
@@ -68,10 +102,11 @@ private struct PanelWeb: UIViewRepresentable {
         w.configuration.userContentController.removeScriptMessageHandler(forName: "drawn")   // (it holds the coordinator)
     }
 
-    private var key: String { "\(device)/\(sounds)" }
+    private var key: String { "\(device)" }   // (a new device is a new page; its sounds are a switch in it)
 
     private func load(_ w: WKWebView, _ c: Shown) {
         c.shown = key
+        c.sounds = sounds
         DispatchQueue.main.async { c.drawn.wrappedValue = false }
         w.load(URLRequest(url: URL(string: "pung://pung/window.html?n=\(device)\(sounds ? "&sounds=1" : "")")!))
     }

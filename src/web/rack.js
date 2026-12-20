@@ -663,7 +663,7 @@
     });
     // what may be done to the device shown
     const on = (sel, fn) => box.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
-    on("[data-dsounds]", (b) => { if (panel) panel.tap("Enter"); else openPanel(+b.dataset.dsounds, true); });
+    on("[data-dsounds]", (b) => { if (panel) panel.sounds(true); else openPanel(+b.dataset.dsounds, true); });
     on("[data-dby]", async (b) => {
       const yes = b.getAttribute("aria-pressed") !== "true";
       const v = await post(`/api/rack/devices/${b.dataset.dby}`, { bypass: yes });

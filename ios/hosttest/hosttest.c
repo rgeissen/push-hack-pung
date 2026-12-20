@@ -106,6 +106,25 @@ static void *drive(void *unused) {
         if (n < 0) { usleep(100000); call("GET", "/api/rack", NULL, out, sizeof out); }
     }
     fprintf(stderr, "hosttest: Braids on chain %d, device %d\n", chain, n);
+    // HOSTTEST_MIDIFX=<id>: a MIDI FX before Braids on the same chain (the owner's iPad, build 5: a chain with a MIDI FX
+    // made no sound; 2026-12-20), its device made before the chord is played
+    const char *mfx = getenv("HOSTTEST_MIDIFX");
+    if (mfx && *mfx) {
+        char body[256];
+        snprintf(body, sizeof body, "{\"module\":\"%s\",\"kind\":\"midi_fx\"}", mfx);
+        snprintf(path, sizeof path, "/api/rack/chains/%d/devices", chain);
+        code = call("POST", path, body, out, sizeof out);
+        char want[128];
+        snprintf(want, sizeof want, "\"module\":\"%s\"", mfx);
+        int m = -1;
+        for (int i = 0; i < 600 && m < 0 && code == 200; i++) {
+            char *nn = strstr(out, want);
+            for (char *p = out; nn && (p = strstr(p, "\"n\":")) && p < nn; p++) m = atoi(p + 4);
+            if (m < 0) { usleep(100000); call("GET", "/api/rack", NULL, out, sizeof out); }
+        }
+        fprintf(stderr, "hosttest: MIDI FX %s on chain %d: %d, device %d\n", mfx, chain, code, m);
+        if (code != 200 || m < 0) { driven = -1; return NULL; }
+    }
     // the device's window: an endless event stream, read part by part, then ended as a page that goes ends it
     snprintf(path, sizeof path, "/api/devices/%d/window/stream", n);
     int id = PungServeStart("GET", path, NULL, 0);

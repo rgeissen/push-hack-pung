@@ -106,3 +106,24 @@ func TestTheAppsOwnSignInLetsTheIPadIn(t *testing.T) {
 		t.Fatal("a call with no page of pung.live's behind it, from outside the process, was let in")
 	}
 }
+
+// An account's first Pung is in it, alone: the register call says so (in_account), and "registered" (in step with
+// another of the account's Pungs) is false. The owner's iPad joined an account with no other Pung in it and its app,
+// reading "registered" alone, said "This iPad could not join (200)" (2026-12-20).
+func TestAnAccountsFirstPungIsInItAlone(t *testing.T) {
+	peerWorld(t)
+	d := newDep(t, "iPad", false)
+	register(t, []*dep{d})
+	st := d.pl.sync.status()
+	if st["in_account"] != true {
+		t.Fatalf("the account's only Pung: in_account %v (want true)", st["in_account"])
+	}
+	if st["registered"] != false {
+		t.Fatalf("the account's only Pung: registered %v (want false: nobody to be in step with yet)", st["registered"])
+	}
+	other := newDep(t, "Mac", false)
+	register(t, []*dep{d, other})
+	if st := d.pl.sync.status(); st["in_account"] != true || st["registered"] != true {
+		t.Fatalf("with a second Pung: in_account %v, registered %v (want both)", st["in_account"], st["registered"])
+	}
+}

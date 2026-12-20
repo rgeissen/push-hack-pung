@@ -359,7 +359,10 @@ func (s *syncer) status() map[string]any {
 	in := s.ps.active()
 	// (a computer away from home has its port closed: it does not listen there, whatever its entry says)
 	listens := me.listens() && s.ps.answersHere()
-	out := map[string]any{"ok": true, "registered": in, "on": s.enabled(), "self": me, "listens": listens}
+	// registered: in an account WITH another of its Pungs (what "in step" can be about); in_account: in one at all. The
+	// account's first Pung is in it alone, and is joined: the iPad's app took "registered" false for a failed join and
+	// said "could not join (200)" to the owner, whose account had no other Pung (2026-12-20)
+	out := map[string]any{"ok": true, "registered": in, "in_account": s.ps.registered(), "on": s.enabled(), "self": me, "listens": listens}
 	if !in {
 		return out
 	}

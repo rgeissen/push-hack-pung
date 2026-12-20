@@ -95,6 +95,12 @@ func main() {
 		keepLogSmall()
 		keepLogSmallWhileRunning()
 	}
+	if onIOS {
+		// an iPad: what a release ships beside the binary (screens/, overrides/) is in the app's bundle, beside the
+		// instruments, for the app and for the Pung Rack's extension alike, which runs from a bundle of its own
+		app := filepath.Dir(*modules)
+		shippedDir = func() string { return app }
+	}
 	startedAgain := os.Getenv(supervisedEnv) == "again"
 	if startedAgain {
 		os.Setenv(supervisedEnv, "1") // (a restart of its own, by exec, is not one after a death)
@@ -181,7 +187,7 @@ func main() {
 	forkingModulesDir = *modules // engine.go: a forking module's processes are loaded realtime
 	// sounds: Schwung's presets folder (Pung's own, through the link above);
 	// presets.json from Pung's overrides, the data folder's winning
-	h.sounds = newSoundLib(h, presetsAt, filepath.Join(base, "overrides"), filepath.Join(*data, "overrides"))
+	h.sounds = newSoundLib(h, presetsAt, filepath.Join(shippedDir(), "overrides"), filepath.Join(*data, "overrides"))
 	setPieceDir(filepath.Join(presetsAt, pieceModule, pieceDirName)) // (a sound's tables stored once: soundpieces.go)
 	h.files = newFileLib(*data)
 	h.colls = newCollStore(h, filepath.Join(*data, "collections"))

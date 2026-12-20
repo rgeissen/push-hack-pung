@@ -209,6 +209,9 @@ func (u *surface) openSounds() {
 
 // closeSounds leaves the browser; keep: the sound auditioned stays, else the
 // one from before comes back. Caller holds u.mu.
+// soundsKept: the sound heard kept on the device as the list closes (a var for the tests: a window's list without a device)
+var soundsKept = (*soundLib).Keep
+
 func (u *surface) closeSounds(keep bool) {
 	sb := u.sb
 	if sb == nil {
@@ -226,7 +229,7 @@ func (u *surface) closeSounds(keep bool) {
 			r = &row.ref
 		}
 		go func() {
-			lib.Keep(d, r)
+			soundsKept(lib, d, r)
 			u.mu.Lock()
 			if c := d.snd.current; c != nil && c.Name != "" {
 				u.say("PRESET: " + strings.ToUpper(c.Name))
