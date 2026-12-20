@@ -67,6 +67,8 @@ struct AppRoot: View {
                 if url.scheme == PungSite.callbackScheme, url.host == "setup" { tab = .page(.setup) }
             }
             .onAppear {
+                // the player's appearance on every window (a UI test's look wins: testLook)
+                if let t = PungApp.testLook { applyAppearance(t == .dark ? .dark : .light) } else { applyAppearance() }
                 PageHost.shared.onMessage = { m in
                     if m["do"] as? String == "join" { SyncJoin.shared.start() }
                 }
@@ -104,7 +106,7 @@ struct AppRoot: View {
     }
     private var alertText: String {
         switch join.step {
-        case .joined(let name): "This iPad is in \(name)'s account now. It keeps your presets, stacks, racks and samples in step with your other Pungs by itself."
+        case .joined(let name): "This iPad is in \(name)'s account. Your presets, stacks, racks and instrument files are in step between your own Pungs."
         case .failed(let why): why
         default: ""
         }

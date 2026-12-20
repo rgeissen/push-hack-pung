@@ -14,6 +14,23 @@ struct RackScreen: View {
     @State private var density = RackDensity.auto
     @State private var adding: AddTarget?
     @State private var settings: RackChain?
+    @State private var naming = false
+    /// the keyboard to play under the Rack and Chain (RackPlayKeys): shown in the app, folded in a host's window, kept
+    @AppStorage private var playKeys: Bool
+
+    init(store: RackStore, openSync: (() -> Void)? = nil) {
+        _store = State(initialValue: store)
+        self.openSync = openSync
+        let app = store.base == "/api/rack"
+        _playKeys = AppStorage(wrappedValue: app, "pung.playkeys.shown." + (app ? "app" : "host"))
+    }
+
+    /// the docked keyboard's share of the height (its own, whatever the Rack holds)
+    private var dock: some View {
+        RackPlayKeys(store: store)
+            .containerRelativeFrame(.vertical) { h, _ in max(150, min(250, h * 0.26)) }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
 
     enum Mode: String, CaseIterable { case rack = "Rack", keys = "Keys", chain = "Chain" }
 
@@ -23,12 +40,13 @@ struct RackScreen: View {
                 RackWaiting()
             } else {
                 VStack(spacing: 0) {
-                    RackBar(store: store, mode: $mode, density: $density, add: { adding = .newChain })
+                    RackBar(store: store, mode: $mode, density: $density, add: { adding = .newChain }, keep: startKeeping,
+                            playKeys: mode == .keys ? nil : $playKeys)
                     switch mode {
                     case .rack:
                         RackOverview(store: store, density: $density, open: { id in store.selection = id; mode = .chain },
                                      adding: { adding = $0 }, settings: { settings = $0 })
-                            .background(RackKeyCatcher(active: adding == nil && settings == nil) { k in
+                            .background(RackKeyCatcher(active: adding == nil && settings == nil && !naming) { k in   // (a sheet over the Rack has the keys)
                                 switch k {
                                 case "up": step(-1)
                                 case "down": step(1)
@@ -36,6 +54,7 @@ struct RackScreen: View {
                                 default: toggle(k)
                                 }
                             })
+                        if playKeys { dock }
                         foot
                     case .keys:
                         RackKeys(store: store)
@@ -57,6 +76,7 @@ struct RackScreen: View {
                             }
                         }
                         .navigationSplitViewStyle(.balanced)
+                        if playKeys { dock }
                     }
                 }
                 .background { shortcuts }
@@ -73,6 +93,9 @@ struct RackScreen: View {
             store.arrived = nil
         }
         .sheet(item: $settings) { c in ChainSettings(store: store, chain: c) }
+        // saving the rack as the stack it is (a sheet of Pung's own: iOS's alert reads below Apple's own contrast and
+        // text sizes, and a sheet can say before Save that a name replaces another rack, and show what is kept)
+        .sheet(isPresented: $naming) { RackKeepSheet(store: store) }
         .overlay(alignment: .bottom) { RackNotice(store: store) }
         .onAppear { store.start() }
         .onDisappear { store.stop() }
@@ -143,7 +166,7 @@ struct RackScreen: View {
         ZStack {
             Button("The Rack") { mode = .rack }.keyboardShortcut("0", modifiers: .command)
             Button("Keys") { mode = .keys }.keyboardShortcut("k", modifiers: [.command, .shift])
-            if let c = store.chain(store.selection), adding == nil, settings == nil {
+            if let c = store.chain(store.selection), adding == nil, settings == nil, !naming {
                 Button("Duplicate the chain") { Task { await store.duplicate(chain: c.id) } }.keyboardShortcut("d", modifiers: .command)
                 Button("Add an instrument") { adding = .device(c.id, .sound) }.keyboardShortcut("k", modifiers: .command)
             }
@@ -153,6 +176,8 @@ struct RackScreen: View {
         }
         .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true).allowsHitTesting(false)
     }
+
+    private func startKeeping() { naming = true }
 
     private func step(_ d: Int) {
         let ids = store.chains.map(\.id)
@@ -259,7 +284,10 @@ struct ChainDetail: View {
         .background(RackLook.ground)
         .navigationTitle(chain.name)
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: chain.id) { _, _ in shown = nil; sounds = false }
+        // (a device pressed in the overview is the one shown: RackStore.wanted)
+        .onChange(of: chain.id) { _, _ in shown = store.takeWanted(); sounds = false }
+        .onAppear { if let w = store.takeWanted() { shown = w; sounds = false } }
+        .onChange(of: store.wanted) { _, w in if w != nil, chain.devices.contains(where: { $0.id == w }) { shown = store.takeWanted(); sounds = false } }
     }
 
     private var header: some View {
@@ -279,7 +307,7 @@ struct ChainDetail: View {
     // MIDI FX › Sound › Audio FX, each a card; the one whose panel shows is marked
     private var path: some View {
         RackFlow(spacing: 10, lineSpacing: 10) {   // (every card in view: a long chain wraps to a second row)
-                addButton(.midi, "Add a MIDI effect")
+                addButton(.midi, "Add a MIDI FX")
                 ForEach(chain.devices) { d in
                     DeviceCard(device: d, maker: store.modules.first { $0.module == d.module }?.maker,
                                shown: d.id == device?.id)
@@ -287,8 +315,8 @@ struct ChainDetail: View {
                         .contextMenu { deviceMenu(d) }
                     if d.id != chain.devices.last?.id { Image(systemName: "arrow.right").foregroundStyle(RackLook.muted).accessibilityHidden(true) }
                 }
-                if chain.instrument == nil { addButton(.sound, "Choose an instrument") }
-                addButton(.audio, "Add an audio effect")
+                if chain.instrument == nil { addButton(.sound, "Choose a Sound") }
+                addButton(.audio, "Add an Audio FX")
         }
     }
 
@@ -388,8 +416,9 @@ struct DeviceCard: View {
         .opacity(device.bypass ? 0.55 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(shown ? [.isButton, .isSelected] : .isButton)   // (the one whose panel shows, said)
         .accessibilityHint("Shows its panel. Touch and hold for more.")
+        .accessibilityIdentifier("rack.device.\(device.module)")
     }
 }
 
@@ -635,6 +664,109 @@ struct ChainSettings: View {
     }
 }
 
+/// the rack saved as the stack it is, under a name (build 10; the owner, 2026-12-20: "can you save a rack configuration
+/// as a stack?"): the rack's own name offered (saving under it again keeps it up to date), what is kept already listed
+/// (a press takes its name), and said before Save when a name would replace another rack
+struct RackKeepSheet: View {
+    let store: RackStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var kept: [String] = []
+    @FocusState private var typing: Bool
+    /// Save was pressed with no name: said under the field
+    @State private var empty = false
+
+    private var own: String { RackStore.fileName(store.doc?.name ?? "") }
+    private var file: String { RackStore.fileName(name) }
+    /// another kept rack of this name (the rack's own is not "another")
+    private var replaces: Bool { !file.isEmpty && file != own && kept.contains(file) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                        .focused($typing)
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                        .onChange(of: name) { _, _ in empty = false }
+                        .accessibilityIdentifier("rack.keep.name")
+                        .listRowBackground(RackLook.panel)
+                } footer: {
+                    if replaces {
+                        Label("A rack named “\(file)” is kept already. Saving replaces it, here and on your other Pungs.",
+                              systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(RackLook.warn)
+                            .accessibilityIdentifier("rack.keep.replaces")
+                    } else if empty {
+                        Text("Give the rack a name.").foregroundStyle(RackLook.fg)
+                    } else {
+                        Text("Every chain, every sound and the mixer, kept as a stack. It opens again exactly as it stands: here, in a host, and on your other Pungs.")
+                            .foregroundStyle(RackLook.fg)
+                    }
+                }
+                // (the Save in the sheet, not in its bar: a bar's button keeps one size whatever the player's text size)
+                Section {
+                    Button(action: save) {
+                        Text(replaces ? "Replace" : "Save").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(replaces ? RackLook.warn : RackLook.sound).foregroundStyle(RackLook.onSound)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .accessibilityIdentifier("rack.keep.save")
+                }
+                if !kept.isEmpty {
+                    Section {
+                        ForEach(kept, id: \.self) { k in
+                            Button { name = k } label: {
+                                HStack {
+                                    Text(k).foregroundStyle(RackLook.fg)
+                                    Spacer()
+                                    if k == own { Text("this rack").font(.footnote).foregroundStyle(RackLook.fg) }
+                                }
+                            }
+                            .accessibilityHint("Takes its name")
+                            .listRowBackground(RackLook.panel)
+                        }
+                    } header: {
+                        Text("Kept on this iPad").foregroundStyle(RackLook.fg)
+                    }
+                }
+            }
+            // (Pung's own ground and panels: the words are in Pung's ink, which the system's grouped grey does not carry)
+            .scrollContentBackground(.hidden)
+            .background(RackLook.ground)
+            .navigationTitle("Save the rack")
+            .navigationBarTitleDisplayMode(.inline)
+            .tint(RackLook.sound)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { SheetCancel { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .task {
+            kept = await store.keptNames().sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            let n = store.doc?.name ?? ""
+            name = !n.isEmpty && n != "Pung Rack" ? n : suggested()
+            typing = true
+        }
+    }
+
+    /// a name to start from when the rack has none of its own: its first Sound's ("Braids rack"), never one kept already
+    private func suggested() -> String {
+        let base = store.chains.lazy.compactMap { $0.instrument?.name }.first.map { "\($0) rack" } ?? "My rack"
+        var n = base, i = 2
+        while kept.contains(RackStore.fileName(n)) { n = "\(base) \(i)"; i += 1 }
+        return n
+    }
+
+    private func save() {
+        guard !file.isEmpty else { empty = true; typing = true; return }
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        dismiss()
+        Task { await store.keep(as: n) }
+    }
+}
+
 // ---- waiting and what was refused ------------------------------------------------------------------------------
 
 /// Pung starts a moment after the plugin or the app (it lays its instruments out): said, never a blank window
@@ -662,15 +794,22 @@ struct RackNotice: View {
             } else if let p = store.problem {
                 Label(p, systemImage: "exclamationmark.triangle").foregroundStyle(RackLook.warn)
                     .onTapGesture { store.problem = nil }
+            } else if let t = store.told {
+                Label(t, systemImage: "checkmark.circle").foregroundStyle(RackLook.fg)
+                    .accessibilityIdentifier("rack.told")
             }
         }
         .font(.subheadline)
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.regularMaterial, in: Capsule())
         .padding(.bottom, 16)
-        .opacity(store.doing == nil && store.problem == nil ? 0 : 1)
+        .opacity(store.doing == nil && store.problem == nil && store.told == nil ? 0 : 1)
         .animation(.easeInOut(duration: 0.2), value: store.doing)
         .animation(.easeInOut(duration: 0.2), value: store.problem)
+        .animation(.easeInOut(duration: 0.2), value: store.told)
+        .onChange(of: store.told) { _, t in
+            if let t { UIAccessibility.post(notification: .announcement, argument: t) }
+        }
     }
 }
 
@@ -748,10 +887,13 @@ struct RackFlow: Layout {
 struct SheetCancel: View {
     let action: () -> Void
     var body: some View {
-        if #available(iOS 26.0, *) {
-            Button(role: .cancel, action: action)
-        } else {
-            Button("Cancel", role: .cancel, action: action)
+        Group {
+            if #available(iOS 26.0, *) {
+                Button(role: .cancel, action: action)
+            } else {
+                Button("Cancel", role: .cancel, action: action)
+            }
         }
+        .accessibilityIdentifier("sheet.cancel")
     }
 }

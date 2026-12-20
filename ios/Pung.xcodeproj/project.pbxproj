@@ -172,6 +172,26 @@
 			isa = PBXBuildFile;
 			fileRef = "44556CB12D332872B80D954A";
 		};
+		A0777460793452F1AF716C58 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/Appearance.swift";
+			sourceTree = "<group>";
+		};
+		CD11406B408176E11A6E1BB4 = {
+			isa = PBXBuildFile;
+			fileRef = A0777460793452F1AF716C58;
+		};
+		EECE61D8324F6576C9977AB1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackPlayKeys.swift";
+			sourceTree = "<group>";
+		};
+		D53DDFB575395F8FA684769B = {
+			isa = PBXBuildFile;
+			fileRef = EECE61D8324F6576C9977AB1;
+		};
 		771F416CCE24F434A73CCE86 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -203,6 +223,8 @@
 				B4BCE123C35A6FAA58895636,
 				"4C3C1B715370083B0C9DF237",
 				"44556CB12D332872B80D954A",
+				A0777460793452F1AF716C58,
+				EECE61D8324F6576C9977AB1,
 				"771F416CCE24F434A73CCE86",
 				"0476C6C48A09767E4F2D1FF8",
 			);
@@ -228,6 +250,8 @@
 				AE0378136BF49B6E9A6AD078,
 				"162A6B85AF64085D6D4D28B6",
 				A273F7617178FFFA84DA4ED8,
+				CD11406B408176E11A6E1BB4,
+				D53DDFB575395F8FA684769B,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -258,7 +282,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "app/app.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -291,7 +315,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "app/app.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -456,6 +480,26 @@
 			isa = PBXBuildFile;
 			fileRef = "3074F16E61A21B759790C693";
 		};
+		0C7CF60CBEACD9F7ED47893C = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/Appearance.swift";
+			sourceTree = "<group>";
+		};
+		B22C2CFA5944962EDC9FE378 = {
+			isa = PBXBuildFile;
+			fileRef = "0C7CF60CBEACD9F7ED47893C";
+		};
+		982DE26479E6DD6305ABE257 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/RackPlayKeys.swift";
+			sourceTree = "<group>";
+		};
+		AE76356AB7253FB7A5A1513A = {
+			isa = PBXBuildFile;
+			fileRef = "982DE26479E6DD6305ABE257";
+		};
 		A17E81AB04E57C69B51A7D31 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -484,6 +528,8 @@
 				CC096B89B26BF23C074F6FF3,
 				"18AF6619DCE9EBDD2947486F",
 				"3074F16E61A21B759790C693",
+				"0C7CF60CBEACD9F7ED47893C",
+				"982DE26479E6DD6305ABE257",
 				A17E81AB04E57C69B51A7D31,
 				C59723793C94C4BFA1CF1358,
 			);
@@ -507,6 +553,8 @@
 				CCA0CBA2309022063B2AA070,
 				"58D3E27E6734B3D182B2B52F",
 				"889339E68149D928B5232C9D",
+				B22C2CFA5944962EDC9FE378,
+				AE76356AB7253FB7A5A1513A,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -536,7 +584,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "rack-au/rack-au.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -565,7 +613,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "rack-au/rack-au.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -655,7 +703,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -679,7 +727,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -757,7 +805,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -780,7 +828,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

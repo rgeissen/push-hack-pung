@@ -263,9 +263,22 @@ public class PungRackViewController: AUViewController, AUAudioUnitFactory {
     // instrument inside it; while Pung starts, that is said
     public override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(hex: 0x0b0c0d)
+        view.backgroundColor = UIColor(RackLook.ground)   // (Pung's ground in the look the player chose, not dark always)
+        PungAppearance.apply(to: view)
         put(UIHostingController(rootView: RackWaiting()))
         show()
+    }
+
+    // the appearance the player chose in the Pung app (Appearance.swift): read again each time a host shows the window,
+    // as the app may have changed it meanwhile (another process: no notice reaches this one)
+    public override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        PungAppearance.apply(to: view)
+    }
+
+    public override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        PungAppearance.apply(to: view)   // (the window exists only now: a host puts the view in it after viewWillAppear)
     }
 
     private func show() {

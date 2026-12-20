@@ -36,6 +36,9 @@ struct SectionRail: View {
             }
             ForEach(Array(Self.items.enumerated()), id: \.element.key) { i, it in row(it, number: i + 1) }
             Spacer(minLength: 0)
+            // System, Light or Dark, for the app and every Pung Rack in a host (Appearance.swift; the owner, 2026-12-20)
+            RackLook.line.frame(height: 1).padding(.horizontal, 6).padding(.bottom, 4).accessibilityHidden(true)
+            AppearanceMenu(names: names)
         }
         .padding(.horizontal, names ? 12 : 10).padding(.vertical, 10)
         .frame(minWidth: names ? 200 : 72, maxWidth: names ? nil : 72)
@@ -67,5 +70,45 @@ struct SectionRail: View {
         .accessibilityLabel(it.title)
         .accessibilityAddTraits(sel ? .isSelected : [])
         .accessibilityIdentifier("section.\(it.key)")
+    }
+}
+
+/// Appearance, where a player finds it: a row like the sections' (its symbol, and its words where the rail has them);
+/// a press opens the three (Appearance.swift; the owner, 2026-12-20)
+struct AppearanceMenu: View {
+    @AppStorage(PungAppearance.key, store: PungAppearance.store) private var choice = PungAppearance.system
+    var names = true
+
+    var body: some View {
+        Menu {
+            Picker("Appearance", selection: $choice) {
+                ForEach(PungAppearance.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: choice.symbol).font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 30)
+                if names {
+                    Text("Appearance").font(.body).fixedSize()
+                    Spacer(minLength: 8)
+                    Text(choice.title).font(.subheadline).foregroundStyle(RackLook.muted).fixedSize()
+                }
+            }
+            .foregroundStyle(RackLook.fg)
+            .padding(.horizontal, names ? 12 : 0)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: names ? .leading : .center)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Appearance")
+        .accessibilityValue(choice.title)
+        .accessibilityIdentifier("section.appearance")
+        .accessibilityShowsLargeContentViewer { Label("Appearance: \(choice.title)", systemImage: choice.symbol) }
+        .onChange(of: choice) { _, a in applyAppearance(a) }
+    }
+}
+
+/// the player's appearance on every window of the app
+@MainActor func applyAppearance(_ a: PungAppearance = PungAppearance.current) {
+    for scene in UIApplication.shared.connectedScenes {
+        for w in (scene as? UIWindowScene)?.windows ?? [] { w.overrideUserInterfaceStyle = a.style }
     }
 }

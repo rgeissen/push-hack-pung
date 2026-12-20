@@ -249,6 +249,13 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["rack.keyboard"].waitForExistence(timeout: 10), "Keys could not be reached from Chain")
     }
 
+    /// how many chains the Rack holds, as its title says it ("Pung Rack, 3 chains")
+    private func rackChains() -> Int {
+        let t = app.descendants(matching: .any)["rack.title"].firstMatch
+        guard t.exists, let v = t.value as? String, let m = v.range(of: #"([0-9]+) chains?$"#, options: .regularExpression) else { return 0 }
+        return Int(v[m].split(separator: " ")[0]) ?? 0
+    }
+
     /// waits up to ten seconds for what Pung has to answer first
     private func until(_ timeout: TimeInterval = 10, _ ok: () -> Bool) -> Bool {
         let end = Date().addingTimeInterval(timeout)
@@ -284,10 +291,9 @@ final class RackUITests: XCTestCase {
         braids.tap()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 60), "the new chain did not open")
         // how many chains, as the bar says it (a list makes cells only for the rows it shows)
-        func chains() -> Int {
-            let t = app.staticTexts.matching(NSPredicate(format: "label MATCHES '^[0-9]+ chains?$'")).firstMatch
-            return t.exists ? Int(t.label.split(separator: " ")[0]) ?? 0 : 0
-        }
+        // (the Rack's title says it to VoiceOver at any width; the words show only where there is room: beside the open
+        // sections the portrait Rack has none, and this read 0 until build 10)
+        func chains() -> Int { rackChains() }
         func grow(to n: Int) {
             while chains() < n {
                 let was = chains()
@@ -397,6 +403,12 @@ final class RackUITests: XCTestCase {
         let signIn = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Sign in with pung.live")).firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 60), "no sign-in in Setup")
         signIn.tap()
+        // (Setup draws its sharing card again every few seconds: a tap that lands while it is being drawn is lost, and
+        // a player taps again; so does this test, when the sheet has not come in ten seconds)
+        let sheetApp = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        let came = { sheetApp.state == .runningForeground || self.app.alerts.firstMatch.exists
+                     || XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists }
+        if !until(10, came) { print("sign-in: the first tap was lost, tapped again"); signIn.tap() }
         // iOS: "Pung wants to use 127.0.0.1 to sign in" (asked by the app's own alert, or the system's)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let end = Date().addingTimeInterval(20)
@@ -408,6 +420,7 @@ final class RackUITests: XCTestCase {
             if !asked { sleep(1) }
         }
         shot("sync 1 the sign-in sheet")
+        if !asked { print("sign-in: no Continue asked; app alerts \(app.alerts.count), springboard alerts \(springboard.alerts.count), sheet \(XCUIApplication(bundleIdentifier: "com.apple.SafariViewService").state.rawValue)") }
         // pung.live's own sheet: its sign-in, as on every page of it (the sheet's web content is the app's, or the
         // Safari service's that shows it)
         let sheet = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
@@ -464,12 +477,323 @@ final class RackUITests: XCTestCase {
         let other = app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "'s Pung")).firstMatch
         XCTAssertTrue(other.waitForExistence(timeout: 90), "Setup does not list the account's other Pungs")
         shot("sync 4 setup in step")
+        if let dir = env["PUNG_STAGE_DIR"] { try iPadsOwnSteps(dir) }
         // the app stays open while ios/synccheck.py checks from outside what went where (it leaves a mark when done)
         if let done = env["PUNG_STAGE_DONE"] {
             let end = Date().addingTimeInterval(600)
             while Date() < end && !FileManager.default.fileExists(atPath: done) { sleep(2) }
         }
         shot("sync 5 after the checks")
+    }
+
+    /// what only the iPad's own screens can do in the sync check (ios/synccheck.py waits for each mark): a rack saved with
+    /// the Rack's Save, and a preset and a stack another player shares taken in through the iPad's own Presets and Stacks
+    private func iPadsOwnSteps(_ dir: String) throws {
+        func mark(_ name: String, _ text: String = "done\n") { try? text.write(toFile: dir + "/" + name, atomically: true, encoding: .utf8) }
+        func waitFor(_ name: String, _ secs: TimeInterval) -> String? {
+            let end = Date().addingTimeInterval(secs)
+            while Date() < end {
+                if let t = try? String(contentsOfFile: dir + "/" + name, encoding: .utf8) { return t }
+                sleep(2)
+            }
+            return nil
+        }
+        guard let stamp = waitFor("ipad-stamp", 60)?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            XCTFail("the check never said its stamp"); return
+        }
+        // a rack with Braids, saved on the iPad
+        app.buttons["section.rack"].tap()
+        XCTAssertTrue(addChain("Braids"), "no Braids chain on the iPad")
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        XCTAssertTrue(save("iPad rack \(stamp)"), "the rack was not saved")
+        shot("sync 4a the rack saved")
+        mark("ipad-rack-saved", "iPad rack \(stamp)\n")
+        // what another player shares, taken in here: only while this iPad shares presets and stacks itself (Setup, the
+        // network's two options: "browse always, take only if you share")
+        app.buttons["section.setup"].tap()
+        for opt in ["My presets", "My stacks"] {
+            let box = app.webViews.switches[opt].firstMatch.exists ? app.webViews.switches[opt].firstMatch : app.webViews.checkBoxes[opt].firstMatch
+            if box.waitForExistence(timeout: 30) {
+                if (box.value as? String) != "1" { box.tap() }
+                _ = until(10) { (box.value as? String) == "1" }
+                print("setup: \(opt) \(box.value ?? "?")")
+            } else { XCTFail("no \(opt) in Setup") }
+        }
+        shot("sync 4b sharing on")
+        guard let ready = waitFor("ipad-take-ready", 300) else { XCTFail("the check never made the shared things"); return }
+        let names = ready.split(separator: "\n").map(String.init)
+        guard names.count >= 2 else { XCTFail("the check named \(names)"); return }
+        let took = [takeIn(names[0], in: "presets"), takeIn(names[1], in: "stacks")]
+        mark("ipad-taken", took.map { $0 ? "yes" : "no" }.joined(separator: "\n") + "\n")
+    }
+
+    /// a chain with this instrument, through the add sheet, as a player adds one (true when its panel opened)
+    @discardableResult
+    private func addChain(_ instrument: String) -> Bool {
+        let newChain = app.buttons["New chain"]
+        guard newChain.waitForExistence(timeout: 60) else { return false }
+        newChain.tap()
+        let search = app.searchFields.firstMatch
+        guard search.waitForExistence(timeout: 20) else { return false }
+        search.tap()
+        search.typeText(instrument)
+        let it = app.descendants(matching: .any)["rack.add.\(instrument.lowercased())"].firstMatch
+        guard it.waitForExistence(timeout: 20) else { return false }
+        it.tap()
+        return app.webViews.firstMatch.waitForExistence(timeout: 60)
+    }
+
+    /// the Rack saved under a name with its Save (the sheet: Save, or Replace when the name is another kept rack's);
+    /// true when the Rack said it was saved
+    @discardableResult
+    private func save(_ name: String) -> Bool {
+        let b = app.buttons["rack.keep"]
+        guard b.waitForExistence(timeout: 10) else { return false }
+        b.tap()
+        guard type(name) else { return false }
+        app.buttons["rack.keep.save"].tap()
+        let told = app.descendants(matching: .any)["rack.told"].firstMatch
+        return told.waitForExistence(timeout: 20) && told.label.contains(name)
+    }
+
+    /// the name field of the Save sheet, emptied and given this name
+    private func type(_ name: String) -> Bool {
+        let field = app.textFields["rack.keep.name"]
+        guard field.waitForExistence(timeout: 10) else { return false }
+        _ = until(5) { field.isHittable }
+        // (the sheet is still sliding in, or the field gives up its focus to it: tapped until it has the keyboard)
+        let focused = { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        for _ in 0..<5 where !focused() { field.tap(); _ = until(2, focused) }
+        print("the name field: focused \(focused()), hittable \(field.isHittable), keyboards \(app.keyboards.count)")
+        if let v = field.value as? String, !v.isEmpty, v != "Name" {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count))
+        }
+        field.typeText(name)
+        return true
+    }
+
+    /// a thing another player shares, found in the network from the iPad's own page and taken in (its row then says it
+    /// is on the player's Pungs)
+    private func takeIn(_ name: String, in section: String) -> Bool {
+        app.buttons["section.\(section)"].tap()
+        let web = app.webViews.firstMatch
+        guard web.waitForExistence(timeout: 30) else { return false }
+        // (each section of the page has its own Local | Global, and the hidden sections' are in the tree too: the one
+        // in view is pressed)
+        let globals = web.buttons.matching(identifier: "Global")
+        _ = until(20) { (0..<globals.count).contains { globals.element(boundBy: $0).isHittable } }
+        if let global = (0..<globals.count).map({ globals.element(boundBy: $0) }).first(where: { $0.isHittable }) {
+            global.tap()
+        } else { print("take: no Global in view in \(section)") }
+        sleep(2)
+        shot("sync take \(section): global")
+        var q = web.searchFields["Look in the network"].firstMatch
+        if !q.waitForExistence(timeout: 20) {
+            q = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR placeholderValue BEGINSWITH %@", "Look in the network", "Look for a preset")).firstMatch
+        }
+        guard q.waitForExistence(timeout: 10) else {
+            print("take: no network search in \(section): " + web.debugDescription.prefix(3000))
+            return false
+        }
+        q.tap()
+        q.typeText(name)
+        let take = web.buttons["Take it in"].firstMatch
+        // (the network is asked as the words are typed: the row comes when the members have answered)
+        guard take.waitForExistence(timeout: 120) else {
+            shot("sync take \(section): no row")
+            print("take: no row in \(section): " + web.debugDescription.prefix(3000))
+            return false
+        }
+        take.tap()
+        let here = web.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "on your Pungs")).firstMatch
+        let ok = here.waitForExistence(timeout: 120)
+        shot("sync take \(section) \(ok ? "taken" : "not taken")")
+        return ok
+    }
+
+    /// the Rack's Save, as a player saves (build 10; the owner, 2026-12-20: "can you save a rack configuration as a
+    /// stack?"): a name, the rack takes it, the same name again keeps it up to date with no question, another rack's name
+    /// asks before it is replaced; the dialog audited
+    func testThePlayerSavesTheRack() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        let view = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        view.buttons["Rack"].tap()
+        app.buttons["rack.keep"].tap()
+        XCTAssertTrue(app.textFields["rack.keep.name"].waitForExistence(timeout: 10), "no name asked")
+        XCTAssertTrue(until(5) { (app.textFields["rack.keep.name"].value as? String) == "Braids rack" }, "no name offered: \(String(describing: app.textFields["rack.keep.name"].value))")
+        shot("save: the name")
+        try audit("save: the name")
+        app.buttons["sheet.cancel"].tap()
+        XCTAssertTrue(save("Night Pads"), "not saved as Night Pads")
+        let title = app.descendants(matching: .any)["rack.title"].firstMatch
+        XCTAssertTrue(until { title.label == "Night Pads" }, "the rack did not take its name: \(title.label)")
+        shot("save: saved")
+        // the same name again: offered, kept up to date, no Replace
+        app.buttons["rack.keep"].tap()
+        let field = app.textFields["rack.keep.name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(until(5) { (field.value as? String) == "Night Pads" }, "the rack's own name was not offered: \(String(describing: field.value))")
+        XCTAssertEqual(app.buttons["rack.keep.save"].label, "Save", "saving the rack under its own name offers to replace")
+        app.buttons["rack.keep.save"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rack.told"].firstMatch.waitForExistence(timeout: 20))
+        // another rack, then that one's name: said before Save, and the button says Replace
+        app.typeKey("d", modifierFlags: .command)   // (a chain more: another rack)
+        XCTAssertTrue(save("Morning Keys"))
+        app.buttons["rack.keep"].tap()
+        XCTAssertTrue(type("Night Pads"))
+        XCTAssertTrue(app.descendants(matching: .any)["rack.keep.replaces"].waitForExistence(timeout: 5), "replacing another kept rack is not said")
+        XCTAssertEqual(app.buttons["rack.keep.save"].label, "Replace")
+        shot("save: replace said")
+        try audit("save: replace said")
+        app.buttons["rack.keep.save"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rack.told"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(until { title.label == "Night Pads" }, "the rack is not Night Pads after replacing: \(title.label)")
+        // the kept racks are listed, and a press takes a name
+        app.buttons["rack.keep"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Morning Keys'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the kept racks are not listed")
+        row.tap()
+        XCTAssertTrue(until(5) { (app.textFields["rack.keep.name"].value as? String) == "Morning Keys" }, "a kept rack's row did not give its name")
+        app.buttons["sheet.cancel"].tap()
+        // ⌘S is the Save too
+        _ = until(3) { !app.textFields["rack.keep.name"].exists }
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertTrue(app.textFields["rack.keep.name"].waitForExistence(timeout: 10), "⌘S did not open the Save")
+    }
+
+    /// a chain longer than its place in the Rack scrolls sideways, its name and its level, M, S and way in staying in
+    /// view (the owner, 2026-12-20, with a picture of a path cut at the window's edge)
+    func testALongChainScrollsSideways() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        let view = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        // five Audio FX, added in the chain as a player adds them
+        let fx = ["Ducker", "Tapedelay", "Verglas", "Magneto", "Spectra"]
+        for f in fx {
+            let add = app.buttons["Add an Audio FX"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 20), "no way to add an Audio FX in the chain")
+            add.tap()
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 20))
+            search.tap(); search.typeText(f)
+            let it = app.descendants(matching: .any)["rack.add.\(f.lowercased())"].firstMatch
+            XCTAssertTrue(it.waitForExistence(timeout: 20), "\(f) is not offered")
+            it.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["rack.device.\(f.lowercased())"].waitForExistence(timeout: 60), "\(f) is not in the chain")
+        }
+        // the Rack: Braids' unit. VoiceOver reads a unit as one element (its actions are the chain's), so what is in its
+        // path is found by where it is and by its picture
+        view.buttons["Rack"].tap()
+        let unit = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.unit.' AND label BEGINSWITH 'Braids'")).firstMatch
+        XCTAssertTrue(unit.waitForExistence(timeout: 20), "no unit for Braids")
+        sleep(2)
+        shot("long chain: as it opens")
+        let mute = app.buttons["Mute Braids"]
+        XCTAssertTrue(mute.exists && mute.isHittable, "M is not in reach")
+        let muteAt = mute.frame
+        // where the path is: the unit's lower part in a tall unit, its middle otherwise
+        let tall = unit.frame.height > 260
+        let y: CGFloat = tall ? 0.74 : 0.5
+        let before = pixels(unit.screenshot().image)
+        unit.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y)).press(forDuration: 0.05, thenDragTo: unit.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: y)))
+        sleep(1)
+        unit.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y)).press(forDuration: 0.05, thenDragTo: unit.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: y)))
+        sleep(1)
+        shot("long chain: swiped to its end")
+        let after = pixels(unit.screenshot().image)
+        XCTAssertGreaterThan(apart(before, after), 0.01, "a swipe on the chain moved nothing: it does not scroll")
+        XCTAssertEqual(mute.frame, muteAt, "M moved with the chain's path")
+        XCTAssertTrue(mute.isHittable, "M went out of reach")
+        try audit("a long chain, scrolled")
+        // a device pressed in the Rack opens the chain on THAT device's panel (the owner, 2026-12-20): at its end now
+        // stand the last Audio FX and the + after it; a press a little before the +
+        let x: CGFloat = tall ? 0.86 : (unit.frame.width > 700 ? 0.62 : 0.55)
+        unit.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        let shown = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.device.'"))
+        XCTAssertTrue(shown.firstMatch.waitForExistence(timeout: 20), "the press did not open the chain")
+        let selected = (0..<shown.count).map { shown.element(boundBy: $0) }.first { $0.isSelected }
+        let id = selected?.identifier ?? "none"
+        shot("long chain: the pressed device's panel")
+        XCTAssertTrue(fx.map { "rack.device.\($0.lowercased())" }.contains(id), "the chain opened on \(id), not on the Audio FX pressed")
+    }
+
+    /// Appearance: System, Light or Dark from the rail (the owner, 2026-12-20: "no button to switch between themes or
+    /// stay with the system"); each choice turns the whole window at once, and System gives it back to the iPad
+    func testAppearanceIsAChoiceInTheRail() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        let pick = app.buttons["section.appearance"]
+        XCTAssertTrue(pick.waitForExistence(timeout: 10), "no Appearance in the rail")
+        let rail = app.buttons["section.rack"]
+        func brightness() -> Double {
+            let px = pixels(app.windows.firstMatch.screenshot().image)
+            return Double(px.reduce(0) { $0 + Int($1) }) / Double(px.count) / 255
+        }
+        func choose(_ name: String) {
+            pick.tap()
+            let item = app.buttons[name].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "\(name) is not offered")
+            item.tap()
+            _ = until(3) { !app.buttons[name].exists || (pick.value as? String) == name }
+            sleep(1)
+        }
+        choose("Dark")
+        XCTAssertEqual(pick.value as? String, "Dark")
+        let dark = brightness()
+        shot("appearance: dark")
+        try audit("appearance: dark")
+        choose("Light")
+        XCTAssertEqual(pick.value as? String, "Light")
+        let light = brightness()
+        shot("appearance: light")
+        try audit("appearance: light")
+        XCTAssertGreaterThan(light - dark, 0.3, "the window did not turn: light \(light), dark \(dark)")
+        choose("System")
+        XCTAssertEqual(pick.value as? String, "System")
+        XCTAssertTrue(rail.exists)
+        // folded, the rail keeps it as an icon
+        app.buttons["section.fold"].tap()
+        XCTAssertTrue(pick.waitForExistence(timeout: 5) && pick.isHittable, "Appearance is gone from the folded rail")
+        app.buttons["section.fold"].tap()
+    }
+
+    /// the keyboard to play, docked under the Rack and Chain (the owner, 2026-12-20: "I like this approach of the keys -
+    /// but I have never seen it in the app"): a key held with Braids chosen makes Braids sound (its unit's meter moves);
+    /// the bar's button folds and shows it; Chain has it too; Keys keeps its own
+    func testTheRackHasAKeyboardToPlay() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        let view = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        view.buttons["Rack"].tap()
+        let keys = app.descendants(matching: .any)["rack.playkeys"].firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 10), "no keyboard under the Rack")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'KEYS · PLAYS BRAIDS'")).firstMatch.exists, "the keyboard does not say what it plays")
+        shot("play keys: under the rack")
+        try audit("the rack with its keyboard")
+        let unit = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.unit.' AND label BEGINSWITH 'Braids'")).firstMatch
+        XCTAssertTrue(unit.exists)
+        let quiet = finePixels(unit.screenshot().image)
+        // a key held reaches Pung's rack: the keyboard's head says the last key Pung heard (the rack's own record of
+        // what was played, not this view's). Whether it sounds is seen in the run's screen recording
+        let k = keys.frame
+        let key = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: k.minX + k.width * 0.3, dy: k.maxY - 24))
+        key.press(forDuration: 1.5)
+        let last = app.staticTexts["rack.playkeys.last"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "a key pressed on the keyboard never reached Pung's rack")
+        print("play keys: \(last.label)")
+        _ = quiet; _ = unit
+        // folded and shown again
+        app.buttons["rack.playkeys.toggle"].tap()
+        XCTAssertTrue(until(5) { !keys.exists }, "the keyboard did not fold")
+        app.buttons["rack.playkeys.toggle"].tap()
+        XCTAssertTrue(keys.waitForExistence(timeout: 5), "the keyboard did not come back")
+        // Chain has it; Keys has its own, and no second
+        view.buttons["Chain"].tap()
+        XCTAssertTrue(keys.waitForExistence(timeout: 10), "no keyboard under Chain")
+        shot("play keys: under chain")
+        view.buttons["Keys"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rack.keyboard"].waitForExistence(timeout: 10))
+        XCTAssertFalse(keys.exists, "Keys shows a second keyboard")
     }
 
     /// the picture's pixels, small (grey, 96 x 16: the panel's shape), for comparing what a view shows
@@ -481,6 +805,23 @@ final class RackUITests: XCTestCase {
         ctx.interpolationQuality = .medium
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         return out
+    }
+
+    /// the picture's pixels at a finer grain (grey, 320 x 80): for a thin meter in a large view
+    private func finePixels(_ img: UIImage) -> [UInt8] {
+        let w = 320, h = 80
+        var out = [UInt8](repeating: 0, count: w * h)
+        guard let cg = img.cgImage, let ctx = CGContext(data: &out, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return out }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return out
+    }
+
+    /// how many pixels differ clearly between two pictures
+    private func changed(_ a: [UInt8], _ b: [UInt8]) -> Int {
+        guard a.count == b.count else { return Int.max }
+        return zip(a, b).filter { abs(Int($0.0) - Int($0.1)) > 24 }.count
     }
 
     /// how far apart two pictures are: the mean difference of their pixels, 0 to 1

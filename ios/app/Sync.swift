@@ -30,12 +30,14 @@ final class SyncJoin: NSObject, ObservableObject, ASWebAuthenticationPresentatio
     /// one tap: pung.live's own sign-in, in iOS's sheet (sharing Safari's: a player signed in there is through with
     /// iOS's Continue alone). The page adds this iPad to the account and hands back the grant (connect.html).
     func start() {
+        PageLog.log.error("pung sync: sign-in asked (\(String(describing: self.step), privacy: .public))")
         if case .signingIn = step { return }
         Task {
             // who this iPad is, for the account (its certificate's fingerprint): Pung answers in the process
             let (code, body) = await Task.detached { PungScheme.call("GET", "/api/peers/identity") }.value
             guard code == 200, let me = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
                   let fp = me["id"] as? String else {
+                PageLog.log.error("pung sync: no identity from Pung (\(code, privacy: .public)): \(String(decoding: body.prefix(200), as: UTF8.self), privacy: .public)")
                 step = .failed("Pung is still starting. Try again in a moment.")
                 return
             }
@@ -50,7 +52,9 @@ final class SyncJoin: NSObject, ObservableObject, ASWebAuthenticationPresentatio
             s.prefersEphemeralWebBrowserSession = false
             session = s
             step = .signingIn
-            if !s.start() { step = .failed("The sign-in could not be opened.") }
+            let started = s.start()
+            PageLog.log.error("pung sync: the sign-in sheet \(started ? "opened" : "did not open", privacy: .public) for \(PungSite.origin, privacy: .public)")
+            if !started { step = .failed("The sign-in could not be opened.") }
         }
     }
 
@@ -104,7 +108,7 @@ struct SyncExplain: View {
         VStack(alignment: .leading, spacing: 18) {
             Label("Signed in", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(.green)
             Text("One more thing").font(.largeTitle.weight(.bold))
-            Text("This iPad now finds your other Pungs on this Wi-Fi and keeps your presets, stacks, racks and samples in step with them, directly between them. iOS will ask once whether Pung may use the local network: say Allow.")
+            Text("This iPad now keeps your presets, stacks, racks and instrument files in step with your other Pungs on this Wi-Fi. iOS will ask once to use the local network: say Allow.")
                 .font(.body)
             Spacer()
             Button { join.join() } label: { Text("Continue").frame(maxWidth: .infinity, minHeight: 44) }

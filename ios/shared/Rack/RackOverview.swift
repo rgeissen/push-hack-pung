@@ -27,26 +27,55 @@ struct RackBar: View {
     @Binding var mode: RackScreen.Mode
     @Binding var density: RackDensity
     var add: () -> Void
+    /// the rack kept as the stack it is, under a name (RackScreen asks it)
+    var keep: () -> Void = {}
+    /// the docked keyboard shown or folded (nil: Keys, which has its own)
+    var playKeys: Binding<Bool>? = nil
     @State private var masterOpen = false
-    @State private var width: CGFloat = 1000
 
-    private var wide: Bool { width >= 900 }
 
+    // wide where it fits, compact where it does not (beside the open sections, in a host's small window): SwiftUI tries the
+    // wide bar first and takes the compact one when the wide one's own size would leave the room it is given. Until build
+    // 10 the bar measured its own width, which grew past the window once it believed it was wide, and so stayed wide: the
+    // title squeezed to nothing, Save broken as "Sav / e", + Chain out of the window
     var body: some View {
-        HStack(spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            bar(wide: true)
+            bar(wide: false)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RackLook.panel)
+        .overlay(alignment: .bottom) { RackLook.line.frame(height: 1) }
+    }
+
+    private func bar(wide: Bool) -> some View {
+        HStack(spacing: wide ? 12 : 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")
-                    .font(.title3.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
+                // (never cut: a short name is never squeezed, a long one takes a second line)
+                let name = store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack"
+                Text(name)
+                    .font(wide ? .title3.weight(.heavy) : .headline.weight(.heavy))
+                    .lineLimit(name.count > 16 ? 2 : 1)
+                    .fixedSize(horizontal: name.count <= 16, vertical: true)
                 if wide {
                     Text(count).font(.caption.monospaced()).foregroundStyle(RackLook.muted).fixedSize()
                 }
             }
-            .layoutPriority(1)
+            .frame(minWidth: 110, alignment: .leading)
+            // (the name and how many chains, said at any width: the count shows only where there is room)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")
+            .accessibilityValue(count)   // (what shows is the label; the count is said as its value, at any width)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("rack.title")
             Spacer(minLength: 8)
             Picker("View", selection: $mode) {
                 ForEach(RackScreen.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented).frame(width: wide ? 260 : 210)
+            .pickerStyle(.segmented).frame(width: wide ? 260 : 196)
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("rack.view")
             Spacer(minLength: 8)
             if mode == .rack {
@@ -55,8 +84,11 @@ struct RackBar: View {
                         ForEach(RackDensity.allCases) { Text($0.rawValue).tag($0) }
                     }
                 } label: {
-                    Label(density.short, systemImage: "rectangle.grid.1x2").labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                    Group {   // (its word where there is room; the symbol alone beside the open sections)
+                        if wide { Label(density.short, systemImage: "rectangle.grid.1x2").labelStyle(.titleAndIcon) }
+                        else { Image(systemName: "rectangle.grid.1x2") }
+                    }
+                    .font(.subheadline.weight(.semibold)).fixedSize().frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel("Density")
                 .accessibilityValue(density.rawValue)
@@ -67,8 +99,10 @@ struct RackBar: View {
             // (the meter shows, the words are the button: Apple's audit took the meter's pale track for the button's ink)
             HStack(spacing: 8) {
                 if wide { Text("MASTER").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.muted).accessibilityHidden(true) }
-                RackHMeter(level: store.masterLevel).frame(width: wide ? 110 : 60)
-                    .frame(minHeight: 44).contentShape(Rectangle()).onTapGesture { masterOpen = true }
+                if wide {   // (compact: the dB control alone)
+                    RackHMeter(level: store.masterLevel).frame(width: 110)
+                        .frame(minHeight: 44).contentShape(Rectangle()).onTapGesture { masterOpen = true }
+                }
             }
             Button { masterOpen = true } label: {
                 Text(RackText.db(store.doc?.master?.gainDb ?? 0)).font(.caption.monospaced()).fixedSize()
@@ -82,27 +116,108 @@ struct RackBar: View {
                     MasterRow(store: store, master: m, level: store.masterLevel).padding(20).frame(minWidth: 560)
                 }
             }
+            if let pk = playKeys {
+                Button { withAnimation(.snappy(duration: 0.25)) { pk.wrappedValue.toggle() } } label: {
+                    Image(systemName: "pianokeys").font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 36)
+                }
+                .buttonStyle(.bordered).tint(pk.wrappedValue ? RackLook.sound : RackLook.fg)
+                .accessibilityLabel(pk.wrappedValue ? "Hide the keyboard" : "Show the keyboard")
+                .accessibilityAddTraits(pk.wrappedValue ? .isSelected : [])
+                .accessibilityIdentifier("rack.playkeys.toggle")
+                .keyboardShortcut("k", modifiers: [.command, .option])
+            }
+            Button(action: keep) {
+                Group {   // (the words where there is room: a host's small window keeps the symbol, the label is VoiceOver's)
+                    if wide { Label("Save", systemImage: "square.and.arrow.down").labelStyle(.titleAndIcon) }
+                    else { Image(systemName: "square.and.arrow.down") }
+                }.font(.subheadline.weight(.semibold)).fixedSize()
+                    .frame(minWidth: 44, minHeight: 36)
+            }
+            .buttonStyle(.bordered).tint(RackLook.fg)
+            .accessibilityLabel("Save the rack")
+            .accessibilityHint("Keeps it as a stack, here and on your other Pungs")
+            .accessibilityIdentifier("rack.keep")
+            .keyboardShortcut("s", modifiers: .command)
             Button(action: add) {
                 Label("Chain", systemImage: "plus").labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
+                    .fixedSize()   // (whole, always: beside the open sections the bar is tight, and it broke as "Chai / n")
                     .frame(minHeight: 36)
             }
             .buttonStyle(.borderedProminent).tint(RackLook.sound).foregroundStyle(RackLook.onSound)
             .accessibilityLabel("New chain")
             .keyboardShortcut("n", modifiers: .command)
         }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .frame(minHeight: 56)
-        .background(RackLook.panel)
-        .overlay(alignment: .bottom) { RackLook.line.frame(height: 1) }
-        .background(GeometryReader { g in
-            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
-        })
     }
 
     private var count: String {
         let n = store.chains.count
         return "\(n) chain\(n == 1 ? "" : "s")"
     }
+}
+
+/// a chain's path where it is longer than its place: it scrolls sideways (the owner, 2026-12-20: "if a device chain is
+/// extending beyond the screen estate available the chain must come scrollable"), the chain's name and its level,
+/// M, S and the way in staying where they are. Where it fits it stands still (no bounce); where it does not, the edge
+/// with more behind it fades, so a player sees there is more
+struct RackPathScroller<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    @State private var inner: CGFloat = 0
+    @State private var outer: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    private var overflows: Bool { inner > outer + 1 }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            // (offered the place there is: the Sound's picture gives way first, as it always has, and only what does not
+            // fit even then scrolls; a scroll view alone would let the picture take its whole width and scroll every chain)
+            RackFitWidth(width: outer) { content() }
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { inner = g.size.width }
+                        .onChange(of: g.size.width) { _, w in inner = w }
+                        .preference(key: RackPathOffset.self, value: -g.frame(in: .named("path")).minX)
+                })
+        }
+        .coordinateSpace(name: "path")
+        .accessibilityElement(children: .contain)   // (each device in it is reached as before, scrolled or not)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .scrollIndicators(overflows ? .visible : .hidden)
+        .onPreferenceChange(RackPathOffset.self) { offset = $0 }
+        .background(GeometryReader { g in
+            Color.clear.onAppear { outer = g.size.width }.onChange(of: g.size.width) { _, w in outer = w }
+        })
+        .mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: overflows && offset > 2 ? 24 : 0)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: overflows && offset < inner - outer - 2 ? 24 : 0)
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// lays its one child out at the given width, and takes more only when the child cannot be narrower (its smallest
+/// parts' sum)
+private struct RackFitWidth: Layout {
+    var width: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let c = subviews.first else { return .zero }
+        let w = width > 0 ? width : (proposal.width ?? 0)
+        let s = c.sizeThatFits(ProposedViewSize(width: w, height: proposal.height))
+        return CGSize(width: max(s.width, w), height: s.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+private struct RackPathOffset: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// a level meter lying down: the master in the bar, a compact unit's
@@ -335,8 +450,8 @@ struct RackUnit: View {
                     ident(compactZone: false).frame(maxWidth: .infinity, alignment: .leading)
                     controls(full: true).frame(minWidth: 250).fixedSize(horizontal: true, vertical: false)
                 }
-                path(height: max(70, height - 112)).padding(.horizontal, 14).padding(.bottom, 6)
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped().opacity(silent ? 0.45 : 1)
+                RackPathScroller { path(height: max(70, height - 112)).padding(.horizontal, 14) }.padding(.bottom, 6)
+                    .opacity(silent ? 0.45 : 1)
             }
         }
         .frame(height: height)
@@ -347,7 +462,7 @@ struct RackUnit: View {
             RackRail()
             ident(compactZone: false).frame(width: 230)
             // (never wider than its place: what the chain's controls need is theirs whatever the path holds)
-            path(height: height - 36).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped().opacity(silent ? 0.45 : 1)
+            RackPathScroller { path(height: height - 36) }.opacity(silent ? 0.45 : 1)
             controls(full: true).frame(minWidth: 250).fixedSize(horizontal: true, vertical: false)
         }
         .frame(height: height)
@@ -357,7 +472,7 @@ struct RackUnit: View {
         HStack(spacing: 0) {
             RackRail()
             ident(compactZone: true).frame(width: narrow ? 190 : 220)
-            path(height: height - 20).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped().opacity(silent ? 0.45 : 1)
+            RackPathScroller { path(height: height - 20) }.opacity(silent ? 0.45 : 1)
             controls(full: false).frame(minWidth: narrow ? 170 : 210).fixedSize(horizontal: true, vertical: false)
         }
         .frame(height: height)
@@ -459,7 +574,7 @@ struct RackUnit: View {
             ForEach(midi) { d in fxTile(d, height: height) }
             if !midi.isEmpty { arrow }
             if let s = chain.instrument {
-                Button(action: open) { soundTile(s, height: height) }.buttonStyle(.plain)
+                Button { into(s) } label: { soundTile(s, height: height) }.buttonStyle(.plain)
             } else {
                 Button { adding(.device(chain.id, .sound)) } label: {
                     Label("Choose a Sound", systemImage: "plus").font(.subheadline.weight(.semibold)).fixedSize()
@@ -491,8 +606,16 @@ struct RackUnit: View {
         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(RackLook.muted).accessibilityHidden(true)
     }
 
+    /// into the chain with THIS device's own panel showing (the owner, 2026-12-20: "if I click on a specific instrument
+    /// in the rack view I want to see this specific instrument open in the device chain"); the chain's own way in
+    /// (its name, the arrow) opens on its Sound as before
+    private func into(_ d: RackDevice) {
+        store.wanted = d.id
+        open()
+    }
+
     private func fxTile(_ d: RackDevice, height: CGFloat) -> some View {
-        Button(action: open) {
+        Button { into(d) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 if height >= 90 {
                     Text(RackLook.kindTitle(d.kind).uppercased()).font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.kind(d.kind)).fixedSize()

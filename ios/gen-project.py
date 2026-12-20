@@ -35,7 +35,7 @@ def plist(v, ind=0):
 
 TARGETS = [
     {"name": "Pung", "dir": "app", "type": "com.apple.product-type.application", "product": "Pung.app", "ptype": "wrapper.application",
-     "bundle": "live.pung.ios", "sources": ["PungApp.swift", "SectionRail.swift", "LiveView.swift", "../shared/Rack/RackLive.swift", "PageHost.swift", "Sync.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift", "../shared/Rack/RackStore.swift", "../shared/Rack/RackLook.swift", "../shared/Rack/PanelView.swift", "../shared/Rack/RackScreen.swift", "../shared/Rack/RackOverview.swift", "../shared/Rack/RackKeys.swift", "../shared/Rack/SyncMark.swift"], "entitlements": "app/app.entitlements",
+     "bundle": "live.pung.ios", "sources": ["PungApp.swift", "SectionRail.swift", "LiveView.swift", "../shared/Rack/RackLive.swift", "PageHost.swift", "Sync.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift", "../shared/Rack/RackStore.swift", "../shared/Rack/RackLook.swift", "../shared/Rack/PanelView.swift", "../shared/Rack/RackScreen.swift", "../shared/Rack/RackOverview.swift", "../shared/Rack/RackKeys.swift", "../shared/Rack/SyncMark.swift", "../shared/Rack/Appearance.swift", "../shared/Rack/RackPlayKeys.swift"], "entitlements": "app/app.entitlements",
      "settings": {"GENERATE_INFOPLIST_FILE": "YES", "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
                   "INFOPLIST_KEY_CFBundleDisplayName": "Pung", "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad":
                   "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
@@ -52,7 +52,7 @@ TARGETS = [
      # no Frameworks of its own (the Rack's reads them from its containing app)
      "script": "\"$PROJECT_DIR/embed-instruments.sh\""},
     {"name": "PungRack", "dir": "rack-au", "type": "com.apple.product-type.app-extension", "product": "PungRack.appex",
-     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "RackRender.m", "RackParams.swift", "../shared/Rack/RackLive.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift", "../shared/Rack/RackStore.swift", "../shared/Rack/RackLook.swift", "../shared/Rack/PanelView.swift", "../shared/Rack/RackScreen.swift", "../shared/Rack/RackOverview.swift", "../shared/Rack/RackKeys.swift", "../shared/Rack/SyncMark.swift"],
+     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "RackRender.m", "RackParams.swift", "../shared/Rack/RackLive.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift", "../shared/Rack/RackStore.swift", "../shared/Rack/RackLook.swift", "../shared/Rack/PanelView.swift", "../shared/Rack/RackScreen.swift", "../shared/Rack/RackOverview.swift", "../shared/Rack/RackKeys.swift", "../shared/Rack/SyncMark.swift", "../shared/Rack/Appearance.swift", "../shared/Rack/RackPlayKeys.swift"],
      "entitlements": "rack-au/rack-au.entitlements",
      "settings": {"INFOPLIST_FILE": "rack-au/Info.plist", "GENERATE_INFOPLIST_FILE": "NO", "SKIP_INSTALL": "YES",
                   "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks",

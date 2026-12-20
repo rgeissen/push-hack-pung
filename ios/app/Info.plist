@@ -5,7 +5,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Pung finds your other Pungs on this network, your Mac, PC or Push, and keeps your presets, stacks, racks and samples in step with them, directly between them.</string>
+	<string>Pung keeps your presets, stacks, racks and instrument files in step with your other Pungs on this network.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array><string>live.pung.sync</string></array>
 	<key>CFBundleURLTypes</key>

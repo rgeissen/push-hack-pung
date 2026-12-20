@@ -7,15 +7,37 @@ While the UI test keeps the app open (it waits for <stage>/ipad-sync-done), this
      what it carries, and Bo's Mac Pungs as the ones it is in step with;
   2. a preset made on Bo's Mac Pung a1 arrives in the iPad's library (the App Group: what the app and the plugin share);
   3. a preset put in the iPad's library arrives on a1;
-  4. a rack kept on a1 arrives in the iPad's library, where the plugin offers it as a preset.
+  4. a rack kept on a1 arrives in the iPad's library, where the plugin offers it as a preset;
+  5. a rack saved on the iPad with the Rack's Save (the UI test) arrives on a1, whole, and opens in a1's Rack with Braids;
+  6. an edit made on the iPad replaces the Mac's copy, and an edit made on the Mac after it replaces the iPad's;
+  7. a preset deleted on the iPad stays away there, and the Mac keeps its copy (a peer never removes);
+  8. a preset and a stack another player (Mara, m1) shares are taken in on the iPad through its own Presets and Stacks
+     pages (the UI test), and are then in the iPad's library and on Bo's Mac Pung;
+  9. an instrument's own files (samples): said, not checked - an iPad keeps an instrument's folders inside the app,
+     which a real iPad does not let be written (docs/PUNG-IOS.md, "Samples on an iPad").
 It tells the UI test it may end (the marker file), and exits 0 when everything held.
 """
-import json, os, sys, time, urllib.request
+import json, os, socket, subprocess, sys, time, urllib.request
 
 G, ST = sys.argv[1], sys.argv[2]
 ACC, SITE = "http://127.0.0.1:7783", "http://127.0.0.1:7784"
 DONE = os.path.join(ST, "ipad-sync-done")
 results = []
+STAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site", "tests", "stage")
+M1, A1, A2 = 7767, 7761, 7764
+
+
+def pung(port, path, body=None):
+    """a call to one of the stage's Mac Pungs (their page's own calls)"""
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "code": e.code, "error": e.read().decode(errors="replace")[:200]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 def say(ok, what):
@@ -60,8 +82,11 @@ try:
         forget_old_ipads()
     except Exception as e:
         print("(the earlier runs' iPads stay in the account: %s)" % e)
-    if os.path.exists(DONE):
-        os.remove(DONE)
+    for f in (DONE, os.path.join(ST, "ipad-stamp"), os.path.join(ST, "ipad-rack-saved"), os.path.join(ST, "ipad-take-ready"), os.path.join(ST, "ipad-taken")):
+        if os.path.exists(f):
+            os.remove(f)
+    stamp = time.strftime("%H%M%S")
+    open(os.path.join(ST, "ipad-stamp"), "w").write(stamp + "\n")
     # 1. the iPad in the account, and what it said of itself
     # the newest iPad in the account (an earlier run's stays there: a fresh test folder is a new identity each time)
     newest = lambda: sorted([d for d in me()["deployments"] if d.get("kind") == "ipad" and d.get("added", "") >= started], key=lambda d: d.get("added", ""))
@@ -75,7 +100,6 @@ try:
             "it told the account its version and what it carries: %s" % (about and {k: about.get(k) for k in ("version", "build", "instruments", "files")}))
         say(bool(about) and set(about.get("in_step") or []) <= macs and len(about.get("in_step") or []) >= 1,
             "it is in step with Bo's Mac Pungs, by its own word: %d of %d" % (len((about or {}).get("in_step") or []), len(macs)))
-    stamp = time.strftime("%H%M%S")
     lib = os.path.join(G, "Pung", "presets", "braids")
     a1 = os.path.join(ST, "a1", "data", "presets", "braids")
     os.makedirs(a1, exist_ok=True)
@@ -101,6 +125,70 @@ try:
     open(os.path.join(ST, "a1", "data", "racks", rk), "w").write(rack)
     got = wait("the rack", lambda: os.path.exists(os.path.join(G, "Pung", "racks", rk)), 150)
     say(bool(got), "a rack kept on Bo's Mac Pung is in the iPad's library")
+
+    # 5. a rack saved on the iPad (the Rack's Save, in the UI test) is on the Mac, whole, and opens there with Braids
+    saved = wait("the iPad's rack", lambda: open(os.path.join(ST, "ipad-rack-saved")).read().strip(), 300)
+    say(bool(saved), "the iPad saved its rack with the Rack's Save: %r" % saved)
+    if saved:
+        mine = os.path.join(G, "Pung", "racks", saved + ".json")
+        on_ipad = wait("in the library", lambda: json.load(open(mine)), 30)
+        say(bool(on_ipad) and on_ipad.get("pung_stack") == 2 and (on_ipad.get("host") or {}).get("kind") == "rack",
+            "it is a stack of the rack's kind in the iPad's library")
+        there = os.path.join(ST, "a1", "data", "racks", saved + ".json")
+        got = wait("on the Mac", lambda: os.path.exists(there) and open(there, "rb").read() == open(mine, "rb").read(), 150)
+        say(bool(got), "the rack saved on the iPad is on Bo's Mac Pung, whole")
+        if got:
+            o = pung(A1, "/api/rack/saved/%s/open" % urllib.request.quote(saved), {})
+            r = pung(A1, "/api/rack")
+            names = [((c.get("instrument") or {}).get("module") or next((d.get("module") for d in c.get("devices") or [] if d.get("kind") == "instrument"), "")) for c in (r.get("chains") or [])]
+            say(o.get("ok") is not False and "braids" in names, "it opens in the Mac's Rack with Braids: %s %s" % (o.get("error") or "", names))
+
+    # 6. a later edit wins, both ways (the version, not the clock: peersync.go)
+    p2i, p2m = os.path.join(lib, name2), os.path.join(a1, name2)
+    edit1 = json.dumps({"module": "braids", "name": name2[:-5], "made": "synccheck", "params": {"color": "0.31"}, "edit": "on the iPad"})
+    open(p2i, "w").write(edit1)
+    got = wait("the iPad's edit on the Mac", lambda: open(p2m).read() == edit1, 150)
+    say(bool(got), "an edit made on the iPad replaced the Mac's copy")
+    time.sleep(3)
+    edit2 = json.dumps({"module": "braids", "name": name2[:-5], "made": "synccheck", "params": {"color": "0.44"}, "edit": "on the Mac"})
+    open(p2m, "w").write(edit2)
+    got = wait("the Mac's edit on the iPad", lambda: open(p2i).read() == edit2, 150)
+    say(bool(got), "an edit made on the Mac after it replaced the iPad's copy")
+
+    # 7. a deletion on the iPad stays away there; the Mac keeps its copy
+    gone = os.path.join(lib, name)
+    os.remove(gone)
+    time.sleep(75)   # (two rounds and more)
+    say(not os.path.exists(gone) and os.path.exists(os.path.join(a1, name)),
+        "a preset deleted on the iPad stayed away there, and Bo's Mac kept its copy")
+
+    # 8. what another player shares, taken in on the iPad through its own pages
+    shared_p, shared_s = "Mara Glass %s" % stamp, "Mara Morning %s" % stamp
+    made = subprocess.run([sys.executable, os.path.join(STAGE, "make.py"), "m1", str(M1), shared_p], capture_output=True, text=True, timeout=120)
+    made2 = subprocess.run([sys.executable, os.path.join(STAGE, "make2.py"), "m1", str(M1), shared_s], capture_output=True, text=True, timeout=120)
+    print("   (Mara made %r and %r: %s / %s)" % (shared_p, shared_s, made.stdout.strip().splitlines()[-1:], made2.stdout.strip().splitlines()[-1:]))
+    # (the index learns them at Mara's Pung's next round: asked now, as the other stage checks do)
+    for port in (M1, A1, A2):
+        pung(port, "/api/network/now", {})
+    time.sleep(10)
+    open(os.path.join(ST, "ipad-take-ready"), "w").write(shared_p + "\n" + shared_s + "\n")
+    taken = wait("the takes", lambda: open(os.path.join(ST, "ipad-taken")).read().split(), 600)
+    say(bool(taken) and taken[0] == "yes", "the iPad's Presets took in Mara's preset from the network")
+    say(bool(taken) and len(taken) > 1 and taken[1] == "yes", "the iPad's Stacks took in Mara's stack from the network")
+    preset_here = wait("Mara's preset in the iPad's library", lambda: next((f for f in os.listdir(lib) if f.startswith(shared_p)), None), 60)
+    say(bool(preset_here), "Mara's preset is in the iPad's library: %s" % preset_here)
+    stacks_i = os.path.join(G, "Pung", "stacks")
+    stack_here = wait("Mara's stack in the iPad's library", lambda: next((f for f in os.listdir(stacks_i) if f.startswith(shared_s)), None), 60)
+    say(bool(stack_here), "Mara's stack is in the iPad's library: %s" % stack_here)
+    if preset_here:
+        got = wait("on the Mac", lambda: os.path.exists(os.path.join(a1, preset_here)), 150)
+        say(bool(got), "Mara's preset went on from the iPad to Bo's Mac Pung")
+    if stack_here:
+        got = wait("on the Mac", lambda: os.path.exists(os.path.join(ST, "a1", "data", "stacks", stack_here)), 150)
+        say(bool(got), "Mara's stack went on from the iPad to Bo's Mac Pung")
+
+    # 9. samples: not on an iPad yet (said, so the count cannot pass them by)
+    print("NOT CHECKED an instrument's own files (samples) on an iPad: its folders are inside the app, read-only on a real iPad")
 finally:
     open(DONE, "w").write("done\n")
 

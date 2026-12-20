@@ -562,3 +562,34 @@ steps: the listing, the privacy answers, the age rating).
   does, and so may a host exporting a song): its spare buffers were 4096. They are as large as the host says it will
   ask now; the rack renders a large block in pieces as before. `ios/run-hosttest.sh` holds after the change.
   **Not seen**: Live with GarageBand or AUM on the owner's iPad (which host it is cannot be asked of iOS: "in a host").
+- **Build 10 (2026-12-20, not uploaded yet): a rack saved as a stack, chains that scroll, the player's switches.**
+  - *Save the rack* (the owner: "can you save a rack configuration as a stack?"): Save in the Rack's bar (⌘S), in the
+    app and in every plugin instance. A sheet of Pung's own (iOS's alert read below Apple's contrast and text sizes):
+    the rack's name offered, or its first Sound's ("Braids rack"); the racks kept here listed, a press takes a name;
+    a name that is another kept rack's is said before Save, and the button says Replace. It is the same call as the
+    Mac's Rack (`POST /api/racks/{rack}/saved`): a stack of the rack's kind (`pung_stack` 2, `host.kind` rack), in the
+    one library the app and the plugin share, the player's other Pungs' within seconds. **Found by its test**: the
+    Rack's hardware-keyboard catcher kept the keyboard while the sheet was open, so no name could be typed.
+    `testThePlayerSavesTheRack`, audited.
+  - *A long chain scrolls* (the owner, with a picture of a path cut at the window's edge): the path is laid out at
+    the place there is (the Sound's picture gives way first, as before) and scrolls sideways only where even then it
+    does not fit; the edge with more behind it fades; the chain's name and its level, M, S stay put
+    (`RackPathScroller`, `RackFitWidth`). A device pressed in the Rack opens the chain on THAT device's panel (the
+    owner: "if I click on a specific instrument in the rack view I want to see this specific instrument open"). The
+    Chain view's words are the owner's three: "Add a MIDI FX", "Choose a Sound", "Add an Audio FX".
+    `testALongChainScrollsSideways` (five Audio FX; a swipe moves the picture, M stays; a press opens Magneto's panel).
+  - *The sharing switches are the player's* (docs/OPEN-NETWORK.md, the head): presets are the network's price, a
+    signed-in Pung starts out, both switches are one choice in the player's account that every Pung of theirs
+    follows; Setup's texts shortened and the same words on every Pung and on the iPad's own screens; a Pung out of the
+    network still browses it (pung.live's public index) with "Switch on to take it in".
+  - *The sync check, wider* (`ios/run-synctest.sh`, `ios/synccheck.py`): besides presets both ways and a rack from a
+    Mac, now a rack saved with the iPad's Save on the Mac and opening there with Braids, an edit winning each way, a
+    deletion staying away. 13 of 13 of those held on the stage. Taking another player's preset and stack through the
+    iPad's own pages is in the check and has not held yet (being looked into).
+  - **Samples on an iPad: not working yet, found this day.** An instrument's own folders (mrsample's Samples, Rex's
+    loops, Hush1's presets) are inside the app's bundle on an iPad, which a real iPad keeps read-only (the simulator
+    does not, so no simulator test shows it); and mrsample browses the Push's `/data/UserData/UserLibrary/Samples`,
+    which an iPad does not have. So nothing can be put there and nothing arrives from the player's other Pungs. The
+    fix, owed: a writable home for each instrument's folders in the App Group (the modules run from a mirror of the
+    bundle with real folders where they keep files) and the Push's folders answered from the App Group, as a Mac does
+    (`macos/paths`); and the Files app reaching them. The sync check says it plainly ("NOT CHECKED") until then.

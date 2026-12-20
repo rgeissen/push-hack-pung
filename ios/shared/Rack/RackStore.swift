@@ -176,6 +176,11 @@ final class RackStore {
     /// a chain just made with its Sound, for the Rack to go into it (its panel is what the player chose it for)
     var arrived: Int?
 
+    /// the device to show when a chain opens next (a device pressed in the overview: its own panel, not the Sound's);
+    /// taken once by the chain's view
+    var wanted: Int?
+    func takeWanted() -> Int? { defer { wanted = nil }; return wanted }
+
     /// a new chain, with an instrument when one is given; it is shown at once
     func newChain(_ module: RackModule? = nil) async {
         let before = Set(chains.map(\.id))
@@ -201,6 +206,62 @@ final class RackStore {
         let name = self.chain(chain)?.name ?? "the chain"
         if let reply = await change("Duplicating \(name)", "POST", "/chains/\(chain)/duplicate"), let id = reply["id"] as? Int {
             selection = id
+        }
+    }
+
+    // ---- keeping the rack (the owner, 2026-12-20: "can you save a rack configuration as a stack?") --------------
+    // The rack as it stands, kept as the stack it is (src/rackstack.go, saveAs: pung_stack 2, host "rack") in the one
+    // library the app and every plugin instance share; from there it is the player's other Pungs' within seconds (the
+    // peer tier's own racks), every instance offers it among its presets, and a Mac's Rack opens it as it opens its own.
+
+    /// a short word that something worked, said where the player looks (RackNotice), gone after a few seconds
+    var told: String?
+
+    /// the names of the racks kept here (their file names, which is what saving under a name writes)
+    func keptNames() async -> [String] {
+        struct Saved: Decodable { struct Row: Decodable { let file: String }; let saved: [Row]? }
+        let s: Saved? = await Self.get(base + "/saved")
+        return (s?.saved ?? []).map(\.file)
+    }
+
+    /// what saving under this name writes (src/rackstack.go, rackFileName): the replace question asks about that file
+    nonisolated static func fileName(_ name: String) -> String {
+        var out = ""
+        for ch in name.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if ch.isLetter || ch.isNumber || " -_()'&.".contains(ch) { out.append(ch) } else { out.append("-") }
+        }
+        out = out.trimmingCharacters(in: CharacterSet(charactersIn: " .-"))
+        if out.count > 80 { out = String(out.prefix(80)).trimmingCharacters(in: .whitespaces) }
+        return out
+    }
+
+    /// the rack kept under a name; the rack takes that name. Answers the name it was kept under, nil when refused.
+    @discardableResult
+    func keep(as name: String) async -> String? {
+        guard let reply = await change("Saving the rack", "POST", "/saved", ["name": name]) else { return nil }
+        let kept = (reply["name"] as? String) ?? name
+        // where it goes from here, as it is: the app carries the library to the player's other Pungs; inside a host the
+        // plugin never touches the network and it goes with the app's next round (SyncMark says the same)
+        let inAccount = Self.inAccount()
+        say(!inAccount ? "“\(kept)” is saved"
+            : base == "/api/rack" ? "“\(kept)” is saved, here and on your other Pungs"
+            : "“\(kept)” is saved; the Pung app takes it to your other Pungs")
+        return kept
+    }
+
+    /// whether this iPad is in a player's account (what the app's sync monitor last wrote into the App Group)
+    nonisolated static func inAccount() -> Bool {
+        struct Doc: Decodable { let registered: Bool }
+        let url = PungEngine.group.appendingPathComponent("Pung/sync.json")
+        guard let d = try? Data(contentsOf: url), let doc = try? JSONDecoder().decode(Doc.self, from: d) else { return false }
+        return doc.registered
+    }
+
+    func say(_ s: String) {
+        told = s
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if self?.told == s { self?.told = nil }
         }
     }
 

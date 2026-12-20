@@ -59,8 +59,8 @@ struct SyncMark: View {
         .accessibilityHint(open == nil ? "Says how this library is kept in step" : "Opens Setup's sharing")
         .popover(isPresented: $told) {
             Text(facts.doc?.registered == true
-                 ? "Your presets, stacks, racks and samples are kept in step with your other Pungs by the Pung app: what you save here goes to them the next time the app runs."
-                 : "Open the Pung app and sign in with pung.live (Setup): your presets, stacks, racks and samples are then kept in step with your other Pungs, here too.")
+                 ? "Your presets, stacks, racks and instrument files are in step between your own Pungs. What you save here goes to them when the Pung app runs."
+                 : "Sign in with pung.live in the Pung app (Setup) and this Pung joins your others.")
                 .font(.callout).padding(20).frame(width: 340)
         }
         .onAppear { facts.start() }
