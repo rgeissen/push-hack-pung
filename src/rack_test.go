@@ -408,3 +408,33 @@ func TestRackStartsPlayingWhereTheInstallerWasAsked(t *testing.T) {
 		t.Fatal("the mark came back over the player's own switch")
 	}
 }
+
+// The keys struck into the rack are kept whatever the zones say, numbered, oldest first: a chain's zone is set by
+// playing its lowest and its highest key (the iPad's Keys), even keys no chain takes now.
+func TestRackKeepsTheKeysStruckWhateverTheZones(t *testing.T) {
+	plan(t, testChain{src: -1, ch: -1, lo: 60, hi: 72, vlo: 1, vhi: 127})
+	before := defaultRT.played()
+	last := uint64(0)
+	if len(before) > 0 {
+		last = before[len(before)-1].N
+	}
+	rtMidi(0, on(36, 100)) // below the only zone: no chain takes it
+	rtMidi(0, on(96, 90))
+	rtMidi(0, []byte{0x90, 50, 0}) // a note on of no strength is a release: not struck
+	blockRT()
+	var got []int
+	for _, p := range defaultRT.played() {
+		if p.N > last {
+			got = append(got, p.Key)
+		}
+	}
+	if len(got) != 2 || got[0] != 36 || got[1] != 96 {
+		t.Fatalf("struck after %d: %v (want 36 then 96)", last, got)
+	}
+	if n := defaultRT.notes(0); n != 0 {
+		t.Fatalf("the chain took %d of them (want none: both outside its zone)", n)
+	}
+	rtMidi(0, off(36))
+	rtMidi(0, off(96))
+	blockRT()
+}

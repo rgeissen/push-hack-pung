@@ -1296,6 +1296,13 @@ func audioStartWatched(id uint32, frames int) error {
 // it reads once and when it changes. So nothing moves unless something
 // sounds (UX-GUIDELINES.md), and a page at rest asks for 300 bytes.
 
+// playedKey: a key struck into the rack, whatever the zones, with its number (rising): the page or the iPad sets a chain's
+// zone by asking for keys struck after the last number it saw
+type playedKey struct {
+	N   uint64 `json:"n"`
+	Key int    `json:"key"`
+}
+
 type movingChain struct {
 	ID    int     `json:"id"`
 	Meter float64 `json:"meter"`
@@ -1312,7 +1319,8 @@ type movingView struct {
 	Master   float64       `json:"master"`
 	Load     rackLoadView  `json:"load"`
 	Rec      recView       `json:"rec"`
-	MIDI     uint64        `json:"midi"` // messages seen, so the page can light its lamp
+	MIDI     uint64        `json:"midi"`             // messages seen, so the page can light its lamp
+	Played   []playedKey   `json:"played,omitempty"` // the last keys struck, whatever the zones (a zone set by playing)
 	Err      string        `json:"error,omitempty"`
 }
 
@@ -1328,5 +1336,6 @@ func (r *rack) moving() movingView {
 	v.Load = rackLoadView{Share: r.rt.load(), WorstUs: r.rt.worstUs(), Blocks: r.rt.blocks(), Late: r.rt.late(),
 		Skipped: r.rt.skipped(), Voices: r.rt.voices(), Chains: len(r.chains)}
 	v.Rec = r.recView()
+	v.Played = r.rt.played()
 	return v
 }

@@ -30,6 +30,18 @@ enum RackLook {
     /// words on an orange fill (a switch that is on)
     static let onSound = pair(0x1a0e02, 0xffffff)
 
+    /// words on a cyan fill (Solo on)
+    static let onLive = pair(0x04161b, 0xffffff)
+    /// the level meters' top, where a chain comes near its limit
+    static let hot = pair(0xf2c94c, 0x7a5700)
+
+    /// a chain's own hue, for its band on the keyboard and its note dots (the Rack overview, the owner's choice of
+    /// 2026-12-20): eight, then again; the first is the Sound's orange
+    private static let hues: [Color] = [pair(0xff8a1f, 0x9a4703), pair(0x3cc8e6, 0x0a6579), pair(0xa391ff, 0x5a43cc),
+                                        pair(0x33d1a4, 0x0a6e52), pair(0xf2c94c, 0x7a5700), pair(0x6ea8ff, 0x2a56b4),
+                                        pair(0xff7a7a, 0xa8271d), pair(0x9be15d, 0x3f6e12)]
+    static func hue(_ i: Int) -> Color { hues[((i % hues.count) + hues.count) % hues.count] }
+
     static func kind(_ k: String) -> Color { k == "midi_fx" ? midi : k == "audio_fx" ? audio : sound }
     static func kindTitle(_ k: String) -> String { RackKind(rawValue: k)?.title ?? k }
 }

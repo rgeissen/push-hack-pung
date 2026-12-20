@@ -510,3 +510,19 @@ steps: the listing, the privacy answers, the age rating).
     notes to the chain's Sound; the app carried no sink. `ios/build-proof.sh` builds it, `ios/testflight.sh` refuses an
     app without it, and `HOSTTEST_MIDIFX=<id>` puts a MIDI FX before Braids in the host test (Super Arp: silent on
     build 5's modules, peak 0.000, where Braids alone gave 0.379).
+  Uploaded as TestFlight build 6 (2026-12-20, 09:33).
+- **The Rack overview (build 7, 2026-12-20; the owner chose it from a mockup: "it replaces the mixer", "implement
+  keyboard mode", "open on overview").** The Rack opens on **Rack**, every chain as one unit (`RackOverview.swift`):
+  its number, name, channel and zone with the keys it is playing, MIDI FX › Sound › Audio FX in the order of the
+  sound, the Sound with its instrument's own picture, a meter, level, M and S. A quiet dashed "+" stands before the
+  Sound (a MIDI FX) and after it (an Audio FX); a press anywhere else goes into the chain (**Chain**, the view that
+  was there before). Orange marks the selected unit and nothing else. **Auto** picks one of five sizes by the height
+  each chain would get (tall from 230 pt, large from 150, medium from 80, two lines from 56, one line below that), so
+  4, 8, 12 or 16 chains fill a portrait iPad with nothing scrolled away; the menu beside it fixes a size. **Keys**
+  (`RackKeys.swift`) stands each chain's band on a keyboard, the first chain on top: a band's ends are dragged, or
+  "Set by playing" takes the lowest and highest key played; the keys a chain is playing light on its band and in its
+  unit (core: `played` in `/moving`, `TestRackKeepsTheKeysStruckWhateverTheZones`). The hardware keyboard: up and down
+  choose a chain, right goes into it, M and S. Held by `testTheRackOverviewForTheOwner` (light and dark: 3, 4, 8, 12,
+  16 chains, Keys at 3 and 16, Apple's audit at each, no findings) and `testAPlayerBuildsAChain`. **Not seen**: landscape
+  (the simulator draws half the window when turned), inside a host, reordering by drag, pinching the size, dragging a
+  band's ends, VoiceOver's actions; Keys with three chains leaves a quarter of the screen empty above the bands.

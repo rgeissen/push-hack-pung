@@ -85,6 +85,11 @@ struct rack_rt {
     /* the keys each chain holds: a note off always reaches the chain that took the note on, whatever the zones say now */
     uint8_t held[RACK_MAX_CHAINS][128];
 
+    /* the last keys struck into the rack, whatever the zones say: (number << 8) | key, the audio thread the only writer.
+     * A chain's zone is set by playing its lowest and its highest key (the iPad's Keys: ios/shared/Rack/RackKeys.swift) */
+    _Atomic uint64_t played[16];
+    uint64_t played_n;
+
     /* the block's own scratch, never allocated on the audio thread */
     float bus[RACK_MAX_FRAMES * 2];  /* what a chain is making */
     float tmp[RACK_MAX_FRAMES * 2];  /* one device's output */
@@ -513,6 +518,11 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
         r->r++;
     }
     int panic = atomic_exchange(&r->panic, 0);
+    for (int i = 0; i < nin; i++) {
+        if ((in[i].b[0] & 0xF0) != 0x90 || in[i].b[2] == 0) continue;
+        r->played_n++;
+        atomic_store_explicit(&r->played[r->played_n & 15], (r->played_n << 8) | (in[i].b[1] & 0x7F), memory_order_release);
+    }
 
     memset(r->mix, 0, sizeof(float) * 2 * (size_t)need);
     for (int ci = 0; ci < p->n; ci++) {
@@ -683,6 +693,11 @@ void rack_rt_held_in(rack_rt *r, int chain, uint8_t *bits) {
         for (int k = 0; k < 128; k++)
             if (r->held[c][k]) bits[k >> 3] |= (uint8_t)(1u << (k & 7));
     }
+}
+
+/* the last 16 keys struck into the rack, whatever the zones: (number << 8) | key each, 0 where none yet */
+void rack_rt_played_in(rack_rt *r, uint64_t *out16) {
+    for (int i = 0; i < 16; i++) out16[i] = atomic_load_explicit(&r->played[i], memory_order_acquire);
 }
 
 uint64_t rack_rt_blocks_in(rack_rt *r) { return atomic_load(&r->blocks); }

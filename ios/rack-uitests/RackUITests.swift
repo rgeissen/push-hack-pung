@@ -1,6 +1,6 @@
 // The Pung Rack's native face driven as a player drives it (docs/PUNG-IOS.md): the app launched in the iPad simulator,
-// a chain added with an instrument through the add sheet, its panel drawn, the chain duplicated, the Mixer opened, a
-// screenshot at each step (kept in the result), and Apple's accessibility audit over each screen.
+// a chain added with an instrument through the add sheet, its panel drawn, the chain duplicated, the Rack's overview
+// with mute, solo and the way in, Keys with a zone set by playing, a screenshot at each step (kept in the result), and Apple's accessibility audit over each screen.
 //
 //   xcodebuild test -project ios/Pung.xcodeproj -scheme RackUITests -destination 'platform=iOS Simulator,name=Pung iPad'
 import XCTest
@@ -105,10 +105,126 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Braids 2"].waitForExistence(timeout: 30), "the duplicate did not appear")
         shot("4 duplicated")
 
-        app.buttons["Mixer"].tap()
-        XCTAssertTrue(app.staticTexts["Master"].waitForExistence(timeout: 10))
-        shot("5 the mixer")
-        try audit("the mixer")
+        // the Rack: every chain at once (the overview took the Mixer's place, the owner, 2026-12-20)
+        let view = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 10), "no Rack | Keys | Chain")
+        view.buttons["Rack"].tap()
+        let units = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.unit.'"))
+        XCTAssertTrue(units.firstMatch.waitForExistence(timeout: 10), "no units in the Rack")
+        XCTAssertGreaterThanOrEqual(units.count, 3, "every chain a unit (Chain 1, Braids, Braids 2)")
+        shot("5 the rack: every chain at once")
+        try audit("the rack overview")
+
+        // a unit chosen, then muted and soloed from a keyboard, as the bar's shortcuts have it, and let go again
+        let unit = { units.matching(NSPredicate(format: "label BEGINSWITH 'Braids 2'")).firstMatch }
+        unit().coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.12)).tap()   // (its name, top left: its Sound is the way in)
+        app.typeKey("m", modifierFlags: [])
+        XCTAssertTrue(until { unit().label.contains("muted") }, "M did not mute the chosen chain: \(unit().label)")
+        app.typeKey("m", modifierFlags: [])
+        XCTAssertTrue(until { !unit().label.contains("muted") }, "M again did not let it sound")
+        app.typeKey("s", modifierFlags: [])
+        XCTAssertTrue(until { unit().label.contains("solo") }, "S did not solo the chosen chain: \(unit().label)")
+        shot("5b a chain soloed")
+        app.typeKey("s", modifierFlags: [])
+        XCTAssertTrue(until { !unit().label.contains("solo") }, "S again did not let the others sound")
+
+        // ↑ and ↓ move the choice through the chains
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(until { !unit().isSelected }, "↑ did not choose the chain above")
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(until { unit().isSelected }, "↓ did not choose Braids 2 again")
+
+        // into the chain (→) and back to the Rack
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "→ did not open the chosen chain")
+        view.buttons["Rack"].tap()
+        XCTAssertTrue(unit().waitForExistence(timeout: 10), "back in the Rack")
+
+        // Keys: Braids 2's zone set by playing its lowest and highest key on the keys shown, then all keys again
+        view.buttons["Keys"].tap()
+        let band = { self.app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.band.' AND label BEGINSWITH 'Braids 2'")).firstMatch }
+        XCTAssertTrue(band().waitForExistence(timeout: 10), "no band for Braids 2 in Keys")
+        band().tap()
+        shot("6 keys")
+        try audit("keys")
+        app.buttons["Set the keys of Braids 2 by playing"].tap()
+        let keyboard = app.descendants(matching: .any)["rack.keyboard"]
+        keyboard.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.9)).tap()
+        keyboard.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.9)).tap()
+        XCTAssertTrue(until { band().label.contains(" to ") }, "the zone was not set by playing: \(band().label)")
+        shot("6b keys: a zone set by playing")
+        app.buttons["Braids 2 plays all keys"].tap()
+        XCTAssertTrue(until { band().label.contains("all keys") }, "All keys did not give the chain every key back")
+    }
+
+    /// waits up to ten seconds for what Pung has to answer first
+    private func until(_ timeout: TimeInterval = 10, _ ok: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end { if ok() { return true }; usleep(250_000) }
+        return ok()
+    }
+
+    /// the Rack as the owner sees it, for him: one chain, four, eight, sixteen, and Keys, in the look the run names
+    /// (TEST_RUNNER_PUNG_LOOK=dark|light, given to the app as -pung-look: neither XCUIDevice's appearance nor the
+    /// simulator's own reached the app in a test run). Portrait only: a simulator turned for a test draws half a window
+    /// (2026-12-20)
+    func testTheRackOverviewForTheOwner() throws {
+        let look = ProcessInfo.processInfo.environment["PUNG_LOOK"] ?? "light"
+        app.terminate()
+        app.launchArguments += ["-pung-look", look]   // (the app takes it: PungApp.testLook)
+        app.launch()
+        let newChain = app.buttons["New chain"]
+        XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        let view = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        func looks(_ name: String) {
+            sleep(2)
+            shot("overview \(name) portrait \(look)")
+        }
+        looks("1 chain, empty")
+
+        newChain.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap()
+        search.typeText("Braids")
+        let braids = app.descendants(matching: .any)["rack.add.braids"].firstMatch
+        XCTAssertTrue(braids.waitForExistence(timeout: 20))
+        braids.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 60), "the new chain did not open")
+        // how many chains, as the bar says it (a list makes cells only for the rows it shows)
+        func chains() -> Int {
+            let t = app.staticTexts.matching(NSPredicate(format: "label MATCHES '^[0-9]+ chains?$'")).firstMatch
+            return t.exists ? Int(t.label.split(separator: " ")[0]) ?? 0 : 0
+        }
+        func grow(to n: Int) {
+            while chains() < n {
+                let was = chains()
+                app.typeKey("d", modifierFlags: .command)
+                XCTAssertTrue(until(90) { chains() > was }, "⌘D did not duplicate the chain (\(was) chains)")
+                if chains() <= was { return }
+            }
+        }
+        grow(to: 3)
+        view.buttons["Keys"].tap()
+        sleep(2)
+        shot("keys 3 chains portrait \(look)")
+        try audit("keys, three chains")
+        for n in [4, 8, 12, 16] {
+            view.buttons["Chain"].tap()
+            grow(to: n)
+            view.buttons["Rack"].tap()
+            sleep(2)
+            looks("\(n) chains")
+            try audit("the rack overview, \(n) chains")
+            // every chain in view, none scrolled out: the units fill the window
+            let units = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'rack.unit.'"))
+            let shown = (0..<units.count).filter { units.element(boundBy: $0).isHittable }.count
+            XCTAssertEqual(shown, n, "\(n) chains: \(shown) units in view")
+        }
+        view.buttons["Keys"].tap()
+        sleep(2)
+        shot("keys 16 chains portrait \(look)")
+        try audit("keys, sixteen chains")
     }
 
     /// a drag that starts on an instrument's panel turns its control and moves nothing else: the chain's view around it

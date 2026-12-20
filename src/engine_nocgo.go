@@ -109,6 +109,7 @@ func (rackRT) load() float64                                                { re
 func (rackRT) worstUs() int64                                               { return 0 }
 func (rackRT) voices() int                                                  { return 0 }
 func (rackRT) held(chain int) []int                                         { return nil }
+func (rackRT) played() []playedKey                                          { return nil }
 func rtPanic()                                                              {}
 func rtMidi(src int, msg []byte)                                            {}
 func rtMidiTo(src int, msg []byte, to int)                                  {}

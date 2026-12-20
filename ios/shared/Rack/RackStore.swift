@@ -54,10 +54,13 @@ struct RackDoc: Decodable {
 
 struct RackMoving: Decodable {
     struct Chain: Decodable { let id: Int; let meter: Double; let notes: Int; let held: [Int]? }
+    /// a key struck into the rack, whatever the zones (src/rack.go, playedKey): a zone is set by playing (RackKeys)
+    struct Played: Decodable, Hashable { let n: UInt64; let key: Int }
     let gen: UInt64?
     let chains: [Chain]?
     let master: Double?
     let load: RackLoad?
+    let played: [Played]?
 }
 
 struct RackModule: Decodable, Identifiable, Hashable {
@@ -83,6 +86,8 @@ final class RackStore {
     private(set) var doc: RackDoc?
     private(set) var levels = [Int: Double]()       // chain id -> its meter now (0..1)
     private(set) var held = [Int: Int]()            // chain id -> keys held now
+    private(set) var heldKeys = [Int: [Int]]()      // chain id -> which keys it holds now (the units' note dots, Keys)
+    private(set) var struck = [RackMoving.Played]() // the keys struck lately, whatever the zones, oldest first
     private(set) var masterLevel = 0.0
     private(set) var load = 0.0
     private(set) var modules = [RackModule]()
@@ -119,12 +124,16 @@ final class RackStore {
 
     private func tick() async {
         guard let m: RackMoving = await Self.get(base + "/moving") else { return }
-        var lv = [Int: Double](), hd = [Int: Int]()
-        for c in m.chains ?? [] { lv[c.id] = c.meter; hd[c.id] = c.held?.count ?? 0 }
-        levels = lv
-        held = hd
-        masterLevel = m.master ?? 0
-        load = m.load?.share ?? 0
+        var lv = [Int: Double](), hd = [Int: Int](), hk = [Int: [Int]]()
+        for c in m.chains ?? [] { lv[c.id] = c.meter; hd[c.id] = c.held?.count ?? 0; hk[c.id] = c.held ?? [] }
+        // (each set only when it changed: a view that reads it is drawn again only then)
+        if lv != levels { levels = lv }
+        if hd != held { held = hd }
+        if hk != heldKeys { heldKeys = hk }
+        let st = m.played ?? []
+        if st != struck { struck = st }
+        if (m.master ?? 0) != masterLevel { masterLevel = m.master ?? 0 }
+        if (m.load?.share ?? 0) != load { load = m.load?.share ?? 0 }
         if let g = m.gen, g != gen || doc == nil {
             gen = g
             await refresh()
@@ -164,11 +173,17 @@ final class RackStore {
     func set(_ chain: Int, _ fields: [String: Any]) async { await change(nil, "POST", "/chains/\(chain)", fields) }
     func setMaster(_ fields: [String: Any]) async { await change(nil, "POST", "/chains/0", fields) }
 
+    /// a chain just made with its Sound, for the Rack to go into it (its panel is what the player chose it for)
+    var arrived: Int?
+
     /// a new chain, with an instrument when one is given; it is shown at once
     func newChain(_ module: RackModule? = nil) async {
         let before = Set(chains.map(\.id))
         await change(module.map { "Adding \($0.name)" } ?? "Adding a chain", "POST", "/chains", ["module": module?.module ?? ""])
-        if let new = chains.first(where: { !before.contains($0.id) }) { selection = new.id }
+        if let new = chains.first(where: { !before.contains($0.id) }) {
+            selection = new.id
+            if module != nil { arrived = new.id }
+        }
     }
 
     func add(_ module: RackModule, to chain: Int) async {

@@ -23,8 +23,16 @@ struct PungApp: App {
         RackAudio.shared.start()
         RackMIDI.shared.start()
     }
+    /// a UI test's look (-pung-look dark|light): the simulator's own setting did not reach the app in a test run
+    /// (ios/rack-uitests, testTheRackOverviewForTheOwner); a player's iPad decides it as always (nil)
+    static var testLook: ColorScheme? {
+        let a = ProcessInfo.processInfo.arguments
+        guard a.contains("-pung-uitest"), let i = a.firstIndex(of: "-pung-look"), i + 1 < a.count else { return nil }
+        return a[i + 1] == "dark" ? .dark : a[i + 1] == "light" ? .light : nil
+    }
+
     var body: some Scene {
-        WindowGroup { AppRoot() }
+        WindowGroup { AppRoot().preferredColorScheme(Self.testLook) }
             .onChange(of: phase) { _, p in
                 if p == .background { SyncInBackground.schedule() }
                 if p == .active { SyncMonitor.shared.start() } else { SyncMonitor.shared.stop() }

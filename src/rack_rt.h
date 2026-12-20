@@ -126,6 +126,7 @@ uint64_t rack_rt_recorded_in(rack_rt *r);
 float rack_rt_meter_in(rack_rt *r, int chain);
 int rack_rt_notes_in(rack_rt *r, int chain);
 void rack_rt_held_in(rack_rt *r, int chain, uint8_t *bits);
+void rack_rt_played_in(rack_rt *r, uint64_t *out16);
 uint64_t rack_rt_blocks_in(rack_rt *r);
 uint64_t rack_rt_late_in(rack_rt *r);
 uint64_t rack_rt_skipped_in(rack_rt *r);

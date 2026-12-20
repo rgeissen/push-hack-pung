@@ -1,7 +1,8 @@
-// The Pung Rack on an iPad, as the owner chose it (2026-12-20, "Split", docs/PUNG-IOS.md): the chains on the left, a
-// list read by VoiceOver and driven by a keyboard; the chain you play on the right, its signal path, its instrument's own
-// panel at the whole width, its level; the Mixer one tap away. In a narrow window (a host's small plugin window) the
-// list folds away and the chain is picked from the title, the iPad's own way.
+// The Pung Rack on an iPad, as the owner chose it (2026-12-20, docs/PUNG-IOS.md). It opens on the Rack: every chain at
+// once (RackOverview, "Units", which replaced the Mixer); Keys shows every chain where it sits on the keyboard (RackKeys);
+// Chain is the chain you play ("Split": the chains on the left, a list read by VoiceOver and driven by a keyboard; its
+// signal path, its instrument's own panel at the whole width, its level on the right). In a narrow window (a host's
+// small plugin window) the list folds away and the chain is picked from the title, the iPad's own way.
 import SwiftUI
 import UIKit
 
@@ -9,40 +10,65 @@ struct RackScreen: View {
     @State var store: RackStore
     /// in the app: the sync mark opens Setup's Sharing (the plugin's mark says who keeps its library in step)
     var openSync: (() -> Void)? = nil
-    @State private var mode = Mode.chains
+    @State private var mode = Mode.rack   // (the Rack opens on every chain at once: the owner, 2026-12-20)
+    @State private var density = RackDensity.auto
     @State private var adding: AddTarget?
     @State private var settings: RackChain?
     @State private var column = NavigationSplitViewVisibility.all
 
-    enum Mode: String, CaseIterable { case chains = "Chains", mixer = "Mixer" }
+    enum Mode: String, CaseIterable { case rack = "Rack", keys = "Keys", chain = "Chain" }
 
     var body: some View {
         Group {
             if !store.ready {
                 RackWaiting()
             } else {
-                NavigationSplitView(columnVisibility: $column) {
-                    sidebar
-                        .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
-                } detail: {
+                VStack(spacing: 0) {
+                    RackBar(store: store, mode: $mode, density: $density, add: { adding = .newChain })
                     switch mode {
-                    case .chains:
-                        if let c = store.chain(store.selection) {
-                            ChainDetail(store: store, chain: c, adding: $adding, settings: $settings)
-                        } else {
-                            ContentUnavailableView("No chain", systemImage: "square.stack.3d.up",
-                                                   description: Text("Add a chain, then an instrument to play in it."))
+                    case .rack:
+                        RackOverview(store: store, density: $density, open: { id in store.selection = id; mode = .chain },
+                                     adding: { adding = $0 }, settings: { settings = $0 })
+                            .background(RackKeyCatcher(active: adding == nil && settings == nil) { k in
+                                switch k {
+                                case "up": step(-1)
+                                case "down": step(1)
+                                case "open": if store.selection != nil { mode = .chain }
+                                default: toggle(k)
+                                }
+                            })
+                        foot
+                    case .keys:
+                        RackKeys(store: store)
+                        foot
+                    case .chain:
+                        NavigationSplitView(columnVisibility: $column) {
+                            sidebar
+                                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+                        } detail: {
+                            if let c = store.chain(store.selection) {
+                                ChainDetail(store: store, chain: c, adding: $adding, settings: $settings)
+                            } else {
+                                ContentUnavailableView("No chain", systemImage: "square.stack.3d.up",
+                                                       description: Text("Add a chain, then an instrument to play in it."))
+                            }
                         }
-                    case .mixer:
-                        MixerView(store: store)
+                        .navigationSplitViewStyle(.balanced)
                     }
                 }
-                .navigationSplitViewStyle(.balanced)
+                .background { shortcuts }
             }
         }
         .background(RackLook.ground)
         .tint(RackLook.sound)
         .sheet(item: $adding) { t in AddSheet(store: store, target: t) }
+        // a new chain made with its Sound: into it, where its panel is (the overview stays one press away)
+        .onChange(of: store.arrived) { _, id in
+            guard let id else { return }
+            store.selection = id
+            mode = .chain
+            store.arrived = nil
+        }
         .sheet(item: $settings) { c in ChainSettings(store: store, chain: c) }
         .overlay(alignment: .bottom) { RackNotice(store: store) }
         .onAppear { store.start() }
@@ -50,7 +76,7 @@ struct RackScreen: View {
     }
 
     private var sidebar: some View {
-        List(selection: Binding(get: { store.selection }, set: { store.selection = $0; if $0 != nil { mode = .chains } })) {
+        List(selection: Binding(get: { store.selection }, set: { store.selection = $0 })) {
             Section {
                 ForEach(store.chains) { c in
                     ChainRow(chain: c, level: store.levels[c.id] ?? 0, held: store.held[c.id] ?? 0)
@@ -81,29 +107,57 @@ struct RackScreen: View {
         .tint(RackLook.raise2)   // (the chosen chain on a quiet ground: its words keep their own colours)
         .navigationTitle(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("View", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).frame(width: 180)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { adding = .newChain } label: { Label("New chain", systemImage: "plus") }
-                    .keyboardShortcut("n", modifiers: .command)
-            }
             // what the keyboard reaches, for the eye too (the iPad lists them when ⌘ is held)
             ToolbarItem(placement: .secondaryAction) {
                 Menu {
-                    Button { mode = .chains } label: { Label("Show the chains", systemImage: "list.bullet") }
-                        .keyboardShortcut("1", modifiers: .command)
-                    Button { mode = .mixer } label: { Label("Show the mixer", systemImage: "slider.vertical.3") }
-                        .keyboardShortcut("2", modifiers: .command)
-                    Divider()
                     Button { if let id = store.selection { adding = .device(id, .sound) } } label: { Label("Add an instrument", systemImage: "pianokeys") }
-                        .keyboardShortcut("k", modifiers: .command).disabled(store.selection == nil)
+                        .disabled(store.selection == nil)
                     Button { if let id = store.selection { Task { await store.duplicate(chain: id) } } } label: { Label("Duplicate the chain", systemImage: "plus.square.on.square") }
-                        .keyboardShortcut("d", modifiers: .command).disabled(store.selection == nil)
+                        .disabled(store.selection == nil)
                 } label: { Label("More", systemImage: "ellipsis.circle") }
             }
         }
+    }
+
+    /// the Rack's foot in the overview and Keys: how its library stands, the tempo and the load (in Chain, the list's)
+    private var foot: some View {
+        HStack(spacing: 16) {
+            SyncMark(open: openSync).tint(RackLook.fg)
+            Spacer()
+            Text(footer).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 6)
+        .background(RackLook.panel)
+        .overlay(alignment: .top) { RackLook.line.frame(height: 1) }
+    }
+
+    /// the keys a hardware keyboard reaches everywhere in the Rack (the iPad lists them when ⌘ is held): ⌘0 the Rack,
+    /// ⌘1 to ⌘9 a chain, ⌘⇧K Keys, ⌘D duplicate, ⌘K an instrument; in the Rack ↑ ↓ the chains, → (or ⏎) into one, M and S
+    private var shortcuts: some View {
+        ZStack {
+            Button("The Rack") { mode = .rack }.keyboardShortcut("0", modifiers: .command)
+            Button("Keys") { mode = .keys }.keyboardShortcut("k", modifiers: [.command, .shift])
+            if let c = store.chain(store.selection), adding == nil, settings == nil {
+                Button("Duplicate the chain") { Task { await store.duplicate(chain: c.id) } }.keyboardShortcut("d", modifiers: .command)
+                Button("Add an instrument") { adding = .device(c.id, .sound) }.keyboardShortcut("k", modifiers: .command)
+            }
+            ForEach(Array(store.chains.prefix(9).enumerated()), id: \.element.id) { i, c in
+                Button(c.name) { store.selection = c.id; mode = .chain }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+            }
+        }
+        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true).allowsHitTesting(false)
+    }
+
+    private func step(_ d: Int) {
+        let ids = store.chains.map(\.id)
+        guard !ids.isEmpty else { return }
+        let i = store.selection.flatMap { ids.firstIndex(of: $0) } ?? (d > 0 ? -1 : ids.count)
+        store.selection = ids[max(0, min(ids.count - 1, i + d))]
+    }
+
+    private func toggle(_ what: String) {
+        guard let c = store.chain(store.selection) else { return }
+        Task { await store.set(c.id, [what: what == "mute" ? !c.mute : !c.solo]) }
     }
 
     private var footer: String {
@@ -333,33 +387,7 @@ struct DeviceCard: View {
     }
 }
 
-// ---- the mixer ---------------------------------------------------------------------------------------------------
-
-struct MixerView: View {
-    let store: RackStore
-    var body: some View {
-        List {
-            Section {
-                ForEach(store.chains) { c in MixerRow(store: store, chain: c, level: store.levels[c.id] ?? 0) }
-            }
-            if let m = store.doc?.master {
-                Section {
-                    MasterRow(store: store, master: m, level: store.masterLevel)
-                }
-            }
-        }
-        .navigationTitle("Mixer")
-    }
-}
-
-struct MixerRow: View {
-    let store: RackStore
-    let chain: RackChain
-    let level: Double
-    var body: some View {
-        ChainStrip(store: store, chain: chain, level: level, named: true).padding(.vertical, 6)
-    }
-}
+// ---- a chain's strip (its level in the chain view) ----------------------------------------------------------------
 
 /// a chain's strip: its level (the strip's own control, never squeezed), pan, meter, mute and solo. One row where it
 /// fits, two lines where it does not (a narrow window, a portrait iPad, a large type size).
@@ -646,14 +674,17 @@ struct RackSwitch: View {
     let title: String
     let label: String
     @Binding var on: Bool
+    /// its colour when on: the Sound's orange (Mute, the limiter), cyan for Solo (as the overview has it)
+    var fill: Color = RackLook.sound
+    var ink: Color = RackLook.onSound
     var body: some View {
         Button { on.toggle(); UISelectionFeedbackGenerator().selectionChanged() } label: {
             Text(title).font(.subheadline.weight(.semibold)).fixedSize()
                 .frame(minWidth: 44, minHeight: 44)
                 .padding(.horizontal, title.count > 1 ? 8 : 0)
-                .foregroundStyle(on ? RackLook.onSound : RackLook.soft)
-                .background(on ? RackLook.sound : RackLook.raise, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? RackLook.sound : RackLook.line2))
+                .foregroundStyle(on ? ink : RackLook.soft)
+                .background(on ? fill : RackLook.raise, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? fill : RackLook.line2))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

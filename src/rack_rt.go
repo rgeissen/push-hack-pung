@@ -11,7 +11,10 @@ package main
 */
 import "C"
 
-import "unsafe"
+import (
+	"sort"
+	"unsafe"
+)
 
 // (the header's numbers are stated in engine_common.go and held to it by TestGoConstantsMirrorC)
 
@@ -148,6 +151,21 @@ func (t rackRT) held(chain int) []int {
 			}
 		}
 	}
+	return out
+}
+
+// played: the keys struck into the rack lately, whatever the zones, each with its number (rising, never reused while the
+// rack lives), oldest first: a chain's zone is set by playing its lowest and highest key
+func (t rackRT) played() []playedKey {
+	var raw [16]C.uint64_t
+	C.rack_rt_played_in(t.c(), &raw[0])
+	var out []playedKey
+	for _, v := range raw {
+		if v != 0 {
+			out = append(out, playedKey{N: uint64(v) >> 8, Key: int(v & 0x7F)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].N < out[j].N })
 	return out
 }
 
