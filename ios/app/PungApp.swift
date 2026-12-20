@@ -47,9 +47,14 @@ struct AppRoot: View {
     @State private var tab = Tab.rack
     @State private var store = RackStore(base: "/api/rack")
     @ObservedObject private var join = SyncJoin.shared
+    /// the sections' rail open (names) or folded (icons alone), as the player left it
+    @AppStorage("pung.sections.open") private var railOpen = true
 
     var body: some View {
-        tabs
+        HStack(spacing: 0) {
+            SectionRail(tab: $tab, open: $railOpen)
+            tabs
+        }
             .tint(RackLook.sound)
             .sheet(isPresented: Binding(get: { join.step == .explaining || join.step == .joining }, set: { if !$0 && join.step == .explaining { join.cancel() } })) {
                 SyncExplain()
@@ -68,18 +73,21 @@ struct AppRoot: View {
             }
     }
 
-    @ViewBuilder private var tabs: some View {
-        let t = TabView(selection: $tab) {
+    /// the sections themselves: a TabView keeps each one as it was left (a page's place, the Rack's view); its own bar is
+    /// hidden, the rail beside it chooses (iPadOS's adaptive sidebar folds to a bar on top, never to icons: build 7)
+    private var tabs: some View {
+        TabView(selection: $tab) {
             page(.live)
             RackScreen(store: store, openSync: { tab = .page(.setup) })
-                .tabItem { Label("Rack", systemImage: "square.stack.3d.up") }.tag(Tab.rack)
+                .toolbar(.hidden, for: .tabBar)
+                .tabItem { Label("Rack", systemImage: SectionRail.rackSymbol) }.tag(Tab.rack)
             ForEach([PageSection.instruments, .presets, .stacks, .setup]) { page($0) }
         }
-        if #available(iOS 18.0, *) { t.tabViewStyle(.sidebarAdaptable) } else { t }
     }
 
     private func page(_ s: PageSection) -> some View {
         PageTab(section: s).ignoresSafeArea(edges: .bottom)
+            .toolbar(.hidden, for: .tabBar)
             .tabItem { Label(s.title, systemImage: s.symbol) }.tag(Tab.page(s))
     }
 

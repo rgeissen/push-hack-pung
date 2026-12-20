@@ -14,7 +14,6 @@ struct RackScreen: View {
     @State private var density = RackDensity.auto
     @State private var adding: AddTarget?
     @State private var settings: RackChain?
-    @State private var column = NavigationSplitViewVisibility.all
 
     enum Mode: String, CaseIterable { case rack = "Rack", keys = "Keys", chain = "Chain" }
 
@@ -42,9 +41,13 @@ struct RackScreen: View {
                         RackKeys(store: store)
                         foot
                     case .chain:
-                        NavigationSplitView(columnVisibility: $column) {
+                        // the list of chains always beside the chain, with no fold of its own (the owner, build 7: folded,
+                        // the Rack's own bar slid up behind the sections and Rack | Keys | Chain could not be reached; and
+                        // a second sidebar button beside the sections' was one too many). In a narrow window it is a stack
+                        NavigationSplitView(columnVisibility: .constant(.all)) {
                             sidebar
-                                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+                                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
+                                .toolbar(removing: .sidebarToggle)
                         } detail: {
                             if let c = store.chain(store.selection) {
                                 ChainDetail(store: store, chain: c, adding: $adding, settings: $settings)
@@ -96,6 +99,9 @@ struct RackScreen: View {
             }
         }
         .listStyle(.sidebar)
+        // (Pung's own ground: iOS's sidebar grey under a chosen row left its grey words under Apple's contrast)
+        .scrollContentBackground(.hidden)
+        .background(RackLook.panel)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 6) {
                 SyncMark(open: openSync).tint(RackLook.fg)

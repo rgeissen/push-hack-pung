@@ -115,6 +115,36 @@ final class RackUITests: XCTestCase {
         shot("5 the rack: every chain at once")
         try audit("the rack overview")
 
+        // an Audio FX on Braids 2 with the sections' rail open beside the Rack, the narrowest the Rack gets (build 7 in
+        // landscape beside the sidebar: the path pushed level, M, S and the way in out of the window, 2026-12-20)
+        app.buttons["Add an Audio FX to Braids 2"].tap()
+        let fxSearch = app.searchFields.firstMatch
+        XCTAssertTrue(fxSearch.waitForExistence(timeout: 20), "no add sheet for an Audio FX")
+        fxSearch.tap(); fxSearch.typeText("Ducker")
+        let ducker = app.descendants(matching: .any)["rack.add.ducker"].firstMatch
+        XCTAssertTrue(ducker.waitForExistence(timeout: 20), "Ducker is not offered for an Audio FX")
+        ducker.tap()
+        sleep(3)
+        view.buttons["Rack"].tap()
+        XCTAssertTrue(until(30) { self.app.staticTexts["Ducker"].exists }, "no Ducker in Braids 2's unit")
+        let win = app.windows.firstMatch.frame
+        let ways = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Open '")).allElementsBoundByIndex
+        XCTAssertGreaterThanOrEqual(ways.count, 3, "every unit has its way in")
+        for w in ways { XCTAssertLessThanOrEqual(w.frame.maxX, win.maxX + 0.5, "\(w.label) is outside the window: \(w.frame) in \(win)") }
+        shot("5a an Audio FX, the sections open beside")
+        try audit("the rack with an audio fx")
+
+        // the sections folded to icons, and open again (the owner, on build 7)
+        let rack = app.buttons["section.rack"]
+        let wide = rack.frame.width
+        app.buttons["section.fold"].tap()
+        XCTAssertTrue(until { rack.frame.width < 80 && rack.frame.width < wide }, "the rail did not fold to icons: \(rack.frame)")
+        XCTAssertEqual(rack.label, "Rack", "a folded section keeps its name for VoiceOver")
+        shot("5a' the sections as icons")
+        try audit("the sections as icons")
+        app.buttons["section.fold"].tap()
+        XCTAssertTrue(until { rack.frame.width >= wide - 1 }, "the rail did not open again")
+
         // a unit chosen, then muted and soloed from a keyboard, as the bar's shortcuts have it, and let go again
         let unit = { units.matching(NSPredicate(format: "label BEGINSWITH 'Braids 2'")).firstMatch }
         unit().coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.12)).tap()   // (its name, top left: its Sound is the way in)
@@ -155,6 +185,38 @@ final class RackUITests: XCTestCase {
         shot("6b keys: a zone set by playing")
         app.buttons["Braids 2 plays all keys"].tap()
         XCTAssertTrue(until { band().label.contains("all keys") }, "All keys did not give the chain every key back")
+    }
+
+    /// the Rack beside the sections, open and folded to icons, under Apple's audit: the quick check of the app's frame
+    /// (the sections' rail came with build 8, 2026-12-20)
+    func testTheRackBesideTheSections() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        let view = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 10), "no Rack | Keys | Chain")
+        view.buttons["Rack"].tap()
+        sleep(2)
+        shot("frame: the sections open")
+        let master = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Master'")).firstMatch
+        if master.exists {
+            let at = XCTAttachment(screenshot: master.screenshot()); at.name = "frame: the master control"; at.lifetime = .keepAlways; add(at)
+        }
+        try audit("the rack, the sections open")
+        app.buttons["section.fold"].tap()
+        sleep(2)
+        shot("frame: the sections as icons")
+        try audit("the rack, the sections as icons")
+        app.buttons["section.fold"].tap()
+        // Chain: the bar stays where it is, Rack | Keys | Chain within reach, and no second sidebar button (build 7: the
+        // chain list folded, the bar slid up behind the sections, 2026-12-20)
+        view.buttons["Chain"].tap()
+        sleep(2)
+        shot("frame: chain")
+        XCTAssertTrue(view.buttons["Rack"].isHittable && view.buttons["Keys"].isHittable, "Rack | Keys | Chain out of reach in Chain")
+        XCTAssertGreaterThan(view.frame.minY, 20, "the Rack's bar slid up under the status bar in Chain: \(view.frame)")
+        XCTAssertFalse(app.buttons["ToggleSidebar"].exists, "Chain shows a sidebar button of its own beside the sections'")
+        try audit("chain beside the sections")
+        view.buttons["Keys"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rack.keyboard"].waitForExistence(timeout: 10), "Keys could not be reached from Chain")
     }
 
     /// waits up to ten seconds for what Pung has to answer first
@@ -246,18 +308,25 @@ final class RackUITests: XCTestCase {
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Loading Braids…"])
         waitForExpectations(timeout: 90)
         sleep(2)
+        // first the chain's view scrolled from beside the panel until the panel is on screen (at this text size it starts
+        // below the window's edge, where a drag up is iOS's way home): the view CAN scroll, so the check after means something
+        let win = app.windows.firstMatch.frame
+        let start = panel.frame
+        let side = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))
+        for _ in 0..<4 where panel.frame.maxY > win.maxY - 80 {
+            side.press(forDuration: 0.15, thenDragTo: side.withOffset(CGVector(dx: 0, dy: -300)))
+            sleep(1)
+        }
+        shot("the panel scrolled into view")
+        XCTAssertLessThan(panel.frame.minY, start.minY - 20, "the chain's view does not scroll beside the panel: the check below would prove nothing")
+        XCTAssertLessThan(panel.frame.maxY, win.maxY - 40, "the panel never came into view: \(panel.frame) in \(win)")
+        // then a drag on the panel, the way the view could still go (back up): the instrument's, the view stays
         let before = panel.frame
-        let on = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7))
-        on.press(forDuration: 0.15, thenDragTo: on.withOffset(CGVector(dx: 0, dy: -260)))
+        let on = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+        on.press(forDuration: 0.15, thenDragTo: on.withOffset(CGVector(dx: 0, dy: 260)))
         sleep(1)
         shot("drag on the panel")
         XCTAssertEqual(panel.frame.minY, before.minY, accuracy: 1, "a drag on the panel moved the view around it")
-        // the same drag beside the panel scrolls the view: the check above could have seen it move
-        let b = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: -0.6))   // (above the panel: its card's title)
-        b.press(forDuration: 0.15, thenDragTo: b.withOffset(CGVector(dx: 0, dy: -260)))
-        sleep(1)
-        shot("drag beside the panel")
-        XCTAssertLessThan(panel.frame.minY, before.minY - 20, "the chain's view does not scroll here: the drag check proves nothing")
     }
 
     /// the iPad's own deployment site: the sections of Pung's own page, as every Pung has them, beside the Rack; Setup's
@@ -266,7 +335,7 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
         for (tab, says) in [("Live", "Pung"), ("Instruments", "in the Pung app on this iPad"), ("Presets", "Your presets"),
                             ("Stacks", "Stacks"), ("Setup", "Among your deployments")] {
-            let b = app.buttons[tab].firstMatch
+            let b = app.buttons["section.\(tab.lowercased())"]
             XCTAssertTrue(b.waitForExistence(timeout: 10), "no \(tab) tab")
             b.tap()
             let seen = app.webViews.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", says)).firstMatch
@@ -275,7 +344,7 @@ final class RackUITests: XCTestCase {
         }
         let signIn = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Sign in with pung.live")).firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 10), "Setup offers no sign-in of the app's own")
-        app.buttons["Rack"].firstMatch.tap()
+        app.buttons["section.rack"].tap()
         XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 10), "back on the Rack")
     }
 
@@ -294,7 +363,7 @@ final class RackUITests: XCTestCase {
                                  "PUNG_GRANT_KEY": key, "PUNG_NET_LOOPBACK": "1", "PUNG_NO_PORTMAP": "1", "PUNG_APP_BUILD": "test"]
         app.launch()
         XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
-        app.buttons["Setup"].firstMatch.tap()
+        app.buttons["section.setup"].tap()
         let signIn = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Sign in with pung.live")).firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 60), "no sign-in in Setup")
         signIn.tap()

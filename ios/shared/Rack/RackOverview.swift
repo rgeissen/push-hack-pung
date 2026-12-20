@@ -64,13 +64,15 @@ struct RackBar: View {
             if wide, let t = store.doc?.tempo {
                 Text(String(format: "%.0f BPM", t)).font(.caption.monospaced()).foregroundStyle(RackLook.muted).fixedSize()
             }
+            // (the meter shows, the words are the button: Apple's audit took the meter's pale track for the button's ink)
+            HStack(spacing: 8) {
+                if wide { Text("MASTER").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.muted).accessibilityHidden(true) }
+                RackHMeter(level: store.masterLevel).frame(width: wide ? 110 : 60)
+                    .frame(minHeight: 44).contentShape(Rectangle()).onTapGesture { masterOpen = true }
+            }
             Button { masterOpen = true } label: {
-                HStack(spacing: 8) {
-                    if wide { Text("MASTER").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.muted) }
-                    RackHMeter(level: store.masterLevel).frame(width: wide ? 110 : 60)
-                    Text(RackText.db(store.doc?.master?.gainDb ?? 0)).font(.caption.monospaced()).fixedSize()
-                }
-                .frame(minHeight: 44).contentShape(Rectangle())
+                Text(RackText.db(store.doc?.master?.gainDb ?? 0)).font(.caption.monospaced()).fixedSize()
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Master, level \(RackText.db(store.doc?.master?.gainDb ?? 0))")
@@ -334,7 +336,7 @@ struct RackUnit: View {
                     controls(full: true).frame(minWidth: 250).fixedSize(horizontal: true, vertical: false)
                 }
                 path(height: max(70, height - 112)).padding(.horizontal, 14).padding(.bottom, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading).opacity(silent ? 0.45 : 1)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped().opacity(silent ? 0.45 : 1)
             }
         }
         .frame(height: height)
@@ -344,7 +346,8 @@ struct RackUnit: View {
         HStack(spacing: 0) {
             RackRail()
             ident(compactZone: false).frame(width: 230)
-            path(height: height - 36).frame(maxWidth: .infinity, alignment: .leading).opacity(silent ? 0.45 : 1)
+            // (never wider than its place: what the chain's controls need is theirs whatever the path holds)
+            path(height: height - 36).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped().opacity(silent ? 0.45 : 1)
             controls(full: true).frame(minWidth: 250).fixedSize(horizontal: true, vertical: false)
         }
         .frame(height: height)
@@ -354,7 +357,7 @@ struct RackUnit: View {
         HStack(spacing: 0) {
             RackRail()
             ident(compactZone: true).frame(width: narrow ? 190 : 220)
-            path(height: height - 20).frame(maxWidth: .infinity, alignment: .leading).opacity(silent ? 0.45 : 1)
+            path(height: height - 20).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped().opacity(silent ? 0.45 : 1)
             controls(full: false).frame(minWidth: narrow ? 170 : 210).fixedSize(horizontal: true, vertical: false)
         }
         .frame(height: height)
@@ -492,7 +495,7 @@ struct RackUnit: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 3) {
                 if height >= 90 {
-                    Text(RackLook.kindTitle(d.kind).uppercased()).font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.kind(d.kind))
+                    Text(RackLook.kindTitle(d.kind).uppercased()).font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.kind(d.kind)).fixedSize()
                 }
                 HStack(spacing: 5) {
                     KindDot(kind: d.kind)
@@ -503,7 +506,7 @@ struct RackUnit: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(width: narrow ? 108 : 128, height: min(height, height >= 90 ? height : 52), alignment: .leading)
+            .frame(minWidth: 96, maxWidth: narrow ? 108 : 128, minHeight: min(height, height >= 90 ? height : 52), maxHeight: min(height, height >= 90 ? height : 52), alignment: .leading)
             .background(RackLook.raise, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RackLook.line))
             .opacity(d.bypass ? 0.55 : 1)
@@ -514,7 +517,11 @@ struct RackUnit: View {
     private func soundTile(_ d: RackDevice, height: CGFloat) -> some View {
         HStack(alignment: .center, spacing: 10) {
             if height >= 60 {
-                RackPicture(module: d.module).frame(width: min(height >= 150 ? 620 : 320, (height - 20) * 6 * (height >= 150 ? 0.75 : height >= 120 ? 0.42 : 0.62)))
+                // (the picture gives way first when the path is long, down to what still reads: build 7 in landscape beside
+                // the sections, with an Audio FX, pushed level, M and S out of the window)
+                RackPicture(module: d.module)
+                    .frame(minWidth: 150, maxWidth: min(height >= 150 ? 620 : 320, (height - 20) * 6 * (height >= 150 ? 0.75 : height >= 120 ? 0.42 : 0.62)))
+                    .layoutPriority(-1)
             }
             VStack(alignment: .leading, spacing: 2) {
                 if height >= 90 {
@@ -673,7 +680,11 @@ struct RackEmpty: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(RackLook.line))
                         }
                         .buttonStyle(.plain)
+                        // (one element for VoiceOver, the card as a whole: its name and its maker)
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Choose \(m.name)")
+                        .accessibilityValue(m.maker.map { $0.isEmpty ? "" : "Made by \($0)" } ?? "")
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 Button {

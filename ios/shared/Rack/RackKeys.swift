@@ -16,18 +16,24 @@ struct RackKeys: View {
     struct Learn: Equatable { let chain: Int; var since: UInt64; var keys: [Int] }
 
     static let first = 21, last = 108   // A0 to C8: the 88 keys
-    static let headHeight: CGFloat = 64, keysLeast: CGFloat = 150, keysMost: CGFloat = 380, bandMost: CGFloat = 112
+    /// the keyboard's share of the view, whatever the number of chains (the owner, 2026-12-20: "the keys should always
+    /// spawn a designated area of the screen ... size relative to overall screen estate"), and never under a finger's 120
+    static let headHeight: CGFloat = 64, keysShare: CGFloat = 0.4, keysLeast: CGFloat = 120
 
     var body: some View {
         GeometryReader { g in
-            // the bands stand on the keys they cover, in the rack's order (its first chain on top, its last on the keys);
-            // the keyboard takes what height is left, between a finger's comfortable 150 points and 380
+            // the keyboard has its own share of the view, the same with one chain as with sixteen; the bands stand on the
+            // keys they cover, in the rack's order (its first chain on top, its last on the keys), and share what is left
+            // between them: every chain in view, as in the overview (sixteen on a portrait iPad are 30 points each, the
+            // selected band's ends still a finger wide), scrolling only past what a band's name needs (26 points)
             let kb = KeyGeometry(width: g.size.width - 32)
             let n = max(1, store.chains.count)
             let room = g.size.height - 28 - Self.headHeight - 14
-            let rh = max(44, min(Self.bandMost, (room - Self.keysLeast - CGFloat(n - 1) * 6 - 6) / CGFloat(n)))
-            let bands = CGFloat(n) * rh + CGFloat(n - 1) * 6
-            let keysH = max(Self.keysLeast, min(Self.keysMost, room - bands - 6))
+            let keysH = max(Self.keysLeast, (g.size.height * Self.keysShare).rounded())
+            let area = max(44, room - keysH - 6)
+            let gap: CGFloat = n > 8 ? 3 : 6
+            let rh = max(26, (area - CGFloat(n - 1) * gap) / CGFloat(n))
+            let bands = CGFloat(n) * rh + CGFloat(n - 1) * gap
             VStack(alignment: .leading, spacing: 14) {
                 head.frame(minHeight: Self.headHeight, alignment: .top)
                 Spacer(minLength: 0)
@@ -36,14 +42,14 @@ struct RackKeys: View {
                         ZStack(alignment: .topLeading) {
                             octaveGuides(kb).frame(height: bands)
                             ForEach(Array(store.chains.enumerated()), id: \.element.id) { i, c in
-                                band(c, index: i, kb: kb, height: rh).offset(y: CGFloat(i) * (rh + 6))
+                                band(c, index: i, kb: kb, height: rh).offset(y: CGFloat(i) * (rh + gap))
                             }
                         }
                         .frame(width: kb.width, height: bands, alignment: .topLeading)
                         .coordinateSpace(name: "keys")   // (a band's ends are dragged in the keyboard's own measure)
                     }
                     .defaultScrollAnchor(.bottom)
-                    .frame(height: min(bands, max(44, room - keysH - 6)))
+                    .frame(height: min(bands, area))
                     keyboard(kb, height: keysH).frame(width: kb.width, height: keysH)
                 }
             }
@@ -136,8 +142,8 @@ struct RackKeys: View {
             RoundedRectangle(cornerRadius: 8).fill(hue.opacity(sel ? 0.30 : 0.20))
             RoundedRectangle(cornerRadius: 8).strokeBorder(hue.opacity(sel ? 1 : 0.7), lineWidth: sel ? 2 : 1)
             HStack(spacing: 8) {
-                Text(c.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                if w > 170 { Text(words).font(.caption.monospaced()).foregroundStyle(RackLook.soft).lineLimit(1) }
+                Text(c.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                if w > 170 { Text(words).font(.caption.monospaced()).foregroundStyle(RackLook.soft).lineLimit(1).minimumScaleFactor(0.6) }
                 // (its Sound, where the chain is not simply named after it)
                 if w > 260, let s = c.instrument?.name, s != c.name, !c.name.hasPrefix(s + " ") {
                     Text(s).font(.caption).foregroundStyle(RackLook.soft).lineLimit(1)

@@ -526,3 +526,24 @@ steps: the listing, the privacy answers, the age rating).
   16 chains, Keys at 3 and 16, Apple's audit at each, no findings) and `testAPlayerBuildsAChain`. **Not seen**: landscape
   (the simulator draws half the window when turned), inside a host, reordering by drag, pinching the size, dragging a
   band's ends, VoiceOver's actions; Keys with three chains leaves a quarter of the screen empty above the bands.
+  Uploaded as TestFlight build 7 (2026-12-20, 12:42).
+- **Build 8 (2026-12-20): the owner's reports on build 7, each with its test.**
+  - *The sections fold to icons* (the owner: "the left selection bar just icons if minimized"). iPadOS's adaptive
+    sidebar folds into a bar across the top, never to icons, so the app draws its own rail (`ios/app/SectionRail.swift`)
+    beside a TabView whose bar is hidden: open, icon and name; folded, icons alone; kept (`pung.sections.open`); ⌃⌘S and
+    ⌘1-⌘6. At the accessibility text sizes it is icons alone, a held icon showing its name large, as iOS's tab bars do.
+  - *Chain: Rack | Keys | Chain out of reach.* The chain list folded by its own sidebar button let the Rack's bar slide
+    up behind the sections. The list now always stands beside the chain, with no button of its own (one fold, the rail's).
+  - *The overview in landscape beside the sections* cut off level, M and S. The instrument's picture gives way first
+    (down to 150 pt), an FX tile narrows to 96, and the path never takes the controls' room. Held by
+    `testAPlayerBuildsAChain` (an Audio FX beside the open rail, every unit's way in inside the window).
+  - *Keys has its share of the screen* (the owner: "size relative to overall screen estate"): the keyboard is 40 % of
+    the view whatever the number of chains; the bands share the rest, all in view (16 at about 30 pt each).
+  - *Setup offered the sign-in after signing in.* The page took "registered" (in an account WITH another Pung) for "in
+    an account"; it reads `in_account` now. Seen in the Mac's WebKit against a stand-in that answers as the owner's iPad
+    did: build 7's page offered the sign-in, the fixed one shows the account.
+  - Apple's audit: the master's meter out of its button (its pale track read as the button's ink), the welcome cards one
+    element each, the chain list on Pung's own ground, fixed labels never cut. `testTheRackBesideTheSections` (half a
+    minute) audits the frame: the rail open and folded, and Chain. The drag test now brings the panel on screen first:
+    at the largest text it started below the window's edge, where a drag is iOS's way home (it failed with the fix off,
+    passed with it).

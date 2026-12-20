@@ -35,7 +35,7 @@ def plist(v, ind=0):
 
 TARGETS = [
     {"name": "Pung", "dir": "app", "type": "com.apple.product-type.application", "product": "Pung.app", "ptype": "wrapper.application",
-     "bundle": "live.pung.ios", "sources": ["PungApp.swift", "PageHost.swift", "Sync.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift", "../shared/Rack/RackStore.swift", "../shared/Rack/RackLook.swift", "../shared/Rack/PanelView.swift", "../shared/Rack/RackScreen.swift", "../shared/Rack/RackOverview.swift", "../shared/Rack/RackKeys.swift", "../shared/Rack/SyncMark.swift"], "entitlements": "app/app.entitlements",
+     "bundle": "live.pung.ios", "sources": ["PungApp.swift", "SectionRail.swift", "PageHost.swift", "Sync.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift", "../shared/Rack/RackStore.swift", "../shared/Rack/RackLook.swift", "../shared/Rack/PanelView.swift", "../shared/Rack/RackScreen.swift", "../shared/Rack/RackOverview.swift", "../shared/Rack/RackKeys.swift", "../shared/Rack/SyncMark.swift"], "entitlements": "app/app.entitlements",
      "settings": {"GENERATE_INFOPLIST_FILE": "YES", "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
                   "INFOPLIST_KEY_CFBundleDisplayName": "Pung", "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad":
                   "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",

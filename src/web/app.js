@@ -1314,12 +1314,15 @@
       const note = $("peers-none").querySelector(".note");
       if (note) note.textContent = "Sign in with your pung.live account and this " + HERE + " joins it. From then on it keeps your presets, stacks, racks and samples in step with your other Pungs, directly between them on your home network. Nothing is ever replaced or removed.";
     }
-    $("peers-none").hidden = !!st.registered;
-    $("peers-some").hidden = !st.registered;
+    // in an account, even alone in it: "registered" means in one WITH another Pung, so an account's first Pung (an iPad
+    // signed in where no other Pung is yet) was offered the sign-in again after signing in (the owner, build 7)
+    const inAcc = !!(st.in_account ?? st.registered);
+    $("peers-none").hidden = inAcc;
+    $("peers-some").hidden = !inAcc;
     clearTimeout(peersTimer);
     const sw = $("pref-peer-sync");
-    sw.disabled = !st.registered;
-    if (!st.registered) { sw.checked = false; return; }
+    sw.disabled = !inAcc;
+    if (!inAcc) { sw.checked = false; return; }
     if (document.activeElement !== sw) sw.checked = !!st.on;
     sw.onchange = async () => {
       let r = { ok: false };
