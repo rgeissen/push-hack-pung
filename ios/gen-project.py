@@ -66,6 +66,10 @@ TARGETS = [
     {"name": "HostTest", "dir": "hosttest-app", "type": "com.apple.product-type.application", "product": "HostTest.app",
      "ptype": "wrapper.application", "bundle": "live.pung.ios.hosttest", "sources": ["HostTestApp.swift"], "entitlements": "",
      "settings": {"GENERATE_INFOPLIST_FILE": "YES", "INFOPLIST_KEY_UILaunchScreen_Generation": "YES", "CODE_SIGN_ENTITLEMENTS": ""}},
+    # the Rack's face driven as a player drives it, in the simulator (ios/rack-uitests): never in the app
+    {"name": "RackUITests", "dir": "rack-uitests", "type": "com.apple.product-type.bundle.ui-testing", "product": "RackUITests.xctest",
+     "ptype": "wrapper.cfbundle", "bundle": "live.pung.ios.uitests", "sources": ["RackUITests.swift"], "entitlements": "",
+     "settings": {"GENERATE_INFOPLIST_FILE": "YES", "CODE_SIGN_ENTITLEMENTS": "", "TEST_TARGET_NAME": "Pung"}},
 ]
 
 
@@ -120,7 +124,7 @@ def main():
         objs[t["cfg"]] = {"isa": "XCConfigurationList", "buildConfigurations": cfgs, "defaultConfigurationIsVisible": 0,
                           "defaultConfigurationName": "Release"}
 
-    app, ext, host = TARGETS
+    app, ext, host, uit = TARGETS
     for t in TARGETS:   # a target's own script, after its resources
         t["script_phase"] = None
         if t.get("script"):
@@ -137,10 +141,13 @@ def main():
     proxy, dep = oid("proxy"), oid("dep")
     objs[proxy] = {"isa": "PBXContainerItemProxy", "containerPortal": root, "proxyType": 1, "remoteGlobalIDString": ext["id"], "remoteInfo": ext["name"]}
     objs[dep] = {"isa": "PBXTargetDependency", "target": ext["id"], "targetProxy": proxy}
+    proxy2, dep2 = oid("proxy", "uit"), oid("dep", "uit")   # (the UI tests run against the app)
+    objs[proxy2] = {"isa": "PBXContainerItemProxy", "containerPortal": root, "proxyType": 1, "remoteGlobalIDString": app["id"], "remoteInfo": app["name"]}
+    objs[dep2] = {"isa": "PBXTargetDependency", "target": app["id"], "targetProxy": proxy2}
     for t in TARGETS:
         phases = [t["src_phase"], t["fw_phase"], t["res_phase"]] + ([t["script_phase"]] if t["script_phase"] else []) + ([embed] if t is app else [])
         objs[t["id"]] = {"isa": "PBXNativeTarget", "buildConfigurationList": t["cfg"], "buildPhases": phases, "buildRules": [],
-                         "dependencies": [dep] if t is app else [], "name": t["name"], "productName": t["name"],
+                         "dependencies": [dep] if t is app else [dep2] if t is uit else [], "name": t["name"], "productName": t["name"],
                          "productReference": t["prod"], "productType": t["type"]}
     objs[products_group] = {"isa": "PBXGroup", "children": [t["prod"] for t in TARGETS], "name": "Products", "sourceTree": '"<group>"'}
     objs[main_group] = {"isa": "PBXGroup", "children": groups + [products_group], "sourceTree": '"<group>"'}
@@ -192,6 +199,27 @@ def main():
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+</Scheme>
+''')
+    open(os.path.join(sd, "RackUITests.xcscheme"), "w").write(f'''<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2700" version="1.7">
+   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+            {ref(app)}
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="" shouldUseLaunchSchemeArgsEnv="YES">
+      <Testables>
+         <TestableReference skipped="NO">
+            {ref(uit)}
+         </TestableReference>
+      </Testables>
+   </TestAction>
+   <LaunchAction buildConfiguration="Debug" launchStyle="0" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES">
+      <BuildableProductRunnable runnableDebuggingMode="0">{ref(app)}</BuildableProductRunnable>
+   </LaunchAction>
 </Scheme>
 ''')
     print("wrote", os.path.relpath(out, os.path.join(HERE, "..")))

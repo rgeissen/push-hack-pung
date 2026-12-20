@@ -353,6 +353,10 @@ func probeModuleMain(h *Host, id, out string) {
 	os.Exit(0)
 }
 
+// hiddenSlot: the hidden last chain instance, one user at a time where Pung uses it in its own process (an iPad's probe
+// and sound walk: screen_ios.go, scout.go)
+var hiddenSlot sync.Mutex
+
 // probeInSlot loads one module in the hidden last chain instance, waits until it is ready and records what buildMeta
 // reads and every parameter's first value: the child's work (probeModuleMain), and on an iPad, where a process may not
 // start another, Pung's own in-process probe (screen_ios.go). free: give the instance back afterwards (the child ends

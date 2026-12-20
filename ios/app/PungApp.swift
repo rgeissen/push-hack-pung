@@ -11,7 +11,11 @@ import WebKit
 @main
 struct PungApp: App {
     init() {
-        PungEngine.start(data: "PungApp", appBundle: Bundle.main.bundleURL, port: 7812, offline: false, playsDefaultRack: true)
+        // (a UI test's run plays in a folder of its own, made fresh: the player's rack is never touched by it)
+        let testing = ProcessInfo.processInfo.arguments.contains("-pung-uitest")
+        if testing { try? FileManager.default.removeItem(at: PungEngine.group.appendingPathComponent("PungAppUITest")) }
+        PungEngine.start(data: testing ? "PungAppUITest" : "PungApp", appBundle: Bundle.main.bundleURL, port: 7812,
+                         offline: testing, playsDefaultRack: true)
         RackAudio.shared.start()
         RackMIDI.shared.start()
     }

@@ -672,6 +672,67 @@ func (r *rack) addChain(module string) (*rackChain, error) {
 	return c, nil
 }
 
+// duplicateChain: a second of a chain, right after it: the same zone and strip, and each device as it sounds now (its
+// state and sound kept first, then given to the copy), so the copy plays what the original plays
+func (r *rack) duplicateChain(id int) (*rackChain, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.chains) >= rackMaxChains {
+		return nil, fmt.Errorf("a rack holds %d chains", rackMaxChains)
+	}
+	at := -1
+	for i, c := range r.chains {
+		if c.ID == id {
+			at = i
+		}
+	}
+	if at < 0 {
+		return nil, errors.New("no such chain")
+	}
+	o := r.chains[at]
+	c := &rackChain{ID: r.take(), Name: copyName(o.Name, r.chains), Source: o.Source, Channel: o.Channel,
+		KeyLo: o.KeyLo, KeyHi: o.KeyHi, VelLo: o.VelLo, VelHi: o.VelHi, Transpose: o.Transpose,
+		GainDB: o.GainDB, Pan: o.Pan, Mute: o.Mute}
+	for _, od := range o.Devices {
+		od.keep()
+		rd := &rackDevice{ID: r.take(), Module: od.Module, Kind: od.Kind, Name: od.Name, Bypass: od.Bypass,
+			State: append(json.RawMessage(nil), od.State...), Sound: od.Sound,
+			Carried: append(json.RawMessage(nil), od.Carried...)}
+		if r.on {
+			if err := r.makeLocked(rd); err != nil {
+				for _, made := range c.Devices {
+					r.dropLocked(made)
+				}
+				return nil, err
+			}
+		}
+		c.Devices = append(c.Devices, rd)
+	}
+	r.chains = append(r.chains[:at+1], append([]*rackChain{c}, r.chains[at+1:]...)...)
+	r.publishLocked()
+	r.saveSoon()
+	return c, nil
+}
+
+// copyName: "Lead 2", or the next number free among the chains
+func copyName(name string, chains []*rackChain) string {
+	base := strings.TrimSpace(name)
+	if i := strings.LastIndex(base, " "); i > 0 {
+		if _, err := strconv.Atoi(base[i+1:]); err == nil {
+			base = base[:i]
+		}
+	}
+	taken := map[string]bool{}
+	for _, c := range chains {
+		taken[c.Name] = true
+	}
+	for n := 2; ; n++ {
+		if s := fmt.Sprintf("%s %d", base, n); !taken[s] {
+			return s
+		}
+	}
+}
+
 func (r *rack) take() int {
 	id := r.nextID
 	r.nextID++

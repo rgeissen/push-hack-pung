@@ -1,7 +1,8 @@
 // The Pung Rack's look on an iPad: Pung's own colours (src/web/app.css, the mockups of 2026-12-20), light and dark as
 // the iPad is set; an instrument's screen stays dark in both, as every picture of one does (CLAUDE.md). The three kinds
 // keep their colours everywhere: Sound orange, Audio FX green, MIDI FX violet; live signals cyan; Pung's modulation
-// magenta.
+// magenta. Every colour that carries words holds 4.5 to 1 or more on every ground it stands on, in both looks (checked
+// by Apple's accessibility audit in ios/rack-uitests; the light accents are darker than the dark ones for that).
 import SwiftUI
 import UIKit
 
@@ -16,16 +17,18 @@ enum RackLook {
     static let line = pair(0x2a2f34, 0xdcd9d2)
     static let line2 = pair(0x3a4047, 0xc8c4bb)
     static let fg = pair(0xeceef0, 0x17181a)
-    static let muted = pair(0x8b929b, 0x6b6f75)
+    static let muted = pair(0x8b929b, 0x595d63)
     static let soft = pair(0xc3c8ce, 0x3d4146)
-    static let sound = pair(0xff8a1f, 0xd2650a)
-    static let soundInk = pair(0xffb36b, 0xa84f05)
+    static let sound = pair(0xff8a1f, 0x9a4703)
+    static let soundInk = pair(0xffb36b, 0x8f4203)
     static let soundBack = pair(0x1f1710, 0xfff1e3)
-    static let midi = pair(0xa391ff, 0x6b55e0)
-    static let audio = pair(0x33d1a4, 0x0f9b74)
-    static let live = pair(0x3cc8e6, 0x1290ad)
-    static let warn = pair(0xff5a4e, 0xd23a2f)
+    static let midi = pair(0xa391ff, 0x5a43cc)
+    static let audio = pair(0x33d1a4, 0x0a6e52)
+    static let live = pair(0x3cc8e6, 0x0a6579)
+    static let warn = pair(0xff5a4e, 0xa8271d)
     static let screen = Color(UIColor(hex: 0x0b0c0d))
+    /// words on an orange fill (a switch that is on)
+    static let onSound = pair(0x1a0e02, 0xffffff)
 
     static func kind(_ k: String) -> Color { k == "midi_fx" ? midi : k == "audio_fx" ? audio : sound }
     static func kindTitle(_ k: String) -> String { RackKind(rawValue: k)?.title ?? k }

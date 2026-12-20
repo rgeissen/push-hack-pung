@@ -144,6 +144,17 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 		writeJSON(w, 200, map[string]any{"ok": true, "id": c.ID, "rack": rk(r).view()})
 	})
 
+	// a second of a chain, right after it, sounding as it does
+	mux.HandleFunc("POST "+base+"/chains/{id}/duplicate", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.Atoi(r.PathValue("id"))
+		c, err := rk(r).duplicateChain(id)
+		if err != nil {
+			bad(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "id": c.ID, "rack": rk(r).view()})
+	})
+
 	mux.HandleFunc("POST "+base+"/chains/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		var in rackChainSet

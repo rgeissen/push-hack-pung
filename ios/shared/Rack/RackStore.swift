@@ -181,6 +181,14 @@ final class RackStore {
     func move(chain: Int, to: Int) async { await change(nil, "POST", "/chains/\(chain)", ["to": to]) }
     func delete(chain: Int) async { await change("Removing the chain", "DELETE", "/chains/\(chain)") }
 
+    /// a second of a chain, right after it, sounding as it does; it is shown at once
+    func duplicate(chain: Int) async {
+        let name = self.chain(chain)?.name ?? "the chain"
+        if let reply = await change("Duplicating \(name)", "POST", "/chains/\(chain)/duplicate"), let id = reply["id"] as? Int {
+            selection = id
+        }
+    }
+
     // ---- the calls, off the main thread ------------------------------------------------------------------------
 
     nonisolated private static func get<T: Decodable>(_ path: String) async -> T? {

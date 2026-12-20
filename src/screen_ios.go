@@ -10,10 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sync"
 )
-
-var probeInProcess sync.Mutex
 
 func init() {
 	screenKeyPortable = true
@@ -26,8 +23,8 @@ func init() {
 		return out
 	}
 	probeChild = func(exe, modulesDir string, m ModuleInfo) screenVerdict {
-		probeInProcess.Lock()
-		defer probeInProcess.Unlock()
+		hiddenSlot.Lock()
+		defer hiddenSlot.Unlock()
 		rec, _, err := probeInSlot(m, true)
 		if err != nil {
 			return screenVerdict{OK: false, Why: err.Error()}

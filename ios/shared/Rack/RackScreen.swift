@@ -55,6 +55,7 @@ struct RackScreen: View {
                         .tag(c.id)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { Task { await store.delete(chain: c.id) } } label: { Label("Delete", systemImage: "trash") }
+                            Button { Task { await store.duplicate(chain: c.id) } } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                         }
                         .contextMenu { chainMenu(c) }
                 }
@@ -64,11 +65,14 @@ struct RackScreen: View {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     Task { await store.move(chain: c.id, to: to > i ? to - 1 : to) }
                 }
-            } footer: {
-                Text(footer).font(.caption.monospaced()).foregroundStyle(RackLook.muted)
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            Text(footer).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10)
+                .background(RackLook.panel)
+        }
         .tint(RackLook.raise2)   // (the chosen chain on a quiet ground: its words keep their own colours)
         .navigationTitle(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")
         .toolbar {
@@ -80,14 +84,20 @@ struct RackScreen: View {
                 Button { adding = .newChain } label: { Label("New chain", systemImage: "plus") }
                     .keyboardShortcut("n", modifiers: .command)
             }
-        }
-        .background {   // (keyboard: ⌘1 chains, ⌘2 mixer, ⌘K an instrument for the chain shown)
-            Group {
-                Button("") { mode = .chains }.keyboardShortcut("1", modifiers: .command)
-                Button("") { mode = .mixer }.keyboardShortcut("2", modifiers: .command)
-                Button("") { if let id = store.selection { adding = .device(id, .sound) } }.keyboardShortcut("k", modifiers: .command)
+            // what the keyboard reaches, for the eye too (the iPad lists them when ⌘ is held)
+            ToolbarItem(placement: .secondaryAction) {
+                Menu {
+                    Button { mode = .chains } label: { Label("Show the chains", systemImage: "list.bullet") }
+                        .keyboardShortcut("1", modifiers: .command)
+                    Button { mode = .mixer } label: { Label("Show the mixer", systemImage: "slider.vertical.3") }
+                        .keyboardShortcut("2", modifiers: .command)
+                    Divider()
+                    Button { if let id = store.selection { adding = .device(id, .sound) } } label: { Label("Add an instrument", systemImage: "pianokeys") }
+                        .keyboardShortcut("k", modifiers: .command).disabled(store.selection == nil)
+                    Button { if let id = store.selection { Task { await store.duplicate(chain: id) } } } label: { Label("Duplicate the chain", systemImage: "plus.square.on.square") }
+                        .keyboardShortcut("d", modifiers: .command).disabled(store.selection == nil)
+                } label: { Label("More", systemImage: "ellipsis.circle") }
             }
-            .opacity(0).accessibilityHidden(true)
         }
     }
 
@@ -102,6 +112,7 @@ struct RackScreen: View {
         Button { settings = c } label: { Label("Channel & keys", systemImage: "pianokeys") }
         Button { Task { await store.set(c.id, ["mute": !c.mute]) } } label: { Label(c.mute ? "Unmute" : "Mute", systemImage: c.mute ? "speaker.wave.2" : "speaker.slash") }
         Button { Task { await store.set(c.id, ["solo": !c.solo]) } } label: { Label(c.solo ? "Unsolo" : "Solo", systemImage: "headphones") }
+        Button { Task { await store.duplicate(chain: c.id) } } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         Divider()
         Button(role: .destructive) { Task { await store.delete(chain: c.id) } } label: { Label("Delete", systemImage: "trash") }
     }
@@ -120,35 +131,38 @@ struct ChainRow: View {
     let chain: RackChain
     let level: Double
     let held: Int
+
+    /// MIDI FX › Sound › Audio FX, each with its kind's dot, as one text
+    private var pathText: Text {
+        var t = Text("")
+        for (i, d) in chain.devices.enumerated() {
+            if i > 0 { t = t + Text("  ›  ").foregroundColor(RackLook.muted) }
+            t = t + Text("● ").foregroundColor(RackLook.kind(d.kind))
+            t = t + Text(d.name).fontWeight(d.kind == "instrument" ? .semibold : .regular)
+                .foregroundColor(d.bypass ? RackLook.muted : (d.kind == "instrument" ? RackLook.fg : RackLook.soft))
+                .strikethrough(d.bypass)
+        }
+        return t
+    }
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(chain.name).font(.headline).foregroundStyle(RackLook.fg)
                     Text(RackText.zone(chain)).font(.caption.monospaced()).foregroundStyle(RackLook.muted)
-                    if chain.mute { Text("muted").font(.caption2.monospaced()).foregroundStyle(RackLook.soundInk) }
-                    if chain.solo { Text("solo").font(.caption2.monospaced()).foregroundStyle(RackLook.live) }
+                    if chain.mute { Text("muted").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.soundInk) }
+                    if chain.solo { Text("solo").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.live) }
                 }
                 if chain.devices.isEmpty {
                     Text("No instrument yet").font(.subheadline).foregroundStyle(RackLook.muted)
                 } else {
-                    HStack(spacing: 5) {
-                        ForEach(Array(chain.devices.enumerated()), id: \.element.id) { i, d in
-                            if i > 0 { Text("›").foregroundStyle(RackLook.muted) }
-                            KindDot(kind: d.kind)
-                            Text(d.name).fontWeight(d.kind == "instrument" ? .semibold : .regular)
-                                .foregroundStyle(d.bypass ? RackLook.muted : (d.kind == "instrument" ? RackLook.fg : RackLook.soft))
-                                .strikethrough(d.bypass)
-                        }
-                    }
-                    .font(.subheadline).lineLimit(1)
+                    pathText.font(.subheadline)   // (one text: it wraps at a large type size, never cut off)
                 }
             }
             Spacer(minLength: 4)
             RackMeter(level: chain.mute ? 0 : level)
         }
         .padding(.vertical, 6)
-        .opacity(chain.mute ? 0.6 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(RackText.spoken(chain) + (held > 0 ? ", \(held) keys held" : ""))
     }
@@ -163,8 +177,6 @@ struct ChainDetail: View {
     @Binding var settings: RackChain?
     @State private var shown: Int?          // the device whose panel shows (its id); the instrument first
     @State private var sounds = false
-    @State private var gain = 0.0
-    @State private var pan = 0.0
 
     private var device: RackDevice? { chain.devices.first { $0.id == shown } ?? chain.instrument ?? chain.devices.first }
 
@@ -182,8 +194,6 @@ struct ChainDetail: View {
         .background(RackLook.ground)
         .navigationTitle(chain.name)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { gain = chain.gainDb; pan = chain.pan }
-        .onChange(of: chain) { _, c in gain = c.gainDb; pan = c.pan }
         .onChange(of: chain.id) { _, _ in shown = nil; sounds = false }
     }
 
@@ -203,8 +213,7 @@ struct ChainDetail: View {
 
     // MIDI FX › Sound › Audio FX, each a card; the one whose panel shows is marked
     private var path: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+        RackFlow(spacing: 10, lineSpacing: 10) {   // (every card in view: a long chain wraps to a second row)
                 addButton(.midi, "Add a MIDI effect")
                 ForEach(chain.devices) { d in
                     DeviceCard(device: d, maker: store.modules.first { $0.module == d.module }?.maker,
@@ -215,8 +224,6 @@ struct ChainDetail: View {
                 }
                 if chain.instrument == nil { addButton(.sound, "Choose an instrument") }
                 addButton(.audio, "Add an audio effect")
-            }
-            .padding(.vertical, 2)
         }
     }
 
@@ -224,9 +231,9 @@ struct ChainDetail: View {
         Button { adding = .device(chain.id, k) } label: {
             VStack(spacing: 4) {
                 Image(systemName: "plus").font(.title3)
-                Text(k.title).font(.caption2.monospaced())
+                Text(k.title).font(.caption.monospaced().weight(.semibold))
             }
-            .frame(width: k == .sound ? 120 : 64, height: 76)
+            .frame(minWidth: k == .sound ? 120 : 64, minHeight: 76)
             .foregroundStyle(RackLook.kind(k.rawValue))
             .background(RoundedRectangle(cornerRadius: 12).strokeBorder(RackLook.line2, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
         }
@@ -288,26 +295,10 @@ struct ChainDetail: View {
     }
 
     private var level: some View {
-        HStack(spacing: 18) {
-            Text("Level").font(.subheadline).foregroundStyle(RackLook.muted)
-            DetentSlider(value: $gain, range: -60...12, detent: 0, label: "\(chain.name) level", text: RackText.db) { v in
-                Task { await store.set(chain.id, ["gain_db": v]) }
-            }
-            Text(RackText.db(gain)).font(.caption.monospaced()).frame(width: 64, alignment: .leading)
-            Text("Pan").font(.subheadline).foregroundStyle(RackLook.muted)
-            DetentSlider(value: $pan, range: -1...1, detent: 0, label: "\(chain.name) pan", text: RackText.pan) { v in
-                Task { await store.set(chain.id, ["pan": v]) }
-            }
-            .frame(width: 140)
-            Text(RackText.pan(pan)).font(.caption.monospaced()).frame(width: 34, alignment: .leading)
-            Toggle("M", isOn: Binding(get: { chain.mute }, set: { v in Task { await store.set(chain.id, ["mute": v]) } }))
-                .toggleStyle(.button).accessibilityLabel("Mute \(chain.name)")
-            Toggle("S", isOn: Binding(get: { chain.solo }, set: { v in Task { await store.set(chain.id, ["solo": v]) } }))
-                .toggleStyle(.button).accessibilityLabel("Solo \(chain.name)")
-        }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
+        ChainStrip(store: store, chain: chain, level: store.levels[chain.id] ?? 0, named: false)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
     }
 }
 
@@ -317,15 +308,16 @@ struct DeviceCard: View {
     let shown: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(RackLook.kindTitle(device.kind).uppercased()).font(.caption2.monospaced()).tracking(1)
+            Text(RackLook.kindTitle(device.kind).uppercased()).font(.caption.monospaced().weight(.semibold))
                 .foregroundStyle(RackLook.kind(device.kind))
-            Text(device.name).font(.headline).lineLimit(1).strikethrough(device.bypass)
+            Text(device.name).font(.headline).strikethrough(device.bypass).fixedSize(horizontal: false, vertical: true)
             if let maker, !maker.isEmpty {
-                Text("Made by \(maker)").font(.caption).foregroundStyle(RackLook.muted).lineLimit(1)
+                Text("Made by \(maker)").font(.caption).foregroundStyle(RackLook.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 12)
-        .frame(width: 184, height: 76, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(width: 200, alignment: .leading)
+        .frame(minHeight: 76)
         .background(shown && device.kind == "instrument" ? RackLook.soundBack : RackLook.raise, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(shown ? RackLook.kind(device.kind) : RackLook.line, lineWidth: shown ? 2 : 1))
         .opacity(device.bypass ? 0.55 : 1)
@@ -359,34 +351,95 @@ struct MixerRow: View {
     let store: RackStore
     let chain: RackChain
     let level: Double
+    var body: some View {
+        ChainStrip(store: store, chain: chain, level: level, named: true).padding(.vertical, 6)
+    }
+}
+
+/// a chain's strip: its level (the strip's own control, never squeezed), pan, meter, mute and solo. One row where it
+/// fits, two lines where it does not (a narrow window, a portrait iPad, a large type size).
+struct ChainStrip: View {
+    let store: RackStore
+    let chain: RackChain
+    let level: Double
+    let named: Bool
     @State private var gain = 0.0
     @State private var pan = 0.0
+
+    @State private var width: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// one row only where it has its room at a usual type size: a row that only "fits" by squeezing its words is not one
+    private var wide: Bool { width >= (named ? 860 : 720) && typeSize <= .large }
+
     var body: some View {
-        HStack(spacing: 14) {
+        Group {
+            if wide {
+                HStack(spacing: 14) {
+                    name
+                    levelControl.frame(minWidth: 200)
+                    panControl
+                    RackMeter(level: chain.mute ? 0 : level, height: 34)
+                    switches
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        name
+                        Spacer(minLength: 8)
+                        RackMeter(level: chain.mute ? 0 : level, height: 28)
+                        switches
+                    }
+                    levelControl
+                    panControl
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
+        })
+        .onAppear { gain = chain.gainDb; pan = chain.pan }
+        .onChange(of: chain) { _, c in gain = c.gainDb; pan = c.pan }
+    }
+
+    @ViewBuilder private var name: some View {
+        if named {
             VStack(alignment: .leading, spacing: 5) {
-                Text(chain.name).font(.headline)
+                Text(chain.name).font(.headline).fixedSize()
                 HStack(spacing: 4) { ForEach(chain.devices) { KindDot(kind: $0.kind) } }
             }
-            .frame(width: 140, alignment: .leading)
+        } else {
+            Text("Level").font(.subheadline).foregroundStyle(RackLook.muted).fixedSize()
+        }
+    }
+
+    private var levelControl: some View {
+        HStack(spacing: 10) {
             DetentSlider(value: $gain, range: -60...12, detent: 0, label: "\(chain.name) level", text: RackText.db) { v in
                 Task { await store.set(chain.id, ["gain_db": v]) }
             }
-            Text(RackText.db(gain)).font(.caption.monospaced()).frame(width: 60, alignment: .leading)
+            .layoutPriority(1)
+            Text(RackText.db(gain)).font(.caption.monospaced()).fixedSize().frame(minWidth: 56, alignment: .leading)
+        }
+    }
+
+    private var panControl: some View {
+        HStack(spacing: 10) {
+            Text("Pan").font(.subheadline).foregroundStyle(RackLook.muted).fixedSize()
             DetentSlider(value: $pan, range: -1...1, detent: 0, label: "\(chain.name) pan", text: RackText.pan) { v in
                 Task { await store.set(chain.id, ["pan": v]) }
             }
-            .frame(width: 110)
-            Text(RackText.pan(pan)).font(.caption.monospaced()).frame(width: 34, alignment: .leading)
-            RackMeter(level: chain.mute ? 0 : level, height: 34)
-            Toggle("M", isOn: Binding(get: { chain.mute }, set: { v in Task { await store.set(chain.id, ["mute": v]) } }))
-                .toggleStyle(.button).accessibilityLabel("Mute \(chain.name)")
-            Toggle("S", isOn: Binding(get: { chain.solo }, set: { v in Task { await store.set(chain.id, ["solo": v]) } }))
-                .toggleStyle(.button).accessibilityLabel("Solo \(chain.name)")
+            .frame(minWidth: 120, maxWidth: wide ? 120 : .infinity)
+            Text(RackText.pan(pan)).font(.caption.monospaced()).fixedSize().frame(minWidth: 30, alignment: .leading)
         }
-        .padding(.vertical, 8)
-        .opacity(chain.mute ? 0.6 : 1)
-        .onAppear { gain = chain.gainDb; pan = chain.pan }
-        .onChange(of: chain) { _, c in gain = c.gainDb; pan = c.pan }
+    }
+
+    private var switches: some View {
+        HStack(spacing: 8) {
+            RackSwitch(title: "M", label: "Mute \(chain.name)", on: Binding(get: { chain.mute }, set: { v in Task { await store.set(chain.id, ["mute": v]) } }))
+            RackSwitch(title: "S", label: "Solo \(chain.name)", on: Binding(get: { chain.solo }, set: { v in Task { await store.set(chain.id, ["solo": v]) } }))
+        }
     }
 }
 
@@ -401,14 +454,14 @@ struct MasterRow: View {
                 Text("Master").font(.headline)
                 Text(master.limiter == true ? "limiter on" : "limiter off").font(.caption.monospaced()).foregroundStyle(RackLook.muted)
             }
-            .frame(width: 140, alignment: .leading)
+            .frame(minWidth: 140, alignment: .leading)
             DetentSlider(value: $gain, range: -60...12, detent: 0, label: "Master level", text: RackText.db) { v in
                 Task { await store.setMaster(["gain_db": v]) }
             }
-            Text(RackText.db(gain)).font(.caption.monospaced()).frame(width: 60, alignment: .leading)
+            .frame(minWidth: 180).layoutPriority(1)
+            Text(RackText.db(gain)).font(.caption.monospaced()).frame(minWidth: 60, alignment: .leading)
             RackMeter(level: level, height: 34)
-            Toggle("Limiter", isOn: Binding(get: { master.limiter == true }, set: { v in Task { await store.setMaster(["limiter": v]) } }))
-                .toggleStyle(.button)
+            RackSwitch(title: "Limiter", label: "Limiter on the master", on: Binding(get: { master.limiter == true }, set: { v in Task { await store.setMaster(["limiter": v]) } }))
         }
         .padding(.vertical, 8)
         .onAppear { gain = master.gainDb }
@@ -452,13 +505,15 @@ struct AddSheet: View {
                     .padding(.vertical, 4)
                 }
                 .accessibilityLabel("\(m.name)\(m.maker.map { ", made by \($0)" } ?? "")")
+                .accessibilityIdentifier("rack.add.\(m.module)")
             }
             .overlay { if list.isEmpty { ContentUnavailableView.search(text: search) } }
-            .searchable(text: $search, prompt: "Search \(store.modules.filter { $0.kind == kind.rawValue }.count) \(kind.title.lowercased()) instruments")
+            .searchable(text: $search, prompt: "Search")
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .tint(RackLook.sound)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { SheetCancel { dismiss() } }
                 ToolbarItem(placement: .principal) {
                     Picker("Kind", selection: $kind) { ForEach(kinds) { Text($0.title).tag($0) } }
                         .pickerStyle(.segmented).frame(width: 300)
@@ -521,8 +576,9 @@ struct ChainSettings: View {
             }
             .navigationTitle(chain.name)
             .navigationBarTitleDisplayMode(.inline)
+            .tint(RackLook.sound)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { SheetCancel { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         let f: [String: Any] = ["name": name, "channel": channel, "key_lo": lo, "key_hi": hi,
@@ -576,5 +632,84 @@ struct RackNotice: View {
         .opacity(store.doing == nil && store.problem == nil ? 0 : 1)
         .animation(.easeInOut(duration: 0.2), value: store.doing)
         .animation(.easeInOut(duration: 0.2), value: store.problem)
+    }
+}
+
+/// a switch on a strip (mute, solo, the limiter): a touch area of 44 points at least, its state in its colour and
+/// said to VoiceOver
+struct RackSwitch: View {
+    let title: String
+    let label: String
+    @Binding var on: Bool
+    var body: some View {
+        Button { on.toggle(); UISelectionFeedbackGenerator().selectionChanged() } label: {
+            Text(title).font(.subheadline.weight(.semibold)).fixedSize()
+                .frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, title.count > 1 ? 8 : 0)
+                .foregroundStyle(on ? RackLook.onSound : RackLook.soft)
+                .background(on ? RackLook.sound : RackLook.raise, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? RackLook.sound : RackLook.line2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(on ? "on" : "off")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// cards in rows that wrap, as words do: a chain's whole signal path in view at any width and any type size
+struct RackFlow: Layout {
+    var spacing: CGFloat = 10
+    var lineSpacing: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(proposal.width ?? .infinity, subviews)
+        let w = rows.map { $0.width }.max() ?? 0
+        let h = rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? w, height: h)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(bounds.width, subviews) {
+            var x = bounds.minX
+            for i in row.items {
+                let s = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: y + (row.height - s.height) / 2), proposal: ProposedViewSize(s))
+                x += s.width + spacing
+            }
+            y += row.height + lineSpacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [Row] {
+        var rows = [Row()]
+        for i in subviews.indices {
+            let s = subviews[i].sizeThatFits(.unspecified)
+            let add = rows[rows.count - 1].items.isEmpty ? s.width : rows[rows.count - 1].width + spacing + s.width
+            if add > width && !rows[rows.count - 1].items.isEmpty {
+                rows.append(Row())
+            }
+            var r = rows[rows.count - 1]
+            r.width = r.items.isEmpty ? s.width : r.width + spacing + s.width
+            r.height = max(r.height, s.height)
+            r.items.append(i)
+            rows[rows.count - 1] = r
+        }
+        return rows
+    }
+}
+
+/// a sheet's Cancel as the system draws it: from iPadOS 26 its own close mark (on glass), before that the word
+struct SheetCancel: View {
+    let action: () -> Void
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .cancel, action: action)
+        } else {
+            Button("Cancel", role: .cancel, action: action)
+        }
     }
 }

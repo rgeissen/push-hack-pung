@@ -141,6 +141,15 @@ func (lib *soundLib) scout(d *device, pl presetList, fv *factoryView, key string
 }
 
 func runScoutChild(modulesDir string, job scoutJob) (*scoutResult, error) {
+	if onIOS { // (in the process: an iPad's may not start another, and Pung's program there is the whole app)
+		hiddenSlot.Lock()
+		res := scoutInSlot(job, true)
+		hiddenSlot.Unlock()
+		if res.Why != "" {
+			return nil, errors.New(res.Why)
+		}
+		return &res, nil
+	}
 	exe, err := scoutExe()
 	if err != nil {
 		return nil, err
@@ -275,10 +284,23 @@ func scoutMain(h *Host, jobPath, out string) {
 		write(scoutResult{Why: "bad job"})
 		return
 	}
+	res := scoutInSlot(job, false)
+	write(res)
+	if res.Why == "" {
+		fmt.Printf("ok: %d names\n", len(res.Names))
+	}
+	os.Exit(0)
+}
+
+// scoutInSlot: the walk itself, in the hidden last chain instance: the child's work, and on an iPad, where a process
+// may not start another, Pung's own (one at a time with the probe there: hiddenSlot). free: give the instance back.
+func scoutInSlot(job scoutJob, free bool) scoutResult {
 	const probe = maxSlots - 1
 	if err := cSlotCreate(probe); err != nil {
-		write(scoutResult{Why: err.Error()})
-		return
+		return scoutResult{Why: err.Error()}
+	}
+	if free {
+		defer cSlotDestroy(probe)
 	}
 	cSet(probe, job.Prefix+":module", job.Module)
 	c := scoutChain{
@@ -299,13 +321,10 @@ func scoutMain(h *Host, jobPath, out string) {
 	cSet(probe, job.Prefix+":module", "") // unload: its own processes end with it
 	if err != nil {
 		res.Why = err.Error()
-		write(res)
-		return
+		return res
 	}
 	res.Names = names
-	write(res)
-	fmt.Printf("ok: %d names\n", len(names))
-	os.Exit(0)
+	return res
 }
 
 // warm: a new device's list is named before anyone opens it. The module may

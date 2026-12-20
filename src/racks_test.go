@@ -230,3 +230,44 @@ func TestAnIPadIsNotTakenForAPush(t *testing.T) {
 		t.Fatalf("a Push's build is %q", k.Kind)
 	}
 }
+
+// A chain duplicated is a second of it right after it: its zone, its strip, its devices with their states and sounds,
+// under a name of its own.
+func TestADuplicatedChainIsTheSameChainAgain(t *testing.T) {
+	h := &Host{dataDir: t.TempDir()}
+	id, r := h.newInstanceRack()
+	defer h.freeInstanceRack(id)
+	if _, err := r.addChain(""); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.on = false // (no engine in a test: the devices are kept, not made)
+	lead := r.chains[0]
+	lead.Name, lead.Channel, lead.KeyLo, lead.KeyHi, lead.GainDB, lead.Pan = "Lead", 0, 48, 84, -4, 0.3
+	lead.Devices = []*rackDevice{{ID: r.take(), Module: "braids", Kind: "instrument", Name: "Braids",
+		State: json.RawMessage(`{"module":"braids","timbre":"0.7"}`), Sound: "Glass Swarm"}}
+	r.chains[1].Name = "Pad"
+	r.mu.Unlock()
+	c, err := r.duplicateChain(lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := r.view()
+	var names []string
+	for _, ch := range v.Chains {
+		names = append(names, ch.Name)
+	}
+	if strings.Join(names, ",") != "Lead,Lead 2,Pad" {
+		t.Fatalf("chains: %v", names)
+	}
+	if c.Channel != 0 || c.KeyLo != 48 || c.KeyHi != 84 || c.GainDB != -4 || c.Pan != 0.3 || c.ID == lead.ID {
+		t.Fatalf("the copy: %+v", c)
+	}
+	if len(c.Devices) != 1 || c.Devices[0].ID == lead.Devices[0].ID || c.Devices[0].Sound != "Glass Swarm" ||
+		string(c.Devices[0].State) != string(lead.Devices[0].State) {
+		t.Fatalf("the copy's device: %+v", c.Devices)
+	}
+	if again, _ := r.duplicateChain(lead.ID); again == nil || again.Name != "Lead 3" {
+		t.Fatalf("a second copy is named %q", again.Name)
+	}
+}

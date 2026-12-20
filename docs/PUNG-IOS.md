@@ -370,3 +370,18 @@ steps: the listing, the privacy answers, the age rating).
   (`onIOS`); `scoutExe` refuses on an iPad, so the walk and the clips step aside there (to be done in the process, as
   the probe is). `TestAnIPadIsNotTakenForAPush`. The simulator's orphans were ended by their own pids (the Mac's own
   Pung left alone). Seen after: one process, one start, no call to pung.live.
+- **The face held by a player's hand and Apple's audit (2026-12-20).** `ios/rack-uitests` (scheme `RackUITests`; the
+  app launched with `-pung-uitest` plays in a fresh folder of its own, `PungAppUITest`, offline): the rack comes up, a
+  chain is added with Braids through the add sheet (searched, as a player finds it), its panel is drawn ("Loading" goes),
+  the chain is duplicated from its row's menu, the Mixer opens; a screenshot at each step, and
+  `performAccessibilityAudit` over the rack, the add sheet and the Mixer: **no finding stands**. An instrument's own
+  screen (its picture, its live panel) is a hardware screen drawn as it is, words and all: those findings are said in
+  the log and not counted. What the audit found and was fixed: a mute switch 14 by 20 points (every switch is 44 now,
+  `RackSwitch`); light-mode accents under 4.5 to 1 (darker light accents, `RackLook`, every pair computed); fixed-size
+  cards and truncated paths (cards grow, the sidebar's path is one wrapping text, the signal path wraps, `RackFlow`); the
+  strip squeezing its words to fit one row (`ChainStrip` measures its width and takes one row only with room and a usual
+  type size, else two lines); keyboard shortcuts on invisible buttons (a visible "More" menu carries them); the sheet's
+  Cancel (the system's own close from iPadOS 26). New: a chain duplicated with its devices' states and sounds
+  (`/api/rack/chains/{id}/duplicate`, `TestADuplicatedChainIsTheSameChainAgain`; Duplicate in the swipe and the menu,
+  ⌘D). The factory sound names are walked in the process on an iPad (`scoutInSlot`, one at a time with the probe:
+  `hiddenSlot`); the preset clips (for the network) are not made on an iPad yet.
