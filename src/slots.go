@@ -122,6 +122,7 @@ type Host struct {
 	stats     renderStats
 	transport transport
 	tempo     atomic.Uint64 // float64 bits, from Live (Remote Script) when known
+	inst      instRacks     // racks of Audio Unit instances (an iPad's Pung Rack: racks.go)
 }
 
 func newHost(modulesDir, dataDir, busSocket string) *Host {

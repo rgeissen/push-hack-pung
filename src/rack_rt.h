@@ -30,6 +30,14 @@
 #define RACK_MAX_DEV 17   /* 8 MIDI effects, an instrument, 8 audio effects */
 #define RACK_MAX_FRAMES 4096
 
+/* one rack. Every call below acts on the default rack, the Mac's, the PC's and Linux's (rack_rt_default); each has a
+ * form ending in _in that names its rack first, for an iPad's Pung Rack, which makes one rack for every Audio Unit
+ * instance a host opens (rack_rt_new) and gives it back when the instance goes (rack_rt_free, once no block can run). */
+typedef struct rack_rt rack_rt;
+rack_rt *rack_rt_new(void);
+void rack_rt_free(rack_rt *r);
+rack_rt *rack_rt_default(void);
+
 /* what a device is, in the order the signal meets it */
 enum { RACKD_MIDI = 0, RACKD_INST = 1, RACKD_FX = 2 };
 
@@ -95,5 +103,34 @@ double rack_rt_load(void);             /* the share of a block's time the last b
 long long rack_rt_worst_us(void);      /* and the worst of them, since the last read */
 int rack_rt_voices(void);
 void rack_rt_held(int chain, uint8_t *bits); /* 16 bytes: a bit per note held (chain -1: all) */              /* keys held across the rack */
+
+/* ---- every call above, for a rack named (an iPad's Pung Rack instances) ---- */
+int rack_rt_watch_in(rack_rt *r, int slot);
+void rack_rt_unwatch_in(rack_rt *r, int slot);
+int rack_rt_take_midi_for_in(rack_rt *r, int slot, uint8_t *buf, int max);
+int rack_rt_take_audio_for_in(rack_rt *r, int slot, float *buf, int max_frames);
+float rack_rt_peak_for_in(rack_rt *r, int slot);
+void rack_rt_edit_begin_in(rack_rt *r);
+void rack_rt_edit_chain_in(rack_rt *r, int i, int ndev, const int *slot, const int *kind, const int *bypass, int src, int ch, int lo, int hi, int vlo, int vhi, int transpose, float gain, float pan, int mute, int solo);
+void rack_rt_edit_master_in(rack_rt *r, int ndev, const int *slot, const int *bypass, float gain, int limiter);
+void rack_rt_edit_count_in(rack_rt *r, int n);
+void rack_rt_commit_in(rack_rt *r);
+void rack_rt_midi_in(rack_rt *r, int src, const uint8_t *msg, int len);
+void rack_rt_resting_in(rack_rt *r, int on);
+void rack_rt_midi_to_in(rack_rt *r, int src, const uint8_t *msg, int len, int to);
+void rack_rt_panic_in(rack_rt *r);
+void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rate);
+void rack_rt_record_in(rack_rt *r, int on);
+int rack_rt_take_audio_in(rack_rt *r, float *buf, int max_frames);
+uint64_t rack_rt_recorded_in(rack_rt *r);
+float rack_rt_meter_in(rack_rt *r, int chain);
+int rack_rt_notes_in(rack_rt *r, int chain);
+void rack_rt_held_in(rack_rt *r, int chain, uint8_t *bits);
+uint64_t rack_rt_blocks_in(rack_rt *r);
+uint64_t rack_rt_late_in(rack_rt *r);
+uint64_t rack_rt_skipped_in(rack_rt *r);
+double rack_rt_load_in(rack_rt *r);
+long long rack_rt_worst_us_in(rack_rt *r);
+int rack_rt_voices_in(rack_rt *r);
 
 #endif

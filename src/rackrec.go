@@ -80,7 +80,7 @@ func (r *rack) recordStart() (string, error) {
 	}
 	rec.on, rec.path, rec.f, rec.frames, rec.rate = true, path, f, 0, rate
 	rec.started, rec.stop, rec.peak = time.Now(), make(chan struct{}), 0
-	rtRecord(true)
+	r.rt.record(true)
 	go r.recDrain(rec.stop)
 	log.Printf("rack: recording to %s", name)
 	return path, nil
@@ -112,7 +112,7 @@ func (r *rack) recDrain(stop chan struct{}) {
 
 func (r *rack) recFlush(buf []float32, raw []byte) {
 	for {
-		n := rtTakeAudio(buf)
+		n := r.rt.takeAudio(buf)
 		if n <= 0 {
 			return
 		}
@@ -148,7 +148,7 @@ func (r *rack) recordStop() (string, uint64, error) {
 	stop := rec.stop
 	rec.mu.Unlock()
 	close(stop)
-	rtRecord(false)
+	r.rt.record(false)
 	time.Sleep(30 * time.Millisecond) // what the last block put in the ring
 	buf := make([]float32, 8192*2)
 	r.recFlush(buf, make([]byte, len(buf)*4))
@@ -179,7 +179,7 @@ type recView struct {
 func (r *rack) recView() recView {
 	r.rec.mu.Lock()
 	defer r.rec.mu.Unlock()
-	v := recView{On: r.rec.on, Peak: r.rec.peak, Lost: rtRecLost()}
+	v := recView{On: r.rec.on, Peak: r.rec.peak, Lost: r.rt.recLost()}
 	if r.rec.rate > 0 {
 		v.Seconds = float64(r.rec.frames) / float64(r.rec.rate)
 	}

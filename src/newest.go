@@ -49,6 +49,9 @@ func (h *Host) newestPung() string {
 		every = 10 * time.Minute
 	}
 	own := h.settings != nil && h.settings.get().OwnPackOnly
+	if releaseURL == "" { // (an iPad's: the App Store updates it; an extension that calls nobody)
+		return ""
+	}
 	if !own && !n.asking && time.Since(n.asked) > every {
 		n.asking, n.asked = true, time.Now()
 		go func() {

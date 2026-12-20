@@ -53,6 +53,7 @@ func main() {
 	renderOut := flag.String("render-out", "", "with -render-job: write the clip here")
 	socket := flag.String("socket", "", "the device control socket (default: devices.sock in the data folder)")
 	agent := flag.String("agent", "", "install | remove | status | restart of what keeps Pung running on a Mac or a PC (agent_darwin.go, agent_windows.go)")
+	offline := flag.Bool("offline", false, "call nothing and nobody: no peers, no network, no newest release (the Pung Rack's extension on an iPad, whose app synchronizes for it: docs/PUNG-IOS.md)")
 	logFile := flag.String("log", "", "write the log to this file, appending (a PC's Pung started at sign-in: agent_windows.go)")
 	flag.Parse()
 	// a child of Pung's own: one module probed, a sound list walked, a clip rendered (no port, no supervisor)
@@ -120,7 +121,7 @@ func main() {
 		startsCalm(*data) // (a Mac: a Pung that cannot stay up does not start thirty times a minute; agent_darwin.go)
 	}
 	var ln net.Listener
-	if !child {
+	if !child && pageListens { // (an iPad's Pung has no port: its page is served in the process, inproc.go)
 		ln = listenWaiting(listenAddr(cfg.Port), 15*time.Second)
 	}
 	if *nslots < 0 || *nslots > 16 {
@@ -254,12 +255,16 @@ func main() {
 	h.rackRoutes(mux)
 	h.windowFacesRoute(mux)
 	srv := &http.Server{Addr: listenAddr(cfg.Port), Handler: withGuard(withSiteCORS(mux)), ReadHeaderTimeout: 5 * time.Second} // pung.live may talk to it (sitecors.go)
-	if ln == nil {
+	// the process's own web views (an iPad's, with no port: inproc.go)
+	inProcHandler.Store(http.Handler(mux))
+	if ln == nil && pageListens {
 		ln = listenWaiting(srv.Addr, 15*time.Second)
 	}
 	// a module's forked child must not keep this port (bridge.c)
-	if rc, err := ln.(*net.TCPListener).SyscallConn(); err == nil {
-		rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
+	if ln != nil {
+		if rc, err := ln.(*net.TCPListener).SyscallConn(); err == nil {
+			rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
+		}
 	}
 	// The logo's ride on the Push's screen, as the Push starts or after an
 	// install (bootride.go). From here, not from the end of the start: as a
@@ -268,12 +273,16 @@ func main() {
 	// picture had gone.
 	stop := make(chan struct{})
 	go startRide(*data, buildVersion, stop)
-	go func() {
-		log.Printf("http on %s", listenAddr(cfg.Port))
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("http: %v", err)
-		}
-	}()
+	if ln != nil {
+		go func() {
+			log.Printf("http on %s", listenAddr(cfg.Port))
+			if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("http: %v", err)
+			}
+		}()
+	} else {
+		log.Printf("http: no port; the page is served in the process (inproc.go)")
+	}
 	// a face's turns over UDP (face.go): a computer's Max for Live devices
 	if onComputer {
 		go h.serveFaceUDP(cfg.Port)
@@ -287,11 +296,16 @@ func main() {
 		})
 	}
 	// this player's other deployments (peers.go): a Push is called by them always, a computer where it is at home
-	h.startPeers(context.Background(), cfg.Port, loopbackOnly, func(l net.Listener) {
-		if rc, err := l.(*net.TCPListener).SyscallConn(); err == nil {
-			rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
-		}
-	})
+	if *offline {
+		releaseURL = ""
+		log.Printf("offline: no peers, no network, no newest release")
+	} else {
+		h.startPeers(context.Background(), cfg.Port, loopbackOnly, func(l net.Listener) {
+			if rc, err := l.(*net.TCPListener).SyscallConn(); err == nil {
+				rc.Control(func(fd uintptr) { cCloseInChildren(int(fd)) }) //nolint:errcheck
+			}
+		})
+	}
 	// a computer's page on its player's home network, for the browsers
 	// pung.live vouches for (pagehome.go): where it is in an account and at home
 	if loopbackOnly && h.peers != nil {
@@ -303,7 +317,7 @@ func main() {
 	}
 	// pung.live looks for Pung on 7720: Push Hack Catalog gives a hack the
 	// first free port from 7711, so Pung answers there too (sitecors.go)
-	if cfg.Port != sitePort {
+	if cfg.Port != sitePort && pageListens {
 		if sl, err := net.Listen("tcp", listenAddr(sitePort)); err != nil {
 			log.Printf("http: :%d is taken (%v): pung.live finds Pung at :%d only when told", sitePort, err, cfg.Port)
 		} else {

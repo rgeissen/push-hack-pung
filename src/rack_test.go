@@ -34,13 +34,13 @@ func plan(t *testing.T, chains ...testChain) {
 	// chains do, and a key held by the test before is not this test's
 	rtPanic()
 	blockRT()
-	rtEditBegin()
+	defaultRT.editBegin()
 	for i, c := range chains {
-		rtEditChain(i, nil, nil, nil, c.src, c.ch, c.lo, c.hi, c.vlo, c.vhi, c.transpose, 1, 0, false, false)
+		defaultRT.editChain(i, nil, nil, nil, c.src, c.ch, c.lo, c.hi, c.vlo, c.vhi, c.transpose, 1, 0, false, false)
 	}
-	rtEditMaster(nil, nil, 1, false)
-	rtEditCount(len(chains))
-	rtCommit()
+	defaultRT.editMaster(nil, nil, 1, false)
+	defaultRT.editCount(len(chains))
+	defaultRT.commit()
 	drainRT(len(chains))
 }
 
@@ -54,21 +54,21 @@ func blockRT() {
 func drainRT(n int) {
 	blockRT()
 	for i := 0; i < n; i++ {
-		rtNotes(i)
-		rtMeter(i)
+		defaultRT.notes(i)
+		defaultRT.meter(i)
 	}
-	rtMeter(-1)
+	defaultRT.meter(-1)
 }
 
 // replan: the same, without letting the held keys go
 func replan(chains ...testChain) {
-	rtEditBegin()
+	defaultRT.editBegin()
 	for i, c := range chains {
-		rtEditChain(i, nil, nil, nil, c.src, c.ch, c.lo, c.hi, c.vlo, c.vhi, c.transpose, 1, 0, false, false)
+		defaultRT.editChain(i, nil, nil, nil, c.src, c.ch, c.lo, c.hi, c.vlo, c.vhi, c.transpose, 1, 0, false, false)
 	}
-	rtEditMaster(nil, nil, 1, false)
-	rtEditCount(len(chains))
-	rtCommit()
+	defaultRT.editMaster(nil, nil, 1, false)
+	defaultRT.editCount(len(chains))
+	defaultRT.commit()
 	blockRT()
 }
 
@@ -81,7 +81,7 @@ func notesAfter(n int, msgs ...[]byte) []int {
 	blockRT()
 	out := make([]int, n)
 	for i := range out {
-		out[i] = rtNotes(i)
+		out[i] = defaultRT.notes(i)
 	}
 	return out
 }
@@ -116,10 +116,10 @@ func TestRackRoutesBySource(t *testing.T) {
 		testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
 	rtMidi(2, on(60, 100)) // another source
 	blockRT()
-	if n := rtNotes(0); n != 0 {
+	if n := defaultRT.notes(0); n != 0 {
 		t.Fatalf("a chain took %d notes from a source it does not listen to", n)
 	}
-	if n := rtNotes(1); n != 1 {
+	if n := defaultRT.notes(1); n != 1 {
 		t.Fatalf("the chain that listens to any source took %d", n)
 	}
 	rtMidi(0, off(60))
@@ -127,13 +127,13 @@ func TestRackRoutesBySource(t *testing.T) {
 	drainRT(2)
 	rtMidi(1, on(62, 100)) // its own
 	blockRT()
-	if n := rtNotes(0); n != 1 {
+	if n := defaultRT.notes(0); n != 1 {
 		t.Fatalf("the chain took %d notes from its own source", n)
 	}
 	// and what the rack itself plays (its keyboard) reaches every chain
 	rtMidi(-1, on(64, 100))
 	blockRT()
-	if n := rtNotes(0); n != 1 {
+	if n := defaultRT.notes(0); n != 1 {
 		t.Fatalf("Pung's own keyboard reached a chain %d times, wanted once", n)
 	}
 }
@@ -159,18 +159,18 @@ func TestRackNoteOffAlwaysFindsItsChain(t *testing.T) {
 	plan(t, testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
 	rtMidi(0, on(60, 100))
 	blockRT()
-	if len(rtHeld(0)) != 1 {
-		t.Fatalf("the chain holds %v, wanted one key", rtHeld(0))
+	if len(defaultRT.held(0)) != 1 {
+		t.Fatalf("the chain holds %v, wanted one key", defaultRT.held(0))
 	}
 	// the zone moves while the key is down (the player drags the split): the
 	// note off must still reach the chain that holds it
 	replan(testChain{src: -1, ch: -1, lo: 90, hi: 127, vlo: 1, vhi: 127})
-	if len(rtHeld(0)) != 1 {
-		t.Fatalf("the key was dropped when the zone moved: %v", rtHeld(0))
+	if len(defaultRT.held(0)) != 1 {
+		t.Fatalf("the key was dropped when the zone moved: %v", defaultRT.held(0))
 	}
 	rtMidi(0, off(60))
 	blockRT()
-	if n := rtHeld(0); len(n) != 0 {
+	if n := defaultRT.held(0); len(n) != 0 {
 		t.Fatalf("the chain still holds %v after the note off", n)
 	}
 }
@@ -182,13 +182,13 @@ func TestRackPanicLetsEveryKeyGo(t *testing.T) {
 		rtMidi(0, on(n, 100))
 	}
 	blockRT()
-	if rtVoices() != 6 {
-		t.Fatalf("two chains holding a triad: %d voices, wanted 6", rtVoices())
+	if defaultRT.voices() != 6 {
+		t.Fatalf("two chains holding a triad: %d voices, wanted 6", defaultRT.voices())
 	}
 	rtPanic()
 	blockRT()
-	if rtVoices() != 0 {
-		t.Fatalf("after Panic: %d voices, wanted none", rtVoices())
+	if defaultRT.voices() != 0 {
+		t.Fatalf("after Panic: %d voices, wanted none", defaultRT.voices())
 	}
 }
 
@@ -197,7 +197,7 @@ func TestRackAimsAtOneChain(t *testing.T) {
 		testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127})
 	rtMidiTo(-1, on(60, 100), 1) // the keyboard, aimed at the second chain
 	blockRT()
-	if a, b := len(rtHeld(0)), len(rtHeld(1)); a != 0 || b != 1 {
+	if a, b := len(defaultRT.held(0)), len(defaultRT.held(1)); a != 0 || b != 1 {
 		t.Fatalf("aimed at the second chain, the first holds %d and the second %d", a, b)
 	}
 	rtPanic()

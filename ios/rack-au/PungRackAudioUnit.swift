@@ -6,43 +6,10 @@ import AVFoundation
 import CoreAudioKit
 import WebKit
 
-enum PungEngine {
-    static let port = 7811   // (Pung's page inside the extension: the window loads it; one Pung per extension process)
-    private static var started = false
-
-    // Pung once per process: its data in the extension's own container (the App Group's when the app shares it), its
-    // instruments in the extension's bundle, the Rack on from the first start
-    static func start() {
-        if started { return }
-        started = true
-        let fm = FileManager.default
-        let base = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.live.pung")
-            ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let data = base.appendingPathComponent("Pung", isDirectory: true)
-        try? fm.createDirectory(at: data, withIntermediateDirectories: true)
-        let rackOn = data.appendingPathComponent("rack-on")
-        if !fm.fileExists(atPath: data.appendingPathComponent("rack.json").path) {
-            try? "a Pung Rack in a host plays from the start\n".write(to: rackOn, atomically: true, encoding: .utf8)
-        }
-        let bundle = Bundle(for: PungRackAudioUnit.self)
-        // the instruments are the containing app's (ios/embed-instruments.sh): Pung.app/PlugIns/PungRack.appex -> Pung.app
-        let modules = bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("modules").path
-        let config = data.appendingPathComponent("hack.json")
-        let hack = "{\"id\":\"pung\",\"name\":\"Pung\",\"port\":\(port)}"
-        try? hack.write(to: config, atomically: true, encoding: .utf8)
-        let sock = (NSTemporaryDirectory() as NSString).appendingPathComponent("d.sock")
-        // what the chain host and the instruments print (C's stdout and stderr) into Pung's log: an extension keeps neither
-        let logPath = data.appendingPathComponent("pung.log").path
-        let fd = open(logPath, O_WRONLY | O_APPEND | O_CREAT, 0o644)
-        if fd >= 0 { fflush(stdout); dup2(fd, 1); dup2(fd, 2); close(fd); setvbuf(stdout, nil, _IOLBF, 0) }
-        setenv("PUNG_DATA", data.path, 1)
-        setenv("PUNG_NO_SUPERVISOR", "1", 1)
-        let args = ["-config", config.path, "-modules", modules, "-data", data.path, "-presets", "", "-socket", sock,
-                    "-log", data.appendingPathComponent("pung.log").path]
-            .joined(separator: "\u{1f}")
-        args.withCString { PungRun(UnsafeMutablePointer(mutating: $0)) }
-    }
+// the Rack's own Pung: its folder "Pung", the containing app's instruments (Pung.app/PlugIns/PungRack.appex -> Pung.app)
+private func startEngine() {
+    let appex = Bundle(for: PungRackAudioUnit.self).bundleURL
+    PungEngine.start(data: "Pung", appBundle: appex.deletingLastPathComponent().deletingLastPathComponent(), port: 7811, offline: true)
 }
 
 public class PungRackAudioUnit: AUAudioUnit {
@@ -59,7 +26,7 @@ public class PungRackAudioUnit: AUAudioUnit {
         outputBus = try AUAudioUnitBus(format: format)
         outputBus.maximumChannelCount = 2
         outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
-        PungEngine.start()
+        startEngine()
     }
 
     public override var outputBusses: AUAudioUnitBusArray { outputBusArray }
@@ -108,28 +75,11 @@ public class PungRackViewController: AUViewController, AUAudioUnitFactory {
     // the window is the Rack's own page (its chains, the dock, an instrument's panel), served by Pung in this process
     public override func viewDidLoad() {
         super.viewDidLoad()
-        PungEngine.start()
-        let w = WKWebView(frame: view.bounds)
+        startEngine()
+        let w = PungScheme.webView(frame: view.bounds)
         w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        w.isOpaque = false
-        w.backgroundColor = UIColor(red: 0.055, green: 0.055, blue: 0.06, alpha: 1)
         view.addSubview(w)
         web = w
-        load(after: 0)
-    }
-
-    private func load(after seconds: Double) {   // (Pung's page answers a moment after Pung starts)
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            guard let self, let w = self.web else { return }
-            URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:\(PungEngine.port)/api/status")!) { _, resp, _ in
-                DispatchQueue.main.async {
-                    if (resp as? HTTPURLResponse)?.statusCode == 200 {
-                        w.load(URLRequest(url: URL(string: "http://127.0.0.1:\(PungEngine.port)/#rack")!))
-                    } else {
-                        self.load(after: 0.5)
-                    }
-                }
-            }.resume()
-        }
+        w.load(URLRequest(url: PungScheme.rack))
     }
 }

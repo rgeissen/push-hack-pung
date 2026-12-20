@@ -49,58 +49,9 @@ typedef struct {
     uint8_t b[3];
 } rmsg;
 
-static rplan g_plan[2];
-static _Atomic int g_cur = -1; /* which of the two is played; -1: nothing yet */
-static int g_edit = 0;         /* which Go is filling */
-
-static rmsg g_ring[MIDI_RING];
-static _Atomic unsigned g_w;
-static unsigned g_r;
-
-static _Atomic int g_panic;
-static _Atomic uint32_t g_meter[RACK_MAX_CHAINS + 1]; /* [RACK_MAX_CHAINS]: the master */
-static _Atomic int g_notes[RACK_MAX_CHAINS];
-static _Atomic uint64_t g_blocks, g_late, g_skipped;
-static _Atomic uint64_t g_load_bits; /* double, the share of a block's time */
-static _Atomic long long g_worst_us;
-static _Atomic int g_in_block;
-
-/* the keys each chain holds: a note off always reaches the chain that took
- * the note on, whatever the zones say now */
-static uint8_t g_held[RACK_MAX_CHAINS][128];
-
-/* the block's own scratch, never allocated on the audio thread */
-static float g_bus[RACK_MAX_FRAMES * 2];  /* what a chain is making */
-static float g_tmp[RACK_MAX_FRAMES * 2];  /* one device's output */
-static float g_mix[RACK_MAX_FRAMES * 2];  /* every chain summed, at 44100 */
-/* what the rack played, for a recording: a few seconds, emptied by Go */
-#define REC_RING (1 << 19) /* frames: 11 s at 48 kHz */
-static float g_rec[REC_RING * 2];
-static _Atomic unsigned g_rec_w, g_rec_r;
-static _Atomic int g_rec_on;
-static _Atomic uint64_t g_rec_lost;
-static ratebridge *g_rb;
-static int g_rb_rate;
-static float g_lim = 1.0f; /* the limiter's gain, carried between blocks */
-
-static double now_s(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
-}
-
-static inline float fbits(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
-static inline uint32_t bitsf(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
-
-static void keep_meter(int i, float peak) {
-    uint32_t was = atomic_load_explicit(&g_meter[i], memory_order_relaxed);
-    if (peak > fbits(was)) atomic_store_explicit(&g_meter[i], bitsf(peak), memory_order_relaxed);
-}
-
-/* ---- what one device's sound is doing (rack_rt.h) ---------------------- */
-
 #define WMIDI_Q 256          /* messages waiting for Go */
 #define WAUD_RING (1 << 13)  /* frames of a device's own output: 186 ms */
+#define REC_RING (1 << 19)   /* frames: 11 s at 48 kHz */
 
 typedef struct {
     _Atomic int slot; /* -1: nobody is looking */
@@ -111,21 +62,106 @@ typedef struct {
     _Atomic uint32_t peak;
 } rwatch;
 
-static rwatch g_watch[RACK_WATCH];
-static _Atomic int g_watching; /* nothing is looked at: the block skips the lot */
+/* one rack: everything a rack's blocks and Go's edits share. The Mac's and Linux's Rack use one (rack_rt_default);
+ * an iPad's Pung Rack makes one for every Audio Unit instance a host opens (rack_rt_new), each played by its own
+ * render calls, so three Racks in one host are three racks (docs/PUNG-IOS.md, "The design", 1). */
+struct rack_rt {
+    rplan plan[2];
+    _Atomic int cur;  /* which of the two is played; -1: nothing yet */
+    int edit;         /* which Go is filling */
 
-static void watch_init(void) {
-    static int done = 0;
-    if (done) return;
-    done = 1;
-    for (int i = 0; i < RACK_WATCH; i++) atomic_store(&g_watch[i].slot, -1);
+    rmsg ring[MIDI_RING];
+    _Atomic unsigned w;
+    unsigned r;
+
+    _Atomic int panic, resting;
+    _Atomic uint32_t meter[RACK_MAX_CHAINS + 1]; /* [RACK_MAX_CHAINS]: the master */
+    _Atomic int notes[RACK_MAX_CHAINS];
+    _Atomic uint64_t blocks, late, skipped;
+    _Atomic uint64_t load_bits; /* double, the share of a block's time */
+    _Atomic long long worst_us;
+    _Atomic int in_block;
+
+    /* the keys each chain holds: a note off always reaches the chain that took the note on, whatever the zones say now */
+    uint8_t held[RACK_MAX_CHAINS][128];
+
+    /* the block's own scratch, never allocated on the audio thread */
+    float bus[RACK_MAX_FRAMES * 2];  /* what a chain is making */
+    float tmp[RACK_MAX_FRAMES * 2];  /* one device's output */
+    float mix[RACK_MAX_FRAMES * 2];  /* every chain summed, at 44100 */
+
+    /* what the rack played, for a recording: made when a recording starts (4 MB a rack is too much to carry idle in
+     * an iPad extension holding several), emptied by Go */
+    float *rec;
+    _Atomic unsigned rec_w, rec_r;
+    _Atomic int rec_on;
+    _Atomic uint64_t rec_lost;
+
+    ratebridge *rb;
+    int rb_rate;
+    float lim; /* the limiter's gain, carried between blocks */
+
+    rwatch watch[RACK_WATCH];
+    _Atomic int watching; /* nothing is looked at: the block skips the lot */
+};
+
+static void rack_init(rack_rt *r) {
+    memset(r, 0, sizeof *r);
+    atomic_store(&r->cur, -1);
+    r->lim = 1.0f;
+    for (int i = 0; i < RACK_WATCH; i++) atomic_store(&r->watch[i].slot, -1);
 }
 
+rack_rt *rack_rt_new(void) {
+    rack_rt *r = malloc(sizeof *r);
+    if (r) rack_init(r);
+    return r;
+}
+
+/* rack_rt_free: only once no block can run on it any more (the instance's render resources are gone) */
+void rack_rt_free(rack_rt *r) {
+    if (!r || r == rack_rt_default()) return;
+    if (r->rb) rb_free(r->rb);
+    free(r->rec);
+    free(r);
+}
+
+rack_rt *rack_rt_default(void) {
+    static rack_rt *d;
+    static _Atomic int made;
+    if (!atomic_load(&made)) {
+        static rack_rt one;
+        rack_init(&one);
+        d = &one;
+        atomic_store(&made, 1);
+    }
+    return d;
+}
+
+static double now_s(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+static inline float fbits(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
+static inline uint32_t bitsf(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
+
+static void keep_meter(rack_rt *r, int i, float peak) {
+    uint32_t was = atomic_load_explicit(&r->meter[i], memory_order_relaxed);
+    if (peak > fbits(was)) atomic_store_explicit(&r->meter[i], bitsf(peak), memory_order_relaxed);
+}
+
+/* ---- what one device's sound is doing (rack_rt.h) ---------------------- */
+
+#define WMIDI_Q 256          /* messages waiting for Go */
+#define WAUD_RING (1 << 13)  /* frames of a device's own output: 186 ms */
+
 /* watch_of: the entry recording this slot, or NULL. On the audio thread. */
-static rwatch *watch_of(int slot) {
-    if (!atomic_load_explicit(&g_watching, memory_order_relaxed)) return NULL;
+static rwatch *watch_of(rack_rt *r, int slot) {
+    if (!atomic_load_explicit(&r->watching, memory_order_relaxed)) return NULL;
     for (int i = 0; i < RACK_WATCH; i++)
-        if (atomic_load_explicit(&g_watch[i].slot, memory_order_relaxed) == slot) return &g_watch[i];
+        if (atomic_load_explicit(&r->watch[i].slot, memory_order_relaxed) == slot) return &r->watch[i];
     return NULL;
 }
 
@@ -163,46 +199,43 @@ static void watch_audio(rwatch *w, const float *out, int frames) {
     atomic_store_explicit(&w->aud_w, wr + (unsigned)frames, memory_order_release);
 }
 
-int rack_rt_watch(int slot) {
-    watch_init();
+int rack_rt_watch_in(rack_rt *r, int slot) {
     for (int i = 0; i < RACK_WATCH; i++)
-        if (atomic_load(&g_watch[i].slot) == slot) return 1;
+        if (atomic_load(&r->watch[i].slot) == slot) return 1;
     for (int i = 0; i < RACK_WATCH; i++) {
-        rwatch *w = &g_watch[i];
+        rwatch *w = &r->watch[i];
         if (atomic_load(&w->slot) != -1) continue;
         /* it starts empty: what played before nobody looked is not this look's */
         atomic_store(&w->midi_r, atomic_load(&w->midi_w));
         atomic_store(&w->aud_r, atomic_load(&w->aud_w));
         atomic_store(&w->peak, 0);
         atomic_store(&w->slot, slot);
-        atomic_store(&g_watching, 1);
+        atomic_store(&r->watching, 1);
         return 1;
     }
     return 0;
 }
 
-void rack_rt_unwatch(int slot) {
-    watch_init();
+void rack_rt_unwatch_in(rack_rt *r, int slot) {
     int any = 0;
     for (int i = 0; i < RACK_WATCH; i++) {
-        if (atomic_load(&g_watch[i].slot) == slot) atomic_store(&g_watch[i].slot, -1);
-        else if (atomic_load(&g_watch[i].slot) != -1) any = 1;
+        if (atomic_load(&r->watch[i].slot) == slot) atomic_store(&r->watch[i].slot, -1);
+        else if (atomic_load(&r->watch[i].slot) != -1) any = 1;
     }
-    atomic_store(&g_watching, any);
+    atomic_store(&r->watching, any);
 }
 
-int rack_rt_take_midi_for(int slot, uint8_t *buf, int max) {
-    watch_init();
+int rack_rt_take_midi_for_in(rack_rt *r, int slot, uint8_t *buf, int max) {
     rwatch *w = NULL;
     for (int i = 0; i < RACK_WATCH; i++)
-        if (atomic_load(&g_watch[i].slot) == slot) w = &g_watch[i];
+        if (atomic_load(&r->watch[i].slot) == slot) w = &r->watch[i];
     if (!w) return 0;
     int n = 0;
     while (n < max) {
-        unsigned r = atomic_load_explicit(&w->midi_r, memory_order_relaxed);
-        if (r == atomic_load_explicit(&w->midi_w, memory_order_acquire)) break;
-        uint32_t p = w->midi[r & (WMIDI_Q - 1)];
-        atomic_store_explicit(&w->midi_r, r + 1, memory_order_release);
+        unsigned rd = atomic_load_explicit(&w->midi_r, memory_order_relaxed);
+        if (rd == atomic_load_explicit(&w->midi_w, memory_order_acquire)) break;
+        uint32_t p = w->midi[rd & (WMIDI_Q - 1)];
+        atomic_store_explicit(&w->midi_r, rd + 1, memory_order_release);
         buf[n * 4] = (uint8_t)(p & 3);
         for (int i = 0; i < 3; i++) buf[n * 4 + 1 + i] = (uint8_t)(p >> (8 * (i + 1)));
         n++;
@@ -210,46 +243,44 @@ int rack_rt_take_midi_for(int slot, uint8_t *buf, int max) {
     return n;
 }
 
-int rack_rt_take_audio_for(int slot, float *buf, int max_frames) {
-    watch_init();
+int rack_rt_take_audio_for_in(rack_rt *r, int slot, float *buf, int max_frames) {
     rwatch *w = NULL;
     for (int i = 0; i < RACK_WATCH; i++)
-        if (atomic_load(&g_watch[i].slot) == slot) w = &g_watch[i];
+        if (atomic_load(&r->watch[i].slot) == slot) w = &r->watch[i];
     if (!w) return 0;
-    unsigned r = atomic_load_explicit(&w->aud_r, memory_order_relaxed);
+    unsigned rd = atomic_load_explicit(&w->aud_r, memory_order_relaxed);
     unsigned wr = atomic_load_explicit(&w->aud_w, memory_order_acquire);
-    int n = (int)(wr - r) < max_frames ? (int)(wr - r) : max_frames;
+    int n = (int)(wr - rd) < max_frames ? (int)(wr - rd) : max_frames;
     for (int i = 0; i < n; i++) {
-        unsigned k = (r + (unsigned)i) & (WAUD_RING - 1);
+        unsigned k = (rd + (unsigned)i) & (WAUD_RING - 1);
         buf[i * 2] = w->aud[k * 2];
         buf[i * 2 + 1] = w->aud[k * 2 + 1];
     }
-    atomic_store_explicit(&w->aud_r, r + (unsigned)n, memory_order_release);
+    atomic_store_explicit(&w->aud_r, rd + (unsigned)n, memory_order_release);
     return n;
 }
 
-float rack_rt_peak_for(int slot) {
-    watch_init();
+float rack_rt_peak_for_in(rack_rt *r, int slot) {
     for (int i = 0; i < RACK_WATCH; i++)
-        if (atomic_load(&g_watch[i].slot) == slot)
-            return fbits(atomic_exchange_explicit(&g_watch[i].peak, 0, memory_order_relaxed));
+        if (atomic_load(&r->watch[i].slot) == slot)
+            return fbits(atomic_exchange_explicit(&r->watch[i].peak, 0, memory_order_relaxed));
     return 0;
 }
 
 /* ---- what Go says the rack is ------------------------------------------ */
 
-void rack_rt_edit_begin(void) {
-    int cur = atomic_load(&g_cur);
-    g_edit = cur == 0 ? 1 : 0;
-    memset(&g_plan[g_edit], 0, sizeof(rplan));
-    g_plan[g_edit].mgain = 1.0f;
+void rack_rt_edit_begin_in(rack_rt *r) {
+    int cur = atomic_load(&r->cur);
+    r->edit = cur == 0 ? 1 : 0;
+    memset(&r->plan[r->edit], 0, sizeof(rplan));
+    r->plan[r->edit].mgain = 1.0f;
 }
 
-void rack_rt_edit_chain(int i, int ndev, const int *slot, const int *kind, const int *bypass,
+void rack_rt_edit_chain_in(rack_rt *r, int i, int ndev, const int *slot, const int *kind, const int *bypass,
                         int src, int ch, int lo, int hi, int vlo, int vhi, int transpose,
                         float gain, float pan, int mute, int solo) {
     if (i < 0 || i >= RACK_MAX_CHAINS) return;
-    rchain *c = &g_plan[g_edit].ch[i];
+    rchain *c = &r->plan[r->edit].ch[i];
     memset(c, 0, sizeof *c);
     if (ndev > RACK_MAX_DEV) ndev = RACK_MAX_DEV;
     c->ndev = ndev;
@@ -266,11 +297,11 @@ void rack_rt_edit_chain(int i, int ndev, const int *slot, const int *kind, const
     float a = (pan < -1 ? -1 : pan > 1 ? 1 : pan) * 0.25f * (float)M_PI + 0.25f * (float)M_PI;
     c->panL = cosf(a); c->panR = sinf(a);
     c->mute = mute; c->solo = solo;
-    if (solo) g_plan[g_edit].any_solo = 1;
+    if (solo) r->plan[r->edit].any_solo = 1;
 }
 
-void rack_rt_edit_master(int ndev, const int *slot, const int *bypass, float gain, int limiter) {
-    rplan *p = &g_plan[g_edit];
+void rack_rt_edit_master_in(rack_rt *r, int ndev, const int *slot, const int *bypass, float gain, int limiter) {
+    rplan *p = &r->plan[r->edit];
     if (ndev > RACK_MAX_DEV) ndev = RACK_MAX_DEV;
     p->mdev_n = ndev;
     for (int k = 0; k < ndev; k++) {
@@ -282,28 +313,27 @@ void rack_rt_edit_master(int ndev, const int *slot, const int *bypass, float gai
     p->limiter = limiter;
 }
 
-void rack_rt_edit_count(int n) {
+void rack_rt_edit_count_in(rack_rt *r, int n) {
     if (n < 0) n = 0;
     if (n > RACK_MAX_CHAINS) n = RACK_MAX_CHAINS;
-    g_plan[g_edit].n = n;
+    r->plan[r->edit].n = n;
 }
 
-void rack_rt_commit(void) { atomic_store(&g_cur, g_edit); }
+void rack_rt_commit_in(rack_rt *r) { atomic_store(&r->cur, r->edit); }
 
 /* ---- MIDI in ------------------------------------------------------------ */
 
-void rack_rt_midi(int src, const uint8_t *msg, int len) { rack_rt_midi_to(src, msg, len, -1); }
+void rack_rt_midi_in(rack_rt *r, int src, const uint8_t *msg, int len) { rack_rt_midi_to_in(r, src, msg, len, -1); }
 
 /* resting (rack.go): the audio device is given back and no block reads the ring; clock and sensing are not kept
  * then, or hours of them would fill it and the note that wakes the rack would be dropped */
-static _Atomic int g_resting;
-void rack_rt_resting(int on) { atomic_store(&g_resting, on ? 1 : 0); }
+void rack_rt_resting_in(rack_rt *r, int on) { atomic_store(&r->resting, on ? 1 : 0); }
 
-void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to) {
+void rack_rt_midi_to_in(rack_rt *r, int src, const uint8_t *msg, int len, int to) {
     if (len < 1 || len > 3) return;
-    if (msg[0] >= 0xF8 && atomic_load_explicit(&g_resting, memory_order_relaxed)) return;
-    unsigned w = atomic_fetch_add(&g_w, 1);
-    rmsg *m = &g_ring[w & (MIDI_RING - 1)];
+    if (msg[0] >= 0xF8 && atomic_load_explicit(&r->resting, memory_order_relaxed)) return;
+    unsigned wr = atomic_fetch_add(&r->w, 1);
+    rmsg *m = &r->ring[wr & (MIDI_RING - 1)];
     /* the ring is a second of playing at any hand's speed; one not read by
      * then is dropped rather than played late */
     if (atomic_load_explicit(&m->ready, memory_order_acquire)) return;
@@ -316,13 +346,13 @@ void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to) {
     atomic_store_explicit(&m->ready, 1, memory_order_release);
 }
 
-void rack_rt_panic(void) { atomic_store(&g_panic, 1); }
+void rack_rt_panic_in(rack_rt *r) { atomic_store(&r->panic, 1); }
 
 /* ---- one block ---------------------------------------------------------- */
 
 /* a chain's share of a message: the source, the channel, the zones. A note
  * off for a key it holds always reaches it. */
-static int wants(const rchain *c, int ci, const rmsg *m) {
+static int wants(rack_rt *r, const rchain *c, int ci, const rmsg *m) {
     uint8_t st = m->b[0] & 0xF0;
     if (m->to >= 0) {
         /* aimed at one chain: its own keyboard, played into it */
@@ -333,19 +363,19 @@ static int wants(const rchain *c, int ci, const rmsg *m) {
         if (st >= 0x80 && st < 0xF0 && m->src >= 0 && c->ch >= 0 && (m->b[0] & 0x0F) != c->ch) return 0;
     }
     int note = m->b[1] & 0x7F;
-    if (st == 0x80 || (st == 0x90 && m->b[2] == 0)) return g_held[ci][note] != 0;
+    if (st == 0x80 || (st == 0x90 && m->b[2] == 0)) return r->held[ci][note] != 0;
     if (st == 0x90) {
         if (note < c->lo || note > c->hi) return 0;
         if (m->b[2] < c->vlo || m->b[2] > c->vhi) return 0;
         return 1;
     }
-    if (st == 0xA0) return g_held[ci][note] != 0; /* aftertouch of a key it holds */
+    if (st == 0xA0) return r->held[ci][note] != 0; /* aftertouch of a key it holds */
     return 1;                                      /* control, bend, program, pressure */
 }
 
 /* give one device the messages waiting for it */
-static void give(int slot, const rmsg *in, int n) {
-    rwatch *w = watch_of(slot); /* a look at this device: its notes are its pictures' */
+static void give(rack_rt *r, int slot, const rmsg *in, int n) {
+    rwatch *w = watch_of(r, slot); /* a look at this device: its notes are its pictures' */
     for (int i = 0; i < n; i++) {
         sb_midi_nolock(slot, in[i].b, in[i].len, 0);
         if (w) watch_midi(w, in[i].b, in[i].len);
@@ -388,11 +418,11 @@ static int lock_slot(int slot) {
 }
 
 /* one chain: its devices in order, MIDI through them, audio out of them */
-static void render_chain(const rchain *c, int ci, rmsg *ev, int nev, int frames, int heard) {
+static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev, int frames, int heard) {
     rmsg next[128];
     int nnext = 0;
     int have_audio = 0;
-    memset(g_bus, 0, sizeof(float) * 2 * (size_t)frames);
+    memset(r->bus, 0, sizeof(float) * 2 * (size_t)frames);
     for (int k = 0; k < c->ndev; k++) {
         const rdev *d = &c->dev[k];
         if (d->bypass) {
@@ -400,17 +430,17 @@ static void render_chain(const rchain *c, int ci, rmsg *ev, int nev, int frames,
             continue;
         }
         if (!lock_slot(d->slot)) {
-            atomic_fetch_add_explicit(&g_skipped, 1, memory_order_relaxed);
+            atomic_fetch_add_explicit(&r->skipped, 1, memory_order_relaxed);
             continue;
         }
-        give(d->slot, ev, nev);
-        const float *in = (d->kind == RACKD_FX && have_audio) ? g_bus : NULL;
-        sb_render_nolock(d->slot, g_tmp, in, frames);
+        give(r, d->slot, ev, nev);
+        const float *in = (d->kind == RACKD_FX && have_audio) ? r->bus : NULL;
+        sb_render_nolock(d->slot, r->tmp, in, frames);
         /* what this device made, for a look at it (a MIDI effect's output is
          * the sink's silence: there is no sound of its own to show) */
         if (d->kind != RACKD_MIDI) {
-            rwatch *w = watch_of(d->slot);
-            if (w) watch_audio(w, g_tmp, frames);
+            rwatch *w = watch_of(r, d->slot);
+            if (w) watch_audio(w, r->tmp, frames);
         }
         if (d->kind == RACKD_MIDI) {
             nnext = take_out(d->slot, next, 128);
@@ -421,54 +451,54 @@ static void render_chain(const rchain *c, int ci, rmsg *ev, int nev, int frames,
             continue;
         }
         sb_slot_unlock(d->slot);
-        memcpy(g_bus, g_tmp, sizeof(float) * 2 * (size_t)frames);
+        memcpy(r->bus, r->tmp, sizeof(float) * 2 * (size_t)frames);
         have_audio = 1;
     }
     if (!have_audio) return;
     float peak = 0, gl = c->gain * c->panL, gr = c->gain * c->panR;
     for (int i = 0; i < frames; i++) {
-        float l = g_bus[i * 2] * gl, r = g_bus[i * 2 + 1] * gr;
-        float a = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
+        float lv = r->bus[i * 2] * gl, rv = r->bus[i * 2 + 1] * gr;
+        float a = fabsf(lv) > fabsf(rv) ? fabsf(lv) : fabsf(rv);
         if (a > peak) peak = a;
         if (heard) {
-            g_mix[i * 2] += l;
-            g_mix[i * 2 + 1] += r;
+            r->mix[i * 2] += lv;
+            r->mix[i * 2 + 1] += rv;
         }
     }
     /* the meter shows what a chain makes, muted or not: the hand knows what
        it is about to let through */
-    keep_meter(ci, peak);
+    keep_meter(r, ci, peak);
 }
 
-void rack_rt_render(float *outL, float *outR, int frames, int rate) {
+void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rate) {
     double t0 = now_s();
-    if (atomic_exchange(&g_in_block, 1)) { /* the one before has not finished */
-        atomic_fetch_add_explicit(&g_late, 1, memory_order_relaxed);
+    if (atomic_exchange(&r->in_block, 1)) { /* the one before has not finished */
+        atomic_fetch_add_explicit(&r->late, 1, memory_order_relaxed);
         memset(outL, 0, sizeof(float) * (size_t)frames);
         memset(outR, 0, sizeof(float) * (size_t)frames);
         return;
     }
     memset(outL, 0, sizeof(float) * (size_t)frames);
     memset(outR, 0, sizeof(float) * (size_t)frames);
-    int cur = atomic_load(&g_cur);
+    int cur = atomic_load(&r->cur);
     if (cur < 0 || frames <= 0 || frames > RACK_MAX_FRAMES) {
-        atomic_store(&g_in_block, 0);
+        atomic_store(&r->in_block, 0);
         return;
     }
-    const rplan *p = &g_plan[cur];
+    const rplan *p = &r->plan[cur];
 
     /* how many of the modules' frames this block of the device's needs */
     int need = frames;
     if (rate != MOD_RATE) {
-        if (!g_rb || g_rb_rate != rate) {
+        if (!r->rb || r->rb_rate != rate) {
             /* made here only when the device's rate changed; the first block
              * after a change is the one that pays for it */
-            if (g_rb) rb_free(g_rb);
-            g_rb = rb_new(rate, 0);
-            g_rb_rate = rate;
+            if (r->rb) rb_free(r->rb);
+            r->rb = rb_new(rate, 0);
+            r->rb_rate = rate;
         }
-        if (!g_rb) { atomic_store(&g_in_block, 0); return; }
-        need = rb_need(g_rb, frames);
+        if (!r->rb) { atomic_store(&r->in_block, 0); return; }
+        need = rb_need(r->rb, frames);
         if (need > RACK_MAX_FRAMES) need = RACK_MAX_FRAMES;
     }
 
@@ -476,15 +506,15 @@ void rack_rt_render(float *outL, float *outR, int frames, int rate) {
     rmsg in[256];
     int nin = 0;
     while (nin < 256) {
-        rmsg *m = &g_ring[g_r & (MIDI_RING - 1)];
+        rmsg *m = &r->ring[r->r & (MIDI_RING - 1)];
         if (!atomic_load_explicit(&m->ready, memory_order_acquire)) break;
         in[nin++] = *m;
         atomic_store_explicit(&m->ready, 0, memory_order_release);
-        g_r++;
+        r->r++;
     }
-    int panic = atomic_exchange(&g_panic, 0);
+    int panic = atomic_exchange(&r->panic, 0);
 
-    memset(g_mix, 0, sizeof(float) * 2 * (size_t)need);
+    memset(r->mix, 0, sizeof(float) * 2 * (size_t)need);
     for (int ci = 0; ci < p->n; ci++) {
         const rchain *c = &p->ch[ci];
         /* what this chain hears. A chain with nothing in it yet is listened
@@ -493,15 +523,15 @@ void rack_rt_render(float *outL, float *outR, int frames, int rate) {
         rmsg ev[256];
         int nev = 0;
         for (int i = 0; i < nin && nev < 256; i++) {
-            if (!wants(c, ci, &in[i])) continue;
+            if (!wants(r, c, ci, &in[i])) continue;
             ev[nev] = in[i];
             uint8_t st = ev[nev].b[0] & 0xF0;
             int note = ev[nev].b[1] & 0x7F;
             if (st == 0x90 && ev[nev].b[2] > 0) {
-                g_held[ci][note] = 1;
-                atomic_fetch_add_explicit(&g_notes[ci], 1, memory_order_relaxed);
+                r->held[ci][note] = 1;
+                atomic_fetch_add_explicit(&r->notes[ci], 1, memory_order_relaxed);
             } else if (st == 0x80 || (st == 0x90 && ev[nev].b[2] == 0)) {
-                g_held[ci][note] = 0;
+                r->held[ci][note] = 0;
             }
             if (c->transpose && (st == 0x80 || st == 0x90 || st == 0xA0)) {
                 int n = note + c->transpose;
@@ -512,8 +542,8 @@ void rack_rt_render(float *outL, float *outR, int frames, int rate) {
         }
         if (panic) {
             for (int n = 0; n < 128; n++) {
-                if (!g_held[ci][n]) continue;
-                g_held[ci][n] = 0;
+                if (!r->held[ci][n]) continue;
+                r->held[ci][n] = 0;
                 if (nev < 256) {
                     ev[nev].src = -1; ev[nev].len = 3;
                     ev[nev].b[0] = 0x80; ev[nev].b[1] = (uint8_t)n; ev[nev].b[2] = 0;
@@ -530,7 +560,7 @@ void rack_rt_render(float *outL, float *outR, int frames, int rate) {
            mid-note when it is let through again); its audio is not mixed in */
         if (c->ndev == 0) continue; /* nothing to play it with, so nothing to render */
         int heard = !c->mute && (!p->any_solo || c->solo);
-        render_chain(c, ci, ev, nev, need, heard);
+        render_chain(r, c, ci, ev, nev, need, heard);
     }
 
     /* the master's own effects, over the mix */
@@ -538,129 +568,163 @@ void rack_rt_render(float *outL, float *outR, int frames, int rate) {
         const rdev *d = &p->mdev[k];
         if (d->bypass) continue;
         if (!lock_slot(d->slot)) {
-            atomic_fetch_add_explicit(&g_skipped, 1, memory_order_relaxed);
+            atomic_fetch_add_explicit(&r->skipped, 1, memory_order_relaxed);
             continue;
         }
-        sb_render_nolock(d->slot, g_tmp, g_mix, need);
+        sb_render_nolock(d->slot, r->tmp, r->mix, need);
         sb_slot_unlock(d->slot);
-        rwatch *w = watch_of(d->slot);
-        if (w) watch_audio(w, g_tmp, need);
-        memcpy(g_mix, g_tmp, sizeof(float) * 2 * (size_t)need);
+        rwatch *w = watch_of(r, d->slot);
+        if (w) watch_audio(w, r->tmp, need);
+        memcpy(r->mix, r->tmp, sizeof(float) * 2 * (size_t)need);
     }
 
     /* the master's gain, and a limiter that only ever holds a peak back */
     float peak = 0;
     for (int i = 0; i < need; i++) {
-        g_mix[i * 2] *= p->mgain;
-        g_mix[i * 2 + 1] *= p->mgain;
-        float a = fabsf(g_mix[i * 2]) > fabsf(g_mix[i * 2 + 1]) ? fabsf(g_mix[i * 2]) : fabsf(g_mix[i * 2 + 1]);
+        r->mix[i * 2] *= p->mgain;
+        r->mix[i * 2 + 1] *= p->mgain;
+        float a = fabsf(r->mix[i * 2]) > fabsf(r->mix[i * 2 + 1]) ? fabsf(r->mix[i * 2]) : fabsf(r->mix[i * 2 + 1]);
         if (a > peak) peak = a;
     }
     if (p->limiter) {
         float want = peak > 0.98f ? 0.98f / peak : 1.0f;
         for (int i = 0; i < need; i++) {
             /* down at once, back over about 120 ms, so it ducks and does not pump */
-            g_lim += (want < g_lim ? (want - g_lim) : (want - g_lim) * 0.0002f);
-            g_mix[i * 2] *= g_lim;
-            g_mix[i * 2 + 1] *= g_lim;
+            r->lim += (want < r->lim ? (want - r->lim) : (want - r->lim) * 0.0002f);
+            r->mix[i * 2] *= r->lim;
+            r->mix[i * 2 + 1] *= r->lim;
         }
-        peak *= g_lim;
+        peak *= r->lim;
     }
-    keep_meter(RACK_MAX_CHAINS, peak);
+    keep_meter(r, RACK_MAX_CHAINS, peak);
 
     if (rate == MOD_RATE) {
         for (int i = 0; i < frames; i++) {
-            outL[i] = g_mix[i * 2];
-            outR[i] = g_mix[i * 2 + 1];
+            outL[i] = r->mix[i * 2];
+            outR[i] = r->mix[i * 2 + 1];
         }
     } else {
-        rb_out(g_rb, g_mix, need, g_tmp, frames); /* interleaved, at the device's rate */
+        rb_out(r->rb, r->mix, need, r->tmp, frames); /* interleaved, at the device's rate */
         for (int i = 0; i < frames; i++) {
-            outL[i] = g_tmp[i * 2];
-            outR[i] = g_tmp[i * 2 + 1];
+            outL[i] = r->tmp[i * 2];
+            outR[i] = r->tmp[i * 2 + 1];
         }
     }
 
-    if (atomic_load_explicit(&g_rec_on, memory_order_relaxed)) {
-        unsigned w = atomic_load_explicit(&g_rec_w, memory_order_relaxed);
-        unsigned r = atomic_load_explicit(&g_rec_r, memory_order_acquire);
-        if (REC_RING - (w - r) >= (unsigned)frames) {
+    if (atomic_load_explicit(&r->rec_on, memory_order_relaxed) && r->rec) {
+        unsigned wr = atomic_load_explicit(&r->rec_w, memory_order_relaxed);
+        unsigned rd = atomic_load_explicit(&r->rec_r, memory_order_acquire);
+        if (REC_RING - (wr - rd) >= (unsigned)frames) {
             for (int i = 0; i < frames; i++) {
-                unsigned k = (w + (unsigned)i) & (REC_RING - 1);
-                g_rec[k * 2] = outL[i];
-                g_rec[k * 2 + 1] = outR[i];
+                unsigned k = (wr + (unsigned)i) & (REC_RING - 1);
+                r->rec[k * 2] = outL[i];
+                r->rec[k * 2 + 1] = outR[i];
             }
-            atomic_store_explicit(&g_rec_w, w + (unsigned)frames, memory_order_release);
+            atomic_store_explicit(&r->rec_w, wr + (unsigned)frames, memory_order_release);
         } else {
-            atomic_fetch_add_explicit(&g_rec_lost, (uint64_t)frames, memory_order_relaxed);
+            atomic_fetch_add_explicit(&r->rec_lost, (uint64_t)frames, memory_order_relaxed);
         }
     }
-    atomic_fetch_add_explicit(&g_blocks, 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&r->blocks, 1, memory_order_relaxed);
     double took = now_s() - t0, have = (double)frames / (double)rate;
     long long us = (long long)(took * 1e6);
-    if (us > atomic_load_explicit(&g_worst_us, memory_order_relaxed))
-        atomic_store_explicit(&g_worst_us, us, memory_order_relaxed);
-    double was = fbits((uint32_t)atomic_load_explicit(&g_load_bits, memory_order_relaxed));
+    if (us > atomic_load_explicit(&r->worst_us, memory_order_relaxed))
+        atomic_store_explicit(&r->worst_us, us, memory_order_relaxed);
+    double was = fbits((uint32_t)atomic_load_explicit(&r->load_bits, memory_order_relaxed));
     double share = have > 0 ? took / have : 0;
     double smooth = was * 0.9 + share * 0.1;
-    atomic_store_explicit(&g_load_bits, bitsf((float)smooth), memory_order_relaxed);
-    atomic_store(&g_in_block, 0);
+    atomic_store_explicit(&r->load_bits, bitsf((float)smooth), memory_order_relaxed);
+    atomic_store(&r->in_block, 0);
 }
 
 /* ---- what Go reads ------------------------------------------------------ */
 
-void rack_rt_record(int on) {
+void rack_rt_record_in(rack_rt *r, int on) {
+    if (on && !r->rec) r->rec = calloc((size_t)REC_RING * 2, sizeof(float));
     if (on) {
-        atomic_store(&g_rec_r, atomic_load(&g_rec_w)); /* from now, not from what is still in the ring */
-        atomic_store(&g_rec_lost, 0);
+        atomic_store(&r->rec_r, atomic_load(&r->rec_w)); /* from now, not from what is still in the ring */
+        atomic_store(&r->rec_lost, 0);
     }
-    atomic_store(&g_rec_on, on ? 1 : 0);
+    atomic_store(&r->rec_on, on ? 1 : 0);
 }
 
-int rack_rt_take_audio(float *buf, int max_frames) {
-    unsigned r = atomic_load_explicit(&g_rec_r, memory_order_relaxed);
-    unsigned w = atomic_load_explicit(&g_rec_w, memory_order_acquire);
-    int n = (int)(w - r);
+int rack_rt_take_audio_in(rack_rt *r, float *buf, int max_frames) {
+    if (!r->rec) return 0;
+    unsigned rd = atomic_load_explicit(&r->rec_r, memory_order_relaxed);
+    unsigned wr = atomic_load_explicit(&r->rec_w, memory_order_acquire);
+    int n = (int)(wr - rd);
     if (n > max_frames) n = max_frames;
     for (int i = 0; i < n; i++) {
-        unsigned k = (r + (unsigned)i) & (REC_RING - 1);
-        buf[i * 2] = g_rec[k * 2];
-        buf[i * 2 + 1] = g_rec[k * 2 + 1];
+        unsigned k = (rd + (unsigned)i) & (REC_RING - 1);
+        buf[i * 2] = r->rec[k * 2];
+        buf[i * 2 + 1] = r->rec[k * 2 + 1];
     }
-    atomic_store_explicit(&g_rec_r, r + (unsigned)n, memory_order_release);
+    atomic_store_explicit(&r->rec_r, rd + (unsigned)n, memory_order_release);
     return n;
 }
 
-uint64_t rack_rt_recorded(void) { return atomic_load(&g_rec_lost); }
+uint64_t rack_rt_recorded_in(rack_rt *r) { return atomic_load(&r->rec_lost); }
 
-float rack_rt_meter(int chain) {
+float rack_rt_meter_in(rack_rt *r, int chain) {
     int i = chain < 0 ? RACK_MAX_CHAINS : chain;
     if (i < 0 || i > RACK_MAX_CHAINS) return 0;
-    return fbits(atomic_exchange(&g_meter[i], 0));
+    return fbits(atomic_exchange(&r->meter[i], 0));
 }
-int rack_rt_notes(int chain) {
+int rack_rt_notes_in(rack_rt *r, int chain) {
     if (chain < 0 || chain >= RACK_MAX_CHAINS) return 0;
-    return atomic_exchange(&g_notes[chain], 0);
+    return atomic_exchange(&r->notes[chain], 0);
 }
 /* which keys a chain holds, as a bit for each note: the page lights them
  * (chain -1: every chain's, so a keyboard shows what a real one plays) */
-void rack_rt_held(int chain, uint8_t *bits) {
+void rack_rt_held_in(rack_rt *r, int chain, uint8_t *bits) {
     for (int i = 0; i < 16; i++) bits[i] = 0;
     for (int c = 0; c < RACK_MAX_CHAINS; c++) {
         if (chain >= 0 && c != chain) continue;
         for (int k = 0; k < 128; k++)
-            if (g_held[c][k]) bits[k >> 3] |= (uint8_t)(1u << (k & 7));
+            if (r->held[c][k]) bits[k >> 3] |= (uint8_t)(1u << (k & 7));
     }
 }
 
-uint64_t rack_rt_blocks(void) { return atomic_load(&g_blocks); }
-uint64_t rack_rt_late(void) { return atomic_load(&g_late); }
-uint64_t rack_rt_skipped(void) { return atomic_load(&g_skipped); }
-double rack_rt_load(void) { return fbits((uint32_t)atomic_load(&g_load_bits)); }
-long long rack_rt_worst_us(void) { return atomic_exchange(&g_worst_us, 0); }
-int rack_rt_voices(void) {
+uint64_t rack_rt_blocks_in(rack_rt *r) { return atomic_load(&r->blocks); }
+uint64_t rack_rt_late_in(rack_rt *r) { return atomic_load(&r->late); }
+uint64_t rack_rt_skipped_in(rack_rt *r) { return atomic_load(&r->skipped); }
+double rack_rt_load_in(rack_rt *r) { return fbits((uint32_t)atomic_load(&r->load_bits)); }
+long long rack_rt_worst_us_in(rack_rt *r) { return atomic_exchange(&r->worst_us, 0); }
+int rack_rt_voices_in(rack_rt *r) {
     int n = 0;
     for (int c = 0; c < RACK_MAX_CHAINS; c++)
-        for (int k = 0; k < 128; k++) n += g_held[c][k] ? 1 : 0;
+        for (int k = 0; k < 128; k++) n += r->held[c][k] ? 1 : 0;
     return n;
+}
+
+/* ---- the default rack: the Mac's, the PC's and Linux's, through the names they always had ---------------- */
+int rack_rt_watch(int slot) { return rack_rt_watch_in(rack_rt_default(), slot); }
+void rack_rt_unwatch(int slot) { rack_rt_unwatch_in(rack_rt_default(), slot); }
+int rack_rt_take_midi_for(int slot, uint8_t *buf, int max) { return rack_rt_take_midi_for_in(rack_rt_default(), slot, buf, max); }
+int rack_rt_take_audio_for(int slot, float *buf, int max_frames) { return rack_rt_take_audio_for_in(rack_rt_default(), slot, buf, max_frames); }
+float rack_rt_peak_for(int slot) { return rack_rt_peak_for_in(rack_rt_default(), slot); }
+void rack_rt_edit_begin(void) { rack_rt_edit_begin_in(rack_rt_default()); }
+void rack_rt_edit_master(int ndev, const int *slot, const int *bypass, float gain, int limiter) { rack_rt_edit_master_in(rack_rt_default(), ndev, slot, bypass, gain, limiter); }
+void rack_rt_edit_count(int n) { rack_rt_edit_count_in(rack_rt_default(), n); }
+void rack_rt_commit(void) { rack_rt_commit_in(rack_rt_default()); }
+void rack_rt_midi(int src, const uint8_t *msg, int len) { rack_rt_midi_in(rack_rt_default(), src, msg, len); }
+void rack_rt_resting(int on) { rack_rt_resting_in(rack_rt_default(), on); }
+void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to) { rack_rt_midi_to_in(rack_rt_default(), src, msg, len, to); }
+void rack_rt_panic(void) { rack_rt_panic_in(rack_rt_default()); }
+void rack_rt_render(float *outL, float *outR, int frames, int rate) { rack_rt_render_in(rack_rt_default(), outL, outR, frames, rate); }
+void rack_rt_record(int on) { rack_rt_record_in(rack_rt_default(), on); }
+int rack_rt_take_audio(float *buf, int max_frames) { return rack_rt_take_audio_in(rack_rt_default(), buf, max_frames); }
+uint64_t rack_rt_recorded(void) { return rack_rt_recorded_in(rack_rt_default()); }
+float rack_rt_meter(int chain) { return rack_rt_meter_in(rack_rt_default(), chain); }
+int rack_rt_notes(int chain) { return rack_rt_notes_in(rack_rt_default(), chain); }
+void rack_rt_held(int chain, uint8_t *bits) { rack_rt_held_in(rack_rt_default(), chain, bits); }
+uint64_t rack_rt_blocks(void) { return rack_rt_blocks_in(rack_rt_default()); }
+uint64_t rack_rt_late(void) { return rack_rt_late_in(rack_rt_default()); }
+uint64_t rack_rt_skipped(void) { return rack_rt_skipped_in(rack_rt_default()); }
+double rack_rt_load(void) { return rack_rt_load_in(rack_rt_default()); }
+long long rack_rt_worst_us(void) { return rack_rt_worst_us_in(rack_rt_default()); }
+int rack_rt_voices(void) { return rack_rt_voices_in(rack_rt_default()); }
+void rack_rt_edit_chain(int i, int ndev, const int *slot, const int *kind, const int *bypass, int src, int ch, int lo,
+                        int hi, int vlo, int vhi, int transpose, float gain, float pan, int mute, int solo) {
+    rack_rt_edit_chain_in(rack_rt_default(), i, ndev, slot, kind, bypass, src, ch, lo, hi, vlo, vhi, transpose, gain, pan, mute, solo);
 }

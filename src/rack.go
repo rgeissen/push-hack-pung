@@ -87,6 +87,10 @@ type rackSave struct {
 type rack struct {
 	h   *Host
 	dir string
+	rt  rackRT // its realtime half: the default one, or an Audio Unit instance's own (racks.go)
+	// instance: an iPad's Pung Rack in a host: the host is its audio device and keeps its state in its project, so it
+	// has no device of its own to open, no file to write and never rests (racks.go)
+	instance bool
 
 	mu         sync.Mutex
 	on         bool
@@ -113,6 +117,29 @@ type rack struct {
 	started time.Time
 
 	rec recorder // what it played, into a file (rackrec.go)
+
+	gone atomic.Bool // an instance's rack, given back (racks.go): its goroutines end
+}
+
+func (r *rack) ended() bool { return r.gone.Load() }
+
+// owns: this device is one of this rack's (a chain's or the master's)
+func (r *rack) owns(d *device) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.chains {
+		for _, rd := range c.Devices {
+			if rd.d == d {
+				return true
+			}
+		}
+	}
+	for _, rd := range r.master {
+		if rd.d == d {
+			return true
+		}
+	}
+	return false
 }
 
 func newRack(h *Host) *rack {
@@ -120,7 +147,7 @@ func newRack(h *Host) *rack {
 	// this Mac (docs/PUNG-RACK.md), the built-in speakers at 512 cost five
 	// times as much processor per frame as at 256, and answer 6 ms later. A
 	// device that will not have 256 keeps its own.
-	r := &rack{h: h, dir: h.dataDir, masterGain: 0, limiter: true, tempo: 120, nextID: 1, frames: 256}
+	r := &rack{h: h, dir: h.dataDir, rt: defaultRT, masterGain: 0, limiter: true, tempo: 120, nextID: 1, frames: 256}
 	r.load()
 	// its devices' live pictures: what the blocks gave them and what they
 	// made, taken up while somebody looks (rackwatch.go)
@@ -174,12 +201,15 @@ var rackNeverRests = false
 
 // restTick: once a second (watchAudio), the rack held
 func (r *rack) restTick(now time.Time) {
+	if r.instance {
+		return
+	}
 	if rackNeverRests || !r.on || r.trying || r.resting || !audioRunning() || audioOpening.Load() {
 		r.quietSince = now
 		r.lastPlayed = midiPlayed()
 		return
 	}
-	if p := midiPlayed(); p != r.lastPlayed || rtVoices() > 0 || r.recording() {
+	if p := midiPlayed(); p != r.lastPlayed || r.rt.voices() > 0 || r.recording() {
 		r.lastPlayed, r.quietSince = p, now
 		return
 	}
@@ -196,7 +226,7 @@ func (r *rack) recording() bool {
 
 // restLocked: the audio device given back until the next note (waitForANote)
 func (r *rack) restLocked() {
-	rtResting(true)
+	r.rt.resting(true)
 	audioStop()
 	r.resting = true
 	log.Printf("rack: resting: nothing played for %s; the audio device is given back until the next note", rackRestAfter)
@@ -235,7 +265,7 @@ func (r *rack) wakeLocked(why string) {
 		return
 	}
 	r.resting = false
-	rtResting(false)
+	r.rt.resting(false)
 	r.quietSince, r.lastPlayed = time.Now(), midiPlayed()
 	t := time.Now()
 	if err := audioStartWatched(r.device, r.frames); err != nil {
@@ -295,6 +325,9 @@ func (r *rack) load() {
 // saveSoon: the rack as it stands is written a moment after the last change
 // (a fader moved is not a file written a hundred times).
 func (r *rack) saveSoon() {
+	if r.instance { // (its state is the host's to keep, in its project: racks.go, rackState)
+		return
+	}
 	r.saveAt = time.Now().Add(rackSaveWait)
 	if r.saving {
 		return
@@ -318,6 +351,9 @@ func (r *rack) saveSoon() {
 
 // writeLocked: caller holds the lock.
 func (r *rack) writeLocked() {
+	if r.instance { // (an instance's rack is its host's to keep, never Pung's file)
+		return
+	}
 	for _, c := range r.chains {
 		for _, rd := range c.Devices {
 			rd.keep()
@@ -396,7 +432,7 @@ func dbToGain(db float64) float64 {
 // publish: the rack as the realtime half is to play it. Caller holds the lock.
 func (r *rack) publishLocked() {
 	r.gen++ // the page reads the whole rack again when this moves
-	rtEditBegin()
+	r.rt.editBegin()
 	n := 0
 	for _, c := range r.chains {
 		if n >= rackMaxChains {
@@ -415,7 +451,7 @@ func (r *rack) publishLocked() {
 			}
 			byp = append(byp, b)
 		}
-		rtEditChain(n, slots, kinds, byp, c.Source, c.Channel, c.KeyLo, c.KeyHi, c.VelLo, c.VelHi,
+		r.rt.editChain(n, slots, kinds, byp, c.Source, c.Channel, c.KeyLo, c.KeyHi, c.VelLo, c.VelHi,
 			c.Transpose, dbToGain(c.GainDB), c.Pan, c.Mute, c.Solo)
 		c.rtIndex = n
 		n++
@@ -432,9 +468,9 @@ func (r *rack) publishLocked() {
 		}
 		mb = append(mb, b)
 	}
-	rtEditMaster(ms, mb, dbToGain(r.masterGain), r.limiter)
-	rtEditCount(n)
-	rtCommit()
+	r.rt.editMaster(ms, mb, dbToGain(r.masterGain), r.limiter)
+	r.rt.editCount(n)
+	r.rt.commit()
 }
 
 // ---- on and off ---------------------------------------------------------
@@ -447,12 +483,12 @@ func (r *rack) start() error {
 }
 
 func (r *rack) startLocked() error {
-	if !rackHasAudio {
+	if !rackHasAudio && !r.instance {
 		return errNoRackAudioHere
 	}
 	r.err = ""
 	r.resting = false
-	rtResting(false)
+	r.rt.resting(false)
 	for _, c := range r.chains {
 		for _, rd := range c.Devices {
 			if err := r.makeLocked(rd); err != nil {
@@ -467,6 +503,10 @@ func (r *rack) startLocked() error {
 		}
 	}
 	r.publishLocked()
+	if r.instance { // (the host is its audio device and its MIDI: it plays as soon as the host renders it)
+		r.on, r.started = true, time.Now()
+		return nil
+	}
 	if err := midiStart(); err != nil {
 		log.Printf("rack: MIDI: %v", err)
 	}
@@ -538,11 +578,15 @@ func (r *rack) stopLocked() {
 	if !r.on {
 		return
 	}
+	if r.instance {
+		r.on = false
+		return
+	}
 	audioStop()
 	midiStop()
 	r.on = false
 	r.resting = false
-	rtResting(false)
+	r.rt.resting(false)
 	r.writeLocked()
 	log.Printf("rack: stopped")
 }
@@ -930,6 +974,9 @@ func (r *rack) setChain(id int, s rackChainSet) error {
 // setAudio: another audio device, or another block size. It is opened at
 // once, so the player hears what they chose.
 func (r *rack) setAudio(id uint32, frames int) error {
+	if r.instance {
+		return errors.New("this rack plays through its host")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	was := r.on
@@ -939,7 +986,7 @@ func (r *rack) setAudio(id uint32, frames int) error {
 	}
 	r.device, r.frames = id, frames
 	r.resting = false
-	rtResting(false)
+	r.rt.resting(false)
 	r.saveSoon()
 	if !was {
 		return nil
@@ -985,7 +1032,7 @@ func (r *rack) note(note, vel, chain int) {
 func (r *rack) message(msg []byte, to int) {
 	r.wake("Pung's keyboard")
 	if to >= 0 {
-		rtMidiTo(-1, msg, to)
+		r.rt.midiTo(-1, msg, to)
 		return
 	}
 	midiInject(msg)
@@ -1096,9 +1143,9 @@ func (r *rack) view() rackView {
 		v.Chains = append(v.Chains, r.chainView(c))
 	}
 	v.Master = rackChainView{ID: 0, Name: "Master", GainDB: r.masterGain, Limiter: r.limiter,
-		Meter: rtMeter(-1), Devices: devViews(r.master)}
-	v.Load = rackLoadView{Share: rtLoad(), WorstUs: rtWorstUs(), Blocks: rtBlocks(), Late: rtLate(),
-		Skipped: rtSkipped(), Voices: rtVoices(), Chains: len(r.chains)}
+		Meter: r.rt.meter(-1), Devices: devViews(r.master)}
+	v.Load = rackLoadView{Share: r.rt.load(), WorstUs: r.rt.worstUs(), Blocks: r.rt.blocks(), Late: r.rt.late(),
+		Skipped: r.rt.skipped(), Voices: r.rt.voices(), Chains: len(r.chains)}
 	v.Rec = r.recView()
 	return v
 }
@@ -1128,7 +1175,7 @@ func (r *rack) chainView(c *rackChain) rackChainView {
 	return rackChainView{ID: c.ID, Name: c.Name, Devices: devViews(c.Devices), Source: c.Source,
 		Channel: c.Channel, KeyLo: c.KeyLo, KeyHi: c.KeyHi, VelLo: c.VelLo, VelHi: c.VelHi,
 		Transpose: c.Transpose, GainDB: c.GainDB, Pan: c.Pan, Mute: c.Mute, Solo: c.Solo,
-		Meter: rtMeter(c.rtIndex), Notes: rtNotes(c.rtIndex)}
+		Meter: r.rt.meter(c.rtIndex), Notes: r.rt.notes(c.rtIndex)}
 }
 
 // ---- a driver that does not come back -----------------------------------
@@ -1201,13 +1248,13 @@ func (r *rack) moving() movingView {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	v := movingView{OK: true, Possible: rackHasAudio, On: r.on, Gen: r.gen, Err: r.err,
-		Master: rtMeter(-1), MIDI: midiSeen()}
+		Master: r.rt.meter(-1), MIDI: midiSeen()}
 	for _, c := range r.chains {
-		v.Chains = append(v.Chains, movingChain{ID: c.ID, Meter: rtMeter(c.rtIndex),
-			Notes: rtNotes(c.rtIndex), Held: rtHeld(c.rtIndex)})
+		v.Chains = append(v.Chains, movingChain{ID: c.ID, Meter: r.rt.meter(c.rtIndex),
+			Notes: r.rt.notes(c.rtIndex), Held: r.rt.held(c.rtIndex)})
 	}
-	v.Load = rackLoadView{Share: rtLoad(), WorstUs: rtWorstUs(), Blocks: rtBlocks(), Late: rtLate(),
-		Skipped: rtSkipped(), Voices: rtVoices(), Chains: len(r.chains)}
+	v.Load = rackLoadView{Share: r.rt.load(), WorstUs: r.rt.worstUs(), Blocks: r.rt.blocks(), Late: r.rt.late(),
+		Skipped: r.rt.skipped(), Voices: r.rt.voices(), Chains: len(r.chains)}
 	v.Rec = r.recView()
 	return v
 }

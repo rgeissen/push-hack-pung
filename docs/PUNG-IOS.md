@@ -26,6 +26,112 @@ in place of the audio device.
   that never move whatever is loaded.
 - **Later**: an output per chain for a host's own mixer; single-instrument components only if a host needs them.
 
+## The design, best practice and no shortcut (the owner, 2026-12-20)
+
+*"Think deep on how we can implement the rack in a best practice way on the ipad and how to synchronize presets, stacks
+and instruments. I expect a world-class ux experience in regard to form and function. No compromise or short cut
+allowed."* What the first builds proved (Pung plays inside an AUv3 on his iPad) stays; what they took as shortcuts goes.
+Measured against how the best iPad music apps work (AUM, Drambo, Loopy Pro, Moog's and Korg's AUv3s, Logic Pro for
+iPad as a host), and against Apple's own rules for audio units, these are the decisions.
+
+### 1. One Rack per plugin instance, its state in the host's project
+
+A player opens three Pung Racks in AUM, or one per track in Logic Pro. **Each is a Rack of its own**, and **each is saved
+in the host's project**, the way every serious AUv3 does (`fullState`), never in a file beside the app: a project
+copied to another iPad, or opened a year later, must sound as it did. Today Pung holds one rack per process (`h.rack`,
+and one plan in `rack_rt.c`); three instances in one host share one extension process, so today they would be one rack
+shown three times. So:
+- **Core**: a rack becomes an object Pung can hold many of (`rack` per instance, a plan per rack in `rack_rt.c`, a
+  render entry per rack: `pung_rack_render(rack, ...)`, `pung_rack_midi(rack, ...)`), created and released by the plugin
+  instance. The Mac's Rack and the Linux Rack keep one; the change is that they could have more.
+- **State**: `fullState` holds the rack as the stack it already is (`pung_stack` 2, `host.kind` "rack": chains, zones,
+  mixer, each device's state). A Pung Rack saved in AUM on an iPad opens in Pung's Rack on a Mac, and the other way
+  round. An instrument this iPad does not have (a GPL one not yet allowed, an emulator) stays in the state, drawn as
+  "not on this iPad", and comes back whole when the project travels back.
+- **Host presets**: the AU's user presets (`supportsUserPresets`, `saveUserPreset`) are Pung's racks kept in the
+  player's library, so Logic Pro's and AUM's own preset menus show them; factory presets are a few curated racks.
+
+### 2. No network port: the plugin's and the app's window talk to Pung in the process
+
+The first builds served Pung's page on 127.0.0.1 at a fixed port. On an iPad that is wrong three times: another app
+may hold the port (it happened in the simulator at once), every other app on the iPad could reach it, and it asks
+nothing of iOS that iOS can manage. **The windows reach Pung through a URL scheme handler** (`WKURLSchemeHandler`,
+`pung://`): a request goes straight to Pung's HTTP handlers inside the process (an exported `PungServe`), with no socket.
+Pung opens a socket only for what is truly network: the peer tier and the open instrument network, in the app, when the
+player is signed in.
+
+### 3. The Rack's face: native where iPad players expect native, Pung's drawing where it is the instrument
+
+The instrument's screen stays **one drawing everywhere** (the window replays Pung's own drawing, as on a Mac, a PC,
+Linux and a Push). **The Rack around it is native iPad UI** (SwiftUI/UIKit), because that is where an iPad player's hands
+and habits are: chains as a list with drag to reorder and swipe actions, an instrument browser as a searchable sheet
+with Pung's kinds (Sound, Audio FX, MIDI FX), tags and makers, haptics, context menus, pointer and keyboard support
+(Stage Manager, a Magic Keyboard), VoiceOver, Dynamic Type for the chrome, light and dark, and layouts for every size a
+host gives (AUM's small floating window, Logic Pro's full screen, a split view). The web Rack page stays the Mac's,
+the PC's and Linux's; the iPad's Rack speaks to the same Pung API, so what a chain is and does is decided once.
+
+### 4. Sound and timing
+
+The render block allocates nothing and takes no lock Go holds (as `rack_rt.c` already does); host block sizes from 16 to
+4096 frames; sample-rate changes; transport and tempo from the host (`AUHostMusicalContextBlock`, as the Linux and Mac
+builds tell Pung theirs); MIDI with sample offsets inside a block, not at its start; MIDI 2.0/UMP from hosts that send
+it; the 16-chain parameter tree with stable addresses for automation and MIDI learn. The extension's memory limit is
+measured on the iPad with a full rack, not assumed. In the app: background audio, interruptions, route changes
+(headphones, AirPlay, Bluetooth), 44.1 and 48 kHz, Bluetooth MIDI keyboards paired from inside the app
+(`CABTMIDICentralViewController`).
+
+### 5. Instruments, presets, stacks and samples between deployments
+
+- **Instruments**: an iPad cannot install one (2.5.2): the app carries every instrument it may, at the **same version
+  as the catalog** of the Pung release it is built with, so a preset or a state made on a Push or a Mac for an instrument
+  plays the same on the iPad. A new instrument or version reaches an iPad with an app update; the catalog says which
+  instruments an iPad has (`ios-arm64` in the pack's platforms), and every other deployment's page and pung.live show
+  "on iPad" where it is true. Nothing native is ever fetched.
+- **The player's own library** (presets, stacks, racks, samples): the iPad is a deployment in the player's account like a
+  Mac (it joins by sign-in: `ASWebAuthenticationSession` on pung.live), and the peer tier keeps its library in step
+  with the player's other Pungs, versioned as it already is (`hashEntry.Ver`: a later edit wins, a deletion stays
+  away). **The app owns the synchronization**; the extension never touches the network (it lives only while a host
+  holds it). Both share one library in the App Group's container, so a preset saved in AUM is in the app's library at
+  once, and the app carries it to the other Pungs when it runs: on opening, and in iOS's background refresh
+  (`BGAppRefreshTask`) when iOS grants it. Its identity (the peer certificate) is in the Keychain, in an access group
+  the app and the extension share.
+- **The open instrument network**: presets and stacks of other players, browsed and taken in the app (Get, as on
+  pung.live); the extension's browser shows what the library holds.
+- **Samples**: the app's Documents are visible in the Files app (`UIFileSharingEnabled`,
+  `LSSupportsOpeningDocumentsInPlace`): a player drops samples there or picks them from anywhere with the document
+  picker; they travel between the player's own Pungs as on every other deployment.
+- **Local network**: the peer tier needs iOS's permission (`NSLocalNetworkUsageDescription`, `NSBonjourServices`); the
+  app says why before iOS asks, once, at the moment the player turns the inner circle on.
+
+### 6. What a player meets first
+
+Opening the Pung Rack in a host shows the Rack at once (native, no waiting page) with one chain and the browser open on
+Sound; the first instrument is one press away and sounds on the next key. The app opens on the same Rack, plus the
+library, the account and Bluetooth MIDI. Nothing asks for anything until it is needed.
+
+### 7. How it is held
+
+- Pung's core changes (racks per instance, `PungServe`) are held by Go tests on every platform (`make test`), the
+  Mac's and Linux's Racks unchanged in behaviour.
+- The iPad's Rack: XCTest for the native UI (UI tests driving the Rack in the simulator), our own host
+  (`ios/hosttest-app`) extended to several instances, a project saved and reopened (state round trip, two racks
+  different), and a host-matrix pass on the iPad itself before every TestFlight build: AUM, Logic Pro, GarageBand,
+  Cubasis, Loopy Pro (the owner's hands; what was not seen is said).
+- Every instrument: built, opened and played in the simulator (`ios/build-pack.py`), as now.
+
+### The owner's decisions (2026-12-20)
+
+**Native iPad UI** for the Rack around the instrument's screen; **mockups to choose from first**, then built; **the core
+first** (racks per instance, no ports), the mockups made alongside.
+
+### The order
+
+1. Racks per instance in core, and `PungServe` (no ports). 2. The AUv3 rebuilt on them: state in the host's project,
+the parameter tree, host presets, transport. 3. The native Rack UI around Pung's instrument drawing (designed first, as
+pictures the owner chooses from, then built). 4. The app: the same Rack, the library, Bluetooth MIDI, Files. 5. The
+iPad as a deployment: sign-in, the peer tier in the app, background refresh, the network's Get. 6. TestFlight builds
+along the way for the owner's hands; the App Store review last.
+
 ## What iOS changes, and why
 
 Three rules of Apple's decide the shape more than any code:
@@ -184,3 +290,25 @@ steps: the listing, the privacy answers, the age rating).
   offered all 84 eight seconds after the host started (44 instruments, 31 audio effects, 9 MIDI effects), Braids heard.
   **The App Group** is in both parts' App Store signatures (the archive's parts signed ad hoc with their entitlements
   before the export).
+- **The core, step 1 (2026-12-20): racks per instance.** `rack_rt.c` holds a rack's whole realtime state in `struct
+  rack_rt` (`rack_rt_new`, `rack_rt_free`; every call with an `_in` form naming its rack; the old names act on
+  `rack_rt_default()`, the Mac's, the PC's and Linux's); the recording ring is made only when a rack records. In Go,
+  `rackRT` per rack (an empty one is the default rack), `racks.go` holds instance racks by number (no file, no audio
+  device, never resting, state = `stackNow`/`takeStack`), the Rack's routes are written once for `/api/rack` and
+  `/api/racks/{rack}`, each rack's watcher watches only its own devices and frees an instance's half when it ends.
+  Held by `TestTwoRacksHearOnlyTheirOwnMIDI` and `TestAnInstanceRackKeepsItsStateInItsHost` (which found an instance
+  rack still writing Pung's rack file through a direct `writeLocked`).
+- **The mockups** (a private Design canvas, three directions: Console, Split, Stage, each in a small host window, a full
+  host and the app): https://claude.ai/artifact/6M1hsRGN24JJqdiLsMfuXM ; the maker of them recommends Split as the frame
+  with Stage's full-width pages inside its detail.
+- **The core, step 2 (2026-12-20): no network port.** Pung on an iPad opens no port for its page (`pageListens`,
+  `place_ios.go`; nor the second one on 7720 for pung.live). Its handlers are reached in the process (`inproc.go`:
+  `inProcStart`, `inProcHead`, `inProcRead`, `inProcEnd`; exported as `PungServeStart/Head/Read/End` in `pungios.go`),
+  the answer handed over part by part as it is written, so an event stream (a window's frames, the live pictures)
+  streams, and a page that goes away ends its handler. The web views of the app and of the extension use
+  `ios/shared/PungScheme.swift` (`WKURLSchemeHandler` for `pung://`, the Rack at `pung://pung/#rack`), which waits for
+  Pung's handlers while Pung starts (no more `whenUp`). The extension starts Pung with `-offline` (no peers, no network,
+  no newest release: the app synchronizes for it); an iPad's Pung never asks for the newest release (the App Store
+  says it). `ios/hosttest` now drives Pung itself through that door (Braids put on the Rack's first chain, the
+  device's window stream read and ended, the chord), and `ios/probe-pack.sh` asks it the same way ("probes").
+  Held by `TestAPageIsServedInTheProcess` (a plain answer, a 404, an endless stream read part by part and ended).

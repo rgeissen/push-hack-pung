@@ -19,33 +19,40 @@ import (
 )
 
 func (h *Host) rackRoutes(mux *http.ServeMux) {
+	h.rackRoutesAt(mux, "/api/rack", func(*http.Request) *rack { return h.rack })
+	h.rackRoutesAt(mux, "/api/racks/{rack}", h.instanceRackOf)
+	h.rackStackRoutes(mux)
+}
+
+// rackRoutesAt: the routes of one rack, at base: the default rack's (/api/rack) and a plugin instance's (/api/racks/{rack},
+// an iPad's Pung Rack: racks.go)
+func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Request) *rack) {
 	ok := func(w http.ResponseWriter) { writeJSON(w, 200, map[string]any{"ok": true}) }
 	bad := func(w http.ResponseWriter, err error) {
 		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
 	}
-	rk := func() *rack { return h.rack }
 
-	mux.HandleFunc("GET /api/rack", func(w http.ResponseWriter, r *http.Request) {
-		if h.rack == nil {
+	mux.HandleFunc("GET "+base+"", func(w http.ResponseWriter, r *http.Request) {
+		if rk(r) == nil {
 			writeJSON(w, 200, map[string]any{"ok": true, "possible": false})
 			return
 		}
-		writeJSON(w, 200, rk().view())
+		writeJSON(w, 200, rk(r).view())
 	})
 
 	// what moves: the meters, the keys held, the load. The page asks for this
 	// often while something sounds and twice a second when nothing does, and
 	// for the whole rack only when it changes (web/rack.js).
-	mux.HandleFunc("GET /api/rack/moving", func(w http.ResponseWriter, r *http.Request) {
-		if h.rack == nil {
+	mux.HandleFunc("GET "+base+"/moving", func(w http.ResponseWriter, r *http.Request) {
+		if rk(r) == nil {
 			writeJSON(w, 200, map[string]any{"ok": true, "possible": false})
 			return
 		}
-		writeJSON(w, 200, rk().moving())
+		writeJSON(w, 200, rk(r).moving())
 	})
 
 	// what may stand in a chain: the installed modules, by kind
-	mux.HandleFunc("GET /api/rack/modules", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+base+"/modules", func(w http.ResponseWriter, r *http.Request) {
 		type mod struct {
 			Module string `json:"module"`
 			Name   string `json:"name"`
@@ -73,24 +80,24 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true, "modules": out})
 	})
 
-	mux.HandleFunc("POST /api/rack/on", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/on", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			On bool `json:"on"`
 		}
 		json.NewDecoder(r.Body).Decode(&in) //nolint:errcheck
 		if in.On {
-			if err := rk().start(); err != nil {
+			if err := rk(r).start(); err != nil {
 				bad(w, err)
 				return
 			}
 		} else {
 			log.Printf("rack: switched off by %s", r.RemoteAddr)
-			rk().stop()
+			rk(r).stop()
 		}
-		writeJSON(w, 200, rk().view())
+		writeJSON(w, 200, rk(r).view())
 	})
 
-	mux.HandleFunc("POST /api/rack/audio", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/audio", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			ID     uint32 `json:"id"`
 			Frames int    `json:"frames"`
@@ -99,14 +106,14 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 			bad(w, errors.New("that request could not be read"))
 			return
 		}
-		if err := rk().setAudio(in.ID, in.Frames); err != nil {
+		if err := rk(r).setAudio(in.ID, in.Frames); err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, rk().view())
+		writeJSON(w, 200, rk(r).view())
 	})
 
-	mux.HandleFunc("POST /api/rack/midi/{n}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/midi/{n}", func(w http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.PathValue("n"))
 		var in struct {
 			On bool `json:"on"`
@@ -116,44 +123,44 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 		ok(w)
 	})
 
-	mux.HandleFunc("POST /api/rack/chains", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/chains", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Module string `json:"module"`
 		}
 		json.NewDecoder(r.Body).Decode(&in) //nolint:errcheck
-		c, err := rk().addChain(in.Module)
+		c, err := rk(r).addChain(in.Module)
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "id": c.ID, "rack": rk().view()})
+		writeJSON(w, 200, map[string]any{"ok": true, "id": c.ID, "rack": rk(r).view()})
 	})
 
-	mux.HandleFunc("POST /api/rack/chains/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/chains/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		var in rackChainSet
 		if json.NewDecoder(r.Body).Decode(&in) != nil {
 			bad(w, errors.New("that request could not be read"))
 			return
 		}
-		if err := rk().setChain(id, in); err != nil {
+		if err := rk(r).setChain(id, in); err != nil {
 			bad(w, err)
 			return
 		}
 		ok(w)
 	})
 
-	mux.HandleFunc("DELETE /api/rack/chains/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE "+base+"/chains/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
-		if err := rk().removeChain(id); err != nil {
+		if err := rk(r).removeChain(id); err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, rk().view())
+		writeJSON(w, 200, rk(r).view())
 	})
 
 	// a device into a chain (chain 0: the master)
-	mux.HandleFunc("POST /api/rack/chains/{id}/devices", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/chains/{id}/devices", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		var in struct {
 			Module string `json:"module"`
@@ -163,15 +170,15 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 			bad(w, errors.New("that request could not be read"))
 			return
 		}
-		rd, err := rk().addDevice(id, in.Module, in.Kind)
+		rd, err := rk(r).addDevice(id, in.Module, in.Kind)
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "id": rd.ID, "rack": rk().view()})
+		writeJSON(w, 200, map[string]any{"ok": true, "id": rd.ID, "rack": rk(r).view()})
 	})
 
-	mux.HandleFunc("POST /api/rack/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
 		var in struct {
 			Bypass *bool `json:"bypass"`
@@ -182,13 +189,13 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 			return
 		}
 		if in.To != nil {
-			if err := rk().moveDevice(id, *in.To); err != nil {
+			if err := rk(r).moveDevice(id, *in.To); err != nil {
 				bad(w, err)
 				return
 			}
 		}
 		if in.Bypass != nil {
-			if err := rk().setDevice(id, in.Bypass); err != nil {
+			if err := rk(r).setDevice(id, in.Bypass); err != nil {
 				bad(w, err)
 				return
 			}
@@ -196,17 +203,17 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 		ok(w)
 	})
 
-	mux.HandleFunc("DELETE /api/rack/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE "+base+"/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.Atoi(r.PathValue("id"))
-		if err := rk().removeDevice(id); err != nil {
+		if err := rk(r).removeDevice(id); err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, rk().view())
+		writeJSON(w, 200, rk(r).view())
 	})
 
 	// Pung's own keyboard, and any key the page plays
-	mux.HandleFunc("POST /api/rack/note", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/note", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Note     int `json:"note"`
 			Velocity int `json:"velocity"`
@@ -216,12 +223,12 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 			bad(w, errors.New("that request could not be read"))
 			return
 		}
-		rk().note(in.Note, in.Velocity, in.Chain)
+		rk(r).note(in.Note, in.Velocity, in.Chain)
 		ok(w)
 	})
 
 	// a message of its own (the wheel, the pedal, a bend from the keyboard)
-	mux.HandleFunc("POST /api/rack/message", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/message", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Msg   []int `json:"msg"`
 			Chain int   `json:"chain"`
@@ -234,65 +241,64 @@ func (h *Host) rackRoutes(mux *http.ServeMux) {
 		for i, b := range in.Msg {
 			msg[i] = byte(b)
 		}
-		rk().message(msg, rk().rtIndexOf(in.Chain))
+		rk(r).message(msg, rk(r).rtIndexOf(in.Chain))
 		ok(w)
 	})
 
 	// what the rack plays, into a file (rackrec.go)
-	mux.HandleFunc("POST /api/rack/record", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/record", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			On bool `json:"on"`
 		}
 		json.NewDecoder(r.Body).Decode(&in) //nolint:errcheck
 		if in.On {
-			if _, err := rk().recordStart(); err != nil {
+			if _, err := rk(r).recordStart(); err != nil {
 				bad(w, err)
 				return
 			}
 		} else {
-			rk().recordStop() //nolint:errcheck
+			rk(r).recordStop() //nolint:errcheck
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "rec": rk().recView(), "takes": rk().takes()})
+		writeJSON(w, 200, map[string]any{"ok": true, "rec": rk(r).recView(), "takes": rk(r).takes()})
 	})
 
-	mux.HandleFunc("GET /api/rack/takes", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"ok": true, "takes": rk().takes(), "rec": rk().recView()})
+	mux.HandleFunc("GET "+base+"/takes", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"ok": true, "takes": rk(r).takes(), "rec": rk(r).recView()})
 	})
 
-	mux.HandleFunc("GET /api/rack/takes/{name}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+base+"/takes/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := filepath.Base(r.PathValue("name"))
 		if filepath.Ext(name) != ".wav" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "audio/wav")
-		http.ServeFile(w, r, filepath.Join(rk().recDir(), name))
+		http.ServeFile(w, r, filepath.Join(rk(r).recDir(), name))
 	})
 
-	mux.HandleFunc("DELETE /api/rack/takes/{name}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE "+base+"/takes/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := filepath.Base(r.PathValue("name"))
 		if filepath.Ext(name) != ".wav" {
 			http.NotFound(w, r)
 			return
 		}
-		os.Remove(filepath.Join(rk().recDir(), name)) //nolint:errcheck
-		writeJSON(w, 200, map[string]any{"ok": true, "takes": rk().takes()})
+		os.Remove(filepath.Join(rk(r).recDir(), name)) //nolint:errcheck
+		writeJSON(w, 200, map[string]any{"ok": true, "takes": rk(r).takes()})
 	})
 
-	mux.HandleFunc("POST /api/rack/panic", func(w http.ResponseWriter, r *http.Request) {
-		rtPanic()
+	mux.HandleFunc("POST "+base+"/panic", func(w http.ResponseWriter, r *http.Request) {
+		rk(r).rt.panic()
 		ok(w)
 	})
 
 	// the rack as a stack, and the racks kept here (rackstack.go)
-	h.rackStackRoutes(mux)
 
-	mux.HandleFunc("POST /api/rack/tempo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+base+"/tempo", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			BPM float64 `json:"bpm"`
 		}
 		json.NewDecoder(r.Body).Decode(&in) //nolint:errcheck
-		rk().setTempo(in.BPM)
+		rk(r).setTempo(in.BPM)
 		ok(w)
 	})
 }

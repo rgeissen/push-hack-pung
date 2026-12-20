@@ -74,35 +74,45 @@ func touchSlot(i int)                         {}
 
 // ---- rack_rt.go: the rack's realtime half -----------------------------------
 
-func rtEditBegin() {}
-func rtEditChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vlo, vhi, transpose int,
+type rackRT struct{}
+
+var defaultRT rackRT
+
+func newRackRT() rackRT            { return rackRT{} }
+func (rackRT) free()               {}
+func (rackRT) ptr() unsafe.Pointer { return nil }
+func (rackRT) editBegin()          {}
+func (rackRT) editChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vlo, vhi, transpose int,
 	gain, pan float64, mute, solo bool) {
 }
-func rtEditMaster(slots, bypass []int32, gain float64, limiter bool) {}
-func rtEditCount(n int)                                              {}
-func rtCommit()                                                      {}
-func rtPanic()                                                       {}
-func rtResting(on bool)                                              {}
-func rtMidi(src int, msg []byte)                                     {}
-func rtMidiTo(src int, msg []byte, to int)                           {}
-func rtRender(outL, outR []float32, frames, rate int)                {}
-func rtRecord(on bool)                                               {}
-func rtTakeAudio(buf []float32) int                                  { return 0 }
-func rtRecLost() uint64                                              { return 0 }
-func rtWatch(slot int) bool                                          { return false }
-func rtUnwatch(slot int)                                             {}
-func rtTakeMidiFor(slot int, buf []byte) int                         { return 0 }
-func rtTakeAudioFor(slot int, buf []float32) int                     { return 0 }
-func rtPeakFor(slot int) float32                                     { return 0 }
-func rtMeter(chain int) float64                                      { return 0 }
-func rtNotes(chain int) int                                          { return 0 }
-func rtBlocks() uint64                                               { return 0 }
-func rtLate() uint64                                                 { return 0 }
-func rtSkipped() uint64                                              { return 0 }
-func rtLoad() float64                                                { return 0 }
-func rtWorstUs() int64                                               { return 0 }
-func rtVoices() int                                                  { return 0 }
-func rtHeld(chain int) []int                                         { return nil }
+func (rackRT) editMaster(slots, bypass []int32, gain float64, limiter bool) {}
+func (rackRT) editCount(n int)                                              {}
+func (rackRT) commit()                                                      {}
+func (rackRT) panic()                                                       {}
+func (rackRT) resting(on bool)                                              {}
+func (rackRT) midiTo(src int, msg []byte, to int)                           {}
+func (rackRT) render(outL, outR []float32, frames, rate int)                {}
+func (rackRT) record(on bool)                                               {}
+func (rackRT) takeAudio(buf []float32) int                                  { return 0 }
+func (rackRT) recLost() uint64                                              { return 0 }
+func (rackRT) watch(slot int) bool                                          { return false }
+func (rackRT) unwatch(slot int)                                             {}
+func (rackRT) takeMidiFor(slot int, buf []byte) int                         { return 0 }
+func (rackRT) takeAudioFor(slot int, buf []float32) int                     { return 0 }
+func (rackRT) peakFor(slot int) float32                                     { return 0 }
+func (rackRT) meter(chain int) float64                                      { return 0 }
+func (rackRT) notes(chain int) int                                          { return 0 }
+func (rackRT) blocks() uint64                                               { return 0 }
+func (rackRT) late() uint64                                                 { return 0 }
+func (rackRT) skipped() uint64                                              { return 0 }
+func (rackRT) load() float64                                                { return 0 }
+func (rackRT) worstUs() int64                                               { return 0 }
+func (rackRT) voices() int                                                  { return 0 }
+func (rackRT) held(chain int) []int                                         { return nil }
+func rtPanic()                                                              {}
+func rtMidi(src int, msg []byte)                                            {}
+func rtMidiTo(src int, msg []byte, to int)                                  {}
+func rtRender(outL, outR []float32, frames, rate int)                       {}
 
 // cHoldMax: no lock is held where there is no engine
 func cHoldMax(slot int) (time.Duration, string) { return 0, "" }

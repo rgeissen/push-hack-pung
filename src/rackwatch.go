@@ -41,21 +41,32 @@ func (r *rack) watchDevices() {
 		said bool             // "no room" has been logged once
 	)
 	for {
+		if r.ended() { // (an Audio Unit instance's rack, given back: racks.go)
+			for n := range on {
+				r.rt.unwatch(n)
+			}
+			if r.instance { // its realtime half, once nothing of Go's can be on its way to it any more
+				time.AfterFunc(instRackFreeDelay, r.rt.free)
+			}
+			return
+		}
 		if r.h == nil || r.h.prov == nil {
 			time.Sleep(rackWatchIdle)
 			continue
 		}
 		for _, d := range r.h.prov.rackList() {
 			n := d.s.Index
-			if !d.lookedAt() {
+			// only this rack's own devices: only its blocks play them, so only its half records them (several racks:
+			// an iPad's Pung Rack instances)
+			if !d.lookedAt() || !r.owns(d) {
 				if on[n] {
-					rtUnwatch(n)
+					r.rt.unwatch(n)
 					delete(on, n)
 				}
 				continue
 			}
 			if !on[n] {
-				if !rtWatch(n) {
+				if !r.rt.watch(n) {
 					if !said {
 						said = true
 						log.Printf("rack: %d devices are being looked at at once; the rest draw no live pictures", rackWatch)
@@ -64,7 +75,7 @@ func (r *rack) watchDevices() {
 				}
 				on[n] = true
 			}
-			d.takeRackLive(mid, aud)
+			d.takeRackLive(r.rt, mid, aud)
 		}
 		if len(on) == 0 {
 			time.Sleep(rackWatchIdle)
@@ -86,9 +97,9 @@ func (d *device) lookedAt() bool {
 
 // takeRackLive: what the blocks left for this device since the last look,
 // made its live state. Off the audio thread, as the Push's pump is.
-func (d *device) takeRackLive(mid []byte, aud []float32) {
+func (d *device) takeRackLive(rt rackRT, mid []byte, aud []float32) {
 	n := d.s.Index
-	if k := rtTakeMidiFor(n, mid); k > 0 {
+	if k := rt.takeMidiFor(n, mid); k > 0 {
 		for i := 0; i < k; i++ {
 			ln := int(mid[i*4])
 			if ln < 1 || ln > 3 {
@@ -102,12 +113,12 @@ func (d *device) takeRackLive(mid []byte, aud []float32) {
 		}
 	}
 	for {
-		k := rtTakeAudioFor(n, aud)
+		k := rt.takeAudioFor(n, aud)
 		if k <= 0 {
 			break
 		}
 		d.s.live.feedAudio(aud[:k*2])
 	}
 	// unconditionally: setPeak lets a meter fall when nothing came
-	d.s.setPeak(rtPeakFor(n))
+	d.s.setPeak(rt.peakFor(n))
 }

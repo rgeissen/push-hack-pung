@@ -15,9 +15,35 @@ import "unsafe"
 
 // (the header's numbers are stated in engine_common.go and held to it by TestGoConstantsMirrorC)
 
-func rtEditBegin() { C.rack_rt_edit_begin() }
+// rackRT: one rack's realtime half (rack_rt.h). The Mac's, the PC's and Linux's Rack use the default one; an iPad's Pung
+// Rack makes one for every Audio Unit instance (racks.go), whose blocks the instance's render calls play.
+type rackRT struct{ p *C.rack_rt }
 
-func rtEditChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vlo, vhi, transpose int,
+var defaultRT = rackRT{C.rack_rt_default()}
+
+func newRackRT() rackRT { return rackRT{C.rack_rt_new()} }
+
+// c: the C rack; an empty rackRT (a rack made without one: the tests' own) is the default rack, which it always was
+func (t rackRT) c() *C.rack_rt {
+	if t.p == nil {
+		return C.rack_rt_default()
+	}
+	return t.p
+}
+
+// free: only once no block can run on it any more
+func (t rackRT) free() {
+	if t.p != nil && t.p != defaultRT.p {
+		C.rack_rt_free(t.p)
+	}
+}
+
+// ptr: the C rack, for a render block that calls rack_rt_render_in itself (an iPad's Audio Unit)
+func (t rackRT) ptr() unsafe.Pointer { return unsafe.Pointer(t.c()) }
+
+func (t rackRT) editBegin() { C.rack_rt_edit_begin_in(t.c()) }
+
+func (t rackRT) editChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vlo, vhi, transpose int,
 	gain, pan float64, mute, solo bool) {
 	n := len(slots)
 	var ps, pk, pb *C.int
@@ -26,99 +52,94 @@ func rtEditChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vlo, vhi,
 		pk = (*C.int)(unsafe.Pointer(&kinds[0]))
 		pb = (*C.int)(unsafe.Pointer(&bypass[0]))
 	}
-	C.rack_rt_edit_chain(C.int(i), C.int(n), ps, pk, pb, C.int(src), C.int(ch), C.int(lo), C.int(hi),
+	C.rack_rt_edit_chain_in(t.c(), C.int(i), C.int(n), ps, pk, pb, C.int(src), C.int(ch), C.int(lo), C.int(hi),
 		C.int(vlo), C.int(vhi), C.int(transpose), C.float(gain), C.float(pan), cbool(mute), cbool(solo))
 }
 
-func rtEditMaster(slots, bypass []int32, gain float64, limiter bool) {
+func (t rackRT) editMaster(slots, bypass []int32, gain float64, limiter bool) {
 	n := len(slots)
 	var ps, pb *C.int
 	if n > 0 {
 		ps = (*C.int)(unsafe.Pointer(&slots[0]))
 		pb = (*C.int)(unsafe.Pointer(&bypass[0]))
 	}
-	C.rack_rt_edit_master(C.int(n), ps, pb, C.float(gain), cbool(limiter))
+	C.rack_rt_edit_master_in(t.c(), C.int(n), ps, pb, C.float(gain), cbool(limiter))
 }
 
-func rtEditCount(n int) { C.rack_rt_edit_count(C.int(n)) }
-func rtCommit()         { C.rack_rt_commit() }
-func rtPanic()          { C.rack_rt_panic() }
+func (t rackRT) editCount(n int) { C.rack_rt_edit_count_in(t.c(), C.int(n)) }
+func (t rackRT) commit()         { C.rack_rt_commit_in(t.c()) }
+func (t rackRT) panic()          { C.rack_rt_panic_in(t.c()) }
 
-// rtResting: the rack rests (rack.go): clock and sensing are not kept in the ring meanwhile
-func rtResting(on bool) { C.rack_rt_resting(cbool(on)) }
+// resting: the rack rests (rack.go): clock and sensing are not kept in the ring meanwhile
+func (t rackRT) resting(on bool) { C.rack_rt_resting_in(t.c(), cbool(on)) }
 
-func rtMidi(src int, msg []byte) { rtMidiTo(src, msg, -1) }
-
-// rtMidiTo: aimed at one chain by its place in the plan (-1: whoever wants it).
-func rtMidiTo(src int, msg []byte, to int) {
+// midiTo: aimed at one chain by its place in the plan (-1: whoever wants it).
+func (t rackRT) midiTo(src int, msg []byte, to int) {
 	if len(msg) == 0 || len(msg) > 3 {
 		return
 	}
-	C.rack_rt_midi_to(C.int(src), (*C.uint8_t)(unsafe.Pointer(&msg[0])), C.int(len(msg)), C.int(to))
+	C.rack_rt_midi_to_in(t.c(), C.int(src), (*C.uint8_t)(unsafe.Pointer(&msg[0])), C.int(len(msg)), C.int(to))
 }
 
-// rtRender: one block, from Go. The audio device never comes this way (its
-// thread calls rack_rt_render in C, rackaudio_darwin.c); this is for the
-// tests, which play the rack with no audio device at all.
-func rtRender(outL, outR []float32, frames, rate int) {
+// render: one block, from Go. An audio device or a host never comes this way (their threads call rack_rt_render in
+// C); this is for the tests, which play a rack with no audio device at all.
+func (t rackRT) render(outL, outR []float32, frames, rate int) {
 	if frames <= 0 || len(outL) < frames || len(outR) < frames {
 		return
 	}
-	C.rack_rt_render((*C.float)(unsafe.Pointer(&outL[0])), (*C.float)(unsafe.Pointer(&outR[0])),
+	C.rack_rt_render_in(t.c(), (*C.float)(unsafe.Pointer(&outL[0])), (*C.float)(unsafe.Pointer(&outR[0])),
 		C.int(frames), C.int(rate))
 }
 
-func rtRecord(on bool) { C.rack_rt_record(cbool(on)) }
+func (t rackRT) record(on bool) { C.rack_rt_record_in(t.c(), cbool(on)) }
 
-// rtTakeAudio: what the rack played since the last call, interleaved stereo.
-func rtTakeAudio(buf []float32) int {
+// takeAudio: what the rack played since the last call, interleaved stereo.
+func (t rackRT) takeAudio(buf []float32) int {
 	if len(buf) < 2 {
 		return 0
 	}
-	return int(C.rack_rt_take_audio((*C.float)(unsafe.Pointer(&buf[0])), C.int(len(buf)/2)))
+	return int(C.rack_rt_take_audio_in(t.c(), (*C.float)(unsafe.Pointer(&buf[0])), C.int(len(buf)/2)))
 }
 
-func rtRecLost() uint64 { return uint64(C.rack_rt_recorded()) }
+func (t rackRT) recLost() uint64 { return uint64(C.rack_rt_recorded_in(t.c())) }
 
-// rtWatch: record what this device is given and what it makes, for its live
-// pictures (rackwatch.go). false: the block is already recording as many
-// devices as it will.
-func rtWatch(slot int) bool { return C.rack_rt_watch(C.int(slot)) != 0 }
+// watch: record what this device is given and what it makes, for its live pictures (rackwatch.go). false: the
+// block is already recording as many devices as it will.
+func (t rackRT) watch(slot int) bool { return C.rack_rt_watch_in(t.c(), C.int(slot)) != 0 }
+func (t rackRT) unwatch(slot int)    { C.rack_rt_unwatch_in(t.c(), C.int(slot)) }
 
-func rtUnwatch(slot int) { C.rack_rt_unwatch(C.int(slot)) }
-
-// rtTakeMidiFor: the MIDI that device was given since the last call, as the
-// Push's pump takes it: four bytes each, the length first.
-func rtTakeMidiFor(slot int, buf []byte) int {
+// takeMidiFor: the MIDI that device was given since the last call, as the Push's pump takes it: four bytes each,
+// the length first.
+func (t rackRT) takeMidiFor(slot int, buf []byte) int {
 	if len(buf) < 4 {
 		return 0
 	}
-	return int(C.rack_rt_take_midi_for(C.int(slot), (*C.uint8_t)(unsafe.Pointer(&buf[0])), C.int(len(buf)/4)))
+	return int(C.rack_rt_take_midi_for_in(t.c(), C.int(slot), (*C.uint8_t)(unsafe.Pointer(&buf[0])), C.int(len(buf)/4)))
 }
 
-// rtTakeAudioFor: the samples that device made, interleaved stereo.
-func rtTakeAudioFor(slot int, buf []float32) int {
+// takeAudioFor: the samples that device made, interleaved stereo.
+func (t rackRT) takeAudioFor(slot int, buf []float32) int {
 	if len(buf) < 2 {
 		return 0
 	}
-	return int(C.rack_rt_take_audio_for(C.int(slot), (*C.float)(unsafe.Pointer(&buf[0])), C.int(len(buf)/2)))
+	return int(C.rack_rt_take_audio_for_in(t.c(), C.int(slot), (*C.float)(unsafe.Pointer(&buf[0])), C.int(len(buf)/2)))
 }
 
-func rtPeakFor(slot int) float32 { return float32(C.rack_rt_peak_for(C.int(slot))) }
+func (t rackRT) peakFor(slot int) float32 { return float32(C.rack_rt_peak_for_in(t.c(), C.int(slot))) }
 
-func rtMeter(chain int) float64 { return float64(C.rack_rt_meter(C.int(chain))) }
-func rtNotes(chain int) int     { return int(C.rack_rt_notes(C.int(chain))) }
-func rtBlocks() uint64          { return uint64(C.rack_rt_blocks()) }
-func rtLate() uint64            { return uint64(C.rack_rt_late()) }
-func rtSkipped() uint64         { return uint64(C.rack_rt_skipped()) }
-func rtLoad() float64           { return float64(C.rack_rt_load()) }
-func rtWorstUs() int64          { return int64(C.rack_rt_worst_us()) }
-func rtVoices() int             { return int(C.rack_rt_voices()) }
+func (t rackRT) meter(chain int) float64 { return float64(C.rack_rt_meter_in(t.c(), C.int(chain))) }
+func (t rackRT) notes(chain int) int     { return int(C.rack_rt_notes_in(t.c(), C.int(chain))) }
+func (t rackRT) blocks() uint64          { return uint64(C.rack_rt_blocks_in(t.c())) }
+func (t rackRT) late() uint64            { return uint64(C.rack_rt_late_in(t.c())) }
+func (t rackRT) skipped() uint64         { return uint64(C.rack_rt_skipped_in(t.c())) }
+func (t rackRT) load() float64           { return float64(C.rack_rt_load_in(t.c())) }
+func (t rackRT) worstUs() int64          { return int64(C.rack_rt_worst_us_in(t.c())) }
+func (t rackRT) voices() int             { return int(C.rack_rt_voices_in(t.c())) }
 
-// rtHeld: the notes a chain holds (chain -1: every chain's).
-func rtHeld(chain int) []int {
+// held: the notes a chain holds (chain -1: every chain's).
+func (t rackRT) held(chain int) []int {
 	var bits [16]C.uint8_t
-	C.rack_rt_held(C.int(chain), &bits[0])
+	C.rack_rt_held_in(t.c(), C.int(chain), &bits[0])
 	var out []int
 	for i, b := range bits {
 		for k := 0; k < 8; k++ {
@@ -129,6 +150,12 @@ func rtHeld(chain int) []int {
 	}
 	return out
 }
+
+// the default rack's, by the names they always had (the Mac's and Linux's MIDI paths, the tests)
+func rtPanic()                                        { defaultRT.panic() }
+func rtMidi(src int, msg []byte)                      { defaultRT.midiTo(src, msg, -1) }
+func rtMidiTo(src int, msg []byte, to int)            { defaultRT.midiTo(src, msg, to) }
+func rtRender(outL, outR []float32, frames, rate int) { defaultRT.render(outL, outR, frames, rate) }
 
 func cbool(b bool) C.int {
 	if b {

@@ -633,12 +633,18 @@ func (r *rack) removeSaved(name string) error {
 // ---- what the page asks -------------------------------------------------
 
 func (h *Host) rackStackRoutes(mux *http.ServeMux) {
-	rk := func() *rack { return h.rack }
+	h.rackStackRoutesAt(mux, "/api/rack", func(*http.Request) *rack { return h.rack })
+	h.rackStackRoutesAt(mux, "/api/racks/{rack}", h.instanceRackOf)
+}
+
+// rackStackRoutesAt: the routes of one rack, at base: the default rack's (/api/rack) and a plugin instance's (/api/racks/{rack},
+// an iPad's Pung Rack: racks.go)
+func (h *Host) rackStackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Request) *rack) {
 	bad := func(w http.ResponseWriter, err error) {
 		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
 	}
-	ready := func(w http.ResponseWriter) bool {
-		if h.rack == nil {
+	ready := func(w http.ResponseWriter, r *http.Request) bool {
+		if rk(r) == nil {
 			writeJSON(w, 200, map[string]any{"ok": true, "possible": false})
 			return false
 		}
@@ -646,16 +652,16 @@ func (h *Host) rackStackRoutes(mux *http.ServeMux) {
 	}
 
 	// the rack as a stack, to carry away (the same shape as GET /api/stack)
-	mux.HandleFunc("GET /api/rack/stack", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("GET "+base+"/stack", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "stack": rk().stackNow()})
+		writeJSON(w, 200, map[string]any{"ok": true, "stack": rk(r).stackNow()})
 	})
 
 	// a stack this rack is to become
-	mux.HandleFunc("POST /api/rack/stack", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("POST "+base+"/stack", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
 		var req struct {
@@ -665,61 +671,61 @@ func (h *Host) rackStackRoutes(mux *http.ServeMux) {
 			bad(w, errors.New("that request could not be read"))
 			return
 		}
-		took, err := rk().takeStack(req.Stack)
+		took, err := rk(r).takeStack(req.Stack)
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "took": took, "rack": rk().view()})
+		writeJSON(w, 200, map[string]any{"ok": true, "took": took, "rack": rk(r).view()})
 	})
 
 	// the racks kept here
-	mux.HandleFunc("GET /api/rack/saved", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("GET "+base+"/saved", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "saved": rk().savedList(), "name": rk().view().Name})
+		writeJSON(w, 200, map[string]any{"ok": true, "saved": rk(r).savedList(), "name": rk(r).view().Name})
 	})
 
-	mux.HandleFunc("POST /api/rack/saved", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("POST "+base+"/saved", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
 		var in struct {
 			Name string `json:"name"`
 		}
 		json.NewDecoder(r.Body).Decode(&in) //nolint:errcheck
-		name, err := rk().saveAs(in.Name)
+		name, err := rk(r).saveAs(in.Name)
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "name": name, "saved": rk().savedList(), "rack": rk().view()})
+		writeJSON(w, 200, map[string]any{"ok": true, "name": name, "saved": rk(r).savedList(), "rack": rk(r).view()})
 	})
 
-	mux.HandleFunc("POST /api/rack/saved/{name}/open", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("POST "+base+"/saved/{name}/open", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		st, err := rk().readSaved(r.PathValue("name"))
+		st, err := rk(r).readSaved(r.PathValue("name"))
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		took, err := rk().takeStack(st)
+		took, err := rk(r).takeStack(st)
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "took": took, "rack": rk().view()})
+		writeJSON(w, 200, map[string]any{"ok": true, "took": took, "rack": rk(r).view()})
 	})
 
 	// what this deployment lacks to play a kept rack (nothing: it plays it)
-	mux.HandleFunc("GET /api/rack/saved/{name}/check", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("GET "+base+"/saved/{name}/check", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		st, err := rk().readSaved(r.PathValue("name"))
+		st, err := rk(r).readSaved(r.PathValue("name"))
 		if err != nil {
 			bad(w, err)
 			return
@@ -727,11 +733,11 @@ func (h *Host) rackStackRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, h.setStackCheck(st))
 	})
 
-	mux.HandleFunc("GET /api/rack/saved/{name}", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("GET "+base+"/saved/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		st, err := rk().readSaved(r.PathValue("name"))
+		st, err := rk(r).readSaved(r.PathValue("name"))
 		if err != nil {
 			bad(w, err)
 			return
@@ -739,23 +745,23 @@ func (h *Host) rackStackRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true, "stack": st})
 	})
 
-	mux.HandleFunc("DELETE /api/rack/saved/{name}", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("DELETE "+base+"/saved/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		if err := rk().removeSaved(r.PathValue("name")); err != nil {
+		if err := rk(r).removeSaved(r.PathValue("name")); err != nil {
 			bad(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "saved": rk().savedList()})
+		writeJSON(w, 200, map[string]any{"ok": true, "saved": rk(r).savedList()})
 	})
 
 	// an empty rack (what is playing is saved first, if the player asked for that)
-	mux.HandleFunc("POST /api/rack/clear", func(w http.ResponseWriter, r *http.Request) {
-		if !ready(w) {
+	mux.HandleFunc("POST "+base+"/clear", func(w http.ResponseWriter, r *http.Request) {
+		if !ready(w, r) {
 			return
 		}
-		rk().clear()
-		writeJSON(w, 200, map[string]any{"ok": true, "rack": rk().view()})
+		rk(r).clear()
+		writeJSON(w, 200, map[string]any{"ok": true, "rack": rk(r).view()})
 	})
 }

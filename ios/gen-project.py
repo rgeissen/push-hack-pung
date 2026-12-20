@@ -35,22 +35,29 @@ def plist(v, ind=0):
 
 TARGETS = [
     {"name": "Pung", "dir": "app", "type": "com.apple.product-type.application", "product": "Pung.app", "ptype": "wrapper.application",
-     "bundle": "live.pung.ios", "sources": ["PungApp.swift"], "entitlements": "app/app.entitlements",
+     "bundle": "live.pung.ios", "sources": ["PungApp.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift"], "entitlements": "app/app.entitlements",
      "settings": {"GENERATE_INFOPLIST_FILE": "YES", "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
                   "INFOPLIST_KEY_CFBundleDisplayName": "Pung", "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad":
                   "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
                   "INFOPLIST_KEY_UIBackgroundModes": "audio", "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
-                  "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO"}, "resources": ["Assets.xcassets"],
+                  "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+                  # Pung, linked into the app too: the Rack plays without a host here (ios/app/PungApp.swift)
+                  "SWIFT_OBJC_BRIDGING_HEADER": "shared/Pung-Bridging.h",
+                  "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../build/ios/sim",
+                  "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../build/ios/device",
+                  "OTHER_LDFLAGS": "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation",
+                  "INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription": "Pung plays from a Bluetooth MIDI keyboard you pair with your iPad."},
+     "resources": ["Assets.xcassets"],
      # the instruments and the chain host into the app, as frameworks (ios/embed-instruments.sh): an extension may carry
      # no Frameworks of its own (the Rack's reads them from its containing app)
      "script": "\"$PROJECT_DIR/embed-instruments.sh\""},
     {"name": "PungRack", "dir": "rack-au", "type": "com.apple.product-type.app-extension", "product": "PungRack.appex",
-     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift"],
+     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift"],
      "entitlements": "rack-au/rack-au.entitlements",
      "settings": {"INFOPLIST_FILE": "rack-au/Info.plist", "GENERATE_INFOPLIST_FILE": "NO", "SKIP_INSTALL": "YES",
                   "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks",
                   # Pung, linked as a library (ios/build-engine.sh), for the simulator or the iPad
-                  "SWIFT_OBJC_BRIDGING_HEADER": "rack-au/PungRack-Bridging.h",
+                  "SWIFT_OBJC_BRIDGING_HEADER": "shared/Pung-Bridging.h",
                   "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../build/ios/sim",
                   "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../build/ios/device",
                   "OTHER_LDFLAGS": "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation"},

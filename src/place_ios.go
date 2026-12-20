@@ -57,6 +57,8 @@ const serviceLog = ""
 // the framework that stands for a module's library in the app (ios/embed-instruments.sh names it, src/iosdl.h opens it):
 // <app>/modules/<kind>/<id>/.../<file>.so -> <app>/Frameworks/PM_<id>_<file>.framework/PM_<id>_<file>
 func init() {
+	releaseURL = ""     // (the App Store updates Pung on an iPad, and says so itself)
+	pageListens = false // (the windows reach Pung in the process: inproc.go; another app could hold a port, or knock on it)
 	iosLibrary = func(p string) string {
 		p = filepath.Clean(p) // (modules/chain/../sound_generators/...: as src/iosdl.h reads it)
 		i := strings.Index(p, "/modules/")

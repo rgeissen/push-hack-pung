@@ -10,50 +10,50 @@ import "testing"
 
 func TestOnlyAWatchedDeviceIsRecorded(t *testing.T) {
 	for i := 0; i < rackWatch+2; i++ {
-		rtUnwatch(900 + i)
+		defaultRT.unwatch(900 + i)
 	}
 	mid := make([]byte, 64*4)
 	aud := make([]float32, 256*2)
 
 	// nobody is looking: the block records nothing, and Go is told nothing
-	if n := rtTakeMidiFor(900, mid); n != 0 {
+	if n := defaultRT.takeMidiFor(900, mid); n != 0 {
 		t.Fatalf("a slot nobody looks at gave %d messages", n)
 	}
-	if n := rtTakeAudioFor(900, aud); n != 0 {
+	if n := defaultRT.takeAudioFor(900, aud); n != 0 {
 		t.Fatalf("a slot nobody looks at gave %d frames", n)
 	}
-	if p := rtPeakFor(900); p != 0 {
+	if p := defaultRT.peakFor(900); p != 0 {
 		t.Fatalf("a slot nobody looks at gave a peak of %v", p)
 	}
 
 	// a look begins
-	if !rtWatch(900) {
+	if !defaultRT.watch(900) {
 		t.Fatal("the first look found no room")
 	}
-	if !rtWatch(900) {
+	if !defaultRT.watch(900) {
 		t.Fatal("the same slot looked at twice should be the one entry, not a second")
 	}
 
 	// as many as it will, and no more; the one over the edge is refused
 	// rather than taking another's place
 	for i := 1; i < rackWatch; i++ {
-		if !rtWatch(900 + i) {
+		if !defaultRT.watch(900 + i) {
 			t.Fatalf("look %d of %d found no room", i+1, rackWatch)
 		}
 	}
-	if rtWatch(900 + rackWatch) {
+	if defaultRT.watch(900 + rackWatch) {
 		t.Fatalf("a %dth look should find no room", rackWatch+1)
 	}
 	// one goes, and the next gets its place
-	rtUnwatch(900)
-	if !rtWatch(900 + rackWatch) {
+	defaultRT.unwatch(900)
+	if !defaultRT.watch(900 + rackWatch) {
 		t.Fatal("a look should find the room the last one gave back")
 	}
-	if n := rtTakeMidiFor(900, mid); n != 0 {
+	if n := defaultRT.takeMidiFor(900, mid); n != 0 {
 		t.Fatalf("a slot no longer looked at gave %d messages", n)
 	}
 	for i := 1; i <= rackWatch; i++ {
-		rtUnwatch(900 + i)
+		defaultRT.unwatch(900 + i)
 	}
 }
 
