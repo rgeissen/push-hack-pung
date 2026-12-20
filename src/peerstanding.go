@@ -49,6 +49,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -59,9 +61,12 @@ const standingContext = "pung-account-standing-v1\n"
 
 var (
 	standingFirst = 90 * time.Second // after a start: not in the way of anything
-	standingEvery = 30 * time.Minute // and then
-	standingAgain = 60 * time.Second // a "no" is asked once more before it is believed
-	standingWait  = 20 * time.Second // one question's patience
+	// standingAfterJoin: after a registration, the question asked this much later (the first round with the
+	// others is under way by then, so what it says of itself has something in it)
+	standingAfterJoin = 20 * time.Second
+	standingEvery     = 30 * time.Minute // and then
+	standingAgain     = 60 * time.Second // a "no" is asked once more before it is believed
+	standingWait      = 20 * time.Second // one question's patience
 	// standingLook: how often the deployment looks whether its home address changed; a change is told at once
 	// (a router hands out new addresses after a restart: the owner's Mac went from .98 to .226 in an evening, and
 	// pung.live sent his iPad to the old one, 2026-12-10)
@@ -78,6 +83,47 @@ type standingAsk struct {
 	Account string    `json:"account,omitempty"`
 	Addrs   []string  `json:"addrs,omitempty"`
 	Port    int       `json:"port,omitempty"`
+	// About: a few facts of this deployment, for its panel on its player's Deployments page where that page cannot
+	// ask the deployment itself (an iPad: no address a browser may call; any deployment away from home). Facts only:
+	// no file, no name of a file, nothing of a sound (site: account/standing.go keeps the last of them)
+	About *deploymentAbout `json:"about,omitempty"`
+}
+
+// deploymentAbout: what a deployment says of itself in the standing question
+type deploymentAbout struct {
+	Kind        string    `json:"kind"`
+	Version     string    `json:"version"`
+	Build       string    `json:"build,omitempty"` // the app's build, on an iPad (PUNG_APP_BUILD)
+	Instruments int       `json:"instruments"`     // what it carries, installed or built in
+	Files       int       `json:"files"`           // what it holds in step with its player's other Pungs
+	InStep      []string  `json:"in_step"`         // which of those it is in step with now (their ids)
+	Synced      time.Time `json:"synced,omitzero"` // its last exchange with one of them
+}
+
+// about: this deployment's facts now
+func (pl *peerLayer) about() *deploymentAbout {
+	a := &deploymentAbout{Kind: here.Kind, Version: buildVersion, Build: os.Getenv("PUNG_APP_BUILD"), InStep: []string{}}
+	if pl.h != nil {
+		a.Instruments = len(scanModules(pl.h.modulesDir))
+	}
+	if pl.sync != nil {
+		pl.sync.mu.Lock()
+		a.Files = len(pl.sync.files)
+		for id, st := range pl.sync.state {
+			if st == nil {
+				continue
+			}
+			if st.State == "in step" {
+				a.InStep = append(a.InStep, id)
+			}
+			if st.At.After(a.Synced) {
+				a.Synced = st.At.UTC()
+			}
+		}
+		pl.sync.mu.Unlock()
+		sort.Strings(a.InStep)
+	}
+	return a
 }
 
 // standingSaid: what pung.live answers
@@ -199,7 +245,8 @@ func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error)
 		// was answered last); it still hears where the others are, and calls them
 		me.Addrs, me.Port = nil, 0
 	}
-	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Addrs: me.Addrs, Port: me.Port}
+	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Addrs: me.Addrs, Port: me.Port,
+		About: pl.about()}
 	raw, err := json.Marshal(ask)
 	if err != nil {
 		return false, err

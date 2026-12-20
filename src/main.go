@@ -134,6 +134,9 @@ func main() {
 	// the player's presets: on a computer in the data folder, which an update leaves (presetkeep.go); moved there
 	// by the Pung that does the work, before a module is loaded and before Pung answers anybody
 	presetsAt := presetsDir(soundsBase(base))
+	if presetsInData { // (an iPad: the library in its data folder, the App Group's: place_ios.go)
+		presetsAt = presetsDir(*data)
+	}
 	if presetsOutside {
 		if !child && *writeClassesTo == "" {
 			presetsAt = keepPresets(base, *data, linkPresets)

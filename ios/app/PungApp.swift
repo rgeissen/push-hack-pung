@@ -10,17 +10,84 @@ import WebKit
 
 @main
 struct PungApp: App {
+    @Environment(\.scenePhase) private var phase
     init() {
+        SyncInBackground.register()   // (before the app finishes launching, as iOS wants it)
         // (a UI test's run plays in a folder of its own, made fresh: the player's rack is never touched by it)
         let testing = ProcessInfo.processInfo.arguments.contains("-pung-uitest")
         if testing { try? FileManager.default.removeItem(at: PungEngine.group.appendingPathComponent("PungAppUITest")) }
+        // (offline in a test, unless the test gives it a stage to join: ios/rack-uitests, testAnIPadJoinsItsPlayersAccount)
+        let staged = ProcessInfo.processInfo.environment["PUNG_ACCOUNT_URL"] != nil
         PungEngine.start(data: testing ? "PungAppUITest" : "PungApp", appBundle: Bundle.main.bundleURL, port: 7812,
-                         offline: testing, playsDefaultRack: true)
+                         offline: testing && !staged, playsDefaultRack: true)
         RackAudio.shared.start()
         RackMIDI.shared.start()
     }
     var body: some Scene {
-        WindowGroup { RackScreen(store: RackStore(base: "/api/rack")) }
+        WindowGroup { AppRoot() }
+            .onChange(of: phase) { _, p in
+                if p == .background { SyncInBackground.schedule() }
+                if p == .active { SyncMonitor.shared.start() } else { SyncMonitor.shared.stop() }
+            }
+    }
+}
+
+/// the app's window: its Rack (native) and the iPad's own deployment site, the sections of Pung's own page that every
+/// Pung has, in that page's order (docs/PUNG-IOS.md, 5a: consistency across deployments, the owner's imperative)
+struct AppRoot: View {
+    enum Tab: Hashable { case rack, page(PageSection) }
+    @State private var tab = Tab.rack
+    @State private var store = RackStore(base: "/api/rack")
+    @ObservedObject private var join = SyncJoin.shared
+
+    var body: some View {
+        tabs
+            .tint(RackLook.sound)
+            .sheet(isPresented: Binding(get: { join.step == .explaining || join.step == .joining }, set: { if !$0 && join.step == .explaining { join.cancel() } })) {
+                SyncExplain()
+            }
+            .alert(alertTitle, isPresented: Binding(get: { alertTitle != "" }, set: { if !$0 { join.cancel() } })) {
+                Button("OK", role: .cancel) { join.cancel() }
+            } message: { Text(alertText) }
+            // pung.live's "Open in the Pung app" (Deployments, on this iPad): the app at Setup's Sharing
+            .onOpenURL { url in
+                if url.scheme == PungSite.callbackScheme, url.host == "setup" { tab = .page(.setup) }
+            }
+            .onAppear {
+                PageHost.shared.onMessage = { m in
+                    if m["do"] as? String == "join" { SyncJoin.shared.start() }
+                }
+            }
+    }
+
+    @ViewBuilder private var tabs: some View {
+        let t = TabView(selection: $tab) {
+            page(.live)
+            RackScreen(store: store, openSync: { tab = .page(.setup) })
+                .tabItem { Label("Rack", systemImage: "square.stack.3d.up") }.tag(Tab.rack)
+            ForEach([PageSection.instruments, .presets, .stacks, .setup]) { page($0) }
+        }
+        if #available(iOS 18.0, *) { t.tabViewStyle(.sidebarAdaptable) } else { t }
+    }
+
+    private func page(_ s: PageSection) -> some View {
+        PageTab(section: s).ignoresSafeArea(edges: .bottom)
+            .tabItem { Label(s.title, systemImage: s.symbol) }.tag(Tab.page(s))
+    }
+
+    private var alertTitle: String {
+        switch join.step {
+        case .joined: "In step"
+        case .failed: "Not joined"
+        default: ""
+        }
+    }
+    private var alertText: String {
+        switch join.step {
+        case .joined(let name): "This iPad is in \(name)'s account now. It keeps your presets, stacks, racks and samples in step with your other Pungs by itself."
+        case .failed(let why): why
+        default: ""
+        }
     }
 }
 

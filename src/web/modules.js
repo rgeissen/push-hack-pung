@@ -12,8 +12,8 @@
   "use strict";
   // MAC: this page is a Pung's own, on a computer, a Mac or a PC (web.go says so in the page it serves; never
   // on pung.live); HERE: its name in a sentence
-  const MAC = ["mac", "pc", "linux"].includes(document.documentElement.dataset.kind);
-  const HERE = { pc: "PC", linux: "Linux computer" }[document.documentElement.dataset.kind] || "Mac";
+  const MAC = ["mac", "pc", "linux", "ipad"].includes(document.documentElement.dataset.kind);
+  const HERE = { pc: "PC", linux: "Linux computer", ipad: "iPad" }[document.documentElement.dataset.kind] || "Mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // THE WORDS (the owner, 2026-11-30). An INSTRUMENT is the thing that is
@@ -41,6 +41,10 @@
   // installed, updated and removed in Schwung Manager, where each has its page; Pung lists them and keeps
   // their files in step, and installs nothing
   const MOVE = !PUBLIC && document.documentElement.dataset.kind === "move";
+  // IPAD: Pung in the Pung app on an iPad (docs/PUNG-IOS.md). Its instruments are the app's own, built into it (App
+  // Review 2.5.2: nothing native is installed afterwards): none is installed, updated or removed here; a new one, or a
+  // new version, comes with an update of the app.
+  const IPAD = !PUBLIC && document.documentElement.dataset.kind === "ipad";
   const schwungPage = (x) => `http://${location.hostname}:7700/modules/${encodeURIComponent(x.id)}`;
   // what Pung itself offers on a Move: an instrument of its own, built for the Move and named in the Move's catalog
   // (Vivace). Its row has Install or Update, and Pung Sync puts it among Schwung's instruments (movemodules.go);
@@ -263,6 +267,11 @@
     }
     if (m.down) { s.innerHTML = m.applying ? `<span class="warn">Pung is starting again…</span>` : ""; return; }
     if (!d) { s.textContent = ""; return; }
+    if (IPAD) {
+      const n = (d.modules || []).filter((x) => x.installed).length;
+      s.textContent = `${n} instrument${n === 1 ? "" : "s"} in the Pung app on this iPad · new ones come with updates of the app`;
+      s.title = ""; return;
+    }
     if (MOVE) {
       const n = (d.modules || []).filter((x) => x.installed).length, o = (d.modules || []).filter((x) => moveOffers(x)).length;
       s.textContent = `${n} instrument${n === 1 ? "" : "s"} in Schwung on this Move` + (o ? ` · ${o} of Pung's own to install or update` : "");
@@ -403,6 +412,7 @@
   // or in a module's sheet): that is done on a deployment's own page, one press away in the place switcher
   function action(x) {
     if (PUBLIC) return "";
+    if (IPAD) return x.installed ? `<span class="done" title="It comes with the Pung app: a new version arrives with an update of the app">In the app</span>` : "";
     if (MOVE && !moveOffers(x)) return `<a class="act" href="${esc(schwungPage(x))}" target="schwung-manager" rel="noopener" title="${x.restart ? esc(MOVE_RESTART) + " " : ""}Its page in Schwung Manager: installed, updated and removed there">${x.restart ? "After the next start · " : ""}In Schwung ↗</a>`;
     const j = x.job;
     if (j && !["done", "failed"].includes(j.state)) {
@@ -679,6 +689,8 @@
     if (PUBLIC && runsOf(x).length) facts.push(["Runs on", runsOf(x).map((k) => RUNS[k].says).join("; ")]);
     if (MOVE) facts.push(["On this Move", x.installed ? "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."
       : "Not on this Move yet. It is one of Pung's own instruments, built for the Move: Install puts it among Schwung's instruments, and Schwung plays it in its slots."]);
+    if (IPAD) facts.push(["On this iPad", x.installed ? "It comes with the Pung app. A new version arrives with an update of the app, from the App Store."
+      : "Not in the Pung app on an iPad yet."]);
     if (MOVE && x.restart) facts.push(["Updated", MOVE_RESTART]);
     else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it on your Move and in Pung move between the two, with Pung Sync for Ableton Move."]);
     else if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);
@@ -709,7 +721,7 @@
       ${assetsSection(x)}
       ${x.job && x.job.state === "failed" ? `<p class="err" role="alert">${esc(x.job.error)}</p>` : ""}
       <div class="sheet-actions">
-        ${x.managed && !PUBLIC && !MOVE ? (x.job && !["done", "failed"].includes(x.job.state)
+        ${x.managed && !PUBLIC && !MOVE && !IPAD ? (x.job && !["done", "failed"].includes(x.job.state)
           // (never beside its own install or update: the server refuses it too)
           ? `<span class="wt-waits">${window.PungWait ? PungWait.strip({ state: "waits", verb: "Remove waits", for: `for its ${x.job.action === "install" ? "install" : "update"}`, fig: "" }) : ""}</span>`
           : `<button type="button" class="danger" id="mod-remove">Remove</button>`) : ""}

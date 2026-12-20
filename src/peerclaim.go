@@ -315,6 +315,11 @@ func claimAsk(h *Host) string {
 // program that says it falsely is on this computer or this network anyway,
 // and could call the page's own press as well.
 func letInBySignIn(r *http.Request, inNoAccount bool) bool {
+	if inProcess(r) {
+		// the app on an iPad, after its own sign-in with pung.live (docs/PUNG-IOS.md, 5a): the call comes through
+		// the in-process door, which only the app and Pung's own page in it reach - somebody at this machine
+		return true
+	}
 	if !siteOrigins[r.Header.Get("Origin")] {
 		return false
 	}

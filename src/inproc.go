@@ -5,7 +5,7 @@ package main
 // goes to Pung's own handlers here, and the answer comes back as it is written, chunk by chunk, so the endless answers
 // (the live pictures, a window's frames: Server-Sent Events) stream as they do over a socket. Only the process's own
 // web views can reach a scheme handler, so the guard against other origins and machines (guard.go) has nothing to
-// guard here: the handlers are called inside it. No port is opened on an iPad (pageListens).
+// guard here: the handlers are called inside it, as from this machine. No port is opened on an iPad (pageListens).
 
 import (
 	"bytes"
@@ -14,6 +14,17 @@ import (
 	"sync"
 	"sync/atomic"
 )
+
+// inProcKey: a request came through the in-process door (inProcess)
+type inProcKey struct{}
+
+// inProcess: the request came through the in-process door: from the app this Pung runs in, or Pung's own page in it.
+// Nothing else reaches that door (a scheme handler serves the process's own web views alone), so it is somebody at
+// this machine, as the press on a computer's own page is (peerclaim.go, letInBySignIn).
+func inProcess(r *http.Request) bool {
+	v, _ := r.Context().Value(inProcKey{}).(bool)
+	return v
+}
 
 // pageListens: Pung's page has a port of its own (every platform but an iPad: place_ios.go)
 var pageListens = true
@@ -68,13 +79,15 @@ func inProcStart(method, target string, body []byte) int {
 	if h == nil {
 		return 0
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), inProcKey{}, true))
 	req, err := http.NewRequestWithContext(ctx, method, "http://pung.local"+target, bytes.NewReader(body))
 	if err != nil {
 		cancel()
 		return 0
 	}
-	req.RemoteAddr = "in-process"
+	// (the process's own web view, or the app around it: this machine, as a page on 127.0.0.1 is - pagehome.go,
+	// fromThisMachine - so the app's own sign-in lets this iPad into its account, as a computer's does)
+	req.RemoteAddr = "127.0.0.1:0"
 	q := &inProcReq{cancel: cancel, head: http.Header{}}
 	q.cond = sync.NewCond(&q.mu)
 	inProc.mu.Lock()

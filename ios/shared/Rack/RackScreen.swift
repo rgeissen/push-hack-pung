@@ -7,6 +7,8 @@ import UIKit
 
 struct RackScreen: View {
     @State var store: RackStore
+    /// in the app: the sync mark opens Setup's Sharing (the plugin's mark says who keeps its library in step)
+    var openSync: (() -> Void)? = nil
     @State private var mode = Mode.chains
     @State private var adding: AddTarget?
     @State private var settings: RackChain?
@@ -69,9 +71,12 @@ struct RackScreen: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
-            Text(footer).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10)
-                .background(RackLook.panel)
+            VStack(alignment: .leading, spacing: 6) {
+                SyncMark(open: openSync).tint(RackLook.fg)
+                Text(footer).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10)
+            .background(RackLook.panel)
         }
         .tint(RackLook.raise2)   // (the chosen chain on a quiet ground: its words keep their own colours)
         .navigationTitle(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")

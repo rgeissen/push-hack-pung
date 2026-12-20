@@ -12,9 +12,15 @@
 (function () {
   "use strict";
   // MAC: this Pung runs on a computer, a Mac, a PC or a Linux computer (web.go says so in the page it serves): there is no Push to name or to turn
-  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc" || ON === "linux";
+  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc" || ON === "linux" || ON === "ipad";
+  // the Pung app on an iPad shows this page as its sections (Live, Instruments, Presets, Stacks, Setup) beside its own
+  // native Rack: the same page every Pung has, with no bar of its own there (the app's tabs are it), and joining an
+  // account by the app's own sign-in (docs/PUNG-IOS.md, 5a). The app says so by the message handler it gives the page.
+  const APP = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pungApp);
+  const toApp = (m) => { try { window.webkit.messageHandlers.pungApp.postMessage(m); } catch (e) { /* not in the app */ } };
+  if (APP) document.documentElement.classList.add("in-app");
   // HERE: the computer's name in a sentence ("this Mac", "this PC", "this Linux computer"), and in the page's .here-name
-  const HERE = ON === "pc" ? "PC" : ON === "linux" ? "Linux computer" : "Mac";
+  const HERE = ON === "pc" ? "PC" : ON === "linux" ? "Linux computer" : ON === "ipad" ? "iPad" : "Mac";
   document.querySelectorAll(".here-name").forEach((e) => (e.textContent = HERE));
   // WHAT: this deployment in a sentence ("this Push", "this Move", "this Mac")
   const WHAT = MAC ? HERE : ON === "move" ? "Move" : "Push";
@@ -1298,6 +1304,16 @@
     try { st = await api("/api/peers"); } catch (e) { card.hidden = true; return; }
     card.hidden = false;
     await claimAsked();
+    if (APP) {
+      // in the app: its own sign-in, here and now (no browser, no address to type: the sign-in is the press)
+      const reg = $("peers-register");
+      reg.textContent = "Sign in with pung.live";
+      reg.removeAttribute("target");
+      reg.href = "#setup";
+      reg.onclick = (e) => { e.preventDefault(); toApp({ do: "join" }); };
+      const note = $("peers-none").querySelector(".note");
+      if (note) note.textContent = "Sign in with your pung.live account and this " + HERE + " joins it. From then on it keeps your presets, stacks, racks and samples in step with your other Pungs, directly between them on your home network. Nothing is ever replaced or removed.";
+    }
     $("peers-none").hidden = !!st.registered;
     $("peers-some").hidden = !st.registered;
     clearTimeout(peersTimer);
@@ -1319,6 +1335,7 @@
       const ok = st.on && (p.state === "in step" || p.state === "calls");
       return `<li class="${ok ? "ok" : ""}"${why ? ` title="${esc(why)}"` : ""}><span class="dot" aria-hidden="true"></span><b>${esc(p.name)}</b><span class="what">${esc(say)}</span></li>`;
     }).join("") : `<li><span class="what">No other deployment is in your account yet: add one on pung.live.</span></li>`;
+    if (APP) toApp({ do: "peers", registered: true, on: !!st.on, peers: peers.map((p) => ({ name: p.name, state: p.state })) });
     const d = st.doing, rec = (st.recent || [])[0];
     let line = "";
     if (d) line = (d.in ? "Taking " : "Giving ") + d.name + (d.in ? " from " : " to ") + d.peer + ": " + Math.floor(100 * d.done / Math.max(1, d.size)) + " % of " + sizeOf(d.size) + (d.files ? ", " + d.files + " more after it" : "");
@@ -1329,7 +1346,7 @@
       loadPeers();
     };
     $("peers-leave").onclick = async () => {
-      if (!window.confirm("Leave? This deployment stops synchronizing with your others. Its files stay. To join again, open pung.live's Deployments, signed in.")) return;
+      if (!window.confirm("Leave? This deployment stops synchronizing with your others. Its files stay. To join again, " + (APP ? "sign in here." : "open pung.live's Deployments, signed in."))) return;
       try { await post("/api/peers/leave", {}); } catch (e) { toast("That did not work.", true); }
       loadPeers();
     };

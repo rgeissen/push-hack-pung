@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Pung app's own keys (the rest is generated: ios/gen-project.py). Pung Sync on an iPad (docs/PUNG-IOS.md, 5a):
+     the local network, said in the player's words; the background refresh that keeps the library in step. -->
+<plist version="1.0">
+<dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Pung finds your other Pungs on this network, your Mac, PC or Push, and keeps your presets, stacks, racks and samples in step with them, directly between them.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array><string>live.pung.sync</string></array>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>live.pung.ios</string>
+		<key>CFBundleURLSchemes</key><array><string>live.pung.ios</string></array>
+	</dict></array>
+	<key>UIBackgroundModes</key>
+	<array><string>audio</string><string>fetch</string></array>
+</dict>
+</plist>

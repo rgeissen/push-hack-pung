@@ -119,9 +119,19 @@ func TestStandingLeavesAMemberAlone(t *testing.T) {
 	raw, _ := json.Marshal(a)
 	var doc map[string]any
 	json.Unmarshal(raw, &doc) //nolint:errcheck
-	for k := range doc {
+	for k, v := range doc {
 		switch k {
 		case "v", "member", "at", "account", "addrs", "port":
+		case "about":
+			// the deployment's facts for its own panel (site privacy.html, "Your account", says them): these and no
+			// more - nothing of a file, of a sound or of its player
+			for f := range v.(map[string]any) {
+				switch f {
+				case "kind", "version", "build", "instruments", "files", "in_step", "synced":
+				default:
+					t.Errorf("the question's facts carry %q", f)
+				}
+			}
 		default:
 			t.Errorf("the question carries %q", k)
 		}

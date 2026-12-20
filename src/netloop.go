@@ -411,7 +411,14 @@ func (n *network) noteWant(sha string, err error) {
 
 // get: one package from whichever member has it. The store checks the
 // checksum as it arrives, so what lands is that package or nothing.
+// errIPadTakesNoPackage: an iPad's answer to any package (docs/PUNG-IOS.md, 5a)
+var errIPadTakesNoPackage = errors.New("an iPad takes no package: its instruments come with the app")
+
 func (n *network) get(ctx context.Context, sha string, size int64) error {
+	if onIOS {
+		// nothing native reaches an iPad but with the app (App Review 2.5.2): its instruments are the app's own
+		return errIPadTakesNoPackage
+	}
 	if n.st.has(sha) {
 		return nil
 	}

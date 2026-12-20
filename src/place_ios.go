@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func homeDir() string {
@@ -39,7 +40,14 @@ func listenAddr(port int) string { return fmt.Sprintf("127.0.0.1:%d", port) }
 
 const loopbackOnly = true
 
+// soundsBase: the folder whose presets/ is the sound store. On an iPad that is Pung's data folder (its presets/, the
+// App Group's library the app and the plugin share: ios/shared/PungEngine.swift), never the app's bundle, which an
+// iPad keeps read-only (the simulator does not: a preset taken from a peer was written into the bundle there and lost
+// to the library, 2026-12-20, ios/run-synctest.sh). main takes it from -data (presetsInData): Go reads the process's
+// environment once, when the library loads, before the app sets PUNG_DATA, so that is not seen here.
 func soundsBase(exeDir string) string { return exeDir }
+
+const presetsInData = true
 
 // the instruments are the app's own: no catalog is fetched to install from (packAddress empty)
 const packPlatform = "ios-arm64"
@@ -57,7 +65,10 @@ const serviceLog = ""
 // the framework that stands for a module's library in the app (ios/embed-instruments.sh names it, src/iosdl.h opens it):
 // <app>/modules/<kind>/<id>/.../<file>.so -> <app>/Frameworks/PM_<id>_<file>.framework/PM_<id>_<file>
 func init() {
-	releaseURL = ""     // (the App Store updates Pung on an iPad, and says so itself)
+	releaseURL = "" // (the App Store updates Pung on an iPad, and says so itself)
+	// the first standing question soon after a start: an app runs while its player looks at it, and its facts are what
+	// its panel on pung.live shows (an iPad has no address a browser may ask: peerstanding.go, about)
+	standingFirst = 15 * time.Second
 	pageListens = false // (the windows reach Pung in the process: inproc.go; another app could hold a port, or knock on it)
 	iosLibrary = func(p string) string {
 		p = filepath.Clean(p) // (modules/chain/../sound_generators/...: as src/iosdl.h reads it)

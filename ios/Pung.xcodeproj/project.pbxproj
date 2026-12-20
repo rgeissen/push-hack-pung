@@ -32,6 +32,26 @@
 			isa = PBXBuildFile;
 			fileRef = ED07DD88834F835B86762C5B;
 		};
+		343EAEF1D4260A8693F32EB8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = PageHost.swift;
+			sourceTree = "<group>";
+		};
+		501E1348D9BDB079B65E175E = {
+			isa = PBXBuildFile;
+			fileRef = "343EAEF1D4260A8693F32EB8";
+		};
+		131E698F4ED3483644FB67C1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Sync.swift;
+			sourceTree = "<group>";
+		};
+		11772F50B5C088DB1476575E = {
+			isa = PBXBuildFile;
+			fileRef = "131E698F4ED3483644FB67C1";
+		};
 		A9E37E3CE1595DBF2F4DD155 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -92,10 +112,26 @@
 			isa = PBXBuildFile;
 			fileRef = E2175A1F9064F20804AE2D06;
 		};
+		44556CB12D332872B80D954A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/SyncMark.swift";
+			sourceTree = "<group>";
+		};
+		A273F7617178FFFA84DA4ED8 = {
+			isa = PBXBuildFile;
+			fileRef = "44556CB12D332872B80D954A";
+		};
 		771F416CCE24F434A73CCE86 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
 			path = app.entitlements;
+			sourceTree = "<group>";
+		};
+		0476C6C48A09767E4F2D1FF8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
 			sourceTree = "<group>";
 		};
 		68D08306F1BF768993B459B6 = {
@@ -103,13 +139,17 @@
 			children = (
 				"50D57689D9B6E37A035A7002",
 				ED07DD88834F835B86762C5B,
+				"343EAEF1D4260A8693F32EB8",
+				"131E698F4ED3483644FB67C1",
 				A9E37E3CE1595DBF2F4DD155,
 				A9410DCDC453B8582421EDD6,
 				CBDCC149F779DCA578148F30,
 				C298FA61E85D001B5B09C66E,
 				F222449577AE1B4E659CBDE0,
 				E2175A1F9064F20804AE2D06,
+				"44556CB12D332872B80D954A",
 				"771F416CCE24F434A73CCE86",
+				"0476C6C48A09767E4F2D1FF8",
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -119,12 +159,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				"059E26CD2EAAFDDD03132206",
+				"501E1348D9BDB079B65E175E",
+				"11772F50B5C088DB1476575E",
 				"6D26405CD795234B7FDF8F98",
 				BB680045FAB45E07BD497664,
 				"55CC0B6DB87917BCD5F8DD81",
 				C579C8520A2798E05F8E0907,
 				"6451BBA752565704CED5F875",
 				"9BAEF74D442CC4D5FB513751",
+				A273F7617178FFFA84DA4ED8,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,7 +206,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Pung;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIBackgroundModes = audio;
+				INFOPLIST_FILE = "app/Info.plist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/Pung-Bridging.h";
@@ -196,7 +239,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Pung;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIBackgroundModes = audio;
+				INFOPLIST_FILE = "app/Info.plist";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/Pung-Bridging.h";
@@ -313,6 +356,16 @@
 			isa = PBXBuildFile;
 			fileRef = "0AB478A13C71488E65372544";
 		};
+		3074F16E61A21B759790C693 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/SyncMark.swift";
+			sourceTree = "<group>";
+		};
+		889339E68149D928B5232C9D = {
+			isa = PBXBuildFile;
+			fileRef = "3074F16E61A21B759790C693";
+		};
 		A17E81AB04E57C69B51A7D31 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -337,6 +390,7 @@
 				"58217762A75A92F407673C68",
 				C24D031F568A8D892F699F95,
 				"0AB478A13C71488E65372544",
+				"3074F16E61A21B759790C693",
 				A17E81AB04E57C69B51A7D31,
 				C59723793C94C4BFA1CF1358,
 			);
@@ -356,6 +410,7 @@
 				"4C684DD680333508C1042E83",
 				"7C7D2D9F1E8662C2154BE413",
 				"5237F21DDE218C14C74389A6",
+				"889339E68149D928B5232C9D",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

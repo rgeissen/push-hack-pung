@@ -27,7 +27,8 @@ import (
 
 // peerLayer: the three parts, as the Host holds them
 type peerLayer struct {
-	pair   pairState // the code on the screen, while in no account (pair.go)
+	ctx    context.Context // the layer's life (startPeersOn): what it does in the background ends with it
+	pair   pairState       // the code on the screen, while in no account (pair.go)
 	h      *Host
 	ps     *peerSet
 	pn     *peerNet
@@ -183,6 +184,12 @@ func (h *Host) startPeers(ctx context.Context, pagePort int, homeOnly bool, inCh
 		host = "127.0.0.1" // (only its number: closed below)
 	}
 	ln, port := peerListen(h.dataDir, pagePort, host)
+	if onIOS && ln != nil {
+		// an iPad only calls (docs/PUNG-IOS.md, 5a): it cannot know its home network as a computer does, an app is
+		// not there to answer when iOS suspends it, and a port nobody may call spends nothing
+		ln.Close()
+		ln, port = nil, 0
+	}
 	if ln == nil {
 		log.Printf("peers: no port for this deployment's peers: it calls them and is not called")
 	}
@@ -315,7 +322,7 @@ func (h *Host) startPeersOn(ctx context.Context, ln net.Listener, port int) erro
 		}
 	}
 	ps.allowed = claims.allows // (a grant of an account let in at the machine is taken: peers.go, takeGrantLocked)
-	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: claims, wantNow: make(chan struct{}, 1)}
+	h.peers = &peerLayer{h: h, ps: ps, pn: pn, sync: s, claims: claims, wantNow: make(chan struct{}, 1), ctx: ctx}
 	// the open instrument network answers on the same port, with an
 	// authorization of its own: a stranger with pung.live's network grant
 	// (network.go). One identity, one certificate, two tiers.
@@ -491,6 +498,17 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		if err := pl.ps.register(in.Deployments, in.Grant); err != nil {
 			fail(w, 403, "%v", err)
 			return
+		}
+		// just let in: pung.live hears where it is and what it says of itself now, not at the next half hour (an
+		// iPad's panel on Deployments is drawn from that alone: peerstanding.go, about)
+		if ctx := pl.ctx; ctx != nil {
+			pl.background(func() {
+				select {
+				case <-ctx.Done():
+				case <-time.After(standingAfterJoin):
+					pl.standingRound(ctx)
+				}
+			})
 		}
 		writeJSON(w, 200, pl.sync.status())
 	}))

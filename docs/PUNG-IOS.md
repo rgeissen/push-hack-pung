@@ -103,6 +103,55 @@ measured on the iPad with a full rack, not assumed. In the app: background audio
 - **Local network**: the peer tier needs iOS's permission (`NSLocalNetworkUsageDescription`, `NSBonjourServices`); the
   app says why before iOS asks, once, at the moment the player turns the inner circle on.
 
+### 5a. Pung Sync on an iPad: the design (the owner, 2026-12-20: "world class ... remove friction"; "I also expect an
+iPad specific deployment site")
+
+Counted in what a player does, the whole of it is **one tap and one sign-in they may already have**:
+
+1. **Joining: one tap.** Nothing is asked when the app first opens: the Rack plays offline. In the app's Sync page
+   (and once, quietly, under the Rack: "Keep your sounds in step with your other Pungs") one button: **Sign in with
+   pung.live**. It opens pung.live in iOS's own sign-in sheet (`ASWebAuthenticationSession`, sharing Safari's
+   cookies: a player signed in on pung.live in Safari is through with iOS's "Continue" alone). pung.live's page for it
+   (`connect.html`) signs in if needed (Google, GitHub, an address), adds this iPad to the account and hands it back
+   in the same motion: no "Add this iPad?" question, the sign-in is the press (the rule of 2026-12-04: a sign-in on
+   the machine itself lets a computer in). The grant comes back to this app alone (the session's own callback, not a
+   URL any app could claim), and the app gives it to its Pung (`/api/peers/register`, in the process: this machine).
+2. **Local network: said before iOS asks.** The next screen says, in one sentence, that Pung finds the player's
+   other Pungs on this Wi-Fi and that iOS will ask once; then iOS asks (`NSLocalNetworkUsageDescription`). A no is
+   respected and said where it matters ("Pung may not reach your other Pungs: Settings, Pung, Local Network").
+3. **Then nothing, ever.** The iPad calls its other Pungs directly (the free peer tier: presets, stacks, racks,
+   samples; a later edit wins, a deletion stays away). It opens no port of its own (it cannot know its home network
+   the way a computer does, and an iPad that only calls is safer and spends no battery listening); the others
+   answer it. It synchronizes when the app opens, while it runs, and in iOS's background refresh when iOS grants it
+   (`BGAppRefreshTask`). What the plugin saves inside a host lands in the one library (the App Group) and goes out
+   with the app's next round.
+4. **What never travels to an iPad**: an instrument (App Review 2.5.2: the app carries them; the open network takes
+   and offers no package on an iPad) and an emulator's firmware (no emulators here).
+5. **The open instrument network**: on as on every Pung in an account; presets and stacks by the player's yes
+   (the same two switches), modules never.
+
+**The iPad's own deployment site, in two places.**
+- *In the app*, the iPad's own pages, as every Pung has its own page (a Push's and a Mac's at their address): a
+  sidebar with **Rack** (Split), **Library** (presets, stacks, racks kept), **Instruments** (what this iPad carries,
+  with makers and licences), **Sync** (the account, the player's other Pungs and how each stands, what came and went
+  lately, the open network's switches, leaving), **This iPad** (Pung's version, storage, audio, MIDI).
+- *On pung.live*, the iPad in the player's Deployments as a deployment of its own kind ("iPad", its own pictogram).
+  pung.live cannot reach an iPad (it has no address a browser can call), so the iPad tells the account service a few
+  facts of itself in the standing question it asks anyway (its certificate proves who asks): Pung's version and build,
+  how many instruments it carries, when it last synchronized and with whom. The Deployments page draws the iPad's
+  panel from those: no question to the iPad, nothing about files. On an iPad, "Open in the Pung app".
+
+**What a player sees of it, always**: a sync mark in the Rack's toolbar (in step, bringing something in, not
+reachable, not signed in), the Sync page on a tap; in the plugin, a quiet line under the chains ("In step through the
+Pung app, 2 min ago") read from the app's last round in the App Group.
+
+**How it is held** (production grade, as every release): Go tests for each new rule (an in-process registration is
+this machine; an iPad takes and offers no package; the facts an iPad reports, and the account keeps), the account
+service's tests (the connect flow, an `ipad` kind, a report kept and returned), the stage (`site/tests/stage`: the
+real account service and Mac Pungs) with the iPad simulator's app in the same account, a preset made on the Mac in
+the iPad's library and one made in the iPad's plugin on the Mac, the sign-in sheet driven by a UI test, and
+pung.live's Deployments page showing the iPad (pointer test).
+
 ### 6. What a player meets first
 
 Opening the Pung Rack in a host shows the Rack at once (native, no waiting page) with one chain and the browser open on
@@ -388,3 +437,43 @@ steps: the listing, the privacy answers, the age rating).
 - **TestFlight build 4 uploaded (2026-12-20, 00:16)**: everything above (racks per instance, no port, transport,
   automation, presets, the native face, an iPad no longer a Push). On the owner's iPad not yet seen. The next upload is
   build 5 (`ios/BUILD_NUMBER`).
+- **Pung Sync on an iPad, built (2026-12-20; the design is 5a).**
+  - *Core*: the in-process door is this machine and the press (`inProcess`, `letInBySignIn`; the app's own sign-in
+    lets the iPad into its account as a computer's does), an iPad opens no peer port (it calls), takes no package
+    (`errIPadTakesNoPackage`), and every deployment tells pung.live its facts with the standing question (`about`:
+    kind, version, build, instruments, files, in step with whom, last exchange), asked at once after a join
+    (`standingAfterJoin`). The page knows an iPad (`data-kind="ipad"`: a computer named "iPad", `not-ipad` for Live's
+    and Max for Live's and installing's cards) and the app (`APP`: no bar of its own, its sign-in, instruments "In the
+    app"). Tests: `TestAnInProcessRequestIsThisMachine`, `TestTheAppsOwnSignInLetsTheIPadIn`, `TestAnIPadTakesNoPackage`,
+    `TestADeploymentSaysItsFactsWithTheStandingQuestion`, the standing test naming the allowed facts.
+  - *The app*: its tabs are Pung's own page's (Live, Rack, Instruments, Presets, Stacks, Setup), the Rack native, the
+    others the one page in one web view moved between them (`PageHost`, its dialogs native, links out to Safari);
+    Setup's "Sign in with pung.live" opens `ASWebAuthenticationSession` on pung.live's `connect.html`, which signs in
+    (or is signed in already, through Safari's sign-in: then nothing is asked), adds the iPad to the account and hands
+    the grant back (`live.pung.ios://joined#…`); "One more thing" says what iOS will ask for the local network; the
+    app registers its Pung. `SyncMonitor` writes how it stands into the App Group (`Pung/sync.json`) for the Rack's
+    foot in the app and in the plugin (`SyncMark`); background refresh (`live.pung.sync`); pung.live's "Open in the
+    Pung app" opens Setup (`CFBundleURLTypes`).
+  - *pung.live* (site, branch `ipad-sync`): the `ipad` kind (and `linux`, which was missing: a Linux Pung was filed as a
+    Push), the facts kept and cleaned (`aboutNow`), a provider's sign-in going on to `connect.html` only (`oauthNext`),
+    the connect page, the iPad on Deployments (its pictogram, its panel from its facts, "Open in the Pung app" on an
+    iPad, the Add dialog's iPad choice), the privacy page saying what is kept. Tests:
+    `TestAnIPadSaysItselfWithTheStandingQuestion`, `TestASignInGoesOnOnlyToTheConnectPage`.
+  - *Held end to end on the stage* (`ios/run-synctest.sh`: the real account service, the staging site, Bo's two Mac
+    Pungs, the iPad simulator's app joining through the sign-in sheet; `site/tests/stage/ipad.py`: Deployments in
+    WebKit, 7 of 7). **What the stage found**: the app's registration was not taken as the press (no `Origin`: the
+    in-process door is now the press); the iPad's presets were kept inside the app's bundle (read-only on an iPad:
+    `presetsInData`); and **Go reads the environment once, when the library loads, before the app sets `PUNG_DATA`**:
+    nothing on an iPad may depend on a variable the Swift side sets (`-data` and the other flags carry it).
+  - *Both ways in, held* (2026-12-20, night): from a clean start (the sheet's Safari cookies gone, nobody signed in:
+    the e-mail and password typed in pung.live's own form, iOS's "Save Password?" answered) and signed in already
+    (nothing typed): 6 of 6 each, the UI test passing. The faults on the way were the test's: the "Save Password?"
+    alert is the APP's (`live.pung.ios`), and answered through the sheet's process XCTest took it for an interruption
+    and failed the tap; a field the page focuses itself may not take a tap while the sheet slides in. The app logs how
+    a sign-in ended (`pung sync: sign-in ended`, the app's log), so a player's "it did nothing" has an answer.
+    `synccheck.py` takes earlier runs' iPads out of Bo's account first (each run is a new identity: eleven had piled
+    up and the Rack's foot said "1 of 11 in step").
+  - *Apple's audit over the Rack with the tabs*: the sync mark's target was 18 points high (44 now); iOS's tab bar
+    reports "Dynamic Type partially unsupported" once per tab with no element (it shows the Large Content Viewer
+    instead), said and not counted. Once in three runs the add sheet reported two "Dynamic Type unsupported" findings
+    with no element, gone in the two runs after: not explained, and counted if they come back.

@@ -170,6 +170,9 @@
 
   // signIn: no account yet: both circles need one
   function signIn(n) {
+    // in the Pung app on an iPad: its own sign-in, here (app.js, APP; docs/PUNG-IOS.md, 5a)
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pungApp)
+      return `<p class="note">It needs an account: <a href="#setup" onclick="event.preventDefault(); window.webkit.messageHandlers.pungApp.postMessage({ do: 'join' })">sign in with pung.live</a>, then switch this on.</p>`;
     return `<p class="note">It needs an account: <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">sign in on pung.live ↗</a> and add this deployment, then switch this on.</p>`;
   }
 

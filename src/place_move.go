@@ -38,6 +38,8 @@ func pushFolders(data string) {}
 
 // soundsBase: the folder whose presets/ is the sound store: Schwung's, not
 // the folder Pung's program is in
+const presetsInData = false // (an iPad's only: place_ios.go)
+
 func soundsBase(exeDir string) string { return moveSchwungHome }
 
 // packPlatform: the instrument catalog this Pung takes (modpack.go). On a Move the instruments are Schwung's to

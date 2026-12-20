@@ -52,6 +52,8 @@ func listenAddr(port int) string { return fmt.Sprintf("127.0.0.1:%d", port) }
 const loopbackOnly = true
 
 // soundsBase: the folder whose presets/ is the sound store: Pung's own
+const presetsInData = false // (an iPad's only: place_ios.go)
+
 func soundsBase(exeDir string) string { return exeDir }
 
 // packPlatform: the module pack this Pung takes (modpack.go): a module is a
