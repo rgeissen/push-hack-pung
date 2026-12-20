@@ -207,8 +207,9 @@ func (u *surface) drawClaim(img *image.NRGBA, c *claim) {
 	// emulator's ROM), its samples and the other files it keeps, and the
 	// presets - never the Push's own firmware, which is Ableton's and which
 	// Pung does not touch
-	label(img, left, 104, "ITS DEPLOYMENTS WOULD THEN KEEP YOUR PUNG INSTRUMENTS' FIRMWARE,", cDim, -1)
-	label(img, left, 120, "SAMPLES AND PRESETS IN STEP. NOTHING OF YOURS HAS GONE ANYWHERE YET.", cDim, -1)
+	// (the same words as every Pung's page, 2026-12-20: "instrument files" are an instrument's firmware and samples)
+	label(img, left, 104, "ITS PUNGS WOULD THEN KEEP YOUR PRESETS, STACKS, RACKS AND INSTRUMENT", cDim, -1)
+	label(img, left, 120, "FILES IN STEP. NOTHING OF YOURS HAS GONE ANYWHERE YET.", cDim, -1)
 	// how long the question stands (docs/WAITING.md, rule 7): unanswered, it goes, and is asked again only by a press
 	label(img, left, scrH-12, claimStands(c.At), cDim, -1)
 

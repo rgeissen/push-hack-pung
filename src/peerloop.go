@@ -275,6 +275,7 @@ func (s *syncer) round(ctx context.Context, p peer) (v int64, left int, err erro
 		return 0, 0, errors.New("it is no longer one of this player's deployments")
 	}
 	s.ps.heard(p.ID, "", them.Hello.Addrs)
+	s.h.heardChoices(them.Hello) // (the player's choices, the newer ones: netchoice.go)
 	if them.Off {
 		s.setState(p.ID, func(st *peerState) {
 			st.State, st.Detail, st.Left, st.At = "off there", "", 0, time.Now().UTC()

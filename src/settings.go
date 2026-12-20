@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 type settings struct {
@@ -64,6 +65,15 @@ type settings struct {
 	// asked for and is refused where another asks (netproto.go).
 	ShareStacks  bool `json:"share_stacks,omitempty"`
 	SharePresets bool `json:"share_presets,omitempty"`
+	// NetRuleTold: the player has read (or answered) the one notice that the network now needs their presets shared
+	// (2026-12-20: presets are the price of the network; a Pung that was in it by itself with nothing ticked is out
+	// from the release that carries the rule, and says so once: network.go, ruleNotice)
+	NetRuleTold bool `json:"net_rule_told,omitempty"`
+	// NetChoiceAt: when the player's network choice this Pung plays by was made (netchoice.go: the choice is the
+	// player's, kept in their account; the newer one wins on every Pung of theirs). Zero: never made since then
+	NetChoiceAt time.Time `json:"net_choice_at,omitempty"`
+	// SyncChoiceAt: when the player's word on keeping their Pungs in step (NoPeerSync) was made (netchoice.go)
+	SyncChoiceAt time.Time `json:"sync_choice_at,omitempty"`
 	// ShareFactory: this deployment also names the FACTORY presets it has
 	// seen - as references, never as files (netfactory.go). Off by
 	// default, and never for a module whose files are its player's own.
@@ -166,6 +176,14 @@ func (h *Host) settingsRoutes(mux *http.ServeMux) {
 		if err != nil {
 			fail(w, 400, "%v", err)
 			return
+		}
+		// keeping the player's Pungs in step is the player's word, not this Pung's (netchoice.go): when it was said
+		// here, and pung.live and the player's other Pungs hear it now
+		if _, ok := keys["no_peer_sync"]; ok {
+			if s2, err := h.settings.update(json.RawMessage(`{"sync_choice_at":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`)); err == nil {
+				s = s2
+			}
+			defer h.choiceMade()
 		}
 		if h.ui != nil {
 			h.ui.redraw()

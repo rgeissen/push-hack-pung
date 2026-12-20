@@ -669,7 +669,7 @@ func (n *network) takeObject(ctx context.Context, kind, id string) (string, erro
 		return name, err
 	}
 	if !n.live() {
-		return "", errors.New("this deployment is not in the network")
+		return "", n.outWhy()
 	}
 	mine := n.shares()
 	if (kind == "stack" && !mine.Stacks) || (kind == "preset" && !mine.Presets) {
@@ -720,6 +720,7 @@ func (n *network) status() map[string]any {
 	sg, g := n.heldGrant()
 	held, bytes := n.st.count()
 	on, seeder, shares, signedIn := n.on(), n.seeder(), n.shares(), n.signedIn()
+	notice := n.ruleNotice(on, signedIn, g != nil)
 	n.mu.Lock()
 	out := map[string]any{
 		"ok": true, "on": on, "member": g != nil, "nick": n.self.Nick, "nick_error": n.nickErr,
@@ -728,6 +729,7 @@ func (n *network) status() map[string]any {
 		"public": n.public, "mapped": n.mapped, "listens": n.port > 0,
 		"packages": held, "bytes": bytes, "stats": n.stats,
 		"directory": netDirAddress, "index_url": indexAddress(), "recent": append([]netTransfer{}, n.recent...),
+		"rule_notice": notice,
 	}
 	if !n.lastDir.IsZero() {
 		out["announced"] = n.lastDir.UTC()

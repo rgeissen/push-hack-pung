@@ -73,13 +73,25 @@ func signedInAlone(t *testing.T, d *dep) {
 	}
 }
 
-// joinNetwork: its player is signed in (so the outer circle is on by
-// itself), with a membership pung.live signed for it (here: the test's key).
+// switchedOn: its player switches the network on on its own page (sharingRule: presets and stacks with it). A
+// signed-in Pung is out of the network until then (the owner, 2026-12-20).
+func switchedOn(t *testing.T, d *dep) {
+	t.Helper()
+	raw, _ := json.Marshal(sharingRule(d.h.settings.get(), map[string]any{"network_on": true, "network_off": false}))
+	if _, err := d.h.settings.update(raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// joinNetwork: its player is signed in and shares presets (the price of the
+// network: netOff), with a membership pung.live signed for it (here: the
+// test's key).
 func joinNetwork(t *testing.T, d *dep, nick string, shares netShares) {
 	t.Helper()
 	netSounds(d)
 	signedInAlone(t, d)
-	patch := map[string]any{"share_stacks": shares.Stacks, "share_presets": shares.Presets}
+	// (presets are the price of being in the network at all: netOff, the owner 2026-12-20; a member shares them)
+	patch := map[string]any{"share_stacks": shares.Stacks, "share_presets": true}
 	raw, _ := json.Marshal(patch)
 	if _, err := d.h.settings.update(raw); err != nil {
 		t.Fatal(err)
@@ -88,6 +100,20 @@ func joinNetwork(t *testing.T, d *dep, nick string, shares netShares) {
 		t.Fatalf("%s joins: %v", d.name, err)
 	}
 	d.h.netw.setNick(nick)
+}
+
+// sharesNothing: a deployment whose player shares no presets. Presets are the price of the network (netOff, the
+// owner 2026-12-20), so it is out of it: it may not take, and it gives nothing. Until then such a deployment was a
+// member that could look and not take.
+func sharesNothing(t *testing.T, d *dep) {
+	t.Helper()
+	raw, _ := json.Marshal(sharingRule(d.h.settings.get(), map[string]any{"share_presets": false, "share_stacks": false}))
+	if _, err := d.h.settings.update(raw); err != nil {
+		t.Fatal(err)
+	}
+	if d.h.netw.on() {
+		t.Fatalf("%s shares no presets and is still in the network", d.name)
+	}
 }
 
 // signNetGrant: pung.live's word that this deployment may be in the network
@@ -479,11 +505,11 @@ func TestSharingIsBothWaysOrNeither(t *testing.T) {
 	b := newDep(t, "B", true) // shares neither
 	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
 	joinNetwork(t, b, "Bo", netShares{})
+	sharesNothing(t, b)
 	givePreset(t, a, "free", "Fat Brass")
 	givePreset(t, b, "free", "Bo's own")
 	meet(t, a, b)
 	meet(t, b, a)
-	greetBoth(t, a, b)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -502,33 +528,27 @@ func TestSharingIsBothWaysOrNeither(t *testing.T) {
 	}
 	id := a.h.netw.offer("preset").Items[0].ID
 
-	// B shares nothing. It may LOOK (that is what makes opting in worth
-	// anything: you see exactly what you are missing)...
-	ans, err := ask(b, a, netQuery{Kind: "preset"})
-	if err != nil {
-		t.Fatalf("a deployment that shares nothing was refused a look: %v", err)
+	// B shares no presets, so B is not in the network at all (presets are its price: the owner, 2026-12-20). Until
+	// then B was a member that could look and not take; now it neither takes nor gives, and does not answer.
+	if _, err := b.h.netw.takeObject(ctx, "preset", id); err == nil {
+		t.Fatal("a deployment that shares nothing took an item")
 	}
-	if len(ans.Items) != 1 || ans.Items[0].Name != "Fat Brass" {
-		t.Fatalf("what A answered: %+v", ans.Items)
+	if _, err := a.h.netw.greet(ctx, a.h.netw.memberByID(b.h.netw.id.Fingerprint)); err == nil {
+		t.Fatal("a deployment that shares nothing answered a greeting")
 	}
-	// ...and it may not TAKE
-	if err := item(b, a, id); err == nil {
-		t.Fatal("a deployment that shares nothing was given an item")
-	} else if ne, ok := err.(*netError); !ok || ne.Code != 403 {
-		t.Fatalf("it was refused with %v", err)
-	}
-	// and A, which shares, is given nothing by B either (whatever it asks for)
 	if err := item(a, b, strings.Repeat("d", 64)); err == nil {
 		t.Fatal("a deployment that shares nothing handed an item over")
 	}
-	// B offers nothing at all, so there is nothing of its to look at
-	if ans, err := ask(a, b, netQuery{Kind: "preset"}); err != nil || len(ans.Items) != 0 {
-		t.Fatalf("a deployment that shares nothing answered %d items (%v)", len(ans.Items), err)
+	if ans, err := ask(a, b, netQuery{Kind: "preset"}); err == nil && len(ans.Items) != 0 {
+		t.Fatalf("a deployment that shares nothing answered %d items", len(ans.Items))
 	}
 
-	// B says yes: now both ways
-	raw, _ := json.Marshal(map[string]any{"share_presets": true})
+	// B says yes to presets: it is in, and it is both ways
+	raw, _ := json.Marshal(sharingRule(b.h.settings.get(), map[string]any{"share_presets": true}))
 	b.h.settings.update(raw) //nolint:errcheck
+	if !b.h.netw.on() {
+		t.Fatal("sharing presets did not bring B into the network")
+	}
 	b.h.netw.scanLibrary()
 	b.h.netw.helloChanged()
 	greetBoth(t, a, b)
@@ -947,7 +967,8 @@ func TestTheNetworkCarriesModulesEndToEnd(t *testing.T) {
 	b := newDep(t, "B", false) // it cannot be called: it only calls
 	for _, d := range []*dep{seed, a, b} {
 		netSounds(d)
-		signedInAlone(t, d) // its player signed in: the outer circle follows
+		signedInAlone(t, d) // its player signed in
+		switchedOn(t, d)    // and switched the network on (presets are its price: the owner, 2026-12-20)
 		dir.known[d.h.netw.id.Fingerprint] = "account-" + d.name
 	}
 	raw, _ := json.Marshal(map[string]any{"net_seed": true})
@@ -1034,25 +1055,26 @@ func TestTheNetworkCarriesModulesEndToEnd(t *testing.T) {
 }
 
 // A stack and a preset cross between two that share, by a press; the
-// third, which shares neither, sees them in the browser and may take none.
+// third, which shares neither, is not in the network (presets are its price:
+// the owner, 2026-12-20) and may take none. Until then it was a member that
+// saw them in the browser and could not take them.
 func TestStacksAndPresetsCrossOnlyBetweenThoseWhoShare(t *testing.T) {
 	netWorld(t)
 	a, b, c := newDep(t, "A", true), newDep(t, "B", true), newDep(t, "C", true)
 	joinNetwork(t, a, "Alex", netShares{Stacks: true, Presets: true})
 	joinNetwork(t, b, "Bo", netShares{Stacks: true, Presets: true})
 	joinNetwork(t, c, "Cas", netShares{}) // shares nothing
+	sharesNothing(t, c)
 	givePreset(t, a, "free", "Fat Brass")
 	giveStack(t, a, "Evening", []string{"free"})
 	for _, pair := range [][2]*dep{{a, b}, {b, a}, {a, c}, {c, a}, {b, c}, {c, b}} {
 		meet(t, pair[0], pair[1])
 	}
 	greetBoth(t, a, b)
-	greetBoth(t, a, c)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	a.h.netw.sayRound(ctx)
 	b.h.netw.sayRound(ctx)
-	c.h.netw.sayRound(ctx)
 
 	find := func(d *dep, name string) netObject {
 		for _, o := range netObjects(t, d) {
@@ -1062,11 +1084,9 @@ func TestStacksAndPresetsCrossOnlyBetweenThoseWhoShare(t *testing.T) {
 		}
 		return netObject{}
 	}
-	for _, d := range []*dep{b, c} {
-		for _, name := range []string{"Fat Brass", "Evening"} {
-			if find(d, name).ID == "" {
-				t.Fatalf("%s cannot see %s in the network", d.name, name)
-			}
+	for _, name := range []string{"Fat Brass", "Evening"} {
+		if find(b, name).ID == "" {
+			t.Fatalf("B cannot see %s in the network", name)
 		}
 	}
 	// B shares, so B may take them
@@ -1080,10 +1100,12 @@ func TestStacksAndPresetsCrossOnlyBetweenThoseWhoShare(t *testing.T) {
 			t.Fatalf("it came in as %q", got)
 		}
 	}
-	// C shares nothing, so C may take none of it
-	o := find(c, "Fat Brass")
-	if _, err := c.h.netw.takeObject(ctx, o.Kind, o.ID); err == nil {
-		t.Fatal("a deployment that shares nothing took an item")
+	// C shares nothing, so C is out and may take none of it (asked by the id B found)
+	for _, name := range []string{"Fat Brass", "Evening"} {
+		o := find(b, name)
+		if _, err := c.h.netw.takeObject(ctx, o.Kind, o.ID); err == nil {
+			t.Fatalf("a deployment that shares nothing took %s", name)
+		}
 	}
 	if len(c.h.netw.incomingItems()) != 0 {
 		t.Fatalf("something arrived at C all the same: %v", c.h.netw.incomingItems())
@@ -1130,11 +1152,14 @@ func TestPungLiveSeesNoItem(t *testing.T) {
 	}
 }
 
-// The hierarchy the owner asked for (2026-11-30): the inner circle comes
-// with signing in, and the outer circle is on from then on for modules -
-// no switch to find. A deployment in no account is in no network and tells
-// pung.live nothing at all.
-func TestTheOuterCircleFollowsTheInnerOne(t *testing.T) {
+// The hierarchy: the inner circle comes with signing in; the outer circle is
+// a switch of the player's, and presets are its price. Until 2026-12-20 the
+// outer circle followed the inner one by itself (the owner, 2026-11-30); then
+// the owner: "if presets sharing is turned off the global network sharing is
+// turned off", and a signed-in Pung starts out of it ("out until switched
+// on"). A deployment in no account is in no network and tells pung.live
+// nothing at all.
+func TestTheOuterCircleIsTheSwitchAndPresetsArePart(t *testing.T) {
 	netWorld(t)
 	a := newDep(t, "A", true)
 	n := a.h.netw
@@ -1148,16 +1173,44 @@ func TestTheOuterCircleFollowsTheInnerOne(t *testing.T) {
 	if !n.signedIn() {
 		t.Fatal("the inner circle's registration did not say its player is signed in")
 	}
-	if !n.on() {
-		t.Fatal("the outer circle did not follow the inner one")
+	if n.on() {
+		t.Fatal("a signed-in deployment is in the network before its player switched it on")
 	}
-	// modules travel from that moment; stacks and presets wait for a yes
+	set := func(patch map[string]any) {
+		t.Helper()
+		raw, _ := json.Marshal(sharingRule(a.h.settings.get(), patch))
+		if _, err := a.h.settings.update(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// switched on: in, with presets and stacks
+	set(map[string]any{"network_on": true, "network_off": false})
+	if !n.on() {
+		t.Fatal("switched on, it is not in the network")
+	}
+	if sh := n.shares(); !sh.Stacks || !sh.Presets {
+		t.Fatalf("switched on without presets and stacks: %+v", sh)
+	}
+	// stacks off: still in
+	set(map[string]any{"share_stacks": false})
+	if !n.on() {
+		t.Fatal("leaving stacks out took it out of the network")
+	}
+	// presets off: out, and nothing shared
+	set(map[string]any{"share_presets": false})
+	if n.on() {
+		t.Fatal("presets off, and it is still in the network")
+	}
 	if sh := n.shares(); sh.Stacks || sh.Presets {
-		t.Fatalf("stacks and presets are shared unasked: %+v", sh)
+		t.Fatalf("out of the network and still sharing: %+v", sh)
+	}
+	// stacks on while out: in again, with presets
+	set(map[string]any{"share_stacks": true})
+	if !n.on() || !n.shares().Presets {
+		t.Fatalf("stacks on did not bring it in with presets: on %v, %+v", n.on(), n.shares())
 	}
 	// and a player can still stay out
-	raw, _ := json.Marshal(map[string]any{"network_off": true})
-	a.h.settings.update(raw) //nolint:errcheck
+	set(map[string]any{"network_off": true})
 	if n.on() {
 		t.Fatal("a deployment told to stay out is in the network")
 	}
@@ -1348,14 +1401,18 @@ func TestTheRankingFollowsWhatPlayersSaid(t *testing.T) {
 	}
 }
 
-// Browsing is open to every member; taking an item is not. That is the
-// opt-in made visible: you see exactly what you are missing.
+// Browsing is open to every member; taking a kind of item is only for one that
+// shares that kind. That is the opt-in made visible: you see exactly what you
+// are missing. Presets are the price of being a member at all (the owner,
+// 2026-12-20), so the kind a member may leave out is stacks: a member that
+// shares presets and not stacks sees the stacks and takes none until it says
+// yes to them.
 func TestBrowseAlwaysTakeOnlyIfYouShare(t *testing.T) {
 	netWorld(t)
 	a, b := newDep(t, "A", true), newDep(t, "B", true)
-	joinNetwork(t, a, "Alex", netShares{Presets: true})
-	joinNetwork(t, b, "Bo", netShares{}) // shares nothing
-	givePreset(t, a, "free", "Fat Brass")
+	joinNetwork(t, a, "Alex", netShares{Presets: true, Stacks: true})
+	joinNetwork(t, b, "Bo", netShares{Presets: true}) // shares no stacks
+	giveStack(t, a, "Evening", []string{"free"})
 	meet(t, a, b)
 	meet(t, b, a)
 	greetBoth(t, a, b)
@@ -1366,35 +1423,31 @@ func TestBrowseAlwaysTakeOnlyIfYouShare(t *testing.T) {
 
 	var it netObject
 	for _, o := range netObjects(t, b) {
-		if o.Name == "Fat Brass" {
+		if o.Name == "Evening" {
 			it = o
 		}
 	}
 	if it.ID == "" {
-		t.Fatal("a deployment that shares nothing cannot see what the network holds")
+		t.Fatal("a member that shares no stacks cannot see the stacks the network holds")
 	}
-	if _, err := b.h.netw.takeObject(ctx, "preset", it.ID); err == nil {
+	if _, err := b.h.netw.takeObject(ctx, "stack", it.ID); err == nil {
 		t.Fatal("it took one all the same")
 	} else if !strings.Contains(err.Error(), "both ways") {
 		t.Fatalf("it was refused with: %v", err)
 	}
 
-	// B says yes, and now it may
-	raw, _ := json.Marshal(map[string]any{"share_presets": true})
+	// B says yes to stacks, and now it may
+	raw, _ := json.Marshal(sharingRule(b.h.settings.get(), map[string]any{"share_stacks": true}))
 	b.h.settings.update(raw) //nolint:errcheck
 	b.h.netw.scanLibrary()
 	b.h.netw.helloChanged()
 	greetBoth(t, a, b)
-	name, err := b.h.netw.takeObject(ctx, "preset", it.ID)
+	name, err := b.h.netw.takeObject(ctx, "stack", it.ID)
 	if err != nil {
 		t.Fatalf("with both sharing: %v", err)
 	}
-	if name != "Fat Brass" {
+	if name != "Evening" {
 		t.Fatalf("it came in as %q", name)
-	}
-	list, _ := b.h.sounds.store.List("free")
-	if len(list) != 1 || list[0].Name != "Fat Brass" {
-		t.Fatalf("B's library holds %+v", list)
 	}
 }
 

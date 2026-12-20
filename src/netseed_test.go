@@ -141,6 +141,7 @@ func TestASeederServesEveryPlatform(t *testing.T) {
 		signedInAlone(t, d)
 		dir.known[d.h.netw.id.Fingerprint] = "account-" + d.name
 	}
+	switchedOn(t, m) // (the seeder is in while it seeds; a member, once its player switches it on)
 	seed.h.netw.mu.Lock()
 	seed.h.netw.saysPlatform = seedsAs
 	seed.h.netw.mu.Unlock()

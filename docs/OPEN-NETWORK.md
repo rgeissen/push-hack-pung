@@ -5,6 +5,36 @@ player, that carries **modules and their updates by default** and **stacks and p
 word**. pung.live is in it as a member like any other - the one that seeds what the registry builds -
 and not as the thing in the middle.
 
+**Presets are the price of the network (2026-12-20, the owner; core, not released yet).** *"If the presets option is
+getting disabled, also the main option is getting disabled - this is an imperative for all deployment options"*;
+*"Presets must be shared to participate in the global network - not just stacks"*; *"If presets sharing is turned
+off the global network sharing is turned off."* Asked what a signed-in Pung starts as, he chose **out until switched
+on**. So the first sentence above and "It needs no switch" below no longer hold:
+
+| State | Its player's own Pungs | Other players |
+|---|---|---|
+| not signed in | nothing | nothing, and pung.live hears nothing of it |
+| signed in, the network off (where every Pung starts) | everything of the player's in step | nothing either way |
+| the network on: presets and stacks shared | as above | instruments, presets, stacks, both ways |
+| the network on, stacks unticked | as above | instruments and presets both ways, stacks neither way |
+
+One setting seen from three sides, decided in core for every deployment and every page (`sharingRule` in
+`src/netapi.go`, `netOff` in `src/network.go`): the network on ticks presets and stacks; presets off takes the Pung
+out, and stacks with it (the page asks first); the network off unticks both; stacks ticked while out brings the
+network and presets on; stacks off is only stacks. There is no "on with nothing ticked", no "instruments only" and
+no "may look, may not take". A seeder is in while it seeds. Held by `TestPresetsAreThePriceOfTheNetwork`. What it
+costs: every Pung in an account with nothing ticked is out of the network from the release that carries it, until
+its player switches it on; browsing every shared thing stays open on pung.live, and on a Pung once it is on.
+
+**Both switches are the player's (2026-12-20, the same evening).** *"I was thinking the network switch is on player
+level - not on deployment level"*; the inner circle's too. One choice for all of a player's Pungs, kept in their
+account on pung.live (`network`, `sync`; site: `account/netchoice.go`), which signs a network membership only for a
+player who is in. Each Pung plays by the last choice it heard, with when it was made; the standing question and every
+greeting between the player's own Pungs carry it, and the newer one wins everywhere (`src/netchoice.go`). A press on
+any Pung's page applies it there, tells pung.live at once and kicks the others: on the stage they followed in 0 to 2
+seconds, both switches, both ways. A Pung from before says what it shares, and an account holding no choice yet adopts
+it: a player already in stays in.
+
 **What has changed since that first sentence** (each in a section of its own further down): only what was made
 with Pung is offered to other players (2026-12-13, 0.16.0: "Only what was created with the network"); a taken thing is held for
 its maker as the same object (2026-12-08, 0.13.1); and, on branch `makers`, not released (2026-12-15): Get from a

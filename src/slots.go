@@ -98,6 +98,7 @@ type Host struct {
 	settings   *settingsStore // Pung's own settings (settings.go)
 	mods       *modMgr        // modules from the catalog (modmgr.go)
 	peers      *peerLayer     // this player's other deployments (peers.go); nil: none
+	choiceMu   sync.Mutex     // one player's network choice applied at a time (netchoice.go)
 	netw       *network       // the open instrument network (network.go); nil: none
 	sounds     *soundLib      // every module's sounds (sounds_device.go)
 	colls      *collStore     // the player's collections (collections.go)

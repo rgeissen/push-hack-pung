@@ -106,6 +106,7 @@ func TestAPlayersNameIsTheirAccountsOnEveryPung(t *testing.T) {
 	d := newDep(t, "A", true)
 	netSounds(d)
 	signedInAlone(t, d)
+	switchedOn(t, d)
 	n := d.h.netw
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -320,6 +320,10 @@ type peerHello struct {
 	Version string   `json:"version"`
 	Addrs   []string `json:"addrs,omitempty"`
 	Port    int      `json:"port,omitempty"`
+	// Choice: the player's network choice as this side plays by it (netchoice.go): the newer one wins on both sides
+	Choice *netChoice `json:"choice,omitempty"`
+	// SyncChoice: the player's word on keeping their Pungs in step, as this side plays by it (netchoice.go)
+	SyncChoice *syncChoice `json:"sync_choice,omitempty"`
 }
 
 // exchangeMsg: what each side says in an exchange
@@ -1402,7 +1406,7 @@ func (s *syncer) routes() http.Handler {
 
 func (s *syncer) hello() peerHello {
 	me := s.ps.self()
-	return peerHello{Name: me.Name, Kind: me.Kind, Version: buildVersion, Addrs: me.Addrs, Port: me.Port}
+	return peerHello{Name: me.Name, Kind: me.Kind, Version: buildVersion, Addrs: me.Addrs, Port: me.Port, Choice: s.h.myChoice(), SyncChoice: s.h.mySyncChoice()}
 }
 
 func (s *syncer) setState(id string, f func(st *peerState)) {
@@ -1488,6 +1492,7 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.ps.heard(id, "", nil)
 	}
+	s.h.heardChoices(in.Hello) // (the player's choices, the newer ones: netchoice.go)
 	out := exchangeMsg{Hello: s.hello(), Roster: s.ps.entries()}
 	out.Grant, _, _ = s.ps.held()
 	if !s.enabled() {

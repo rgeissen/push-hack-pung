@@ -420,16 +420,24 @@ func TestTheNetworkSourceSaysWhyItIsEmpty(t *testing.T) {
 	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "not on") {
 		t.Fatalf("in no account it says: %q", why)
 	}
+	// signed in, a Pung is out of the network until its player switches it on (the owner, 2026-12-20)
 	signedInAlone(t, a)
-	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "not a member") {
-		t.Fatalf("signed in without a membership it says: %q", why)
+	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "not on") {
+		t.Fatalf("signed in and not switched on it says: %q", why)
 	}
-	joinNetwork(t, a, "Alex", netShares{}) // a member that shares nothing
-	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "both ways") {
+	raw, _ := json.Marshal(sharingRule(a.h.settings.get(), map[string]any{"network_on": true, "network_off": false}))
+	a.h.settings.update(raw) //nolint:errcheck
+	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "not a member") {
+		t.Fatalf("switched on without a membership it says: %q", why)
+	}
+	// sharing no presets it is out of the network (presets are its price), and says so
+	joinNetwork(t, a, "Alex", netShares{})
+	sharesNothing(t, a)
+	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "not on") {
 		t.Fatalf("sharing nothing it says: %q", why)
 	}
 	// sharing, with nobody to ask
-	raw, _ := json.Marshal(map[string]any{"share_presets": true})
+	raw, _ = json.Marshal(sharingRule(a.h.settings.get(), map[string]any{"share_presets": true}))
 	a.h.settings.update(raw) //nolint:errcheck
 	if why := a.h.netw.soundsWhy("free"); !strings.Contains(why, "within reach") {
 		t.Fatalf("with no member within reach it says: %q", why)

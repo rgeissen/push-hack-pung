@@ -895,7 +895,7 @@
   async function earn(x) {
     const st = await api("/api/network").catch(() => null);
     if (!st || !st.member) {
-      PungToast("Sign in on pung.live and add this deployment to your account first: Setup says how.", true);
+      PungToast("Sign in with pung.live first: Setup says how.", true);
       const go = document.querySelector('.views button[data-view="setup"]');
       if (go) go.click();
       return;

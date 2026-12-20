@@ -74,7 +74,7 @@ func earnedOn(t *testing.T, d *dep) {
 func TestWithNothingEarnedEverythingIsOpen(t *testing.T) {
 	netWorld(t)
 	d := newDep(t, "Open", true)
-	joinNetwork(t, d, "open", netShares{}) // shares nothing at all
+	joinNetwork(t, d, "open", netShares{}) // a member
 	sha, raw := aPackage("vivace")
 	e := catalogEntry{ID: "vivace", Name: "Vivace", Version: "1.0.0", SHA256: sha, Asset: "vivace.tar.gz",
 		Size: int64(len(raw)), Origin: "pung"}
@@ -226,8 +226,9 @@ func TestAnEarnedModuleSleepsWhenTheSharingStops(t *testing.T) {
 	if s, _ := d.h.sleepingWhy("vivace"); s {
 		t.Fatal("an earned module sleeps while its player gives both")
 	}
-	// one switch off: the earned module sleeps, and says why; the other does not
-	shares(t, d, true, false)
+	// stacks off (presets on: still in the network, whose price they are since 2026-12-20): the earned module
+	// sleeps, and says why; the other does not
+	shares(t, d, false, true)
 	if s, why := d.h.sleepingWhy("vivace"); !s || why != whySleepingEarned {
 		t.Fatalf("the earned module after the sharing stopped: asleep=%v why=%q", s, why)
 	}

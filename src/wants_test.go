@@ -188,11 +188,11 @@ func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 	live := newStandInWants(t)
 	maker, closed := newDep(t, "A", true), newDep(t, "C", true)
 	joinNetwork(t, maker, "Mara", netShares{Stacks: true, Presets: true})
-	joinNetwork(t, closed, "Cy", netShares{}) // in the network, sharing nothing
+	joinNetwork(t, closed, "Cy", netShares{}) // sharing no presets: out of the network
+	sharesNothing(t, closed)
 	givePreset(t, maker, "free", "Glass Harbor")
 	meet(t, maker, closed)
 	meet(t, closed, maker)
-	greetBoth(t, maker, closed)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	maker.h.netw.sayRound(ctx)
@@ -213,7 +213,8 @@ func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 	if len(have) != 0 || len(presetFiles(closed, "Glass Harbor")) != 0 {
 		t.Fatalf("a Pung that shares no presets took one: %v", have)
 	}
-	if why := cannot[id]; !strings.Contains(why, "Share your presets") || !strings.HasSuffix(why, ")") {
+	// (sharing no presets, it is out of the network: the owner, 2026-12-20)
+	if why := cannot[id]; !strings.Contains(why, "not in the network") {
 		t.Errorf("why the preset could not be taken: %q", why)
 	}
 	if why := cannot["not-an-id"]; !strings.Contains(why, "not a thing of the network") {
@@ -239,7 +240,7 @@ func TestAPungSaysWhyItCannotTakeWhatWasAskedFor(t *testing.T) {
 	if freshAsks() != 0 {
 		t.Fatal("a question said something had changed here before anything had")
 	}
-	raw, _ := json.Marshal(map[string]any{"share_stacks": true, "share_presets": true})
+	raw, _ := json.Marshal(sharingRule(closed.h.settings.get(), map[string]any{"share_stacks": true, "share_presets": true}))
 	if _, err := closed.h.settings.update(raw); err != nil {
 		t.Fatal(err)
 	}

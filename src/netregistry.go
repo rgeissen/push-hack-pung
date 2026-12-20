@@ -38,6 +38,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -60,6 +61,39 @@ func init() {
 	if v := os.Getenv("PUNG_INDEX_URL"); v != "" {
 		netIndexAddress = strings.TrimSuffix(v, "/")
 	}
+}
+
+// showcase: pung.live's public index, read for a Pung that is out of the network (the finder's own parameters, the
+// finder's own answer: site index/public.go). No membership, no proof, no word about who asks.
+func showcase(ctx context.Context, rawQuery string) (map[string]any, error) {
+	base := indexAddress()
+	if base == "" {
+		return nil, errors.New("no index")
+	}
+	q, _ := url.ParseQuery(rawQuery)
+	q.Del("ask")
+	q.Del("wait")
+	q.Del("plays") // (what plays here is this Pung's: the public index does not know it)
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", base+"/v1/index/public?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Pung/"+buildVersion)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return nil, fmt.Errorf("the index answered %d", res.StatusCode)
+	}
+	var out map[string]any
+	if err := json.NewDecoder(io.LimitReader(res.Body, indexBodyMax)).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func indexAddress() string {

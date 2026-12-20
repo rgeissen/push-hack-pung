@@ -87,6 +87,11 @@ type standingAsk struct {
 	// ask the deployment itself (an iPad: no address a browser may call; any deployment away from home). Facts only:
 	// no file, no name of a file, nothing of a sound (site: account/standing.go keeps the last of them)
 	About *deploymentAbout `json:"about,omitempty"`
+	// Choice: the player's network choice as this Pung plays by it, and when it was made (netchoice.go); pung.live
+	// keeps the newer one for the account and answers it
+	Choice *netChoice `json:"choice,omitempty"`
+	// SyncChoice: the player's word on keeping their Pungs in step, the same way (netchoice.go)
+	SyncChoice *syncChoice `json:"sync_choice,omitempty"`
 }
 
 // deploymentAbout: what a deployment says of itself in the standing question
@@ -135,6 +140,10 @@ type standingSaid struct {
 	Error   string `json:"error,omitempty"`
 	// where the account's other deployments said they are now (site: account/standing.go, whereOthers)
 	Where []peerWhere `json:"where,omitempty"`
+	// Network: the player's network choice as the account holds it (netchoice.go)
+	Network *netChoice `json:"network,omitempty"`
+	// Sync: the player's word on keeping their Pungs in step, as the account holds it (absent: on)
+	Sync *syncChoice `json:"sync,omitempty"`
 }
 
 // peerWhere: one of them
@@ -246,7 +255,7 @@ func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error)
 		me.Addrs, me.Port = nil, 0
 	}
 	ask := standingAsk{V: 1, Member: pl.ps.id.Fingerprint, At: time.Now().UTC(), Account: account, Addrs: me.Addrs, Port: me.Port,
-		About: pl.about()}
+		About: pl.about(), Choice: pl.h.myChoice(), SyncChoice: pl.h.mySyncChoice()}
 	raw, err := json.Marshal(ask)
 	if err != nil {
 		return false, err
@@ -297,6 +306,12 @@ func (pl *peerLayer) standing(ctx context.Context, account string) (bool, error)
 	if said.In && pl.ps.toldWhere(said.Where) {
 		log.Printf("peers: pung.live says where this player's other deployments are now: they are called there")
 		pl.sync.wakeUp()
+	}
+	if said.In && said.Network != nil {
+		pl.h.applyChoice(said.Network, "pung.live")
+	}
+	if said.In && said.Sync != nil {
+		pl.h.applySyncChoice(said.Sync, "pung.live")
 	}
 	if said.In && said.Name != "" {
 		// the name its player gave it is the account's (the owner, 2026-12-04: "the names should be

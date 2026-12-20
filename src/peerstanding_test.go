@@ -122,6 +122,16 @@ func TestStandingLeavesAMemberAlone(t *testing.T) {
 	for k, v := range doc {
 		switch k {
 		case "v", "member", "at", "account", "addrs", "port":
+		case "choice", "sync_choice":
+			// the player's two choices, which the account keeps (netchoice.go; site privacy.html says it): whether
+			// they are in the network and share stacks, whether their Pungs keep in step, and when - nothing more
+			for f := range v.(map[string]any) {
+				switch f {
+				case "on", "stacks", "at", "by":
+				default:
+					t.Errorf("the question's %s carries %q", k, f)
+				}
+			}
 		case "about":
 			// the deployment's facts for its own panel (site privacy.html, "Your account", says them): these and no
 			// more - nothing of a file, of a sound or of its player

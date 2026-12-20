@@ -438,11 +438,9 @@ func (n *network) saveLocked() {
 	}
 }
 
-// on: this deployment is in the network. It is in it by itself once its
-// player has signed in and added it on pung.live - the inner circle's
-// registration is what says so - unless its player has said no here (the
-// owner, 2026-11-30: the inner circle comes with signing in, the outer one
-// is on for modules from then on, and stacks and presets wait for a yes).
+// on: this deployment is in the network: its player has signed in and added
+// it on pung.live (the inner circle's registration says so) and switched the
+// network on here (netOff: on while presets or stacks are shared).
 //
 // A deployment that is in no account is in no network, and tells pung.live
 // nothing: not a fingerprint, not that it exists.
@@ -453,16 +451,30 @@ func (n *network) on() bool {
 	return n.signedIn()
 }
 
-// netOff: the player keeps this deployment out of the network. A Move is out until its player says yes (the switch,
-// or sharing presets or stacks); every other deployment is in with its account until its player says no
+// netOff: this deployment is out of the network. Presets are the price of being in it (the owner, 2026-12-20:
+// "Presets must be shared to participate in the global network - not just stacks"; "if presets sharing is turned off
+// the global network sharing is turned off"): the network is on exactly while presets are shared and the player has
+// not switched it off, and stacks are shared within it or not. A deployment in an account starts out of it until its
+// player switches it on, which turns presets and stacks on (sharingRule; "out until switched on", the same day).
+// Until then the network was on by itself with the account (2026-11-30) and a Move was the exception. A seeder
+// (pung.live's own Pung: it holds the catalog's instruments for every member) is in while it seeds.
 func netOff(s settings) bool {
 	if s.NetworkOff {
 		return true
 	}
-	if onMove {
-		return !(s.NetworkOn || s.SharePresets || s.ShareStacks)
+	if s.NetSeed && !onMove {
+		return false
 	}
-	return false
+	return !s.SharePresets
+}
+
+// ruleNotice: this Pung was in the network before presets became its price (it holds a membership from then) and is
+// out now only because nothing is ticked: it says so once, in Setup, until its player switches it on or says not now
+// (the owner, 2026-12-20, on my word that the network must not shrink without a word). A Pung signed in since, or
+// switched off by its player, is not told: nothing changed for it.
+func (n *network) ruleNotice(on, signedIn, member bool) bool {
+	s := n.h.settings.get()
+	return !on && signedIn && member && !s.NetworkOff && !s.SharePresets && !s.NetRuleTold && !onMove
 }
 
 // signedIn: this deployment is one a signed-in player has added to their
@@ -642,6 +654,49 @@ func (n *network) leave() {
 	n.members = map[string]*netMember{}
 	n.saveLocked()
 	log.Printf("network: this deployment left the network")
+}
+
+// farewell: a Pung leaving the network tells the members it knows that it shares nothing now (a hello as it stands
+// once its settings say so: sharingRule), so they refuse it at once instead of going by its last hello until that
+// ends. Found by the tests' rewrite for presets as the network's price (2026-12-20): a leaving Pung said nothing, and
+// a member asked directly past the leaver's own refusal still handed it a collection. Best effort, a few seconds at
+// most, every member at once; then the Pung leaves (leaveSaying).
+func (n *network) farewell() {
+	ms := n.askable()
+	if len(ms) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, m := range ms {
+		wg.Add(1)
+		go func(m *netMember) {
+			defer wg.Done()
+			n.greet(ctx, m) //nolint:errcheck // (a member that does not hear it goes by its last hello, as before)
+		}(m)
+	}
+	wg.Wait()
+}
+
+// outWhy: why this Pung cannot take a thing of the network's, in what the player can do about it (presets are the
+// network's price, 2026-12-20: most Pungs out of it are out because nothing is ticked)
+func (n *network) outWhy() error {
+	s := n.h.settings.get()
+	switch {
+	case !n.signedIn():
+		return errors.New("this Pung is not in the network: sign in with pung.live, then switch it on (Setup)")
+	case s.NetworkOff || !s.SharePresets:
+		return errors.New("this Pung is not in the network: share your presets to take part (Setup)")
+	default:
+		return errors.New("this Pung is not in the network yet: it is waiting for pung.live")
+	}
+}
+
+// leaveSaying: out of the network, the members told first (farewell)
+func (n *network) leaveSaying() {
+	n.farewell()
+	n.leave()
 }
 
 func (n *network) nick() string {

@@ -263,22 +263,29 @@ func TestOnlyAPlayersOwnSharedCollectionIsOffered(t *testing.T) {
 	}
 }
 
-// Taking a collection is the bargain presets are: B, who shares none, sees
-// it and may not take it - neither by its own press nor by asking A.
+// Taking a collection is the bargain presets are: B, once it shares none, is
+// out of the network (presets are its price: the owner, 2026-12-20) and may
+// not take it - neither by its own press nor by asking A. Until then B was a
+// member sharing stacks alone that saw it and could not take it.
 func TestACollectionIsTakenOnlyByOneWhoSharesPresets(t *testing.T) {
-	a, b, _ := collWorld(t, netShares{Stacks: true})
+	a, b, _ := collWorld(t, netShares{Stacks: true, Presets: true})
 	o := findCollection(t, b, "Tuesday Gig")
 	if o.ID == "" {
 		t.Fatal("browsing is open to every member, and B cannot see the collection")
 	}
+	raw, _ := json.Marshal(sharingRule(b.h.settings.get(), map[string]any{"share_presets": false}))
+	b.h.settings.update(raw) //nolint:errcheck
+	b.h.netw.helloChanged()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, _, err := b.h.netw.takeCollection(ctx, o.ID); err == nil || !strings.Contains(err.Error(), "both ways") {
+	if _, _, err := b.h.netw.takeCollection(ctx, o.ID); err == nil || !strings.Contains(err.Error(), "not in the network") {
 		t.Fatalf("B, sharing no presets, was answered %v", err)
 	}
-	// asked of A directly, past B's own refusal: A refuses too
+	// asked of A directly, past B's own refusal: B said goodbye on its way out (farewell, what the switches' routes
+	// do before leaving), so A goes by that and refuses it at once, not at the end of B's last hello
+	b.h.netw.farewell()
 	if _, err := b.h.netw.callItem(ctx, b.h.netw.memberByID(a.h.netw.id.Fingerprint), kindCollection, o.ID); err == nil {
-		t.Fatal("A handed a collection to a deployment that shares no presets")
+		t.Fatal("A handed a collection to a member that had said goodbye")
 	}
 	if b.h.netw.hasIncoming(kindCollection, o.ID) || len(takenCollections(b)) != 0 || len(presetNames(t, b, "free")) != 0 {
 		t.Fatal("something of it arrived at B all the same")

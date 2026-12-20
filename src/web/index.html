@@ -32,7 +32,14 @@
        instruments, their installing and its settings are its own): one press away, in a tab of their own -->
   <a class="bar-ext only-move" data-schwung="/modules" target="schwung-manager" rel="noopener" title="Schwung's own pages on this Move: its instruments, settings, boot and system">Schwung Manager ↗</a>
   <div data-places="deployment"></div>
-  <button class="theme-sw" id="theme-sw" type="button" aria-label="Switch between light and dark"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg></button>
+  <div class="theme-pick" id="theme-pick">
+    <button class="theme-sw" id="theme-sw" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu" aria-label="Appearance: System" data-choice="system"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg></button>
+    <div class="theme-menu" id="theme-menu" role="menu" aria-label="Appearance" hidden>
+      <button type="button" role="menuitemradio" data-t="system" aria-checked="true">System</button>
+      <button type="button" role="menuitemradio" data-t="light" aria-checked="false">Light</button>
+      <button type="button" role="menuitemradio" data-t="dark" aria-checked="false">Dark</button>
+    </div>
+  </div>
 </div></header>
 
 <main id="main">
@@ -310,13 +317,15 @@
           <h2 id="peers-title">Among your deployments</h2>
           <p class="kicker">the inner circle</p>
         </header>
-        <p class="note under">Your instruments' firmware, samples and the other files they keep, and your own presets, stacks and racks: in step between the Pungs in your account, directly on your home network. Nothing of this leaves them.</p>
+        <p class="note under">Your presets, stacks, racks and instrument files, in step between your own Pungs. Nothing leaves them.</p>
         <!-- an account asking for this deployment: answered here on a Mac,
              and on the Push itself on a Push (src/peerclaim.go) -->
         <div class="peers-claim" id="peers-claim" hidden role="status"></div>
         <div id="peers-none">
-          <p class="note">Sign in on pung.live and add your deployments there. From then on they keep each instrument's firmware, samples and presets in step, directly between them on your home network. Nothing is ever replaced or removed.</p>
-          <p><a class="btn" id="peers-register" href="https://pung.live/deployments.html" target="_blank" rel="noopener">Sign in on pung.live ↗</a></p>
+          <!-- the same words on every Pung (the owner, 2026-12-20: "texts standardized across deployments"); only
+               where the press leads differs: pung.live in the browser, or the Pung app's own sign-in (app.js) -->
+          <p class="note">Sign in with pung.live and this Pung joins your others.</p>
+          <p><a class="btn" id="peers-register" href="https://pung.live/deployments.html" target="_blank" rel="noopener">Sign in with pung.live ↗</a></p>
         </div>
         <div id="peers-some" hidden>
           <ul class="peers" id="peers-list"></ul>
@@ -327,15 +336,15 @@
       </div>
       <div class="circle" id="net-section" aria-labelledby="net-h">
         <header>
-          <label class="switch" title="Instruments and their updates travel between the players who are in it"><input type="checkbox" role="switch" id="net-on"><span class="track" aria-hidden="true"></span><span class="vis">With every player who shares</span></label>
+          <label class="switch" title="Share with other players, and take what they share"><input type="checkbox" role="switch" id="net-on"><span class="track" aria-hidden="true"></span><span class="vis">With every player who shares</span></label>
           <h2 id="net-h">With every player who shares</h2>
           <p class="kicker" id="net-state">the open instrument network</p>
         </header>
-        <p class="note under">Instruments and their updates travel to and from the network from the moment this is on, from whoever has them. What you make travels too, if you say so:</p>
+        <p class="note under">Share your presets with other players and take theirs. Instruments come along too.</p>
         <div class="subs" id="net-subs">
           <label><input type="checkbox" id="net-presets"> My presets</label>
           <label><input type="checkbox" id="net-stacks"> My stacks</label>
-          <span class="note">Off is off both ways: what you do not share, you do not receive. Only what you made with Pung is shared: a preset saved on one of your Pungs, a stack kept there. Other players may play it, change it and share what they made of it, with you named as its maker (<a href="https://pung.live/legal.html#shared" target="_blank" rel="noopener">what sharing means</a>). What you brought in as files (a bank you bought, a sound built on one) stays with you and your own Pungs; My library says which, and why. Nothing of an instrument that needs files of yours is ever shared, and what you took in is not passed on.</span>
+          <span class="note">Presets are needed to take part; stacks are up to you. Only what you made with Pung is shared, with your name on it (<a href="https://pung.live/legal.html#shared" target="_blank" rel="noopener">what sharing means</a>).</span>
         </div>
         <p class="rk-err" id="net-err" role="status" hidden></p>
         <div id="net-body"></div>

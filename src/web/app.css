@@ -784,14 +784,18 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
 .theme-sw:hover { color: var(--fg); border-color: var(--amber); }
 .theme-sw:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .theme-sw svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-/* it shows what a press gives: the sun on a dark page, the moon on a light one */
-.theme-sw .moon { display: none; }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .theme-sw .sun { display: none; }
-  :root:not([data-theme="dark"]) .theme-sw .moon { display: block; }
-}
-:root[data-theme="light"] .theme-sw .sun { display: none; }
-:root[data-theme="light"] .theme-sw .moon { display: block; }
+/* it shows the choice: System (half a disc), Light (the sun) or Dark (the moon); a press opens the three */
+.theme-sw .sun, .theme-sw .moon, .theme-sw .auto { display: none; }
+.theme-sw[data-choice="system"] .auto, .theme-sw[data-choice="light"] .sun, .theme-sw[data-choice="dark"] .moon { display: block; }
+.theme-pick { position: relative; flex: none; }
+.theme-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 150px; display: grid; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+.theme-menu[hidden] { display: none; }
+.theme-menu button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; border: 0; background: none; text-align: left;
+  font: 11.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg); cursor: pointer; }
+.theme-menu button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--line2); flex: none; }
+.theme-menu button[aria-checked="true"]::before { background: var(--amber); border-color: var(--amber); }
+.theme-menu button:hover, .theme-menu button:focus-visible { background: var(--raise); outline: none; }
 /* ---- the bar on a narrow window: one row still; the sections between logo and switches scroll sideways when
    a phone is too narrow for all four (the bar stays in sight, so the compartments' own bar can sit under it) ---- */
 @media (max-width: 1200px) {

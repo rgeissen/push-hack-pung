@@ -500,7 +500,7 @@ func TestOptingOutLetsGoOfWhatIsHeldAndReceived(t *testing.T) {
 	w := newHoldWorld(t)
 	set := func(patch map[string]any) {
 		t.Helper()
-		raw, _ := json.Marshal(patch)
+		raw, _ := json.Marshal(sharingRule(w.b.h.settings.get(), patch)) // (as the page's switches go: netapi.go)
 		if _, err := w.b.h.settings.update(raw); err != nil {
 			t.Fatal(err)
 		}
@@ -520,8 +520,31 @@ func TestOptingOutLetsGoOfWhatIsHeldAndReceived(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// presets off: the held preset and the waiting one go; stacks untouched
-	set(map[string]any{"share_presets": false, "share_stacks": true})
+	// stacks off (presets on: still in the network): the held stack and the waiting one go; presets untouched
+	set(map[string]any{"share_stacks": false})
+	if !w.b.h.netw.on() {
+		t.Fatal("leaving stacks out took B out of the network")
+	}
+	if n := len(heldFiles(w.b, "stack")); n != 0 {
+		t.Fatalf("opted out of stacks, %d held stack files are still on the device", n)
+	}
+	if n := waiting("stack"); n != 0 {
+		t.Fatalf("opted out of stacks, %d received stack files are still waiting", n)
+	}
+	offersNothingOf(t, w.b, "stack", holdStack)
+	if len(heldFiles(w.b, "preset")) == 0 || waiting("preset") == 0 {
+		t.Fatalf("opting out of stacks touched the presets: %d held, %d waiting", len(heldFiles(w.b, "preset")), waiting("preset"))
+	}
+	if _, err := os.Stat(copyPath(t, w.b, "stack", w.stack)); err != nil {
+		t.Fatalf("opting out removed the player's own stack: %v", err)
+	}
+
+	// presets off: out of the network (presets are its price: the owner, 2026-12-20), so the held preset and the
+	// waiting one go too; the player's own copy is still theirs, and still not offered
+	set(map[string]any{"share_presets": false})
+	if w.b.h.netw.on() {
+		t.Fatal("presets off, and B is still in the network")
+	}
 	if n := len(heldFiles(w.b, "preset")); n != 0 {
 		t.Fatalf("opted out of presets, %d held preset files are still on the device", n)
 	}
@@ -529,11 +552,6 @@ func TestOptingOutLetsGoOfWhatIsHeldAndReceived(t *testing.T) {
 		t.Fatalf("opted out of presets, %d received preset files are still waiting", n)
 	}
 	offersNothingOf(t, w.b, "preset", holdPreset)
-	if len(heldFiles(w.b, "stack")) != 2 || waiting("stack") != 2 {
-		t.Fatal("opting out of presets touched the stacks")
-	}
-	onlyTheOriginal(t, w.b, "stack", holdStack, w.stack, "Alex")
-	// the player's own copy is still theirs, and still not offered
 	if _, _, err := w.b.h.sounds.store.Read("free", w.presetCopy); err != nil {
 		t.Fatalf("opting out removed the player's own preset: %v", err)
 	}

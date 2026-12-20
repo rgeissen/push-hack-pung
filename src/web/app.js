@@ -1275,7 +1275,7 @@
     if (!w) return;
     const who = w.nick || (w.account || "").slice(0, 8) || "an account";
     box.innerHTML = `<p><b>pung.live wants to add this ${WHAT} to the account ${esc(who)}.</b>
-        Its deployments would then keep your instruments' firmware, samples and presets in step.
+        Its Pungs would then keep your presets, stacks, racks and instrument files in step.
         Nothing of yours has gone anywhere yet.</p>` +
       (c.press_here
         ? `<p class="peers-acts"><button type="button" class="btn primary" id="claim-yes">Yes, add it</button>
@@ -1307,12 +1307,10 @@
     if (APP) {
       // in the app: its own sign-in, here and now (no browser, no address to type: the sign-in is the press)
       const reg = $("peers-register");
-      reg.textContent = "Sign in with pung.live";
+      reg.textContent = "Sign in with pung.live";   // (the same words as everywhere, without ↗: nothing opens elsewhere)
       reg.removeAttribute("target");
       reg.href = "#setup";
       reg.onclick = (e) => { e.preventDefault(); toApp({ do: "join" }); };
-      const note = $("peers-none").querySelector(".note");
-      if (note) note.textContent = "Sign in with your pung.live account and this " + HERE + " joins it. From then on it keeps your presets, stacks, racks and samples in step with your other Pungs, directly between them on your home network. Nothing is ever replaced or removed.";
     }
     // in an account, even alone in it: "registered" means in one WITH another Pung, so an account's first Pung (an iPad
     // signed in where no other Pung is yet) was offered the sign-in again after signing in (the owner, build 7)
@@ -1470,19 +1468,45 @@
   });
 })();
 
-// Light and dark: the switch in the bar. The page follows the system until it is pressed; then the choice,
-// kept in this browser and set before the first paint (index.html). The same as on pung.live (site/build.py).
+// Appearance: System, Light or Dark (the owner, 2026-12-20: "switch between themes or stay with the system"; the same
+// three, in the same words, as the iPad's app: ios/shared/Rack/Appearance.swift). The page follows the system until a
+// choice is made; Light or Dark is kept in this browser and set before the first paint (index.html); System forgets it.
 (function () {
-  const b = document.getElementById("theme-sw"), r = document.documentElement, light = window.matchMedia("(prefers-color-scheme: light)");
-  if (!b) return;
-  const now = () => r.getAttribute("data-theme") || (light.matches ? "light" : "dark");
-  const say = () => { b.setAttribute("aria-label", now() === "light" ? "Switch to the dark theme" : "Switch to the light theme"); b.title = b.getAttribute("aria-label"); };
-  b.addEventListener("click", () => {
-    const t = now() === "light" ? "dark" : "light";
-    r.setAttribute("data-theme", t);
-    try { localStorage.setItem("pung.theme", t); } catch (e) { /* kept for this visit only */ }
+  const b = document.getElementById("theme-sw"), menu = document.getElementById("theme-menu"), r = document.documentElement;
+  if (!b || !menu) return;
+  const NAME = { system: "System", light: "Light", dark: "Dark" };
+  const choice = () => r.getAttribute("data-theme") || "system";
+  const say = () => {
+    const c = choice();
+    b.dataset.choice = c;
+    b.setAttribute("aria-label", "Appearance: " + NAME[c]);
+    b.title = "Appearance: " + NAME[c];
+    menu.querySelectorAll("[data-t]").forEach((m) => m.setAttribute("aria-checked", String(m.dataset.t === c)));
+  };
+  const set = (t) => {
+    if (t === "system") { r.removeAttribute("data-theme"); try { localStorage.removeItem("pung.theme"); } catch (e) { /* this visit only */ } }
+    else { r.setAttribute("data-theme", t); try { localStorage.setItem("pung.theme", t); } catch (e) { /* this visit only */ } }
     say();
+  };
+  const items = () => [...menu.querySelectorAll("[data-t]")];
+  const open = (focus) => {
+    menu.hidden = false; b.setAttribute("aria-expanded", "true");
+    if (focus) (items().find((m) => m.dataset.t === choice()) || items()[0]).focus();
+  };
+  const close = (back) => { if (menu.hidden) return; menu.hidden = true; b.setAttribute("aria-expanded", "false"); if (back) b.focus(); };
+  b.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? open(e.detail === 0) : close(false); });
+  menu.addEventListener("click", (e) => {
+    const m = e.target.closest("[data-t]");
+    if (!m) return;
+    set(m.dataset.t); close(true);
   });
-  if (light.addEventListener) light.addEventListener("change", say);
+  menu.addEventListener("keydown", (e) => {
+    const all = items(), i = all.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); close(true); }
+    else if (e.key === "Tab") close(false);
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#theme-pick")) close(false); });
   say();
 })();

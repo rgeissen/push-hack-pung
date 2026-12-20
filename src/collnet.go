@@ -222,7 +222,7 @@ func readCollShare(raw []byte) (collShare, []string, error) {
 // missing (nettake.go: a holder's "later" cost Bank 3 23 presets of 125).
 func (n *network) takeCollection(ctx context.Context, id string) (name string, missed []string, err error) {
 	if !n.live() {
-		return "", nil, errors.New("this deployment is not in the network")
+		return "", nil, n.outWhy()
 	}
 	if !n.shares().Presets {
 		return "", nil, errors.New("share your presets and you can take others' collections (it is both ways or neither)")

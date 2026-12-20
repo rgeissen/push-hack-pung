@@ -43,6 +43,16 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 	// network, filtered here, with the members asked beside the answer so
 	// that typing never waits for a stranger's deployment.
 	mux.HandleFunc("GET /api/network/find", need(func(w http.ResponseWriter, r *http.Request, n *network) {
+		// browse always (the owner, 2026-12-20, on my word that a Pung out of the network must still see what it is
+		// missing): a signed-in Pung that is out reads pung.live's public index, the one pung.live's own pages show -
+		// nothing of this Pung or its player in the question, nobody's holdings in the answer (site: index/public.go)
+		if !n.live() && n.signedIn() {
+			if out, err := showcase(r.Context(), r.URL.RawQuery); err == nil {
+				out["ok"], out["browse_only"], out["member"] = true, true, false
+				writeJSON(w, 200, out)
+				return
+			}
+		}
 		v := r.URL.Query()
 		num := func(k string) int { i, _ := strconv.Atoi(v.Get(k)); return i }
 		want := browseWant{
@@ -192,13 +202,15 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			On bool `json:"on"`
 		}
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) //nolint:errcheck
-		if err := h.setNetSetting(map[string]any{"network_off": !in.On, "network_on": in.On}); err != nil {
+		patch := sharingRule(h.settings.get(), map[string]any{"network_off": !in.On, "network_on": in.On})
+		patch["net_choice_at"] = time.Now().UTC() // (the player's choice, made here: netchoice.go)
+		if err := h.setNetSetting(patch); err != nil {
 			fail(w, 500, "%v", err)
 			return
 		}
 		n.letGoUnshared() // (out of the network by the player's word: nothing held, nothing waiting)
 		if !in.On {
-			n.leave()
+			n.leaveSaying()
 		} else {
 			// the player is at this machine, on their own network: that
 			// network is one this deployment is at home on, as registering
@@ -209,6 +221,17 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			}
 			n.wake()
 			h.peers.wantsFresh() // (what was asked for on pung.live while this Pung was out of the network)
+		}
+		h.choiceMade()
+		writeJSON(w, 200, n.status())
+	}))
+
+	// the one notice that the network now needs presets shared, answered "not now" (ruleNotice; switching on answers it
+	// too, by being on)
+	mux.HandleFunc("POST /api/network/told", own(func(w http.ResponseWriter, r *http.Request, n *network) {
+		if err := h.setNetSetting(map[string]any{"net_rule_told": true}); err != nil {
+			fail(w, 500, "%v", err)
+			return
 		}
 		writeJSON(w, 200, n.status())
 	}))
@@ -230,13 +253,24 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 		if in.Presets != nil {
 			patch["share_presets"] = *in.Presets
 		}
+		patch = sharingRule(h.settings.get(), patch)
+		patch["net_choice_at"] = time.Now().UTC() // (the player's choice, made here: netchoice.go)
 		if err := h.setNetSetting(patch); err != nil {
 			fail(w, 500, "%v", err)
+			return
+		}
+		if off, _ := patch["network_off"].(bool); off {
+			// the last of what is shared switched off: out of the network altogether (sharingRule)
+			n.letGoUnshared()
+			n.leaveSaying()
+			h.choiceMade()
+			writeJSON(w, 200, n.status())
 			return
 		}
 		n.scanLibrary()
 		n.helloChanged()     // (the members hear what is shared now, at the next round)
 		h.peers.wantsFresh() // (what was asked for on pung.live and could not be taken while this was off: asked for again now)
+		h.choiceMade()
 		writeJSON(w, 200, n.status())
 	}))
 
@@ -327,6 +361,52 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 }
 
 // setNetSetting: a few of Pung's settings at once, kept as settings are
+// sharingRule: the network's switch and its two options are one setting seen from three sides, on every deployment
+// and from every page that changes them (the owner, 2026-12-20: "if the presets option is getting disabled, also the
+// main option is getting disabled - this is an imperative for all deployment options"; "Presets must be shared to
+// participate in the global network - not just stacks"). The network is on exactly while presets are shared (netOff):
+//   - the network on: presets and stacks on with it (the owner, 2026-12-01: "auto selected - user can uncheck them");
+//   - the network off: presets and stacks off with it;
+//   - presets off: the network off, and stacks with it (there are no stacks shared outside the network);
+//   - presets on, or stacks on, while the network is off: the network on, with presets (stacks need them);
+//   - stacks off: only stacks.
+//
+// A patch is given back with what follows from it added; a patch that says nothing of these is given back as it is.
+func sharingRule(now settings, patch map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range patch {
+		out[k] = v
+	}
+	in, out1 := func() { out["network_off"], out["network_on"], out["share_presets"] = false, true, true },
+		func() {
+			out["network_off"], out["network_on"], out["share_presets"], out["share_stacks"] = true, false, false, false
+		}
+	if on, ok := out["network_on"].(bool); ok {
+		if on {
+			in()
+			out["share_stacks"] = true
+		} else {
+			out1()
+		}
+		return out
+	}
+	if off, ok := out["network_off"].(bool); ok && off {
+		out1()
+		return out
+	}
+	if p, ok := out["share_presets"].(bool); ok {
+		if !p {
+			out1()
+			return out
+		}
+		in()
+	}
+	if st, ok := out["share_stacks"].(bool); ok && st && (netOff(now) || !now.SharePresets) {
+		in()
+	}
+	return out
+}
+
 func (h *Host) setNetSetting(patch map[string]any) error {
 	raw, err := json.Marshal(patch)
 	if err != nil {

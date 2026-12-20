@@ -136,8 +136,9 @@
     const sh = n.shares || {};
     if (document.activeElement !== $("net-presets")) $("net-presets").checked = !!sh.presets;
     if (document.activeElement !== $("net-stacks")) $("net-stacks").checked = !!sh.stacks;
-    $("net-presets").disabled = $("net-stacks").disabled = !(n.on && signedIn);
-    $("net-subs").classList.toggle("dimmed", !(n.on && signedIn));
+    // (usable whenever signed in: ticking one while out is how a player comes in, with presets: core's sharingRule)
+    $("net-presets").disabled = $("net-stacks").disabled = !signedIn;
+    $("net-subs").classList.toggle("dimmed", !signedIn);
     const state = !signedIn ? "the open instrument network" : !n.on ? "off" : n.member ? "a member" : "waiting for pung.live";
     $("net-state").textContent = state;
     $("net-state").className = "kicker " + (n.on && n.member ? "ok" : "");
@@ -151,21 +152,48 @@
     if (n.on && !n.member) {
       $("net-err").innerHTML = `This deployment is not a member yet. ${esc(n.directory_error || "Add it to your account on pung.live, signed in, and it joins by itself.")} <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">pung.live ↗</a>`;
     }
+    // once, for a Pung that was in the network with nothing ticked before presets became its price (core: ruleNotice;
+    // the owner, 2026-12-20): said above the dimmed card, never inside it
+    let rn = $("net-rule");
+    if (!rn && $("net-body")) {
+      rn = document.createElement("div");
+      rn.id = "net-rule"; rn.className = "peers-claim"; rn.setAttribute("role", "status");
+      $("net-body").before(rn);
+    }
+    if (rn) {
+      rn.hidden = !n.rule_notice;
+      if (n.rule_notice) {
+        rn.innerHTML = `<p><b>The network now needs your presets shared.</b> Since this update this Pung is out of it. Switch it on to take part again.</p>` +
+          `<p><button type="button" class="btn" data-rule="on">Switch it on</button> <button type="button" class="btn quiet" data-rule="later">Not now</button></p>`;
+        rn.querySelector('[data-rule="on"]').onclick = async () => {
+          const v = await post("/api/network/on", { on: true });
+          if (v.ok === false) { toast(v.error, true); return; }
+          S.n = v; render(); post("/api/network/now", {}); //nolint
+        };
+        rn.querySelector('[data-rule="later"]').onclick = async () => {
+          const v = await post("/api/network/told", {});
+          if (v.ok !== false) { S.n = v; render(); }
+        };
+      }
+    }
     $("net-body").innerHTML = !signedIn ? signIn(n) : n.on ? body(n) : off(n);
     $("net-body").classList.toggle("dimmed", !(n.on && signedIn));
     wire();
     wireBarOnce();
     const nb = $("net-browser");
     if (nb && nb.parentElement && nb.parentElement.classList.contains("global")) {
-      nb.hidden = !(n.on && n.member);
-      if (n.on && n.member) browse();
+      // browse always: a signed-in Pung out of the network sees what the network holds (pung.live's public index,
+      // core's showcase) and is offered the switch where a take would be
+      const see = signedIn && (!n.on || n.member);
+      nb.hidden = !see;
+      if (see) browse();
     }
   }
 
   // off: the circle is off. What it would give stands dimmed under one line
   // (the mockup of 2026-12-01: a player sees what turning it on gives them)
   function off(n) {
-    return `${asleepLine(n)}<p class="note">Switched on, this deployment joins the players who are in the network: what you install comes from whoever has it, and what you have goes to whoever wants it. Nothing of your firmware, your ROMs or your factory presets is ever in it.</p>${status(n)}${seeding(n)}`;
+    return `${asleepLine(n)}<p class="note">Off: nothing goes to other players, and nothing comes from them. Your firmware, ROMs and factory sounds are never shared.</p>${status(n)}${seeding(n)}`;
   }
 
   // signIn: no account yet: both circles need one
@@ -173,7 +201,8 @@
     // in the Pung app on an iPad: its own sign-in, here (app.js, APP; docs/PUNG-IOS.md, 5a)
     if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pungApp)
       return `<p class="note">It needs an account: <a href="#setup" onclick="event.preventDefault(); window.webkit.messageHandlers.pungApp.postMessage({ do: 'join' })">sign in with pung.live</a>, then switch this on.</p>`;
-    return `<p class="note">It needs an account: <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">sign in on pung.live ↗</a> and add this deployment, then switch this on.</p>`;
+    // (the same words on every Pung; only where the press leads differs)
+    return `<p class="note">It needs an account: <a href="https://pung.live/deployments.html" target="_blank" rel="noopener">sign in with pung.live ↗</a>, then switch this on.</p>`;
   }
 
   // status: who this deployment is in the network, in one line
@@ -596,8 +625,20 @@
     if (o.kind === "collection" && o.here && o.missing > 0) return `<button type="button" class="btn" data-take="collection/${esc(o.id)}" title="${esc(plural(o.missing, "preset"))} of it could not be had when it was taken">${missingWord(o.missing)}</button>`;
     if (o.here) return `<span class="nb-here">here</span>`;
     if (o.kind === "module") return `<a class="btn" href="#modules/${encodeURIComponent(o.id)}">Install</a>`;
+    // out of the network: what it holds is shown all the same, and one press brings this Pung in (presets are the price)
+    if (S.n && !S.n.on) return `<button type="button" class="btn" data-switch-on>Switch on to take it in</button>`;
     if (!canTake(o)) return `<span class="nb-locked" title="Sharing is both ways: share yours and you can take others'">share yours</span>`;
     return `<button type="button" class="btn" data-take="${esc(o.kind)}/${esc(o.id)}">${takeWord(o.kind)}</button>`;
+  }
+
+  // the network switched on from the finder of a Pung that is out: presets and stacks with it (core's sharingRule),
+  // for all of the player's Pungs (netchoice.go); then the list is read again as a member's
+  async function switchOn() {
+    const v = await post("/api/network/on", { on: true });
+    if (v.ok === false) { toast(v.error, true); return; }
+    S.n = v; render();
+    toast("You are in the network: your presets and stacks are shared, and you can take what others share");
+    post("/api/network/now", {}); //nolint
   }
 
   const takeWord = (kind) => (kind === "collection" ? "Take the collection" : "Take it in");
@@ -923,6 +964,7 @@
     }));
     document.querySelectorAll("#nb-list .nb-kept").forEach((a) => (a.onclick = (e) => e.stopPropagation())); // (its own way: to Deployments)
     document.querySelectorAll("#nb-list [data-take]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); take(b, b.dataset.take); }));
+    document.querySelectorAll("#nb-list [data-switch-on]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); switchOn(); }));
     document.querySelectorAll("#nb-list [data-load]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       const o = rowAt(+b.closest(".nb-row").dataset.i);
@@ -1035,6 +1077,7 @@
           : o.here ? '<span class="nb-here">in your library</span>'
           : loadable(o) ? ""
           : o.kind === "module" ? `<a class="btn primary" href="#modules/${encodeURIComponent(o.id)}">Install it</a>`
+          : S.n && !S.n.on ? `<button type="button" class="btn primary" data-switch-on>Switch on to take it in</button>`
           : canTake(o) ? `<button type="button" class="btn primary" data-sheet-take="${esc(o.kind)}/${esc(o.id)}">${takeWord(o.kind)}</button>`
           : `<span class="nb-locked">Share your ${o.kind === "stack" ? "stacks" : "presets"} and you can take others'</span>`}
         ${o.kind === "collection" && !o.here && canTake(o) ? `<span class="note">Its presets come in, and the collection stands among yours with its maker's name.</span>` : ""}
@@ -1050,6 +1093,8 @@
     if (ld) ld.onclick = async () => { await loadIt(ld, o); dlg.close(); };
     const gt = body.querySelector("[data-get]");
     if (gt) gt.onclick = async () => { gt.disabled = true; await SRC.gets.get(o); if (dlg.open) sheet(o); };
+    const so = body.querySelector("[data-switch-on]");
+    if (so) so.onclick = async () => { await switchOn(); dlg.close(); };
     const t = body.querySelector("[data-sheet-take]");
     if (t) t.onclick = async () => { await take(t, t.dataset.sheetTake); dlg.close(); };
     const mw = body.querySelector("[data-sheet-with]");
@@ -1277,8 +1322,16 @@
       nick.onchange = save;
       nick.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); nick.blur(); } };
     }
-    const shares = async () => {
-      const v = await post("/api/network/shares", { stacks: $("net-stacks").checked, presets: $("net-presets").checked });
+    // a switch is on only while something under it is, and presets are the network's price (the owner, 2026-12-20;
+    // core's sharingRule decides it for every page)
+    const shares = async (e) => {
+      const p = $("net-presets").checked, st = $("net-stacks").checked;
+      // presets unticked while in: the Pung leaves (presets are the price of the network), so it is asked
+      if (!p && S.n && S.n.on && e && e.target && e.target.id === "net-presets" && !(await ask("Without your presets this Pung leaves the network. Leave?", "Leave", true))) {
+        e.target.checked = true;
+        return;
+      }
+      const v = await post("/api/network/shares", { stacks: st, presets: p });
       if (v.ok === false) { toast(v.error, true); return; }
       S.n = v; render();
     };
@@ -1320,12 +1373,8 @@
     }
     let v = await post("/api/network/on", { on: e.target.checked });
     if (v.ok === false) { toast(v.error, true); e.target.checked = !e.target.checked; return; }
-    // on: presets and stacks come on with it (the owner, 2026-12-01: "auto selected - user can uncheck
-    // them"), unless the player had chosen one of them before and the choice stands
-    if (e.target.checked && !((v.shares || {}).presets || (v.shares || {}).stacks)) {
-      const w = await post("/api/network/shares", { stacks: true, presets: true });
-      if (w.ok !== false) v = w;
-    }
+    // on: presets and stacks come on with it (the owner, 2026-12-01: "auto selected - user can uncheck them"); core
+    // does it (sharingRule), for every page and every deployment
     S.n = v; render();
     if (e.target.checked) post("/api/network/now", {}); //nolint
   };
