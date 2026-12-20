@@ -23,7 +23,12 @@ import SwiftUI
 
 @main
 struct HostTestApp: App {
-    init() { Task.detached { await HostTest.run() } }
+    init() {
+        // -hold: one Pung Rack with Braids, held open and playing as a music app holds it, until this host is ended (the
+        // app's Live is tested against it: ios/rack-uitests, testLiveShowsTheRacksOpenInHosts)
+        if ProcessInfo.processInfo.arguments.contains("-hold") { Task.detached { await HostTest.hold() }; return }
+        Task.detached { await HostTest.run() }
+    }
     var body: some Scene { WindowGroup { Text("Pung Rack host test") } }
 }
 
@@ -134,6 +139,36 @@ enum HostTest {
 
     static func names(_ rack: [String: Any]?, _ module: String) -> Bool {
         ((rack?["modules"] as? [[String: Any]]) ?? []).contains { $0["module"] as? String == module }
+    }
+
+    nonisolated(unsafe) static var held: (AVAudioUnit, AVAudioEngine)?
+
+    static func hold() async {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, options: [.mixWithOthers])
+        try? session.setActive(true)
+        let unit: AVAudioUnit
+        do { unit = try await AVAudioUnit.instantiate(with: desc, options: .loadOutOfProcess) } catch { fail("the Rack did not load: \(error)") }
+        let engine = AVAudioEngine()
+        engine.attach(unit)
+        engine.connect(unit, to: engine.mainMixerNode, format: nil)
+        engine.mainMixerNode.outputVolume = 0   // (it plays, silently: a test makes no sound)
+        do { try engine.start() } catch { fail("the host's engine did not start: \(error)") }
+        held = (unit, engine)
+        var st: [String: Any]?
+        for _ in 0..<1800 {   // (three minutes for Pung in the extension)
+            if let d = unit.auAudioUnit.fullState?["pungRack"] as? Data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { st = j; break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard var s = st else { fail("the held Rack never had its rack") }
+        var mods = (s["modules"] as? [[String: Any]]) ?? []
+        mods.append(["device": "instrument", "module": "braids", "portable": true,
+                     "rack": ["chain": 0, "index": 0, "kind": "instrument"], "patch": NSNull()])
+        s["modules"] = mods
+        var full = unit.auAudioUnit.fullState ?? [:]
+        full["pungRack"] = try! JSONSerialization.data(withJSONObject: s)
+        unit.auAudioUnit.fullState = full
+        say("HOLDING a Pung Rack with Braids")
     }
 
     static func run() async {

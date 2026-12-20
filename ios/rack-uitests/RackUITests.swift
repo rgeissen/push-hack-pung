@@ -187,6 +187,36 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(until { band().label.contains("all keys") }, "All keys did not give the chain every key back")
     }
 
+    /// Live on an iPad: each Pung Rack open in a host, from the note its instance keeps (RackLive.swift; the owner,
+    /// 2026-12-20). Our own host (ios/hosttest-app, -hold; installed by ios/run-hosttest.sh) holds one with Braids while
+    /// this app is in front; Live shows it, and no longer once the host has ended.
+    func testLiveShowsTheRacksOpenInHosts() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        let host = XCUIApplication(bundleIdentifier: "live.pung.ios.hosttest")
+        host.terminate()
+        app.buttons["section.live"].tap()
+        let empty = app.staticTexts["Nothing open in a host"]
+        XCTAssertTrue(until(20) { empty.exists }, "Live is not empty with no host open")
+        shot("live: nothing open")
+        try audit("live, nothing open")
+        host.launchArguments = ["-hold"]
+        host.launch()
+        sleep(5)
+        app.activate()
+        let card = app.descendants(matching: .any)["live.rack"]
+        XCTAssertTrue(card.waitForExistence(timeout: 200), "the Rack held in a host never showed in Live")
+        let braids = card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Braids'")).firstMatch
+        XCTAssertTrue(until(120) { braids.exists }, "the held Rack's Braids is not in Live")
+        XCTAssertTrue(app.staticTexts["One Pung Rack in a host"].exists, "Live does not count the held Rack")
+        shot("live: a rack in a host")
+        try audit("live, a rack in a host")
+        host.terminate()
+        XCTAssertTrue(until(30) { !card.exists }, "the Rack stayed in Live after its host ended")
+        XCTAssertTrue(empty.exists, "Live did not say again that nothing is open")
+        app.buttons["This app's own Rack"].tap()
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 10), "Live's way to the app's own Rack")
+    }
+
     /// the Rack beside the sections, open and folded to icons, under Apple's audit: the quick check of the app's frame
     /// (the sections' rail came with build 8, 2026-12-20)
     func testTheRackBesideTheSections() throws {
@@ -333,7 +363,7 @@ final class RackUITests: XCTestCase {
     /// Sharing offers the app's own sign-in (docs/PUNG-IOS.md, 5a)
     func testTheIPadsOwnSite() throws {
         XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
-        for (tab, says) in [("Live", "Pung"), ("Instruments", "in the Pung app on this iPad"), ("Presets", "Your presets"),
+        for (tab, says) in [("Instruments", "in the Pung app on this iPad"), ("Presets", "Your presets"),
                             ("Stacks", "Stacks"), ("Setup", "Among your deployments")] {
             let b = app.buttons["section.\(tab.lowercased())"]
             XCTAssertTrue(b.waitForExistence(timeout: 10), "no \(tab) tab")

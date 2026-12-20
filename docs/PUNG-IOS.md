@@ -547,3 +547,18 @@ steps: the listing, the privacy answers, the age rating).
     minute) audits the frame: the rail open and folded, and Chain. The drag test now brings the panel on screen first:
     at the largest text it started below the window's edge, where a drag is iOS's way home (it failed with the fix off,
     passed with it).
+  Uploaded as TestFlight build 8 (2026-12-20, 13:38).
+- **Build 9 (2026-12-20): Live on an iPad is the Racks open in hosts** (the owner: "on the standalone app we could see
+  a live tab (if used in a host) - in a host we don't"; Live first on every Pung, always there, never coming and going).
+  Pung's page for a DAW told an iPad to open Live's browser. Each instance of the plugin runs in its host's extension
+  process, where the app cannot ask it anything, so it says so itself (`ios/shared/Rack/RackLive.swift`): a note in the
+  App Group (`Live/<instance>.json`: the rack's name, its chains and Sounds, how loud each is), written every two seconds
+  and taken away when it closes; a note ten seconds old is not shown (a host that ended without a word, or that iOS
+  paused), a minute old it is removed. The app reads them (`ios/app/LiveView.swift`); the empty Live says how to open
+  the Pung Rack in GarageBand or AUM and leads to the app's own Rack. Inside a host there are no sections, only its rack.
+  Held by `testLiveShowsTheRacksOpenInHosts`: our own host (`HostTest -hold`, which now plays through the output in the
+  background as a music app does) holds a Rack with Braids; Live shows it and counts it, and no longer once the host has
+  ended. **Found by it**: the plugin refused a host asking more than 4096 frames a block (the simulator's own output
+  does, and so may a host exporting a song): its spare buffers were 4096. They are as large as the host says it will
+  ask now; the rack renders a large block in pieces as before. `ios/run-hosttest.sh` holds after the change.
+  **Not seen**: Live with GarageBand or AUM on the owner's iPad (which host it is cannot be asked of iOS: "in a host").

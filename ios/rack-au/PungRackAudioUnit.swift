@@ -25,10 +25,25 @@ public class PungRackAudioUnit: AUAudioUnit {
     private var outputBusArray: AUAudioUnitBusArray!
     private let rr = pung_rr_new()!
     private let rate = UnsafeMutablePointer<Double>.allocate(capacity: 1)
-    // where a host gives no buffers of its own: two of the largest block a host may ask for, made once
-    private let scratch: [UnsafeMutablePointer<Float>] = (0..<2).map { _ in
-        let p = UnsafeMutablePointer<Float>.allocate(capacity: 4096); p.initialize(repeating: 0, count: 4096); return p
+    /// where a host gives no buffers of its own: two of the largest block it said it will ask for (allocateRenderResources).
+    /// Any size: the rack renders a large block in pieces of its own (RackRender.m). Up to build 8 a host asking more
+    /// than 4096 frames was refused: the simulator's own output does, and so may a host exporting a song.
+    private final class Scratch {
+        private(set) var l: UnsafeMutablePointer<Float>, r: UnsafeMutablePointer<Float>
+        private(set) var size: Int
+        init(_ n: Int) { size = n; l = Self.make(n); r = Self.make(n) }
+        private static func make(_ n: Int) -> UnsafeMutablePointer<Float> {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: n); p.initialize(repeating: 0, count: n); return p
+        }
+        /// made larger while nothing renders (before the render resources are there)
+        func ensure(_ n: Int) {
+            guard n > size else { return }
+            l.deallocate(); r.deallocate()
+            size = n; l = Self.make(n); r = Self.make(n)
+        }
+        deinit { l.deallocate(); r.deallocate() }
     }
+    private let scratch = Scratch(4096)
     /// what the host tells of its time (set before the render resources: AUAudioUnit's musicalContextBlock and
     /// transportStateBlock), read by the render block
     private final class HostTime {
@@ -43,6 +58,8 @@ public class PungRackAudioUnit: AUAudioUnit {
     private var kept: Data?          // the host's state while it is not in the rack yet (before the rack is there, or on its way in)
     private var waiting: [(Int32) -> Void] = []
     private var closed = false
+    /// the note that tells the app this rack is open in a host (Live, RackLive.swift)
+    private var presence: LivePresence?
 
     public override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []) throws {
         rate.initialize(to: 48000)
@@ -59,12 +76,12 @@ public class PungRackAudioUnit: AUAudioUnit {
 
     deinit {
         keptTimer?.cancel()
+        presence?.stop()
         lock.lock(); closed = true; let id = rackID; rackID = 0; lock.unlock()
         pung_rr_set(rr, nil)
         if id != 0 { PungRackClose(id) }
         pung_rr_free(rr)
         rate.deallocate()
-        scratch.forEach { $0.deallocate() }
     }
 
     // the instance's rack, once Pung is up (a moment after the extension starts); the host's state goes in first
@@ -86,6 +103,8 @@ public class PungRackAudioUnit: AUAudioUnit {
             pung_rr_set(self.rr, PungRackRT(id))
             self.params.start(rack: id, render: self.rr)
             self.watchKept(id)
+            let note = LivePresence(rack: id)
+            self.lock.lock(); if self.closed { note.stop() } else { self.presence = note }; self.lock.unlock()
             self.lock.lock(); let then = self.waiting; self.waiting = []; self.lock.unlock()
             DispatchQueue.main.async { then.forEach { $0(id) } }
         }
@@ -197,8 +216,7 @@ public class PungRackAudioUnit: AUAudioUnit {
 
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
-        let frames = Int(maximumFramesToRender)
-        if frames > 4096 { throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_TooManyFramesToProcess)) }
+        scratch.ensure(Int(maximumFramesToRender))
         rate.pointee = outputBus.format.sampleRate
         time.context = musicalContextBlock
         time.transport = transportStateBlock
@@ -218,9 +236,10 @@ public class PungRackAudioUnit: AUAudioUnit {
             }
             let abl = UnsafeMutableAudioBufferListPointer(outputData)
             guard abl.count >= 2 else { return kAudioUnitErr_FormatNotSupported }
-            if abl[0].mData == nil {   // (no buffers from the host: ours)
-                abl[0].mData = UnsafeMutableRawPointer(scratch[0])
-                abl[1].mData = UnsafeMutableRawPointer(scratch[1])
+            if abl[0].mData == nil {   // (no buffers from the host: ours, as large as it said it would ask)
+                if Int(frameCount) > scratch.size { return kAudioUnitErr_TooManyFramesToProcess }
+                abl[0].mData = UnsafeMutableRawPointer(scratch.l)
+                abl[1].mData = UnsafeMutableRawPointer(scratch.r)
             }
             guard let l = abl[0].mData?.assumingMemoryBound(to: Float.self),
                   let r = abl[1].mData?.assumingMemoryBound(to: Float.self) else { return kAudioUnitErr_InvalidParameter }

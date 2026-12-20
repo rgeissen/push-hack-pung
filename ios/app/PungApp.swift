@@ -77,7 +77,11 @@ struct AppRoot: View {
     /// hidden, the rail beside it chooses (iPadOS's adaptive sidebar folds to a bar on top, never to icons: build 7)
     private var tabs: some View {
         TabView(selection: $tab) {
-            page(.live)
+            // Live on an iPad: each Pung Rack open in a host (LiveView.swift; the owner, 2026-12-20), not Pung's page for a
+            // DAW, which told an iPad to open Live's browser
+            LiveView(openRack: { tab = .rack })
+                .toolbar(.hidden, for: .tabBar)
+                .tabItem { Label(PageSection.live.title, systemImage: PageSection.live.symbol) }.tag(Tab.page(.live))
             RackScreen(store: store, openSync: { tab = .page(.setup) })
                 .toolbar(.hidden, for: .tabBar)
                 .tabItem { Label("Rack", systemImage: SectionRail.rackSymbol) }.tag(Tab.rack)
