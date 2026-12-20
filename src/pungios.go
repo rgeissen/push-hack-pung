@@ -12,6 +12,7 @@ package main
 import "C"
 
 import (
+	"encoding/json"
 	"log"
 	"os"
 	"strings"
@@ -168,4 +169,33 @@ func PungRackSetState(id C.int, b unsafe.Pointer, n C.int) C.int {
 		return -1
 	}
 	return 0
+}
+
+// PungRackParams: what the host can automate of the rack, with each value now (rackparams.go), as JSON: its length,
+// the bytes in *out (malloc'd, the caller frees them); -1 for no such rack.
+//
+//export PungRackParams
+func PungRackParams(id C.int, out *unsafe.Pointer) C.int {
+	h := hostUp.Load()
+	if h == nil {
+		return -1
+	}
+	r := h.instanceRack(int(id))
+	if r == nil {
+		return -1
+	}
+	b, _ := json.Marshal(r.params())
+	*out = C.CBytes(b)
+	return C.int(len(b))
+}
+
+// PungRackSetParam: the host's value for an address (rackparams.go)
+//
+//export PungRackSetParam
+func PungRackSetParam(id, addr C.int, v C.double) {
+	if h := hostUp.Load(); h != nil {
+		if r := h.instanceRack(int(id)); r != nil {
+			r.setParam(int(addr), float64(v))
+		}
+	}
 }

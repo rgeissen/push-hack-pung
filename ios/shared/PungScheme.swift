@@ -107,4 +107,24 @@ final class PungScheme: NSObject, WKURLSchemeHandler {
         }
         return d
     }
+
+    /// one request to Pung in this process, answered whole: its status (0 while Pung is not up) and its body. Blocks
+    /// while Pung answers: never on the main queue for a call that may take a while.
+    static func call(_ method: String, _ path: String, _ body: Data? = nil) -> (Int, Data) {
+        let b = body ?? Data()
+        let id = b.withUnsafeBytes { PungServeStart(method, path, $0.baseAddress, Int32($0.count)) }
+        if id == 0 { return (0, Data()) }
+        var ctype: UnsafeMutablePointer<CChar>?
+        let code = PungServeHead(id, &ctype)
+        free(ctype)
+        var out = Data()
+        var buf = [UInt8](repeating: 0, count: 1 << 16)
+        while true {
+            let n = buf.withUnsafeMutableBytes { PungServeRead(id, $0.baseAddress, Int32($0.count)) }
+            if n <= 0 { break }
+            out.append(buf, count: Int(n))
+        }
+        PungServeEnd(id)
+        return (Int(code), out)
+    }
 }

@@ -195,6 +195,16 @@
 			isa = PBXBuildFile;
 			fileRef = "3564D855C4A9CA671A4DF36C";
 		};
+		ADA0EFEE2D9FD4088694AE4D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = RackParams.swift;
+			sourceTree = "<group>";
+		};
+		B01B57E06A52529FCAC2330A = {
+			isa = PBXBuildFile;
+			fileRef = ADA0EFEE2D9FD4088694AE4D;
+		};
 		B8FD68F2FF37CBA89DD131AD = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -232,6 +242,7 @@
 			children = (
 				E5D69E0DBC71C88E70BDED10,
 				"3564D855C4A9CA671A4DF36C",
+				ADA0EFEE2D9FD4088694AE4D,
 				B8FD68F2FF37CBA89DD131AD,
 				AD7EED212E4D3B07D3DCAB56,
 				A17E81AB04E57C69B51A7D31,
@@ -246,6 +257,7 @@
 			files = (
 				"6A397DFAE44F4A27AF11ED32",
 				"6653B62170AFBE5EE2DF3386",
+				B01B57E06A52529FCAC2330A,
 				AECE7FD318A0B32E5B8EEE5C,
 				"459CEE5D1F5E24B0F5A00A05",
 			);

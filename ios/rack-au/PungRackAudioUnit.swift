@@ -28,6 +28,15 @@ public class PungRackAudioUnit: AUAudioUnit {
     private let scratch: [UnsafeMutablePointer<Float>] = (0..<2).map { _ in
         let p = UnsafeMutablePointer<Float>.allocate(capacity: 4096); p.initialize(repeating: 0, count: 4096); return p
     }
+    /// what the host tells of its time (set before the render resources: AUAudioUnit's musicalContextBlock and
+    /// transportStateBlock), read by the render block
+    private final class HostTime {
+        var context: AUHostMusicalContextBlock?
+        var transport: AUHostTransportStateBlock?
+    }
+    private let time = HostTime()
+    /// what the host can automate (RackParams.swift)
+    private let params = RackParams()
     private let lock = NSLock()
     private var rackID: Int32 = 0
     private var kept: Data?          // the host's state while it is not in the rack yet (before the rack is there, or on its way in)
@@ -41,11 +50,14 @@ public class PungRackAudioUnit: AUAudioUnit {
         outputBus = try AUAudioUnitBus(format: format)
         outputBus.maximumChannelCount = 2
         outputBusArray = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
+        parameterTree = params.tree
+        params.treeChanged = { [weak self] t in self?.parameterTree = t }
         startEngine()
         openRack()
     }
 
     deinit {
+        keptTimer?.cancel()
         lock.lock(); closed = true; let id = rackID; rackID = 0; lock.unlock()
         pung_rr_set(rr, nil)
         if id != 0 { PungRackClose(id) }
@@ -71,6 +83,8 @@ public class PungRackAudioUnit: AUAudioUnit {
             self.lock.unlock()
             if let state { self.take(state, into: id) }
             pung_rr_set(self.rr, PungRackRT(id))
+            self.params.start(rack: id, render: self.rr)
+            self.watchKept(id)
             self.lock.lock(); let then = self.waiting; self.waiting = []; self.lock.unlock()
             DispatchQueue.main.async { then.forEach { $0(id) } }
         }
@@ -112,6 +126,72 @@ public class PungRackAudioUnit: AUAudioUnit {
         }
     }
 
+    // ---- presets: the player's kept racks as the plugin's own, and the host's user presets ----------------------------
+    // A rack the player kept (Pung's Rack, the app's or any instance's: one library in the App Group) is offered by its
+    // name as one of the plugin's presets; choosing it opens it into this instance. The host keeps user presets itself
+    // (supportsUserPresets: the rack's state, as fullState carries it).
+    private var library = [(name: String, file: String)]()
+    private var current: AUAudioUnitPreset?
+    private var keptTimer: DispatchSourceTimer?
+
+    public override var supportsUserPresets: Bool { true }
+
+    public override var factoryPresets: [AUAudioUnitPreset]? {
+        lock.lock(); defer { lock.unlock() }
+        return library.enumerated().map { i, k in let p = AUAudioUnitPreset(); p.number = i; p.name = k.name; return p }
+    }
+
+    public override var currentPreset: AUAudioUnitPreset? {
+        get { lock.lock(); defer { lock.unlock() }; return current }
+        set {
+            guard let p = newValue else { lock.lock(); current = nil; lock.unlock(); return }
+            if p.number < 0 {
+                if let s = try? presetState(for: p) { fullState = s }   // (a user preset: the host's own)
+            } else {
+                lock.lock()
+                let file = library.first { $0.name == p.name }?.file ?? (p.number < library.count ? library[p.number].file : nil)
+                let id = rackID
+                lock.unlock()
+                if let file, id != 0 {
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let enc = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? file
+                        _ = PungScheme.call("POST", "/api/racks/\(id)/saved/\(enc)/open", Data("{}".utf8))
+                    }
+                }
+            }
+            lock.lock(); current = p; lock.unlock()
+        }
+    }
+
+    // the kept racks, read again now and then (another instance, the app or a peer may have kept one)
+    private func watchKept(_ id: Int32) {
+        let t = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        t.schedule(deadline: .now(), repeating: 5)
+        t.setEventHandler { [weak self] in
+            guard let self else { return }
+            let (code, body) = PungScheme.call("GET", "/api/racks/\(id)/saved")
+            guard code == 200, let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  let rows = j["saved"] as? [[String: Any]] else { return }
+            let now = rows.compactMap { r -> (name: String, file: String)? in
+                guard let f = r["file"] as? String else { return nil }
+                let n = (r["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? f
+                return (n, f)
+            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }   // (stable numbers while nothing changes)
+            self.lock.lock()
+            let changed = now.map { $0.file } != self.library.map { $0.file } || now.map { $0.name } != self.library.map { $0.name }
+            self.lock.unlock()
+            if changed {
+                DispatchQueue.main.async {
+                    self.willChangeValue(forKey: "factoryPresets")
+                    self.lock.lock(); self.library = now; self.lock.unlock()
+                    self.didChangeValue(forKey: "factoryPresets")
+                }
+            }
+        }
+        t.resume()
+        keptTimer = t
+    }
+
     public override var outputBusses: AUAudioUnitBusArray { outputBusArray }
 
     public override func allocateRenderResources() throws {
@@ -119,11 +199,22 @@ public class PungRackAudioUnit: AUAudioUnit {
         let frames = Int(maximumFramesToRender)
         if frames > 4096 { throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_TooManyFramesToProcess)) }
         rate.pointee = outputBus.format.sampleRate
+        time.context = musicalContextBlock
+        time.transport = transportStateBlock
     }
 
     public override var internalRenderBlock: AUInternalRenderBlock {
-        let scratch = self.scratch, rr = self.rr, rate = self.rate
+        let scratch = self.scratch, rr = self.rr, rate = self.rate, time = self.time
         return { _, timestamp, frameCount, _, outputData, events, _ in
+            // the host's tempo, beat and transport, for the instruments (a host that tells none: the Rack's own)
+            if let context = time.context {
+                var bpm = 0.0, beat = 0.0
+                if context(&bpm, nil, nil, &beat, nil, nil) {
+                    var flags = AUHostTransportStateFlags()
+                    let told = time.transport?(&flags, nil, nil, nil) ?? false
+                    pung_rr_transport(bpm, beat, (told && flags.contains(.moving)) ? 1 : 0)
+                }
+            }
             let abl = UnsafeMutableAudioBufferListPointer(outputData)
             guard abl.count >= 2 else { return kAudioUnitErr_FormatNotSupported }
             if abl[0].mData == nil {   // (no buffers from the host: ours)

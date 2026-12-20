@@ -325,3 +325,27 @@ steps: the listing, the privacy answers, the age rating).
   transport and tempo; an iPad host (AUM, GarageBand) by hand.
 - **A race in a test, older than this work** (`TestAComputersPageIsOnTheHomeNetworkOnlyAtHomeInAnAccount`): it put back
   `homeAddrs` while the page gate it started still read it; it now waits for the gate to end.
+- **The plugin and its host (2026-12-20): transport, automation, presets.**
+  - *The host's time*: the render block reads the host's tempo, beat and transport (`musicalContextBlock`,
+    `transportStateBlock`) and hands them to the instruments as Live's are (`pung_rr_transport` -> `sb_set_tempo`,
+    `sb_set_clock`). TinySID, which plays only while a transport runs: silent with the host stopped, peak 0.247 playing.
+  - *What a host automates* (`src/rackparams.go`, `ios/rack-au/RackParams.swift`): 177 parameters at addresses that
+    stand for good: 0 the master's volume; per chain place c (1..16) c*100 its volume, +1 pan, +2 mute, +10..17 its
+    instrument's first eight controls, the first bank Live shows of the same instrument (`rackControls`: the class's
+    order, selectors and placeholders left out). Names follow what the rack holds ("Chain 1 Algorithm" with Braids)
+    and the tree is given anew when they change. Values move three ways, none of them into Go on the host's realtime
+    thread: the host's knob (`implementorValueObserver`, queued), the host's automation with a block (parameter events
+    kept by `RackRender.m` in a ring, taken by the instance's own thread every 0.1 s), and a change in the rack read
+    back every 0.1 s and told to the host. Held: the chain at -60 dB by the knob and by scheduled automation, silent;
+    -6 dB given in the rack's state, the host's parameter followed. `TestARackSaysWhatAHostCanAutomate`,
+    `TestAnInstrumentsFirstEightControlsAreLivesFirstBank`.
+  - *Presets*: the player's kept racks (one library in the App Group: the app's and every instance's) are the plugin's
+    own presets, by name, read again every five seconds; choosing one opens it into the instance. The host keeps user
+    presets itself (`supportsUserPresets`, the rack's state). Held: "Host Test Rack" offered and played in B (0.386),
+    B's state kept as a user preset, B emptied, the user preset chosen: Braids again (0.382).
+  - *Notes where the host put them*, measured truly: each note reaches the rack at its sample and an instrument takes it
+    at the start of its next block of 128 frames, so two notes 300 frames apart sound 300 apart give or take one such
+    block (seen: 389 and 250 in two runs); before, every note of a host's block sounded at its start.
+  - The whole of it runs with `ios/run-hosttest.sh` (builds, puts the kept rack in place, runs the host, ends 0 when
+    everything held). Not yet: an iPad host by hand (AUM, GarageBand, Logic for iPad), MIDI 2.0 from a host, a host
+    asking the plugin's latency (`latency`: the rate converter's few frames, not said yet).

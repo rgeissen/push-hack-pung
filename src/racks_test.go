@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
 
 // Two racks (an iPad's Pung Rack opened twice in one host) are two racks: a note played into one is held, counted and
@@ -98,5 +102,81 @@ func TestAnInstanceRackKeepsItsStateInItsHost(t *testing.T) {
 	h.freeInstanceRack(id2)
 	if b := get("/api/racks/" + strconv.Itoa(id2)); !strings.Contains(b, `"possible":false`) {
 		t.Fatalf("a rack given back still answers: %s", b)
+	}
+}
+
+// What a host can automate of an instance's rack (rackparams.go): the same addresses whatever the rack holds, named for
+// what is there, and a host's value reaching the chain it names (and nothing where there is no chain).
+func TestARackSaysWhatAHostCanAutomate(t *testing.T) {
+	h := &Host{dataDir: t.TempDir()}
+	id, r := h.newInstanceRack()
+	defer h.freeInstanceRack(id)
+	r.mu.Lock()
+	r.chains[0].Name = "Bass"
+	r.mu.Unlock()
+	addrs := func() map[int]string {
+		m := map[int]string{}
+		for _, p := range r.params() {
+			if _, dup := m[p.Addr]; dup {
+				t.Fatalf("address %d twice", p.Addr)
+			}
+			m[p.Addr] = p.Name
+		}
+		return m
+	}
+	before := addrs()
+	if want := 1 + rackParamChains*(3+rackParamControls); len(before) != want {
+		t.Fatalf("%d parameters, want %d", len(before), want)
+	}
+	if before[100] != "Bass Volume" || before[110] != "Bass Control 1" || before[200] != "Chain 2 Volume" || before[0] != "Master Volume" {
+		t.Fatalf("names: %q %q %q %q", before[100], before[110], before[200], before[0])
+	}
+	r.setParam(100, -6)
+	r.setParam(101, 3)   // (a pan beyond the right is the right)
+	r.setParam(102, 0.7) // (a mute is a switch)
+	r.setParam(0, -3)
+	r.setParam(200, -12) // (no second chain: nothing)
+	r.setParam(100, math.NaN())
+	v := r.view()
+	if c := v.Chains[0]; c.GainDB != -6 || c.Pan != 1 || !c.Mute {
+		t.Fatalf("chain 1: %+v", c)
+	}
+	if v.Master.GainDB != -3 {
+		t.Fatalf("the master: %v", v.Master.GainDB)
+	}
+	// a second chain: the same addresses, the new one named
+	if _, err := r.addChain(""); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.chains[1].Name = "Pads"
+	r.mu.Unlock()
+	after := addrs()
+	if len(after) != len(before) || after[200] != "Pads Volume" {
+		t.Fatalf("after a chain was added: %d parameters, %q", len(after), after[200])
+	}
+	r.setParam(200, -12)
+	if g := r.view().Chains[1].GainDB; g != -12 {
+		t.Fatalf("chain 2's volume: %v", g)
+	}
+}
+
+// An instrument's eight controls are its first bank as Live lists it: selectors, a switchable MIDI effect's and
+// placeholders left out.
+func TestAnInstrumentsFirstEightControlsAreLivesFirstBank(t *testing.T) {
+	n := 14
+	c := &sclass{Class: &livedevice.Class{}, meta: make([]*paramMeta, n), role: make([]string, n), gateIdx: make([]int, n)}
+	for i := 0; i < n; i++ {
+		c.Params = append(c.Params, livedevice.Param{Name: "p" + strconv.Itoa(i), Key: "k" + strconv.Itoa(i)})
+		c.meta[i] = &paramMeta{Key: "k" + strconv.Itoa(i)}
+	}
+	c.meta[2] = nil      // a placeholder
+	c.role[4] = "midifx" // the MIDI effect's selector
+	c.gateIdx[5] = 1     // a MIDI effect's own
+	c.order = []int{9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13}
+	got := rackControls(&device{c: c})
+	want := []int{9, 0, 1, 3, 6, 7, 8, 10}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("controls %v, want %v", got, want)
 	}
 }

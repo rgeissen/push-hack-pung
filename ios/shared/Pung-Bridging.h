@@ -16,3 +16,5 @@ void *PungRackRT(int id);                                  // for RackRender (pu
 void PungRackClose(int id);
 int PungRackState(int id, void **out);                     // the rack as a stack (JSON); *out malloc'd; -1: none
 int PungRackSetState(int id, const void *b, int n);        // 0: taken
+int PungRackParams(int id, void **out);                    // what a host can automate, with values (JSON); *out malloc'd
+void PungRackSetParam(int id, int addr, double v);         // a host's value for an address (rackparams.go)

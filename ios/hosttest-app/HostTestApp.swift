@@ -6,8 +6,17 @@
 //   * the state is the project's: A's state, read back, names Braids, and given to a new instance C it sounds there too
 //     (a project saved and opened again);
 //   * a note sounds where the host put it: scheduled 300 frames into a block, it starts 300 frames after one at the
-//     block's start, or up to one of the instrument's own blocks later (128 of its frames at 44.1 kHz: an instrument
-//     takes its notes at the start of its block, src/bridge.c), and never earlier.
+//     block's start, give or take one of the instrument's own blocks (128 of its frames at 44.1 kHz: an instrument
+//     takes its notes at the start of its next block, src/bridge.c, so each note is up to that late, each by its own
+//     amount); before, every note of a block sounded at its start;
+//   * what the host can automate: 177 parameters at their addresses, the first chain's named after Braids' controls once
+//     it is there; the chain's volume set by the host's knob, and by automation scheduled with a block, silences it;
+//     a change made in the rack (its state) reaches the host's parameter;
+//   * presets: a rack kept in the player's library ("Host Test Rack", put there by the Mac's side of the test) is one of
+//     the plugin's presets, and choosing it in B plays Braids there; B's state kept as a user preset of the host's, B
+//     emptied, and the user preset chosen: Braids again;
+//   * the host's transport is the instruments': TinySID (which plays its tune only while a transport runs) is silent in
+//     D while this host says it is stopped, and plays once it says it moves, at its tempo.
 // Each instance renders offline at 48 kHz in an engine of its own. xcrun simctl launch --console; it ends 0 when all held.
 import AVFoundation
 import SwiftUI
@@ -24,9 +33,20 @@ final class Instance {
     let engine = AVAudioEngine()
     let buf: AVAudioPCMBuffer
 
-    init(_ name: String, _ unit: AVAudioUnit) throws {
+    init(_ name: String, _ unit: AVAudioUnit, clock: HostClock? = nil) throws {
         self.name = name
         self.unit = unit
+        if let clock {   // (told before the render resources are made, as a host does)
+            unit.auAudioUnit.musicalContextBlock = { tempo, num, den, beat, downbeat, sample in
+                tempo?.pointee = clock.bpm
+                beat?.pointee = clock.beat
+                return true
+            }
+            unit.auAudioUnit.transportStateBlock = { flags, sample, start, end in
+                flags?.pointee = clock.playing ? [.changed, .moving] : [.changed]
+                return true
+            }
+        }
         let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
         engine.attach(unit)
         engine.connect(unit, to: engine.mainMixerNode, format: fmt)
@@ -76,14 +96,19 @@ final class Instance {
     }
 }
 
+/// a host's clock the test moves itself: its beat follows the frames rendered while it plays
+final class HostClock {
+    var bpm = 120.0, beat = 0.0, playing = false
+}
+
 enum HostTest {
     static func say(_ s: String) { print("hosttest-app: " + s); fflush(stdout) }
     static func fail(_ s: String) -> Never { say("FAIL: " + s); exit(1) }
     static let desc = AudioComponentDescription(componentType: kAudioUnitType_MusicDevice, componentSubType: fourCC("PgRk"),
                                                 componentManufacturer: fourCC("Pung"), componentFlags: 0, componentFlagsMask: 0)
 
-    static func open(_ name: String) async -> Instance {
-        do { return try Instance(name, try await AVAudioUnit.instantiate(with: desc, options: .loadOutOfProcess)) }
+    static func open(_ name: String, clock: HostClock? = nil) async -> Instance {
+        do { return try Instance(name, try await AVAudioUnit.instantiate(with: desc, options: .loadOutOfProcess), clock: clock) }
         catch { fail("\(name) did not load: \(error)") }
     }
 
@@ -137,9 +162,69 @@ enum HostTest {
         let early = a.onset(at: 0), late = a.onset(at: 300)
         say("a note at the block's start sounds from sample \(early); one scheduled 300 in, from sample \(late)")
         let grid = Int((128.0 * 48000 / 44100).rounded(.up)) + 2   // (one instrument block, in the host's frames)
-        if early < 0 || late < 0 || late - early < 300 - 2 || late - early > 300 + grid {
+        if early < 0 || late < 0 || abs((late - early) - 300) > grid {
             fail("the note did not land where the host put it (\(late - early) frames after the first, 300 meant)")
         }
+        // presets: a kept rack is one of the plugin's, and the host keeps its own
+        let bau = b.unit.auAudioUnit
+        guard await until(b, seconds: 30, { (bau.factoryPresets ?? []).contains { $0.name == "Host Test Rack" } })
+        else { fail("the kept rack is not among B's presets: \((bau.factoryPresets ?? []).map { $0.name })") }
+        say("B's presets: \((bau.factoryPresets ?? []).map { $0.name })")
+        let emptied = bau.fullState
+        bau.currentPreset = (bau.factoryPresets ?? []).first { $0.name == "Host Test Rack" }
+        guard await until(b, seconds: 60, { names(b.rack, "braids") }) else { fail("the kept rack did not open in B") }
+        _ = await until(b, seconds: 3) { false }
+        let fromKept = chord(b)
+        let mine = AUAudioUnitPreset()
+        mine.number = -1
+        mine.name = "Mine"
+        do { try bau.saveUserPreset(mine) } catch { fail("the host could not keep a user preset: \(error)") }
+        bau.fullState = emptied
+        guard await until(b, seconds: 30, { !names(b.rack, "braids") }) else { fail("B was not emptied") }
+        guard let minePreset = bau.userPresets.first(where: { $0.name == "Mine" }) else { fail("the user preset is not listed") }
+        bau.currentPreset = minePreset
+        guard await until(b, seconds: 60, { names(b.rack, "braids") }) else { fail("the user preset did not come back") }
+        _ = await until(b, seconds: 3) { false }
+        let fromMine = chord(b)
+        try? bau.deleteUserPreset(minePreset)
+        // B empty again, as the checks below expect it
+        bau.fullState = emptied
+        _ = await until(b, seconds: 30) { !names(b.rack, "braids") }
+        say(String(format: "B from the kept rack: peak %.3f; from the user preset: peak %.3f", fromKept, fromMine))
+        if fromKept <= 0.01 || fromMine <= 0.01 { fail("a preset did not play") }
+        // what the host can automate
+        let tree = { a.unit.auAudioUnit.parameterTree }
+        let count = tree()?.allParameters.count ?? 0
+        say("A's parameters: \(count)")
+        if count != 1 + 16 * 11 { fail("A offers \(count) parameters, want 177") }
+        guard await until(a, seconds: 10, { (tree()?.parameter(withAddress: 110)?.displayName ?? "").hasSuffix("Control 1") == false })
+        else { fail("the first chain's controls are not named after its instrument: \(tree()?.parameter(withAddress: 110)?.displayName ?? "?")") }
+        say("A's first control: \(tree()!.parameter(withAddress: 110)!.displayName)")
+        tree()!.parameter(withAddress: 100)!.value = -60   // (the host's knob)
+        _ = await until(a, seconds: 1) { false }
+        let knob = chord(a)
+        tree()!.parameter(withAddress: 100)!.value = 0
+        _ = await until(a, seconds: 1) { false }
+        let back = chord(a)
+        a.unit.auAudioUnit.scheduleParameterBlock(AUEventSampleTimeImmediate, 0, 100, -60)   // (automation with a block)
+        _ = await until(a, seconds: 1) { false }
+        let automated = chord(a)
+        a.unit.auAudioUnit.scheduleParameterBlock(AUEventSampleTimeImmediate, 0, 100, 0)
+        _ = await until(a, seconds: 1) { false }
+        say(String(format: "A at -60 dB by the knob: peak %.4f; back at 0 dB: %.3f; at -60 dB by automation: %.4f", knob, back, automated))
+        if knob > 0.01 || automated > 0.01 || back <= 0.01 { fail("the chain's volume did not follow the host") }
+        // a change in the rack reaches the host: the chain at -6 dB in the state
+        if var sa = a.rack, var lay = sa["rack"] as? [String: Any], var chains = lay["chains"] as? [[String: Any]], !chains.isEmpty {
+            chains[0]["gain_db"] = -6.0
+            lay["chains"] = chains
+            sa["rack"] = lay
+            var fa = a.unit.auAudioUnit.fullState ?? [:]
+            fa["pungRack"] = try! JSONSerialization.data(withJSONObject: sa)
+            a.unit.auAudioUnit.fullState = fa
+        }
+        guard await until(a, seconds: 30, { abs((tree()?.parameter(withAddress: 100)?.value ?? 0) + 6) < 0.01 && names(a.rack, "braids") })
+        else { fail("the host's parameter did not follow the rack: \(tree()?.parameter(withAddress: 100)?.value ?? 99)") }
+        say("the rack's -6 dB reached the host's parameter")
         // the project saved and opened again: A's state, read back, into a new instance
         guard let saved = a.unit.auAudioUnit.fullState else { fail("A gave no state") }
         let c = await open("C")
@@ -149,7 +234,29 @@ enum HostTest {
         let pc = chord(c)
         say(String(format: "C (A's state) heard peak %.3f", pc))
         if pc <= 0.01 { fail("C was silent") }
-        say("HELD: three instances, three racks, the state round trip")
+        // the host's transport: TinySID in D, silent while stopped, playing while the host moves
+        let clock = HostClock()
+        let d = await open("D", clock: clock)
+        guard await until(d, seconds: 120, { d.rack != nil }), var sd = d.rack else { fail("D never had a rack") }
+        sd["modules"] = [["device": "instrument", "module": "tinysid", "portable": true,
+                          "rack": ["chain": 0, "index": 0, "kind": "instrument"], "patch": NSNull()]]
+        var fd = d.unit.auAudioUnit.fullState ?? [:]
+        fd["pungRack"] = try! JSONSerialization.data(withJSONObject: sd)
+        d.unit.auAudioUnit.fullState = fd
+        guard await until(d, seconds: 120, { names(d.rack, "tinysid") }) else { fail("D never took TinySID") }
+        _ = await until(d, seconds: 3) { false }
+        let stopped = d.render(48000 * 2)
+        clock.playing = true
+        var moving: Float = 0
+        for _ in 0..<40 {   // (four seconds, the beat moving with what is rendered)
+            moving = max(moving, d.render(4800))
+            clock.beat += 4800.0 / 48000 * clock.bpm / 60
+        }
+        clock.playing = false
+        say(String(format: "D (TinySID): host stopped, peak %.4f; host playing, peak %.3f", stopped, moving))
+        if stopped > 0.001 { fail("TinySID played with the host stopped") }
+        if moving <= 0.01 { fail("TinySID did not play with the host playing") }
+        say("HELD: four instances, four racks, the state round trip, notes in place, presets, automation, the host's transport")
         exit(0)
     }
 

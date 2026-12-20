@@ -12,10 +12,16 @@
 /* the rack's realtime half, in libpung.a (src/rack_rt.c) */
 void rack_rt_render_in(void *r, float *outL, float *outR, int frames, int rate);
 void rack_rt_midi_in(void *r, int src, const uint8_t *msg, int len);
+void sb_set_tempo(float bpm);                 /* (src/bridge.c) */
+void sb_set_clock(int status, double beat);   /* 1 stopped, 2 playing (MOVE_CLOCK_STATUS_*) */
 #define RACK_MAX_FRAMES 4096 /* (src/rack_rt.h) */
+
+#define PARAM_RING 1024 /* (a power of two) */
 
 struct PungRackRender {
     _Atomic(void *) rt;
+    _Atomic unsigned pw, pr; /* the host's automation: written here, read by the instance's own thread */
+    struct { int addr; float value; } param[PARAM_RING];
 };
 
 PungRackRender *pung_rr_new(void) { return calloc(1, sizeof(PungRackRender)); }
@@ -39,6 +45,16 @@ void pung_rr_render(PungRackRender *rr, float *L, float *R, int frames, double r
     }
     int r = (int)(rate + 0.5), at = 0;
     for (; ev; ev = ev->head.next) {
+        if (ev->head.eventType == AURenderEventParameter || ev->head.eventType == AURenderEventParameterRamp) {
+            /* (a ramp is taken at where it goes: the instruments smooth what they are given) */
+            unsigned w = atomic_load_explicit(&rr->pw, memory_order_relaxed);
+            if (w - atomic_load_explicit(&rr->pr, memory_order_acquire) < PARAM_RING) {
+                rr->param[w & (PARAM_RING - 1)].addr = (int)ev->parameter.parameterAddress;
+                rr->param[w & (PARAM_RING - 1)].value = ev->parameter.value;
+                atomic_store_explicit(&rr->pw, w + 1, memory_order_release);
+            }
+            continue;
+        }
         if (ev->head.eventType != AURenderEventMIDI && ev->head.eventType != AURenderEventMIDISysEx) continue;
         AUEventSampleTime t = ev->head.eventSampleTime;
         int off = (t == AUEventSampleTimeImmediate || t < now) ? 0 : (int)(t - now);
@@ -47,4 +63,18 @@ void pung_rr_render(PungRackRender *rr, float *L, float *R, int frames, double r
         if (ev->MIDI.length > 0) rack_rt_midi_in(rt, -1, ev->MIDI.data, ev->MIDI.length);
     }
     if (at < frames) part(rt, L + at, R + at, frames - at, r);
+}
+
+void pung_rr_transport(double bpm, double beat, int playing) {
+    if (bpm > 0) sb_set_tempo((float)bpm);
+    sb_set_clock(playing ? 2 : 1, playing ? beat : -1);
+}
+
+int pung_rr_take_param(PungRackRender *rr, int *addr, float *value) {
+    unsigned r = atomic_load_explicit(&rr->pr, memory_order_relaxed);
+    if (r == atomic_load_explicit(&rr->pw, memory_order_acquire)) return 0;
+    *addr = rr->param[r & (PARAM_RING - 1)].addr;
+    *value = rr->param[r & (PARAM_RING - 1)].value;
+    atomic_store_explicit(&rr->pr, r + 1, memory_order_release);
+    return 1;
 }

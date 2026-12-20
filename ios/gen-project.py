@@ -52,7 +52,7 @@ TARGETS = [
      # no Frameworks of its own (the Rack's reads them from its containing app)
      "script": "\"$PROJECT_DIR/embed-instruments.sh\""},
     {"name": "PungRack", "dir": "rack-au", "type": "com.apple.product-type.app-extension", "product": "PungRack.appex",
-     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "RackRender.m", "../shared/PungEngine.swift", "../shared/PungScheme.swift"],
+     "ptype": "wrapper.app-extension", "bundle": "live.pung.ios.rack", "sources": ["PungRackAudioUnit.swift", "RackRender.m", "RackParams.swift", "../shared/PungEngine.swift", "../shared/PungScheme.swift"],
      "entitlements": "rack-au/rack-au.entitlements",
      "settings": {"INFOPLIST_FILE": "rack-au/Info.plist", "GENERATE_INFOPLIST_FILE": "NO", "SKIP_INSTALL": "YES",
                   "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks",
