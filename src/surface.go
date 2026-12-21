@@ -168,6 +168,8 @@ type surface struct {
 	ptrX, ptrY, ptrRad float64
 	winGrips           []picGrip
 	ptrHeld            *picGrip // the point a window's pointer holds: its name and value beside it (picgrab.go)
+	pick               *rowPick // a list of a control's options open over the panel (rowelems.go)
+	rowDrawn           [8]bool  // the columns whose control is drawn as its element this frame: a tap is theirs
 	stepBusy           bool
 	stepPend           int
 	sink               func(img *image.NRGBA, ops *opGroup) error
@@ -1615,7 +1617,7 @@ func (u *surface) turn(enc, delta int) {
 					return
 				}
 				nv := m.Options[n]
-				if _, err := strconv.Atoi(strings.TrimSpace(cur)); err == nil || cur == "" {
+				if m.writesPositions(cur) {
 					nv = strconv.Itoa(n)
 				}
 				u.writeParam(p, key, m, nv)
@@ -2267,6 +2269,9 @@ func (u *surface) render(peak float64) *image.NRGBA {
 		u.drawChain(img, peak)
 		if u.tagShown() { // a device's window, the pointer in it: its sound, and the way to the others (sounds_win.go)
 			u.drawSoundTag(img)
+		}
+		if u.pick != nil {
+			u.drawPick(img) // (a list's options, over the panel: rowelems.go)
 		}
 		u.drawGrabReadout(img) // (a picture's point held: its control beside it)
 	}

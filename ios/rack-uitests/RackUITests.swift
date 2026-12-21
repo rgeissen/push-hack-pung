@@ -489,6 +489,16 @@ final class RackUITests: XCTestCase {
         }
         shot("6 the panel, untouched")
         let view = panel.frame
+        // ALGORITHM, a value with names in the panel's row: a tap opens the list of them over the panel, the close mark
+        // shuts it, the panel as it was
+        let whole0 = crop(0, 22, 960, 116)
+        at(60, 124).tap()
+        sleep(2)
+        shot("6b the list of ALGORITHM's names")
+        XCTAssertGreaterThan(apart(whole0, crop(0, 22, 960, 116)), 0.05, "a tap on ALGORITHM did not open its list")
+        at(938, 38).tap()
+        sleep(2)
+        XCTAssertLessThan(apart(whole0, crop(0, 22, 960, 116)), 0.02, "the list's close mark did not close it")
         // TIMBRE: the knob at 276, 62, dragged 40 up
         let knob0 = crop(230, 24, 92, 76)
         at(276, 62).press(forDuration: 0.2, thenDragTo: at(276, 22))

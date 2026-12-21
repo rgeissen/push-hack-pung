@@ -98,8 +98,12 @@ type winView struct {
 	dragAcc  float64  // its way not yet a whole detent
 	dragPick bool     // what it turns is a choice (a list, a switch): one option a stretch of the way
 	grab     *winGrab // a picture's point a held pointer drags (picgrab.go), or nil
-	wheelAcc float64
-	jogAcc   float64
+	// a press on a control: where it went down, whether it went anywhere since, and whether it was a single click
+	// (a tap on a switch, a stepper or a list: rowelems.go)
+	tapX, tapY       float64
+	tapMoved, tapOne bool
+	wheelAcc         float64
+	jogAcc           float64
 	// host: the parameters a gesture of the host's is open for (key -> its number there)
 	hostOpen map[string]int
 	hostIdle *time.Timer
@@ -270,7 +274,11 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	var top, bot, enc [8]bool
-	press := [][4]int{}                    // places a press does something, beside the buttons, the sections and the controls
+	press := [][4]int{} // places a press does something, beside the buttons, the sections and the controls
+	if u.pick != nil {  // a list of a control's options over the panel (rowelems.go): pressed where they are
+		b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": u.pickPress(), "grab": [][]int{}, "knobs_y": scrH, "top_h": 0, "bot_y": scrH})
+		return b
+	}
 	if u.view == "sounds" && u.sb != nil { // the sounds' list has no buttons' rows: it is pressed where things are
 		press = u.swPress()
 		b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH})
@@ -575,6 +583,11 @@ func (w *winView) input(ev winEvent) {
 		u.winSounds(w, ev, x, y)
 		return
 	}
+	if u.pick != nil && u.pickInput(ev, x, y) { // a list of a control's options, open over the panel (rowelems.go)
+		u.mu.Unlock()
+		u.wake()
+		return
+	}
 	// the name editor (a new collection's name, Save As, Rename): the keyboard types
 	// (sounds_win.go); a press or a turn on its buttons and letters is the Push's
 	ed := u.edOf()
@@ -652,9 +665,13 @@ func (w *winView) input(ev winEvent) {
 				break
 			}
 			w.dragEnc, w.dragAcc, w.dragPick = i, 0, pickHere
+			w.tapX, w.tapY, w.tapMoved, w.tapOne = ev.X, ev.Y, false, ev.Clicks <= 1
 			w.touch(i, true)
 		}
 	case "move":
+		if w.dragEnc >= 0 && math.Hypot(ev.X-w.tapX, ev.Y-w.tapY) >= gripStill {
+			w.tapMoved = true // (a press that went somewhere is a drag, not a tap)
+		}
 		if w.grab != nil {
 			w.grabMove(ev)
 		} else if w.dragEnc >= 0 && w.dragPick {
@@ -678,6 +695,11 @@ func (w *winView) input(ev winEvent) {
 	case "up", "leave":
 		if w.grab != nil {
 			w.grabEnd()
+		}
+		if w.dragEnc >= 0 && ev.E == "up" && !w.tapMoved && w.tapOne {
+			u.mu.Lock()
+			u.cellTap(w.dragEnc, int(w.tapX), int(w.tapY)) // a tap: a switch turned over, a step, a list opened (rowelems.go)
+			u.mu.Unlock()
 		}
 		if w.dragEnc >= 0 {
 			w.touch(w.dragEnc, false)

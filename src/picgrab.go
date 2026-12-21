@@ -258,6 +258,9 @@ func (u *surface) usableGrips(gs []picGrip) []picGrip {
 	_, cm, _ := u.currentBank()
 	var out []picGrip
 	defer func() { u.winGrips = out }()
+	if u.pick != nil {
+		return nil // (a list open over the panel: its options are what a press takes)
+	}
 	for _, g := range gs {
 		if !gripWritable(cm, g.KX) {
 			g.KX, g.SX = "", 0
@@ -284,6 +287,9 @@ func (u *surface) gripFrac(p position, cm *compMeta, k string) float64 {
 func (u *surface) gripWrite(p position, cm *compMeta, k string, f float64) {
 	m := cm.Params[k]
 	cur := u.vals[u.valKey(p, k)]
+	if n := len(m.Options); m.Type == "enum" && n > 1 && !optionOK(u.availMask(m), int(math.Round(f*float64(n-1)))) {
+		return // an option the module does not offer now: passed over, as a turn passes over it
+	}
 	if nv := m.fromNormAs(f, cur); nv != cur {
 		u.writeParam(p, k, m, nv)
 		u.dirty.Store(true)

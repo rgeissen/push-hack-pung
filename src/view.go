@@ -21,6 +21,7 @@ func rgb(r, g, b uint8) color.NRGBA { return color.NRGBA{r, g, b, 255} }
 
 // drawChain: the upper row, the 8 parameter cells, the lower row.
 func (u *surface) drawChain(img *image.NRGBA, peak float64) {
+	u.rowDrawn = [8]bool{} // (which columns show a switch, a list or a stepper this frame: rowelems.go)
 	sc := slotColor(u.slot)
 	p, cm, b := u.currentBank()
 	// A device its host asked for that the governor makes wait (devices.go, heldBack): Live has it on the
@@ -573,6 +574,9 @@ func (u *surface) drawCell(img *image.NRGBA, col int, p position, m *paramMeta, 
 		drawName(img, cx, 38, nameFor(m, colW-10, u.sections()...), nameCol, 0)
 	} else {
 		label(img, cx, 38, fitLabel(strings.ToUpper(m.pageName()), colW-10), nameCol, 0)
+	}
+	if stripOf(img) && u.drawRowElement(img, col, p, m, key, sc) {
+		return // a switch, a list, a stepper or a fact (rowelems.go)
 	}
 	val, unit := m.display(v, ok)
 	switch {

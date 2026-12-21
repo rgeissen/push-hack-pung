@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type paramMeta struct {
@@ -478,6 +479,40 @@ func (cm *compMeta) planFromOrder() {
 
 // ---- values ----------------------------------------------------------------
 
+// enumNamed: the controls whose module has answered in an option's name (module|key -> true): what a value that
+// could be a position or a name is (enumIndex), and how a choice is written back (step, fromNormAs)
+var enumNamed sync.Map
+
+func (m *paramMeta) namedKey() string { return m.module + "|" + m.Key }
+
+// answersNames: the module has answered this control in an option's name
+func (m *paramMeta) answersNames() bool {
+	v, ok := enumNamed.Load(m.namedKey())
+	return ok && v.(bool)
+}
+
+// plainDigits: s is a position as a module writes one ("0", "12"), nothing else
+func plainDigits(s string) bool { return s != "" && strings.TrimLeft(s, "0123456789") == "" }
+
+// writesPositions: a choice whose value is cur is written as a position (the module answers so), else as its name
+func (m *paramMeta) writesPositions(cur string) bool {
+	cur = strings.TrimSpace(cur)
+	if cur == "" {
+		return true
+	}
+	if !plainDigits(cur) {
+		return false
+	}
+	if m.answersNames() { // a name only where an option bears it: "2" among CSAW, MORPH ... is still a position
+		for _, o := range m.Options {
+			if strings.TrimSpace(o) == cur {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // enumIndex reads an enum value written either as an index or as the option.
 func (m *paramMeta) enumIndex(v string) (int, bool) {
 	// options that are numbers themselves (Surge's octaves, -3 .. 3): a
@@ -486,6 +521,21 @@ func (m *paramMeta) enumIndex(v string) (int, bool) {
 	if numericOptions(m.Options) {
 		for i, o := range m.Options {
 			if strings.TrimSpace(o) == strings.TrimSpace(v) {
+				return i, true
+			}
+		}
+	}
+	// a value that is an option's name and not a plain position ("+1" among "+1", "-1", "+-1": Eucalypso's and
+	// Superarp's octave ranges; "Off" among "Off", "2", "4") is that option, and says the module answers this
+	// control in names: from then on an answer that is an option's name is read as the name ("2" among Signal's
+	// phrase lengths is "2", not the third option, "4"). Read as positions they were others, on every Pung.
+	t := strings.TrimSpace(v)
+	if !plainDigits(t) || m.answersNames() {
+		for i, o := range m.Options {
+			if strings.TrimSpace(o) == t {
+				if !plainDigits(t) {
+					enumNamed.Store(m.namedKey(), true)
+				}
 				return i, true
 			}
 		}
@@ -686,7 +736,7 @@ func (m *paramMeta) step(v string, delta int, fine bool) (string, bool) {
 			return v, false
 		}
 		// write the same form the module answers with: an index or the word
-		if _, err := strconv.Atoi(strings.TrimSpace(v)); err == nil || v == "" {
+		if m.writesPositions(v) {
 			return strconv.Itoa(n), true
 		}
 		return m.Options[n], true

@@ -675,13 +675,9 @@ func (m *paramMeta) fromNormAs(n float64, cur string) string {
 	if m.Type != "enum" || len(m.Options) == 0 || cur == "" || numericOptions(m.Options) {
 		return v
 	}
-	for _, o := range m.Options {
-		if o == cur {
-			return v // it answers names
-		}
-	}
-	if _, err := strconv.Atoi(strings.TrimSpace(cur)); err != nil {
-		return v
+	m.enumIndex(cur) // (a name only a name can be says this control is answered in names: model.go)
+	if !m.writesPositions(cur) {
+		return v // it answers names
 	}
 	return strconv.Itoa(int(math.Round(math.Max(0, math.Min(1, n)) * float64(len(m.Options)-1))))
 }

@@ -1378,7 +1378,7 @@ func (u *surface) drawSoundTag(img *image.NRGBA) {
 // tagShown: the tag is on the frame: a window's device with sounds, its
 // panel or pages shown, the pointer in the window. Caller holds u.mu.
 func (u *surface) tagShown() bool {
-	return u.win != nil && u.winPtr && u.view == "chain" && u.open && u.hasSounds() && !u.ptrOnGrip()
+	return u.win != nil && u.winPtr && u.view == "chain" && u.open && u.hasSounds() && !u.ptrOnGrip() && u.pick == nil
 }
 
 // soundTagAt: which part of the tag is at a place: -1 the sound before, 0
