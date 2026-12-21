@@ -234,6 +234,13 @@ function titleBlock(g, v, root) {
   var sp = num(v, "chord_spread", 0.5) * 2, rot = Math.floor(num(v, "chord_rotation", 0) * 3.999);
   g.text(x, 96, "SPREAD x" + sp.toFixed(2), t === "chord_spread" ? "slot" : INK_DIM, -1);
   g.text(x + 112, 96, "ROTATE " + rot, t === "chord_rotation" ? "slot" : INK_DIM, -1);
+  // in a window: the chord's name (the played key's own in Chord per Key; none for own intervals), the words under it
+  var ck = mode === 2 && root !== null ? "chord_pc_" + (((root % 12) + 12) % 12) : mode === 1 ? "" : "chord_type";
+  if (ck) g.grip(x - 4, 46, 214, 18, { up: ck, travel: 224 });
+  g.grip(x - 4, 66, 108, 16, { up: "tuning_mode", travel: 42 });
+  g.grip(x + 108, 66, 106, 16, { up: "scale_index", travel: 300 });
+  g.grip(x - 4, 84, 108, 18, { up: "chord_spread", travel: 120 });
+  g.grip(x + 108, 84, 106, 18, { up: "chord_rotation", travel: 120 });
 }
 
 // the four voices over the keys, each wired to the key it plays
@@ -268,6 +275,9 @@ function voicesToKeys(g, v, root) {
     g.text(VOX.x + i * cw + 4, VOX.y + 33, off ? "OFF" : noteName(nt), off ? INK_DIM : INK, -1);
     g.text(VOX.x + i * cw + cw - 8, VOX.y + 33, off ? "" : degree(nt - r), INK_DIM, 1);
     if (fmOn && !off) g.text(VOX.x + i * cw + 4, VOX.y + 46, i === fm ? "FM MOD" : "FM " + Math.round(num(v, "fm_amount", 0) * num(v, "fm_amount_" + (i + 1), 0.5) * 100), i === fm ? VC[i] : INK_DIM, -1);
+    // in a window: its level along its bar, and its part in the FM where that is written
+    g.grip(VOX.x + i * cw + 2, VOX.y + 14, cw - 6, 22, { across: "mix_" + (i + 1), travel: cw - 12 });
+    if (fmOn && !off && i !== fm) g.grip(VOX.x + i * cw + 2, VOX.y + 37, cw - 6, 13, { up: "fm_amount_" + (i + 1), travel: 120 });
     // the wire to its key
     var kx = kb.xs[nt];
     if (!off && kx !== undefined) {

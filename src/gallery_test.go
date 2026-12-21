@@ -62,6 +62,13 @@ func TestGallery(t *testing.T) {
 		}
 	}
 	os.MkdirAll(out, 0o755)
+	if l := os.Getenv("PUNG_GALLERY_LOOK"); l == lookStrip || l == lookPush { // the faces a window measures with
+		var f map[string]any
+		json.Unmarshal(windowFaces(), &f) //nolint:errcheck
+		f["look"] = l
+		raw, _ := json.Marshal(f)
+		os.WriteFile(filepath.Join(out, "faces.json"), raw, 0o644) //nolint:errcheck
+	}
 	for _, rel := range []string{"../overrides", "../native"} {
 		ovDir, _ := filepath.Abs(rel)
 		ents, _ := os.ReadDir(ovDir)
@@ -299,9 +306,20 @@ func openGallery(t *testing.T, ovDir, id string, rec *probeRecord, vals map[stri
 	}
 	put()
 	u.openDevice()
+	// PUNG_GALLERY_LOOK=strip: each frame recorded as a window in the strip look gets it (look.go), its message
+	// written beside the picture (<name>.json: what scripts/look-view.html draws as the window would)
+	// (=push: recorded as a window in the Push's look, for the replay's pixels against Go's: look-view.html?parity)
+	look := os.Getenv("PUNG_GALLERY_LOOK")
+	strip := look == lookStrip || look == lookPush
+	if strip {
+		u.rec, u.look = true, look
+	}
 	shot := func(path string) {
 		u.rowsUntil = time.Time{} // as it looks once the rows over a panel have gone
 		img := u.render(0)
+		if strip && u.lastOps != nil {
+			os.WriteFile(strings.TrimSuffix(path, ".png")+".json", opFrame(u.lastOps, newOpHave()), 0o644) //nolint:errcheck
+		}
 		// on black, as the display shows it (the frame leaves its ground clear)
 		flat := image.NewNRGBA(img.Bounds())
 		draw.Draw(flat, flat.Bounds(), image.Black, image.Point{}, draw.Src)

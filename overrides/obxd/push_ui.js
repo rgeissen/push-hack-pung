@@ -217,6 +217,8 @@ function panel(g, v) {
     pointer(g, k[1], k[2], KR * 0.74, ok ? fr(v, key, 0) : 0.5, ok ? INK : LEG);
     modMark(g, v, key, k[1], k[2], KR);
     if (held[key]) g.text(k[1], k[2] + 20, k[3], key === t ? "slot" : INK, 0);
+    // in a window, each knob turned where it stands (g.grip): dragged up
+    g.grip(k[1] - 13, k[2] - 14, 26, k[2] < 70 ? 34 : 30, { up: key, travel: 120 });
   }
   // the program, its name and bank
   var pr = known(v, "preset") ? Math.round(raw(v, "preset", 0)) + 1 : 0;
@@ -234,15 +236,18 @@ function panel(g, v) {
     var L = LEDS[i], lt = on(v, L[0]), lh = L[0] === t;
     g.dot(L[1], L[2], 2.5, lt ? LED_ON : LED_OFF);
     if (lh || held[L[0]] || lt) g.text(L[1] + 6, L[2] + 4, L[3], lh ? "slot" : INK, -1);
+    g.grip(L[1] - 3, L[2] - 8, 11 + g.measure(L[3]), 16, { up: L[0], travel: 28 }); // a tap turns the button over
   }
   var vc = known(v, "voice_count") ? String(Math.round(raw(v, "voice_count", 8))) : "-";
   g.text(12, 100, vc, LED_ON, -1);
+  g.grip(8, 89, 56, 14, { up: "voice_count", travel: 112 }); // the voices, eight
   // FILTER: the response, its mode named on the legend's rule
   var fm = filterMode(v);
   g.filter(548, 70, 172, 34, { cutoff: "cutoff", resonance: "resonance", type: fm.type, color: RED });
   // its legend names the mode the multimode knob and the switches reach
   g.fill(544, 21, 180, 12, BLACK);
   legend(g, 544, 180, 27, "FILTER " + fm.name + (on(v, "self_osc") ? " SELF" : ""), RED, litSec === 3 ? "slot" : null);
+  g.grip(584, 20, 100, 14, { up: "multimode", travel: 120 }); // the mode the multimode knob reaches, named on the legend
   // ENVELOPES: Pung's, live while notes play
   g.envelope(762, 34, 192, 34, { attack: "f_attack", decay: "f_decay", sustain: "f_sustain", release: "f_release", color: RED });
   g.envelope(762, 70, 192, 34, { attack: "attack", decay: "decay", sustain: "sustain", release: "release", color: BLUE });

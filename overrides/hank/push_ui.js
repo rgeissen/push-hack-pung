@@ -344,6 +344,15 @@ push.compartment({
     drawTone(g, v);
     drawEnvelope(g, v);
     drawNoise(g, v);
+    // in a window, each control where it is drawn (g.grip): the ratio by its name (over the partials
+    // and the modulator), Bright by its index and up the partials, Bite on the modulator's wave and
+    // bars, the noise on its burst (clear of the sound's tag)
+    g.grip(4, TOP, COL - 4, 14, { up: "ratio", travel: 224 });
+    g.grip(COL, TOP, COL - 4, 14, { up: "bright", travel: 120 });
+    g.grip(4, TOP + 16, 2 * COL - 8, BOT - TOP - 16, { up: "bright", travel: 120 });
+    g.grip(3 * COL - 60, TOP, 56, 14, { up: "ratio", travel: 224 });
+    g.grip(2 * COL + 4, TOP + 16, COL - 8, BOT - TOP - 14, { up: "bite", travel: 120 });
+    g.grip(7 * COL + 4, 42, COL - 8, BOT - 42, { up: "noise", travel: 120 });
     row(g, v);
   }
 });

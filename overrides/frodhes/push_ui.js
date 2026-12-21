@@ -655,6 +655,12 @@ function drawStrike(g, v, ty, touched, held) {
     g.text(P[2][0] + P[2][1], CAP, ok ? (live ? "V" + vel : "V100") : "", hB ? "slot" : DIM, 1);
     drawWave(g, P[3][0], Y - 2, P[3][1], H + 4, off, Math.max(amp, 0.0005), ok, hB || hT);
     g.text(P[3][0], CAP, ok ? "BARK " + Math.round(barkDb(off, Math.max(amp, 0.0005))) + " DB" : "--", hB || hT ? "slot" : LEG, -1);
+    // in a window, each part where it is drawn (g.grip): the hammer, the tine's bell, the pickup
+    // (the tine's place across, its swing up), the bark of what comes out
+    g.grip(P[0][0] - 4, 40, P[0][1] + 8, 60, { up: "p_hammer", travel: 120 });
+    g.grip(P[1][0] - 4, 40, P[1][1] + 8, 60, { up: "p_bell", travel: 120 });
+    g.grip(P[2][0] - 4, 40, P[2][1] + 8, 60, { across: "p_tone", up: "p_bark", travel: 120 });
+    g.grip(P[3][0] - 4, 40, P[3][1] + 8, 60, { up: "p_bark", travel: 120 });
     return;
   }
   var bt = ty - 4, mtc = ok ? malletTc(bt, bark, ham) : 1;
@@ -672,6 +678,10 @@ function drawStrike(g, v, ty, touched, held) {
   var mot = ty === 4 ? { on: num(v, "p_mot_on", 0) > 0 } : null;
   drawTube(g, P[3][0], Y, P[3][1], H + 2, bt, ok ? bell : 64, ok, hL, mot);
   g.text(P[3][0], CAP, ok ? "x" + tubeScale(bt, bell).toFixed(2) : "--", hL ? "slot" : LEG, -1, P[3][1]);
+  // the mallet's hardness, where the bar is struck, the tube's coupling (g.grip)
+  g.grip(P[0][0] - 4, 40, P[0][1] + 8, 60, { up: "p_bark", travel: 120 });
+  g.grip(P[1][0] - 4, 40, P[1][1] + 8, 60, { up: "p_tone", travel: 120 });
+  g.grip(P[3][0] - 4, 40, P[3][1] + 8, 60, { up: "p_bell", travel: 120 });
 }
 
 function drawRing(g, v, ty, touched) {
@@ -680,6 +690,7 @@ function drawRing(g, v, ty, touched) {
     curves: { decay: -6.9, release: -6.9 }, labels: true, color: ORANGE });
 }
 
+var FX_TRAVEL = { p_cmp_sw: 28, p_drv_sw: 84, p_fl_type: 98, s_twkind: 56, p_ph_sw: 28, p_cp_sw: 28, p_dl_sw: 56, p_rv_type: 56 };
 function drawFx(g, v, ty, touched, segId) {
   var all = num(v, "s_fx", 1) > 0;
   g.text(SEC_C[0] + 8, 33, all ? "EFFECTS" : "EFFECTS  OFF", LEG, -1);
@@ -691,6 +702,7 @@ function drawFx(g, v, ty, touched, segId) {
       g.text(x + 12, y + 9, it[0], hot ? "slot" : lit || on ? INK : LEG, -1);
       var nw = g.measure(it[0]) + 18;
       g.text(x + w - 8, y + 9, fxValue(v, it[0], ty), hot ? "slot" : on ? ORANGE : DIM, 1, w - nw - 8);
+      if (it[1]) g.grip(x, y - 1, w, 15, { up: it[1], travel: FX_TRAVEL[it[1]] }); // its switch or kind, where it is lit
     }
   }
 }

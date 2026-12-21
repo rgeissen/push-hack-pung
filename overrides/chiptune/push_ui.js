@@ -283,6 +283,10 @@ function panelTop(g, v, P, gb) {
   var oc = num(v, "octave_transpose", 0);
   g.text(8, 86, say, hot(v, "alloc_mode") || hot(v, "channel_mask") ? "slot" : P.ink, -1, 160);
   g.text(226, 86, "OCT " + (oc > 0 ? "+" : "") + oc, hot(v, "octave_transpose") ? "slot" : (oc ? P.ink : P.dim), 1);
+  // in a window: the chip itself (NES or GB), how it plays, the octave
+  g.grip(8, 26, 70, 44, { up: "chip", travel: 28 });
+  g.grip(4, 76, 166, 13, { up: "alloc_mode", travel: 42 });
+  g.grip(170, 76, 60, 13, { up: "octave_transpose", travel: 98 });
   var pitch = [], vd = num(v, "vibrato_depth", 0), vr = num(v, "vibrato_rate", 0), pd = num(v, "pitch_env_depth", 0);
   if (vd > 0 && vr > 0) pitch.push("VIB " + vd + " CT " + vr + " HZ");
   if (pd > 0) pitch.push("DROP " + pd + " ST");
@@ -309,6 +313,10 @@ function panelTop(g, v, P, gb) {
     if (kind === 2) q.cyc = 1;
     if (q.amp <= 0) { g.fill(x0 + 14, 70, 92, 2, P.faint); }
     else g.poly(chanPts(kind, x0 + 14, 22, 92, 48, q), 2, tagHot ? "slot" : col);
+    // in a window, on its wave: a pulse's duty across and its volume up; the GB's table; the noise's length
+    if (kind === 0) g.grip(x0 + 10, 20, 100, 54, { across: "duty", up: "volume", travel: 120 });
+    else if (kind === 2 && gb) g.grip(x0 + 10, 20, 100, 54, { up: "wavetable", travel: 112 });
+    else if (kind === 3) g.grip(x0 + 10, 20, 100, 54, { up: "noise_mode", travel: 28 });
     // who plays it: lit while a note sounds on it
     var lit = d.on && !d.idle && d.order >= 0 && live > d.order;
     g.fill(x0 + 10, 82, 10, 10, lit ? P.ch[c] : (d.on && !d.idle ? P.rule : P.scope));

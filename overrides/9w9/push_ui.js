@@ -384,6 +384,7 @@ function panel(g, v) {
     var k = PANEL_KNOBS[i];
     if (t === k[0]) g.arc(k[1], k[2], 11.5, 0, Math.PI * 2, 2.5, "slot");
     if (known(v, k[0])) pointer(g, k[1], k[2], 8.5, v[k[0]].frac, muted(v, VOICES[k[3]]) ? "#6a6a6a" : "#ffffff");
+    g.grip(k[1] - COLW / 2 + 1, k[2] - 10, COLW - 2, 30, { up: k[0], travel: 120 }); // in a window, each knob where it stands
   }
   for (var j = 0; j < HEAD_LEDS.length; j++) {
     var vi = HEAD_LEDS[j][0];
@@ -402,6 +403,12 @@ function panel(g, v) {
   g.poly(s.wave, 1.3, m ? "#5a5852" : (lit ? "#ffffff" : (tnT ? "slot" : WAVE)));
   if (m) g.text(SX + SW - 10, 54, "MUTED", LED, 1);
   g.text(SX + 8, 93, readout(v, vs), tnT ? "slot" : "#bdb5a5", -1, SW - 16);
+  // in a window (below the tag's corner): the sound (its decay across, its tune up), and the line under it
+  g.grip(SX + 6, 42, SW - 12, 39, P.decay ? { across: P.decay, up: P.tune, travel: 120 } : { up: P.tune, travel: 120 });
+  if (vs.kind === "kick" && frac(v, P.depth, 0) >= 0.005) {
+    g.grip(SX + 6, 82, 100, 16, { up: P.pitch, travel: 120 });
+    g.grip(SX + 106, 82, SW - 112, 16, { up: P.depth, travel: 120 });
+  } else g.grip(SX + 6, 82, SW - 12, 16, { up: vs.kind === "kick" ? P.depth : P.tune, travel: 120 });
   // its distortion, where the drive bites (the module: from about pot 12)
   if (known(v, P.drive) && frac(v, P.drive, 0) > 0.09) g.text(SX + SW - 20, 36, up(disp(v, P.dist)), t === P.drive || t === P.dist ? "slot" : ORANGE, 1, 70);
   // the encoders: the touched one on a dark key, its name and value in the slot's colour

@@ -407,6 +407,10 @@ function panel(g, v) {
     // drive: the initial of its curve, in red, by the slider
     if (drv > 0) g.text(cx + 13, SL_TOP + 8, DIST[Math.max(0, Math.min(6, Math.round(raw(v, id + "_dist_type", 0))))].charAt(0), LAMP, 0);
     if (onPage[lk]) g.fill(cx - 12, 99, 25, 2, hot ? "slot" : CREAM2);
+    // in a window, each control where it is drawn (g.grip): the two pots, the slider along its slot
+    g.grip(cx - 18, 38, 18, 18, { up: tk, travel: 120 });
+    g.grip(cx, 38, 18, 18, { up: dk, travel: 120 });
+    g.grip(cx - 12, SL_TOP, 24, SL_BOT - SL_TOP, { up: lk, travel: SL_BOT - SL_TOP - 8 });
   }
   // the segment the encoders play: its plates lit (the rhythm: its legend in the slot colour);
   // Pung's bar stands above it
@@ -426,6 +430,10 @@ function panel(g, v) {
   g.dot(RX + 274, 35, 5, flash ? LAMP : (st.play ? LAMP_MID : "#8d8370"));
   g.text(RX + 283, 39, st.play ? "PLAY" : "OFF", t === "rhy_mode" ? "slot" : INK, -1);
   g.fill(RX + (st.ab ? 358 : 342), 30, 16, 11, t === "rhy_ab" ? "slot" : INK);
+  // the rhythm by its name and by its buttons, the play switch by its lamp (a tap turns it over)
+  g.grip(RX + 56, 26, 204, 20, { up: "rhy_style", travel: 238 });
+  g.grip(RX + 262, 26, 850 - (RX + 262), 20, { up: "rhy_mode", travel: 28 });
+  g.grip(RX, 49, 394, 54, { up: "rhy_style", travel: 238 });
   var ps = v.$pages || [];
   if (ps.length > 1) g.text(940, 15, upper(ps[v.$page] || "") + "  " + ((v.$page || 0) + 1) + "/" + ps.length, CREAM2, 1);
   encoderRow(g, v);

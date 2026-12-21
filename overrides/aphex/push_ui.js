@@ -300,6 +300,16 @@ function panel(g, v) {
   led(g, VX + 52, 88, fm); g.text(VX + 58, 92, "FM", fm ? SILK : SILK_DIM, -1);
   var oc = Math.round(num(v, "octave", 0));
   g.text(VX + 144, 92, oc ? "OCT " + sgn(oc, 0) : "", t === "octave" ? "slot" : SILK, 1);
+  // in a window: each wave (up its wave, across its pulse width), each scale, each level, sync, FM, the octave
+  g.grip(VX + 10, 34, 76, 20, { up: "v1_wave", across: "v1_pw", travel: 120 });
+  g.grip(VX + 10, 58, 76, 20, { up: "v2_wave", across: "v2_pw", travel: 120 });
+  g.grip(VX + 88, 34, 40, 20, { up: "v1_pitch", travel: 56 });
+  g.grip(VX + 88, 58, 40, 20, { up: "v2_pitch", travel: 56 });
+  g.grip(VX + 128, 34, 20, 20, { up: "mix_v1", travel: 120 });
+  g.grip(VX + 128, 58, 20, 20, { up: "mix_v2", travel: 120 });
+  g.grip(VX, 80, 46, 20, { up: "v2_sync", travel: 28 });
+  g.grip(VX + 48, 80, 40, 20, { up: "v2_xmod", travel: 28 });
+  if (oc) g.grip(VX + 100, 80, 48, 20, { up: "octave", travel: 70 }); // the octave, while its words stand (off zero)
   // the filters: Pung's responses, live; one switched out by the cascade is drawn off
   var md = mode(v);
   g.filter(FX - 4, 34, 120, 66, { cutoff: "hpf_cut", at: atOf(v, "hpf_cut"), resonance: "hpf_reso", type: /lp only/i.test(md) ? "Off" : "HP 12 dB", color: SILK });
@@ -312,6 +322,8 @@ function panel(g, v) {
   var mh = Math.max(10, Math.round(52 * fr(v, "mg_depth", 0.4)));
   g.lfo(PX - 4, 34 + Math.round((52 - mh) / 2), 80, mh, { shape: mgShape(v), rate: "mg_freq", color: t === "mg_depth" || t === "mg_freq" ? "slot" : SILK });
   g.text(PX, 96, known(v, "mg_freq") ? fmtHz(mgHz(num(v, "mg_freq", 0.3))).toUpperCase() : "--", t === "mg_freq" ? "slot" : SILK, -1);
+  g.grip(PX - 4, 34, 80, 52, { up: "mg_depth", travel: 120 }); // its height is the depth
+  g.grip(PX - 4, 86, 80, 14, { up: "mg_freq", travel: 120 });
   // the cables patched now
   patchList(g, v, PX + 82, 236);
   row(g, v);
@@ -340,6 +352,8 @@ function patchList(g, v, x, w) {
     for (var k = 0; k <= 12; k++) { var q = k / 12; pts.push(xa + (xb - xa) * q, y + Math.sin(q * Math.PI) * 5); }
     cable(g, pts, c, 2);
     plug(g, xa, y, 3.5, c); plug(g, xb, y, 3.5, c);
+    var gy = Math.max(42, y - 5); // in a window, the cable's input chooses its source (below the tag's corner)
+    g.grip(x, gy, w, y + 8 - gy, { up: INS[r[0]][0], travel: 112 });
   }
   if (rows.length > max) g.text(x + w, y0 + max * rh + 2, "+" + (rows.length - max) + " MORE: PATCHBAY", SILK_DIM, 1);
 }

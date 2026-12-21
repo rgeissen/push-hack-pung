@@ -366,6 +366,8 @@ function panelModules(g, v) {
   if (known(v, "osc1_timbre")) g.poly(cached("p-cpx|" + tb, function () {
     return pts(m.x + 8, SY + 2, m.w - 16, SH - 4, sample(function (p) { return tab(cpxTab(tb), p); }, 90, 2), 1.15);
   }), 2, hot("osc1_timbre") ? "slot" : TRACE);
+  // in a window, each control where it is drawn (g.grip): a wave's scope turns what shapes it
+  g.grip(m.x + 4, SY, m.w - 8, SH, { up: "osc1_timbre", travel: 120 });
   // timbral oscillator: its wave from its partials
   var hm = clamp(lnum(v, "osc2_harmonics", 0.5), 0, 1);
   m = MODS[1];
@@ -373,6 +375,7 @@ function panelModules(g, v) {
     var nt = ntoTab(hm), ys = sample(function (p) { return tab(nt, p); }, 90, 2);
     return pts(m.x + 8, SY + 2, m.w - 16, SH - 4, ys, 0.98 / peak(ys));
   }), 2, hot("osc2_harmonics") ? "slot" : TRACE);
+  g.grip(m.x + 4, SY, m.w - 8, SH, { up: "osc2_harmonics", travel: 120 });
   // mix: how much of each goes on, a bar each
   m = MODS[2];
   var mx = clamp(num(v, "osc_mix", 0.5), 0, 1), nm = clamp(num(v, "noise_mix", 0), 0, 1);
@@ -382,6 +385,8 @@ function panelModules(g, v) {
     if (on && bh) g.fill(cx - 5, 54 - bh, 10, bh, hot(lv[b][2]) || (b === 2 && hot("noise_type")) ? "slot" : TRACE);
     g.text(cx, 62, lv[b][1], on && bh ? INK_DIM : INK_FAINT, 0);
   }
+  g.grip(m.x + 4, SY, 62, SH, { up: "osc_mix", travel: 120 }); // CPX against TMB: one mix
+  g.grip(m.x + 68, SY, m.w - 72, SH, { up: "noise_mix", travel: 120 });
   // wave multiplier: in (dim) and out, the stages that are folding
   m = MODS[3];
   var d = clamp(lnum(v, "fold_depth", 0), 0, 1), st = stages(d);
@@ -394,10 +399,12 @@ function panelModules(g, v) {
     if (d >= 0.001) g.poly(fc.inp, 1, TRACE_DIM);
     g.poly(fc.out, 2, hot("fold_depth") || hot("fold_type") ? "slot" : TRACE);
   }
+  g.grip(m.x + 4, SY, m.w - 8, SH, { up: "fold_depth", travel: 120 });
   // the filter
   m = MODS[4];
   var ft = txt(v, "filter_type");
   g.text(m.x + m.w - 5, 31, { Lowpass: "LP", Bandpass: "BP", Highpass: "HP", Notch: "NOTCH" }[ft] || up(ft), INK_DIM, 1);
+  g.grip(m.x + m.w - 44, 21, 42, 14, { up: "filter_type", travel: 56 });
   g.filter(m.x + 5, SY + 1, m.w - 10, SH - 2, { cutoff: "filter_cutoff", at: cutAt(v), resonance: "filter_q", type: "filter_type", color: TRACE });
   filterNow(g, m.x + 5, SY + 1, m.w - 10, SH - 2, cutAtKnob(v), cutAt(v), INK);
   // the envelope, into the VCA (and out as a source: its colour)
@@ -409,6 +416,9 @@ function panelModules(g, v) {
   g.lfo(m.x + 4, SY + 1, hw - 1, SH - 2, { shape: "Triangle", rate: rateOf(v, "lfo_rate"), trig: false, color: SRC[1].c });
   g.lfo(m.x + 4 + hw + 1, SY + 1, hw - 1, SH - 2, { shape: "S&H", rate: rateOf(v, "sh_rate"), trig: false, color: SRC[2].c });
   g.fill(m.x + 4 + hw, SY + 1, 1, SH - 2, SCOPE_EDGE);
+  // (clear of the sound's tag above them)
+  g.grip(m.x + 4, 42, hw, SY + SH - 42, { up: "lfo_rate", travel: 120 });
+  g.grip(m.x + 4 + hw, 42, hw, SY + SH - 42, { up: "sh_rate", travel: 120 });
 }
 // a rate in Hz (0.01 .. 500) as the picture's cycles (1 to 5)
 function rateFrac(h) { return clamp((Math.log(Math.max(0.01, h)) / Math.LN10 + 2) / 4.7, 0, 1); }

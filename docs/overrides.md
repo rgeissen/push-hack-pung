@@ -63,7 +63,20 @@ The frame starts at the widget's top left. Nothing you draw can leave it.
 | `g.measure(s[, "value"])` | the width of `s` in pixels, in the label face or the value face |
 | `g.layer(key, fn)` | the part of a screen that does not change: `fn` draws it once, and while `key` stays the same the kept picture is copied in instead (a dot-matrix display of a thousand dots costs a copy). The layer **replaces the frame drawn so far**, so a screen has one, and it comes first; a second layer wipes the first. Put everything the key decides into the one layer and its key (Xenia's front panel: the display's two lines, the wavetable and the start positions) |
 | `g.knobs({accent, colors, top, names, values, tabs, ground})` | a front panel's encoder row, the same on every instrument: under each encoder its name, a ring with its value, and the value with its unit, the touched one in the slot's colour; drawn from `v.$knobs`, so it follows pages and segments by itself. Every option may be left out. `accent`: the rings' colour, the instrument's. `colors`: `{key: colour}` for single knobs. `top`: where the row begins (104: the bottom 56 pixels). `names`, `values`: eight strings where the panel says what a knob is (`""` leaves Pung's). `tabs`: the lower buttons too, under a tighter row (a panel with `draws_tabs`). `ground`: a colour behind the row; a panel with a ground of its own may give `label` (the names' colour), `track` (the rings' unlit part) and `rules: false` (it draws the row's lines itself) |
+| `g.grip(x, y, w, h, {up, across, travel})` | draws nothing: says that this place of your own drawing holds a control (a fader, a slider, a switch drawn by hand), so that in a device's window it is dragged where it stands (*Touched where it is seen*, below). `up`, `across`: the keys a way up and a way across move; `travel`: the pixels the whole range takes (else the place's height up, its width across; give it where the place is small: about 120 for an amount, 14 an option for a choice, the fader's own length for a fader you draw; below 0 where your drawing grows the other way, down or to the left: a drawbar, a list that runs downward). A choice is never walked faster than an option every 4 pixels, and is written no more than eleven times a second, as an encoder steps through one (a drag through a hundred presets loads them in turn, and the one let go on stays). A tap on a control of two states turns it over; on any other it only selects. A key the screen was not given is ignored |
 | `g.segment(id, x, y, w, h)` | this frame the segment `id` sits here, not at its declared `rect`: for a panel that moves a section with a value (Maze Voice's ORDER swaps the folder and the filter). Pung's bar and the outlines while choosing follow it; call it on every frame it applies |
+
+### Touched where it is seen
+
+In a device's window (a computer's, an iPad's) every element is taken where it is drawn. Pung's pictures do it by
+themselves: an envelope's corners (across its stage's time, up its level: the decay's corner is the sustain), the
+filter's point (across the cutoff, up the resonance), each fader of `g.mix` anywhere on its travel. Your own
+drawing does it through `g.grip`. A drag moves the value from where it stood (the point stays under the pointer;
+Shift is four times finer); under 3 pixels of travel it is a tap; a double click puts the point back to its
+default. A point in a section that is not the encoders' makes that section theirs first, so the same control
+lights in the row, and while it is held its name and value stand on a plate beside it. A point under the sound's
+tag has the tag step aside while the pointer is on it. The Push has no pointer: nothing of this reaches it, and
+`g.grip` costs nothing there.
 
 Colors: `"#rrggbb"`, a Push palette name (`"orange"`, `"sky"`, ...), or `"slot"` (the slot's color), `"fg"`,
 `"dim"`, `"faint"`, `"line"`, `"mod"`, `"warn"`, `"black"`. Text is ASCII only.

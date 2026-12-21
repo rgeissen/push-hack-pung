@@ -187,6 +187,13 @@ function tile(g, v, i, x, y, P, age, lit, t) {
   var lk = lit ? pk(i, lit) : "", vt = lit && lit !== "level" ? val(v, lk) : val(v, pk(i, "decay"));
   g.text(x + w - 4, y + 31, vt[0] + " " + vt[1], lit ? (t === lk ? "slot" : (on ? BLACK : CHROME)) : (on ? BLACK : CHROME2), 1, 46);
   if (lit === "level") { var lv = frac(v, lk, 1); g.fill(x + 74, y + 33, 34, 2, RULE); g.fill(x + 74, y + 33, Math.round(34 * lv), 2, t === lk ? "slot" : CHROME); }
+  // in a window, each control where the tile draws it (g.grip): its partials across the pitch (tune)
+  // and up their depth (metal); the value it shows; the level's bar (from y 42: clear of the sound's tag)
+  var sy = Math.max(y + 12, x + 66 > 850 ? 42 : 0), vy = Math.max(y + 20, x + 112 > 850 ? 42 : 0);
+  g.grip(x + 2, sy, 64, y + 37 - sy, { across: pk(i, "tune"), up: pk(i, "metal"), travel: 60 });
+  var vk = lit && lit !== "level" ? lk : pk(i, "decay");
+  g.grip(x + 66, vy, 46, (lit === "level" ? y + 31 : y + 37) - vy, { up: vk, travel: /_model$/.test(vk) ? 84 : 120 });
+  if (lit === "level") g.grip(x + 66, y + 31, 46, 6, { across: lk, travel: 34 });
 }
 function panel(g, v) {
   var kn = v.$knobs || [], t = v.$touched || "", hits = strikes(v), Ps = [], sig = [];

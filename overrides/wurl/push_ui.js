@@ -235,12 +235,14 @@ function panel(g, v) {
   var pn = presetName(v);
   g.text(622, 13, "PRESET " + (known(v, "preset") ? (parseInt(v.preset.value, 10) + 1) : "--"), t === "preset" ? "slot" : INK_DIM, 1);
   g.value(622, 30, pn, t === "preset" ? "slot" : AMBER, 1, 200);
+  g.grip(428, 20, 198, 22, { up: "preset", travel: 140 }); // in a window: the preset, dragged up where it is named
   // vibrato: the module's 5.63 Hz, as deep as its knob
   var x = 642, dep = fr(v, "tremolo", 0.5), hot = t === "tremolo";
   g.text(x + 95, 96, TREM_HZ.toFixed(1) + " HZ", INK_DIM, 1);
   var h = Math.max(8, Math.round(50 * dep));
   g.lfo(x + 2, 44 + Math.round((50 - h) / 2), 96, h, { shape: "Sine", rate: 0.5, color: hot ? "slot" : AMBER });
   g.text(x + 5, 96, dep < 0.005 ? "OFF" : pct(dep), hot ? "slot" : INK, -1);
+  g.grip(x + 2, 42, 96, 58, { up: "tremolo", travel: 120 });
   // tone: the Darken low pass
   x = 746; var dk = fr(v, "darken", 0), hd = t === "darken";
   g.text(x + 95, 39, dk < 0.001 ? "OPEN" : fmtHz(darkenHz(dk)).toUpperCase(), hd ? "slot" : INK_DIM, 1);
@@ -253,6 +255,7 @@ function panel(g, v) {
   g.fill(x + 4, cy - 1, 4, 3, CHROME_LO); g.fill(x + 92, cy - 1, 4, 3, CHROME_LO);
   g.poly(pts, 1.5, hr ? "slot" : (rv < 0.005 ? INK_FAINT : CHROME));
   g.text(x + 5, 96, "DAMP " + fmtHz(1200 + 2800 * rv).toUpperCase(), rv < 0.005 ? INK_FAINT : INK, -1);
+  g.grip(x + 2, 44, 96, 56, { up: "reverb", travel: 120 });
   row(g, v);
 }
 // the encoder row: an ivory knob, its legend over it, the value beside it

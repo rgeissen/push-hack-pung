@@ -382,6 +382,27 @@ function lane(g, v, o, t) {
   if (o === 0) drawPartials(g, v, 0, AX, 55, 29, -1, touch);
   else drawPartials(g, v, 1, AX, 70, 29, 1, touch);
 }
+// in a window, a lane's controls where they are drawn (g.grip): the wave by its name and its
+// picture, the octave by its name, each partial's level up its stem (coinciding ones: the first's)
+function laneGrips(g, v, o) {
+  var V = VCO[o], top = o ? 68 : 22, P = partials(v, o), xs = [], ks = [], tr = [], i;
+  g.grip(4, top + 12, 66, 11, { up: V.wave, travel: 70 });
+  g.grip(4, top + 24, 66, 11, { up: V.oct, travel: 70 });
+  g.grip(72, top + 2, 138, 31, { up: V.wave, travel: 70 });
+  for (i = 0; i < 3; i++) {
+    var x = Math.round(AX(P[i].st));
+    if (xs.indexOf(x) >= 0) continue;
+    xs.push(x); ks.push(V.lvl[i]); tr.push(i ? Math.max(20, 29 / Math.sqrt(DIV[P[i].div])) : 29);
+  }
+  for (i = 0; i < xs.length; i++) {
+    var l = xs[i] - 12, r = xs[i] + 12;
+    for (var j = 0; j < xs.length; j++) {
+      if (xs[j] < xs[i]) l = Math.max(l, Math.ceil((xs[i] + xs[j]) / 2));
+      if (xs[j] > xs[i]) r = Math.min(r, Math.floor((xs[i] + xs[j]) / 2));
+    }
+    g.grip(l, o ? 70 : 24, r - l, 32, { up: ks[i], travel: tr[i] });
+  }
+}
 // the contour's sweep of the cutoff, over a filter picture's axis (x0..x1 its 20 Hz..20 kHz)
 function sweep(g, v, x0, x1, y, t, big) {
   if (!known(v, "cutoff") || !known(v, "filt_env")) return;
@@ -410,8 +431,11 @@ function panel(g, v) {
   voiceLamps(g, v, 560, 10);
   lane(g, v, 0, t);
   lane(g, v, 1, t);
+  laneGrips(g, v, 0);
+  laneGrips(g, v, 1);
   // the filter: Pung's, live, where the engine really puts it; the contour's sweep over it
   g.text(796, 32, known(v, "filt_mode") ? MODE_SHORT[idx(v, "filt_mode", 3, 0)] + " 12 DB" : "--", t === "filt_mode" ? "slot" : INK, 1);
+  g.grip(728, 23, 72, 11, { up: "filt_mode", travel: 42 });
   g.filter(654, 34, 148, 69, { cutoff: "cutoff", resonance: "resonance", type: "filt_mode", at: filterAt(v), color: LILAC });
   sweep(g, v, 660, 796, 44, t, false);
   // the contour: Pung's envelope, live, on the engine's own times and curves

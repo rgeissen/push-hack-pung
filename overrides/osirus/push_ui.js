@@ -154,12 +154,16 @@ function virusPanel(g, v) {
   var n = vnum(v, "preset", 0) + 1, uni = disp(v, "unison_mode");
   g.text(18, 43, (txt(v, "bank_name") || "BANK").toUpperCase() + "  " + ("00" + n).slice(-3), CV.lcdDim, -1);
   g.text(294, 43, (uni && uni !== "Off" ? "UNISON " + uni : disp(v, "key_mode")).toUpperCase(), CV.lcdDim, 1);
+  // in a window, each control where the panel draws it (g.grip): how it plays, as the display names it
+  g.grip(196, 32, 104, 14, { up: uni && uni !== "Off" ? "unison_mode" : "key_mode", travel: uni && uni !== "Off" ? 120 : 84 });
   g.value(18, 70, (txt(v, "preset_name") || "--").replace(/\s+$/, ""), CV.lcdInk, -1, 276);
   var dr = vnum(v, "delay_reverb_mode", 0), fx = [
     ["DELAY", dr > 0 && von(v, "effect_send")], ["CHORUS", von(v, "chorus_mix")], ["PHASER", von(v, "phaser_mix")],
     ["DIST", von(v, "distortion_curve")], ["ARP", von(v, "arp_mode")]];
   for (var i = 0, x = 18; i < fx.length; i++) {
     g.text(x, 90, fx[i][0], fx[i][1] ? CV.lcdInk : CV.lcdOff, -1);
+    var fk = { DELAY: "effect_send", CHORUS: "chorus_mix", ARP: "arp_mode" }[fx[i][0]]; // an effect's amount up its name
+    if (fk) g.grip(x - 5, 80, g.measure(fx[i][0]) + 10, 16, { up: fk, travel: fk === "arp_mode" ? 98 : 120 });
     x += g.measure(fx[i][0]) + 12;
   }
   // the oscillators: their waves, the balance between them
@@ -170,9 +174,11 @@ function virusPanel(g, v) {
     g.poly(oscPts(v, o, 336, oy, 116, 22, 2), 2, hot ? "slot" : (heard ? CV.ink : CV.dim));
     var tag = o === 2 ? (von(v, "osc2_sync") ? "SYNC" : von(v, "osc2_fm_amount") ? "FM" : "") : "";
     g.text(502, oy + 15, tag, CV.dim, 1);
+    g.grip(320, oy - 2, 134, 26, { up: "osc" + o + "_shape", travel: 120 }); // the wave, shaped up its Shape knob
   }
   // the filters: both responses on one axis, live, and how they are wired
   g.text(726, 44, (disp(v, "filter_routing") || "").toUpperCase(), CV.dim, 1);
+  g.grip(640, 33, 90, 13, { up: "filter_routing", travel: 56 });
   var c2 = Math.max(0, Math.min(1, frac(v, "cutoff", 0.5) + frac(v, "cutoff2_offset", 0.5) - 0.5));
   g.filter(524, 46, 206, 50, { cutoff: c2, resonance: "filter2_resonance", type: "filter2_mode", color: CV.f2 });
   g.filter(524, 46, 206, 50, { cutoff: "cutoff", resonance: "filter1_resonance", type: "filter1_mode", color: CV.ink });

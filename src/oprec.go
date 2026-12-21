@@ -19,7 +19,9 @@ package main
 //	["a", cx, cy, r, a0, sw, width, c] a ring segment      ["d", cx, cy, r, c]  a disc
 //	["l", x1, y1, x2, y2, width, c]   a line
 //	["t", x, baseline, text, c]       the label face, from x on
-//	["s", x, baseline, text, c, face] a value face (16, 13, 28; -15: the bold one), from x on
+//	["t", x, baseline, text, c, "n", w] a control's name in the strip look (look.go): w wide from x on
+//	["s", x, baseline, text, c, face, align, w] a value face (16, 13, 28; -15: the bold one), from x on, w wide as
+//	                                  Pung measured it; align as Pung placed it (-1 from x, 0 centred, 1 to x + w)
 //	["L", x, y, w, h, c]              a rectangle that only brightens (a spectrum's column)
 //	["G", x, y, w, h, pct]            what is there turned grey and dimmed (a device switched off)
 //	["D", x, y, w, h]                 what is there dimmed to a third (a sample's part that does not play)
@@ -49,12 +51,19 @@ type opGroup struct {
 	id   string
 	raw  []byte     // the steps, a JSON array
 	kids []*opGroup // the groups its steps name
+	// grips: the places in it a pointer takes hold of a value (picgrab.go), where they are in it
+	grips []picGrip
 }
 
 type opRec struct {
-	buf  []byte
-	n    int
-	kids []*opGroup
+	buf   []byte
+	n     int
+	kids  []*opGroup
+	grips []picGrip
+	// strip: a frame for a window in the strip look (look.go)
+	strip bool
+	// mute: the routines drawing now draw the Push's pixels only (a name's, look.go: drawName)
+	mute int
 }
 
 var (
@@ -86,7 +95,9 @@ func recOf(img *image.NRGBA) *opRec {
 		return nil
 	}
 	if v, ok := recs.Load(img); ok {
-		return v.(*opRec)
+		if r := v.(*opRec); r.mute == 0 {
+			return r
+		}
 	}
 	return nil
 }
@@ -177,8 +188,9 @@ func (r *opRec) line(x1, y1, x2, y2, width float64, c color.NRGBA) {
 	r.close()
 }
 
-// text: s from x on, in the label face (face 0) or a value face
-func (r *opRec) text(x, baseline int, s string, c color.NRGBA, face int) {
+// text: s from x on, in the label face (face 0) or a value face: a value face's text with its alignment and the
+// width Pung measured, so that a window drawing it in another face keeps it where Pung meant it
+func (r *opRec) text(x, baseline int, s string, c color.NRGBA, face, align, w int) {
 	if s == "" {
 		return
 	}
@@ -193,7 +205,24 @@ func (r *opRec) text(x, baseline int, s string, c color.NRGBA, face int) {
 	r.c(c)
 	if face != 0 {
 		r.i(face)
+		r.i(align)
+		r.i(w)
 	}
+	r.close()
+}
+
+// name: a control's name in the strip look, w wide from x on (look.go)
+func (r *opRec) name(x, baseline int, s string, c color.NRGBA, w int) {
+	if s == "" {
+		return
+	}
+	r.open("t")
+	r.i(x)
+	r.i(baseline)
+	r.s(s)
+	r.c(c)
+	r.s("n")
+	r.i(w)
 	r.close()
 }
 
@@ -228,7 +257,7 @@ func (r *opRec) group(x, y, w, h int, whole bool, g *opGroup) {
 		return
 	}
 	if whole { // it replaces the frame: what was drawn before it is gone
-		r.buf, r.n, r.kids = r.buf[:0], 0, nil
+		r.buf, r.n, r.kids, r.grips = r.buf[:0], 0, nil, nil
 	}
 	r.open("g")
 	r.i(x)
@@ -243,6 +272,7 @@ func (r *opRec) group(x, y, w, h int, whole bool, g *opGroup) {
 	r.s(g.id)
 	r.close()
 	r.kids = append(r.kids, g)
+	r.grips = append(r.grips, gripsAt(g.grips, x, y)...)
 }
 
 // layer: g replaces what this picture holds so far
@@ -255,6 +285,7 @@ func (r *opRec) layer(g *opGroup) {
 	r.s(g.id)
 	r.close()
 	r.kids = append(r.kids, g)
+	r.grips = append([]picGrip(nil), g.grips...)
 }
 
 // seal: the recording as a group, named by its content
@@ -265,7 +296,7 @@ func (r *opRec) seal() *opGroup {
 	raw = append(raw, ']')
 	h := fnv.New64a()
 	h.Write(raw) //nolint:errcheck
-	return &opGroup{id: fmt.Sprintf("%x.%d", h.Sum64(), len(raw)), raw: raw, kids: append([]*opGroup(nil), r.kids...)}
+	return &opGroup{id: fmt.Sprintf("%x.%d", h.Sum64(), len(raw)), raw: raw, kids: append([]*opGroup(nil), r.kids...), grips: append([]picGrip(nil), r.grips...)}
 }
 
 // faceID: a value face as a step names it (0: the label face)

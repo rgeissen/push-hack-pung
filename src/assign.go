@@ -812,7 +812,11 @@ func (u *surface) drawAssign(img *image.NRGBA, p position, cm *compMeta, sc colo
 	for i, v := range views {
 		x, w := (i+1)*colW+7, colW-14
 		t := fitLabel(v.name, w-12)
-		if a.view == v.view {
+		if a.view == v.view && stripOf(img) { // the strip look: a plate and an underline (look.go)
+			rect(img, x, 4, w, 15, cPlate)
+			rect(img, x+6, 17, w-12, 2, cMod)
+			label(img, x+w/2, 15, t, cFg, 0)
+		} else if a.view == v.view {
 			rect(img, x, 4, w, 15, cMod)
 			label(img, x+w/2, 16, t, cBlack, 0)
 		} else {
@@ -984,15 +988,21 @@ func (u *surface) drawAssign(img *image.NRGBA, p position, cm *compMeta, sc colo
 		x, w := j*colW+7, colW-14
 		name := fitLabel(strings.ToUpper(m.sourceName(id)), w-16)
 		col := srcColor(id)
-		if id == a.src {
+		strip := stripOf(img)
+		switch {
+		case id == a.src && strip: // the strip look: a plate, an underline in the source's colour, its name bright
+			rect(img, x, y, w, h, cPlate)
+			rect(img, x+6, y+h-2, w-12, 2, col)
+			label(img, x+8, y+h-5, name, cFg, -1)
+		case id == a.src:
 			rect(img, x, y, w, h, col)
 			label(img, x+8, y+h-3, name, cBlack, -1)
-		} else {
+		default:
 			label(img, x+8, y+h-3, name, col, -1)
 		}
 		if here[id] {
 			c := col
-			if id == a.src {
+			if id == a.src && !strip {
 				c = cBlack
 			}
 			disc(img, float64(x+w-7), float64(y+h/2), 2.5, c)

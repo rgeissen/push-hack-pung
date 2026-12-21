@@ -472,7 +472,33 @@ function frontPanel(g, v) {
   spaceIn(g, x5 + 8, TILE_Y + 20, TILE_W - 16, 40, v, 6.0, sHot);
   caption(g, 5, num(v, "rev_mix", 0) > 0.004 ? "TAIL " + secs(rt60(num(v, "rev_size", 0.5))).join(" ").toUpperCase() : "NO REVERB",
     num(v, "shimmer", 0) > 0.004 ? "+ OCT" : "", /^rev_/.test(t) ? "slot" : num(v, "rev_mix", 0) > 0.004 ? BONE : DIM, t === "shimmer" ? "slot" : GIALLO);
+  grips(g, v);
   encoderRow(g, v);
+}
+// in a window, each control where a tile draws it (g.grip): the fact on its heading, its picture, the
+// two words under it. The filter and the amp's envelope are Pung's pictures and hold their own points;
+// SPACE's heading lies under the sound's tag. A word drawn only in some states holds its control only then
+function grips(g, v) {
+  var HY = TILE_Y, CY = TILE_Y + TILE_H - 15, PY = TILE_Y + 18, PH = CY - PY;
+  function head(i, k, travel) { g.grip(tileX(i) + 50, HY, TILE_W - 52, 15, { up: k, travel: travel }); }
+  function under(i, from, w, k, travel) { g.grip(tileX(i) + from, CY, w, 15, { up: k, travel: travel }); }
+  head(0, "model", 112);
+  g.grip(tileX(0) + 4, PY, TILE_W - 8, PH, { up: "shape", travel: 120 });
+  under(0, 4, 74, "stack", 120); under(0, 80, TILE_W - 82, "voice", 180);
+  head(1, "flt_type", 56);
+  under(1, 4, TILE_W - 8, "drive", 120);
+  if (num(v, "spread", 0) > 0.004) head(2, "spread", 120); // SPREAD stands on the heading only while it spreads
+  head(3, "lfo_dest", 98);
+  g.grip(tileX(3) + 2, PY, TILE_W - 4, PH, { up: "lfo_rate", travel: 120 }); // the LFO holds no point: its rate
+  under(3, 4, 82, "lfo_depth", 120); under(3, 86, TILE_W - 88, "lfo_rate", 120);
+  if (num(v, "cho_mix", 0) > 0.004) head(4, "cho_mode", 70); // the chorus is named only while it is mixed in
+  var mx = tileX(4) + 6, cw = (TILE_W - 12) / 5; // the motion's five meters, each up its own height
+  for (var i = 0; i < 5; i++) g.grip(Math.round(mx + cw * i), TILE_Y + 20, Math.round(cw), TILE_H - 20, { up: MOTION[i][1], travel: 39 });
+  var sx = tileX(5) + 4; // the echoes from the note, the tail after them; the tail's length and the shimmer under them
+  g.grip(sx, PY + 2, 70, PH - 2, { up: "dly_mix", travel: 120 });
+  g.grip(sx + 70, PY + 2, TILE_W - 78, PH - 2, { up: "rev_mix", travel: 120 });
+  if (num(v, "rev_mix", 0) > 0.004) under(5, 4, 92, "rev_size", 120); // the tail's length (else NO REVERB)
+  if (num(v, "shimmer", 0) > 0.004) under(5, 96, TILE_W - 98, "shimmer", 120); // + OCT
 }
 
 // Pung's default pages in Tenebrae's black, its pointer knobs, the blood red arc

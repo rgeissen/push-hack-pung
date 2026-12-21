@@ -278,6 +278,7 @@ function selOf(v) {
 }
 function frontPanel(g, v) {
   g.layer("simian|" + signature(v, PANEL_KEYS), function () { panelBody(g, v); });
+  grips(g);
   var H = hits(v), sel = selOf(v), t = v.$touched || "", any = false, p;
   for (p in H) { any = true; break; }
   if (!any) return;
@@ -295,6 +296,17 @@ function frontPanel(g, v) {
     if (ha < 0.12) flatFill(g, x + 9, TOP + 8, 6, INK);
     var dec = num(v, K(dr, "decay"), 200) / 1000;
     if (ha < dec) g.fill(x + 2 + Math.round((w - 4) * ha / dec), TOP + 17, 1, 34, "mod");
+  }
+}
+// in a window, each control where the panel draws it (g.grip; the layer holds no places): a pad its
+// tune; a drum's strike its decay, its pitch under it, the tone/noise marker across its line
+function grips(g) {
+  for (var p = 1; p <= 16; p++) { var c = padXY(p); g.grip(c[0] - 14, c[1] - 10, 28, 20, { up: "pad" + p + "_tune", travel: 120 }); }
+  for (var i = 0; i < 10; i++) {
+    var x = colX(i), w = COL_W - 3, d = DRUMS[i];
+    g.grip(x + 2, TOP + 18, w - 4, 36, { up: K(d, "decay"), travel: 120 }); // from y 42: clear of the sound's tag
+    g.grip(x + 1, TOP + 56, w - 36, 18, { up: K(d, "pitch"), travel: 120 });
+    g.grip(x + w - 35, TOP + 56, 34, 18, { across: K(d, "noise"), travel: 20 });
   }
 }
 function panelBody(g, v) {

@@ -524,6 +524,10 @@ function oscBox(g, v, o, tb, segOn) {
   if (known(v, p + "pos")) g.fill(Math.round(rx + rw * k) - 1, ry - 3, 3, 7, hot(v, p + "pos") ? "slot" : HI);
   if (moved(v, p + "pos")) { var nx = rx + rw * nowOf(v, p + "pos"); g.fill(Math.min(nx, rx + rw * k), ry, Math.abs(nx - rx - rw * k), 1, "mod"); g.dot(nx, ry + 0.5, 2.6, "mod"); }
   g.text(x + w - 6, P.bot - 5, oscTags(v, o), silent ? FAINT : DIM, 1, 90);
+  // in a window (g.grip): the table by its name and its well, Position along its rail, the level by its tag
+  g.grip(x + 3, 20, w - 6, 64, { up: p + "select", travel: 240 });
+  g.grip(x + 3, 84, rw + 12, 17, { across: p + "pos", travel: rw });
+  g.grip(x + rw + 15, 84, w - rw - 17, 17, { up: p + "level", travel: 120 });
 }
 function oscTags(v, o) {
   var p = "wt" + o + "_", out = [];
@@ -537,6 +541,7 @@ function filterBox(g, v, segOn) {
   var x = R1.x, w = R1.w, y = ROWA.y;
   if (segOn) g.text(x + 6, y + 9, filter2Used(v) ? "FILTER 1+2" : "FILTER", G, -1);
   g.text(x + w - 6, y + 9, up(txt(v, "flt_type") || "--"), hot(v, "flt_type") ? "slot" : G, 1, 80);
+  g.grip(x + w - 86, 20, 84, y + 11 - 20, { up: "flt_type", travel: 160 }); // the cutoff and resonance are the response's point
   g.filter(x + 2, y + 12, w - 4, ROWA.h - 13, { cutoff: "flt_freq", at: fltAt(v, "flt_freq"), resonance: "flt_res", type: "flt_type", color: G });
   cutMark(g, v, "flt_freq", x + 2, y + 12, w - 4, ROWA.h - 13);
 }
@@ -574,6 +579,9 @@ function mixBox(g, v, segOn) {
     g.fill(cx, by, 48, 3, TRACK);
     if (l > 0) g.fill(cx, by, Math.max(2, Math.round(48 * l)), 3, hot(v, k) ? "slot" : G);
     if (moved(v, k)) g.dot(cx + 48 * nowOf(v, k), by + 1.5, 2.4, "mod");
+    // in a window: the level along its bar, the wave (the noise's colour) by its name under it
+    g.grip(cx - 3, y + 2, 54, 20, { across: k, travel: 48 });
+    g.grip(cx - 3, y + 22, 54, 11, i ? { up: "noise_type", travel: 70 } : { up: "sub_wave", travel: 84 });
   }
   for (var s = 0; s < 3; s++) {
     var sk = (s ? "smp" + (s + 1) : "smp") + "_level", sl = pot01(num(v, sk, 0)), sx = x + 114;
@@ -592,7 +600,18 @@ function fxBox(g, v, segOn) {
   var x = R2.x, w = R2.w, y = ROWB.y;
   if (segOn) g.text(x + 6, y + 9, isOn(v, "fx_on") ? "FX" : "FX BYPASSED", G, -1);
   g.text(x + w - 6, y + 9, "SPACE " + Math.round(num(v, "fx_space", 100)), hot(v, "fx_space") ? "slot" : DIM, 1);
+  // in a window: the rack's switch by its name, the space by its value, each effect by its chip (a tap turns
+  // a switch over; the ones without a switch are dragged up for their mix)
+  g.grip(x + 2, y, 84, 12, { up: "fx_on", travel: 28 });
+  g.grip(x + w - 74, y, 72, 12, { up: "fx_space", travel: 120 });
+  var fx = rackEffects(v), cw = 26;
+  for (var j = 0; j < fx.length; j++) {
+    var ck = FXKEY[fx[j].id];
+    if (ck) g.grip(Math.round(x + 4 + (j % 6) * (cw + 1.6)), y + 12 + Math.floor(j / 6) * 10, 27, 10, /_on$/.test(ck) ? { up: ck, travel: 28 } : { up: ck, travel: 120 });
+  }
 }
+var FXKEY = { hyp: "hyd_wet", dst: "dist_mix", ffx: "fxf_on", cmp: "comp_on", cho: "chor_on", fln: "flan_on", pha: "phas_on", wid: "wide_on",
+  dly: "dly_on", dl2: "dly2_mix", rev: "rev_on", eq: "eq_on" };
 // segments in the panel's idiom: the active section's heading lit green (Pung's bar lies above it)
 var SEGMENTS = [
   { id: "osc1", label: "Osc 1", rect: [4, 18, 200, 83], keys: ["wt1_select", "wt1_pos", "wt1_level", "wt1_tune", "wt1_bend", "wt1_formant", "wt1_uni", "wt1_detune"],

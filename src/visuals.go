@@ -41,7 +41,9 @@ func drawEnvelope(img *image.NRGBA, r image.Rectangle, e envShape, sc color.NRGB
 	if len(e.Segs) == 0 {
 		return
 	}
-	pts, _ := envLayout(e, x0, x1, top, base)
+	pts, k := envLayout(e, x0, x1, top, base)
+	// (a window's pointer takes hold of its corners: picgrab.go)
+	envGrips(img, e, pts, k, x0, x1, top, base)
 	floor := base // where the fill falls to: the middle of a signed envelope
 	if e.Signed {
 		floor = (top + base) / 2

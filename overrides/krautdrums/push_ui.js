@@ -258,6 +258,13 @@ function panel(g, v) {
   g.text(TX + 150, y0, "DENSITY " + dens + "%", t === "density" ? "slot" : (dens < 100 ? BRASS : IVORY2), -1);
   g.text(TX + 260, y0, "DRIFT " + Math.round(num(v, "drift", 0) * 100) + "%", t === "drift" ? "slot" : IVORY2, -1);
   g.text(TX + 340, y0, "DECAY " + (1 + num(v, "all_decay", 0) * 3).toFixed(2) + "X", t === "all_decay" ? "slot" : IVORY2, -1);
+  // in a window, each control where it is drawn (g.grip): the clock's words, dragged up
+  var bw = g.measure(String(bpm), "value"), mx = TX + 18 + bw + 4;
+  g.grip(TX, 80, mx - TX - 2, 20, { up: "tempo", travel: 120 });
+  g.grip(mx - 2, 80, TX + 146 - mx, 20, { up: "tempo_mode", travel: 28 });
+  g.grip(TX + 146, 80, 108, 20, { up: "density", travel: 120 });
+  g.grip(TX + 256, 80, 80, 20, { up: "drift", travel: 120 });
+  g.grip(TX + 336, 80, 96, 20, { up: "all_decay", travel: 120 });
   if (!ac) g.text(TX + 424, 15, "", ALU_INK, 1);
   // the drawbars: pulled out as far as the level, the group's lamp on the handle
   var onPage = {};
@@ -272,6 +279,7 @@ function panel(g, v) {
     var age = hit.g[b];
     if (age >= 0 && age < 0.35) g.dot(x + 15, hy + 7, 3, jewel(age));
     g.text(x + 15, 102, BARS[b][1], onPage[k] ? (hot ? "slot" : IVORY) : IVORY2, 0, DBP - 1);
+    g.grip(x + 3, 24, 27, 79, { up: k, travel: -50 }); // the drawbar, its whole pull (it grows downward: dragged down)
   }
   // the echo and the reverb, as set
   var dt = disp(v, "delay_type") || "Tape", rt = disp(v, "reverb_type") || "Plate", dmix = num(v, "delay_mix", 0), rmix = num(v, "reverb_mix", 0);
@@ -282,6 +290,14 @@ function panel(g, v) {
   g.text(EX + 192, 34, upper(rt), rmix > 0 ? IVORY : IVORY2, 1);
   reverbMachine(g, EX + 106, 42, 86, 32, rt, false);
   g.text(EX + 106, 94, rmix > 0 ? "MIX " + Math.round(rmix * 100) + "%" : "OFF", rmix > 0 ? IVORY : IVORY2, -1);
+  // the machines: the echo's type by its name, its time as the play head's distance, each mix by its line;
+  // the reverb's type on its machine (its name sits under the sound's tag)
+  function opts(k, d) { return v[k] && v[k].max > v[k].min ? v[k].max - v[k].min + 1 : d; }
+  g.grip(EX + 40, 24, 58, 15, { up: "delay_type", travel: 14 * opts("delay_type", 3) });
+  g.grip(EX + 4, 40, 92, 38, { across: "delay_time", travel: 46 });
+  g.grip(EX + 4, 80, 92, 20, { up: "delay_mix", travel: 120 });
+  g.grip(EX + 104, 42, 92, 36, { up: "reverb_type", travel: 14 * opts("reverb_type", 3) });
+  g.grip(EX + 104, 80, 92, 20, { up: "reverb_mix", travel: 120 });
   var ps = v.$pages || [];
   if (ps.length > 1) g.text(940, 14, upper(ps[v.$page] || "") + "  " + ((v.$page || 0) + 1) + "/" + ps.length, ALU_INK, 1);
   // the segment the encoders play: its brass legend lit (Pung draws the bar above)

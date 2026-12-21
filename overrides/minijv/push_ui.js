@@ -286,6 +286,21 @@ function toneEnvelope(g, v, i) { // Pung's envelope, live: over the layer
   g.envelope(x - 4, 56, w + 8, 44, { keys: envKeys(i, "Amp"), color: toneOn(v, i) ? LCD_INK : LCD_DIM });
 }
 
+// in a window, each control where the layer drew it (g.grip: outside the layer, every frame);
+// a tone's switch and wave stop short of the sound's tag in the corner
+function grips(g, v) {
+  g.grip(LCD.x - 2, 72, 158, 28, { across: "mode", travel: 42 }); // PATCH, PERFORM: side by side, the next one to the right
+  for (var i = 0; i < 4; i++) {
+    var x = TONE_X + i * TONE_W + 8, w = TONE_W - 16, top = Math.min(w, 850 - x);
+    if (top >= 20) {
+      g.grip(x, 20, top, 12, { up: tk(i, "toneswitch"), travel: 28 }); // TONE n: a tap turns it on and off
+      g.grip(x, 32, top, 12, { up: tk(i, "wavenumber"), travel: 256 });
+    }
+    g.grip(x, 44, w - 30, 12, { across: tk(i, "level"), travel: w - 30 }); // the level's bar
+    g.grip(x + w - 28, 44, 28, 12, { up: tk(i, "pan"), travel: 120 });
+  }
+}
+
 // the encoder row: the LCD's parameter line, a field per encoder
 function row(g, v) {
   var knobs = v.$knobs || [], t = v.$touched || "", STRIP = strip(v);
@@ -397,6 +412,7 @@ push.compartment({
     if (vs) chip(g, v, vs);
     for (var j = 0; j < 4; j++) toneEnvelope(g, v, j);
     liveMarks(g, v);
+    grips(g, v);
   }
 });
 

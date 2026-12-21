@@ -817,8 +817,49 @@ function panel(g, v) {
     meter(g, W[0] + 4, ry + 2, W[2] - 8, lvl, rh ? "slot" : R[4] ? R[3] : FAINT);
   }
 
-
+  grips(g, v, T);
   encoderRow(g, v, seg);
+}
+// in a window, each control where the panel draws it (g.grip): a heading's word, a well's picture, a
+// line under it; the envelopes and the filters' cutoffs are Pung's pictures and hold their own
+function grips(g, v, T) {
+  var B = BOXES, W, i;
+  function head(b, from, o) { g.grip(B[b].x + from, BY, B[b].w - from - 2, 13, o); }
+  // ATMOS: its type; the wave (and the stops) its variation makes
+  W = wellOf(B[0]);
+  head(0, 60, { up: "tx_type", travel: 300 });
+  if (T[1] !== 3) g.grip(W[0], W[1] + 2, W[2], 44, { up: "tx_var", travel: 120 });
+  // ENSEMBLE: its lines, how much; its kind, named under them
+  W = wellOf(B[1]);
+  g.grip(W[0], W[1] + 2, W[2], 44, { up: "ens_amt", travel: 120 });
+  if (raw(v, "ens_amt", 0) >= 0.001) g.grip(W[0], W[1] + 47, 60, 13, { up: "ens_type", travel: 56 }); // named only while it sounds (else OFF)
+  // FILTER: its type; the resonance over the response; the envelope's reach under it; the drive
+  W = wellOf(B[2]);
+  head(2, 50, { up: "flt_type", travel: 154 });
+  g.grip(W[0], W[1] + 2, W[2], 40, { up: "flt_res", travel: 120 });
+  if (ix(v, "flt_type", 11) > 0 && Math.abs(raw(v, "flt_env", 0)) > 0.004) g.grip(W[0], W[1] + 42, W[2], 8, { across: "flt_env", travel: 120 }); // while its reach is drawn
+  g.grip(W[0], W[1] + 50, W[2], 10, { up: "tx_drive", travel: 120 });
+  // AMP: the latch, on its heading (the word stands only while it is on)
+  if (raw(v, "tx_latch", 0) >= 0.5) head(3, 50, { up: "tx_latch", travel: 28 });
+  // MELODY: the wave its variation makes; its shape and how it plays, under it
+  W = wellOf(B[4]);
+  g.grip(W[0], W[1] + 2, W[2], 44, { up: "ln_var", travel: 120 });
+  if (raw(v, "ln_vol", 0) >= 0.001) g.grip(W[0], W[1] + 47, W[2] - 34, 13, { up: "ln_shape", travel: 279 }); // named only while it sounds (else SILENT)
+  g.grip(W[0] + W[2] - 34, W[1] + 47, 34, 13, { up: "ln_mode", travel: 42 });
+  // LADDER: the resonance over the response; the envelope's reach; the cutoff, named
+  W = wellOf(B[5]);
+  g.grip(W[0], W[1] + 2, W[2], 40, { up: "ln_res", travel: 120 });
+  if (Math.abs(raw(v, "ln_fenv", 0)) > 0.004) g.grip(W[0], W[1] + 42, W[2], 8, { across: "ln_fenv", travel: 120 }); // while its reach is drawn
+  g.grip(W[0], W[1] + 50, W[2], 10, { up: "ln_cut", travel: 120 });
+  // ENV: trigger or sustain, on its heading
+  head(6, 30, { up: "ln_sus", travel: 28 });
+  // OUT: each row's level across its bar (the first clear of the sound's tag)
+  W = wellOf(B[7]);
+  var keys = ["tx_vol", "ln_vol", "fx_amt", "rv_amt"];
+  for (i = 0; i < 4; i++) {
+    var ry = W[1] + 10 + i * 14, y0 = Math.max(42, ry - 9);
+    g.grip(W[0], y0, W[2], ry + 5 - y0, { across: keys[i], travel: W[2] - 8 });
+  }
 }
 
 push.compartment({

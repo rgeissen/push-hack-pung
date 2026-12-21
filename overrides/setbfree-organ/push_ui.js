@@ -300,10 +300,16 @@ function organ(g, v, t) {
   selector(g, 46, 68, 11, 27, idx(v, "vibrato_knob", 6, 5), known(v, "vibrato_knob"), tk === "vibrato_knob", live);
   var sp = raw(v, "vibrato_speed", 7.25), sh = tk === "vibrato_speed";
   g.text(46, 100, sp.toFixed(2) + " HZ", sh ? "slot" : live ? LEG : DIML, 0);
+  // in a window, each control where the console draws it (g.grip). A drawbar is pulled down for
+  // more, so its grip runs downward (a travel below 0): its eight steps, the handle on the well's floor
+  for (i = 0; i < 9; i++) g.grip(barX(i) - HW / 2, LIP, HW, 8 * STEP + HANDLE_H, { up: BAR[i], travel: -8 * STEP });
+  g.grip(14, 40, 64, 52, { up: "vibrato_knob", travel: 84 });
+  g.grip(14, 92, 64, 11, { up: "vibrato_speed", travel: 120 });
   for (i = 0; i < 2; i++) {
     var vk = VTAB[i][0];
     tab(g, VTAB_X[i] - 9, TAB_Y + 17, 34, TAB_H - 17, "ON", "OFF", on(v, vk) ? 0 : 1, known(v, vk), tk === vk);
     g.text(VTAB_X[i] + 8, TAB_Y + 13, VTAB[i][1], tk === vk ? "slot" : i === 1 ? DIML : LEG, 0);
+    g.grip(VTAB_X[i] - 11, TAB_Y + 4, 38, TAB_H - 2, { up: vk, travel: 28 }); // a tap rocks the tab over
   }
   for (i = 0; i < LEGENDS.length; i++) {
     var L = LEGENDS[i];
@@ -313,22 +319,27 @@ function organ(g, v, t) {
   for (i = 0; i < 4; i++) {
     var T = TABS[i], which = idx(v, T[0], 2, 0) === T[3] ? 0 : 1;
     tab(g, TAB_X[i], TAB_Y, TAB_W, TAB_H, T[1], T[2], which, known(v, T[0]), tk === T[0]);
+    // a tab whose upper word means 0 (PERC VOLUME's NORM) is dragged down for more
+    g.grip(TAB_X[i] - 3, TAB_Y - 2, TAB_W + 6, TAB_H + 4, { up: T[0], travel: T[3] === 0 ? -28 : 28 });
   }
   // DRIVE: the swell pedal's level, the jewel, the tube's three controls
   var od = on(v, "od_enable"), dh = tk === "od_enable";
   g.dot(764, 29, 4, od ? AMBER : AMBER_OFF);
   if (dh) g.arc(764, 29, 6, 0, Math.PI * 2, 2, "slot");
   g.text(798, 33, od ? "ON" : "OFF", dh ? "slot" : od ? CREAM : DIML, 1);
+  g.grip(754, 22, 46, 14, { up: "od_enable", travel: 28 });
   var sw = fr(v, "volume", 0.8), swh = tk === "volume";
   g.text(698, 50, "SWELL", swh ? "slot" : LEG, -1);
   g.text(798, 50, known(v, "volume") ? Math.round(sw * 100) + "%" : "--", swh ? "slot" : CREAM, 1);
   g.fill(698, 56, 100, 4, "#20130a");
   g.fill(698, 56, Math.round(100 * sw), 4, swh ? "slot" : known(v, "volume") ? CREAM : DIML);
+  g.grip(696, 42, 104, 20, { across: "volume", travel: 100 });
   var DK = [["od_character", "CHAR"], ["od_input", "IN"], ["od_output", "OUT"]];
   for (i = 0; i < 3; i++) {
     var kx = 710 + i * 38, kh = tk === DK[i][0];
     knob(g, kx, 78, 7, fr(v, DK[i][0], 0), known(v, DK[i][0]), kh);
     g.text(kx, 101, DK[i][1], kh ? "slot" : od ? LEG : DIML, 0);
+    g.grip(kx - 18, 64, 36, 39, { up: DK[i][0], travel: 120 });
   }
   // LESLIE: horn and drum turning, the half-moon, the reverb in front of it
   var sel = rotorTick(v, t), rh = tk === "rotary", stop = sel === 1;
@@ -339,6 +350,7 @@ function organ(g, v, t) {
   g.text(855, 102, Math.round(ROT.hs) + "/" + Math.round(ROT.ds) + " RPM", LEG, 0);
   halfmoon(g, 928, 76, 15, sel, known(v, "rotary"), rh, false);
   g.text(928, 98, known(v, "rotary") ? ROTARY[sel] : "--", rh ? "slot" : CREAM, 0);
+  g.grip(908, 56, 44, 47, { up: "rotary", travel: 42 }); // the half-moon: slow, stop, fast
   var rv = fr(v, "reverb_mix", 0.1), rvh = tk === "reverb_mix";
   g.text(950, 33, "REV " + (known(v, "reverb_mix") ? Math.round(rv * 100) + "%" : "--"), rvh ? "slot" : LEG, 1);
   // the organ takes a second to build its tonewheels; it is silent until then

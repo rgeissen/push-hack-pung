@@ -240,6 +240,13 @@ function timbre(g, v, t) {
   if (!D.live) g.text(WB.x + WB.w - 5, WB.y + 10, "AT -12 DBFS IN", WIN_TXT, 1);
   lamps(g, { hi: D.off + D.amp, lo: D.off - D.amp }, D.live, hot);
 }
+// in a window, each control where it is drawn (g.grip): FOLD up the transfer curve and the wave,
+// SYMMETRY across the curve's foot, where its offset is marked
+function timbreGrips(g) {
+  g.grip(CB.x, CB.y, CB.w, CB.h - 12, { up: "fold", travel: 120 });
+  g.grip(CB.x, CB.y + CB.h - 12, CB.w, 12, { across: "sym", travel: CB.w - 4 });
+  g.grip(WB.x, WB.y, WB.w, WB.h, { up: "fold", travel: 120 });
+}
 
 // the cells, in the order they fold: a lamp's upper half lights for the swing's upper side, its lower
 // half for the lower side; the rail last. Touching FOLD, SYMMETRY or INPUT names the next cell's volts.
@@ -268,6 +275,7 @@ function inputSec(g, v, t) {
     g.fill(40, sy - 1, 20, 2, hot ? "slot" : RED);
     g.text(37, clamp(sy + 4, 41, 99), "FOLD", hot ? "slot" : LEG, 1);
   }
+  g.grip(8, 30, 56, 70, { up: "in", travel: -120 }); // the gain in, on its meter (FOLD's tick goes down as it rises)
   // the peak, in large figures, only while something comes in
   if (D.live) {
     g.value(96, 66, String(Math.round(dbfs(D.peak))), INK, 1, 32);
@@ -297,6 +305,8 @@ function toneSec(g, v, t) {
     g.poly(pts, 1.5, hotL ? "slot" : WIN_INK);
     g.text(x + 6, y + h - 9, "CLEAN", hotL ? "slot" : WIN_INK, -1);   // the band that is never folded
   }
+  // DRY LOW across the foot of Pung's filter (which holds TONE): its corner, 20 Hz .. 1 kHz
+  g.grip(x, y + h - 20, w, 20, { across: "low", travel: Math.round((fx1 - fx0) * Math.log(50) / Math.log(1000)) });
 }
 
 // ---- OUTPUT: what leaves (the device's own output) -----------------------------------------------
@@ -351,6 +361,7 @@ function panel(g, v) {
   g.layer("fivefold|" + (seg ? 1 : 0), function () { ground(g, seg); });
   inputSec(g, v, t);
   timbre(g, v, t);
+  timbreGrips(g);
   toneSec(g, v, t);
   outputSec(g, v, t);
   knobRow(g, v, seg);

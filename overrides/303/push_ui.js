@@ -378,6 +378,9 @@ function panel(g, v) {
   g.text(WA[0] + 6, WA[1] + 11, sq ? "SQUARE" : "SAW", t === "waveform" || segId(v) === "osc" ? "slot" : PRINT_DIM, -1);
   var tf = fr(v, "tuning", 0.5);
   g.text(WA[0] + WA[2] - 6, WA[1] + 11, known(v, "tuning") ? "A = " + tuneHz(tf).toFixed(1) + " HZ" : "", t === "tuning" ? "slot" : PRINT_DIM, 1);
+  // in a window: the wave turns the switch over, the A on its right is the tuning
+  g.grip(WA[0], WA[1], 116, WA[3], { up: "waveform", travel: 28 });
+  g.grip(WA[0] + 116, WA[1], WA[2] - 116, WA[3], { up: "tuning", travel: 120 });
   keysLive(g, v);
 
   // the filter, and its sweep
@@ -387,6 +390,7 @@ function panel(g, v) {
   g.text(WB[0] + WB[2] - 6, WB[1] + 11, known(v, "env_mod") ? "ENV TO " + fmtHz(sw.hiHz).toUpperCase() + "   ACCENT TO " + fmtHz(sw.accHz).toUpperCase() : "",
     t === "env_mod" || t === "accent" ? "slot" : PRINT_DIM, 1);
   if (known(v, "cutoff") && known(v, "env_mod")) sweepBar(g, WB[0], WB[2], WB[1] + WB[3] - 7, v, t === "env_mod", t === "accent");
+  g.grip(WB[0] + 4, WB[1] + WB[3] - 14, WB[2] - 8, 14, { up: "env_mod", travel: 120 }); // the sweep, under the curve
 
   // the filter envelope: a decay (the soft attack before it, with the mod)
   g.envelope(WC[0] + 2, WC[1] + 14, WC[2] - 4, WC[3] - 16, { attack: meg(v), decay: "decay", labels: true, color: CURVE });
@@ -399,6 +403,7 @@ function panel(g, v) {
   if (known(v, "accent")) g.fill(WD[0] + 31, base - hB, 12, hB, hotA ? "slot" : RED);
   g.value(WD[0] + 74, WD[1] + 48, known(v, "accent") ? "+" + accentDb(a).toFixed(1) : "--", hotA ? "slot" : PRINT, 0, 56);
   g.text(WD[0] + 74, WD[1] + 60, "DB", PRINT_DIM, 0);
+  g.grip(WD[0] + 2, WD[1] + 14, WD[2] - 4, 60, { up: "accent", travel: 120 });
 
   // what leaves: the drive (after the synth), and the level as it sounds
   var drv = known(v, "drive") && fr(v, "drive", 0) > 0 && fr(v, "drive_mix", 1) > 0;
@@ -412,6 +417,13 @@ function panel(g, v) {
     g.fill(WE[0] + 6, my, lw, 7, L.db > -1 ? RED : PRINT);
   }
   for (var q = 1; q < 6; q++) g.fill(WE[0] + 6 + Math.round(mw * q / 6), my + 8, 1, 3, PRINT_FAINT); // every 10 dB
+  // in a window (below the tag's corner): the drive's line, its amount and mix, the level
+  g.grip(WE[0] + 2, 42, WE[2] - 4, 16, drv ? { up: "drive_model", travel: 28 } : { up: "drive", travel: 120 });
+  if (drv) {
+    g.grip(WE[0] + 2, 58, 48, 14, { up: "drive", travel: 120 });
+    g.grip(WE[0] + 50, 58, WE[2] - 52, 14, { up: "drive_mix", travel: 120 });
+  }
+  g.grip(WE[0] + 2, 72, WE[2] - 4, 28, { up: "volume", travel: 120 });
 
   segMark(g, v);
   rowValues(g, v, keys, tight);

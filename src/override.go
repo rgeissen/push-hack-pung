@@ -951,8 +951,46 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 				}
 			}
 		}
+		if o, ok := call.Argument(4).Export().(map[string]any); ok {
+			f.CutKey, f.ResKey = keyOf(o, "cutoff"), keyOf(o, "resonance") // (a window's pointer takes hold of its point)
+		}
 		f.Pal = p.pal
 		drawFilter(img, rectOf(call), f, c)
+		return goja.Undefined()
+	})
+	// g.grip(x, y, w, h, {up, across, travel}): a place of a maker's own drawing
+	// that holds a control (a fader, a switch, a slider drawn by hand): in a
+	// window it is dragged where it stands, as Pung's pictures' points are
+	// (picgrab.go). up, across: the keys a way up and a way across move; travel:
+	// the pixels a whole range takes (the area's height up, its width across).
+	// A tap on a switch (two states) turns it over. Draws nothing.
+	g.Set("grip", func(call goja.FunctionCall) goja.Value {
+		r := rectOf(call)
+		o, _ := call.Argument(4).Export().(map[string]any)
+		if o == nil || r.Empty() {
+			return goja.Undefined()
+		}
+		travel := 0.0
+		switch t := o["travel"].(type) {
+		case float64:
+			travel = t
+		case int64:
+			travel = float64(t)
+		}
+		per := func(span int) float64 { // (a travel below 0: the value grows the other way, down or to the left)
+			if travel != 0 {
+				return math.Copysign(1/math.Max(20, math.Abs(travel)), travel)
+			}
+			return 1 / math.Max(20, float64(span))
+		}
+		gp := picGrip{X: float64(r.Min.X+r.Max.X) / 2, Y: float64(r.Min.Y+r.Max.Y) / 2, Zone: r, Tap: true}
+		if k := keyOf(o, "up"); k != "" {
+			gp.KY, gp.SY = k, per(r.Dy())
+		}
+		if k := keyOf(o, "across"); k != "" {
+			gp.KX, gp.SX = k, per(r.Dx())
+		}
+		grip(img, gp)
 		return goja.Undefined()
 	})
 	g.Set("lfo", func(call goja.FunctionCall) goja.Value {
@@ -1032,6 +1070,11 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 					m.Touched = i
 				}
 				m.Levels, m.Known = append(m.Levels, v.Frac), m.Known && v.Known
+				k, _ := it.(string)
+				if _, ok := vals[k]; !ok {
+					k = "" // a number: a level, no control
+				}
+				m.Keys = append(m.Keys, k)
 			}
 		}
 		c := p.pal.accentOr(sc) // g.mix(x, y, w, h, [levels], {color}): in the instrument's colour

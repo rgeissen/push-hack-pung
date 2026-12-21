@@ -365,6 +365,9 @@ function matrixPanel(g, v) {
     }
   }
   display2(g, l2);
+  // in a window (g.grip): the sound, dragged up on the display that names it (the matrix's legends only name
+  // the encoders: a press on a row makes it theirs)
+  if (!waiting(v)) g.grip(20, 20, 336, 54, { up: "preset", travel: 256 });
   encoderRow(g, v, null, null);
   tabs(g, v);
 }
@@ -762,6 +765,9 @@ function fxPanel(g, v) {
     var qx = 392 + (q - 1) * 288, qoff = isOff(disp(v, "fx" + q + "_type"));
     bar(g, qx + 44, 75, 176, qoff ? 0 : frac(v, "fx" + q + "_mix", 0), false, hot(v, "fx" + q + "_mix") ? "slot" : q === fx ? AMBER : AMBER_GL);
     g.text(qx + 250, 81, qoff ? "" : disp(v, "fx" + q + "_mix"), q === fx ? INK : DIM, 1);
+    // in a window (g.grip): the slot's effect by its name (below the sound's tag in the corner), its mix along its bar
+    g.grip(qx + 6, q === 1 ? 20 : 42, 252, q === 1 ? 44 : 22, { up: "fx" + q + "_type", travel: q === 1 ? 98 : 154 });
+    g.grip(qx + 6, 66, 252, 22, { across: "fx" + q + "_mix", travel: 176 });
   }
   encoderRow(g, v, names, vals);
   // most effects have six knobs or fewer: the second page is the larger ones' (Vocoder, Five FX, Reverb)

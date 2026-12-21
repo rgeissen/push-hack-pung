@@ -429,12 +429,14 @@ function scope(g, v, i, x, y, w, h, colour) {
     var px = x + 10 + T * (w - 22);
     g.fill(px - 1, y + 10, 3, h - 20, colour);
     g.text(x + 8, y + h - 4, "POSITION " + Math.round(T * 100) + "%", SILK2, -1);
+    g.grip(x + 4, y + 4, w - 8, h - 8, { across: "timbre", travel: w - 22 }); // the pointer along the table
     return;
   }
   if (a[4] === "map") { // the 16 x 16 wave map, TIMBRE across, COLOR down
     var gx = x + w / 2 - (h - 10) / 2, gs = h - 10;
     for (var q = 0; q <= 4; q++) { g.fill(gx + q * gs / 4, y + 5, 1, gs, "#3a3d41"); g.fill(gx, y + 5 + q * gs / 4, gs, 1, "#3a3d41"); }
     g.dot(gx + T * gs, y + 5 + C * gs, 4, colour);
+    g.grip(gx - 4, y + 2, gs + 8, gs + 6, { across: "timbre", travel: gs }); // TIMBRE across the map
     return;
   }
   familyList(g, x, y, w, h, i, a[1]); // no wave to draw: the family, the algorithm lit
@@ -451,6 +453,10 @@ function panel(g, v) {
   // big knobs
   knobPointer(g, 276, 50, 24, fr(v, "timbre", 0), known(v, "timbre"), t === "timbre");
   knobPointer(g, 372, 50, 24, fr(v, "color", 0), known(v, "color"), t === "color");
+  // in a window: the display turns the algorithm, each big knob with the words under it
+  g.grip(8, 24, 218, 64, { up: "engine", travel: 300 });
+  g.grip(230, 24, 92, 76, { up: "timbre", travel: 120 });
+  g.grip(326, 24, 92, 76, { up: "color", travel: 120 });
   // the scope
   if (a && known(v, "timbre") && known(v, "color")) scope(g, v, i, 432, 20, 216, 78, t === "timbre" || t === "color" ? "slot" : SILK);
   // VCF: the plugin's SVF is a band-pass; bypassed while it would do nothing
@@ -459,6 +465,7 @@ function panel(g, v) {
   if (bypass) { g.text(730, 60, "BYPASSED", SILK2, 0); }
   else {
     g.filter(660, 20, 140, 70, { cutoff: "cutoff", resonance: "resonance", type: "BandPass", color: SILK });
+    g.grip(660, 90, 140, 12, { up: "filt_env", travel: 120 }); // how far the envelope opens it, under the curve
     if (env > 0.01) { // how far the filter envelope opens it
       var x0 = 664 + 132 * cut, x1 = 664 + 132 * Math.min(1, cut + env);
       g.fill(x0, 94, Math.max(2, x1 - x0), 2, t === "filt_env" ? "slot" : LED);

@@ -184,6 +184,9 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 		if u.touched >= 0 && u.touched < len(b.Keys) {
 			touchedKey = b.Keys[u.touched]
 		}
+		if u.ptrKey != "" {
+			touchedKey = u.ptrKey // (a picture's point a window's pointer holds)
+		}
 		comp := set.compartment(b.Compartment)
 		screen, skeys := comp.pageScreen(b.Page)
 		if comp != nil && comp.takeover {
@@ -212,6 +215,9 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 				touched := ""
 				if u.touched >= pl.col && u.touched < pl.col+pl.span {
 					touched = b.Keys[u.touched]
+				}
+				if u.ptrKey != "" && slices.Contains(pl.w.keys, u.ptrKey) {
+					touched = u.ptrKey
 				}
 				if set.render(img, pl, u.ovValues(p, cm, pl.w.keys), touched, sc) {
 					for c := pl.col; c < pl.col+pl.span; c++ {
@@ -328,6 +334,7 @@ func arrowCell(img *image.NRGBA, col, cy, dir int, c color.NRGBA) {
 // drawPageRow: the open device's pages under the lower buttons, the shown
 // one filled; an arrow where the row goes on (surface.go: rowSlots).
 func drawPageRow(img *image.NRGBA, y, h int, cm *compMeta, slots [8]int, cur int, sc color.NRGBA) {
+	strip := stripOf(img)
 	for j, s := range slots {
 		x, w := j*colW+7, colW-14
 		switch {
@@ -338,6 +345,10 @@ func drawPageRow(img *image.NRGBA, y, h int, cm *compMeta, slots [8]int, cur int
 		case s < 0 || s >= len(cm.Banks):
 		default:
 			name := fitLabel(strings.ToUpper(cm.Banks[s].Name), w-12)
+			if strip {
+				tabCell(img, j, y, h, name, s == cur, sc)
+				continue
+			}
 			if s == cur {
 				rect(img, x, y, w, h, sc)
 				label(img, x+8, y+14, name, cBlack, -1)
@@ -558,7 +569,11 @@ func (u *surface) drawCell(img *image.NRGBA, col int, p position, m *paramMeta, 
 		nameCol = P.fg
 		rect(img, cx-16, 43, 32, 2, sc)
 	}
-	label(img, cx, 38, fitLabel(strings.ToUpper(m.pageName()), colW-10), nameCol, 0)
+	if stripOf(img) {
+		drawName(img, cx, 38, nameFor(m, colW-10, u.sections()...), nameCol, 0)
+	} else {
+		label(img, cx, 38, fitLabel(strings.ToUpper(m.pageName()), colW-10), nameCol, 0)
+	}
 	val, unit := m.display(v, ok)
 	switch {
 	case m.Type == "enum":
@@ -567,8 +582,13 @@ func (u *surface) drawCell(img *image.NRGBA, col int, p position, m *paramMeta, 
 			box = sc
 		}
 		frameRect(img, cx-44, 64, 88, 28, box)
-		ev, ef := fitValue(val, 80)
-		styled(img, cx, valueBaseline(78, ef), ev, P.fg, ef, 0)
+		if stripOf(img) {
+			ev, sz := fitMono(val, 80)
+			drawMono(img, cx, monoBaseline(78, sz), ev, P.fg, sz, 0)
+		} else {
+			ev, ef := fitValue(val, 80)
+			styled(img, cx, valueBaseline(78, ef), ev, P.fg, ef, 0)
+		}
 		if n := len(m.Options); touched && n > 1 && ok {
 			// where a turn goes next, either way
 			i, _ := m.enumIndex(v)
@@ -594,6 +614,11 @@ func (u *surface) drawCell(img *image.NRGBA, col int, p position, m *paramMeta, 
 			label(img, cx, 106, fmt.Sprintf("%d/%d", i+1, n), P.dim, 0)
 		}
 	case m.Type == "string":
+		if stripOf(img) {
+			sv, sz := fitMono(val, colW-10)
+			drawMono(img, cx, monoBaseline(78, sz), sv, P.fg, sz, 0)
+			return
+		}
 		sv, sf := fitValue(val, colW-10)
 		styled(img, cx, valueBaseline(78, sf), sv, P.fg, sf, 0)
 		return
@@ -630,6 +655,26 @@ func (u *surface) drawCell(img *image.NRGBA, col int, p position, m *paramMeta, 
 		// the value and its unit, inside the column: the value keeps its
 		// room first, and the unit goes before the value is cut
 		const room = colW - 14 // a margin each side: neighbours never meet
+		// the strip look: the value in the window's face, its unit beside it in the same, smaller and quiet
+		if stripOf(img) {
+			uw := 0
+			if unit != "" {
+				uw = monoWidth(unit, 11) + 3
+			}
+			v, sz := fitMono(val, room-uw)
+			if unit != "" && v != val {
+				if v2, sz2 := fitMono(val, room); v2 == val {
+					v, sz, unit, uw = v2, sz2, "", 0
+				}
+			}
+			w := monoWidth(v, sz)
+			x := cx - (w+uw)/2
+			drawMono(img, x, 127, v, P.fg, sz, -1)
+			if unit != "" {
+				drawMono(img, x+w+3, 127, unit, P.dim, 11, -1)
+			}
+			return
+		}
 		uw := 0
 		if unit != "" {
 			uw = textWidth(unit, nil) + 3
@@ -680,11 +725,36 @@ func (u *surface) drawUnderWidget(img *image.NRGBA, col int, p position, m *para
 	// 16 px between neighbours, so a row of them reads as columns
 	const room = colW - 16
 	val = fitLabel(strings.ToUpper(val), room)
-	name := m.rowName()
-	if left := room - textWidth(val, nil) - 7; left >= 5*7 {
-		val = fitLabel(strings.ToUpper(name), left) + " " + val
+	if stripOf(img) {
+		// the name as a name, written out as far as it goes, then the value as a value (its own case: "Hz", not
+		// "HZ"): centred together
+		val, _ = m.display(v, ok)
+		if unit != "" {
+			val += " " + unit
+		}
+		val, _ = fitMono(val, room)
+		const vsz = 13 // (a row under a picture: the label face's height, not a cell's value)
+		vw := monoWidth(val, vsz)
+		name := ""
+		if left := room - vw - 6; left >= nameWidth("Abcd") {
+			name = nameFor(m, left, u.sections()...)
+		}
+		nw := 0
+		if name != "" {
+			nw = nameWidth(name) + 6
+		}
+		x0 := cx - (nw+vw)/2
+		if name != "" {
+			drawName(img, x0, 122, name, nameCol, -1)
+		}
+		drawMono(img, x0+nw, 122, val, P.fg, vsz, -1)
+	} else {
+		name := m.rowName()
+		if left := room - textWidth(val, nil) - 7; left >= 5*7 {
+			val = fitLabel(strings.ToUpper(name), left) + " " + val
+		}
+		label(img, cx, 122, val, nameCol, 0)
 	}
-	label(img, cx, 122, val, nameCol, 0)
 	if u.touched == col {
 		rect(img, cx-16, 126, 32, 2, sc)
 	}
@@ -856,6 +926,9 @@ func (u *surface) drawTakeover(img *image.NRGBA, p position, cm *compMeta, b *ba
 	keys := u.encKeys(b) // the page's, or in segment mode the segment's (segments.go)
 	if u.touched >= 0 && u.touched < len(keys) {
 		touched = keys[u.touched]
+	}
+	if u.ptrKey != "" {
+		touched = u.ptrKey // (a picture's point a window's pointer holds)
 	}
 	info := u.takeoverInfo(p, cm, b, comp)
 	u.applySegInfo(info, comp)

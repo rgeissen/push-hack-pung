@@ -350,6 +350,13 @@ function lfoBank(g, v) {
     g.fill(788, y + 19, 158, 3, "#30333a");
     g.fill(788, y + 19, Math.round(158 * L.depth / 127), 3, L.on ? LCD : LCD_DIM);
     nowTrack(g, v, "lfo" + n + "_7", 788, y + 23, 158);
+    // in a window, each where it is drawn (g.grip): the picture for its speed, the destination, the
+    // trigger, the depth's bar; nothing in the top bar, nothing under the sound's tag in the corner
+    var p = "lfo" + n + "_", top = Math.max(y + 1, 20);
+    g.grip(704, top, 76, y + 28 - top, { up: p + "5", travel: 120 });
+    if (y + 3 >= 20) g.grip(786, y + 3, 110, 13, { up: p + "1", travel: 3 * LFO_DEST.length });
+    if (y + 3 >= 42) g.grip(900, y + 3, 50, 13, { up: p + "2", travel: 70 });
+    g.grip(786, y + 16, n === 1 ? 64 : 162, 12, { across: p + "7", travel: 158 });
   }
 }
 
@@ -425,6 +432,11 @@ push.compartment({
     g.envelope(AMP.x - 2, AMP.y + 4, AMP.w + 4, AMP.h - 4, { attack: "amp1", hold: "amp2", decay: "amp3", sustain: 0, release: "amp4", color: LCD });
     var ft = v.$touched || "";
     windowStrip(g, v, FLT.x + 4, FLT.y + 22, FLT.w - 12, 26, -2, 14, LCD, LCD_DIM, LCD_FAINT, true);
+    // in a window: the machine by its picture; the filter's window moved by its BASE, its LP edge by WDTH
+    g.grip(MACH.x - 6, 24, MACH.w + 6, 46, { up: "machine", travel: 84 });
+    var fo = octaves(v), fw = FLT.w - 12, fx1 = FLT.x + 4 + (Math.max(-2, Math.min(14, fo.lp)) + 2) / 16 * fw;
+    g.grip(FLT.x, FLT.y + 18, FLT.w, 32, { across: "flt1", travel: Math.round(fw * 127 / 128) });
+    g.grip(fx1 - 14, FLT.y + 50, 28, 16, { across: "flt2", travel: Math.round(fw * 127 / 128) });
     g.text(FLT.x + FLT.w - 6, 32, "Q " + iv(v, "flt3", 0) + "/" + iv(v, "flt4", 0), /^flt[34]$/.test(ft) ? "slot" : LCD_DIM, 1);
     lfoBank(g, v);
     segmentMark(g, v);

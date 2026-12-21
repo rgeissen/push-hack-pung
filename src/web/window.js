@@ -115,6 +115,13 @@
       rep = { t: now, frames: stats.frames, drawn: stats.drawn, sent: stats.sent }; rafs = 0; lag = []; drawMs = [];
       if (!idle) fetch(`${base}/stats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) }).catch(() => {});
     }, 3000);
+    // the strip look's faces (panel.js, replayer): drawn as the system's until Pung's own have loaded, then
+    // everything drawn so far again in them
+    if (R.look === "strip" && document.fonts && document.fonts.load) {
+      Promise.all(['500 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"']
+        .map((f) => document.fonts.load(f).catch(() => null)))
+        .then(() => { if (dead) return; R.refresh(); dirty = true; draw(); });
+    }
     const onVis = () => { dirty = true; };
     document.addEventListener("visibilitychange", onVis);
     let sized = false;
@@ -175,14 +182,21 @@
       send();
     }
     let held = false, lastY = 0, hit = null;
+    // how near a picture's point (an envelope's corner, the filter's point, a fader) a press takes hold of it, in
+    // the window's own points: a finger is wider than a mouse. Said to Pung on the grid, where it finds the point
+    const reach = (e) => { const r = canvas.getBoundingClientRect(); return (e.pointerType === "mouse" ? 9 : 22) * (W / Math.max(1, r.width)); };
+    const nearGrip = (p, rad) => (hit && hit.grab || []).some((g) => g.length === 2
+      ? (g[0] - p.x) * (g[0] - p.x) + (g[1] - p.y) * (g[1] - p.y) <= rad * rad
+      : p.x >= g[0] && p.x < g[0] + g[2] && p.y >= g[1] && p.y < g[1] + g[3]);
     // the pointer's shape says what is under it (Pung says what is where; what a press does is Pung's too)
-    function shape(p) {
+    function shape(p, rad) {
       if (held) return;
       let c = "default";
       if (hit && p.x >= 0 && p.x < W && p.y >= 0 && p.y < H) {
         const col = Math.min(7, Math.floor(p.x / 120));
         const inside = (r) => p.x >= r[0] && p.x < r[0] + r[2] && p.y >= r[1] && p.y < r[1] + r[3];
-        if ((hit.press || []).some(inside)) c = "pointer"; // (the sound's tag, the sounds' list)
+        if ((hit.press || []).some(inside)) c = "pointer"; // (the sound's tag, the sounds' list; a point under the tag has it step aside)
+        else if (p.y >= hit.top_h && p.y < hit.bot_y && nearGrip(p, rad || 9)) c = "grab";
         else if (p.y < hit.top_h) c = hit.top[col] ? "pointer" : "default";
         else if (p.y >= hit.bot_y) c = hit.bot[col] ? "pointer" : "default";
         else if ((hit.segs || []).some((r) => p.x >= r[0] && p.x < r[0] + r[2] && p.y >= r[1] && p.y < r[1] + r[3])) c = "pointer";
@@ -196,10 +210,11 @@
     bind(canvas, "pointerdown", (e) => {
       canvas.focus();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that cannot be held */ }
-      const where = at(e);
-      shape(where);
+      const where = at(e), rad = reach(e);
+      shape(where, rad);
       held = true; lastY = e.clientY;
-      put(Object.assign({ e: "down", b: e.button, clicks: e.detail || 1 }, where, mods(e)));
+      if (e.button === 0 && canvas.style.cursor === "grab") canvas.style.cursor = "grabbing";
+      put(Object.assign({ e: "down", b: e.button, clicks: e.detail || 1, rad }, where, mods(e)));
       e.preventDefault();
     });
     bind(canvas, "pointermove", (e) => {
@@ -207,10 +222,11 @@
       lastY = e.clientY;
       if (!held && e.buttons) return;
       const where = at(e);
-      shape(where);
-      put(Object.assign({ e: "move", dy }, where, mods(e)));
+      const rad = reach(e);
+      shape(where, rad);
+      put(Object.assign({ e: "move", dy, rad }, where, mods(e)));
     });
-    const up = (e) => { if (!held) return; held = false; put(Object.assign({ e: "up" }, at(e), mods(e))); shape(at(e)); };
+    const up = (e) => { if (!held) return; held = false; put(Object.assign({ e: "up" }, at(e), mods(e))); shape(at(e), reach(e)); };
     bind(canvas, "pointerup", up);
     bind(canvas, "pointercancel", up);
     bind(canvas, "lostpointercapture", up);

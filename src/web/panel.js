@@ -1817,6 +1817,15 @@
       const faders = drawMix(T, r, m, o ? accent(o) : accentOr(pal, sc));
       if (faders) hitList.push({ type: "mix", rect: rectOf(r), keys, known: m.Known, faders: faders.map((f, i) => Object.assign({ key: keys[i] }, f)) });
     };
+    // g.grip(x, y, w, h, {up, across, travel}): a place of the maker's own drawing that holds a control, dragged
+    // where it stands in a device's window (Pung's picgrab.go); it draws nothing
+    g.grip = function (x, y, ww, hh, spec) {
+      const o = obj(spec);
+      if (!o) return;
+      const key = (k) => (typeof k === "string" && vals.has(k) ? k : "");
+      const up = key(o.up), across = key(o.across);
+      if (up || across) hitList.push({ type: "grip", rect: rectOf(irect(num(x), num(y), num(ww), num(hh))), up, across, travel: o.travel ? num(o.travel) : 0 });
+    };
     // g.segment(id, x, y, w, h): this frame the segment sits here, not at its declared rect
     g.segment = function (id, x, y, ww, hh) {
       if (!segs) segs = {};
@@ -1994,6 +2003,62 @@
       }
       return p;
     };
+    // ---- the strip look (src/look.go): every text in a real typeface, inside the box Pung measured it in.
+    // Pung lays the frame out as for the Push and says with each text its role and its box; here the role's
+    // face is drawn in that box at the window's own density: a code (the label face's place, 7 grid pixels a
+    // letter) in IBM Plex Mono, whose letters are 0.6 em wide, so exactly that; a value in IBM Plex Mono at its
+    // face's size, made smaller only where it would not fit Pung's box; a name in Plus Jakarta Sans, measured
+    // by Pung in that face (look_metrics.go). The faces are the page's own (/fonts/faces.css): nothing is
+    // fetched elsewhere, and a face not loaded yet draws as the system's until it is (refresh).
+    const STRIP = !!(faces && faces.look === "strip");
+    const MONO = '"IBM Plex Mono", ui-monospace, Menlo, monospace', SANS = '"Plus Jakarta Sans", system-ui, sans-serif';
+    const PM_RE = /\x7f/g;
+    function stripCode(T, x, baseline, s, c) {
+      s = asciiOnly(s);
+      if (!s.length || !isFinite(x) || !isFinite(baseline)) return;
+      const S = T.S, ctx = T.ctx;
+      s = upperGo(s).replace(PM_RE, "\u00b1");
+      ctx.font = "500 " + (7 / 0.6) * S + "px " + MONO;
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      setFill(T, c);
+      ctx.fillText(s, x * S, baseline * S, 7 * s.length * S);
+    }
+    function stripName(T, x, baseline, s, c, w) {
+      s = asciiOnly(s).replace(PM_RE, "\u00b1");
+      if (!s.length || !isFinite(x) || !isFinite(baseline)) return;
+      const S = T.S, ctx = T.ctx;
+      ctx.font = "600 " + 12 * S + "px " + SANS;
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      setFill(T, c);
+      ctx.fillText(s, x * S, baseline * S, ((+w || 0) + 1) * S); // (Pung rounds a name's width up)
+    }
+    function stripValue(T, x, baseline, s, c, id, align, w) {
+      const face = faces && faces.faces[String(id)];
+      if (!s.length || !isFinite(x) || !isFinite(baseline)) return;
+      if (!(w > 0)) { if (!face) return; w = goWidth(face, s); } // (a step from before the box was said)
+      const S = T.S, ctx = T.ctx, mono = +id !== -15, size = mono ? Math.abs(+id) : 15;
+      s = s.split("+-").join("\u00b1");
+      const font = (px) => (mono ? "500 " : "700 ") + px * S + "px " + (mono ? MONO : SANS);
+      ctx.font = font(size);
+      let nat = ctx.measureText(s).width / S;
+      if (nat > w && nat > 0) { ctx.font = font(size * w / nat); nat = w; }
+      let left = x;
+      if (+align === 0) left = x + (w - nat) / 2; else if (+align === 1) left = x + w - nat;
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      setFill(T, c);
+      ctx.fillText(s, left * S, baseline * S);
+    }
+    // goWidth: a value face's text as wide as Pung measures it (faceText's pen)
+    function goWidth(face, s) {
+      let pen = 0, prev = "";
+      for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i), ch = s[i];
+        if (prev && face.kern) pen += face.kern[prev + ch] || 0;
+        pen += code >= 32 && code < 127 ? face.adv[code - 32] : face.adv[31];
+        prev = ch;
+      }
+      return Math.ceil(pen / 64);
+    }
     // a value face's text from x on, each glyph where Pung's face puts it
     function faceText(T, x, baseline, s, c, id) {
       const face = faces && faces.faces[String(id)];
@@ -2055,8 +2120,15 @@
           case "a": arc(T, o[1], o[2], o[3], o[4], o[5], o[6], rgba(o[7])); break;
           case "d": disc(T, o[1], o[2], o[3], rgba(o[4])); break;
           case "l": aaLine(T, o[1], o[2], o[3], o[4], o[5], rgba(o[6])); break;
-          case "t": label(T, o[1], o[2], o[3], rgba(o[4]), -1); break;
-          case "s": faceText(T, o[1], o[2], o[3], rgba(o[4]), o[5]); break;
+          case "t":
+            if (!STRIP) label(T, o[1], o[2], o[3], rgba(o[4]), -1);
+            else if (o[5] === "n") stripName(T, o[1], o[2], o[3], rgba(o[4]), o[6]);
+            else stripCode(T, o[1], o[2], o[3], rgba(o[4]));
+            break;
+          case "s":
+            if (!STRIP) faceText(T, o[1], o[2], o[3], rgba(o[4]), o[5]);
+            else stripValue(T, o[1], o[2], o[3], rgba(o[4]), o[5], o[6], o[7]);
+            break;
           case "L": ctx.globalCompositeOperation = "lighten"; rect(T, o[1], o[2], o[3], o[4], rgba(o[5])); ctx.globalCompositeOperation = "source-over"; break;
           case "D": ctx.globalAlpha = 2 / 3; rect(T, o[1], o[2], o[3], o[4], C_BLACK); ctx.globalAlpha = 1; break;
           case "G": {
@@ -2104,7 +2176,10 @@
       take, draw,
       frame(ctx, msg, scale, w, h) { take(msg); draw(ctx, msg.ops, scale, w, h); },
       forget() { groups.clear(); pictures.clear(); },
+      // refresh: the pictures drawn so far drawn again (the strip look's faces have loaded since)
+      refresh() { pictures.clear(); },
       known: () => groups.size,
+      look: STRIP ? "strip" : "push",
     };
   }
 

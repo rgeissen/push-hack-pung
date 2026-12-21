@@ -270,6 +270,13 @@ function oscFront(g, v, o, x0, t) {
   var uni = Math.round(num(v, p + "uni", 1)), tune = Math.round(num(v, p + "tune", 0));
   var tags = (tune ? (tune > 0 ? "+" : "") + tune + " ST  " : "") + (uni > 1 ? "x" + uni : "");
   if (tags) g.text(wx + ww - 4, wy + wh - 4, tags, DIM, 1);
+  // in a window, each control where the panel draws it (g.grip): the table, named on the title bar;
+  // the position across the table and its rail; the level up the played wave, the tune under it (each
+  // only while it is drawn: the wave while a table is read, the tune's tag while it is off zero)
+  g.grip(x0 + 150, FP.top, 200, 13, { up: p + "select", travel: 232 });
+  g.grip(x0 + 6, FP.top + 16, 228, FP.bot + 2 - FP.top - 16, { across: p + "pos", travel: 216 });
+  if (t) g.grip(wx, wy, ww, wh - 16, { up: p + "level", travel: 120 });
+  if (tune) g.grip(wx, wy + wh - 16, ww, 16, { up: p + "tune", travel: 120 });
 }
 // the active segment, as the web panel would say it (Pung's bar above it):
 // its title bar's dot and name lit in the slot colour

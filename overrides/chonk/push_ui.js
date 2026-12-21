@@ -380,6 +380,12 @@ function fretting(g, v, t) {
   lamp(g, 98, 91, "GLIDE", on(v, "glide"), SEC.fretting, t === "glide");
   lamp(g, 10, 102, "FRETS", frets, SEC.fretting, t === "frets");
   lamp(g, 98, 102, "RETRIG", on(v, "retrig"), SEC.fretting, t === "retrig");
+  // in a window: the glide's time on its curve (the switch while the pitch jumps), each switch where it is lit
+  g.grip(8, 36, 174, 44, gl ? { up: "glide_ms", travel: 120 } : { up: "glide", travel: 28 });
+  g.grip(6, 82, 88, 11, { up: "legato", travel: 28 });
+  g.grip(94, 82, 88, 11, { up: "glide", travel: 28 });
+  g.grip(6, 93, 88, 11, { up: "frets", travel: 28 });
+  g.grip(94, 93, 88, 11, { up: "retrig", travel: 28 });
 }
 
 // the string section: the note at the left, then the string from its fret to the bridge drawn
@@ -423,15 +429,21 @@ function stringSection(g, v, t) {
   g.fill(xb, 60, xa - xb + 1, 1, tc); g.fill(xb, 58, 1, 5, tc); g.fill(xa, 58, 1, 5, tc);
   g.fill(xp - 1, 58, 3, 5, hotPos ? "slot" : INK);
   g.text(xb - 6, 65, known(v, "pickup") ? "PICKUP " + Math.round(S.x * 100) + "% FROM THE BRIDGE" : "PICKUP --", hotPos ? "slot" : LEG, 1);
+  // in a window, the pickup on the string: across, leftward (its place runs right to left, away from
+  // the bridge: a travel below 0, as long as this note's travel under the neck)
+  g.grip(NX0, 22, NX1 - NX0, 44, { across: "pickup", travel: -Math.max(20, xa - xb) });
   // the harmonics that place lets through, the tone control over them
   g.text(258, 79, "HARMONICS THROUGH PICKUP AND TONE", LEG, -1);
   drawComb(g, 258, 272, 102, 18, S, v, hotPos, t === "tone");
+  g.grip(256, 68, 276, 34, { up: "tone", travel: 120 }); // the tone control over the harmonics
   // how long it rings: held, and let go
   var hx = 548;
   g.text(hx, 79, "RINGS", LEG, -1);
   g.text(660, 79, S.muted ? "MUTED" : "", CORAL, 1);
   g.text(hx, 91, "HELD", DIM, -1); g.text(660, 91, known(v, "sustain") ? secs(S.held) : "--", t === "sustain" ? "slot" : INK, 1);
   g.text(hx, 102, "LET GO", DIM, -1); g.text(660, 102, known(v, "ring") && known(v, "sustain") ? secs(S.rel) : "--", t === "ring" ? "slot" : INK, 1);
+  g.grip(hx - 2, 82, 664 - hx, 11, { up: "sustain", travel: 120 });
+  g.grip(hx - 2, 93, 664 - hx, 11, { up: "ring", travel: 120 });
 }
 
 function attack(g, v, t) {
@@ -450,6 +462,12 @@ function attack(g, v, t) {
   lamp(g, 672, 91, "MUTE", on(v, "mute"), CORAL, t === "mute");
   lamp(g, 672, 102, "ALT PICK", on(v, "altpick"), CORAL, t === "altpick");
   if (on(v, "altpick")) g.text(800, 102, Math.round(raw(v, "depth", 100)) + "%", t === "depth" ? "slot" : LEG, 1);
+  // in a window: the four styles, the click's bar (the knob's while no style replaces it), the switches, the depth
+  g.grip(670, 35, 132, 31, { up: "style", travel: 56 });
+  if (st === 0) g.grip(670, 67, 132, 15, { across: "strike", travel: 128 });
+  g.grip(670, 82, 132, 11, { up: "mute", travel: 28 });
+  g.grip(670, 93, on(v, "altpick") ? 80 : 132, 11, { up: "altpick", travel: 28 });
+  if (on(v, "altpick")) g.grip(750, 93, 52, 11, { up: "depth", travel: 120 });
 }
 
 function output(g, v, t) {
@@ -469,6 +487,15 @@ function output(g, v, t) {
   g.text(812, 89, "SAT", DIM, -1); g.text(880, 89, Math.round(sat) + "%", t === "sat" ? "slot" : INK, 1);
   g.text(890, 89, "PAN", DIM, -1); g.text(952, 89, val(v, "pan")[0], t === "pan" ? "slot" : INK, 1);
   g.text(812, 101, "VOLUME", DIM, -1); g.text(952, 101, val(v, "gain").join(" "), t === "gain" ? "slot" : INK, 1);
+  // in a window: each band's point up and down its line (below the tag's corner), then the words under them
+  for (i = 0; i < 5; i++) {
+    var ga = i ? (eqX(EQ_HZ[i - 1], x0, x1) + eqX(EQ_HZ[i], x0, x1)) / 2 : x0 - 4;
+    var gb = i < 4 ? (eqX(EQ_HZ[i], x0, x1) + eqX(EQ_HZ[i + 1], x0, x1)) / 2 : x1 + 4;
+    g.grip(ga, 42, gb - ga, mid + half + 4 - 42, { up: "eq" + (i + 1), travel: half * 2 });
+  }
+  g.grip(810, 80, 76, 12, { up: "sat", travel: 120 });
+  g.grip(886, 80, 68, 12, { up: "pan", travel: 120 });
+  g.grip(810, 92, 144, 12, { up: "gain", travel: 120 });
 }
 
 function midiStrip(g, v, t) {

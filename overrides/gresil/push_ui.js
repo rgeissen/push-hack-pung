@@ -363,6 +363,12 @@ function frontPanel(g, v) {
     g.text(bx + 62, my + 4, MEDIA_SHORT[m], m === media ? (t === "media" ? "slot" : INK) : LEG_DIM, -1, 66);
   }
   g.text(bx, TOP + 76, BUF_S[media][mono] + " S " + (mono ? "MONO" : "STEREO"), t === "buffer" ? "slot" : LEG, -1, 130);
+  // in a window, each control where it is drawn (g.grip): the two buttons (a tap presses them),
+  // the media by their lamps, stereo or mono by its words
+  g.grip(bx - 6, TOP + 18, 50, 20, { up: "freeze", travel: 28 });
+  g.grip(bx - 6, TOP + 40, 50, 20, { up: "seed", travel: 28 });
+  g.grip(bx + 46, TOP + 14, b[1] - 52, 52, { up: "media", travel: -56 }); // the lamps run downward
+  g.grip(bx - 6, TOP + 67, b[1] - 4, 12, { up: "buffer", travel: 28 });
   // THE CLOUD
   var info = cloud(g, v, t), c = BOX.cloud;
   if (lit === "grains") g.text(c[0] + 8, TOP + 14, "GRAINS", "slot", -1);
@@ -376,6 +382,15 @@ function frontPanel(g, v) {
   if (!delay && info.n) g.text((G.x0 + G.xs) / 2 + 6, ty, info.n + (info.n === 1 ? " GRAIN, " : " AT ONCE, ") + up(msTxt(info.dur).join(" ")) + (Math.min(num(v, "size", 0.75), 0.975) < 1 / 3 ? " BACKWARDS" : ""),
     /^size|^density/.test(t) ? "slot" : ICE_MID, 0, G.xs - G.x0 - 90);
   if (synth) g.text(G.x0 + 2, G.y0 + 8, "SYNTH VOICE: BANK " + (1 + Math.min(11, Math.floor(num(v, "feedback", 0) * 12))), FROST, -1);
+  // the grains' pitch up the buffer's pane (as far as they move), their density up the second's
+  var cmid = (G.y0 + G.y1) / 2;
+  if (!delay) g.grip(G.x0, G.y0, G.xs - 8 - G.x0, G.y1 - G.y0, { up: "pitch", travel: Math.round(48 / 30 * (cmid - G.y0 - 2)) });
+  if (!delay) g.grip(G.xs + 8, G.y0, G.x1 - G.xs - 8, G.y1 - G.y0, { up: "density", travel: 120 });
+  // the time back into the buffer, which runs leftward from NOW (a travel below 0): in delay mode
+  // the tap's line across the pane; with grains, the pane's time line under it, while grains stand
+  var tw = G.xs - 8 - G.x0;
+  if (delay) g.grip(G.x0, G.y0, tw, G.y1 - G.y0, { across: "time", travel: -tw });
+  else if (info.n) g.grip(G.x0, G.y1 + 1, tw, 12, { across: "time", travel: -tw });
   // RANDOM: the four attenuverters
   var r = BOX.random, RND = [["time_rnd", "TIME"], ["size_rnd", delay ? "FILT" : "SIZE"], ["shape_rnd", "SHAPE"], ["pitch_rnd", "PITCH"]];
   for (var i = 0; i < 4; i++) {
@@ -384,6 +399,7 @@ function frontPanel(g, v) {
     g.text(kx + 16, ky - 2, RND[i][1], hk ? "slot" : INK, -1);
     var a = att(f);
     g.text(kx + 16, ky + 9, Math.abs(a) < 0.005 ? "FIXED" : a > 0 ? "SPREAD" : "JUMPS", Math.abs(a) < 0.005 ? LEG_DIM : hk ? "slot" : LEG, -1);
+    g.grip(kx - 14, ky - 14, 74, 28, { up: k, travel: 120 }); // the knob and its words
   }
   // OUTPUT: feedback, dry/wet, reverb
   var o = BOX.output, OUT = [["feedback", "FBK"], ["dry_wet", "MIX"], ["reverb", "VERB"]];
@@ -391,6 +407,7 @@ function frontPanel(g, v) {
     var ok2 = OUT[j][0], ox = o[0] + 26 + j * 48, oy = TOP + 38, hk2 = t === ok2;
     euroKnob(g, ox, oy, 10, num(v, ok2, 0), false, hk2 ? "slot" : ARC, known(v, ok2));
     g.text(ox, oy + 25, OUT[j][1], hk2 ? "slot" : INK, 0);
+    g.grip(ox - 23, oy - 16, 46, 44, { up: ok2, travel: 120 });
   }
   var hp = num(v, "filter_hp", 0), lp = num(v, "filter_lp", 20000), dr = num(v, "drive", 0), lim = opt(v, "limiter_on", OFFON, 1) === 1;
   var wet = (hp >= 5 ? "HP " + Math.round(hp) : "") + (hp >= 5 && lp <= 19990 ? " " : "") + (lp <= 19990 ? "LP " + (lp / 1000).toFixed(1) + "K" : "");

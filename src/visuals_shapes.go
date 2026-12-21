@@ -184,6 +184,9 @@ type filterShape struct {
 	// Cutoff is where the sound has it, Set where the knob stands
 	Moved bool
 	Set   float64
+	// CutKey, ResKey: the keys of its cutoff and resonance, where they are keys (a window takes hold of its
+	// point: picgrab.go)
+	CutKey, ResKey string
 }
 
 // withModulation: the filter where its modulation puts it now (the module's
@@ -329,9 +332,9 @@ func filterShapeOf(g picGroup, vals map[string]ovValue, touchedKey string) filte
 		}
 		switch role {
 		case "cutoff":
-			f.Cutoff = v.Frac
+			f.Cutoff, f.CutKey = v.Frac, k
 		case "resonance":
-			f.Res, f.HasRes = v.Frac, true
+			f.Res, f.HasRes, f.ResKey = v.Frac, true, k
 		case "type":
 			name := v.Display
 			if name == "" {
@@ -421,6 +424,17 @@ func drawFilter(img *image.NRGBA, r image.Rectangle, f filterShape, sc color.NRG
 	}
 	aaLine(img, x0, base, x1, base, 1, P.line)
 	xc := x0 + (x1-x0)*f.Cutoff
+	if known {
+		gy := (top + base) / 2 // (a type Pung cannot read draws no curve: the point stands in the middle)
+		if f.Kind != "?" && f.Kind != "off" {
+			at := f
+			if f.Moved {
+				at.Cutoff = math.Max(0, math.Min(1, f.Set)) // where the knob has it, not the modulation
+			}
+			gy = yOf(filterDB(at, at.Cutoff))
+		}
+		filterGrip(img, f, x0, x1, gy, top, base)
+	}
 	if f.Kind == "?" || f.Kind == "off" {
 		if known {
 			drawSpectrum(img, P, f.Spectrum, x0, x1, top, base)
@@ -830,6 +844,7 @@ func mixGroups(keys []string) []picGroup {
 // mixShape: the levels of a mix, in column order.
 type mixShape struct {
 	Levels  []float64
+	Keys    []string // each source's key, where it is one (a window takes hold of its fader: picgrab.go)
 	Known   bool
 	Touched int      // the source under a finger, or -1
 	Pal     *palette // the module's theme (theme.go); nil: Pung's
@@ -846,7 +861,7 @@ func mixShapeOf(g picGroup, vals map[string]ovValue, touchedKey string) mixShape
 		if k == touchedKey {
 			m.Touched = i
 		}
-		m.Levels = append(m.Levels, v.Frac)
+		m.Levels, m.Keys = append(m.Levels, v.Frac), append(m.Keys, k)
 	}
 	return m
 }
@@ -911,6 +926,9 @@ func drawMix(img *image.NRGBA, r image.Rectangle, m mixShape, sc color.NRGBA) {
 			rect(img, int(cx)-11, int(y), 22, int(base-y), c)
 		}
 		rect(img, int(cx)-15, int(y)-1, 30, 3, cap)
+		if known && i < len(m.Keys) {
+			mixGrip(img, m.Keys[i], cx, y, top, base)
+		}
 	}
 }
 

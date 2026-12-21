@@ -36,6 +36,9 @@ type deploymentKind struct {
 	// one core (govRoom). Half a core beside Live on a Push, by measurement;
 	// a whole one on a computer, where a DAW and its other plugins run beside.
 	FreeShare float64
+	// Strip: its devices' windows are drawn in the strip look (look.go). An iPad first; the others once the look
+	// has been checked on them (the owner, 2026-12-21: "iOS, Macos, Linux and PC, Push last").
+	Strip bool
 }
 
 var (
@@ -52,7 +55,7 @@ var (
 	kindLinux = deploymentKind{Kind: "linux", Name: "Linux", RoomLearned: true, FreeShare: 100}
 	// kindIPad: an iPad (docs/PUNG-IOS.md): Pung inside the app and inside the Pung Rack's plugin, beside its host on
 	// the player's own device, as on a computer; no Live, no Push surface, no Max for Live. Go names its system "ios".
-	kindIPad = deploymentKind{Kind: "ipad", Name: "iPad", RoomLearned: true, FreeShare: 100}
+	kindIPad = deploymentKind{Kind: "ipad", Name: "iPad", RoomLearned: true, FreeShare: 100, Strip: true}
 )
 
 // here: the kind this Pung runs on. (A variable: the tests look at a Mac's limits from a Push's build.)

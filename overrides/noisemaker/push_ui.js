@@ -223,6 +223,9 @@ function oscSection(g, v) {
     var near = st.f < 0.5 ? st.a : st.b, ni = WAVE_STOPS.indexOf(near), gl = glyph(near[2], 10 + ni * 22.6, BOT - 14, 16, 10);
     for (var q = 0; q < gl.length; q++) g.poly(gl[q], 1.5, lit ? "slot" : LED);
   }
+  // in a window (g.grip): the second oscillator's pitch on the waves, the Wave macro along its stops
+  g.grip(x, y - 1, w, h, { up: "tune2", travel: 120 });
+  g.grip(6, BOT - 20, 2 * COL - 12, 20, { across: "wave", travel: Math.round(9 * 22.6 * 100 / 99) });
 }
 function filterSection(g, v) {
   var x = 2 * COL + 4, w = 3 * COL - 8, ti = pick(v, "filter_type", FILT), type = FILT_PUNG[ti] || "LP 24 dB";
@@ -237,12 +240,15 @@ function filterSection(g, v) {
     g.fill(Math.round(x0), BOT - 6, Math.max(2, Math.round(x1 - x0)), 2, hot(v, "filter_env") ? "slot" : LED);
     g.dot(x1, BOT - 5, 2.5, hot(v, "filter_env") ? "slot" : LED);
   }
+  g.grip(x + w / 2, TOP + 1, w / 2 - 4, 13, { up: "filter_type", travel: 14 * FILT.length }); // the type, by name
+  if (env > 0.005) g.grip(x, BOT - 12, w, 12, { up: "filter_env", travel: 120 }); // the envelope's reach, along the foot, while it is drawn
 }
 function envSection(g, v, col, p, macro) {
   var x = col * COL + 4, w = COL - 8, sh = timeShift(v, macro);
   g.envelope(x, TOP + 13, w, BOT - TOP - 27, { attack: p + "a", decay: p + "d", sustain: p + "s", release: p + "r", color: INK });
   var s = known(v, macro) ? (sh === 0 ? "TIME AS SET" : "TIME " + (sh > 0 ? "+" : "") + sh) : "--";
   g.text(x + w / 2, BOT - 4, s, hot(v, macro) ? "slot" : (sh ? LED : DIM), 0);
+  g.grip(x, BOT - 14, w, 14, { up: macro, travel: 120 });
 }
 function master(g, v) {
   var x = 7 * COL + 4, w = COL - 8, vol = pct(v, "volume", 0.6), lv = v.$live, segs = 14;
@@ -257,6 +263,8 @@ function master(g, v) {
   g.fill(x + 50, fy - 3, 16, 6, hot(v, "volume") ? "slot" : INK);
   var vc = Math.round(num(v, "voices", 6));
   g.text(x + w - 4, BOT - 4, known(v, "voices") ? (vc === 1 ? "MONO" : vc + " VOICES") : "", DIM, 1);
+  g.grip(x + 46, 42, 22, 56, { up: "volume", travel: BOT - TOP - 30 }); // the fader, below the sound's tag
+  g.grip(x + 68, BOT - 14, 44, 14, { up: "voices", travel: 120 });
 }
 // how NoiseMaker's values read, everywhere (push.display): the macros and
 // the tunings in what they do, not as 0..100

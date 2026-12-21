@@ -304,17 +304,26 @@ function panel(g, v) {
   g.layer("plaits|" + i, function () { panelGround(g, i); });
   var keys = ["harmonics", "timbre", "morph"], big = [22, 18, 18];
   for (var k = 0; k < 3; k++) { pointer(g, KX[k], 50, big[k], fr(v, keys[k], 0), known(v, keys[k]), t === keys[k], "#f4f4f0"); modMark(g, v, keys[k], KX[k], 50, big[k] + 7); }
+  // in a window, each control where the panel draws it (g.grip): the three macro knobs, the engines' column
+  for (k = 0; k < 3; k++) g.grip(KX[k] - 34, 22, 68, 58, { up: keys[k], travel: 120 });
+  g.grip(4, 24, 112, 78, { up: "engine", travel: 168 });
   if (t === "engine") g.arc(14, 31 + (i >= 0 ? i - BANK_FIRST[bankOf(i)] : 0) * 9.6 - 3, 6, 0, Math.PI * 2, 1.5, "slot");
   if (i < 0) { g.text(600, 56, "--", "#6e7276", 0); return; }
   var hot = t === "harmonics" || t === "timbre" || t === "morph";
   g.text(498, 19, ENGINES[i][0], "#8d9296", -1);
   if (known(v, "harmonics") && known(v, "timbre") && known(v, "morph")) window(g, v, i, 490, 22, 220, 58, hot ? "slot" : "#f2f2ee", "#5d6266");
+  if (known(v, "harmonics") && known(v, "timbre") && known(v, "morph")) {
+    var kind = ENGINES[i][4];
+    if (kind === "table" || kind === "terrain") g.grip(572, 25, 56, 52, { across: "timbre", travel: 44 }); // across the grid
+    else if (kind === "") for (k = 0; k < 3; k++) g.grip(490, 26 + k * 17, 220, 17, { across: keys[k], travel: 114 }); // each macro's bar
+  }
   // OUT and AUX: the mix knob's balance, under the window
   var mx = fr(v, "aux_mix", 0);
   g.text(498, 92, "OUT", mx < 0.5 ? "#f2f2ee" : "#5d6266", -1);
   g.text(702, 92, "AUX", mx > 0.5 ? "#f2f2ee" : "#5d6266", 1);
   g.fill(530, 88, 140, 1, "#3a3d40");
   if (known(v, "aux_mix")) g.fill(528 + 140 * mx, 84, 4, 9, t === "aux_mix" ? "slot" : "#f2f2ee");
+  g.grip(522, 82, 156, 18, { across: "aux_mix", travel: 140 });
   // the LPG: Pung's envelope (the plugin's attack, held, the decay), and its colour
   g.envelope(728, 22, 222, 56, { attack: "attack", release: "decay", color: t === "decay" ? "slot" : "#f2f2ee" });
   var col = fr(v, "lpg_colour", 0.5), cx = 760 + 128 * col;
@@ -322,6 +331,7 @@ function panel(g, v) {
   g.text(952, 96, "VCF+VCA", col > 0.5 ? INK : INK2, 1);
   g.fill(760, 92, 128, 1, INK2);
   if (known(v, "lpg_colour")) g.fill(cx - 2, 87, 4, 10, t === "lpg_colour" ? "slot" : INK);
+  g.grip(752, 84, 144, 18, { across: "lpg_colour", travel: 128 });
 }
 // Pung's default pages on Plaits' aluminium, with its white trimmers
 push.theme({ ground: ALU, panel: TRIM, ink: INK, dim: INK2, rule: INK3, faint: ALU_DK, accent: INK2, knob: "pointer" });

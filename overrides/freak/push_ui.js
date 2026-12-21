@@ -334,13 +334,22 @@ function panel(g, v) {
       g.fill(146, y, 56, 1, "#2a2f35");
       if (known(v, k)) g.fill(146, y - 2, Math.max(2, Math.round(56 * fr(v, k, 0))), 5, t === k ? "slot" : OLED_FG);
       nowMark(g, v, k, 146, y, 56);
+      // in a window, each control where it is drawn (g.grip): a macro across its row and bar
+      g.grip(16, y - 6, 190, 11, { across: k, travel: 56 });
     }
-    if (known(v, "harmonics") && known(v, "timbre") && known(v, "morph")) picture(g, v, i, 214, 30, 118, 62, hot ? "slot" : OLED_FG);
+    g.grip(14, 40, 190, 19, { up: "model", travel: 238 }); // the type, by its name
+    if (known(v, "harmonics") && known(v, "timbre") && known(v, "morph")) {
+      picture(g, v, i, 214, 30, 118, 62, hot ? "slot" : OLED_FG);
+      // a terrain's or a table's dot: MORPH down its grid (a travel below 0). TIMBRE runs across it, but
+      // one grip moves both its ways in the same sense, so TIMBRE stays on its row
+      if (e[4] === "table" || e[4] === "terrain") g.grip(214 + 59 - 31, 30, 62, 62, { up: "morph", travel: -62 });
+    }
   }
   // the matrix: each amount a dot, as large as it is strong, copper up and blue down
   for (var d = 0; d < 6; d++) for (var s = 0; s < 6; s++) {
     var a = amount(v, d, s);
     if (Math.abs(a) > 0.004) g.dot(386 + s * 15, 42 + d * 10, 1.8 + Math.min(1, Math.abs(a)) * 2.8, a > 0 ? COPPER : NEG);
+    g.grip(386 + s * 15 - 7, 42 + d * 10 - 5, 15, 10, { up: mkey(d, s), travel: 120 }); // an amount, up where its dot is
   }
   // the filter: mode LEDs, the response
   var mi = Math.max(0, FILTER_MODES.indexOf(raw(v, "filter_mode")));
@@ -358,6 +367,7 @@ function panel(g, v) {
   g.fill(760, 94, 128, 1, PRINT3);
   if (known(v, "lpg_color")) g.fill(758 + 128 * col, 89, 4, 10, t === "lpg_color" ? "slot" : COPPER);
   nowMark(g, v, "lpg_color", 760, 94, 128);
+  g.grip(752, 88, 144, 14, { across: "lpg_color", travel: 128 });
   g.text(712, 98, known(v, "filter_cutoff") && fr(v, "filter_cutoff", 1) >= 0.999 && fr(v, "filter_resonance", 0) <= 0.0001 && mi === 0 ? "OPEN: BYPASSED" : "", PRINT3, 1);
 }
 // Pung's default pages on the black body, white print and copper plates

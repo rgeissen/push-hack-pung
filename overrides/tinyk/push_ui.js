@@ -324,12 +324,20 @@ function panel(g, v) {
     g.text(26 + k * 24, 85, String(k + 1), lit ? (tk === "patch" ? "slot" : INK) : DIM, 0);
     if (lit) g.fill(18 + k * 24, 75, 16, 2, LED);
   }
+  // in a window, each control where it is drawn (g.grip): the program on the LED, its name and its keys,
+  // the genre, the two switches
+  g.grip(16, 38, 86, 34, { up: "patch", travel: 224 });
+  g.grip(106, 38, 102, 15, { up: "category", travel: 112 });
+  g.grip(106, 53, 102, 19, { up: "patch", travel: 224 });
+  g.grip(16, 73, 192, 15, { across: "patch", travel: 384 }); // a key's width is one program
   var layer = idx(v, "voice_mode", 2) === 1, te = idx(v, "timbre_edit", 2), mh = tk === "voice_mode", th = tk === "timbre_edit";
   led(g, 20, 97, !layer); g.text(27, 101, "SINGLE", mh ? "slot" : !layer ? INK : DIM, -1);
   led(g, 80, 97, layer); g.text(87, 101, "LAYER", mh ? "slot" : layer ? INK : DIM, -1);
   g.text(138, 101, "EDIT", th ? "slot" : layer ? LEG : DIM, -1);
   led(g, 172, 97, layer && te === 0); g.text(178, 101, "1", th ? "slot" : layer && te === 0 ? INK : DIM, -1);
   led(g, 192, 97, layer && te === 1); g.text(198, 101, "2", th ? "slot" : layer && te === 1 ? INK : DIM, -1);
+  g.grip(14, 88, 118, 16, { up: "voice_mode", travel: 28 });
+  g.grip(134, 88, 74, 16, { up: "timbre_edit", travel: 28 });
   // OSC 1 and OSC 2: each wave as TinyK makes it, as loud as the mix leaves it; sync restarts Osc 2, ring
   // multiplies it by Osc 1
   var w1 = idx(v, "wave1", 7), w2 = idx(v, "wave2", 3), c1 = ctrl1Now(v, w1), c2 = raw(v, "osc1_ctrl2", 0);
@@ -345,6 +353,9 @@ function panel(g, v) {
   var ct1 = w1 === 5 ? (dw + 1) + " " + String(txt(v, "dwgs_wave")).replace(/^\d+\s*/, "").toUpperCase() : CTRL1[w1] + " " + Math.round(raw(v, "osc1_ctrl1", 0));
   g.text(218, 89, ct1, tk === "osc1_ctrl1" || tk === "dwgs_wave" ? "slot" : LEG, -1, 92);
   if (CTRL2[w1]) g.text(218, 100, CTRL2[w1] + " " + Math.round(c2), tk === "osc1_ctrl2" ? "slot" : c2 > 0 ? LEG : DIM, -1, 92);
+  g.grip(214, 23, 100, 55, { up: "wave1", travel: 98 }); // the wave, by its name and its scope
+  g.grip(214, 79, 100, 12, w1 === 5 ? { up: "dwgs_wave", travel: 128 } : { up: "osc1_ctrl1", travel: 120 });
+  if (CTRL2[w1]) g.grip(214, 91, 100, 13, { up: "osc1_ctrl2", travel: 120 });
   g.text(406, 33, WAVES2[w2] === "TRIANGLE" ? "TRI" : WAVES2[w2], tk === "wave2" ? "slot" : INK, 1);
   var key2 = "o2|" + w2 + "|" + ratio.toFixed(4) + "|" + sr + "|" + w1 + "|" + c1.toFixed(3) + "|" + dw + "|" + (g2 / gm).toFixed(2);
   var p2 = wavePts(key2, 324, 406, 57, 17 * g2 / gm, 96, function (x) {
@@ -357,6 +368,11 @@ function panel(g, v) {
   g.text(322, 89, pm63(semi) + " ST " + pm63(tune) + " CT", tk === "osc2_semi" || tk === "osc2_tune" ? "slot" : LEG, -1, 88);
   led(g, 326, 96, sr === 2 || sr === 3); g.text(332, 100, "SYNC", tk === "sync_ring" ? "slot" : sr >= 2 ? INK : DIM, -1);
   led(g, 370, 96, sr === 1 || sr === 3); g.text(376, 100, "RING", tk === "sync_ring" ? "slot" : sr === 1 || sr === 3 ? INK : DIM, -1);
+  g.grip(320, 23, 90, 55, { up: "wave2", travel: 42 });
+  var stw = Math.round(g.measure(pm63(semi) + " ST")) + 4;
+  g.grip(320, 79, stw, 12, { up: "osc2_semi", travel: 120 });
+  g.grip(320 + stw, 79, 90 - stw, 12, { up: "osc2_tune", travel: 120 });
+  g.grip(320, 91, 90, 13, { up: "sync_ring", travel: 56 });
   // FILTER: Pung's response where TinyK's knob really puts the cutoff
   var ft = idx(v, "filter_type", 4), cut = fr(v, "cutoff", 0.5);
   g.text(576, 33, FILTER_NAME[ft], tk === "filter_type" ? "slot" : INK, 1);
@@ -366,10 +382,13 @@ function panel(g, v) {
   g.text(422, 100, known(v, "cutoff") ? hzTxt(cutHz(cut)) : "--", tk === "cutoff" ? "slot" : INK, -1);
   g.text(522, 100, "RES " + k127(fr(v, "resonance", 0)), tk === "resonance" ? "slot" : LEG, 1);
   g.text(576, 100, "EG " + pm63(ei), tk === "env_int" ? "slot" : Math.abs(ei) >= 0.5 ? LEG : DIM, 1);
+  g.grip(516, 22, 64, 14, { up: "filter_type", travel: 56 }); // the cutoff and resonance are the response's point
+  g.grip(530, 88, 50, 16, { up: "env_int", travel: 120 });
   // FILTER EG and AMP EG: Pung's envelopes on TinyK's times and stage shape
   g.envelope(590, 38, 112, 62, { attack: "attack1", decay: "decay1", sustain: "sustain1", release: "release1", curves: EG_CURVE, color: CURVE });
   g.text(824, 33, "LVL " + k127(fr(v, "level", 1)), tk === "level" ? "slot" : LEG, 1);
   g.envelope(714, 38, 112, 62, ampEnv(v, false));
+  g.grip(772, 22, 56, 15, { up: "level", travel: 120 });
   // ARP: the eight step keys in two rows of four (lit: the step sounding), the type, range, resolution
   var aon = idx(v, "arp_on", 2) === 1, ah = tk === "arp_on", len = Math.max(1, Math.min(8, Math.round(raw(v, "arp_length", 8)))), head = aon ? arpHead(v) : -1;
   led(g, 872, 29, aon);
@@ -386,6 +405,13 @@ function panel(g, v) {
   var at = idx(v, "arp_type", 6), rg = idx(v, "arp_range", 4) + 1;
   g.text(840, 89, ARPT[at] + "  " + rg + " OCT", tk === "arp_type" || tk === "arp_range" ? "slot" : aon ? INK : LEG, -1, 106);
   g.text(840, 100, ARPRES[idx(v, "arp_resolution", 6, 1)] + "  GATE " + Math.round(raw(v, "arp_gate", 80)) + "%", tk === "arp_resolution" || tk === "arp_gate" ? "slot" : LEG, -1, 106);
+  // the step keys (a tap turns one over; the corner above them is the sound's tag), the two lines' halves
+  for (i = 0; i < 8; i++) g.grip(839 + (i % 4) * 27, i < 4 ? 42 : 58, 26, i < 4 ? 16 : 18, { up: STEPS[i], travel: 28 });
+  var atw = Math.round(g.measure(ARPT[at])) + 6, arw = Math.round(g.measure(ARPRES[idx(v, "arp_resolution", 6, 1)])) + 6;
+  g.grip(838, 79, atw, 12, { up: "arp_type", travel: 84 });
+  g.grip(838 + atw, 79, 112 - atw, 12, { up: "arp_range", travel: 56 });
+  g.grip(838, 91, arw, 13, { up: "arp_resolution", travel: 84 });
+  g.grip(838 + arw, 91, 112 - arw, 13, { up: "arp_gate", travel: 120 });
   // the page, when there are several
   var ps = v.$pages || [];
   if (!seg && ps.length > 1) g.text(946, 14, String(ps[v.$page] || "").toUpperCase() + "  " + ((v.$page || 0) + 1) + "/" + ps.length, LEG, 1);

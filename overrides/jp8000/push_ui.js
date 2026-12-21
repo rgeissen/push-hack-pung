@@ -364,6 +364,25 @@ function pictures(g, v) {
   g.envelope(s.x - 4, 20, s.w + 8, 80, { attack: "amp_attack", decay: "amp_decay", sustain: "amp_sustain", release: "amp_release", color: INK });
 }
 
+// in a window, each control where the layer drew it (g.grip: outside the layer, every frame)
+function grips(g, v) {
+  g.grip(BTNS[2].x, BTNS[2].y, 144, 22, { across: "part", travel: 42 }); // UPPER, LOWER (then both): the part edited, the next to the right
+  if (modeIndex(v) === 1 && keyMode(v) === 2) { // the split point, along the keys
+    var sp = known(v, "split_point") ? parseInt(v.split_point.value, 10) : 60, x0 = KB.x, x1 = KB.x + KB.w;
+    var sx = Math.round(keyX(sp) - (isBlack(sp) ? 0 : kbX.ww / 2));
+    sx = Math.max(x0 + 60, Math.min(x1 - 60, sx));
+    g.grip(sx - 12, 64, 24, KB.y + KB.h - 64, { across: "split_point", travel: Math.round(KB.w / 49 * 128) });
+  }
+  var s = SEC[0];
+  g.grip(s.x - 4, 20, s.w + 8, 62, { up: "lfo1_rate", travel: 120 }); // over Pung's LFO picture: its rate
+  g.grip(s.x - 2, 84, s.w / 2, 18, { up: "lfo1_rate", travel: 120 });
+  g.grip(s.x + s.w / 2, 84, s.w / 2 + 2, 18, { up: "lfo1_fade", travel: 120 });
+  s = SEC[1];
+  g.grip(s.x, 20, s.w, 30, { up: "osc1_waveform", travel: 14 * (choices(v, "osc1_waveform") || 7) });
+  g.grip(s.x, 52, s.w, 30, { up: "osc2_waveform", travel: 14 * (choices(v, "osc2_waveform") || 4) });
+  g.grip(s.x + 12, 86, s.w - 12, 14, { across: "osc_balance", travel: s.w - 20 }); // the balance slider, on its side
+}
+
 // ---- the encoder row: the panel's own controls ----------------------------------------------
 
 function knob(g, cx, cy, r, f, ok, hot) {
@@ -490,6 +509,7 @@ push.compartment({
     });
     pictures(g, v);
     liveMarks(g, v);
+    grips(g, v);
   }
 });
 

@@ -195,6 +195,15 @@ function titleBlock(g, v, sw, cur) {
   if (held > 0) g.text(x + 184, 98, held + " HELD", GLOW, 1);
   // what the colours say: each voice's filter
   for (var m = 0; m < 3; m++) { g.dot(x + 3 + m * 34, 95, 3, MODE_COL[m]); g.text(x + 9 + m * 34, 98, MODE_NAME[m], INK_DIM, -1); }
+  // in a window, each control where it is drawn (g.grip): the sound, the key and the scale, how
+  // the pads play and the stereo (a tap turns either over)
+  var rw = Math.round(g.measure(NOTE[root])) + 4;
+  g.grip(x - 2, 22, 186, 18, { up: "preset", travel: 350 });
+  g.grip(x - 2, 44, rw + 2, 13, { up: "root_note", travel: 168 });
+  g.grip(x + rw, 44, 112 - rw - 2, 13, { up: "scale", travel: 84 });
+  g.grip(x + 110, 44, 74, 13, { up: "transpose", travel: 126 });
+  g.grip(x - 2, 60, 186, 13, { up: "mode", travel: 28 });
+  g.grip(x - 2, 74, 186, 13, { up: "all_mono", travel: 28 });
 }
 
 function field(g, v, sw, cur) {
@@ -215,6 +224,8 @@ function field(g, v, sw, cur) {
       g.dot(known(v, "speed") ? sx(lnum(v, "speed", c.speed)) : cx, cy, 1.8 + clamp01(lnum(v, "volume", c.volume)) * 4, MOD);
   }
 }
+// the field: the voice on the knobs, its speed across, its pitch up
+function fieldGrip(g) { g.grip(FIELD.x, 20, FIELD.w, FIELD.y + FIELD.h - 20, { across: "speed", up: "frequency" }); }
 
 // the voice on the knobs: its rhythm, its filter, its envelope
 function voiceBlock(g, v, sw, cur) {
@@ -228,6 +239,7 @@ function voiceBlock(g, v, sw, cur) {
   g.text(x, 30, "RHYTHM", LEGEND, -1);
   g.text(x + 100, 30, sp.toFixed(1) + "HZ", t === "speed" ? "slot" : INK_DIM, 1);
   g.lfo(x - 2, 34, 106, 64, { shape: LFO_PUNG[lfoI] || "Sine", rate: clamp01((lnum(v, "speed", 1) - 1) / 4), color: me ? MODE_COL[mode] : GLOW });   // at the speed the sound has
+  g.grip(x - 2, 22, 106, 76, { up: "speed", travel: 120 }); // the rhythm's rate, on its wave and its number
   g.text(x + 112, 30, "FILTER", LEGEND, -1);
   g.filter(x + 110, 34, 106, 64, { cutoff: "cutoff", at: cutoffAt(lnum(v, "cutoff", 0.7)), resonance: me ? clamp01(me.q) : 0.5,
     type: me ? MODE_NAME[mode] : "LP", color: me ? MODE_COL[mode] : INK });
@@ -300,6 +312,7 @@ push.compartment({
     ground(g);
     titleBlock(g, v, sw, cur);
     field(g, v, sw, cur);
+    fieldGrip(g);
     voiceBlock(g, v, sw, cur);
     row(g, v);
   }

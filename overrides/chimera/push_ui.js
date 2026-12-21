@@ -623,6 +623,9 @@ function panel(g, v, t) {
   var pct = function (x) { return Math.round(x * 100); }, parts = [];
   if (w[0] > 0.005) parts.push(pct(w[0]) + "% MAN"); if (w[1] > 0.005) parts.push(pct(w[1]) + "% WOMAN"); if (w[2] > 0.005) parts.push(pct(w[2]) + "% CHILD");
   for (i = 0; i < parts.length; i++) g.text(76, 70 + i * 11, parts[i], hb ? "slot" : INK, -1, 72);
+  // in a window: the mode's three words; the body's triangle and its shares (woman across, child up)
+  g.grip(SEC_A[0], 20, SEC_A[1], 13, { up: "mode", travel: 42 });
+  g.grip(14, 56, SEC_A[0] + SEC_A[1] - 14, 46, { across: "female", up: "child", travel: 80 });
   // FOLDS: the glottis's area through three cycles, and what the source is
   var S = sourceOf(v), hs = /^(breath|pressed|bright|breathy|rough|fry|whisper)$/.test(tch);
   var pp = cached("pulse|" + [S.oq, S.skew, S.sharp, S.fry, S.amp, S.statics, S.dip].map(function (q) { return q.toFixed(3); }).join(","), function () { return pulsePts(S, SEC_B[0], 18, SEC_B[1], 60, 0.32); });
@@ -631,6 +634,7 @@ function panel(g, v, t) {
   if (S.statics > 0.012) g.fill(SEC_B[0], sy, SEC_B[1], 1, DIM);
   g.text(SEC_B[0], 90, S.voiced ? "OPEN " + Math.round(S.oq * 100) + "%" : "WHISPER", INK, -1);
   g.text(SEC_B[0] + SEC_B[1], 90, num(v, "breath", 8).toFixed(1) + " CMH2O", tch === "breath" ? "slot" : INK, 1);
+  g.grip(SEC_B[0] + 70, 80, SEC_B[1] - 70, 13, { up: "breath", travel: 120 }); // in a window, the pressure where it is written
   g.text(SEC_B[0], 101, S.voiced ? (S.fry > 0.3 ? "FRY: A DOUBLE PULSE" : S.dip > 0 ? "ROUGH: CYCLES ALTERNATE" : S.sharp > 0.6 ? "PRESSED: A HARD CLOSE" : "SOFT CLOSE") : "OPEN, NOT VIBRATING", DIM, -1, SEC_B[1]);
   if (mode === 2) {
     // the air, and the formants it makes: measured a few milliseconds a frame until known
@@ -667,8 +671,12 @@ function panel(g, v, t) {
     g.text(SEC_E[0] + SEC_E[1], 26, num(v, "vibrato", 35).toFixed(0) + " CENTS AT " + num(v, "vib_rate", 6).toFixed(1) + " HZ", hv ? "slot" : INK, 1);
     if (num(v, "vibrato", 35) > 0.5) g.lfo(SEC_E[0], 32, SEC_E[1], 56, { shape: "Sine", rate: "vib_rate", color: AMBER });
     else g.text(SEC_E[0] + SEC_E[1] / 2, 62, "NO VIBRATO: A STRAIGHT TONE", DIM, 0);
+    // in a window: the depth on its line, the rate on its wave (the depth while there is none)
+    g.grip(SEC_E[0], 20, SEC_E[1], 12, { up: "vibrato", travel: 120 });
+    g.grip(SEC_E[0], 32, SEC_E[1], 56, { up: num(v, "vibrato", 35) > 0.5 ? "vib_rate" : "vibrato", travel: 120 });
   } else lyrics(g, v, SEC_D[0] + 2, 36, SEC_D[1] + SEC_E[1], mode);
   chart(g, w, mode === 2 && R ? R.f : null, SEC_F[0] + 4, 28, SEC_F[1] - 10, 62, tch === "sweep" || tch === "vowel");
+  g.grip(SEC_F[0] + 4, 42, SEC_F[1] - 8, 52, { up: "sweep", travel: 120 }); // in a window, the Vowel knob's path (below the tag's corner)
   row(g, v);
 }
 var LAST = null;

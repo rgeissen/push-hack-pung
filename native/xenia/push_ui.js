@@ -465,7 +465,20 @@ function frontPanel(g, v) {
   sectionButtons(g, v);
   bodyRow(g, v, null);
   lcd2(g, l2);
+  // in a window (g.grip): on the display, the sound and the table on the first line, where each oscillator
+  // starts and the cutoff on the second (the same places while a knob's line stands there); the table on its
+  // landscape, left of the sound's tag
+  lcdGrips(g, "wave", 256);
+  g.grip(20, 36, 170, 18, { up: "w1_start_w", travel: 128 });
+  g.grip(190, 36, 168, 18, { up: "w2_start_w", travel: 128 });
+  g.grip(358, 36, 152, 18, { up: "f1_cutoff", travel: 120 });
+  if (!waiting(v)) g.grip(536, 20, 314, 70, { up: "wave", travel: 256 });
   knobRow(g, v, null, null);
+}
+// the display's first line: the sound at its left, what the panel names at its right
+function lcdGrips(g, key, travel) {
+  g.grip(20, 20, 256, 16, { up: "preset", travel: 256 });
+  g.grip(278, 20, 232, 16, { up: key, travel: travel });
 }
 
 // ---- the effect panel ---------------------------------------------------------------------
@@ -523,6 +536,14 @@ function fxPanel(g, v) {
   pts.push(870, hi);
   g.poly(pts, 2, gc);
   g.text(944, 80, glide ? up(disp(v, "glide_time") || "") : "NO GLIDE", glide ? INK : MUTE, 1);
+  // in a window (g.grip): the sound and the effect on the display's first line, the glide on its second; the
+  // effect on its tiles (left of the sound's tag), the glide's time along its curve, its switch by its word
+  lcdGrips(g, "effect_type", 154);
+  if (glide) { g.grip(20, 36, 292, 18, { up: "glide_type", travel: 56 }); g.grip(314, 36, 196, 18, { up: "glide_mode", travel: 28 }); }
+  else g.grip(20, 36, 292, 18, { up: "glide_enabled", travel: 28 });
+  g.grip(538, 20, 312, 38, { up: "effect_type", travel: 154 });
+  g.grip(540, 60, 320, 30, { across: "glide_time", travel: 260 });
+  g.grip(862, 62, 88, 28, { up: "glide_enabled", travel: 28 });
   knobRow(g, v, names, values);
 }
 

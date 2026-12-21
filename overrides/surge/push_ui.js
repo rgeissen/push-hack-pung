@@ -611,6 +611,8 @@ function patchPanel(g, v) {
   var fmsw = opt(v, "fm_switch");
   if (fmsw && fmsw !== "Off") g.text(314, 40, "FM " + fmsw, t === "fm_switch" ? "slot" : C.or, 1);
   else if (t === "fm_switch") g.text(314, 40, "NO FM", "slot", 1);
+  // in a window, each control where the panel draws it (g.grip); FM's word stands only while it is on
+  if ((fmsw && fmsw !== "Off") || t === "fm_switch") g.grip(240, 30, 76, 13, { up: "fm_switch", travel: 56 });
   for (var o = 1; o <= 3; o++) {
     var x = 12 + (o - 1) * 102, aud = audible(v, o), hot = t === "osc" + o + "_type" || t === "level_o" + o;
     g.fill(x, 44, 13, 12, aud ? C.or : C.raised);
@@ -623,9 +625,16 @@ function patchPanel(g, v) {
     g.fill(x, 90, Math.round(50 * lv), 3, aud ? C.orMid : C.faint);
     var oc = opt(v, "osc" + o + "_octave");
     g.text(x + 98, 95, isOn(v, "mute_o" + o) ? "MUTE" : (oc && oc !== "0" ? "OCT " + oc : ""), isOn(v, "mute_o" + o) ? C.red : C.label, 1);
+    g.grip(x, 44, 98, 13, { up: "osc" + o + "_type", travel: 168 }); // its type, named
+    g.grip(x - 2, 86, 54, 14, { across: "level_o" + o, travel: 50 }); // its level's bar
+    if (!isOn(v, "mute_o" + o) && oc && oc !== "0") g.grip(x + 52, 86, 46, 14, { up: "osc" + o + "_octave", travel: 98 }); // OCT n, while it is shown
   }
   // the filter block: the configuration, and both responses on one axis
   g.text(698, 40, (opt(v, "fb_config") || "--").toUpperCase(), t === "fb_config" || sg === "config" ? "slot" : C.or, 1);
+  g.grip(600, 30, 100, 13, { up: "fb_config", travel: 112 });
+  // the feedback, where its label stands: over the loop's top, or (Serial 3) beside filter 2 under it
+  if (s.cfg === "Serial 3") g.grip(350, 83, 70, 14, { up: "feedback", travel: 120 });
+  else if (s.cfg !== "Serial 1") g.grip(330, 42, 182, 12, { up: "feedback", travel: 120 });
   if (sg === "filters") g.text(330, 40, "FILTERS", "slot", -1);
   cfgDiagram(g, 328, 42, 186, 58, s, { F1: t.indexOf("filter1_") === 0, F2: t.indexOf("filter2_") === 0, WS: t.indexOf("ws_") === 0, FB: t === "feedback" }, false);
   responses(g, v, 516, 42, 184, 58, s);
@@ -770,6 +779,15 @@ function oscPanel(g, v) {
   }
   if (fmPage) oscCommon(g, v, t);
   else {
+    // in a window, each control where the panel draws it (g.grip): the type, the tuning, the two chips,
+    // the level and the route
+    g.grip(80, 32, 144, 18, { up: p + "type", travel: 168 });
+    g.grip(8, 56, 70, 13, { up: p + "octave", travel: 98 });
+    g.grip(80, 56, 144, 13, { up: p + "pitch", travel: 120 });
+    g.grip(10, 72, g.measure("KEYTRACK") + 10, 14, { up: p + "keytrack", travel: 28 });
+    g.grip(82, 72, g.measure("RETRIGGER") + 10, 14, { up: p + "retrigger", travel: 28 });
+    if (!isOn(v, "mute_o" + o)) g.grip(8, 88, 120, 14, { up: "level_o" + o, travel: 120 }); // the level (MUTED in its place)
+    g.grip(150, 88, 72, 14, { up: "route_o" + o, travel: 42 });
     g.value(84, 47, opt(v, p + "type") || "--", t === p + "type" ? "slot" : C.ink, -1, 136);
     var oc = opt(v, p + "octave"), pi = show(v, p + "pitch");
     g.text(10, 66, "OCTAVE " + (oc || "--") + "   PITCH " + pi[0] + " " + pi[1].toUpperCase(), t === p + "octave" || t === p + "pitch" ? "slot" : C.label, -1, 210);
@@ -802,11 +820,14 @@ function oscPanel(g, v) {
       g.text(244, qy + 12, String(q), q === actO ? "slot" : (qa ? C.ink : C.faint), 0);
       g.text(704, qy + 12, opt(v, "osc" + q + "_type").toUpperCase(), qa ? C.label : C.faint, 1);
       oscDisplay(g, v, q, 256, qy, 360, 14, q === actO && hotWave ? "slot" : (qa ? C.or : C.orDk), false);
+      g.grip(618, qy, 92, 18, { up: "osc" + q + "_type", travel: 168 }); // a lane's type, named at its end
     }
   } else oscDisplay(g, v, o, 236, 44, 472, 54, hotWave ? "slot" : (aud ? C.or : C.orMid), true);
   // FM between the three, and the key the oscillators' keytrack turns about
   fmDiagram(g, v, 744, 42, 188, t === "fm_switch" || t === "fm_depth");
   g.text(838, 98, "KEYTRACK ROOT " + (opt(v, "ktrkroot") || "--"), t === "ktrkroot" ? "slot" : C.label, 0, 226);
+  g.grip(744, 44, 188, 30, { up: "fm_switch", travel: 56 }); // the routing's arrows
+  g.grip(744, 76, 188, 12, { up: "fm_depth", travel: 120 }); // its depth, named under them
   var kn = v.$knobs || [], items = [];
   for (var j = 0; j < 8; j++) items.push(kn[j] ? oscItem(v, kn[j], oscType(v, +((/^osc(\d)/.exec(kn[j]) || [0, o])[1]))) : null);
   if (v.$segmode === "segment" && v.$segment === "fm") g.text(726, 40, "FM ROUTING", "slot", -1); // its heading lit
@@ -823,6 +844,11 @@ function oscCommon(g, v, t) {
   g.text(10, 82, "DEPTH " + d[0] + " " + d[1].toUpperCase(), t === "fm_depth" ? "slot" : (sw && sw !== "Off" ? C.ink : C.faint), -1, 210);
   var dr = show(v, "drift"), nc = show(v, "noisecol");
   g.text(10, 98, "DRIFT " + dr[0] + "%   NOISE COLOR " + nc[0] + "%", t === "drift" || t === "noisecol" ? "slot" : C.label, -1, 210);
+  // in a window (g.grip): the routing, its depth, the drift and the noise's colour where they are named
+  g.grip(80, 32, 144, 18, { up: "fm_switch", travel: 56 });
+  g.grip(8, 72, 160, 14, { up: "fm_depth", travel: 120 });
+  g.grip(8, 88, 70, 14, { up: "drift", travel: 120 });
+  g.grip(80, 88, 140, 14, { up: "noisecol", travel: 120 });
 }
 function chip(g, x, y, s, on, hot) {
   var w = g.measure(s) + 10;

@@ -497,6 +497,7 @@ function panel(g, v) {
   var ps = v.$pages || [];
   g.text(16, 46, txt(v, "bank_name").toUpperCase(), LCD_INK, -1, 130);
   if (!seg && ps.length > 1) g.text(226, 46, String(ps[v.$page] || "").toUpperCase() + " " + ((v.$page || 0) + 1) + "/" + ps.length, LCD_INK, 1);
+  g.grip(11, 20, 220, 29, { up: "preset", travel: 300 }); // in a window, the display steps through the sounds
   // PLAY: the four knobs, what each plays, its value
   for (i = 1; i <= 4; i++) {
     var px = 8 + ((i - 1) % 2) * 116, py = i <= 2 ? 76 : 94, kv = "play_v" + i, ka = "play" + i, hot = t === kv || t === ka;
@@ -504,6 +505,10 @@ function panel(g, v) {
     if (hot) g.arc(px + 6, py - 3, 8.5, 0, Math.PI * 2, 2, "#000000");
     g.text(px + 16, py, known(v, ka) ? playName(txt(v, ka)) : "--", hot ? "#000000" : INK, -1, 74);
     g.text(px + 110, py, known(v, kv) ? String(int(v, kv, 0)) : "--", hot ? "#000000" : INK, 1);
+    // in a window: the knob and its value turn it, the word between chooses what it plays
+    g.grip(px - 2, py - 12, 16, 17, { up: kv, travel: 120 });
+    g.grip(px + 14, py - 12, 74, 17, { up: ka, travel: 300 });
+    g.grip(px + 88, py - 12, 26, 17, { up: kv, travel: 120 });
   }
   // where the oscillators read the table: each one's start, and how far it moves
   for (var w = 1; w <= 2; w++) {
@@ -514,7 +519,9 @@ function panel(g, v) {
     if (lit && R.now !== R.start) { var xn = stripX(MAP_X, FRW, FRG, R.now); g.fill(xn - 1, MAP_Y, 2, FRH, MOD); }   // where the sound reads the table now
     g.poly([xs - 4, yb + 6, xs, yb + 1, xs + 4, yb + 6], 2, lit || hw ? (hw ? "slot" : INK) : INK_DIM);
     g.text(xs + 7, yb + 7, String(w) + (R.start > 60 ? " " + ["TRI", "SQR", "SAW"][R.start - 61] : ""), lit || hw ? (hw ? "#000000" : INK) : INK_DIM, -1);
+    g.grip(MAP_X - 4, yb - 1, 16 * (FRW + FRG) + 6, w === 1 ? 8 : 10, { across: "w" + w + "_start" }); // in a window, its start along the table
   }
+  g.grip(MAP_X, 20, 16 * (FRW + FRG) - FRG, MAP_Y + FRH - 20, { up: "wavetable", travel: 300 });
   if (t === "wavetable") g.text(MAP_X - 6, 12, "WAVETABLE " + n, "slot", -1);
   // the waves at their starts, as they sound: stepped
   var tab = kind === "algo" || kind === "open" ? table(n, kind) : null;
@@ -535,6 +542,7 @@ function panel(g, v) {
     g.fill(mx, 95, mw - 6, 3, "#a65200");
     if (f > 0 || mh) g.fill(mx, 95, Math.max(2, (mw - 6) * f), 3, mh ? "#000000" : INK);
     nowTrack(g, v, mk[i], mx, 99, mw - 6);
+    g.grip(mx - 1, 83, mw - 2, 19, { across: mk[i], travel: mw - 6 }); // in a window, along its bar
   }
   // filter 1 where the engine's pole and Q put it; the amp's envelope
   var F = f1Geom(v), FL = f1Geom(v, true);

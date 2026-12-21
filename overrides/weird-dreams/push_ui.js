@@ -206,6 +206,14 @@ function card(g, v, i, hit, rowLit, t) {
   g.fill(x + 6, ly, w - 12, 3, RULE);
   g.fill(x + 6, ly, Math.round((w - 12) * vol), 3, lit("vol") ? (t === p + "vol" ? "slot" : MOON) : c);
   g.fill(x + 6 + Math.round((w - 13) * (pan + 1) / 2), ly - 3, 2, 9, lit("pan") ? (t === p + "pan" ? "slot" : MOON) : LAV2);
+  // in a window, each control where it is drawn (g.grip): the preset by its name (not the last card's: the
+  // sound's tag sits there), the noise by its bars, pitch (or the tone) and decay by their values, the level
+  // along its bar
+  if (i < 7) g.grip(x + 2, y + 2, w - 4, 15, { up: p + "preset", travel: 120 });
+  g.grip(x + 86, sy + 1, 24, sh - 1, { up: p + "mix", travel: 120 });
+  g.grip(x + 2, y + 50, 54, 14, { up: tone ? p + "cutoff" : p + "freq", travel: 120 });
+  if (!tone) g.grip(x + 56, y + 50, 54, 14, { up: p + "decay", travel: 120 });
+  g.grip(x + 4, ly - 4, w - 8, 12, { across: p + "vol", travel: w - 12 });
 }
 function panel(g, v) {
   var kn = v.$knobs || [], t = v.$touched || "", hit = strikes(v);

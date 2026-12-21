@@ -148,6 +148,9 @@ function panel(g, v) {
   if (Math.abs(kx - mx) > 2) g.fill(kx - 1, MY - 7, 2, 15, ASH2);
   g.fill(mx - 4, MY - 8, 9, 17, t === "morph" ? "slot" : mc);
   g.fill(mx - 1, MY - 5, 3, 11, WHITEHOT);
+  // in a window, each control where it is drawn (g.grip): the morph along its scale (clear of the
+  // sound's tag at the right)
+  g.grip(MX0 - 6, MY - 12, 850 - (MX0 - 6), 24, { across: "morph", travel: MX1 - MX0 });
   // the pads, as the Move lays them out: B above, A morphing toward B below
   var page = kn[0] ? (/^v1_(lvl|pan)$/.exec(kn[0]) || [])[1] : "";
   for (var i = 0; i < 8; i++) {
@@ -165,6 +168,9 @@ function panel(g, v) {
     g.fill(bx, 85, bw, 3, ha ? IRON3 : IRON);
     g.fill(bx, 85, Math.round(bw * lv), 3, t === lk ? "slot" : (ha ? IRON : (page === "lvl" ? WHITEHOT : ASH)));
     g.fill(bx + Math.round((bw - 2) * (pn + 1) / 2), 81, 2, 11, t === pk ? "slot" : (ha ? IRON : (page === "pan" ? WHITEHOT : ASH2)));
+    // the pan across the pad's upper half, the level across its lower, both along the voice's bar
+    g.grip(bx - 4, 74, bw + 8, 10, { across: pk, travel: bw - 2 });
+    g.grip(bx - 4, 84, bw + 8, 16, { across: lk, travel: bw });
   }
   encoderRow(g, v, mt);
 }

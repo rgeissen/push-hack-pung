@@ -550,6 +550,53 @@ function frontPanel(g, v) {
     g.fill(Math.round(hx), HIT[1] + 15, 1, HIT[3] - 18, "mod");
     if (L.since_on < DIVE_T) g.dot(diveX(L.since_on), diveY(hzAt(K, L.since_on)), 3, "mod");
   }
+  grips(g, v, m);
+}
+// in a window, each control where the panel draws it (g.grip; the layer above holds no places)
+function grips(g, v, m) {
+  // the dive: its start (CURVE) at the left, where it lands (PITCH) at the right, the click under its start
+  var x0 = DIVE[0] + 34, x1 = DIVE[0] + DIVE[2] - 8, y1 = DIVE[1] + DIVE[3] - 14, xs = x0 + 54;
+  g.grip(DIVE[0] + 4, DIVE[1] + 14, xs - DIVE[0] - 4, y1 - 12 - DIVE[1] - 14, { up: "curve", travel: 120 });
+  g.grip(DIVE[0] + 4, y1 - 12, xs - DIVE[0] - 4, 22, { up: "attack", travel: 120 });
+  g.grip(xs, DIVE[1] + 14, x1 + 6 - xs, y1 + 10 - DIVE[1] - 14, { up: "pitch", travel: 120 });
+  // one beat: the body's length across its first sixteenth, each ghost up over its own, the rumble's level on its heading
+  var hx0 = HIT[0] + 8, hw = HIT[2] - 16, top = HIT[1] + 16, hh = HIT[3] - 20;
+  g.grip(hx0, top, Math.round(hw / 4), hh, { across: "length", travel: Math.round(hw / 2) });
+  for (var k = 1; k <= 3; k++) g.grip(hx0 + Math.round(hw * k / 4), top, Math.round(hw / 4), hh, { up: "grv_tap" + k, travel: 120 });
+  g.grip(HIT[0] + HIT[2] - 100, HIT[1], 98, 16, { up: "grv_vol", travel: 120 });
+  // the engine: its name, its picture's controls, the filter and the FX under it
+  var pe = pageEngine(v), em = pe >= 0 ? pe : m, x = ENG[0] + 8, y = ENG[1] + 17, w = ENG[2] - 16, h = pe >= 0 ? 54 : 44, i;
+  if (em === m) g.grip(ENG[0] + 56, ENG[1] - 2, 64, 18, { up: "model", travel: 126 });
+  if (pe < 0) {
+    g.grip(ENG[0] + 4, ENG[1] + ENG[3] - 16, 110, 16, { up: "color", travel: 120 });
+    g.grip(ENG[0] + ENG[2] - 104, ENG[1] + ENG[3] - 16, 102, 16, { up: "fx_amt", travel: 120 });
+  }
+  var top2 = 42; // clear of the sound's tag
+  function line(gx, gy, gw, gh, o) { var y0 = Math.max(top2, gy); g.grip(gx, y0, gw, gy + gh - y0, o); }
+  if (em === 0) {
+    ["fm_ratio", "fm_index", "op2_wave"].forEach(function (k, j) {
+      line(x + w - 100, y + 1 + j * 11, 100, 11, { up: k, travel: k === "op2_wave" ? 42 : 120 });
+    });
+  } else if (em === 1) {
+    line(x, y, w, h - 2, { up: "fm4_algo", travel: 56 }); // the operators and their wires: the algorithm
+  } else if (em === 3) {
+    line(x, y, 140, 11, { up: "phy_shell", travel: 120 });
+    g.grip(x + w - 100, y + 11, 100, 11, { up: "phy_damping", travel: 120 });
+    g.grip(x, y + 22, w, h - 24, { up: "phy_beater", travel: 120 });
+  } else if (em === 4 || em === 5) {
+    line(x, y, 130, 11, { up: em === 4 ? "hrd_mix" : "dig_sample", travel: 120 });
+    line(x + w - 70, y, 70, 11, { up: em === 4 ? "hrd_crush" : "dig_bitdepth", travel: 120 });
+    g.grip(x + w - 110, y + 11, 110, 11, { up: em === 4 ? "hrd_drive" : "dig_pitchenv", travel: 120 });
+  } else {
+    var rows = { 2: ["wtr_bodypitch", "wtr_transdec", "wtr_transcol"], 6: ["trs_tone", "trs_tdec", "trs_wtcol", "trs_curve"],
+      7: ["ana_morph", "ana_sublvl", "ana_subdec", "ana_sample"], 8: ["usr_wtmorph", "usr_layervol", "usr_pitchenv", "usr_sample"] }[em] || [];
+    var ry0 = y, step = 11;
+    if (em === 2) { line(x, y, w, 14, { across: "wtr_wave", travel: w - 6 }); ry0 = y + 15; step = 10; }
+    for (i = 0; i < rows.length; i++) { // each bar dragged across its own length
+      var yy = ry0 + 3 + i * step;
+      line(x, yy - 4, w, step, { across: rows[i], travel: w - 140 });
+    }
+  }
 }
 function panelBody(g, v, m, K, bpm) {
   var seg = !!v.$segmode, t = v.$touched || "";

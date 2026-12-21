@@ -579,7 +579,38 @@ function panel(g, v) {
   field(g, v, t, M, L);
   motion(g, v, t, M, L);
   room(g, v, t);
+  grips(g, v, M, G);
   encoderRow(g, v, seg);
+}
+
+// in a window, each control where the panel draws it (g.grip): never two over one place
+function grips(g, v, M, G) {
+  var ly = G.cy - 15;
+  g.grip(G.cx - 18, ly, 36, Math.min(26, 103 - ly), { up: "listening", travel: 28 }); // the listener: a tap, speakers or phones
+  if (M.fixed) { // the place on the floor, around the listener: across its angle, up its distance
+    var fx = G.cx - G.rx, fw = 2 * G.rx, pl = { across: "azimuth", up: "source_distance", travel: 120 };
+    g.grip(fx, 20, fw, ly - 20, pl);
+    g.grip(fx, ly + 26, fw, 102 - ly - 26, pl);
+    g.grip(fx, ly, G.cx - 18 - fx, 26, pl);
+    g.grip(G.cx + 18, ly, fx + fw - G.cx - 18, 26, pl);
+    g.grip(SIDE.cx - 26, 20, 76, 60, { up: "elevation", travel: 120 }); // the height, from the side
+    g.grip(330, 80, 70, 22, { up: "elevation", travel: 120 });
+    g.grip(4, 22, 74, 20, { up: "azimuth", travel: 120 });
+    g.grip(4, 53, 74, 20, { up: "source_distance", travel: 120 });
+    g.grip(TX0, TY0 - 10, TX1 - TX0, TY1 - TY0 + 12, { up: "source_distance", travel: TY1 - TY0 }); // its distance, standing
+  } else if (!M.still) { // the path's size over the half ahead; its distance and pitch over time; how long a round takes
+    g.grip(G.cx - G.rx + 20, 20, 2 * G.rx - 40, ly - 20, { up: "depth", travel: 120 });
+    g.grip(TX0, TY0 - 10, 110, TY1 - TY0 - 4, { up: "depth", travel: 120 });
+    g.grip(TX0 + 110, TY0 - 10, TX1 - TX0 - 110, TY1 - TY0 - 4, { up: "doppler", travel: 120 });
+    g.grip(TX0, TY1 - 14, TX1 - TX0, 17, { up: "speed", travel: 120 });
+  }
+  // the room: its decay's number, the reflections where they fall, the tail after them
+  var R = roomModel(v);
+  if (R.room === 0) { g.grip(EX0 + 60, 56, 180, 26, { up: "room", travel: 98 }); return; }
+  g.grip(EX0 + 4, EY0 + 2, 70, 24, { up: "decay", travel: 120 });
+  var e0 = Math.max(EX0 + 4, Math.round(ex(R.taps[0][0])) - 10), e1 = Math.min(EX1 - 40, Math.max(e0 + 24, Math.round(ex(R.taps[3][0])) + 10));
+  g.grip(e0, EY0 + 26, e1 - e0, EY1 - EY0 - 24, { up: "early", travel: 120 });
+  g.grip(e1, EY0 + 26, EX1 - e1, EY1 - EY0 - 24, { up: "tail", travel: 120 });
 }
 
 push.theme({ ground: GROUND, panel: SOFT, ink: INK, dim: SOFT, rule: RULE, faint: LINE, accent: BLUE, knob: "ring" });

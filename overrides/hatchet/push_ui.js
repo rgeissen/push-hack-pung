@@ -336,6 +336,7 @@ function drawPalm(G, g, v, LS, hot) {
   var w = 5 + 9 * m, x = G.br - 3 - w, y0 = G.y(hi) - 4, y1 = G.y(lo) + 4, c = hot ? "slot" : FINGER;
   g.fill(x, y0 + 2, w, y1 - y0 - 4, c);
   g.dot(x + w / 2, y0 + 2, w / 2, c); g.dot(x + w / 2, y1 - 2, w / 2, c);
+  if (G === PG) g.grip(G.br - 34, y0 - 2, 34, Math.max(24, y1 - y0 + 4), { up: "mute_dep", travel: 120 }); // in a window: the palm, as hard as it mutes (the front panel's)
 }
 // over the board: the hand's span (the frets it covers without moving), and the pick's
 // travel (Pick Pos 0..100%) with how far Loose scatters it
@@ -442,6 +443,7 @@ function controls(g, v, cfg, t) {
     var lx = x0 + (x1 - x0) * at / (n - 1);
     g.fill(lx - 3, y - 7, 6, 11, hot ? "slot" : (type === 1 ? CHROME : COVER_S));
   }
+  g.grip(868, 42, 84, 18, { up: "pickup", travel: 154 }); // in a window: the selector, eleven guitars
   function ctl(cx, k) {
     var hk = t === k, f = known(v, k) ? clamp(v[k].frac, 0, 1) : 0.5, a0 = 0.75 * Math.PI, a = a0 + 1.5 * Math.PI * f;
     g.dot(cx, 72, 11, hk ? "slot" : (type === 1 ? "#d8b44a" : COVER_S));
@@ -449,23 +451,26 @@ function controls(g, v, cfg, t) {
     g.line(cx + Math.cos(a) * 2, 72 + Math.sin(a) * 2, cx + Math.cos(a) * 9, 72 + Math.sin(a) * 9, 2, BLACK);
   }
   ctl(891, "gain"); ctl(929, "tone");
+  g.grip(870, 60, 40, 26, { up: "gain", travel: 120 });
+  g.grip(910, 60, 40, 26, { up: "tone", travel: 120 });
 }
 // one line of state under the instrument: the pickups chosen, where the hand is, the last
 // strum, how it is muted; fitted by measuring, a part that does not fit whole is left out
 function stateLine(g, v, LS, t) {
   var parts = [], cfg = clamp(Math.round(raw(v, "pickup", 4)), 0, 10);
-  if (known(v, "pickup")) parts.push([PICKUPS[cfg].toUpperCase(), t === "pickup" ? "slot" : GOLD]);
+  if (known(v, "pickup")) parts.push([PICKUPS[cfg].toUpperCase(), t === "pickup" ? "slot" : GOLD, "pickup", 154]);
   var h = LS ? LS.h : (raw(v, "position", 0) >= 0.5 ? 5 : 0);
   parts.push([on(v, "handpos") ? (h > 0 ? "HAND AT FRETS " + h + "-" + (h + 4) : "HAND IN OPEN POSITION") : "LOWEST FRET FIRST",
-    t === "handpos" || t === "position" ? "slot" : VIOLET_L]);
+    t === "handpos" || t === "position" ? "slot" : VIOLET_L, "handpos", 28]);
   var st = lastStrum(v, LS);
   if (st) parts.push([(st.up ? "STRUMMED UP" : "STRUMMED DOWN") + (st.n > 1 ? " IN " + Math.round(st.span * 1000) + " MS" : ""), MINT]);
-  if (on(v, "dead")) parts.push(["DEAD NOTES", t === "dead" ? "slot" : SKY]);
+  if (on(v, "dead")) parts.push(["DEAD NOTES", t === "dead" ? "slot" : SKY, "dead", 28]);
   var x = 8, room = X24 - 8;
   for (var i = 0; i < parts.length; i++) {
     var w = g.measure(parts[i][0]);
     if (x + w > room) break;
     g.text(x, STATE_Y, parts[i][0], parts[i][1], -1);
+    if (parts[i][2]) g.grip(x - 4, 90, w + 8, 14, { up: parts[i][2], travel: parts[i][3] }); // in a window: the word is its switch
     x += w + 16;
   }
 }
@@ -492,6 +497,8 @@ function panel(g, v) {
   if (!seg && ps.length > 1) g.text(952, 14, ((v.$page || 0) + 1) + "/" + ps.length, LEG, 1);
   drawPickups(PG, g, cfg, t === "pickup");
   var sa = drawHandAndPickZone(PG, g, v, LS, t);
+  // in a window: the pick's travel, dragged along it (toward the neck, to the left, as it rises)
+  g.grip(openX(PG, 0.30), 20, openX(PG, 0.07) - openX(PG, 0.30), 13, { across: "pickpos", travel: -(openX(PG, 0.07) - openX(PG, 0.30)) });
   g.text(Math.min(sa, X24 + 120) - 6, MARK_Y, "PICK", SEC.pick, 1);
   drawStrings(PG, g, v, LS || { ls: -1 }, ST, t);
   drawPalm(PG, g, v, LS, t === "mute" || t === "mute_dep");

@@ -107,7 +107,7 @@ func windowFaces() []byte {
 		}
 		// (the bold font's outlines are scaled to the regular one's em where the two differ)
 		scale := float64(em) / float64(emB)
-		winFacesJSON, _ = json.Marshal(map[string]any{"ok": true, "em": em,
+		winFacesJSON, _ = json.Marshal(map[string]any{"ok": true, "em": em, "look": windowLook(),
 			"paths": map[string]any{"r": reg, "b": bold},
 			"faces": map[string]any{
 				"16":  face(faceValue, 16, "r"),

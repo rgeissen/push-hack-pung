@@ -179,11 +179,15 @@ function panel(g, v) {
       if (!ok) continue;
       g.fill(x - 5, switchY(at, n) - 3, 10, 6, hot ? "slot" : CAPC);
       g.text(x + 8, switchY(at, n) + 4, SWITCH[k][at], hot ? "slot" : INK, -1);
+      // in a window, each control where it is drawn: the switch, its lever and positions
+      // (they run top to bottom, so it is dragged down for the next one)
+      g.grip(x - 6, switchY(0, n) - 8, 36, switchY(n - 1, n) - switchY(0, n) + 16, { up: k, travel: -14 * n });
       continue;
     }
     var f = ok ? fr(v, k, 0) : 0.5;
     cap(g, x, F_BOT - 4 - (F_BOT - F_TOP - 8) * f, hot ? "slot" : ok ? CAPC : DIM_CAP);
     faderNow(g, v, k, x + 12, F_BOT - 4, F_BOT - F_TOP - 8);
+    g.grip(x - 12, F_TOP - 4, 24, F_BOT - F_TOP + 6, { up: k, travel: F_BOT - F_TOP - 8 }); // the fader, its cap's travel
   }
   // chorus: I and II, each a button with its LED
   var c1 = known(v, "chorus_i") && raw(v, "chorus_i", 0) >= 0.5, c2 = known(v, "chorus_ii") && raw(v, "chorus_ii", 0) >= 0.5;
@@ -193,6 +197,7 @@ function panel(g, v) {
     if (bh) g.fill(bx - 17, 58, 34, 20, "slot");
     g.dot(bx, 48, 3, cb[b][2] ? LED_ON : LED_OFF);
     g.text(bx, 72, cb[b][1], bh ? "#000000" : cb[b][2] || held[cb[b][0]] ? INK : LEG, 0);
+    g.grip(bx - 20, 42, 40, 38, { up: cb[b][0], travel: 28 }); // a tap presses the button
   }
   // the patch: its number as the Juno's red display shows it, its name
   var pr = known(v, "preset") ? Math.round(raw(v, "preset", 0)) + 1 : 0;

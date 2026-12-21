@@ -332,6 +332,9 @@ function panel(g, v) {
     var s = voiceShape(vo.kind, voiceParams(v, vo), x0 + 6, 60, CW - 12, 16);
     g.poly(s.wave, 1, m ? "#5a5852" : (lit ? "#ffffff" : (touchV ? "slot" : WAVE)));
     if (lit) g.dot(cx, 82, 2.4, LED);
+    // in a window: its level knob, and its sound in small (the decay across, the tune up)
+    g.grip(x0 + 2, 36, CW - 4, 22, { up: lk, travel: 120 });
+    g.grip(x0 + 2, 59, CW - 4, 19, { across: vo.id + "_decay", up: vo.id + "_tune", travel: 120 });
   }
   // the selected instrument: its sound large, its tuning
   var vs = VOICES[sel], m2 = muted(v, vs.idx), lit2 = h[vs.idx] !== undefined && h[vs.idx] < LIT;
@@ -343,6 +346,11 @@ function panel(g, v) {
   if (m2) g.text(SX + SW - 4, 50, "MUTED", LED, 1);
   g.text(SX, 92, tuneText(v, vs), t === vs.id + "_tune" ? "slot" : MUTED_TX, -1, SW - 50);
   if (frac(v, vs.id + "_drive", 0) > 0.02) g.text(SX + SW, 92, up(disp(v, vs.id + "_dist_type")), ORANGE, 1, 46);
+  // in a window: the large sound as the small ones (below the tag's corner), its tuning, its distortion's type where it shows
+  g.grip(SX, 42, SW, 36, { across: vs.id + "_decay", up: vs.id + "_tune", travel: 120 });
+  var dv = frac(v, vs.id + "_drive", 0) > 0.02;
+  g.grip(SX, 80, dv ? SW - 50 : SW, 20, { up: vs.id + "_tune", travel: 120 });
+  if (dv) g.grip(SX + SW - 50, 80, 50, 20, { up: vs.id + "_dist_type", travel: 98 });
   // the encoders: the pointer, the name, the value; the touched one in the slot's colour
   for (var c = 0; c < 8; c++) {
     var k = kn[c], x = c * 120;

@@ -117,8 +117,8 @@ function ratio(v, n) {
 // filled to its operator's output level, its frequency ratio inside. With
 // focus (an operator's own page) that operator stands out, the rest are
 // drawn as outlines: where it sits is the point there.
-function algorithmDiagram(g, v, x0, x1, top, bottom, focus) {
-  var a = Math.max(1, Math.min(32, Math.round(num(v, "algorithm", 1)))), G = graph(a), t = v.$touched || "";
+// where the diagram puts each operator's box (the drawing and the window's grips both ask)
+function algLayout(G, x0, x1, top, bottom) {
   // as large as the algorithm's depth allows: rows of up to 30 px
   var rows = 1, o;
   for (o = 1; o <= 6; o++) rows = Math.max(rows, G.row[o] + 1);
@@ -127,6 +127,11 @@ function algorithmDiagram(g, v, x0, x1, top, bottom, focus) {
   var ox = x0 + ((x1 - x0) - step * (G.cols - 1)) / 2;
   var pos = {};
   for (o = 1; o <= 6; o++) pos[o] = { x: Math.round(ox + G.col[o] * step - bw / 2), y: Math.round(bottom - 4 - rs - G.row[o] * rs + 8) };
+  return { pos: pos, bw: bw, bh: bh };
+}
+function algorithmDiagram(g, v, x0, x1, top, bottom, focus) {
+  var a = Math.max(1, Math.min(32, Math.round(num(v, "algorithm", 1)))), G = graph(a), t = v.$touched || "";
+  var L = algLayout(G, x0, x1, top, bottom), pos = L.pos, bw = L.bw, bh = L.bh, o;
   if (!known(v, "algorithm")) focus = -1; // no algorithm yet: its shape, faded, nothing in it
   var faded = function (n) { return focus && n !== focus; };
   // wires: modulator to what it modulates, carriers to the output
@@ -621,6 +626,16 @@ push.compartment({
       segmentMark(g, v, a);
     });
     operators(g, v, G);
+    // in a window, each control where it is drawn (g.grip): the voice on its LED and display and
+    // among the cartridge's keys; each operator's level across its box, the feedback on its loop
+    g.grip(DISP.x, 20, DISP.w, DISP.y + DISP.h - 20, { up: "preset", travel: 448 });
+    g.grip(VOICE.x, VOICE.y - 2, Math.round(16 * VOICE.cw), 2 * VOICE.ch + 7, { up: "preset", travel: 448 });
+    var L = algLayout(G, ALG.x + 4, ALG.x + ALG.w - 14, ALG.y + 18, ALG.y + ALG.h - 2);
+    for (var o = 1; o <= 6; o++) g.grip(L.pos[o].x, L.pos[o].y, L.bw, L.bh, { across: op(o, "level"), travel: L.bw - 2 });
+    if (G.fbIn && G.fbOut) {
+      var fo = L.pos[G.fbOut], fi = L.pos[G.fbIn], re = Math.max(fo.x, fi.x) + L.bw; // the loop runs 6 px right of the boxes
+      g.grip(re, fi.y - 6, 7, fo.y + L.bh / 2 + 4 - (fi.y - 6), { up: "feedback", travel: 98 });
+    }
   }
 });
 

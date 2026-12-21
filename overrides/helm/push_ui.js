@@ -261,18 +261,22 @@ function frontOsc(g, v) {
     var x = o === 1 ? 4 : 144, p = "osc_" + o + "_", tr = Math.round(num(v, p + "transpose", 0)), uni = Math.round(num(v, p + "unison_voices", 1));
     g.text(x + 131, 30, (tr ? sgn(tr) + " ST" : "") + (uni > 1 ? "  x" + uni : ""), DIM, 1);
     oscDisplay(g, v, o, x + 3, 34, 130, 26, false);
+    g.grip(x + 3, 34, 130, 26, { up: p + "volume", travel: 120 }); // in a window: the wave, as tall as it is loud
   }
   // the sub, the noise, cross modulation: Helm's middle column
   var sx = 287, sk = idx(v, "sub_waveform", OSCW), sv = num(v, "sub_volume", 0);
   g.fill(sx, 34, 60, 26, SCREEN);
   if (sk >= 0) g.poly(wavePts(sk, sx + 2, 37, 56, 20, 1, 0), 1.5, sv > 0.005 ? GREEN : RULE);
+  g.grip(sx, 34, 60, 26, { up: "sub_volume", travel: 120 });
   var nv = num(v, "noise_volume", 0), nx = sx + 66;
   g.fill(nx, 34, 52, 26, SCREEN);
   g.poly(cached("nz", function () { var p = []; for (var i = 0; i <= 26; i++) { var r = Math.sin(i * 91.7) * 4375.5; r -= Math.floor(r); p.push(nx + 2 + i * 48 / 26, 47 + (r - 0.5) * 18); } return p; }), 1, nv > 0.005 ? GREEN : RULE);
+  g.grip(nx, 34, 52, 26, { up: "noise_volume", travel: 120 });
   var xm = num(v, "cross_modulation", 0), xx = nx + 58;
   g.fill(xx, 45, 52, 4, SCREEN);
   if (xm > 0.002) g.fill(xx, 45, Math.max(2, Math.round(52 * xm * 2)), 4, GREEN);
   g.text(xx, 58, Math.round(xm * 200) + "%", DIM, -1);
+  g.grip(xx, 34, 60, 26, { across: "cross_modulation", travel: 104 }); // the bar, full at half its range
 }
 function frontMod(g, v) {
   var rs = routes(v), x = 492;
@@ -284,6 +288,8 @@ function frontMod(g, v) {
     g.text(cx, cy, SRC_NAME[r[1]], BLUE, -1);
     g.text(cx + 70, cy, "> " + destName(r[2]), INK, -1, 112);
     g.text(cx + 222, cy, amt, DIM, 1);
+    // in a window: a route's amount, dragged on its line (clear of the sound's tag in the corner)
+    g.grip(cx - 2, cy - 10, cy - 10 < 42 ? Math.min(228, 850 - (cx - 2)) : 228, 13, { up: "mod_" + r[0] + "_amount", travel: 120 });
   }
   if (rs.length > 4) g.text(948, 98, "", DIM, 1);
 }
@@ -291,6 +297,8 @@ function frontLower(g, v) {
   var nm = filterName(v), lit = anyHot(v, ["cutoff", "resonance", "fil_env_depth"]);
   g.text(10, 76, "FILTER", DIM, -1);
   g.text(10, 90, nm, nm === "OFF" ? DIM : GREEN, -1);
+  g.grip(4, 66, 64, 14, { up: "filter_on", travel: 28 }); // a tap switches the filter on and off
+  g.grip(4, 80, 64, 21, { up: "filter_blend", travel: 120 }); // its name: low, band, high pass
   g.filter(70, 66, 284, 35, { cutoff: "cutoff", at: filterNowAt(v), resonance: "resonance", type: filterType(v), color: INK });
   filterMod(g, v, 70, 66, 284, 35);
   // where the filter envelope takes the cutoff, in semitones
@@ -305,6 +313,7 @@ function frontLower(g, v) {
   var vol = clamp(num(v, "volume", 1) / 1.4143, 0, 1), lv = v.$live, meter = lv && lv.known ? clamp(lv.level, 0, 1) : -1;
   g.text(850, 76, "OUT", DIM, -1);
   g.fill(880, 72, 70, 4, SCREEN); g.fill(880, 72, Math.round(70 * vol), 4, hot(v, "volume") ? "slot" : INK);
+  g.grip(876, 66, 78, 16, { across: "volume", travel: 70 });
   g.fill(880, 84, 70, 8, SCREEN);
   if (meter > 0) g.fill(880, 84, Math.round(70 * meter), 8, GREEN);
 }

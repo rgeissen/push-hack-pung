@@ -513,6 +513,13 @@ function panel(g, v) {
   if (!seg && ps.length > 1) g.text(952, 14, ((v.$page || 0) + 1) + "/" + ps.length, LEG, 1);
   var R = neckLive(g, v, PN, SN, 28, t);
   stateLine(g, v, SN, R, t);
+  // in a window, each control where the panel draws it (g.grip): what plucks, over the string; the pickup
+  // over its travel for this note, under it, dragged leftward as it rises (a travel below 0: it runs away
+  // from the bridge); the style named first in the line of state
+  var xa = PN.br - R.S.x0 * (PN.br - R.xf), xb = PN.br - R.S.x1 * (PN.br - R.xf);
+  g.grip(R.xp - 14, PN.ys - 28, 28, 26, { up: "style", travel: 56 });
+  g.grip(Math.min(xb - 14, R.xp - 14), PN.ys + 4, Math.max(xa + 14, R.xp + 14) - Math.min(xb - 14, R.xp - 14), 28, { across: "pickup", travel: -Math.max(20, xa - xb) });
+  g.grip(4, 91, g.measure(STYLE[clamp(R.style, 0, 3)] === "OFF" ? "STRIKE 100%" : STYLE[clamp(R.style, 0, 3)]) + 8, 12, { up: "style", travel: 56 });
   encoderRow(g, v, seg);
 }
 

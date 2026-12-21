@@ -363,6 +363,10 @@ function panel(g, v) {
   g.lfo(x + 4, SY + 6, S_MOD[1] - 8, SH - 24, { shape: "lfo_waveform", rate: "lfo_rate", trig: "lfo_trigger", color: CURVE });
   g.text(x + 8, SY + SH - 6, (txt(v, "lfo_waveform") || "--").toUpperCase().replace("RANDOM", "RAND"), hotM ? "slot" : PRINT_DIM, -1, 44);
   g.text(x + S_MOD[1] - 6, SY + SH - 6, known(v, "lfo_rate") ? shown(v, "lfo_rate").toUpperCase() : "", t === "lfo_rate" ? "slot" : PRINT, 1);
+  // in a window, each control where it is drawn (g.grip): the wave and the rate, dragged up
+  g.grip(x + 2, SY + SH - 20, 48, 20, { up: "lfo_waveform", travel: 56 });
+  g.grip(x + 50, SY + SH - 20, S_MOD[1] - 52, 20, { up: "lfo_rate", travel: 120 });
+  g.grip(x + 4, SY + 6, S_MOD[1] - 8, SH - 26, { up: "lfo_rate", travel: 120 });
 
   // VCO: the pulse at its width, the range in feet, PWM's source
   x = S_VCO[0];
@@ -370,6 +374,9 @@ function panel(g, v) {
   var oct = Math.round(num(v, "octave_transpose", 0)), mode = pick(v, "pwm_mode", PWM_MODES);
   g.value(x + 50, SY + SH - 5, known(v, "octave_transpose") ? FEET[Math.max(0, Math.min(4, oct + 2))] : "--", t === "octave_transpose" ? "slot" : PRINT, -1);
   g.text(x + S_VCO[1] - 6, SY + SH - 6, mode < 0 ? "--" : ["ENV", "MAN", "LFO"][mode], /^pwm_/.test(t) ? "slot" : PRINT, 1);
+  g.grip(x + 8, SY + 8, S_VCO[1] - 16, 34, { across: "pulse_width", travel: 120 }); // the pulse's width, across its wave
+  g.grip(x + 4, SY + SH - 24, 76, 24, { up: "octave_transpose", travel: 70 }); // the range switch, five feet
+  g.grip(x + S_VCO[1] - 40, SY + SH - 24, 38, 24, { up: "pwm_mode", travel: 42 });
 
   // SOURCE MIXER: Pung's mixer
   x = S_MIX[0];
@@ -384,6 +391,7 @@ function panel(g, v) {
   var vm = pick(v, "vca_mode", VCA_MODES);
   lamp(g, S_VCA[0] + 10, SY + 25, vm === 1);
   lamp(g, S_VCA[0] + 10, SY + 47, vm === 0);
+  g.grip(S_VCA[0] + 2, SY + 12, S_VCA[1] - 4, 46, { up: "vca_mode", travel: 28 }); // a tap turns the switch over
 
   // ENV: Pung's envelope; how notes start it
   x = S_ENV[0];

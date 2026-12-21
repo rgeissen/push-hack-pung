@@ -312,6 +312,9 @@ function titleBlock(g, v, s) {
   g.dot(mx, ay, hot ? 5 : 4, hot ? "slot" : col);
   g.text(ax0, ay - 7, "BOUBA", s.p.morph < 0.5 ? BOUBA : INK_DIM, -1);
   g.text(ax1, ay - 7, "KIKI", s.p.morph >= 0.5 ? KIKI : INK_DIM, 1);
+  // in a window: the preset's line, and Morph along its axis
+  g.grip(x, 28, 180, 18, { up: "preset", travel: 84 });
+  g.grip(ax0 - 4, ay - 14, ax1 - ax0 + 8, 26, { across: "morph", travel: ax1 - ax0 });
   // the FM pair the shape sets
   var ratio = ratioOf(s.p), idx = indexOf(s.p), harm = ratio < 2.005;
   var fmHot = v.$touched === "spikes" || v.$touched === "pinch";

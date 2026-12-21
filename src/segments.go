@@ -363,6 +363,12 @@ func segTag(img *image.NRGBA, r [4]int, s string, sc color.NRGBA) {
 	}
 	s = fitLabel(s, room)
 	w := max(textWidth(s, nil)+8, min(r[2], scrW-x))
+	if stripOf(img) { // the strip look: a plate with an underline, never inverted text
+		rect(img, x, y, w, 14, cPlate)
+		rect(img, x, y+12, w, 2, sc)
+		label(img, x+4, y+11, s, cFg, -1)
+		return
+	}
 	rect(img, x, y, w, 14, sc)
 	label(img, x+4, y+11, s, cBlack, -1)
 }
@@ -370,12 +376,17 @@ func segTag(img *image.NRGBA, r [4]int, s string, sc color.NRGBA) {
 // drawSegmentRow: the segments' names over the lower buttons (drawPageRow's
 // look), the active one filled.
 func drawSegmentRow(img *image.NRGBA, y, h int, segs []*ovSegment, cur int, sc color.NRGBA) {
+	strip := stripOf(img)
 	for j, s := range segs {
 		if j >= 8 {
 			break
 		}
 		x, w := j*colW+7, colW-14
 		name := fitLabel(strings.ToUpper(s.label), w-12)
+		if strip {
+			tabCell(img, j, y, h, name, j == cur, sc)
+			continue
+		}
 		if j == cur {
 			rect(img, x, y, w, h, sc)
 			label(img, x+8, y+h-3, name, cBlack, -1)
@@ -397,6 +408,12 @@ func drawSegmentsButton(img *image.NRGBA, mode string, sc color.NRGBA) {
 	t := "SEGMENTS"
 	if mode == segSegment {
 		t = "EXIT"
+	}
+	if stripOf(img) { // the strip look: a plate and an underline, never a filled block
+		rect(img, x+7, 4, colW-14, 17, cPlate)
+		rect(img, x+13, 19, colW-26, 2, sc)
+		label(img, x+colW/2, 16, t, cFg, 0)
+		return
 	}
 	rect(img, x+7, 4, colW-14, 17, cBlack)
 	rect(img, x+8, 5, colW-16, 15, sc)

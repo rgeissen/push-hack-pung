@@ -108,8 +108,13 @@ func label(img *image.NRGBA, x, baseline int, s string, col color.NRGBA, align i
 		x -= w
 	}
 	spyText(x, baseline, w, nil, plain)
-	if r := recOf(img); r != nil {
-		r.text(x, baseline, plain, col, 0)
+	// (recorded with its "±" as the character itself: a window draws it as the face it draws in has it, and
+	// the Push look's replay draws it by hand as below, web/panel.js label; so its strokes are not steps)
+	r := recOf(img)
+	if r != nil {
+		r.text(x, baseline, s, col, 0, -1, w)
+		r.mute++
+		defer func() { r.mute-- }()
 	}
 	text.Draw(img, x, baseline, plain, col)
 	for i := strings.Index(s, plusMinus); i >= 0; {
@@ -148,7 +153,7 @@ func styled(img *image.NRGBA, x, baseline int, s string, col color.NRGBA, face f
 	}
 	spyText(x, baseline, w, face, s)
 	if r := recOf(img); r != nil {
-		r.text(x, baseline, s, col, faceID(face))
+		r.text(x, baseline, s, col, faceID(face), align, w)
 	}
 	text.DrawWith(img, x, baseline, s, col, face)
 	return w

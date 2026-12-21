@@ -187,11 +187,16 @@ function panel(g, v) {
   g.text(4 * COL - 10, TOP + 11, known(v, "saw_count") ? n + " SAWS  ±" + Math.round(cents) + " CENTS" : "", lit ? "slot" : INK_DIM, 1);
   drawFan(g, v, 14, TOP + 18, 210, BOT - TOP - 22, anyHot(v, ["saw_count", "spread"]));
   drawScope(g, v, 2 * COL + 6, TOP + 18, 2 * COL - 22, BOT - TOP - 24, anyHot(v, ["detune", "saw_count"]));
+  // in a window, each where it is drawn (g.grip): the count by its line, the spread on the fan, the detune on the scope
+  g.grip(4 * COL - 180, TOP, 172, 14, { up: "saw_count", travel: 168 });
+  g.grip(10, TOP + 16, 218, BOT - TOP - 16, { up: "spread", travel: 120 });
+  g.grip(2 * COL + 2, TOP + 16, 2 * COL - 14, BOT - TOP - 16, { up: "detune", travel: 120 });
   // the filter: Pung's response, live, and how far the envelope opens it
   var fx = 4 * COL + 4, fw = 2 * COL - 8, h = hzText(20 * Math.pow(1000, fr(v, "cutoff", 0.7)));
   if (known(v, "cutoff")) g.text(fx + fw - 6, TOP + 11, h[0] + " " + h[1], hot(v, "cutoff") ? "slot" : INK_DIM, 1);
   g.filter(fx, TOP + 14, fw, BOT - TOP - 18, { cutoff: "cutoff", resonance: "resonance", type: "LP 12", color: INK });
   envReach(g, v, fx, fw, BOT - 6, hot(v, "f_amount"));
+  if (known(v, "f_amount") && fr(v, "f_amount", 0) >= 0.01) g.grip(fx, BOT - 12, fw, 12, { up: "f_amount", travel: 120 }); // the envelope's reach, along the foot, while it is drawn
   // the amplifier
   var ax = 6 * COL + 4, aw = 2 * COL - 8;
   g.envelope(ax, TOP + 14, aw, BOT - TOP - 16, { attack: "attack", decay: "decay", sustain: "sustain", release: "release", color: INK });

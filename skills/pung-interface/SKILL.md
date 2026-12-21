@@ -122,7 +122,11 @@ measure it, stop at 4: a picture that lies is worse than knobs.
 - **Envelopes, filters, LFOs and mixers are drawn with `g.envelope`, `g.filter`, `g.lfo`, `g.mix`**, never
   by hand. Only Pung's pictures move with the sound (note dots on an envelope, the spectrum behind a
   filter, an LFO's playhead), and the player knows them from every other module. `color` keeps your
-  palette. A page of envelope knobs needs no screen at all: Pung draws its envelope by itself.
+  palette. A page of envelope knobs needs no screen at all: Pung draws its envelope by itself. Their
+  points are taken with a pointer in a device's window by themselves.
+- **Every control drawn by hand on a front panel gets a `g.grip`** where it is drawn (a fader, a switch, a
+  slider): in a window it is then dragged where it stands, a switch turned over by a tap (overrides.md,
+  *Touched where it is seen*). It draws nothing and costs nothing on the Push.
 - **Motion comes from the sound or the module's state** (`v.$live`, `live_keys`, `v[key].now`), never as
   decoration.
 - **The touched control** (`v.$touched`) is drawn in the slot's colour (`"slot"`), and the slot's colour is

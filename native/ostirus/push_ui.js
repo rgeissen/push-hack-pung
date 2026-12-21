@@ -263,11 +263,17 @@ function lcd(g, v) {
   for (var i = 0, x = 16; i < st.length; i++) {
     if (!st[i]) continue;
     g.text(x, 90, st[i], i ? LCD_DIM : LCD_INK, -1);
+    // in a window (g.grip): each of these words dragged up through its choices
+    g.grip(x - 6, 76, g.measure(st[i]) + 12, 18, LCD_GRIPS[i]);
     x += g.measure(st[i]) + 16;
   }
+  g.grip(10, 26, 340, 46, { up: "preset", travel: 256 }); // the sound: its bank's line and its name
   // the Soft Knobs: the display names them, over their encoders (the row below)
   for (var j = 0; j < 3; j++) g.fill(59 + j * 120, 97, 2, 3, LCD_DIM);
 }
+var FX_GRIPS = [{ up: "delay_send", travel: 120 }, { up: "reverb_send", travel: 120 }, { up: "chorus_type", travel: 98 },
+  { up: "phaser_mix", travel: 120 }, { up: "distortion_curve", travel: 130 }, { up: "arp_mode", travel: 112 }];
+var LCD_GRIPS = [{ up: "key_mode", travel: 84 }, { up: "unison_mode", travel: 112 }, { up: "transpose", travel: 128 }, { up: "arp_mode", travel: 112 }];
 function panel(g, v) {
   var t = v.$touched || "", knobs = v.$knobs || [];
   var R = v.$segmode ? ROW_SEG : ROW;
@@ -287,6 +293,9 @@ function panel(g, v) {
       else g.fill(384, y + 7, 58, 1, RULE); // a wavetable not read (yet): no wave
     } else g.fill(384, y + 7, 58, 1, RULE);
     g.text(452, y + 9, (m || "--").toUpperCase(), live ? INK : FAINT, -1, 102);
+    // in a window: the shape on its curve (the third has none), the model by its name
+    if (o < 3) g.grip(380, y - 2, 66, 19, { up: "osc" + o + "_shape", travel: 120 });
+    g.grip(448, y - 2, 110, 19, o < 3 ? { up: "osc" + o + "_mode", travel: 112 } : { up: "osc3_mode", travel: 136 });
   }
   // the filters: both responses on one axis, live (Pung's filter), and how they are wired
   g.text(756, 34, (disp(v, "filter_routing") || "").toUpperCase().replace(" MODE", ""), DIM, 1);
@@ -294,6 +303,10 @@ function panel(g, v) {
   g.filter(570, 38, 188, 50, { cutoff: "cutoff", resonance: "filter1_resonance", type: "filter1_mode", color: RED });
   g.text(574, 96, "1 " + (disp(v, "filter1_mode") || "--").toUpperCase(), RED, -1, 90);
   g.text(756, 96, "2 " + (disp(v, "filter2_mode") || "--").toUpperCase(), F2, 1, 90);
+  // in a window: the routing and each filter's mode by their words (cutoffs and resonances are the responses' points)
+  g.grip(660, 24, 100, 13, { up: "filter_routing", travel: 56 });
+  g.grip(568, 88, 95, 12, { up: "filter1_mode", travel: 112 });
+  g.grip(663, 88, 97, 12, { up: "filter2_mode", travel: 56 });
   // the effects: lit when on
   var fx = [["DELAY", on(v, "delay_send")], ["REVERB", on(v, "reverb_mode") && on(v, "reverb_send")], ["CHORUS", on(v, "chorus_type")],
     ["PHASER", on(v, "phaser_mix")], ["DISTORT", on(v, "distortion_curve")], ["ARP", on(v, "arp_mode")]];
@@ -301,6 +314,7 @@ function panel(g, v) {
     var fx_x = 778 + (i % 2) * 90, fx_y = 54 + Math.floor(i / 2) * 18;
     led(g, fx_x + 3, fx_y - 4, fx[i][1]);
     g.text(fx_x + 12, fx_y, fx[i][0], fx[i][1] ? INK : FAINT, -1);
+    g.grip(fx_x - 4, fx_y - 12, 88, 18, FX_GRIPS[i]); // in a window: what turns each effect on, by its light
   }
   row(g, v);
 }

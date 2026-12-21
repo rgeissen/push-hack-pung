@@ -519,6 +519,11 @@ function bodyLabel(g, v, pre, x, md) {
     if (g.measure(rt) > room) rt = t60Text(md.t60);
     g.text(x + PX.bw, 33, rt, hotAny(v, [pre + "decay", pre + "damp"]) ? "slot" : INK3, 1);
   }
+  // in a window, each control where it is drawn (g.grip): the model and the tune by their names;
+  // the body itself, its pickup's position across and its structure up
+  g.grip(x + 16, 23, mw + 6, 15, { up: pre + "model", travel: 56 });
+  g.grip(x + 24 + mw, 23, g.measure(ts) + 6, 15, { up: pre + "tune", travel: 192 });
+  g.grip(x, BODY_Y, PX.bw, BODY_H, { across: pre + "pos", up: pre + "struct" });
   return model;
 }
 function panel(g, v) {
@@ -532,6 +537,7 @@ function panel(g, v) {
   g.text(PX.exc + PX.excW, 33, (T ? msU(T).join(" ") : "--"), exHot ? "slot" : INK2, 1);
   var m = num(v, "exc_mix", 0.5);
   g.text(PX.exc, 99, m < 0.5 ? "NOISE " + Math.round((1 - m) * 100) + "%" : "MALLET " + Math.round(m * 100) + "%", exHot ? "slot" : INK3, -1);
+  g.grip(PX.exc - 2, BODY_Y - 2, PX.excW + 4, 102 - (BODY_Y - 2), { up: "exc_mix", travel: 120 }); // noise to mallet, on the burst
   // A and B, the spring between
   var amd = modesOf(v, "a_"), bmd = modesOf(v, "b_");
   var ma = bodyLabel(g, v, "a_", PX.a, amd), mb = bodyLabel(g, v, "b_", PX.b, bmd);
@@ -547,6 +553,7 @@ function panel(g, v) {
   } else {
     g.text(gx, cy + 3, "APART", ch || cseg ? "slot" : INK3, 0);
   }
+  g.grip(PX.a + PX.bw + 2, BODY_Y + 4, PX.b - PX.a - PX.bw - 4, BODY_H - 2, { up: "couple", travel: 120 });
   // what each gives to the output: a line as heavy as its share
   var bal = num(v, "balance", 0.5), bhot = hot(v, "balance"), lb = clamp(lnum(v, "balance", bal), 0, 1);   // lb: the balance the sound has
   var ax = PX.a + PX.bw / 2, bx = PX.b + PX.bw / 2, wa = 1 + 4 * (1 - lb), wb = 1 + 4 * lb;
@@ -558,9 +565,13 @@ function panel(g, v) {
   g.line(bx, BUS - 4, nx - 4, BUS - 4, wb, cb);
   g.dot(nx, ny, 5, bhot ? "slot" : INK); g.dot(nx, ny, 3, GROUND);
   g.text(gx, 92, "A " + Math.round((1 - bal) * 100) + " : " + Math.round(bal * 100) + " B", bhot ? "slot" : INK2, 0);
+  g.grip(PX.a + 40, BODY_Y + BODY_H + 2, nx - PX.a - 40, 102 - (BODY_Y + BODY_H + 2), { across: "balance", travel: 120 }); // toward B, rightward
   // the filter: Pung's, live
   var ft = txt(v, "ftype") || "LP", vo = txt(v, "voicing");
   g.text(PX.flt + PX.fltW, 33, (ft + " " + vo).toUpperCase(), hotAny(v, ["ftype", "voicing"]) ? "slot" : INK, 1, 130);
+  var vw = Math.min(110, g.measure(vo.toUpperCase())), fw = g.measure(ft.toUpperCase());
+  g.grip(PX.flt + PX.fltW - vw - 2, 23, vw + 4, 14, { up: "voicing", travel: 168 });
+  g.grip(PX.flt + PX.fltW - vw - fw - 10, 23, fw + 6, 14, { up: "ftype", travel: 56 });
   // the knob spans 30 Hz .. 18 kHz; Pung's axis 20 Hz .. 20 kHz: the handle where the engine has it
   var at = known(v, "cutoff") ? clamp(Math.log(mexp(num(v, "cutoff", 1), 30, 18000) / 20) / Math.LN10 / 3, 0, 1) : undefined;
   var nowAt = known(v, "cutoff") ? clamp(Math.log(mexp(lnum(v, "cutoff", 1), 30, 18000) / 20) / Math.LN10 / 3, 0, 1) : undefined;   // where the sound has it

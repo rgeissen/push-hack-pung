@@ -350,8 +350,13 @@ function panel(g, v) {
   g.text(OSC.x, 92, (mf >= 100 ? Math.round(mf) : mf.toFixed(1)) + " HZ", hot(v, "mod_freq") ? "slot" : INK_DIM, -1);
   // the FM cable: from the MOD VCO up into the VCO, its depth beside it
   fmArrow(g, v, OSC.x + OSC.w - 16, 66, 52, OSC.x + OSC.w - 24, 62);
+  // in a window, each control where it is drawn (g.grip): the two rows, dragged up; the FM cable between them
+  g.grip(OSC.x - 2, 20, OSC.w + 2, 32, { up: "vco_tune", travel: 120 });
+  g.grip(OSC.x + 124, 53, OSC.w - 124, 13, { up: "fm_depth", travel: 120 });
+  g.grip(OSC.x - 2, 66, OSC.w + 2, 32, { up: "mod_freq", travel: 120 });
   // MIXER: Pung's mixer, the four channels into the ORDER
   g.mix(MIX.x, 20, MIX.w, 70, ["vco_lvl", "mod_lvl", ringShare(v), "noise_lvl"], { color: CABLE });
+  g.grip(MIX.x + MIX.w / 2 + 3, 20, MIX.w / 4 - 6, 70, { up: "ring_lvl", travel: 60 }); // the ring's fader: a share, not a key, to the mixer
   var lb = ["VCO", "MOD", "RNG", "NZ"];
   for (var i = 0; i < 4; i++) g.text(MIX.x + MIX.w * (i + 0.5) / 4, 99, lb[i], INK_FAINT, 0);
   // the mix into the ORDER
@@ -360,6 +365,14 @@ function panel(g, v) {
   var r = routeOf(v);
   g.text(ORD.x + ORD.w, 11, (external(v) ? "EXTERNAL VOICE  " : "") + ROUTES[r], hot(v, "route") ? "slot" : INK, 1);
   orderDiagram(g, v, ORD.x, BOXY, ORD.w, BOXH, false);
+  // in a window: the order by the cables' start, BLEND by its crossfader, the folder by its box,
+  // the filter's mode by its box's title line (Pung's picture holds the cutoff and the resonance)
+  var blTop = OG.y + 8, blBot = OG.y + BOXH - 8, foldX = r === 2 ? OG.b : OG.a, filtX = r === 2 ? OG.a : OG.b;
+  g.grip(ORD.x, OG.y - 10, OG.a - ORD.x, BOXH + 20, { up: "route", travel: 42 });
+  // BLEND's knob goes down as it rises when the fold end is on top (the filter first: ORDER's third way)
+  g.grip(OG.bl - 6, blTop - 6, 48, blBot - blTop + 12, { up: "blend", travel: (r === 2 ? -1 : 1) * (blBot - blTop) });
+  g.grip(foldX, OG.y, OG.bw, BOXH, { up: "fold_drive", travel: 120 });
+  if (!external(v)) g.grip(filtX, OG.y, OG.bw, 12, { up: "filter_mode", travel: 28 });
   // EG1, EG2: decay-only, as the engine runs them
   var ew = (EGS.w - 10) / 2;
   g.text(EGS.x, 30, "EG1", hot(v, "env1_decay") ? "slot" : INK, -1);

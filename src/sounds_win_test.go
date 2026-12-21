@@ -236,7 +236,7 @@ func TestWindowSoundTag(t *testing.T) {
 			t.Errorf("part %d of the tag: %d (%v), want %d", i, got, ok, want)
 		}
 	}
-	if hit := string(w.hitMap()); !strings.Contains(hit, `"press":[[`) {
+	if hit := string(w.hitMap(nil)); !strings.Contains(hit, `"press":[[`) {
 		t.Fatalf("the pointer's shape is not told where the tag is: %s", hit)
 	}
 	w.input(winEvent{E: "leave", X: -1, Y: -1})
@@ -246,7 +246,7 @@ func TestWindowSoundTag(t *testing.T) {
 	if shown {
 		t.Fatal("the pointer left the window: the tag goes")
 	}
-	if hit := string(w.hitMap()); !strings.Contains(hit, `"press":[]`) {
+	if hit := string(w.hitMap(nil)); !strings.Contains(hit, `"press":[]`) {
 		t.Fatalf("with the tag gone there is nothing of it to press: %s", hit)
 	}
 	// a device whose preset has no name yet: the tag is the way in all the same
@@ -673,7 +673,7 @@ func TestWindowSoundsPressShape(t *testing.T) {
 	} {
 		c.open()
 		x, y := at(t, u, c.what, map[bool]int{true: 27, false: 0}[c.what == "tbtn"])
-		hit := string(w.hitMap())
+		hit := string(w.hitMap(nil))
 		var m struct{ Press [][4]int }
 		if err := json.Unmarshal([]byte(hit), &m); err != nil {
 			t.Fatal(err)

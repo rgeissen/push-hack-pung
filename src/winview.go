@@ -84,7 +84,9 @@ type winView struct {
 	subs map[*winSub]bool
 	last *opGroup // the frame last drawn: what a window that joins is shown at once
 	hit  []byte   // what is where, as last said
-	idle time.Time
+	// grips: where the frame last drawn holds values a pointer takes hold of (picgrab.go)
+	grips []picGrip
+	idle  time.Time
 	// page: what a window's page last said of itself (frames and drawings a second, how long from an
 	// input to the frame that shows it): how a window fares in a host is read from this, where nobody
 	// can look (GET .../window/state)
@@ -92,9 +94,10 @@ type winView struct {
 
 	// the pointer, as this view follows it (under in)
 	in       sync.Mutex
-	dragEnc  int     // the encoder a held pointer turns (-1: none)
-	dragAcc  float64 // its way not yet a whole detent
-	dragPick bool    // what it turns is a choice (a list, a switch): one option a stretch of the way
+	dragEnc  int      // the encoder a held pointer turns (-1: none)
+	dragAcc  float64  // its way not yet a whole detent
+	dragPick bool     // what it turns is a choice (a list, a switch): one option a stretch of the way
+	grab     *winGrab // a picture's point a held pointer drags (picgrab.go), or nil
 	wheelAcc float64
 	jogAcc   float64
 	// host: the parameters a gesture of the host's is open for (key -> its number there)
@@ -142,6 +145,7 @@ func (h *Host) winViewFor(d *device) *winView {
 		u.ov = newOverrides()
 	}
 	u.win, u.rec, u.sink, u.onWrite = d, true, w.publish, w.hostWrite
+	u.look = windowLook()
 	u.pushShows = w.face.active
 	u.kick = make(chan struct{}, 1)
 	// the one device, as the view knows a selection in Live: itself, on a track of its own
@@ -240,10 +244,11 @@ func (w *winView) publish(img *image.NRGBA, ops *opGroup) error {
 	if ops == nil {
 		return faceErr
 	}
-	hit := w.hitMap()
+	grips := w.u.usableGrips(ops.grips)
+	hit := w.hitMap(grips)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.last = ops
+	w.last, w.grips = ops, grips
 	said := string(hit) != string(w.hit)
 	w.hit = hit
 	for s := range w.subs {
@@ -260,7 +265,7 @@ func (w *winView) publish(img *image.NRGBA, ops *opGroup) error {
 
 // hitMap: what the frame just drawn has where: the buttons that are lit (a
 // dark one does nothing), the columns with a control, a panel's sections
-func (w *winView) hitMap() []byte {
+func (w *winView) hitMap(grips []picGrip) []byte {
 	u := w.u
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -313,7 +318,18 @@ func (w *winView) hitMap() []byte {
 			}
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "knobs_y": knobsY, "top_h": topH, "bot_y": botY})
+	// the places a drag takes hold of a value: a point (x, y) or a stretch (x, y, w, h)
+	grab := [][]int{}
+	if u.view == "chain" && !u.assignActive() {
+		for _, g := range grips {
+			if g.Zone.Empty() {
+				grab = append(grab, []int{int(math.Round(g.X)), int(math.Round(g.Y))})
+			} else {
+				grab = append(grab, []int{g.Zone.Min.X, g.Zone.Min.Y, g.Zone.Dx(), g.Zone.Dy()})
+			}
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "grab": grab, "knobs_y": knobsY, "top_h": topH, "bot_y": botY})
 	return b
 }
 
@@ -376,7 +392,7 @@ func (w *winView) hostWrite(key string, m *paramMeta, nv string) bool {
 	}
 	w.toHost("set", idx, v)
 	// a gesture with no hand on it (the wheel, a double click) ends by itself
-	if w.dragEnc < 0 {
+	if w.dragEnc < 0 && w.grab == nil {
 		if w.hostIdle != nil {
 			w.hostIdle.Stop()
 		}
@@ -405,6 +421,7 @@ type winEvent struct {
 	Y      float64 `json:"y"`
 	DY     float64 `json:"dy"`
 	B      int     `json:"b"`
+	Rad    float64 `json:"rad"` // how near a picture's point a press takes hold of it, on the grid (a finger's more than a mouse's)
 	Clicks int     `json:"clicks"`
 	K      string  `json:"k"`
 	On     bool    `json:"on"`
@@ -538,9 +555,14 @@ func (w *winView) input(ev winEvent) {
 	// the pointer is in the window while it says where it is (the sound's tag is shown then: sounds_win.go)
 	switch ev.E {
 	case "down", "move", "wheel":
-		if in := x >= 0 && x < scrW && y >= 0 && y < scrH; in != u.winPtr {
-			u.winPtr = in
-			u.dirty.Store(true)
+		in := x >= 0 && x < scrW && y >= 0 && y < scrH
+		wasIn, wasOn := u.winPtr, u.ptrOnGrip()
+		u.winPtr, u.ptrX, u.ptrY = in, ev.X, ev.Y
+		if ev.Rad > 0 {
+			u.ptrRad = ev.Rad
+		}
+		if in != wasIn || u.ptrOnGrip() != wasOn {
+			u.dirty.Store(true) // (the tag comes or goes)
 		}
 	case "leave":
 		if u.winPtr {
@@ -594,6 +616,9 @@ func (w *winView) input(ev winEvent) {
 			w.press(push3.CCJogClickRight)
 			break
 		}
+		if zone != "top" && zone != "bot" && w.grabAt(ev, zone, i, segMode) {
+			break // a picture's point: dragged, or (a double click) put back
+		}
 		if ev.Clicks >= 2 && zone == "" && panel && sounds && x >= 0 && y >= topH && y < panelKnobsY {
 			// a double click on a front panel's picture: the sounds (a column of Pung's pages is its
 			// control all the way up, and a double click there is that control's default)
@@ -630,7 +655,9 @@ func (w *winView) input(ev winEvent) {
 			w.touch(i, true)
 		}
 	case "move":
-		if w.dragEnc >= 0 && w.dragPick {
+		if w.grab != nil {
+			w.grabMove(ev)
+		} else if w.dragEnc >= 0 && w.dragPick {
 			w.dragAcc -= ev.DY / winPickPx
 			var n int
 			if n, w.dragAcc = whole(w.dragAcc); n != 0 {
@@ -649,6 +676,9 @@ func (w *winView) input(ev winEvent) {
 			u.mu.Unlock()
 		}
 	case "up", "leave":
+		if w.grab != nil {
+			w.grabEnd()
+		}
 		if w.dragEnc >= 0 {
 			w.touch(w.dragEnc, false)
 			w.dragEnc = -1

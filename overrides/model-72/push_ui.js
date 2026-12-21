@@ -482,6 +482,7 @@ function panel(g, v) {
     if (known(v, ck)) knobPointer(g, 26, CTL_Y[i], 8, ctl[i][1], t === ck);
     if (hc) g.text(40, CTL_Y[i] - 2, ["TUNE", "GLIDE", "MOD MIX"][i], "slot", -1);
     g.text(40, CTL_Y[i] + 9, known(v, ck) ? cv[i] : "--", hc ? "slot" : (i === 1 && !gon) ? PRINT_DIM : PRINT, -1, 64);
+    g.grip(12, CTL_Y[i] - 10, 94, 21, { up: ck, travel: 120 }); // in a window: the knob and its reading, dragged up
   }
   // the oscillator bank
   for (o = 1; o <= 3; o++) {
@@ -500,10 +501,16 @@ function panel(g, v) {
     // two cycles of the wave the circuit makes
     g.poly(waveCurve(w, 295, y - 6, 44, 12, 2), hw ? 2 : 1.5, hw ? "slot" : vol ? CURVE : PRINT_DIM);
     g.text(346, y + 4, WAVE_SHORT[w], hw ? "slot" : ink, -1, 34);
+    // RANGE, FREQUENCY, WAVEFORM: each knob with what it reads
+    g.grip(110, y - 8, 66, 17, { up: "osc" + o + "_range", travel: 84 });
+    if (o > 1) g.grip(180, y - 8, 86, 17, { up: "osc" + o + "_frequency", travel: 120 });
+    g.grip(270, y - 8, 112, 17, { up: "osc" + o + "_waveform", travel: 84 });
   }
   lamp(g, 120, 85, on(v, "osc3_control", true)); lamp(g, 238, 85, on(v, "osc_mod"));
   if (t === "osc3_control") g.text(128, 89, "OSC 3 CONTROL", "slot", -1);
   if (t === "osc_mod") g.text(246, 89, "OSC MOD", "slot", -1);
+  g.grip(112, 79, 116, 14, { up: "osc3_control", travel: 28 }); // a tap turns the switch over
+  g.grip(232, 79, 80, 14, { up: "osc_mod", travel: 28 });
   // the mixer: each source's level in dB against itself at 10
   for (i = 0; i < 5; i++) {
     var k = MIX_KEYS[i], my = MIX_Y[i], hm = t === k, db = mixDb(v, i);
@@ -511,11 +518,19 @@ function panel(g, v) {
     var lbl = i === 3 ? (on(v, "noise_type") ? "PINK" : "WHITE") : MIX_NAMES[i];
     g.text(408, my + 4, lbl, hm || (i === 3 && t === "noise_type") ? "slot" : db !== null ? PRINT : PRINT_DIM, -1);
     g.text(504, my + 4, !known(v, k) ? "--" : db === null ? "OFF" : (db > -0.05 ? "0" : db.toFixed(db > -9.95 ? 1 : 0)) + " DB", hm ? "slot" : db !== null ? PRINT : PRINT_DIM, 1);
+    if (i !== 3) g.grip(386, my - 6, 122, 14, { up: k, travel: 120 });
+    else { // the noise: its knob and level, its colour by name
+      g.grip(386, my - 6, 20, 14, { up: k, travel: 120 });
+      g.grip(406, my - 6, 50, 14, { up: "noise_type", travel: 28 });
+      g.grip(456, my - 6, 52, 14, { up: k, travel: 120 });
+    }
   }
   // modifiers: the ladder where the circuit puts it, the contour's reach, both contours
   filterPic(g, v, FX, MOD_TOP, FW, MOD_H, false);
   contourPic(g, v, 0, CX1, MOD_TOP, CW, MOD_H, false, CURVE);
   contourPic(g, v, 1, CX2, MOD_TOP, CW, MOD_H, false, CURVE);
+  // EMPHASIS over the ladder's picture (it is given the resonance as a number, so holds only the cutoff)
+  g.grip(FX, MOD_TOP, FW, MOD_H, { up: "emphasis", travel: 120 });
   var fh = /^(cutoff|emphasis|contour_amount|keyboard_control|filter_mode)/.test(t);
   g.text(FX, 28, "FILTER", fh ? "slot" : PRINT_DIM, -1);
   g.text(FX + FW, 28, known(v, "cutoff") ? (on(v, "filter_mode") ? "HI " : "") + hzTxt(Math.pow(2, cutLog2(num(v, "cutoff", 0)))).toUpperCase() : "--", fh ? "slot" : PRINT, 1);
@@ -530,6 +545,9 @@ function panel(g, v) {
   if (on(v, "a440") || t === "a440") g.text(872, 66, "A-440", t === "a440" ? "slot" : PRINT, -1);
   var ag = on(v, "auto_gain", true);
   g.text(858, 84, ag ? "AUTO " + (known(v, "auto_db") ? num(v, "auto_db", 0).toFixed(1) : "--") + " DB" : "AUTO OFF", t === "auto_gain" ? "slot" : ag ? PRINT : PRINT_DIM, -1, 88);
+  // A-440 and AUTO GAIN: a tap each (LEVEL's knob sits under the sound's tag: the encoders play it)
+  g.grip(852, 52, 96, 18, { up: "a440", travel: 28 });
+  g.grip(852, 72, 96, 18, { up: "auto_gain", travel: 28 });
   row(g, v);
 }
 var WAVE_SHORT = { tri: "TRI", shark: "SHARK", saw: "SAW", rsaw: "R.SAW", sq: "SQR", wide: "WIDE", narrow: "NARR." };

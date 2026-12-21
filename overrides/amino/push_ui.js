@@ -350,6 +350,13 @@ function oscCard(g, v, n, el, t, lit) {
   var right = lvl < 0.004 ? "SILENT" : (semi ? (semi > 0 ? "+" : "") + semi + " ST " : "") + (fine ? (fine > 0 ? "+" : "") + fine + " CT" : semi ? "" : "IN TUNE");
   if (n === 2) { var xt = idx(v, "xmod_type", 4), xa = num(v, "xmod", 0); if (xt) right = XMOD[xt] + " " + Math.round(xa * 100) + "% > OSC 1"; }
   g.text(c[0] + c[1] - 8, CARD_Y + CARD_H - 3, right, n === 2 && idx(v, "xmod_type", 4) ? lc : DIM, 1, 100);
+  // in a window: the table's name, the wave and its places (across, as the strip lies), the tuning or the cross-mod under it
+  g.grip(c[0] + 60, CARD_Y, c[1] - 60, 15, link ? { up: "osc2_link", travel: 28 } : { up: p + "table", travel: 300 });
+  g.grip(x0, CARD_Y + 19, 64 * cw, 46, { across: p + "wave" });
+  g.grip(x0, CARD_Y + 65, 110, CARD_H - 65, { across: p + "wave", travel: 64 * cw });
+  // (the tuning only while it is written: a silent oscillator says SILENT there)
+  if (n === 2 && idx(v, "xmod_type", 4)) g.grip(x0 + 110, CARD_Y + 65, c[1] - 121, CARD_H - 65, { up: "xmod", travel: 120 });
+  else if (lvl >= 0.004) g.grip(x0 + 110, CARD_Y + 65, c[1] - 121, CARD_H - 65, { up: p + "semi", travel: 192 });
 }
 function frontPanel(g, v) {
   var t = v.$touched || "", seg = !!v.$segmode, lit = v.$segmode === "segment" ? v.$segment : "", el = editLayer(v), lc = LC[el];
@@ -365,10 +372,15 @@ function frontPanel(g, v) {
   var drt = dt && dr > 0.004 ? DRIVE[dt] + " " + Math.round(dr * 100) + "% " + (num(v, "drv_pos", 0) >= 0.5 ? "POST" : "PRE") : "NO DRIVE";
   g.text(c[0] + 8, CARD_Y + CARD_H - 3, dl, /^dirt/.test(t) ? "slot" : dirt > 0.004 ? TEXT : FAINT, -1, 72);
   g.text(c[0] + c[1] - 7, CARD_Y + CARD_H - 3, drt, /^dr/.test(t) ? "slot" : dt && dr > 0.004 ? TEXT : FAINT, 1, 86);
+  // in a window: the type over the curve, the dirt and the drive under it (the drive's type while there is none)
+  g.grip(c[0] + 60, CARD_Y, c[1] - 60, 15, { up: "ftype", travel: 98 });
+  g.grip(c[0] + 2, CARD_Y + 63, 78, CARD_H - 63, { up: "dirt", travel: 120 });
+  g.grip(c[0] + 80, CARD_Y + 63, c[1] - 82, CARD_H - 63, dt ? { up: "drive", travel: 120 } : { up: "drv_type", travel: 70 });
   // the amp's envelope
   var a = CARDS.amp, pm = idx(v, "poly", 3);
   if (lit === "amp") g.text(a[0] + 7, CARD_Y + 12, "AMP", "slot", -1);
   cardFact(g, "amp", known(v, "poly") ? POLY[pm] + (pm && num(v, "glide", 0) > 0.0005 ? " GLIDE" : "") : "", DIM);
+  g.grip(a[0] + 50, CARD_Y, a[1] - 50, 15, { up: "poly", travel: 42 });
   g.envelope(a[0] + 2, CARD_Y + 16, a[1] - 4, 60, { attack: "e3_a", decay: "e3_d", sustain: "e3_s", release: "e3_r", curves: ENV_CURVES, color: lc });
   // the four layers
   var L = CARDS.layers, vs = voicesOf(v), lcn = Math.round(num(v, "layer_count", 1)), split = idx(v, "layer_mode", 5) === 3;

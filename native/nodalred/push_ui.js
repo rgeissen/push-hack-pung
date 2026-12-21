@@ -253,6 +253,48 @@ function panel(g, v) {
   // amplifier: the octave the keys play in
   var oc = disp(v, "octave");
   pill(g, 896, 87, "OCT " + (oc && oc !== "0" && oc.charAt(0) !== "-" ? "+" : "") + (oc || "0"), !!oc && oc !== "0");
+  panelGrips(g, v);
+}
+// In a window, every control where the panel draws it (g.grip): each knob dragged up, a selector's lit legend
+// dragged up through its choices, a switch's LED tapped over. The knobs of the top row in the amplifier start
+// lower: the corner above them is the sound's tag.
+var CHOICES = { lfo1_wave: 5, lfo1_dest: 5, lfo2_dest: 9, lfo2_sync: 8, lfo1_sync: 8, modenv_dest: 4, modwheel_dest: 5, voice_mode: 3,
+  osc1_wave: 4, osc2_wave: 4, filter_type: 5, octave: 5 };
+function choice(k) { return { up: k, travel: 14 * CHOICES[k] }; }
+function panelGrips(g, v) {
+  for (var i = 0; i < KNOBS.length; i++) {
+    var k = KNOBS[i], x = k[1], y = k[2], w = 28, top = y - 13, h = 28;
+    if (k[0] === "fm" || k[0] === "pw") w = 46; // the legend beside it
+    else if (k[0] === "cutoff" || k[0] === "resonance") w = 50;
+    else if (k[0] === "filter_env" || k[0] === "amp_gain") w = 56;
+    if (x + 14 > 850 && top < 42) { h -= 42 - top; top = 42; h += 4; } // down to the legend under it
+    g.grip(x - 14, top, w, h, { up: k[0], travel: 120 });
+  }
+  // the slot: the program in the display, the four slots' LEDs (on), the row of buttons (the one edited)
+  g.grip(12, 38, 62, 34, { up: "preset", travel: 200 });
+  for (var j = 0; j < 4; j++) g.grip(10 + j * 33, 73, 31, 10, { up: "slot_" + "abcd".charAt(j), travel: 28 });
+  g.grip(10, 83, 133, 15, { across: "slot", travel: 132 });
+  g.grip(78, 38, 66, 14, choice("voice_mode"));
+  g.grip(78, 52, 66, 14, { up: "unison", travel: 28 }); // (PORTA under it shares its place with the slots' LEDs: its knob is in the row)
+  // the LFOs' selectors
+  g.grip(224, 34, 76, 14, choice("lfo1_wave"));
+  g.grip(224, 48, 76, 14, choice("lfo1_dest"));
+  g.grip(224, 72, 76, 14, choice("lfo2_dest"));
+  if (synced(v, "lfo2_sync")) g.grip(224, 86, 76, 14, choice("lfo2_sync"));
+  if (synced(v, "lfo1_sync")) g.grip(246, 22, 52, 11, choice("lfo1_sync"));
+  // the mod envelope's destination, the wheel's
+  g.grip(312, 72, 98, 14, choice("modenv_dest"));
+  g.grip(312, 86, 98, 13, choice("modwheel_dest"));
+  // the oscillators' waves (their displays and names), sync and ring
+  g.grip(420, 36, 50, 34, choice("osc1_wave"));
+  g.grip(472, 36, 50, 34, choice("osc2_wave"));
+  g.grip(542, 74, 48, 18, { up: "sync", travel: 28 });
+  g.grip(592, 74, 48, 18, { up: "ringmod", travel: 28 });
+  // the filter's model, its distortion
+  g.grip(770, 34, 46, 14, choice("filter_type"));
+  g.grip(770, 50, 46, 14, { up: "distortion", travel: 28 });
+  // the octave the keys play in
+  g.grip(892, 74, 60, 22, choice("octave"));
 }
 // The encoder row, as the Nord shows a knob: the legend printed on the red,
 // the black knob with its white pointer, and beside it the value in the red

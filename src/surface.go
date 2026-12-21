@@ -125,7 +125,8 @@ type surface struct {
 	// drawn over it until then (on opening, on a page turn, while the jog
 	// wheel is touched), so the way back and the pages are never hidden for good
 	rowsUntil time.Time
-	touched   int // encoder under a finger, -1 none
+	touched   int    // encoder under a finger, -1 none
+	ptrKey    string // a control whose point in a picture a window's pointer holds (picgrab.go): shown as touched
 	peekUntil time.Time
 	peekEnc   int
 	toast     string
@@ -143,6 +144,8 @@ type surface struct {
 	// is recorded as the steps that drew it; lastOps: the last frame's
 	rec     bool
 	lastOps *opGroup
+	// look: how the window this view draws for draws its frames (look.go); the Push's own view: ""
+	look string
 	// win: the one device this view is for (a device's window, winview.go):
 	// not whichever Live has selected. sink: where its frames go instead of
 	// the Push's display. onWrite: a value the view sets is offered to it
@@ -158,12 +161,17 @@ type surface struct {
 	// a window's sounds (sounds_win.go): the pointer is in the window (its tag
 	// is on the frame), where the tag's three parts were last drawn, and the
 	// steps to the sound before or after that wait for the one loading
-	winPtr   bool
-	tagR     [3]image.Rectangle
-	stepBusy bool
-	stepPend int
-	sink     func(img *image.NRGBA, ops *opGroup) error
-	onWrite  func(key string, m *paramMeta, nv string) bool
+	winPtr bool
+	tagR   [3]image.Rectangle
+	// where the pointer is (and how near a point it reaches), and the points the frame last drawn holds
+	// (picgrab.go): a point under the pointer comes before the tag over it
+	ptrX, ptrY, ptrRad float64
+	winGrips           []picGrip
+	ptrHeld            *picGrip // the point a window's pointer holds: its name and value beside it (picgrab.go)
+	stepBusy           bool
+	stepPend           int
+	sink               func(img *image.NRGBA, ops *opGroup) error
+	onWrite            func(key string, m *paramMeta, nv string) bool
 	// winWrote: when the view last handed a value to the host. The device
 	// has it only once the host has set it there: what is read from the
 	// device before that is older than the write, and a turn would start
@@ -1682,12 +1690,21 @@ func (u *surface) resetParam(enc int) {
 		u.assignClear(enc) // the route from the chosen source (assign.go)
 		return
 	}
-	p, cm, b := u.currentBank()
+	_, _, b := u.currentBank()
 	keys := u.encKeys(b)
 	if b == nil || enc >= len(keys) || keys[enc] == "" {
 		return
 	}
-	key := keys[enc]
+	u.resetKey(keys[enc])
+}
+
+// resetKey: the shown component's parameter key back to its default (resetParam; a picture's point
+// double clicked in a window, picgrab.go). Caller holds u.mu.
+func (u *surface) resetKey(key string) {
+	p, cm, b := u.currentBank()
+	if b == nil || cm == nil {
+		return
+	}
 	m := cm.Params[key]
 	if m == nil || m.ReadOnly {
 		return
@@ -2215,7 +2232,7 @@ func (u *surface) pageSteps() (left, right bool) {
 func (u *surface) render(peak float64) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
 	if u.rec { // a device's window: the frame's steps are kept beside its pixels (oprec.go)
-		recBegin(img)
+		recBegin(img).strip = u.look == lookStrip
 		defer func() {
 			if r := recEnd(img); r != nil {
 				u.lastOps = r.seal()
@@ -2251,6 +2268,7 @@ func (u *surface) render(peak float64) *image.NRGBA {
 		if u.tagShown() { // a device's window, the pointer in it: its sound, and the way to the others (sounds_win.go)
 			u.drawSoundTag(img)
 		}
+		u.drawGrabReadout(img) // (a picture's point held: its control beside it)
 	}
 	if u.toastShown(2500 * time.Millisecond) {
 		// "|" splits a notice into two lines; a long one wraps at a space

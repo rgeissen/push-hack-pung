@@ -239,6 +239,9 @@ function panel(g, v) {
   if (known(v, "glide")) pointer(g, 32, 60, 9, fr(v, "glide", 0), t === "glide" ? "slot" : PRINT, 2);
   g.lfo(58, 48, 70, 32, { shape: "Sine", rate: "lfo_rate", color: CURVE });
   g.text(92, 86, fmtHz(lfoHz(fr(v, "lfo_rate", 0.3))).toUpperCase(), PRINT, 0);
+  // in a window, each control where it is drawn (g.grip); the first row sits in the top bar, the encoders play it
+  g.grip(14, 44, 38, 44, { up: "glide", travel: 120 });
+  g.grip(54, 44, 76, 46, { up: "lfo_rate", travel: 120 }); // over the LFO's picture
   // the oscillator bank
   for (var o = 0; o < 4; o++) {
     var i = o + 1, y = ROW_Y[o], on = fr(v, "osc" + i + "_volume", 0) > 0.001, w = wave(v, i), rg = range(v, i);
@@ -249,8 +252,14 @@ function panel(g, v) {
     var dc = Math.round(detuneCents(v, i));
     if (i > 1) g.text(366, y + 4, known(v, "osc" + i + "_detune") ? signed(dc, " CT") : "--", t === "osc" + i + "_detune" ? "slot" : (on ? PRINT : PRINT_DIM), 1);
     g.text(262, y + 4, WAVE_SHORT[w], ink, -1);
+    if (o > 0) {
+      g.grip(146, y - 8, 40, 17, { up: "osc" + i + "_range", travel: 70 });
+      g.grip(186, y - 8, 106, 17, { up: "osc" + i + "_wave", travel: 56 });
+      g.grip(296, y - 8, 72, 17, { up: "osc" + i + "_detune", travel: 120 });
+    }
   }
   g.text(140, NOISE_Y + 4, "NOISE", fr(v, "noise", 0) > 0.001 ? PRINT : PRINT_DIM, -1);
+  g.grip(138, NOISE_Y - 8, 50, 16, { up: "noise", travel: 120 });
   // the mixer
   var mk = ["osc1_volume", "osc2_volume", "osc3_volume", "osc4_volume", "noise"];
   for (o = 0; o < 5; o++) {
@@ -258,6 +267,7 @@ function panel(g, v) {
     if (known(v, mk[o])) pointer(g, 392, my, 6.5, f, mh ? "slot" : PRINT, 1.5);
     rocker(g, 404, my - 6, f > 0.001, BLUE, BLUE_OFF);
     if (mh) g.arc(392, my, 9, 0, Math.PI * 2, 1.5, "slot");
+    if (o > 0) g.grip(374, o < 4 ? my - 8 : my - 6, 94, o < 4 ? 17 : 15, { up: mk[o], travel: 120 });
   }
   // modifiers: the ladder, how far the contour opens it; both contours
   var cut = fr(v, "cutoff", 0.7), amt = fr(v, "contour", 0);
@@ -266,6 +276,7 @@ function panel(g, v) {
     var x0 = 478 + 116 * cut, x1 = 478 + 116 * Math.min(1, cut + amt);
     g.fill(x0, 84, Math.max(2, x1 - x0), 2, t === "contour" ? "slot" : ORANGE);
   }
+  if (amt > 0.005) g.grip(474, 78, 124, 10, { up: "contour", travel: 120 }); // the contour's reach, along the ladder's foot, while it is drawn
   g.envelope(600, 14, 116, 72, { attack: "f_attack", decay: "f_decay", sustain: "f_sustain", release: "f_release", color: CURVE });
   g.envelope(716, 14, 116, 72, { attack: "attack", decay: "decay", sustain: "sustain", release: "release", color: CURVE });
   // output
@@ -273,6 +284,8 @@ function panel(g, v) {
   var oc = Math.round(num(v, "octave_transpose", 0));
   g.value(912, 47, known(v, "octave_transpose") ? signed(oc, "") : "--", t === "octave_transpose" ? "slot" : ORANGE, 0);
   g.text(862, 82, known(v, "volume") ? db(fr(v, "volume", 0.7)).toUpperCase() : "--", PRINT, 0);
+  g.grip(836, 42, 52, 46, { up: "volume", travel: 120 }); // below the sound's tag
+  g.grip(890, 42, 52, 30, { up: "octave_transpose", travel: 70 });
   row(g, v);
 }
 // the encoder row: the panel's black knob, its legend over it, the value beside it

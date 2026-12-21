@@ -489,6 +489,9 @@ function frontPanel(g, v) {
     var hot = t === o.p + "wave" || t === o.p + "table" || t === o.p + "shape";
     g.text(x + OSC_W - 6, TOP + 11, o.ok ? waveName(o) : "--", hot ? "slot" : TEXT, 1, 66);
     var wx = x + 7, wy = TOP + 17, ww = OSC_W - 14, wh = OSC_H - 24;
+    // in a window, each control where it is drawn (g.grip): the wave's name, its shape in the well
+    g.grip(x + OSC_W - 72, TOP + 1, 70, 14, { up: o.p + "wave", travel: 70 });
+    g.grip(x + 5, TOP + 15, OSC_W - 10, OSC_H - 20, { up: o.p + "shape", travel: 120 });
     if (!o.ok) continue;
     o = liveOsc(v, o); // the wave the sound makes now
     var pts = cached("fp" + n + "|" + oscSig(o), function () { return curve(wx, wy, ww, wh, function (u) { return 0.92 * oscOut(o, u); }, 96); });
@@ -504,6 +507,7 @@ function frontPanel(g, v) {
     g.text(fx, FM_Y + 11, fm[i][1], fh ? "slot" : act ? TEXT : DIM, -1);
     bar(g, fx + 26, FM_Y + 6, 48, f, fh ? "slot" : ACC);
     hMark(g, v, fm[i][0], fx + 26, FM_Y + 7, 48);
+    g.grip(fx - 2, FM_Y, 80, 14, { across: fm[i][0], travel: 48 });
   }
   // the mixer: Pung's, in Crest's red
   heading(g, v, "mix", MIX_X + 6, TOP + 11, "MIXER");
@@ -514,6 +518,7 @@ function frontPanel(g, v) {
   var ft = idx(v, "flt_type", 6);
   heading(g, v, "filter", FLT_X + 6, TOP + 11, "FILTER");
   g.text(FLT_X + FLT_W - 6, TOP + 11, known(v, "flt_type") ? FT[ft] : "--", t === "flt_type" ? "slot" : TEXT, 1);
+  g.grip(FLT_X + FLT_W - 52, TOP + 1, 50, 14, { up: "flt_type", travel: 84 });
   liveFilter(g, v, FLT_X + 2, TOP + 15, FLT_W - 4, 48, FT[ft]);
   g.text(FLT_X + 6, TOP + 74, known(v, "flt_cut") ? val(v, "flt_cut") : "--", t === "flt_cut" ? "slot" : TEXT, -1);
   g.text(FLT_X + FLT_W - 6, TOP + 74, "RES " + val(v, "flt_res"), t === "flt_res" ? "slot" : DIM, 1);
@@ -521,6 +526,7 @@ function frontPanel(g, v) {
   heading(g, v, "amp", ENV_X + 6, TOP + 11, "AMP ENV");
   var rep = Math.round(num(v, "ae_rep", 0));
   if (rep > 0) g.text(ENV_X + ENV_W - 6, TOP + 11, rep >= 127 ? "LOOP" : "X" + rep, TEXT, 1);
+  if (rep > 0) g.grip(ENV_X + ENV_W - 44, TOP + 1, 42, 14, { up: "ae_rep", travel: 120 }); // the repeats, where they are printed (while there are any)
   g.envelope(ENV_X + 2, TOP + 15, ENV_W - 4, 58, envSpec(v, "ae_", { color: ACC }));
   // the effects in the order the routing gives them
   heading(g, v, "fx", FX_X + 6, TOP + 11, "EFFECTS");
@@ -536,8 +542,12 @@ function frontPanel(g, v) {
     g.text(FX_X + 18, yy, FXSHORT[e], eh ? "slot" : lit ? TEXT : DIM, -1);
     bar(g, FX_X + 68, yy - 5, FX_W - 76, lvl, eh ? "slot" : ACC);
     hMark(g, v, e + "_lvl", FX_X + 68, yy - 4, FX_W - 76);
+    g.grip(FX_X + 16, yy - 6, FX_W - 18, 13, { across: e + "_lvl", travel: FX_W - 76 });
   }
   g.text(FX_X + FX_W / 2, TOP + 75, par ? "IN PARALLEL" : "IN SERIES", rh ? "slot" : DIM, 0);
+  // the routing: its line at the left, its words at the foot
+  g.grip(FX_X + 2, TOP + 18, 13, 52, { up: "fx_route", travel: 98 });
+  g.grip(FX_X + 2, TOP + 70, FX_W - 4, 10, { up: "fx_route", travel: 98 });
   encoderRow(g, v);
 }
 

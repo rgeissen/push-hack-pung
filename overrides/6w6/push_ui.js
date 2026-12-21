@@ -273,6 +273,11 @@ function panel(g, v) {
     g.text(x0 + 73, 94, disp(v, lk) || "--", t === lk ? "slot" : INK, -1);
     var dr = frac(v, vo.id + "_drive", 0);
     if (dr > 0.07) g.text(x0 + 113, 94, up(disp(v, vo.id + "_dist_type")), RED, 1, 30);
+    // in a window: the voice's picture (its decay across, its tune up), its level, its distortion's type where it shows
+    var gy = x0 + 113 > 850 ? 42 : 37; // below the tag's corner
+    g.grip(x0 + 7, gy, 106, 77 - gy, { across: vo.id + "_decay", up: vo.id + "_tune", travel: 120 });
+    g.grip(x0 + 4, 80, dr > 0.07 ? 78 : 112, 20, { up: lk, travel: 120 });
+    if (dr > 0.07) g.grip(x0 + 82, 80, 34, 20, { up: vo.id + "_dist_type", travel: 98 });
   }
   encoderRow(g, v);
 }

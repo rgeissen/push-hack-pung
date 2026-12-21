@@ -845,6 +845,11 @@ function nameBlock(g, v, fi) {
   // the choir: how many voices sing the note (unison rounds to a count)
   var n = known(v, "unison") ? Math.floor(num(v, "unison", 0) * 9 + 1.5) : 1, uh = /^unison/.test(t) || segLit(v, "choir");
   g.text(x, 98, n > 1 ? n + " VOICES, " + Math.round(num(v, "unison_detune", 0) * 50) + " CENTS" : "SOLO VOICE", uh ? "slot" : INK_DIM, -1, 160);
+  // in a window, each where it is drawn (g.grip): the singer by name and dots, the vowel, the head, the choir
+  g.grip(x - 2, 22, 160, 30, { up: "face", travel: 168 });
+  g.grip(x - 2, 54, 42, 28, { up: "vowel", travel: 120 });
+  g.grip(x + 40, 71, 120, 13, { up: "head_size", travel: 120 });
+  g.grip(x - 2, 86, 160, 16, { up: "unison", travel: 120 });
 }
 
 function formants(g, v) {
@@ -868,6 +873,8 @@ function formants(g, v) {
   }
   var px = x0 + clamp01(num(v, "vowel", 0.5)) * (x1 - x0); // the knob's place
   g.fill(Math.round(px) - 1, y - 14, 3, 6, vh ? "slot" : SAFFRON);
+  g.grip(x0 - 14, 84, x1 - x0 + 28, 18, { across: "vowel", travel: x1 - x0 }); // the vowel's place, OO to EE
+  g.grip(FMT.x, 20, FMT.w, FMT.h + 12, { up: "aspiration", travel: 120 }); // the breath under the formants
   if (moved(v, "vowel")) { // and the singer's, beside it
     var nx = x0 + nowOf(v, "vowel") * (x1 - x0);
     g.fill(Math.min(px, nx), y - 11, Math.abs(nx - px), 1, MOD_DK);
@@ -964,6 +971,7 @@ push.compartment({
       var L = v.$live, amp = L && L.known && L.level > 0 ? Math.min(1, L.level) : 0;
       var u = unitBox(g, PORT.x + 4, PORT.y + 2, PORT.w - 8, PORT.h - 4, face.portrait || face.crop, face.pickerXScale || 1);
       drawMouth(g, u, face, vowelNow(v), 1 + Math.round(amp * 4) / 4 * 0.35, t === "vowel");
+      g.grip(PORT.x, 20, PORT.w, PORT.y + PORT.h - 20, { up: "vowel", travel: 120 }); // the singer's mouth
     }
     nameBlock(g, v, fi);
     formants(g, v);

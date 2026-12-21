@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8">
+<!-- scripts/look-metrics.html: the letters' advances of the faces a device's window draws in the strip look (src/look_metrics.go).
+     Open it from the repository's root through a local server (python3 -m http.server), in a browser or headless:
+     Chrome --headless=new --dump-dom http://127.0.0.1:8000/scripts/look-metrics.html --><body><pre id="o">wait</pre><script>
+(async () => {
+  const f = new FontFace("PJS", "url(../src/web/fonts/plus-jakarta-sans-400-700-latin.woff2)", { weight: "400 700" });
+  await f.load(); document.fonts.add(f);
+  const m = new FontFace("PMono", "url(../src/web/fonts/ibm-plex-mono-500-latin.woff2)", { weight: "500" });
+  await m.load(); document.fonts.add(m);
+  const c = document.createElement("canvas").getContext("2d");
+  const out = { pjs600: [], mono500: [], kern: {} };
+  c.font = '600 1000px "PJS"';
+  for (let i = 32; i < 127; i++) out.pjs600.push(Math.round(c.measureText(String.fromCharCode(i)).width));
+  // the pairs that kern by a tenth of a pixel or more at 12 px
+  for (let a = 33; a < 127; a++) for (let b = 33; b < 127; b++) {
+    const s = String.fromCharCode(a) + String.fromCharCode(b);
+    const d = Math.round(c.measureText(s).width) - out.pjs600[a - 32] - out.pjs600[b - 32];
+    if (Math.abs(d) >= 8) out.kern[s] = d;
+  }
+  c.font = '500 1000px "PMono"';
+  for (let i = 32; i < 127; i++) out.mono500.push(Math.round(c.measureText(String.fromCharCode(i)).width));
+  const g = c; g.font = '600 1000px "PJS"'; const mm = g.measureText("H");
+  out.pjsCap = Math.round(mm.actualBoundingBoxAscent);
+  g.font = '500 1000px "PMono"'; out.monoCap = Math.round(g.measureText("H").actualBoundingBoxAscent);
+  document.getElementById("o").textContent = JSON.stringify(out);
+})().catch(e => document.getElementById("o").textContent = "ERR " + e);
+</script>

@@ -570,6 +570,25 @@ function frontPanel(g, v) {
     if (segLit(v, "osc" + (s + 1))) g.text(OSC_X[s] + 21, CARD_Y + 11, "OSC " + (s + 1), "slot", -1);
     if (tbl && tbl[s]) bends(g, v, s + 1, OSC_X[s] + 10, CARD_Y + 29, onS[s]);
   }
+  // in a window, each control where it is drawn (g.grip): an oscillator's power by its heading, the rows of
+  // what bends its table, the frame on the stack and along its track; the filter's power and its model
+  for (var q = 0; q < 3; q++) {
+    var gx = OSC_X[q], gp = "osc_" + (q + 1) + "_", gy = CARD_Y + 20;
+    g.grip(gx + 2, CARD_Y, 64, 15, { up: ON_K[q], travel: 28 });
+    if (tbl && tbl[q]) {
+      var brows = [["spectral_morph_type", "spectral_morph_amount"], ["distortion_type", "distortion_amount"]];
+      for (var bi = 0; bi < 2; bi++) {
+        var bt = disp(v, gp + brows[bi][0]);
+        if (!bt || bt === "None") continue;
+        g.grip(gx + 8, gy, OSC_W - 16, 11, { up: gp + brows[bi][1], travel: 120 });
+        gy += 11;
+      }
+      g.grip(gx + 8, gy, OSC_W - 16, CARD_Y + 61 - gy, { up: FR_K[q], travel: 120 });
+      g.grip(gx + 4, CARD_Y + 61, OSC_W - 8, CARD_H - 61, { across: FR_K[q], travel: OSC_W - 16 });
+    }
+  }
+  g.grip(FLT_X + 2, CARD_Y, 70, 15, { up: "filter_1_on", travel: 28 });
+  g.grip(FLT_X + FLT_W - 80, CARD_Y, 78, 15, { up: "filter_1_type", travel: 128 }); // the cutoff and resonance are the response's point
   var fw = filterWords(v, "filter_1_");
   g.text(FLT_X + 21, CARD_Y + 11, "FILTER 1", segLit(v, "filter") ? "slot" : f1 ? TEXT : MUTED, -1);
   g.text(FLT_X + FLT_W - 8, CARD_Y + 11, /DB$/.test(fw[1]) ? fw[1] : fw[0], f1 ? mix(FLT, HI, 0.3) : FAINT, 1, 70);

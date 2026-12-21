@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- scripts/look-view.html: frames as a device's window draws them, without a window (src/look.go).
+     The frames come from the gallery: PUNG_LOOK=strip PUNG_GALLERY_LOOK=strip PUNG_GALLERY=<dir> ... go test -run 'TestGallery$'
+     writes <dir>/faces.json and a <page>.json beside each <page>.png. Serve the repository's root and <dir> under it
+     (e.g. as gal/), then open look-view.html?d=gal&f=amino-00-Main,cloudseed-00-MAIN&s=1,2 in a browser or headless
+     Chrome: each frame at each scale, one under another, on the window's ground. -->
+<meta charset="utf-8">
+<title>Pung frames</title>
+<link rel="stylesheet" href="../src/web/fonts/faces.css">
+<style>body { margin: 0; background: #0b0c0d; } canvas { display: block; margin: 0 0 10px; } #say { color: #f88; font: 12px monospace; }</style>
+<div id="all"></div><pre id="say"></pre>
+<script src="../src/web/panel.js"></script>
+<script>
+(async () => {
+  const Q = new URLSearchParams(location.search), d = Q.get("d") || "gal";
+  const faces = await (await fetch(`../${d}/faces.json`)).json();
+  if (Q.get("look")) faces.look = Q.get("look");
+  await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f)));
+  // ?check=<list.json>: every frame the list names replayed at 2x on one canvas, and what went wrong said: a step
+  // that threw, a text drawn wider than the box Pung measured it in (more than half a pixel)
+  if (Q.get("check")) {
+    const list = await (await fetch(`../${d}/${Q.get("check")}`)).json(), cv = document.createElement("canvas");
+    cv.width = 1920; cv.height = 320;
+    const ctx = cv.getContext("2d"), wide = [], bad = [];
+    const fill = ctx.fillText.bind(ctx);
+    let cur = "";
+    ctx.fillText = (s, x, y, max) => { // the box: maxWidth where one is given
+      if (max !== undefined) { const w = ctx.measureText(s).width; if (w > max + 1) wide.push(`${cur}: "${s}" ${w.toFixed(1)} > ${max.toFixed(1)}`); }
+      fill(s, x, y, max);
+    };
+    let n = 0, t0 = performance.now();
+    for (const name of list) {
+      cur = name;
+      try { const msg = await (await fetch(`../${d}/${name}.json`)).json(); PungPanel.replayer(faces).frame(ctx, msg, 2, 960, 160); n++; }
+      catch (e) { bad.push(name + ": " + e); }
+    }
+    document.getElementById("say").textContent = JSON.stringify({ frames: list.length, drawn: n, ms: Math.round(performance.now() - t0), errors: bad.slice(0, 20), errorCount: bad.length, wide: wide.slice(0, 20), wideCount: wide.length });
+    document.body.setAttribute("data-done", "1");
+    return;
+  }
+  // ?stack=<list.json>&from=0&n=40: that many frames of the list replayed at 1x, one under another on one canvas with no
+  // gap, for a screenshot of 960 x 160n: what scripts/look-parity.py holds against Go's own pictures (<name>.png)
+  if (Q.get("stack")) {
+    const list = await (await fetch(`../${d}/${Q.get("stack")}`)).json(), from = +Q.get("from") || 0, n = +Q.get("n") || 40;
+    const part = list.slice(from, from + n), cv = document.createElement("canvas");
+    cv.width = 960; cv.height = 160 * part.length;
+    document.body.style.background = "#000"; document.getElementById("all").appendChild(cv);
+    const ctx = cv.getContext("2d");
+    for (let i = 0; i < part.length; i++) {
+      const msg = await (await fetch(`../${d}/${part[i]}.json`)).json();
+      const one = document.createElement("canvas"); one.width = 960; one.height = 160; // (a replay sets its own transform)
+      const oc = one.getContext("2d"); oc.fillStyle = "#000"; oc.fillRect(0, 0, 960, 160);
+      PungPanel.replayer(faces).frame(oc, msg, 1, 960, 160);
+      ctx.drawImage(one, 0, 160 * i);
+    }
+    cv.style.margin = "0";
+    document.body.setAttribute("data-done", "1");
+    return;
+  }
+  for (const name of (Q.get("f") || "").split(",").filter(Boolean)) {
+    const msg = await (await fetch(`../${d}/${name}.json`)).json();
+    for (const s of (Q.get("s") || "1").split(",").map(Number)) {
+      const R = PungPanel.replayer(faces), cv = document.createElement("canvas");
+      cv.width = Math.round(960 * s); cv.height = Math.round(160 * s);
+      const ctx = cv.getContext("2d"); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+      R.frame(ctx, msg, s, 960, 160);
+      document.getElementById("all").appendChild(cv);
+    }
+  }
+  document.body.setAttribute("data-done", "1");
+})().catch((e) => { document.getElementById("say").textContent = String(e && e.stack || e); document.body.setAttribute("data-done", "1"); });
+</script>
