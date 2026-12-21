@@ -68,6 +68,7 @@ func (h *Host) networkRoutes(mux *http.ServeMux) {
 			want.Stars, _ = strconv.ParseFloat(s, 64)
 		}
 		res := n.browse(want)
+		n.traceFind(want, res)
 		out := map[string]any{"ok": true, "objects": res.Objects, "total": res.Total, "rest": res.Rest, "more": res.More,
 			"kinds": res.Kinds, "modules": res.Modules, "makers": res.Makers, "tags": res.Tags,
 			"index": res.Index, "shares": res.Shares, "member": n.member()}

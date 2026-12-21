@@ -17,7 +17,8 @@ func init() {
 	// the records made when the app was built (ios/probe-pack.sh), beside the instruments: <app>/probes.json
 	screenShipped = func(modulesDir string) map[string]screenVerdict {
 		out := map[string]screenVerdict{}
-		if raw, err := os.ReadFile(filepath.Join(filepath.Dir(modulesDir), "probes.json")); err == nil {
+		// (from the app's bundle: the instruments run from a mirror in the App Group, moduletree.go)
+		if raw, err := os.ReadFile(filepath.Join(shippedDir(), "probes.json")); err == nil {
 			json.Unmarshal(raw, &out) //nolint:errcheck
 		}
 		return out

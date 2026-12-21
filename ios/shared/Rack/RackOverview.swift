@@ -54,9 +54,7 @@ struct RackBar: View {
         HStack(spacing: wide ? 12 : 8) {
             // in a host's window the mark heads the bar, quiet (the app's rail has it there): its dot turns with the level
             // and rides while the Rack works; no ride, no welcome (the mockups' "In a host")
-            if store.base != "/api/rack" {
-                PungMark(size: wide ? 30 : 26, turn: store.masterLevel.squareRoot(), working: store.doing != nil)
-            }
+            if store.base != "/api/rack" { BarMark(store: store, size: wide ? 30 : 26) }
             VStack(alignment: .leading, spacing: 1) {
                 // (never cut: a short name is never squeezed, a long one takes a second line)
                 let name = store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack"
@@ -83,21 +81,7 @@ struct RackBar: View {
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("rack.view")
             Spacer(minLength: 8)
-            if mode == .rack {
-                Menu {
-                    Picker("Density", selection: $density) {
-                        ForEach(RackDensity.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                } label: {
-                    Group {   // (its word where there is room; the symbol alone beside the open sections)
-                        if wide { Label(density.short, systemImage: "rectangle.grid.1x2").labelStyle(.titleAndIcon) }
-                        else { Image(systemName: "rectangle.grid.1x2") }
-                    }
-                    .font(.subheadline.weight(.semibold)).fixedSize().frame(minWidth: 44, minHeight: 44)
-                }
-                .accessibilityLabel("Density")
-                .accessibilityValue(density.rawValue)
-            }
+            if mode == .rack { DensityMenu(density: density, wide: wide, choose: { density = $0 }).equatable() }
             if wide, let t = store.doc?.tempo {
                 Text(String(format: "%.0f BPM", t)).font(.caption.monospaced()).foregroundStyle(RackLook.muted).fixedSize()
             }
@@ -105,7 +89,7 @@ struct RackBar: View {
             HStack(spacing: 8) {
                 if wide { Text("MASTER").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.muted).accessibilityHidden(true) }
                 if wide {   // (compact: the dB control alone)
-                    RackHMeter(level: store.masterLevel).frame(width: 110)
+                    BarMasterMeter(store: store).frame(width: 110)
                         .frame(minHeight: 44).contentShape(Rectangle()).onTapGesture { masterOpen = true }
                 }
             }
@@ -163,6 +147,50 @@ struct RackBar: View {
 /// a chain's path where it is longer than its place: it scrolls sideways (the owner, 2026-12-20: "if a device chain is
 /// extending beyond the screen estate available the chain must come scrollable"), the chain's name and its level,
 /// M, S and the way in staying where they are. Where it fits it stands still (no bounce); where it does not, the edge
+
+// ---- what moves in the bar, each a view of its own (the owner, build 11: "I have to click the size I want a couple of
+// times until it works"): the bar read the master level, ten times a second, so the whole bar was made again ten times
+// a second and the open size menu with it, and a press that landed while it was being made again was lost. Only these
+// read what moves now; the bar is made again when the rack changes, and the size menu only when the size does.
+
+/// the size of the units: a menu that is made again only when its own facts change
+struct DensityMenu: View, Equatable {
+    let density: RackDensity
+    let wide: Bool
+    let choose: (RackDensity) -> Void
+    static func == (a: Self, b: Self) -> Bool { a.density == b.density && a.wide == b.wide }
+
+    var body: some View {
+        Menu {
+            Picker("Density", selection: Binding(get: { density }, set: { choose($0) })) {
+                ForEach(RackDensity.allCases) { Text($0.rawValue).tag($0) }
+            }
+        } label: {
+            Group {   // (its word where there is room; the symbol alone beside the open sections)
+                if wide { Label(density.short, systemImage: "rectangle.grid.1x2").labelStyle(.titleAndIcon) }
+                else { Image(systemName: "rectangle.grid.1x2") }
+            }
+            .font(.subheadline.weight(.semibold)).fixedSize().frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("Density")
+        .accessibilityValue(density.rawValue)
+        .accessibilityIdentifier("rack.density")
+    }
+}
+
+/// the master's meter in the bar: it alone reads the level
+struct BarMasterMeter: View {
+    let store: RackStore
+    var body: some View { RackHMeter(level: store.masterLevel) }
+}
+
+/// the mark heading the bar in a host: it alone reads the level and whether the Rack works
+struct BarMark: View {
+    let store: RackStore
+    let size: CGFloat
+    var body: some View { PungMark(size: size, turn: store.masterLevel.squareRoot(), working: store.doing != nil) }
+}
+
 /// with more behind it fades, so a player sees there is more
 struct RackPathScroller<Content: View>: View {
     @ViewBuilder var content: () -> Content

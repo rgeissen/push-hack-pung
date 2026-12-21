@@ -138,3 +138,6 @@ func soundsBase(exeDir string) string { return exeDir }
 
 // serviceLog: none here: the launch agent (a Mac) and the start at sign-in (a PC) name the log as PUNG_LOG
 const serviceLog = ""
+
+// moduleTreeFor: the instruments run from where they are installed (an iPad's are a mirror: place_ios.go)
+func moduleTreeFor(modules, data string) string { return modules }

@@ -22,3 +22,5 @@ xcrun --sdk $SDK clang -target $TARGET -isysroot $SYS -O2 -o "$OUT/hosttest" ios
   -framework CoreFoundation -framework Security -framework SystemConfiguration -lresolv
 codesign -s - -f "$OUT/hosttest" 2>/dev/null
 ls -la "$OUT/libpung.a" "$OUT/hosttest" | awk '{print $5, $9}'
+# the paths library the app and the extension are linked with (ios/paths/build.sh): the Push's folders, answered
+sh "$ROOT/ios/paths/build.sh" "$WHERE" >/dev/null

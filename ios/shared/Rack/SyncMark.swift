@@ -52,8 +52,14 @@ struct SyncMark: View {
         Button {
             if let open { open() } else { told = true }
         } label: {
-            Label(facts.words, systemImage: facts.symbol).labelStyle(.titleAndIcon).font(.subheadline)
-                .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())   // (a finger's target, not the words')
+            // (never cut: "1 of 2 in step, 13 min ago" takes a second line in the Chain's narrow list, build 12's audit;
+            // a Label there kept to one line whatever it was told, so the symbol and the words stand side by side)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: facts.symbol)
+                Text(facts.words).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+            .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())   // (a finger's target, not the words')
         }
         .accessibilityLabel("Pung Sync: \(facts.words)")
         .accessibilityHint(open == nil ? "Says how this library is kept in step" : "Opens Setup's sharing")

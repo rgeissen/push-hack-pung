@@ -9,12 +9,28 @@ package main
 //	<App Group>/Pung/            Pung's data: states, sounds, presets, stacks, samples
 //	<app bundle>/Frameworks/     the instruments, built into the app (App Review 2.5.2: nothing native is downloaded)
 
+/*
+#include <dlfcn.h>
+#include <stdlib.h>
+// the paths library (ios/paths: macos/paths/pungpaths.c built for iOS, a framework the app and the extension load at
+// their start), found at run time: a build without it (the host test) simply answers nothing
+static int pung_paths_root_ios(const char *root) {
+	void (*set)(const char *) = (void (*)(const char *))dlsym(RTLD_DEFAULT, "pung_paths_set_root");
+	if (!set) return 0;
+	set(root);
+	return 1;
+}
+*/
+import "C"
+
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
 )
 
 func homeDir() string {
@@ -53,8 +69,41 @@ const presetsInData = true
 const packPlatform = "ios-arm64"
 const packAddress = ""
 
-// the Push's folders a module names are answered from the data folder; on an iPad, for now, nothing is linked there
-func pushFolders(data string) {}
+// pushFolders: the Push's folders, on an iPad, as on a Mac (place_darwin.go): instruments name /data/UserData in their
+// code (MrSample browses /data/UserData/UserLibrary/Samples, Tablor keeps its wavetables beside it); the paths library
+// answers such a path from the App Group's UserData, which the app and every Pung Rack share. The names stay the Push's,
+// so a Set or a preset that names a sample crosses.
+func pushFolders(data string) {
+	root := filepath.Join(sharedKeep(data), "UserData")
+	for _, d := range []string{filepath.Join("UserLibrary", "Samples"), "schwung", ".shm"} {
+		os.MkdirAll(filepath.Join(root, d), 0o755) //nolint:errcheck
+	}
+	c := C.CString(root)
+	ok := C.pung_paths_root_ios(c) == 1
+	C.free(unsafe.Pointer(c))
+	os.Setenv("PUNG_USERDATA", root)
+	if !ok {
+		log.Printf("userdata: no paths library here (the instruments that name /data/UserData find nothing)")
+		return
+	}
+	// (said once, so a test and a report can tell: the Push's path, asked as an instrument asks it)
+	if _, err := os.Stat("/data/UserData/UserLibrary/Samples"); err == nil {
+		log.Printf("userdata: /data/UserData is answered from %s", root)
+	} else {
+		log.Printf("userdata: /data/UserData is not answered (%v)", err)
+	}
+}
+
+// sharedKeep: the App Group's folder the app and the Pung Rack's extension both keep their library in (the extension's
+// data folder; ios/shared/PungEngine.swift links the app's to it)
+func sharedKeep(data string) string { return filepath.Join(filepath.Dir(data), "Pung") }
+
+// moduleTreeFor: the instruments run from a mirror in the App Group, their own folders writable there and shared by
+// the app and every Pung Rack (moduletree.go); the bundle is read-only on an iPad
+func moduleTreeFor(modules, data string) string {
+	// (a folder named modules: an instrument's library is found by the "/modules/<kind>/<id>/" in its path, iosdl.h)
+	return mirrorModuleTree(modules, filepath.Join(sharedKeep(data), "mirror", "modules"))
+}
 
 func liveLibrary() (home, user string) { return "", "" }
 
@@ -95,6 +144,12 @@ func init() {
 			}
 		}
 		n := string(name)
-		return filepath.Join(p[:i], "Frameworks", n+".framework", n)
+		// (the app's Frameworks: the instruments run from a mirror in the App Group, moduletree.go, whose folder has
+		// none; shippedDir is the app's bundle, set before the mirror is made)
+		return filepath.Join(shippedDir(), "Frameworks", n+".framework", n)
 	}
+	// an instrument's library from the player's other Pungs keeps 1 GB free beside it, not a tenth of the disk as on a
+	// computer: iPadOS manages an iPad's storage itself, and a tenth (25 GB of 256) left most iPads taking no sample at
+	// all (the sync check met it, 2026-12-21)
+	deepRoom = func(string) int64 { return libraryRoom }
 }

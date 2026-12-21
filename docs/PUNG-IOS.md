@@ -562,6 +562,42 @@ steps: the listing, the privacy answers, the age rating).
   does, and so may a host exporting a song): its spare buffers were 4096. They are as large as the host says it will
   ask now; the rack renders a large block in pieces as before. `ios/run-hosttest.sh` holds after the change.
   **Not seen**: Live with GarageBand or AUM on the owner's iPad (which host it is cannot be asked of iOS: "in a host").
+- **Build 12 (2026-12-21): samples on an iPad, the size menu in one press, and the stack that "did not show".**
+  - *An instrument's own folders are writable* (`src/moduletree.go`): the iPad's Pung runs its instruments from a
+    mirror in the App Group (`<group>/Pung/mirror/modules`, shared by the app and every Pung Rack): a real folder per
+    instrument, its shipped files linked into the bundle (made again at every start: an update moves the bundle), and the
+    folders it keeps files in (module.json's `assets`: MrSample's Samples, Rex's loops, Hush1's presets, TinySID's sids,
+    the MIDI player's MIDI, NAM's models and cabs) real, seeded once from what the bundle ships, never written over. The
+    probe key is the bundle's (a sample added never makes an instrument probed again: `bundleDirOf`), the shipped probe
+    records are read from the app (`shippedDir`), and a library is found in the app's Frameworks (`iosdl.h` from
+    `PUNG_FRAMEWORKS`, Go's `iosLibrary` from the bundle). Held by `TestAnIPadsInstrumentsKeepTheirFilesInAMirror`.
+  - *The Push's /data/UserData is answered from the App Group* (`<group>/Pung/UserData`): the Mac's paths library
+    (`macos/paths/pungpaths.c`) built for iOS as `PungPaths.framework` (`ios/paths/build.sh`), linked into the app and
+    the extension so it stands in front of every later instrument's path calls, as on a Mac (dyld's interposing; Apple's
+    own Address Sanitizer works so on iOS devices). Some twenty of the iPad's instruments name such paths (MrSample's
+    and MrDrums' UserLibrary/Samples, Tablor's wavetables, Beatbank's patterns ...). The iPad's Pung says at its start
+    whether it is answered ("userdata: /data/UserData is answered from ..."). **Seen in the simulator; on a real iPad
+    not yet** (interposing is dyld's on both; if an iPad's dyld did not honour it, those paths simply stay unanswered).
+  - *An instrument's library from the player's other Pungs keeps 1 GB free on an iPad*, not a tenth of the disk as on a
+    computer: iPadOS manages its storage itself, and a tenth (25 GB of 256) would have kept most iPads from taking any
+    sample (`deepRoom`, place_ios.go).
+  - *The sync check* (`ios/run-synctest.sh`): MrSample's Samples a real folder, a sample from Bo's Mac in the iPad's
+    MrSample, the Push's path answered: held. A sample from the iPad to Bo's Mac: the iPad offers it, and **the Mac
+    refuses it by its own rule because this Mac's disk was 99% full** (6 GB free of 460; a Mac keeps a tenth free beside
+    an instrument's library). Not an iPad fault; not seen held until a Mac with room runs the check.
+  - *The size of the Rack's units took several presses* (the owner, on build 11): the Rack's bar read the master
+    level and the Rack's view the load, both moving ten times a second while sound plays, so the bar and its open size
+    menu were made again ten times a second and a press that landed then was lost. What moves is read only by small views
+    of its own now (`BarMasterMeter`, `BarMark`, `RackFootLine`, the chain rows and strip), and the size menu is a view
+    made again only when the size changes (`DensityMenu`, equatable). `testTheSizeTakesOnePress` chooses every size with
+    one press each; **it passes on the old bar too**, since nothing sounds in a test and nothing moves: the cause is
+    the code's, shown by reading it, not by the test. The sync line under the Chain's list wraps now instead of being
+    cut ("1 of 2 in step, 13 min ago", Apple's audit).
+  - *The stack "not shown" was the test's*: the iPad's finder found Mara's stack (`find-trace`, a file in Pung's data
+    folder: `traceFind` logs each query and why each named thing was left out), and the simulator's typing then put a
+    stray "]" after the name, up to four seconds late, so the finder searched for a word nobody has. The test now
+    checks the field and puts it right. Found on the way: the test pressed a hidden "Take it in" of the Instruments
+    section, and did not count "here" as taken.
 - **Build 10 (uploaded 2026-12-20 19:51, 8292610): Pung's own picture, a rack saved as a stack, chains that scroll, the player's switches.**
   - *Pung's own picture* (the owner: "bringing in the pung corp identity to the app - welcome screen, pung animation, pung
     logo ... without introducing friction"; the mockups of 2026-12-20, https://claude.ai/artifact/Xe8XtWdNcVzcfnm8iwnfVq).

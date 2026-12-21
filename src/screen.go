@@ -88,6 +88,11 @@ func screenKey(m ModuleInfo) string {
 	// whatever the folder held, so an updated module was never probed again
 	// and kept the parameters of the version before (found 2026-11-18).
 	dir := m.Dir
+	if screenKeyPortable {
+		// (an iPad runs its instruments from a mirror whose files link into the app: the key is the app's folder's, so a
+		// sample added to an instrument's own folder never makes it probed again; moduletree.go)
+		dir = bundleDirOf(dir)
+	}
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}

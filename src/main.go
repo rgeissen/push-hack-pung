@@ -137,6 +137,8 @@ func main() {
 		log.Fatalf("data dir: %v", err)
 	}
 	pushFolders(*data) // (a Mac: the Push's folders, answered in this process; place_darwin.go)
+	// (an iPad: the instruments run from a mirror in the App Group, their own folders writable; moduletree.go)
+	*modules = moduleTreeFor(*modules, *data)
 	// the player's presets: on a computer in the data folder, which an update leaves (presetkeep.go); moved there
 	// by the Pung that does the work, before a module is loaded and before Pung answers anybody
 	presetsAt := presetsDir(soundsBase(base))

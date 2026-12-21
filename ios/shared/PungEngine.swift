@@ -51,6 +51,8 @@ enum PungEngine {
         let fd = open(logPath, O_WRONLY | O_APPEND | O_CREAT, 0o644)
         if fd >= 0 { fflush(stdout); dup2(fd, 1); dup2(fd, 2); close(fd); setvbuf(stdout, nil, _IOLBF, 0) }
         setenv("PUNG_DATA", data.path, 1)
+        // the instruments' libraries: the app's Frameworks (src/iosdl.h; they run from a mirror in the App Group)
+        setenv("PUNG_FRAMEWORKS", appBundle.appendingPathComponent("Frameworks").path, 1)
         setenv("PUNG_NO_SUPERVISOR", "1", 1)
         let args = (["-config", config.path, "-modules", modules, "-data", data.path, "-presets", "", "-socket", sock,
                      "-log", logPath] + (offline ? ["-offline"] : [])).joined(separator: "\u{1f}")

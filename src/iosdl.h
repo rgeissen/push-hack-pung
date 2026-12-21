@@ -8,6 +8,7 @@
 #define PUNG_IOSDL_H
 #include <dlfcn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -63,7 +64,13 @@ static inline void *pung_ios_dlopen(const char *path_in, int mode) {
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) name[i] = '_';
     }
     char fw[2048];
-    snprintf(fw, sizeof fw, "%.*s/Frameworks/%s.framework/%s", (int)(m - path), path, name, name);
+    // the app's Frameworks, where the Swift side names them (PUNG_FRAMEWORKS: the instruments run from a mirror in the
+    // App Group, src/moduletree.go, whose folder has none); else beside the modules folder, as in the bundle
+    const char *fws = getenv("PUNG_FRAMEWORKS");
+    if (fws && *fws)
+        snprintf(fw, sizeof fw, "%s/%s.framework/%s", fws, name, name);
+    else
+        snprintf(fw, sizeof fw, "%.*s/Frameworks/%s.framework/%s", (int)(m - path), path, name, name);
     return dlopen(fw, mode);
 }
 

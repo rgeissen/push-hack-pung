@@ -27,7 +27,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -816,4 +818,29 @@ func (n *network) certified(kind, id string, inPack map[string]bool) *netCert {
 		return &netCert{V: 1, Kind: kind, Object: id, Why: "in the pack"}
 	}
 	return nil
+}
+
+// traceFind: what a query found, and of the things this deployment has seen that its words name, why each was left out.
+// Only while a file "find-trace" stands in Pung's data folder (a test puts it there, as "param-trace" for controls):
+// a finder asks at every pause in typing, so it is never logged otherwise. Found the iPad's stacks that its finder
+// would not show (2026-12-21).
+func (n *network) traceFind(w browseWant, res browseResult) {
+	if n.h == nil || !exists(filepath.Join(n.h.dataDir, "find-trace")) {
+		return
+	}
+	log.Printf("find: kind=%q q=%q plays=%v cert=%v -> total %d rest %d", w.Kind, w.Q, w.Plays, w.Certified, res.Total, res.Rest)
+	words := strings.Fields(strings.ToLower(strings.TrimSpace(w.Q)))
+	installed := map[string]bool{}
+	if n.h.mods != nil {
+		for id := range n.h.mods.installed() {
+			installed[id] = true
+		}
+	}
+	for _, o := range n.index.seen() {
+		if len(words) == 0 || !objectWords(o, nil, words) {
+			continue
+		}
+		log.Printf("find:   seen %s/%s %q modules=%v kind-ok=%v plays=%v down=%v", o.Kind, o.ID[:min(8, len(o.ID))], o.Name,
+			o.allModules(), w.Kind == "" || o.Kind == w.Kind, playsHere(o, installed), n.down(o.Kind, o.ID) != nil)
+	}
 }

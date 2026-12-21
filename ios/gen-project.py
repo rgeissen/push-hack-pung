@@ -45,7 +45,11 @@ TARGETS = [
                   "SWIFT_OBJC_BRIDGING_HEADER": "shared/Pung-Bridging.h",
                   "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../build/ios/sim",
                   "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../build/ios/device",
-                  "OTHER_LDFLAGS": "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation",
+                  "OTHER_LDFLAGS": "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation -Wl,-needed_framework,PungPaths",
+                  # the paths library (ios/paths/build.sh), loaded at the app's start; embedded by embed-instruments.sh
+                  "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../build/ios/sim",
+                  "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../build/ios/device",
+                  "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
                   "INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription": "Pung plays from a Bluetooth MIDI keyboard you pair with your iPad."},
      "resources": ["Assets.xcassets"],
      # the instruments and the chain host into the app, as frameworks (ios/embed-instruments.sh): an extension may carry
@@ -60,7 +64,10 @@ TARGETS = [
                   "SWIFT_OBJC_BRIDGING_HEADER": "shared/Pung-Bridging.h",
                   "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../build/ios/sim",
                   "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../build/ios/device",
-                  "OTHER_LDFLAGS": "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation"},
+                  "OTHER_LDFLAGS": "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation -Wl,-needed_framework,PungPaths",
+                  # the paths library, from the containing app's Frameworks (rpath above)
+                  "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../build/ios/sim",
+                  "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../build/ios/device"},
      },
     # a host of our own for the simulator (ios/hosttest-app): never in the app, built only for the simulator
     {"name": "HostTest", "dir": "hosttest-app", "type": "com.apple.product-type.application", "product": "HostTest.app",

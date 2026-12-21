@@ -65,6 +65,11 @@ PL
   codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --identifier "live.pung.ios.$(echo "$name" | tr '_' '-')" \
     --timestamp=none "$fw"
 done
+# the paths library the app and the extension are linked with (ios/paths/build.sh): into Frameworks, signed as the rest
+PP="$PROJECT_DIR/../build/ios/$W/PungPaths.framework"
+[ -d "$PP" ] || { echo "error: no $PP: run ios/build-engine.sh $W" >&2; exit 1; }
+rm -rf "$F/PungPaths.framework"; cp -R "$PP" "$F/PungPaths.framework"
+codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --identifier live.pung.ios.PungPaths --timestamp=none "$F/PungPaths.framework"
 # the probe records the app starts with (ios/probe-pack.sh), where Pung on iOS looks for them: <app>/probes.json
 P="$PROJECT_DIR/../build/ios/probes.json"; [ -f "$P" ] && cp "$P" "$APP/probes.json"
 # what a release ships beside Pung, for the app's instruments only (src/main.go: on an iPad Pung looks beside modules/):

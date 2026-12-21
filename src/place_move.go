@@ -133,3 +133,6 @@ var serviceLog = func() string {
 	}
 	return "/data/UserData/pung/pung.log"
 }()
+
+// moduleTreeFor: the instruments run from where they are installed (an iPad's are a mirror: place_ios.go)
+func moduleTreeFor(modules, data string) string { return modules }

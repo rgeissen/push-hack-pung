@@ -182,3 +182,6 @@ func pathsAnswer(root, schwung, library, shm string) {
 		log.Printf("userdata: %s is not loaded (modules will not find the folders they name)", pathsLib)
 	}
 }
+
+// moduleTreeFor: the instruments run from where they are installed (an iPad's are a mirror: place_ios.go)
+func moduleTreeFor(modules, data string) string { return modules }

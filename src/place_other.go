@@ -38,3 +38,6 @@ const pushLinks = true
 // serviceLog: where the service writes a Push's log (/etc/init.d/push-hack-pung appends to it), trimmed by Pung
 // (agentlog.go)
 const serviceLog = "/data/push-hack/logs/pung.log"
+
+// moduleTreeFor: the instruments run from where they are installed (an iPad's are a mirror: place_ios.go)
+func moduleTreeFor(modules, data string) string { return modules }

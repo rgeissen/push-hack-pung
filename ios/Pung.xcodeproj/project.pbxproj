@@ -306,7 +306,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "app/app.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -320,7 +320,10 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/Pung-Bridging.h";
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
-				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation";
+				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation -Wl,-needed_framework,PungPaths";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pung plays from a Bluetooth MIDI keyboard you pair with your iPad.";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -339,7 +342,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "app/app.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -353,7 +356,10 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/Pung-Bridging.h";
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
-				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation";
+				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation -Wl,-needed_framework,PungPaths";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pung plays from a Bluetooth MIDI keyboard you pair with your iPad.";
 			};
 			name = Release;
@@ -620,7 +626,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "rack-au/rack-au.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -631,7 +637,9 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/Pung-Bridging.h";
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
-				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation";
+				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation -Wl,-needed_framework,PungPaths";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				DEBUG_INFORMATION_FORMAT = dwarf;
 			};
@@ -649,7 +657,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "rack-au/rack-au.entitlements";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -660,7 +668,9 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "shared/Pung-Bridging.h";
 				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
 				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
-				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation";
+				OTHER_LDFLAGS = "-lpung -lresolv -framework Security -framework SystemConfiguration -framework CoreFoundation -Wl,-needed_framework,PungPaths";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/../build/ios/sim";
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = "$(PROJECT_DIR)/../build/ios/device";
 			};
 			name = Release;
 		};
@@ -739,7 +749,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -763,7 +773,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -841,7 +851,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -864,7 +874,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = LA65YP49P3;
 				MARKETING_VERSION = "0.19.0";
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				CODE_SIGN_ENTITLEMENTS = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

@@ -105,7 +105,7 @@ struct RackScreen: View {
         List(selection: Binding(get: { store.selection }, set: { store.selection = $0 })) {
             Section {
                 ForEach(store.chains) { c in
-                    ChainRow(chain: c, level: store.levels[c.id] ?? 0, held: store.held[c.id] ?? 0)
+                    ChainRow(store: store, chain: c)
                         .tag(c.id)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { Task { await store.delete(chain: c.id) } } label: { Label("Delete", systemImage: "trash") }
@@ -128,7 +128,7 @@ struct RackScreen: View {
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 6) {
                 SyncMark(open: openSync).tint(RackLook.fg)
-                Text(footer).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
+                RackFootLine(store: store)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 10)
             .background(RackLook.panel)
@@ -153,7 +153,7 @@ struct RackScreen: View {
         HStack(spacing: 16) {
             SyncMark(open: openSync).tint(RackLook.fg)
             Spacer()
-            Text(footer).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
+            RackFootLine(store: store)   // (it alone reads the load: the Rack's view is not made again ten times a second)
         }
         .padding(.horizontal, 20).padding(.vertical, 6)
         .background(RackLook.panel)
@@ -191,13 +191,6 @@ struct RackScreen: View {
         Task { await store.set(c.id, [what: what == "mute" ? !c.mute : !c.solo]) }
     }
 
-    private var footer: String {
-        var s = [String]()
-        if let t = store.doc?.tempo { s.append(String(format: "%.0f BPM", t)) }
-        s.append("load \(Int((store.load * 100).rounded()))%")
-        return s.joined(separator: " · ")
-    }
-
     @ViewBuilder private func chainMenu(_ c: RackChain) -> some View {
         Button { settings = c } label: { Label("Channel & keys", systemImage: "pianokeys") }
         Button { Task { await store.set(c.id, ["mute": !c.mute]) } } label: { Label(c.mute ? "Unmute" : "Mute", systemImage: c.mute ? "speaker.wave.2" : "speaker.slash") }
@@ -218,9 +211,11 @@ enum AddTarget: Identifiable, Hashable {
 // ---- a chain in the list ---------------------------------------------------------------------------------------
 
 struct ChainRow: View {
+    let store: RackStore
     let chain: RackChain
-    let level: Double
-    let held: Int
+    // (read here, not by the list: what moves makes this row again, not the Chain view and its menus)
+    private var level: Double { store.levels[chain.id] ?? 0 }
+    private var held: Int { store.held[chain.id] ?? 0 }
 
     /// MIDI FX › Sound › Audio FX, each with its kind's dot, as one text
     private var pathText: Text {
@@ -388,7 +383,7 @@ struct ChainDetail: View {
     }
 
     private var level: some View {
-        ChainStrip(store: store, chain: chain, level: store.levels[chain.id] ?? 0, named: false)
+        ChainStrip(store: store, chain: chain, named: false)
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
@@ -429,8 +424,8 @@ struct DeviceCard: View {
 struct ChainStrip: View {
     let store: RackStore
     let chain: RackChain
-    let level: Double
     let named: Bool
+    private var level: Double { store.levels[chain.id] ?? 0 }   // (read here: the chain's view is not made again with it)
     @State private var gain = 0.0
     @State private var pan = 0.0
 
@@ -895,5 +890,16 @@ struct SheetCancel: View {
             }
         }
         .accessibilityIdentifier("sheet.cancel")
+    }
+}
+
+/// the tempo and the load at the Rack's foot: a view of its own, the only one that reads the load (RackScreen)
+struct RackFootLine: View {
+    let store: RackStore
+    var body: some View {
+        var s = [String]()
+        if let t = store.doc?.tempo { s.append(String(format: "%.0f BPM", t)) }
+        s.append("load \(Int((store.load * 100).rounded()))%")
+        return Text(s.joined(separator: " · ")).font(.footnote.monospaced()).foregroundStyle(RackLook.fg)
     }
 }

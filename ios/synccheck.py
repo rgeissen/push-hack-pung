@@ -162,7 +162,12 @@ try:
     say(not os.path.exists(gone) and os.path.exists(os.path.join(a1, name)),
         "a preset deleted on the iPad stayed away there, and Bo's Mac kept its copy")
 
-    # 8. what another player shares, taken in on the iPad through its own pages
+    # 8. what another player shares, taken in on the iPad through its own pages (the iPad's finder traces its queries
+    # into its log while this file stands: core's traceFind)
+    try:
+        open(os.path.join(G, "PungAppUITest", "find-trace"), "w").write("the iPad sync check\n")
+    except OSError:
+        pass
     shared_p, shared_s = "Mara Glass %s" % stamp, "Mara Morning %s" % stamp
     made = subprocess.run([sys.executable, os.path.join(STAGE, "make.py"), "m1", str(M1), shared_p], capture_output=True, text=True, timeout=120)
     made2 = subprocess.run([sys.executable, os.path.join(STAGE, "make2.py"), "m1", str(M1), shared_s], capture_output=True, text=True, timeout=120)
@@ -187,8 +192,28 @@ try:
         got = wait("on the Mac", lambda: os.path.exists(os.path.join(ST, "a1", "data", "stacks", stack_here)), 150)
         say(bool(got), "Mara's stack went on from the iPad to Bo's Mac Pung")
 
-    # 9. samples: not on an iPad yet (said, so the count cannot pass them by)
-    print("NOT CHECKED an instrument's own files (samples) on an iPad: its folders are inside the app, read-only on a real iPad")
+    # 9. samples: an instrument's own folder (MrSample's Samples) in step both ways; the iPad's instruments run from a
+    # mirror in the App Group whose kept folders are real (core's moduletree.go), and the Push's /data/UserData is
+    # answered there (ios/paths: the iPad's log says so at its start)
+    mine = os.path.join(G, "Pung", "mirror", "modules", "sound_generators", "mrsample", "Samples")
+    a1s = os.path.join(ST, "a1", "app", "modules", "sound_generators", "mrsample", "Samples")
+    say(os.path.isdir(mine) and not os.path.islink(mine), "MrSample's Samples is a real folder on the iPad (the mirror)")
+    if not os.path.isdir(os.path.dirname(a1s)):
+        print("NOT CHECKED samples between the iPad and Bo's Mac: MrSample is not on a1 (copy the Mac pack's into a1's modules)")
+    else:
+        os.makedirs(a1s, exist_ok=True)
+        wav = lambda tag: b"RIFF" + bytes(36) + ("pung sample %s %s" % (tag, stamp)).encode()
+        from_mac, from_ipad = "From the Mac %s.wav" % stamp, "From the iPad %s.wav" % stamp
+        open(os.path.join(a1s, from_mac), "wb").write(wav("mac"))
+        got = wait("the Mac's sample on the iPad", lambda: os.path.exists(os.path.join(mine, from_mac)), 180)
+        say(bool(got), "a sample put in MrSample's Samples on Bo's Mac is in the iPad's")
+        if os.path.isdir(mine):
+            open(os.path.join(mine, from_ipad), "wb").write(wav("ipad"))
+            got = wait("the iPad's sample on the Mac", lambda: os.path.exists(os.path.join(a1s, from_ipad)), 180)
+            say(bool(got), "a sample put in MrSample's Samples on the iPad is on Bo's Mac")
+    logp = os.path.join(G, "PungAppUITest", "pung.log")
+    said = open(logp, errors="replace").read() if os.path.exists(logp) else ""
+    say("/data/UserData is answered from" in said, "the Push's /data/UserData is answered on the iPad (the paths library)")
 finally:
     open(DONE, "w").write("done\n")
 

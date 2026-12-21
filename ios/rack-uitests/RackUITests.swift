@@ -86,6 +86,21 @@ final class RackUITests: XCTestCase {
         try audit("light welcome")
     }
 
+    /// the size of the Rack's units takes ONE press (the owner, build 11: "I have to click the size I want a couple of times
+    /// until it works": the bar was made again ten times a second with the level and the load, its open menu with it)
+    func testTheSizeTakesOnePress() {
+        let menu = app.descendants(matching: .any)["rack.density"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 180), "no size menu in the Rack's bar")
+        for size in ["Large", "Small", "One line", "Medium", "Auto"] {
+            menu.tap()
+            let item = app.buttons[size].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu did not open for \(size)")
+            sleep(1)   // (long enough for the bar to have been made again many times while the menu stands open)
+            item.tap()
+            XCTAssertTrue(until(3) { (menu.value as? String) == size }, "one press did not choose \(size): \(menu.value ?? "?")")
+        }
+    }
+
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name
@@ -678,9 +693,33 @@ final class RackUITests: XCTestCase {
         if certified.waitForExistence(timeout: 10), (certified.value as? String) == "1" { certified.tap(); sleep(1) }
         q.tap()
         q.typeText(name)
-        let take = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Take it in")).firstMatch   // (by its words: no identifier in a page)
+        // (what landed in the field, not what was meant: the simulator's typing left a stray "]" after the name and the
+        // finder searched for that - its own trace showed the stack found, then lost 0.85 s later, 2026-12-21)
+        // (it came two seconds after the typing: the field must hold exactly the name for three seconds running)
+        var steady = 0
+        for _ in 0..<12 where steady < 3 {
+            sleep(1)
+            let now = (q.value as? String) ?? ""
+            if now == name { steady += 1; continue }
+            steady = 0
+            print("take: the field says \(now.debugDescription), typed again")
+            q.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: now.count + 2))
+            q.typeText(name)
+        }
+        // (by its words: no identifier in a page; and the one in view: the Instruments section's finder, hidden, has
+        // its own "Take it in" rows)
+        let takes = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Take it in"))
+        let inView = { (0..<takes.count).map { takes.element(boundBy: $0) }.first { $0.isHittable } }
         // (the network is asked as the words are typed: the row comes when the members have answered)
-        guard take.waitForExistence(timeout: 120) else {
+        // (and the field is looked at again while the row is awaited: the stray "]" came up to four seconds late)
+        let fix = {
+            let now = (q.value as? String) ?? ""
+            if now != name && now != "" && now.hasPrefix(name) {
+                print("take: the field says \(now.debugDescription), put right")
+                q.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: now.count - name.count))
+            }
+        }
+        guard until(120, { fix(); return inView() != nil }), let take = inView() else {
             shot("sync take \(section): no row")
             let lines = web.debugDescription.split(separator: "\n").filter { $0.contains("Take") || $0.contains("Mara") || $0.contains("Button") }
             let a = XCTAttachment(string: lines.prefix(80).joined(separator: "\n")); a.name = "take \(section) elements"; a.lifetime = .keepAlways; add(a)
@@ -688,7 +727,8 @@ final class RackUITests: XCTestCase {
             return false
         }
         take.tap()
-        let here = web.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "on your Pungs")).firstMatch
+        // (taken: the row says "here", or "on your Pungs" while the player's other Pungs take it too)
+        let here = web.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "on your Pungs", "here")).firstMatch
         let ok = here.waitForExistence(timeout: 120)
         shot("sync take \(section) \(ok ? "taken" : "not taken")")
         return ok
