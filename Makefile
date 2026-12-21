@@ -48,6 +48,12 @@ vet:
 # the pictures the Modules page shows of each module's own interface (its
 # card and sheet): front panel, segments, band screens, from the probe
 # records and sounds kept in scripts/screens; shipped beside Pung (screens/)
+# each instrument's parameter table (src/paramtable.go), from the probe records the pictures are drawn from:
+# scripts/catalog-params.py names them in the catalog
+params:
+	rm -rf build/params
+	$(DOCKER) -w /w/src $(IMAGE) sh -c "PUNG_PARAMS=/w/build/params CGO_ENABLED=1 go test -count=1 -run 'TestWriteParamTables$$' ."
+
 screens:
 	rm -rf build/screens
 	$(DOCKER) -w /w/src $(IMAGE) sh -c "PUNG_CARD_SHOTS=/w/build/screens CGO_ENABLED=1 go test -count=1 -run 'TestCardShots$$' ."

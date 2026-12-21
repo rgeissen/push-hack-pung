@@ -117,11 +117,13 @@ type catalogEntry struct {
 	Assets json.RawMessage `json:"assets,omitempty"`
 	// UI: its screen file and its pictures on the Instruments page, by
 	// checksum (scripts/catalog-ui.py, catalogui.go)
-	UI          *catalogUI `json:"ui,omitempty"`
-	Subcategory string     `json:"subcategory,omitempty"`
-	Tags        []string   `json:"tags,omitempty"`
-	Released    string     `json:"released,omitempty"`
-	Updated     string     `json:"updated,omitempty"`
+	UI *catalogUI `json:"ui,omitempty"`
+	// Params: its parameter table, by checksum (scripts/catalog-params.py, paramtable.go)
+	Params      string   `json:"params,omitempty"`
+	Subcategory string   `json:"subcategory,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Released    string   `json:"released,omitempty"`
+	Updated     string   `json:"updated,omitempty"`
 	// Rev: Pung's packaging revision of this version (scripts/
 	// module-revisions.json; absent: 1). The module's own version says what
 	// its author released; this says Pung packed that release again (Surge
@@ -205,6 +207,8 @@ type modJob struct {
 
 type modMgr struct {
 	h *Host
+	// params: the instruments' parameter tables read so far (paramtable.go)
+	params paramTables
 
 	mu sync.Mutex
 	// packMu: one reading of the pack at a time (catalogPack). Two that overlap - the network's

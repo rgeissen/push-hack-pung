@@ -286,5 +286,8 @@ func (mm *modMgr) catalogPack(force bool) {
 	mm.local, mm.catSource, mm.packErr = local, source, servedErr
 	raw, _ := json.Marshal(map[string]any{"fetched": mm.catFetched, "url": url, "doc": doc})
 	writeFileAtomic(mm.path("catalog-cache.json"), raw)
-	go mm.syncUI(true) // (the interfaces this catalog brings: catalogui.go)
+	go func() {
+		mm.syncUI(true)     // (the interfaces this catalog brings: catalogui.go)
+		mm.syncParams(true) // (and its parameter tables: paramtable.go)
+	}()
 }

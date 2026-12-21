@@ -56,6 +56,8 @@ fi
 # catalog brings an instrument's interface with it (scripts/catalog-ui.py, src/catalogui.go). Before the
 # signature: the signature covers what it names.
 python3 scripts/catalog-ui.py "$SRC" || { echo "the interfaces could not be named: NOT published" >&2; exit 1; }
+# each instrument's parameter table, named the same way (scripts/catalog-params.py, src/paramtable.go)
+python3 scripts/catalog-params.py "$SRC" || { echo "the parameter tables could not be named: NOT published" >&2; exit 1; }
 # the pack is signed: a Pung takes it only with Pung's pack key (src/modpack.go).
 # The private half is the owner's (scripts/packsign keygen), in no repository.
 KEY="${PUNG_PACK_KEY:-$HOME/.config/pung/pack-signing.key}"
@@ -103,6 +105,12 @@ python3 -c 'import json,sys
 for e in json.load(open(sys.argv[1]))["modules"]:
     for s in sorted(set(((e.get("ui") or {}).get("files") or {}).values())): print(s + "  ui/" + s)' "$SRC/catalog.json" \
   | sort -u | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's interfaces do not match the catalog: catalog.json NOT published" >&2; exit 1; }
+# the parameter tables, the same way
+rsync -r --checksum -e "$SSH" "$SRC/params/" "$HOST:$DEST/params/"
+python3 -c 'import json,sys
+for e in json.load(open(sys.argv[1]))["modules"]:
+    if e.get("params"): print(e["params"] + "  params/" + e["params"])' "$SRC/catalog.json" \
+  | sort -u | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's parameter tables do not match the catalog: catalog.json NOT published" >&2; exit 1; }
 rm -f "$EARNED"
 # the signature just before the pack it signs: a Pung that reads between the
 # two finds them not matching and keeps what it has
@@ -119,8 +127,9 @@ c=json.load(open(sys.argv[1]))
 for e in c["modules"]:
     print(e["asset"])
     for s in set(((e.get("ui") or {}).get("files") or {}).values()): print("ui/" + s)
+    if e.get("params"): print("params/" + e["params"])
     if not e["source"]["archive"].startswith("http"): print(e["source"]["archive"])' "$SRC/catalog.json")
-  printf '%s\n' "$keep" | $SSH "$HOST" "cd $DEST && sort > .keep && (ls modules/* source/* ui/* 2>/dev/null | sort | comm -23 - .keep | while read -r f; do rm -f -- \"\$f\" && echo \"pruned \$f\"; done); rm -f .keep"
+  printf '%s\n' "$keep" | $SSH "$HOST" "cd $DEST && sort > .keep && (ls modules/* source/* ui/* params/* 2>/dev/null | sort | comm -23 - .keep | while read -r f; do rm -f -- \"\$f\" && echo \"pruned \$f\"; done); rm -f .keep"
 fi
 # pung.live's Modules page shows the same pack. The page is the site's (its
 # own repository, checked out at site/): without it the pack is published and

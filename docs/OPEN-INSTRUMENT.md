@@ -77,6 +77,12 @@ and a readable name or unit where a module's own cannot be shown.
 - A parameter has a **number** that is the same on every installation, in every host
   (`docs/SET-CONTRACT.md`): what a host stores against a control still points at it elsewhere.
 - New parameters are added at the end. One that is gone leaves its place empty.
+- **Every deployment knows them alike: the parameter table.** What Pung knows of an instrument's controls (each
+  one's key, number, name, type, range, unit, options, declared default, and what it is in the row: a knob, a switch,
+  a list, a stepper or a fact) is written down once per instrument and carried, signed, by the instrument catalog
+  (`src/paramtable.go`). Every Pung compares what its own module answers with it and says where it differs
+  (`GET /api/params`); a page or an app reads it (`GET /api/params/{id}`). It holds what a module declares, never a
+  value a player owns.
 - **A control may follow the sound**, where an instrument is several in one: Esspee's six keys are other
   controls with each of its 48 effects (a name, a range, a switch, one to six of them), a PLAYER's Pattern
   Name lists the patterns of the Style chosen. The module answers its controls anew (`chain_params`,

@@ -1690,6 +1690,13 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   dropped) is drawn on the deployment itself from its probe record (`src/screendraw.go`, a view of its own
   over a host with no devices: `TestDrawnPicturesTouchNothing`), once per version, 45 s after a start; on the
   owner's Push that was 16 of 157.
+- **The catalog carries each instrument's parameter table** (2026-12-21, the owner: "a standardized foundation table
+  for all the metadata across deployments"; `src/paramtable.go`): key, registry number, name, type, range, unit,
+  options, declared default, what it is in the row. Made by `make params` (from `scripts/screens/probes.json`, with the
+  code a deployment builds its model with) into `build/params/`, named by checksum in each entry (`"params"`) by
+  `scripts/catalog-params.py`, which `publish-catalog.sh` runs and which refuses tables older than the probes: **`make
+  params` before a catalog publish**. A Pung reads its release's copy or fetches it (`<data>/catalog-params/`), and
+  `GET /api/params` says for every installed instrument whether it answers as its table says. Never a probe's values.
 - **The pack key.** A served pack is taken only when signed with Pung's pack key: the public half is in
   `modpack.go`, the private one is the owner's (`~/.config/pung/pack-signing.key`, `scripts/packsign`), in no
   repository and no backup of this one. **Never make a new key**: every Pung in the world would refuse the

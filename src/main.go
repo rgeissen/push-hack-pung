@@ -256,6 +256,7 @@ func main() {
 	h.osUpdateRoutes(mux) // (before an Ableton update: osupdate.go)
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
+	h.paramRoutes(mux) // (each instrument's parameter table, and how this deployment's modules answer against it)
 	if onComputer && !onIOS {
 		// a device's frames and the Push's controls for the Max for Live devices (face.go, livewrap.go):
 		// a computer's alone. On a Push the page answers the whole home network, and anybody there could
