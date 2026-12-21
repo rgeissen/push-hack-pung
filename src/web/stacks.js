@@ -291,7 +291,7 @@
 
   function rowHTML(r) {
     const what = r.mods.map(nameOf).join(", ");
-    return `<article class="nb-row stk-row${S.sel === r.key ? " at" : ""}" data-key="${esc(r.key)}" role="option" aria-selected="${S.sel === r.key}" tabindex="-1">
+    return `<article class="nb-row stk-row${S.sel === r.key ? " at" : ""}" data-key="${esc(r.key)}" role="listitem"${S.sel === r.key ? ' aria-current="true"' : ""} tabindex="-1">
       <span class="nb-kind stack">${r.kind === "set" ? "Whole Set" : "One device"}</span>
       <span class="nb-name"><b>${esc(r.name)}</b><small>${esc(what)}</small></span>
       <span class="stk-num" title="${esc(plural(r.lines, r.linesWord))}">${r.kind === "set" ? r.lines : "–"}</span>
@@ -325,7 +325,7 @@
         </div>
         <div class="nb-pane">
           <div class="nb-cols stk-cols" aria-hidden="true"><span></span><span></span><span>Name</span><span class="num">Tracks</span><span class="num">Devices</span><span>Made on</span><span>Made</span><span>Who may have it</span><span>Plays here</span><span></span></div>
-          <div class="nb-scroll stk-scroll" style="height: auto"><div class="stk-rows" id="stk-rows" role="listbox" aria-label="The stacks kept here"></div></div>
+          <div class="nb-scroll stk-scroll" style="height: auto"><div class="stk-rows" id="stk-rows" role="list" aria-label="The stacks kept here"></div></div>
           <p class="nb-foot" id="stk-foot"></p>
         </div>
       </div>
@@ -443,7 +443,7 @@
     box.querySelectorAll(".stk-row").forEach((el) => (el.onclick = () => {
       S.sel = el.dataset.key;
       spot();
-      box.querySelectorAll(".stk-row").forEach((x) => { const on = x === el; x.classList.toggle("at", on); x.setAttribute("aria-selected", String(on)); });
+      box.querySelectorAll(".stk-row").forEach((x) => { const on = x === el; x.classList.toggle("at", on); if (on) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current"); });
       const sp = $("stk-spot");
       if (sp && sp.getBoundingClientRect().top < 0) sp.scrollIntoView({ behavior: "smooth", block: "start" });
     }));

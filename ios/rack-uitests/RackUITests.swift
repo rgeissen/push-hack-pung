@@ -655,7 +655,9 @@ final class RackUITests: XCTestCase {
         guard web.waitForExistence(timeout: 30) else { return false }
         // (each section of the page has its own Local | Global, and the hidden sections' are in the tree too: the one
         // in view is pressed)
-        let globals = web.buttons.matching(identifier: "Global")
+        // (by its words, whatever it reaches XCTest as: a button in the page has no identifier, and one with aria-pressed
+        // reaches it as a Switch)
+        let globals = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Global"))
         _ = until(20) { (0..<globals.count).contains { globals.element(boundBy: $0).isHittable } }
         if let global = (0..<globals.count).map({ globals.element(boundBy: $0) }).first(where: { $0.isHittable }) {
             global.tap()
@@ -670,17 +672,23 @@ final class RackUITests: XCTestCase {
             print("take: no network search in \(section): " + web.debugDescription.prefix(3000))
             return false
         }
+        // (the finder shows what pung.live certified first; another player's new preset is not: let go of it, as its
+        // own hint says, "let go of a filter")
+        let certified = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Certified by pung.live")).firstMatch
+        if certified.waitForExistence(timeout: 10), (certified.value as? String) == "1" { certified.tap(); sleep(1) }
         q.tap()
         q.typeText(name)
-        let take = web.buttons["Take it in"].firstMatch
+        let take = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Take it in")).firstMatch   // (by its words: no identifier in a page)
         // (the network is asked as the words are typed: the row comes when the members have answered)
         guard take.waitForExistence(timeout: 120) else {
             shot("sync take \(section): no row")
+            let lines = web.debugDescription.split(separator: "\n").filter { $0.contains("Take") || $0.contains("Mara") || $0.contains("Button") }
+            let a = XCTAttachment(string: lines.prefix(80).joined(separator: "\n")); a.name = "take \(section) elements"; a.lifetime = .keepAlways; add(a)
             print("take: no row in \(section): " + web.debugDescription.prefix(3000))
             return false
         }
         take.tap()
-        let here = web.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "on your Pungs")).firstMatch
+        let here = web.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "on your Pungs")).firstMatch
         let ok = here.waitForExistence(timeout: 120)
         shot("sync take \(section) \(ok ? "taken" : "not taken")")
         return ok

@@ -562,7 +562,7 @@ steps: the listing, the privacy answers, the age rating).
   does, and so may a host exporting a song): its spare buffers were 4096. They are as large as the host says it will
   ask now; the rack renders a large block in pieces as before. `ios/run-hosttest.sh` holds after the change.
   **Not seen**: Live with GarageBand or AUM on the owner's iPad (which host it is cannot be asked of iOS: "in a host").
-- **Build 10 (2026-12-21): Pung's own picture, a rack saved as a stack, chains that scroll, the player's switches.**
+- **Build 10 (uploaded 2026-12-20 19:51, 8292610): Pung's own picture, a rack saved as a stack, chains that scroll, the player's switches.**
   - *Pung's own picture* (the owner: "bringing in the pung corp identity to the app - welcome screen, pung animation, pung
     logo ... without introducing friction"; the mockups of 2026-12-20, https://claude.ai/artifact/Xe8XtWdNcVzcfnm8iwnfVq).
     The rule: the brand lives in the waits and adds none. **The ride** (`ios/app/LaunchRide.swift`) plays on the first
@@ -589,6 +589,16 @@ steps: the listing, the privacy answers, the age rating).
     in frames taken from outside the app (XCTest waits for an animation to end before its own screenshot).
     **Not taken from the mockups**: the Waiting board's riding mark as a rule for every Pung (a proposal that changes
     WAITING.md: the iPad's native Rack uses it, nothing else does), and the makers' side colours in the app's Presets.
+  - *Build 11 (2026-12-20, the same evening)*: what the sync check found after build 10. **Every result row of the
+    network's finder was ONE element for VoiceOver** ("Hear … Take it in About …"): the rows were ARIA options, whose
+    insides are presentational, so Hear, Take it in and About could not be pressed by VoiceOver on any Pung, nor on
+    pung.live's finder (at its next publish). The rows are list items now, the row the keys are on is the current one
+    (`network.js`, and the same in `stacks.js`). And the finder said "Nothing here answers that" while its certified
+    filter held back what was asked for: what the filter holds back is said first now. **The sync check, 15 of 18 held
+    on the stage**: the inner circle whole (13), and Mara's preset taken in through the iPad's own Presets page and on
+    to Bo's Mac by itself. **Not yet**: Mara's stack did not show in the iPad's Stacks finder within two minutes,
+    though the stage's network holds it (Bo's Mac finds it); being looked into. The test itself learned that a page's
+    buttons have no identifier and that `aria-pressed` reaches XCTest as a Switch.
   - *Save the rack* (the owner: "can you save a rack configuration as a stack?"): Save in the Rack's bar (⌘S), in the
     app and in every plugin instance. A sheet of Pung's own (iOS's alert read below Apple's contrast and text sizes):
     the rack's name offered, or its first Sound's ("Braids rack"); the racks kept here listed, a press takes a name;

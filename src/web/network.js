@@ -728,7 +728,10 @@
     const rate = o.ratings ? `<b>★ ${(o.stars || 0).toFixed(1)}</b><small>${o.ratings}</small>` : "";
     const have = o.kind === "module" ? "" : String(o.offers || 0);
     if (o.flags) what += ` · <span class="nb-flagged" title="Members flagged this">⚑ ${o.flags}</span>`;
-    return `<article class="nb-row${i === B.at ? " at" : ""}${on ? " on" : ""}" data-i="${i}" data-id="${esc(key)}" role="option" aria-selected="${i === B.at}">
+    // (a list item, not an option: ARIA makes everything inside an option presentational, so Hear, Take it in and About
+    // were one unpressable element for VoiceOver on every Pung and on pung.live; the iPad's sync check found it,
+    // 2026-12-20. The row the keys are on is the current one)
+    return `<article class="nb-row${i === B.at ? " at" : ""}${on ? " on" : ""}" data-i="${i}" data-id="${esc(key)}" role="listitem"${i === B.at ? ' aria-current="true"' : ""}>
       ${first}
       <span class="nb-name"><b>${cert(o)}${esc(name)}</b><small>${what}</small></span>
       <span class="nb-tagc">${leaf ? `<i style="background:var(${PL.hueVar(o.tags)})"></i>${esc(leaf)}` : ""}</span>
@@ -818,8 +821,10 @@
     if (B.said) return B.said;
     if (!PUBLIC && (!S.n || !S.n.member)) return "This deployment is not a member yet.";
     if (byYou() && !(B.q || B.module || B.tag || B.stars || B.days)) return (B.side && B.side.emptyYou) || "Nothing you made is shared yet.";
-    if (B.q || B.module || B.maker || B.tag || B.stars || B.days) return "Nothing here answers that. Try fewer words, or let go of a filter.";
+    // (what the certified filter holds back is said first: with words typed, "nothing answers that" hid a preset the
+    // network held and the finder had counted; the iPad's sync check met it, 2026-12-20)
     if (B.cert && B.rest) return "Nothing certified answers that. There is more that nobody at pung.live has looked at.";
+    if (B.q || B.module || B.maker || B.tag || B.stars || B.days) return "Nothing here answers that. Try fewer words, or let go of a filter.";
     if (!PUBLIC && B.plays && B.kind === "preset") return "No presets yet for the instruments installed here. Switch off “only what plays here” to see the rest.";
     if (PUBLIC) return "Nothing here yet. Players publish to the network from their own deployments, and what they offer appears here.";
     return "Nothing has been heard of yet. The members tell each other what they can answer as they meet; a moment after joining, this fills.";
