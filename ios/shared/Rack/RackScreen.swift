@@ -1,7 +1,7 @@
 // The Pung Rack on an iPad, as the owner chose it (2026-12-20, docs/PUNG-IOS.md). It opens on the Rack: every chain at
 // once (RackOverview, "Units", which replaced the Mixer); Keys shows every chain where it sits on the keyboard (RackKeys);
 // Chain is the chain you play ("Split": the chains on the left, a list read by VoiceOver and driven by a keyboard; its
-// signal path and its level on the right; its instrument's strip under both, at the whole width). In a narrow window (a host's
+// signal path, its instrument's strip and its level on the right; the list folds to a narrow one). In a narrow window (a host's
 // small plugin window) the list folds away and the chain is picked from the title, the iPad's own way.
 import SwiftUI
 import UIKit
@@ -15,9 +15,12 @@ struct RackScreen: View {
     @State private var adding: AddTarget?
     @State private var settings: RackChain?
     @State private var naming = false
-    /// the chain's device whose strip shows (its id; nil: its instrument), and whether its sounds show in place of it
-    @State private var shown: Int?
-    @State private var sounds = false
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// the list of chains folded, as the player last had it: upright (folded to begin with), and on its side
+    @AppStorage("pung.chains.folded.upright") private var foldedUpright = true
+    @AppStorage("pung.chains.folded.wide") private var foldedWide = false
+    @ScaledMetric(relativeTo: .subheadline) private var tileWidth: CGFloat = 100
     /// the keyboard to play under the Rack and Chain (RackPlayKeys): shown in the app, folded in a host's window, kept
     @AppStorage private var playKeys: Bool
 
@@ -63,27 +66,7 @@ struct RackScreen: View {
                         RackKeys(store: store)
                         foot
                     case .chain:
-                        // the list of chains always beside the chain, with no fold of its own (the owner, build 7: folded,
-                        // the Rack's own bar slid up behind the sections and Rack | Keys | Chain could not be reached; and
-                        // a second sidebar button beside the sections' was one too many). In a narrow window it is a stack
-                        NavigationSplitView(columnVisibility: .constant(.all)) {
-                            sidebar
-                                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 400)
-                                .toolbar(removing: .sidebarToggle)
-                        } detail: {
-                            if let c = store.chain(store.selection) {
-                                ChainDetail(store: store, chain: c, adding: $adding, settings: $settings, shown: $shown, sounds: $sounds)
-                            } else {
-                                ContentUnavailableView("No chain", systemImage: "square.stack.3d.up",
-                                                       description: Text("Add a chain, then an instrument to play in it."))
-                            }
-                        }
-                        .navigationSplitViewStyle(.balanced)
-                        // the instrument's strip, at the Rack's whole width: beside the list of chains it was a third as wide
-                        // on an upright iPad, and no finger met a control on it (2026-12-21)
-                        if let c = store.chain(store.selection), let d = c.device(shown) {
-                            StripDock(device: d, sounds: $sounds)
-                        }
+                        if width == .compact { stacked } else { beside }
                         if playKeys { dock }
                     }
                 }
@@ -109,12 +92,87 @@ struct RackScreen: View {
         .onDisappear { store.stop() }
     }
 
+    /// in a narrow window (a host's small plugin window) the chains are a list that leads into one, the iPad's own way
+    private var stacked: some View {
+        NavigationSplitView {
+            sidebar.toolbar(removing: .sidebarToggle).toolbar { ToolbarItem(placement: .secondaryAction) { moreMenu } }
+                .navigationTitle(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")
+        } detail: { detail }
+    }
+
+    /// the chains beside the chain that is played. The list folds to a narrow one (the owner, 2026-12-21, from a mockup):
+    /// every chain stays in it, one tap away, and the instrument's strip gets the room. The Rack's own bar above both never
+    /// moves (folded away whole, in build 7, the list took it along). Upright it starts folded: beside an open list the
+    /// strip is too small for a finger. What the player chooses is kept, for an upright iPad and one on its side apart.
+    private var beside: some View {
+        GeometryReader { g in
+            let upright = g.size.width < 900
+            let folded = upright ? foldedUpright : foldedWide
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 2) {
+                        if !folded {
+                            Text("Chains").font(.headline).padding(.leading, 14).accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 0)
+                            moreMenu
+                        }
+                        Button {
+                            withAnimation(still ? nil : .snappy(duration: 0.3)) { if upright { foldedUpright.toggle() } else { foldedWide.toggle() } }
+                        } label: {
+                            Image(systemName: folded ? "chevron.right.2" : "chevron.left.2").font(.body.weight(.semibold))
+                                .foregroundStyle(RackLook.sound).frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).hoverEffect()
+                        .accessibilityLabel(folded ? "Open the list of chains" : "Fold the list of chains")
+                        .accessibilityIdentifier("rack.chains.fold")
+                    }
+                    .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 2)
+                    if folded { narrow } else { sidebar }
+                }
+                .frame(width: folded ? min(150, tileWidth) : min(320, max(260, g.size.width * 0.42)))
+                .background(RackLook.panel)
+                RackLook.line.frame(width: 1)
+                detail.frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let c = store.chain(store.selection) {
+            ChainDetail(store: store, chain: c, adding: $adding, settings: $settings)
+        } else {
+            ContentUnavailableView("No chain", systemImage: "square.stack.3d.up",
+                                   description: Text("Add a chain, then an instrument to play in it."))
+        }
+    }
+
+    /// the list folded: each chain's name, its instrument and its level
+    private var narrow: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(store.chains) { c in
+                        Button { store.selection = c.id } label: { ChainTile(store: store, chain: c, on: c.id == store.selection) }
+                            .buttonStyle(.plain)
+                            .contextMenu { chainMenu(c) }
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+            }
+            SyncMark(open: openSync, small: true).tint(RackLook.fg).padding(.vertical, 12)
+        }
+    }
+
     private var sidebar: some View {
         List(selection: Binding(get: { store.selection }, set: { store.selection = $0 })) {
             Section {
                 ForEach(store.chains) { c in
                     ChainRow(store: store, chain: c)
                         .tag(c.id)
+                        // (Pung's own quiet ground under the chosen one, round as everything is: a list of its own has iOS's grey)
+                        .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(c.id == store.selection ? RackLook.raise2 : .clear).padding(.horizontal, 8).padding(.vertical, 2))
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 18))
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { Task { await store.delete(chain: c.id) } } label: { Label("Delete", systemImage: "trash") }
                             Button { Task { await store.duplicate(chain: c.id) } } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
@@ -129,7 +187,7 @@ struct RackScreen: View {
                 }
             }
         }
-        .listStyle(.sidebar)
+        .listStyle(.plain)
         // (Pung's own ground: iOS's sidebar grey under a chosen row left its grey words under Apple's contrast)
         .scrollContentBackground(.hidden)
         .background(RackLook.panel)
@@ -142,17 +200,17 @@ struct RackScreen: View {
             .background(RackLook.panel)
         }
         .tint(RackLook.raise2)   // (the chosen chain on a quiet ground: its words keep their own colours)
-        .navigationTitle(store.doc?.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Pung Rack")
-        .toolbar {
-            // what the keyboard reaches, for the eye too (the iPad lists them when ⌘ is held)
-            ToolbarItem(placement: .secondaryAction) {
-                Menu {
-                    Button { if let id = store.selection { adding = .device(id, .sound) } } label: { Label("Add an instrument", systemImage: "pianokeys") }
-                        .disabled(store.selection == nil)
-                    Button { if let id = store.selection { Task { await store.duplicate(chain: id) } } } label: { Label("Duplicate the chain", systemImage: "plus.square.on.square") }
-                        .disabled(store.selection == nil)
-                } label: { Label("More", systemImage: "ellipsis.circle") }
-            }
+    }
+
+    /// what the keyboard reaches, for the eye too (the iPad lists them when ⌘ is held)
+    private var moreMenu: some View {
+        Menu {
+            Button { if let id = store.selection { adding = .device(id, .sound) } } label: { Label("Add an instrument", systemImage: "pianokeys") }
+                .disabled(store.selection == nil)
+            Button { if let id = store.selection { Task { await store.duplicate(chain: id) } } } label: { Label("Duplicate the chain", systemImage: "plus.square.on.square") }
+                .disabled(store.selection == nil)
+        } label: {   // (a finger's target, not the three dots')
+            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
         }
     }
 
@@ -261,6 +319,34 @@ struct ChainRow: View {
     }
 }
 
+/// a chain in the folded list
+struct ChainTile: View {
+    let store: RackStore
+    let chain: RackChain
+    let on: Bool
+    private var level: Double { store.levels[chain.id] ?? 0 }   // (read here: the list is not made again with it)
+    var body: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(chain.name).font(.subheadline.weight(.semibold)).foregroundStyle(chain.mute ? RackLook.muted : RackLook.fg)
+                    .strikethrough(chain.mute)
+                Text(chain.instrument?.name ?? chain.devices.first?.name ?? "Empty").font(.caption2).foregroundStyle(chain.solo ? RackLook.live : RackLook.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)   // (a long name takes a second line, never cut)
+            Spacer(minLength: 0)
+            RackMeter(level: chain.mute ? 0 : level)
+        }
+        .padding(.leading, 9).padding(.trailing, 7).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .background(on ? RackLook.raise2 : .clear, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(RackText.spoken(chain))
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("rack.tile.\(chain.id)")
+    }
+}
+
 // ---- the chain you play --------------------------------------------------------------------------------------
 
 struct ChainDetail: View {
@@ -268,8 +354,8 @@ struct ChainDetail: View {
     let chain: RackChain
     @Binding var adding: AddTarget?
     @Binding var settings: RackChain?
-    @Binding var shown: Int?          // the device whose strip shows (its id); the instrument first
-    @Binding var sounds: Bool
+    @State private var shown: Int?          // the device whose strip shows (its id); the instrument first
+    @State private var sounds = false
 
     private var device: RackDevice? { chain.device(shown) }
 
@@ -278,11 +364,10 @@ struct ChainDetail: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 path
-                if device == nil { empty }
+                if let d = device { StripCard(device: d, sounds: $sounds) } else { empty }
                 level
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 20)
+            .padding(18)
         }
         .background(RackLook.ground)
         .navigationTitle(chain.name)
@@ -329,7 +414,7 @@ struct ChainDetail: View {
                 Image(systemName: "plus").font(.title3)
                 Text(k.title).font(.caption.monospaced().weight(.semibold))
             }
-            .frame(minWidth: k == .sound ? 120 : 64, minHeight: 76)
+            .frame(minWidth: k == .sound ? 120 : 80, minHeight: 76)
             .foregroundStyle(RackLook.kind(k.rawValue))
             .background(RoundedRectangle(cornerRadius: 12).strokeBorder(RackLook.line2, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
         }
@@ -353,7 +438,7 @@ struct ChainDetail: View {
             VStack(spacing: 10) {
                 Image(systemName: "pianokeys").font(.largeTitle)
                 Text("Choose an instrument for \(chain.name)").font(.headline)
-                Text("Its controls show under the chain, at the whole width.").font(.subheadline).foregroundStyle(RackLook.muted)
+                Text("Its controls show here.").font(.subheadline).foregroundStyle(RackLook.muted)
             }
             .frame(maxWidth: .infinity, minHeight: 180)
             .background(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line2, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
@@ -369,9 +454,9 @@ struct ChainDetail: View {
     }
 }
 
-/// an instrument's strip under the chain, at the Rack's whole width (site/docs/PANEL-STRIP.md): its name, the sound it has
-/// (a press: its sounds), Panel | Sounds, and the strip itself, six to one
-struct StripDock: View {
+/// an instrument's strip in its chain (site/docs/PANEL-STRIP.md): its name, the sound it has (a press: its sounds),
+/// Panel | Sounds, and the strip itself, six to one
+struct StripCard: View {
     let device: RackDevice
     @Binding var sounds: Bool
 
@@ -409,9 +494,9 @@ struct StripDock: View {
                     .overlay { Label { Text("Waking \(device.name)…") } icon: { PungWait(size: 18) }.foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark) }
             }
         }
-        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
-        .background(RackLook.panel)
-        .overlay(alignment: .top) { RackLook.line.frame(height: 1) }
+        .padding(12)
+        .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
     }
 }
 

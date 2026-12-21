@@ -46,6 +46,8 @@ final class SyncFacts: ObservableObject {
 struct SyncMark: View {
     @StateObject private var facts = SyncFacts()
     var open: (() -> Void)?
+    /// the symbol alone (the folded list of chains); its words are read out all the same
+    var small = false
     @State private var told = false
 
     var body: some View {
@@ -56,10 +58,10 @@ struct SyncMark: View {
             // a Label there kept to one line whatever it was told, so the symbol and the words stand side by side)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: facts.symbol)
-                Text(facts.words).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                if !small { Text(facts.words).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
             }
             .font(.subheadline)
-            .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())   // (a finger's target, not the words')
+            .frame(minWidth: 44, minHeight: 44, alignment: small ? .center : .leading).contentShape(Rectangle())   // (a finger's target, not the words')
         }
         .accessibilityLabel("Pung Sync: \(facts.words)")
         .accessibilityHint(open == nil ? "Says how this library is kept in step" : "Opens Setup's sharing")

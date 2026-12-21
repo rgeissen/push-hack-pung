@@ -186,6 +186,7 @@ final class RackUITests: XCTestCase {
 
 
         // duplicated from its row's menu
+        openChains()
         let row = app.cells.containing(.staticText, identifier: "Braids").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.press(forDuration: 1.2)
@@ -440,10 +441,8 @@ final class RackUITests: XCTestCase {
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Braids…"])
         waitForExpectations(timeout: 90)
         sleep(2)
-        // the strip stands under the chain, at the Rack's whole width, whatever the chain above it holds
         let win = app.windows.firstMatch.frame
         XCTAssertLessThan(panel.frame.maxY, win.maxY - 40, "the strip is not on screen: \(panel.frame) in \(win)")
-        XCTAssertGreaterThan(panel.frame.width, win.width * 0.6, "the strip has not the Rack's width: \(panel.frame) in \(win)")
         // then a drag on the panel, the way the view could still go (up): the instrument's, the view stays
         let before = panel.frame
         let on = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
@@ -510,6 +509,58 @@ final class RackUITests: XCTestCase {
         shot("8 the decay corner dragged")
         XCTAssertGreaterThan(apart(env0, crop(790, 20, 166, 84)), 0.01, "a drag on the envelope's corner did not move it")
         XCTAssertEqual(panel.frame.minY, view.minY, accuracy: 1, "a drag on the panel moved the view around it")
+    }
+
+    /// the list of chains open (its rows), or folded (its tiles)
+    func openChains(_ open: Bool = true) {
+        let fold = app.buttons["rack.chains.fold"]
+        XCTAssertTrue(fold.waitForExistence(timeout: 20), "the list of chains has no fold")
+        if (fold.label == "Fold the list of chains") != open { fold.tap(); sleep(1) }
+    }
+
+    /// the list of chains folds to a narrow one (the owner, 2026-12-21): the strip in the chain grows by what it gives up,
+    /// each chain is a press away in it, the Rack's bar stays where it is, and the next start has it as it was left
+    func testTheChainsFold() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        app.buttons["New chain"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap(); search.typeText("Amino")
+        app.descendants(matching: .any)["rack.add.amino"].firstMatch.tap()
+        let panel = app.webViews.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 60), "no strip for the new chain")
+        sleep(6)
+        let bar = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        openChains(true)
+        let wide = panel.frame.width, at = bar.frame
+        shot("fold 1 the chains open")
+        openChains(false)
+        shot("fold 2 the chains folded")
+        XCTAssertGreaterThan(panel.frame.width, wide + 120, "the strip did not get the room the folded list gives up")
+        XCTAssertEqual(bar.frame.minY, at.minY, accuracy: 1, "the Rack's bar moved with the list")
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'rack.tile.'"))
+        XCTAssertGreaterThan(tiles.count, 1, "the folded list has not every chain")
+        tiles.element(boundBy: 0).tap()
+        sleep(2)
+        XCTAssertTrue(tiles.element(boundBy: 0).isSelected, "a press in the folded list did not choose its chain")
+        shot("fold 3 another chain")
+        try audit("the chains folded")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        tiles.count > 0 ? () : openChains(false)
+        tiles.element(boundBy: tiles.count - 1).tap()
+        sleep(6)
+        shot("fold 4 on its side, folded")
+        openChains(true)
+        shot("fold 5 on its side, open")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180))
+        app.segmentedControls.buttons["Chain"].firstMatch.tap()
+        let fold = app.buttons["rack.chains.fold"]
+        XCTAssertTrue(fold.waitForExistence(timeout: 20))
+        XCTAssertEqual(fold.label, "Open the list of chains", "the list was left folded and came back open")
     }
 
     /// an instrument as a strip (site/docs/PANEL-STRIP.md): Amino's cards: a tap on a card gives the row its controls, a

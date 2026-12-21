@@ -410,9 +410,14 @@ steps: the listing, the privacy answers, the age rating).
   `/api/rack/modules`, a chain moved with `to` (`TestAChainMovesToItsNewPlace`). **Seen in the simulator** with four
   chains (screenshots). Not yet: duplicating a chain, the pictures in the add sheet (asked of `/screens`, not seen),
   Stage's pages stacked under the panel (the panel shows one page at a time, with its own tabs), VoiceOver walked by ear.
-- **The strip under the chain (2026-12-21).** An instrument's panel is a strip (`docs/overrides.md`, "In a strip") and
-  stands under the list of chains and the chain, at the Rack's whole width (`StripDock`), with the instrument's name, the
-  sound it has and Panel | Sounds over it. It was in the chain's own column: 370 points wide on an upright iPad.
+- **The strip in its chain, and a list of chains that folds (2026-12-21; the owner's choice, from a mockup).** An
+  instrument's panel is a strip (`docs/overrides.md`, "In a strip") in the chain's own column (`StripCard`). Beside the
+  open list it is 380 points wide on an upright iPad, too small for a finger, so the list folds to a narrow one
+  (`RackScreen.beside`, `ChainTile`): every chain stays in it with its instrument and its level, one press away, and the
+  strip has 600 points there, 944 on an iPad on its side, more with the sections folded too. Upright it starts folded;
+  what the player chooses is kept, upright and on its side apart. The Rack's own bar never moves with it (build 7's fold
+  took it along: the two columns are Pung's own now, no split view of iOS's, which only a narrow window still uses).
+  `testTheChainsFold`.
   **The sounds' search opens the iPad's keyboard**: a page's field that nobody sees gets none in a web view, so the page
   says it wants one (`type`) and the app's own view takes the keyboard (`TypedKeys`), again a moment later, since the
   web view takes the hands back after the touch; and while the keyboard is up the page leaves the focus alone until the
