@@ -79,10 +79,21 @@ func gripsAt(gs []picGrip, x, y int) []picGrip {
 }
 
 // gripAt: the grip a press at x, y takes hold of: the nearest point within
-// rad, else the zone it is in (the last drawn: it lies on top)
+// rad, else the zone it is in (the last drawn: it lies on top), else the
+// nearest handle of a zone beside it (a fader's cap, pressed just off it)
 func gripAt(gs []picGrip, x, y, rad float64) (picGrip, bool) {
+	pt := image.Pt(int(math.Floor(x)), int(math.Floor(y)))
+	in := -1
+	for i, g := range gs {
+		if !g.Zone.Empty() && pt.In(g.Zone) {
+			in = i
+		}
+	}
 	best, bd := -1, rad*rad
 	for i, g := range gs {
+		if in >= 0 && i != in && !g.Zone.Empty() {
+			continue // (another zone's handle, near this one's edge)
+		}
 		dx, dy := g.X-x, g.Y-y
 		if d := dx*dx + dy*dy; d <= bd {
 			best, bd = i, d
@@ -91,11 +102,8 @@ func gripAt(gs []picGrip, x, y, rad float64) (picGrip, bool) {
 	if best >= 0 {
 		return gs[best], true
 	}
-	pt := image.Pt(int(math.Floor(x)), int(math.Floor(y)))
-	for i := len(gs) - 1; i >= 0; i-- {
-		if !gs[i].Zone.Empty() && pt.In(gs[i].Zone) {
-			return gs[i], true
-		}
+	if in >= 0 {
+		return gs[in], true
 	}
 	return picGrip{}, false
 }
@@ -368,6 +376,13 @@ func (w *winView) grabAt(ev winEvent, zone string, seg int, segMode string) bool
 		return true
 	}
 	u.mu.Unlock()
+	if zone == "tab" { // a strip's card: its tab is the row's from here on (strip.go)
+		u.mu.Lock()
+		if seg != u.strip.tab {
+			u.stripGo(seg)
+		}
+		u.mu.Unlock()
+	}
 	if zone == "seg" {
 		if segMode == "" {
 			w.press(push3.CCScreenTopN(segmentsButton)) // SEGMENTS, then the one the point is in

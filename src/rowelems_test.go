@@ -23,7 +23,8 @@ func TestTheRowSaysWhatEachControlIs(t *testing.T) {
 		{paramMeta{Type: "enum", Options: []string{"Only"}}, rowFact},
 		{paramMeta{Type: "bool"}, rowSwitch},
 		{paramMeta{Type: "int", Min: 0, Max: 1}, rowSwitch},
-		{paramMeta{Type: "int", Min: 1, Max: 16, Step: 1}, rowStepper},
+		{paramMeta{Type: "int", Min: 1, Max: 6, Step: 1}, rowStepper},
+		{paramMeta{Type: "int", Min: 1, Max: 16, Step: 1}, rowKnob},
 		{paramMeta{Type: "int", Min: -24, Max: 24, Step: 1}, rowKnob},
 		{paramMeta{Type: "int", Min: 0, Max: 3, Labels: []string{"A", "B", "C", "D"}}, rowList},
 		{paramMeta{Type: "int", Min: 0, Max: 127}, rowKnob},
@@ -41,7 +42,7 @@ push.compartment({ id: "band", label: "Band", keys: ["cut", "res", "env", "vol",
 `
 
 // rowRig: a window's view in the strip look on a page Pung draws, its controls each another element: cut a switch,
-// res a list of five, env a stepper 1..8, vol a fact, x a knob
+// res a list of five, env a stepper 1..7, vol a fact, x a knob
 func rowRig(t *testing.T) (*winView, *surface, position) {
 	t.Helper()
 	u := segView(t, rowScreen)
@@ -51,7 +52,7 @@ func rowRig(t *testing.T) (*winView, *surface, position) {
 	cm := u.meta["live|seg"]
 	cm.Params["cut"].Type, cm.Params["cut"].Options = "enum", []string{"Off", "On"}
 	cm.Params["res"].Type, cm.Params["res"].Options = "enum", []string{"LP", "HP", "BP", "Notch", "Comb"}
-	cm.Params["env"].Type, cm.Params["env"].Min, cm.Params["env"].Max, cm.Params["env"].Step = "int", 1, 8, 1
+	cm.Params["env"].Type, cm.Params["env"].Min, cm.Params["env"].Max, cm.Params["env"].Step = "int", 1, 7, 1
 	cm.Params["vol"].ReadOnly = true
 	p, _, _ := u.currentBank()
 	u.vals[u.valKey(p, "cut")], u.vals[u.valKey(p, "res")], u.vals[u.valKey(p, "env")] = "Off", "HP", "4"
@@ -61,6 +62,11 @@ func rowRig(t *testing.T) (*winView, *surface, position) {
 	rowFrame(t, w)
 	return w, u, p
 }
+
+// cellX: the middle of the strip's i-th cell, rowMid the middle of its element
+func cellX(i int) float64 { return stripPad + (float64(i)+0.5)*stripCellW }
+
+const rowMid = rowCY
 
 func rowFrame(t *testing.T, w *winView) {
 	t.Helper()
@@ -87,46 +93,46 @@ func tap(w *winView, x, y float64) {
 func TestATapDoesWhatTheElementSays(t *testing.T) {
 	w, u, p := rowRig(t)
 	val := func(k string) string { u.mu.Lock(); defer u.mu.Unlock(); return u.vals[u.valKey(p, k)] }
-	col := func(i int) float64 { return float64(i*colW + colW/2) }
+	col := cellX
 	// the switch
-	tap(w, col(0), 80)
+	tap(w, col(0), rowMid)
 	if got := val("cut"); got != "On" {
 		t.Fatalf("a tap on the switch: %q", got)
 	}
-	tap(w, col(0), 80)
+	tap(w, col(0), rowMid)
 	if got := val("cut"); got != "Off" {
 		t.Fatalf("a tap on the switch again: %q", got)
 	}
 	// a press that moves is a drag, not a tap: the switch is turned as an encoder turns it, never turned over by the tap
-	w.input(winEvent{E: "down", X: col(0), Y: 80, Clicks: 1})
-	w.input(winEvent{E: "move", X: col(0), Y: 70, DY: -10})
-	w.input(winEvent{E: "up", X: col(0), Y: 70})
+	w.input(winEvent{E: "down", X: col(0), Y: rowMid, Clicks: 1})
+	w.input(winEvent{E: "move", X: col(0), Y: rowMid - 10, DY: -10})
+	w.input(winEvent{E: "up", X: col(0), Y: rowMid - 10})
 	if got := val("cut"); got != "Off" {
 		t.Fatalf("a short drag on the switch turned it over as a tap would: %q", got)
 	}
 	// the stepper: plus at its right, minus at its left, nothing in its middle
-	tap(w, col(2)+40, 80)
+	tap(w, col(2)+40, rowMid)
 	if got := val("env"); got != "5" {
 		t.Fatalf("plus: %q", got)
 	}
-	tap(w, col(2)-40, 80)
-	tap(w, col(2)-40, 80)
+	tap(w, col(2)-40, rowMid)
+	tap(w, col(2)-40, rowMid)
 	if got := val("env"); got != "3" {
 		t.Fatalf("minus twice: %q", got)
 	}
-	tap(w, col(2), 80)
+	tap(w, col(2), rowMid)
 	if got := val("env"); got != "3" {
 		t.Fatalf("a tap in the stepper's middle stepped it: %q", got)
 	}
 	// a fact and a knob: a tap does nothing
 	x0 := val("x")
-	tap(w, col(3), 80)
-	tap(w, col(4), 80)
+	tap(w, col(3), rowMid)
+	tap(w, col(4), rowMid)
 	if val("x") != x0 || u.pick != nil {
 		t.Fatalf("a tap on a fact or a knob did something: x %q, list %v", val("x"), u.pick != nil)
 	}
 	// the list: opened, its options pressed where they are drawn, the one chosen closes it
-	tap(w, col(1), 80)
+	tap(w, col(1), rowMid)
 	if u.pick == nil || u.pick.key != "res" {
 		t.Fatal("a tap on a list did not open it")
 	}
@@ -149,15 +155,15 @@ func TestATapDoesWhatTheElementSays(t *testing.T) {
 		t.Fatalf("the option pressed: %q, the list still open %v", got, u.pick != nil)
 	}
 	// Escape closes it; so does a press off the options; neither changes anything
-	tap(w, col(1), 80)
+	tap(w, col(1), rowMid)
 	rowFrame(t, w)
 	w.input(winEvent{E: "key", K: "Escape", On: true, X: -1, Y: -1})
 	if u.pick != nil {
 		t.Fatal("Escape did not close the list")
 	}
-	tap(w, col(1), 80)
+	tap(w, col(1), rowMid)
 	rowFrame(t, w)
-	tap(w, 900, 130)
+	tap(w, 900, 100)
 	if u.pick != nil || val("res") != "Notch" {
 		t.Fatalf("a press off the options: open %v, %q", u.pick != nil, val("res"))
 	}
@@ -165,7 +171,7 @@ func TestATapDoesWhatTheElementSays(t *testing.T) {
 	u.mu.Lock()
 	u.look = lookPush
 	u.mu.Unlock()
-	tap(w, col(0), 80)
+	tap(w, col(0), rowMid)
 	if got := val("cut"); got != "Off" {
 		t.Fatalf("a tap turned a switch over in the Push's look: %q", got)
 	}
@@ -182,7 +188,7 @@ func TestALongListOpensAtItsOption(t *testing.T) {
 	}
 	u.vals[u.valKey(p, "res")] = "Wave 90"
 	u.mu.Unlock()
-	tap(w, float64(colW+colW/2), 80)
+	tap(w, cellX(1), rowMid)
 	rowFrame(t, w)
 	u.mu.Lock()
 	pk := u.pick
@@ -259,8 +265,7 @@ func TestWindowEveryElement(t *testing.T) {
 			u.mu.Lock()
 			p, _, bk := u.currentBank()
 			keys := append([]string(nil), u.encKeys(bk)...)
-			panel := u.takeoverComp(p, bk) != nil
-			drawn := u.rowDrawn
+			panel := u.strip.panel
 			u.mu.Unlock()
 			for i, key := range keys {
 				m := cm.Params[key]
@@ -277,9 +282,9 @@ func TestWindowEveryElement(t *testing.T) {
 				before, known := u.vals[vk]
 				u.mu.Unlock()
 				kind := rowKindOf(m)
-				x, y := float64(i*colW+colW/2), 80.0
+				x, y := cellX(i), rowMid
 				if panel {
-					y = 120
+					x, y = float64(i*colW+colW/2), 120
 				}
 				if kind == rowStepper {
 					x += 40
@@ -292,7 +297,7 @@ func TestWindowEveryElement(t *testing.T) {
 				u.mu.Lock()
 				after, pick, view := u.vals[vk], u.pick, u.view
 				u.mu.Unlock()
-				shown := panel || drawn[i]
+				const shown = true
 				switch {
 				case view != "chain":
 					t.Fatalf("%s: a tap left the device's pages (%q)", where, view)

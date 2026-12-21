@@ -1,7 +1,7 @@
 // The Pung Rack on an iPad, as the owner chose it (2026-12-20, docs/PUNG-IOS.md). It opens on the Rack: every chain at
 // once (RackOverview, "Units", which replaced the Mixer); Keys shows every chain where it sits on the keyboard (RackKeys);
 // Chain is the chain you play ("Split": the chains on the left, a list read by VoiceOver and driven by a keyboard; its
-// signal path, its instrument's own panel at the whole width, its level on the right). In a narrow window (a host's
+// signal path and its level on the right; its instrument's strip under both, at the whole width). In a narrow window (a host's
 // small plugin window) the list folds away and the chain is picked from the title, the iPad's own way.
 import SwiftUI
 import UIKit
@@ -15,6 +15,9 @@ struct RackScreen: View {
     @State private var adding: AddTarget?
     @State private var settings: RackChain?
     @State private var naming = false
+    /// the chain's device whose strip shows (its id; nil: its instrument), and whether its sounds show in place of it
+    @State private var shown: Int?
+    @State private var sounds = false
     /// the keyboard to play under the Rack and Chain (RackPlayKeys): shown in the app, folded in a host's window, kept
     @AppStorage private var playKeys: Bool
 
@@ -69,13 +72,18 @@ struct RackScreen: View {
                                 .toolbar(removing: .sidebarToggle)
                         } detail: {
                             if let c = store.chain(store.selection) {
-                                ChainDetail(store: store, chain: c, adding: $adding, settings: $settings)
+                                ChainDetail(store: store, chain: c, adding: $adding, settings: $settings, shown: $shown, sounds: $sounds)
                             } else {
                                 ContentUnavailableView("No chain", systemImage: "square.stack.3d.up",
                                                        description: Text("Add a chain, then an instrument to play in it."))
                             }
                         }
                         .navigationSplitViewStyle(.balanced)
+                        // the instrument's strip, at the Rack's whole width: beside the list of chains it was a third as wide
+                        // on an upright iPad, and no finger met a control on it (2026-12-21)
+                        if let c = store.chain(store.selection), let d = c.device(shown) {
+                            StripDock(device: d, sounds: $sounds)
+                        }
                         if playKeys { dock }
                     }
                 }
@@ -260,17 +268,17 @@ struct ChainDetail: View {
     let chain: RackChain
     @Binding var adding: AddTarget?
     @Binding var settings: RackChain?
-    @State private var shown: Int?          // the device whose panel shows (its id); the instrument first
-    @State private var sounds = false
+    @Binding var shown: Int?          // the device whose strip shows (its id); the instrument first
+    @Binding var sounds: Bool
 
-    private var device: RackDevice? { chain.devices.first { $0.id == shown } ?? chain.instrument ?? chain.devices.first }
+    private var device: RackDevice? { chain.device(shown) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 path
-                if let d = device { panel(d) } else { empty }
+                if device == nil { empty }
                 level
             }
             .padding(.horizontal, 24)
@@ -340,41 +348,12 @@ struct ChainDetail: View {
         Button(role: .destructive) { Task { await store.remove(d) } } label: { Label("Remove", systemImage: "trash") }
     }
 
-    private func panel(_ d: RackDevice) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(d.name).font(.title3.weight(.bold))
-                if let s = d.sound, !s.isEmpty { Text(s).font(.subheadline).foregroundStyle(RackLook.soft) }
-                Spacer()
-                Picker("Show", selection: $sounds) {
-                    Text("Panel").tag(false)
-                    Text("Sounds").tag(true)
-                }
-                .pickerStyle(.segmented).frame(width: 200)
-            }
-            if d.n >= 0 {
-                PanelView(device: d.n, sounds: sounds, name: d.name)
-                    .aspectRatio(6, contentMode: .fit)
-                    .background(RackLook.screen, in: RoundedRectangle(cornerRadius: 10))
-                    .id(d.n)
-            } else {
-                RoundedRectangle(cornerRadius: 10).fill(RackLook.screen).aspectRatio(6, contentMode: .fit)
-                    .overlay { Label { Text("Waking \(d.name)…") } icon: { PungWait(size: 18) }.foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark) }
-            }
-            Text("Touch its controls as you would a hardware panel; its pages, sounds and Pung's modulation are in it. A controller mapped by the host turns its first eight controls.")
-                .font(.footnote).foregroundStyle(RackLook.muted)
-        }
-        .padding(14)
-        .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
-    }
-
     private var empty: some View {
         Button { adding = .device(chain.id, .sound) } label: {
             VStack(spacing: 10) {
                 Image(systemName: "pianokeys").font(.largeTitle)
                 Text("Choose an instrument for \(chain.name)").font(.headline)
-                Text("Its panel shows here, at the whole width.").font(.subheadline).foregroundStyle(RackLook.muted)
+                Text("Its controls show under the chain, at the whole width.").font(.subheadline).foregroundStyle(RackLook.muted)
             }
             .frame(maxWidth: .infinity, minHeight: 180)
             .background(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line2, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
@@ -387,6 +366,52 @@ struct ChainDetail: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(RackLook.panel, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(RackLook.line))
+    }
+}
+
+/// an instrument's strip under the chain, at the Rack's whole width (site/docs/PANEL-STRIP.md): its name, the sound it has
+/// (a press: its sounds), Panel | Sounds, and the strip itself, six to one
+struct StripDock: View {
+    let device: RackDevice
+    @Binding var sounds: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text(device.name).font(.title2.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                if let s = device.sound, !s.isEmpty {
+                    Button { sounds.toggle() } label: {
+                        HStack(spacing: 7) {
+                            Circle().fill(RackLook.live).frame(width: 7, height: 7)
+                            Text(s).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(RackLook.muted)
+                        }
+                        .foregroundStyle(RackLook.fg)
+                        .padding(.horizontal, 13).frame(minHeight: 36)
+                        .background(RackLook.raise, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(s), the sound it has").accessibilityHint("Shows its sounds")
+                }
+                Spacer(minLength: 8)
+                Picker("Show", selection: $sounds) {
+                    Text("Panel").tag(false)
+                    Text("Sounds").tag(true)
+                }
+                .pickerStyle(.segmented).frame(width: 200)
+            }
+            if device.n >= 0 {
+                PanelView(device: device.n, sounds: sounds, name: device.name)
+                    .aspectRatio(6, contentMode: .fit)
+                    .id(device.n)
+            } else {
+                RoundedRectangle(cornerRadius: 12).fill(RackLook.screen).aspectRatio(6, contentMode: .fit)
+                    .overlay { Label { Text("Waking \(device.name)…") } icon: { PungWait(size: 18) }.foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark) }
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
+        .background(RackLook.panel)
+        .overlay(alignment: .top) { RackLook.line.frame(height: 1) }
     }
 }
 

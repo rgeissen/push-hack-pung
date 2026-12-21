@@ -43,10 +43,12 @@ private struct PanelWeb: UIViewRepresentable {
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         w.configuration.userContentController.addUserScript(first)
         w.configuration.userContentController.add(context.coordinator, name: "drawn")
+        w.configuration.userContentController.add(context.coordinator, name: "type")
+        context.coordinator.keys.web = w
+        w.addSubview(context.coordinator.keys)
         w.scrollView.isScrollEnabled = false
         w.scrollView.bounces = false
-        w.layer.cornerRadius = 10
-        w.layer.masksToBounds = true
+        w.backgroundColor = .clear   // (a strip is a card with round corners of its own: src/strip.go)
         w.accessibilityLabel = "The instrument's panel"
         w.addGestureRecognizer(context.coordinator.holder)
         load(w, context.coordinator)
@@ -74,6 +76,8 @@ private struct PanelWeb: UIViewRepresentable {
         /// begins with every drag on the panel and takes nothing from the page (it only holds them). Without it, turning
         /// a control scrolled the chain's view with it (the owner on his iPad, build 5, 2026-12-20)
         let holder = UIPanGestureRecognizer()
+        /// what brings the iPad's keyboard up for the sounds' search, and hands the page what it writes
+        let keys = TypedKeys()
         private var held = Set<ObjectIdentifier>()
         init(drawn: Binding<Bool>) {
             self.drawn = drawn
@@ -96,12 +100,19 @@ private struct PanelWeb: UIViewRepresentable {
         // (the page's own touches go on as they are)
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+            if m.name == "type" {   // (the search field pressed, or left: src/web/window.js, typing)
+                let on = (m.body as? Bool) ?? false
+                DispatchQueue.main.async { self.keys.wanted = on }
+                return
+            }
             DispatchQueue.main.async { self.drawn.wrappedValue = true }
         }
     }
 
     static func dismantleUIView(_ w: WKWebView, coordinator: Shown) {
         w.configuration.userContentController.removeScriptMessageHandler(forName: "drawn")   // (it holds the coordinator)
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "type")
+        coordinator.keys.resignFirstResponder()
     }
 
     private var key: String { "\(device)" }   // (a new device is a new page; its sounds are a switch in it)
@@ -111,6 +122,37 @@ private struct PanelWeb: UIViewRepresentable {
         c.sounds = sounds
         DispatchQueue.main.async { c.drawn.wrappedValue = false }
         w.load(URLRequest(url: URL(string: "pung://pung/window.html?n=\(device)\(sounds ? "&sounds=1" : "")")!))
+    }
+}
+
+/// The iPad's keyboard for the panel's page: a page's own field gets none here unless one sees it, and the strip draws its
+/// search field itself. This view, which nobody sees, is what the keyboard types into; each letter is the page's.
+final class TypedKeys: UIView, UIKeyInput {
+    weak var web: WKWebView?
+    /// the keyboard is wanted: taken at once, and again when the web view has taken the hands back, which it does for
+    /// itself just after the touch that asked for it
+    var wanted = false {
+        didSet {
+            guard wanted else { resignFirstResponder(); return }
+            for t in [0, 0.12, 0.35] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
+                    guard let self, self.wanted, !self.isFirstResponder else { return }
+                    self.becomeFirstResponder()
+                }
+            }
+        }
+    }
+    override var canBecomeFirstResponder: Bool { true }
+    var hasText: Bool { true }
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var autocorrectionType: UITextAutocorrectionType = .no
+    var spellCheckingType: UITextSpellCheckingType = .no
+    var returnKeyType: UIReturnKeyType = .search
+    func insertText(_ text: String) { for ch in text { send(String(ch)) } }
+    func deleteBackward() { send("Backspace") }
+    private func send(_ k: String) {
+        guard let d = try? JSONSerialization.data(withJSONObject: [k]), let j = String(data: d, encoding: .utf8) else { return }
+        web?.evaluateJavaScript("window.pungWindow && window.pungWindow.typed(\(j)[0])")
     }
 }
 

@@ -18,13 +18,13 @@ package main
 //          frame  {defs, drop, ops}   a frame (oprec.go, opFrame)
 //          host   {op, i, v}          with host=1: a value for the host to set as its own gesture
 //                                     (begin, set, end: the plugin's channel, app.js hostSay)
-//          hit    {top, bot, enc, segs}  what is under the pointer where, whenever it changes: which
+//          hit    {top, bot, enc, segs, press, grab, turn, type}  what is under the pointer where, whenever it changes: which
 //                                     upper and lower buttons do something, which columns hold a
 //                                     control, a panel's sections. For the pointer's shape only:
 //                                     what a press does is decided here, not there.
 //   POST /api/devices/{n}/window/input             what the pointer and the keys did:
 //          {"e": "down"|"move"|"up"|"wheel"|"key"|"leave", "x", "y" (on the 960 x 160 grid),
-//           "dy" (the pointer's or the wheel's way, in the window's own points), "b" (button),
+//           "dx", "dy" (the pointer's or the wheel's way, in the window's own points), "b" (button),
 //           "clicks", "k" (the key), "on" (it went down), "shift", "meta", "ctrl"}
 //
 // Where things are on the screen is the Push's own layout: eight columns,
@@ -102,6 +102,7 @@ type winView struct {
 	// (a tap on a switch, a stepper or a list: rowelems.go)
 	tapX, tapY       float64
 	tapMoved, tapOne bool
+	axis             int // the way a drag of a control goes mostly: 0 not settled, 1 across, 2 up (strip.go, way)
 	wheelAcc         float64
 	jogAcc           float64
 	// host: the parameters a gesture of the host's is open for (key -> its number there)
@@ -123,6 +124,7 @@ const (
 	// gives one option a step and no more than eleven a second, so that a
 	// spin skips no word; a pointer's way is its measure, not its speed.)
 	winPickPx      = 14.0
+	stripDragPx    = 1.8 // a strip's knob: its whole range is 180 points, up or across
 	winPickWheelPx = 40.0
 	// panelKnobsY: on a front panel the sections end here at the latest and
 	// the controls' row begins (every shipped panel: its segments' rects)
@@ -281,13 +283,23 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 	}
 	if u.view == "sounds" && u.sb != nil { // the sounds' list has no buttons' rows: it is pressed where things are
 		press = u.swPress()
-		b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH})
+		said := map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH}
+		if sb := u.sb; sb.strip && sb.tv == nil && sb.cv == nil && sb.menu == nil { // the search field: where a touch screen's keyboard opens
+			f, x := sb.ssField()
+			f.Max.X -= x.Dx()
+			said["type"] = [4]int{f.Min.X, f.Min.Y, f.Dx(), f.Dy()}
+		}
+		b, _ := json.Marshal(said)
 		return b
 	}
 	if u.tagShown() {
 		for _, r := range u.tagR {
 			press = append(press, [4]int{r.Min.X, r.Min.Y, r.Dx(), r.Dy()})
 		}
+	}
+	if u.strip.on && !u.assignActive() { // a strip: its places are what it drew (strip.go)
+		b, _ := json.Marshal(u.stripPlaces(press, grips))
+		return b
 	}
 	for i := 0; i < 8; i++ {
 		top[i] = u.leds[uint16(push3.CCScreenTopN(i))] != 0 && i != 0
@@ -427,6 +439,7 @@ type winEvent struct {
 	E      string  `json:"e"`
 	X      float64 `json:"x"`
 	Y      float64 `json:"y"`
+	DX     float64 `json:"dx"`
 	DY     float64 `json:"dy"`
 	B      int     `json:"b"`
 	Rad    float64 `json:"rad"` // how near a picture's point a press takes hold of it, on the grid (a finger's more than a mouse's)
@@ -608,8 +621,12 @@ func (w *winView) input(ev winEvent) {
 	tag, onTag := u.soundTagAt(x, y)
 	sounds := u.view == "chain" && u.open && u.hasSounds()
 	zone, i := u.winZone(x, y)
+	strip := u.look == lookStrip && u.strip.on && u.view == "chain" && !u.assignActive()
+	if strip {
+		zone, i = u.strip.at(ev.X, ev.Y)
+	}
 	pickHere := zone == "enc" && u.pickAt(i)
-	deeper := u.asg.on || u.segMode != "" || u.inner
+	deeper := u.asg.on || !strip && u.segMode != "" || u.inner
 	panel := u.segPanel() != nil || func() bool { p, _, b := u.currentBank(); return u.takeoverComp(p, b) != nil }()
 	segMode := u.segMode
 	u.mu.Unlock()
@@ -631,6 +648,9 @@ func (w *winView) input(ev winEvent) {
 		}
 		if zone != "top" && zone != "bot" && w.grabAt(ev, zone, i, segMode) {
 			break // a picture's point: dragged, or (a double click) put back
+		}
+		if strip && u.stripPress(zone, i) { // a tab, a compartment, the list of them
+			break
 		}
 		if ev.Clicks >= 2 && zone == "" && panel && sounds && x >= 0 && y >= topH && y < panelKnobsY {
 			// a double click on a front panel's picture: the sounds (a column of Pung's pages is its
@@ -666,6 +686,7 @@ func (w *winView) input(ev winEvent) {
 			}
 			w.dragEnc, w.dragAcc, w.dragPick = i, 0, pickHere
 			w.tapX, w.tapY, w.tapMoved, w.tapOne = ev.X, ev.Y, false, ev.Clicks <= 1
+			w.axis = 0
 			w.touch(i, true)
 		}
 	case "move":
@@ -675,13 +696,17 @@ func (w *winView) input(ev winEvent) {
 		if w.grab != nil {
 			w.grabMove(ev)
 		} else if w.dragEnc >= 0 && w.dragPick {
-			w.dragAcc -= ev.DY / winPickPx
+			w.dragAcc += w.way(ev) / winPickPx
 			var n int
 			if n, w.dragAcc = whole(w.dragAcc); n != 0 {
 				w.pick(w.dragEnc, n)
 			}
 		} else if w.dragEnc >= 0 {
-			w.dragAcc -= ev.DY / winDragPx
+			px := winDragPx
+			if strip {
+				px = stripDragPx
+			}
+			w.dragAcc += w.way(ev) / px
 			var n int
 			if n, w.dragAcc = whole(w.dragAcc); n != 0 {
 				w.turn(push3.CCEncoderN(w.dragEnc), n)

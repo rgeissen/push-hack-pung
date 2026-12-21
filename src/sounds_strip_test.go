@@ -86,6 +86,7 @@ func TestTheBrowsersStripLookFits(t *testing.T) {
 		img := newFrame()
 		recBegin(img).strip = true
 		u.mu.Lock()
+		u.drawSounds(img) // (the first drawing says which look it is in)
 		hits := len(u.swHits())
 		boxes := spy(func() { u.drawSounds(img) })
 		u.mu.Unlock()

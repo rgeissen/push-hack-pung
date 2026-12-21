@@ -353,7 +353,7 @@ function panel(g, v) {
 
   // the body: the sound's number and name, which page of how many
   var ps = v.$pages || [], pg = ps.length > 1 ? String(ps[page] || P.label).toUpperCase() + "   " + (page + 1) + "/" + ps.length : "";
-  if (v.$segmode) pg = active ? "SEGMENT: " + SEG_SECTION[active] : "SEGMENTS";
+  if (v.$segmode && v.$segmode !== "page") pg = active ? "SEGMENT: " + SEG_SECTION[active] : "SEGMENTS";
   g.text(v.$segmode ? 720 : 950, 15, pg, BODY_INK, 1);
   var nm = txt(v, "preset_name");
   if (nm) g.text(112, 15, (known(v, "preset") ? "#" + (num(v, "preset", 0) + 1) + "  " : "") + nm.toUpperCase(), BODY_INK, -1, v.$segmode ? 420 : 560);

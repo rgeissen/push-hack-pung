@@ -394,12 +394,12 @@ function row(g, v, machine) {
 // ---- segments: the machine's pages, where they sit on the panel --------------------------------
 function lfoKeys(n) { var o = []; for (var i = 1; i <= 8; i++) o.push("lfo" + n + "_" + i); return o; }
 var SEGMENTS = [
-  { id: "synth", label: "Synth", rect: [12, 24, 206, 74], keys: ["machine", "syn1", "syn2", "syn3", "syn4", "syn5", "syn6", "syn7"] },
-  { id: "amp", label: "Amp", rect: [222, 24, 204, 74], keys: ["amp1", "amp2", "amp3", "amp4", "amp5", "amp6", "amp7", "amp8"] },
-  { id: "filter", label: "Filter", rect: [430, 24, 218, 74], keys: ["flt1", "flt2", "flt3", "flt4", "flt5", "flt6", "flt7", "flt8"] },
-  { id: "lfo1", label: "LFO 1", rect: [664, 8, 288, 29], keys: lfoKeys(1) },
-  { id: "lfo2", label: "LFO 2", rect: [664, 39, 288, 29], keys: lfoKeys(2) },
-  { id: "lfo3", label: "LFO 3", rect: [664, 70, 288, 29], keys: lfoKeys(3) }
+  { id: "synth", label: "Synth", rect: [12, 24, 206, 74], keys: ["machine", "syn1", "syn2", "syn3", "syn4", "syn5", "syn6", "syn7"], card: { weight: 206, draw: synthCard, keys: SYN } },
+  { id: "amp", label: "Amp", row: rowOf, rect: [222, 24, 204, 74], keys: ["amp1", "amp2", "amp3", "amp4", "amp5", "amp6", "amp7", "amp8"], card: { weight: 204, draw: ampCard } },
+  { id: "filter", label: "Filter", row: rowOf, rect: [430, 24, 218, 74], keys: ["flt1", "flt2", "flt3", "flt4", "flt5", "flt6", "flt7", "flt8"], card: { weight: 218, draw: windowCard } },
+  { id: "lfo1", label: "LFO 1", rect: [664, 8, 288, 29], keys: lfoKeys(1), card: { weight: 288, label: "LFO", draw: lfosCard, keys: lfoKeys(1).concat(lfoKeys(2), lfoKeys(3)) } },
+  { id: "lfo2", label: "LFO 2", rect: [664, 39, 288, 29], keys: lfoKeys(2), card: { with: "lfo1" } },
+  { id: "lfo3", label: "LFO 3", rect: [664, 70, 288, 29], keys: lfoKeys(3), card: { with: "lfo1" } }
 ];
 // the active page: Pung draws the bar above it; its legend on the LCD lit
 function segLit(v, id) { return v.$segmode === "segment" && v.$segment === id; }
@@ -416,8 +416,174 @@ for (var l0 = 1; l0 <= 3; l0++) for (var n1 = 1; n1 <= 16; n1++) ALL_LFO.push("l
 
 // Pung's default pages in the mono voice's blue-white LCD
 push.theme({ ground: LCD_BG, panel: LCD_BG, ink: LCD, dim: LCD_DIM, rule: LCD_DIM, faint: LCD_FAINT, accent: LCD, knob: "pointer" });
+// ---- in a strip (a device's window: an iPad, a computer): its compartments as cards in Pung's colours --------------------
+// docs/overrides.md, "Cards". The machine's four-letter names stay on the LCD; a strip has the room to write them out.
+var LONG = { UNIL: "Unison level", UNIW: "Unison width", UNIX: "Unison mix", SUBX: "Sub mix", SUB1: "Sub 1", SUB2: "Sub 2", TUNE: "Tune",
+  PW: "Pulse width", PWAD: "PW mod depth", PWRS: "PW mod rate", PCH2: "Pitch 2", PCH3: "Pitch 3", PCH4: "Pitch 4", WAVE: "Wave", CHRL: "Chorus level",
+  CHRW: "Chorus width", MOD: "Modulation", MSRC: "Mod source", MFRQ: "Mod pitch", WP: "Wave position", WPM: "Position mod", WPRS: "Position rate",
+  SYNC: "Sync", SFRQ: "Sync pitch", "1FRQ": "Op 1 ratio", "1FIN": "Op 1 fine", "1FB": "Op 1 feedback", "1ENV": "Op 1 envelope", "2FRQ": "Op 2 ratio",
+  "2VOL": "Op 2 level", TONE: "Tone", BRITE: "Brightness", STACK: "Stack", SUBPW: "Sub width", SUBO: "Sub octave", DRIFT: "Drift", FOLD: "Fold",
+  BITS: "Bit depth", NOISE: "Noise", ASYM: "Asymmetry", SUB: "Sub", LEV1: "Level 1", LEV2: "Level 2", LEV3: "Level 3", LEV4: "Level 4", RING: "Ring mod",
+  MODMX: "Mod mix", CHAOS: "Chaos", WAVE2: "Wave 2", BLEND: "Blend", DETUN: "Detune", OCT: "Octave", "2FINE": "Op 2 fine", "2FB": "Op 2 feedback",
+  "3FRQ": "Op 3 ratio", "3LVL": "Op 3 level" };
+var CYAN = "#3cc8e6", INK = "#eef0f2", QUIET = "#9aa1ab", LOW = "#6b727b", TRACK = "#262a30";
+var DEST_LONG = { PITCH: "pitch", FBASE: "filter base", FWID: "filter width", VOL: "volume", PAN: "pan", DIST: "distortion", TUNE: "tune" };
+function destName(d) { return DEST_LONG[d] || d.toLowerCase(); }
+// what the row says: the machine's own eight by the machine, and every value as one reads it ("626 ms", "Free")
+var WORDS = { CENTR: "Center", UNI: "One way", BI: "Both ways", SQR: "Square", RAND: "Random", TRI: "Triangle", PULS: "Pulse", NOIS: "Noise", TRIG: "Trigger", ONE: "One shot" };
+function rowOf(v, keys) {
+  var m = machineOf(v);
+  return keys.map(function (k) {
+    if (k === "machine" || /^lfo\d_1$/.test(k) || pid(k) < 0) return null;
+    var syn = /^syn\d/.test(k), c = syn ? abbrev(k, m) : "";
+    if (c === "-") return { name: "-" };
+    var x = known(v, k) ? valueOf(k, iv(v, k, 0), m) : "", u = /^([+-]?[\d.]+)(HZ|K|MS|S|ST|C|DB|BIT)$/.exec(x);
+    if (!u && /^[A-Z]{3,}$/.test(x)) x = WORDS[x] || x.charAt(0) + x.slice(1).toLowerCase();
+    if (/^X[\d\/]+$/.test(x)) x = "x" + x.slice(1);
+    return { name: syn ? LONG[c] || c : "", value: u ? u[1] : x, unit: u ? { HZ: "Hz", K: "kHz", MS: "ms", S: "s", ST: "st", C: "ct", DB: "dB", BIT: "bit" }[u[2]] : "" };
+  });
+}
+function synthCard(g, v) {
+  var m = machineOf(v), W = g.w, top = 3, bot = g.h - 14, per = W / 3.3, t = v.$touched || "", s = [], i, x;
+  for (i = 1; i <= 16; i++) s[i] = liveIv(v, "syn" + i, 0);
+  var line = function (pts, main, a) { g.poly(pts, main ? 1.6 : 0.9, main ? (/^syn/.test(t) ? "slot" : v.$on ? INK : "#c9ced4") : a, main ? { glow: v.$on ? 1 : 0.6 } : {}); };
+  if (m <= 1) { // the stack: the voices around the centre one, as far apart as the width, as loud as the level
+    var lvl = s[1] / 127, wid = s[2] / 127, pw = 0.05 + 0.9 * s[5] / 127;
+    for (var k = 6; k >= 0; k--) {
+      var o = (k % 2 ? 1 : -1) * Math.ceil(k / 2), off = o * wid * 0.2 * per, pts = [];
+      if (k && lvl <= 0) continue;
+      for (x = -per + off; x < W + per; x += per) {
+        if (m === 1) pts.push([x, bot], [x, top + Math.abs(o) * 1.6], [x + per * pw, top + Math.abs(o) * 1.6], [x + per * pw, bot]);
+        else pts.push([x, bot], [x + per, top + Math.abs(o) * 1.6]);
+      }
+      var a = Math.round(255 * (0.12 + 0.5 * lvl * (1 - Math.abs(o) / 4)));
+      line(pts, k === 0, CYAN + (a < 16 ? "0" : "") + a.toString(16));
+    }
+    var sub = (m === 0 ? s[5] + s[6] : s[3] + s[4]) / 254;
+    if (sub > 0) { var sp = [], sh = Math.max(3, 9 * sub); for (x = 0; x < W; x += 2 * per) sp.push([x, g.h - 2], [x, g.h - 2 - sh], [Math.min(W, x + per), g.h - 2 - sh], [Math.min(W, x + per), g.h - 2]); g.poly(sp, 1.2, CYAN); }
+    g.ring(Math.max(4, Math.min(W - 4, W * 0.1 + iv(v, "syn2", 0) / 127 * W * 0.8)), bot - iv(v, "syn1", 0) / 127 * (bot - top), t === "syn1" || t === "syn2");
+    g.grip(0, 0, W, g.h - 10, { across: "syn2", up: "syn1" });
+  } else if (m === 2) { // the ensemble: the root and the three pitches over it, as loud as each is
+    for (i = 0; i < 4; i++) {
+      var on = i === 0 || valueOf("syn" + i, iv(v, "syn" + i, 0), 2) !== "OFF", lv = i === 0 ? 1 : (known(v, "syn" + (8 + i)) ? s[8 + i] / 127 : 1), y = 7 + i * 14.4, bx = 56;
+      g.text(0, y + 3, i === 0 ? "Root" : "Pitch " + (i + 1), on ? INK : LOW, -1);
+      g.bar(bx, y - 2.1, W - bx - 38, 4.2, on ? lv : 0, CYAN);
+      g.text(W, y + 3, i === 0 ? "0st" : valueOf("syn" + i, iv(v, "syn" + i, 0), 2), on ? QUIET : LOW, 1);
+      if (i) g.grip(0, Math.round(y - 7), W, 14, { across: "syn" + i });
+    }
+  } else if (m === 3) { // the SID's wave, at its width
+    var wv = band(s[4], 5), pp = W / 3, q = [], w2 = 0.05 + 0.9 * s[1] / 127;
+    if (wv === 4) for (i = 0; i <= 60; i++) q.push([i * W / 60, top + (i * 7919) % (bot - top)]);
+    else for (i = 0; i < 3; i++) {
+      var a0 = i * pp;
+      if (wv === 0) q.push([a0, bot], [a0 + pp / 2, top]); else if (wv === 1) q.push([a0, bot], [a0 + pp, top]); else q.push([a0, bot], [a0, top], [a0 + pp * w2, top], [a0 + pp * w2, bot]);
+    }
+    if (wv < 4) q.push([W, bot]);
+    line(q, true);
+    g.grip(0, 0, W, g.h, { across: "syn1", up: "syn4" });
+  } else if (m === 4) { // DigiPRO's 32 waves: the one playing
+    var lit = band(s[1], 32), set = band(iv(v, "syn1", 0), 32), bw = W / 32;
+    for (i = 0; i < 32; i++) g.bar(i * bw + 0.7, i === lit ? 8 : 20, bw - 1.6, i === lit ? g.h - 16 : g.h - 40, 0, TRACK);
+    g.bar(lit * bw + 0.7, 8, bw - 1.6, g.h - 16, 1, CYAN);
+    if (set !== lit) g.bar(set * bw + 0.7, 20, bw - 1.6, g.h - 40, 1, "slot");
+    g.grip(0, 0, W, g.h, { across: "syn1", travel: W });
+  } else { // FM+: the operators and their ratios
+    var ops = [["Op 1", "syn1", ""], ["Op 2", "syn5", "syn6"], ["Op 3", "syn11", "syn12"]], ow = (W - 12) / 3;
+    for (i = 0; i < 3; i++) {
+      var ox = i * (ow + 6), lvo = ops[i][2] ? s[+ops[i][2].slice(3)] / 127 : 1;
+      g.bar(ox, 12, ow, 8, 0, TRACK); g.bar(ox, 12, ow, 8, lvo, i ? CYAN : "slot");
+      g.text(ox, 34, ops[i][0], QUIET, -1);
+      g.value(ox + ow, 35, FM_RATIO[band(s[+ops[i][1].slice(3)], 32)], INK, 1);
+      g.grip(Math.round(ox), 4, Math.round(ow), 40, ops[i][2] ? { up: ops[i][1], across: ops[i][2] } : { up: ops[i][1] });
+    }
+    g.text(0, 54, "Feedback", QUIET, -1); g.bar(66, 48.9, W - 66, 4.2, s[3] / 127, CYAN);
+    g.grip(0, 44, W, 16, { across: "syn3", travel: W - 66 });
+  }
+  g.tag(MACHINES[m]);
+}
+function ampCard(g, v) {
+  g.envelope(0, 0, g.w, g.h, { attack: "amp1", hold: "amp2", decay: "amp3", sustain: 0, release: "amp4" });
+  g.tag(valueOf("amp1", iv(v, "amp1", 0), 0) + " \u00b7 " + valueOf("amp3", iv(v, "amp3", 0), 0));
+}
+// the filter: the window between its two edges, its Qs their peaks; dashed where the knobs have it, when the sound moves it
+function windowCard(g, v) {
+  var W = g.w, base = g.h - 1, top = 24, span = W - 8, t = v.$touched || "";
+  var X = function (n) { return 4 + n / 127 * span; };
+  var shape = function (b, w, a, z) {
+    var h = X(b), l = X(Math.min(127, b + w)), qa = 2 + a / 127 * 16, qz = 2 + z / 127 * 16;
+    return [[Math.max(0, h - 7), base], [h + 2, top - qa], [h + 6, top], [Math.max(h + 7, l - 6), top], [Math.max(h + 8, l - 2), top - qz], [Math.min(W, l + 7), base]];
+  };
+  var b = iv(v, "flt1", 0), w = iv(v, "flt2", 127), live = shape(liveIv(v, "flt1", 0), liveIv(v, "flt2", 127), liveIv(v, "flt3", 0), liveIv(v, "flt4", 0));
+  g.area(live, base, CYAN);
+  if (moved(v, "flt1") || moved(v, "flt2")) g.poly(shape(b, w, iv(v, "flt3", 0), iv(v, "flt4", 0)), 1.1, "slot", { dash: 2.6 });
+  g.poly(live, 1.6, v.$on ? INK : "#c9ced4", { glow: v.$on ? 1 : 0.6 });
+  var lp = X(Math.min(127, b + w));
+  g.ring(X(b) + 3, top, t === "flt1"); g.ring(lp - 3, top - (2 + iv(v, "flt4", 0) / 127 * 16), t === "flt2" || t === "flt4");
+  var mid = Math.round((X(b) + lp) / 2), x0 = Math.max(0, Math.round(X(b)) - 18), x1 = Math.min(W, Math.round(lp) + 18); // (each edge from the window's middle outward)
+  g.grip(x0, 0, mid - x0, g.h, { across: "flt1", up: "flt3", travel: span });
+  g.grip(mid, 0, x1 - mid, g.h, { across: "flt2", up: "flt4", travel: span });
+  g.tag("Q " + iv(v, "flt3", 0) + " / " + iv(v, "flt4", 0));
+}
+function filterEnvCard(g, v) {
+  g.envelope(0, 0, g.w, g.h, { attack: "flt5", decay: "flt6", sustain: 0 });
+  g.tag(valueOf("flt5", iv(v, "flt5", 0), 0) + " \u00b7 " + valueOf("flt6", iv(v, "flt6", 0), 0));
+}
+// the three LFOs in one card: each row its segment, its wave running, where it goes and how far
+function lfosCard(g, v) {
+  for (var n = 1; n <= 3; n++) {
+    var L = lfoInfo(v, n), y = (n - 1) * 19.9, p = "lfo" + n + "_", me = v.$segment === "lfo" + n, ww = Math.round(g.w * 0.36);
+    if (me) g.fill(-4, Math.round(y), g.w + 8, 19, "#262b31");
+    g.text(0, y + 12.6, "LFO " + n, L.on ? INK : LOW, -1);
+    g.lfo(38, y - 5, ww, 29, { shape: LFO_PUNG[L.wave], rate: clamp01((L.perBeat * 4 - 1) / 4), trig: L.trig > 0 });
+    g.text(38 + ww + 9, y + 12.6, L.on ? destName(L.dest) + " \u00b7 " + Math.round(L.depth / 1.27) + "%" : "Off", L.on ? CYAN : LOW, -1, g.w - 47 - ww);
+    g.segment("lfo" + n, -6, y, g.w + 12, 19);
+    g.grip(0, Math.round(y), g.w, 19, { across: p + "5", up: p + "7", travel: 130 });
+  }
+  g.tag("To where");
+}
+function lfoCard(n) {
+  return function (g, v) {
+    var L = lfoInfo(v, n), p = "lfo" + n + "_";
+    g.lfo(0, 0, g.w, g.h, { shape: LFO_PUNG[L.wave], rate: clamp01((L.perBeat * 4 - 1) / 4), trig: L.trig > 0 });
+    g.grip(0, 0, g.w, g.h, { across: p + "5", up: p + "7" });
+    g.tag(L.on ? "To " + destName(L.dest) + " \u00b7 " + Math.round(L.depth / 1.27) + "%" : "Off");
+  };
+}
+function levelsCard(rows, tag) { // names and bars, one under the other
+  return function (g, v) {
+    var t = v.$touched || "", x = 84, w = g.w - x, step = Math.min(20, g.h / rows.length);
+    for (var i = 0; i < rows.length; i++) {
+      var k = rows[i][1], y = step * (i + 0.5), f = clamp01(fr(v, k, 0)), c = t === k ? "slot" : CYAN;
+      g.text(0, y + 3, rows[i][0], t === k ? INK : QUIET, -1, x - 8);
+      if (rows[i][2]) { g.bar(x, y - 2.1, w, 4.2, 0, TRACK); g.line(x + w / 2, y, x + w * f, y, 4.2, c); g.line(x + w / 2, y - 4, x + w / 2, y + 4, 1, LOW); }
+      else g.bar(x, y - 2.1, w, 4.2, f, c);
+      if (moved(v, k)) g.line(x + w * nowOf(v, k), y - 4.4, x + w * nowOf(v, k), y + 4.4, 2, CYAN);
+      g.grip(0, Math.round(y - step / 2), g.w, Math.round(step), { across: k, travel: w });
+    }
+    g.tag(tag);
+  };
+}
+// the equalizer: a bell at its frequency, as high as its gain
+function eqCard(g, v) {
+  var mid = g.h / 2, f = iv(v, "fx1", 64) / 127, gn = (iv(v, "fx2", 64) - 64) / 64, q = 0.06 + 0.16 * (1 - iv(v, "fx9", 64) / 127), pts = [], t = v.$touched || "";
+  for (var i = 0; i <= 120; i++) { var u = i / 120, d = (u - f) / q; pts.push([u * g.w, mid - gn * (mid - 5) * Math.exp(-d * d)]); }
+  g.line(0, mid, g.w, mid, 0.9, "#33393f");
+  g.area(pts, mid, CYAN); g.poly(pts, 1.6, v.$on ? INK : "#c9ced4", { glow: v.$on ? 1 : 0.6 });
+  g.ring(Math.max(4, Math.min(g.w - 4, f * g.w)), mid - gn * (mid - 5), t === "fx1" || t === "fx2");
+  g.grip(0, 0, g.w, g.h, { across: "fx1", up: "fx2" });
+  g.tag(valueOf("fx1", iv(v, "fx1", 0), 0) + " \u00b7 " + valueOf("fx2", iv(v, "fx2", 64), 0));
+}
+function delayCard(g, v) { // the echoes: as loud as the send, each quieter by the feedback, as far apart as the time
+  var send = iv(v, "fx4", 0) / 127, fb = iv(v, "fx6", 0) / 127, gap = g.w * (0.03 + 0.17 * iv(v, "fx5", 0) / 127), h = send * (g.h - 8);
+  g.line(0, g.h - 3, g.w, g.h - 3, 0.9, "#33393f");
+  for (var x = 6; x < g.w - 4 && h > 1.2; x += gap) { g.line(x, g.h - 3, x, g.h - 3 - h, 3.2, CYAN); h *= fb; }
+  if (send <= 0.004) g.text(g.w / 2, g.h / 2 + 3, "Nothing sent to it", LOW, 0);
+  g.grip(0, 0, g.w, g.h, { across: "fx5", up: "fx4" });
+  g.tag(valueOf("fx5", iv(v, "fx5", 0), 0) + " \u00b7 send " + Math.round(send * 100) + "%");
+}
+
 push.compartment({
-  id: "machine", label: "Machine", front_panel: true, segments: SEGMENTS, draws_segments: true,
+  id: "machine", label: "Machine", front_panel: true, segments: SEGMENTS, draws_segments: true, cards: true, row: rowOf,
   pages: [
     { label: "Synth", keys: SYN.slice(0, 8) },
     { label: "Synth +", keys: SYN.slice(8) },
@@ -449,7 +615,9 @@ push.compartment({
 // over the rest, the distortion's curve, the level, where it sits, the glide
 push.compartment({
   id: "amp", label: "Amp",
-  pages: [{ label: "Amp", keys: AMPK.slice(0, 8) }, { label: "Amp +", keys: AMPK.slice(8) }],
+  pages: [{ label: "Amp", keys: AMPK.slice(0, 8), card: [{ weight: 560, label: "Envelope", draw: ampCard },
+    { weight: 360, label: "Output", draw: levelsCard([["Distortion", "amp5"], ["Volume", "amp6"], ["Pan", "amp7", true]], "After the envelope") }] },
+    { label: "Amp +", keys: AMPK.slice(8), card: { with: "Amp" } }],
   extra_keys: AMPK,
   screen: function (g, v) {
     var t = v.$touched || "";
@@ -487,7 +655,8 @@ push.compartment({
 // the envelope itself (over its knobs)
 push.compartment({
   id: "filter", label: "Filter",
-  pages: [{ label: "Filter", keys: FLTK.slice(0, 8) }, { label: "Filter +", keys: FLTK.slice(8) }],
+  pages: [{ label: "Filter", keys: FLTK.slice(0, 8), card: [{ weight: 600, draw: windowCard }, { weight: 320, label: "Its envelope", draw: filterEnvCard }] },
+    { label: "Filter +", keys: FLTK.slice(8), card: { with: "Filter" } }],
   extra_keys: ["flt1", "flt2", "flt3", "flt4", "flt5", "flt6", "flt7", "flt8", "flt11", "flt13", "flt14"],
   screen: function (g, v) {
     var t = v.$touched || "";
@@ -502,8 +671,9 @@ push.compartment({
 });
 
 push.compartment({
-  id: "effect", label: "Effect",
-  pages: [{ label: "Effect", keys: FXK.slice(0, 8) }, { label: "Effect +", keys: FXK.slice(8) }]
+  id: "effect", label: "Effect", row: rowOf,
+  pages: [{ label: "Effect", keys: FXK.slice(0, 8), card: [{ weight: 460, label: "EQ", draw: eqCard, keys: ["fx9"] }, { weight: 460, label: "Delay", draw: delayCard }] },
+    { label: "Effect +", keys: FXK.slice(8), card: { with: "Effect" } }]
 });
 
 // LFO 1-3: all three at once, the page's own lit: what each moves, how deep,
@@ -512,12 +682,12 @@ function lfoPages() {
   var out = [];
   for (var n = 1; n <= 3; n++) {
     var ks = ALL_LFO.filter(function (k) { return k.indexOf("lfo" + n + "_") === 0; });
-    out.push({ label: "LFO " + n, keys: ks.slice(0, 8) }, { label: "LFO " + n + " +", keys: ks.slice(8) });
+    out.push({ label: "LFO " + n, keys: ks.slice(0, 8), card: { weight: 306, draw: lfoCard(n) } }, { label: "LFO " + n + " +", keys: ks.slice(8), card: { with: "LFO " + n } });
   }
   return out;
 }
 push.compartment({
-  id: "lfo", label: "LFO",
+  id: "lfo", label: "LFO", row: rowOf,
   pages: lfoPages(),
   extra_keys: ALL_LFO,
   screen: function (g, v) {

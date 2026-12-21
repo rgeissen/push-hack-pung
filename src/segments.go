@@ -243,6 +243,11 @@ func segList(c *ovCompartment) []any {
 // $tab the active one. Caller holds u.mu.
 func (u *surface) applySegInfo(info map[string]any, comp *ovCompartment) {
 	c, s := u.segSync()
+	if c == nil && u.look == lookStrip && comp != nil && comp.takeover {
+		info["$segmode"] = "page" // a strip's foot is Pung's on a page too: the panel's row in its tighter form
+		info["$tabs"], info["$tab"] = make([]string, 8), -1
+		return
+	}
 	if c == nil || c != comp {
 		return
 	}

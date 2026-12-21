@@ -65,6 +65,9 @@ var actionNames = [8]string{"COLLECT", "SAVE", "SAVE AS", "RENAME", "DELETE", "C
 const auditionAfter = 150 * time.Millisecond
 
 type sbState struct {
+	strip bool    // it is drawn as a strip (sounds_strip.go): its own rows, columns and places
+	drag  *ssDrag // a press held on one of a strip's lists
+
 	dev       *device
 	key       string // the selection it was opened for (liveKey)
 	source    int
@@ -193,7 +196,7 @@ func (u *surface) openSounds() {
 		u.say("PRESETS ARE FOR PUNG DEVICES")
 		return
 	}
-	u.sb = &sbState{dev: d, key: u.liveKey, source: srcFactory, level: lvSound}
+	u.sb = &sbState{dev: d, key: u.liveKey, source: srcFactory, level: lvSound, strip: u.look == lookStrip && u.win != nil}
 	u.view = "sounds"
 	lib := u.h.sounds
 	go func() {

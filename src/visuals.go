@@ -29,6 +29,10 @@ func mixColor(c color.NRGBA, t float64) color.NRGBA {
 // shape is what the hand turns, the dot is what the sound does.
 func drawEnvelope(img *image.NRGBA, r image.Rectangle, e envShape, sc color.NRGBA) {
 	P := palOf(e.Pal)
+	if rc := recOf(img); rc != nil && rc.strip {
+		cardEnvelope(img, rc, r, e, sc)
+		return
+	}
 	fg, accent := P.fg, sc
 	if !e.Known {
 		fg, accent = P.dim, P.dim
@@ -147,9 +151,12 @@ func drawEnvelope(img *image.NRGBA, r image.Rectangle, e envShape, sc color.NRGB
 			disc(img, x, y, rad, cMod)
 		}
 	}
-	// the stage bar: one segment per drawn segment, exactly as wide; lit
-	// while a note's dot is in it, outlined in the slot's color while one of
-	// its knobs is touched
+	envStageBar(img, e, pts, base, lit, accent, P)
+}
+
+// envStageBar: the stage bar under an envelope (Labels): one segment per drawn segment, exactly as wide; lit while a
+// note's dot is in it, outlined in the slot's color while one of its knobs is touched
+func envStageBar(img *image.NRGBA, e envShape, pts []envPt, base float64, lit map[int]bool, accent color.NRGBA, P *palette) {
 	if e.Labels {
 		by, bh := int(base)+4, 13
 		for i := 1; i < len(pts); i++ {

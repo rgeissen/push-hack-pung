@@ -423,8 +423,7 @@ final class RackUITests: XCTestCase {
     }
 
     /// a drag that starts on an instrument's panel turns its control and moves nothing else: the chain's view around it
-    /// stays where it is (build 5 scrolled it with every turn: the owner on his iPad, 2026-12-20). With the largest text,
-    /// so that the view can scroll at all; a drag beside the panel shows it does.
+    /// stays where it is (build 5 scrolled it with every turn: the owner on his iPad, 2026-12-20)
     func testADragOnThePanelIsTheInstruments() throws {
         let newChain = app.buttons["New chain"]
         XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
@@ -441,22 +440,14 @@ final class RackUITests: XCTestCase {
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Braids…"])
         waitForExpectations(timeout: 90)
         sleep(2)
-        // first the chain's view scrolled from beside the panel until the panel is on screen (at this text size it starts
-        // below the window's edge, where a drag up is iOS's way home): the view CAN scroll, so the check after means something
+        // the strip stands under the chain, at the Rack's whole width, whatever the chain above it holds
         let win = app.windows.firstMatch.frame
-        let start = panel.frame
-        let side = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))
-        for _ in 0..<4 where panel.frame.maxY > win.maxY - 80 {
-            side.press(forDuration: 0.15, thenDragTo: side.withOffset(CGVector(dx: 0, dy: -300)))
-            sleep(1)
-        }
-        shot("the panel scrolled into view")
-        XCTAssertLessThan(panel.frame.minY, start.minY - 20, "the chain's view does not scroll beside the panel: the check below would prove nothing")
-        XCTAssertLessThan(panel.frame.maxY, win.maxY - 40, "the panel never came into view: \(panel.frame) in \(win)")
-        // then a drag on the panel, the way the view could still go (back up): the instrument's, the view stays
+        XCTAssertLessThan(panel.frame.maxY, win.maxY - 40, "the strip is not on screen: \(panel.frame) in \(win)")
+        XCTAssertGreaterThan(panel.frame.width, win.width * 0.6, "the strip has not the Rack's width: \(panel.frame) in \(win)")
+        // then a drag on the panel, the way the view could still go (up): the instrument's, the view stays
         let before = panel.frame
         let on = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
-        on.press(forDuration: 0.15, thenDragTo: on.withOffset(CGVector(dx: 0, dy: 260)))
+        on.press(forDuration: 0.15, thenDragTo: on.withOffset(CGVector(dx: 0, dy: -260)))
         sleep(1)
         shot("drag on the panel")
         XCTAssertEqual(panel.frame.minY, before.minY, accuracy: 1, "a drag on the panel moved the view around it")
@@ -503,7 +494,7 @@ final class RackUITests: XCTestCase {
         sleep(2)
         shot("6b the list of ALGORITHM's names")
         XCTAssertGreaterThan(apart(whole0, crop(0, 22, 960, 116)), 0.05, "a tap on ALGORITHM did not open its list")
-        at(938, 38).tap()
+        at(938, 18).tap()
         sleep(2)
         XCTAssertLessThan(apart(whole0, crop(0, 22, 960, 116)), 0.02, "the list's close mark did not close it")
         // TIMBRE: the knob at 276, 62, dragged 40 up
@@ -519,6 +510,77 @@ final class RackUITests: XCTestCase {
         shot("8 the decay corner dragged")
         XCTAssertGreaterThan(apart(env0, crop(790, 20, 166, 84)), 0.01, "a drag on the envelope's corner did not move it")
         XCTAssertEqual(panel.frame.minY, view.minY, accuracy: 1, "a drag on the panel moved the view around it")
+    }
+
+    /// an instrument as a strip (site/docs/PANEL-STRIP.md): Amino's cards: a tap on a card gives the row its controls, a
+    /// drag on the filter's point moves the curve, the arrow puts the next compartment here; its sounds are searched with
+    /// the iPad's keyboard, which a tap on the search field opens
+    func testAStripIsPlayedByHand() throws {
+        let newChain = app.buttons["New chain"]
+        XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        newChain.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap()
+        search.typeText("Amino")
+        let amino = app.descendants(matching: .any)["rack.add.amino"].firstMatch
+        XCTAssertTrue(amino.waitForExistence(timeout: 20), "Amino is not offered in the add sheet")
+        amino.tap()
+        let panel = app.webViews.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 60), "no panel for the new chain")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Amino…"])
+        waitForExpectations(timeout: 90)
+        sleep(3)
+        let k = panel.frame.width / 960
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            panel.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
+        }
+        func seen() -> [UInt8] { pixels(panel.screenshot().image) }
+        func addChain(_ name: String) {
+            app.buttons["New chain"].tap()
+            let f = app.searchFields.firstMatch
+            XCTAssertTrue(f.waitForExistence(timeout: 20), "no add sheet")
+            f.tap(); f.typeText(name)
+            let m = app.descendants(matching: .any)["rack.add.\(name.lowercased())"].firstMatch
+            XCTAssertTrue(m.waitForExistence(timeout: 20), "\(name) is not offered")
+            m.tap()
+            sleep(8)
+        }
+        shot("strip 1 Amino")
+        let main = seen()
+        at(520, 30).tap()   // the FILTER card's head
+        sleep(2)
+        shot("strip 2 the filter's card")
+        let filter = seen()
+        XCTAssertGreaterThan(apart(main, filter), 0.01, "a tap on a card did not give the row its controls")
+        at(597, 56).press(forDuration: 0.2, thenDragTo: at(540, 40))
+        sleep(2)
+        shot("strip 3 the filter's point dragged")
+        XCTAssertGreaterThan(apart(filter, seen()), 0.002, "a drag on the filter's point did not move it")
+        at(153, 151).tap()   // the way to the next compartment
+        sleep(2)
+        shot("strip 4 the next compartment")
+        XCTAssertGreaterThan(apart(filter, seen()), 0.01, "the arrow did not lead to the next compartment")
+        // an instrument with a library of its own: its sounds, searched with the iPad's keyboard
+        addChain("NuSaw")
+        app.segmentedControls.containing(.button, identifier: "Panel").firstMatch.buttons["Sounds"].tap()
+        sleep(4)
+        shot("strip 5 the sounds")
+        let sounds = seen()
+        at(400, 20).tap()
+        sleep(1)
+        shot("strip 5b the field pressed")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "a tap on the search field opened no keyboard")
+        for k in ["p", "a"] { app.keyboards.keys[k].tap() }
+        sleep(2)
+        shot("strip 6 a search typed")
+        XCTAssertGreaterThan(apart(sounds, seen()), 0.01, "what was typed did not search")
+        let found = seen()
+        at(400, 45).tap()   // the first sound found: heard, and the keyboard goes
+        sleep(4)
+        shot("strip 7 a sound heard")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stayed over the sounds")
+        XCTAssertGreaterThan(apart(found, seen()), 0.004, "a tap on the sound the list stood on did not hear it")
     }
 
     /// the iPad's own deployment site: the sections of Pung's own page, as every Pung has them, beside the Rack; Setup's

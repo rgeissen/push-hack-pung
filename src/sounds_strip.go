@@ -1,27 +1,44 @@
 package main
 
-// sounds_strip.go: the window's sound browser in the strip look (site/docs/PANEL-STRIP.md, rule 7 and step 5).
+// sounds_strip.go: the window's sound browser as a strip (site/docs/PANEL-STRIP.md, rule 7 and step 5).
 //
-// The same browser, at the same places (every press lands where it did: swHits, soundsWinAt), in the strip's
-// language: names in real type and their own case (a sound's, a bank's, a tag's, not the label face's capitals),
-// numbers in the value face, what is chosen (a source, a bank, a value of the filter, a button, a menu's item) a
-// plate with Pung's orange under it, the sound being heard a plate with the cyan under it, the sound you have in
-// orange, and the foot saying what is heard or which sound you have instead of the keys' hints. The Push's look is
-// drawSoundsWin's own, untouched (TestTheBrowsersPushLookStays). A sound's tags and COLLECT keep the screens they
-// share with the Push (sounds_view.go, sounds_collview.go).
+// The same browser (its model, its filter, its search, its keys: sounds_view.go, sounds_win.go) laid out for a finger
+// and a pointer: the sources and their banks as lists on cards of their own, the sounds beside them under a search
+// field, what is chosen a plate with Pung's orange at its edge, the sound being heard a plate with the cyan at its
+// edge and its level moving; and a foot that says what is heard, or which sound you have, with the two things to do
+// about it as buttons. A press on a sound hears it when the pointer lets go; a drag scrolls the list it is in. The
+// Push's look is drawSoundsWin's own, untouched (TestTheBrowsersPushLookStays). A sound's tags and COLLECT keep the
+// screens they share with the Push (sounds_view.go, sounds_collview.go).
 
 import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"strings"
 	"unicode"
 )
 
-var (
-	ssPlate  = color.NRGBA{48, 53, 60, 255} // what the cursor is on (a step lighter than a section's plate)
-	ssOff    = color.NRGBA{80, 84, 90, 255} // what would leave nothing, a button that does nothing now
-	ssButton = color.NRGBA{30, 33, 37, 255} // a button's own ground
+// the browser's measures in a strip
+const (
+	ssRows   = 5     // rows of every list
+	ssTop    = 26.0  // the lists' first row
+	ssRowH   = 21.8  // a source's, a bank's, a value's
+	ssSrcX   = 5.0   // the sources' card
+	ssSrcW   = 137.0 //
+	ssBankX  = 147.0 // the banks'
+	ssBankW  = 140.0
+	ssGridX  = 292.0 // the sounds'
+	ssGridW  = scrW - stripPad - ssGridX
+	ssCols   = 3
+	ssColW   = ssGridW / ssCols
+	ssSndTop = 34.5 // the sounds' first row, under the search field
+	ssSndH   = 20.2
+	ssCardB  = 136.5 // the cards' foot
+	ssFieldY = 9.5
+	ssFieldH = 20.5
+	ssFootT  = 139.6 // the foot's buttons
+	ssFootH  = 17.6
 )
 
 // natural: one of the browser's own words in sentence case ("COLLECTIONS" is "Collections"); a name keeps its own
@@ -34,100 +51,296 @@ func natural(s string) string {
 	return string(r)
 }
 
-// ssName: a name in real type, cut to w, from x (-1), centred (0) or to x (1); its width
-func ssName(img *image.NRGBA, x, b int, s string, col color.NRGBA, align, w int) int {
-	s = strings.TrimSpace(asciiOnly(s))
-	if s == "" || w < 8 {
-		return 0
+// nRows: how many rows a list of the browser has in the look it is shown in
+func (sb *sbState) nRows() int {
+	if sb.strip {
+		return ssRows
 	}
-	t := fitName(s, w)
-	drawName(img, x, b, t, col, align)
-	return nameWidth(t)
+	return swRows
 }
 
-// ssNum: a number in the value face (13), from x (-1) or to x (1); its width
-func ssNum(img *image.NRGBA, x, b int, s string, col color.NRGBA, align int) int {
-	return drawMono(img, x, b, s, col, 13, align)
+func frect(x, y, w, h float64) image.Rectangle {
+	return image.Rect(int(math.Round(x)), int(math.Round(y)), int(math.Round(x+w)), int(math.Round(y+h)))
 }
 
-// ssRow: what is chosen in a list (a plate, Pung's orange under it), or what is being heard (the cyan under it)
-func ssRow(img *image.NRGBA, x, y, w int, under color.NRGBA) {
-	rect(img, x, y, w, swRowH, ssPlate)
-	rect(img, x, y+swRowH-2, w, 2, under)
+// ssGroupH: a row of the filter's groups (one more than the lists' five rows, all in sight)
+func ssGroupH() float64 { return math.Min(ssRowH, ssRows*ssRowH/float64(len(tagFilterGroups))) }
+
+// fit: a name cut to w at size
+func fitSans(s string, w, size float64) string {
+	return cutTo(asciiOnly(s), w, func(t string) float64 { return sansW(t, size) })
 }
+
+// ---- where things are ------------------------------------------------------------------
+
+// ssBtnAt: a button of the browser's, as wide as its word (and its key's name) needs
+type ssBtnAt struct {
+	swBtn
+	keyCap string
+	prime  bool // Pung's orange: the one thing to do now
+}
+
+func ssBtnW(label, keyCap string) float64 {
+	w := 16 + sansW(label, 10.2)
+	if keyCap != "" {
+		w += 5 + monoW(keyCap, 7.6, 0.3)
+	}
+	return w
+}
+
+// ssTouch: played by touch, and Panel | Sounds stands beside the window: no keys to name, and nothing closes the list
+func ssTouch() bool { return here.Kind == kindIPad.Kind }
+
+// ssHeadBtns: the filter's button at the head's right, and CLEAR while something of it stands
+func (sb *sbState) ssHeadBtns() []ssBtnAt {
+	var out []ssBtnAt
+	label := "Filter"
+	if len(sb.picks) > 0 {
+		label = fmt.Sprintf("Filter %d", len(sb.picks))
+	}
+	x := scrW - stripPad - 5.0
+	add := func(b ssBtnAt) {
+		w := ssBtnW(b.label, "")
+		x -= w
+		b.r = frect(x, ssFieldY, w, ssFieldH)
+		x -= 5
+		out = append(out, b)
+	}
+	add(ssBtnAt{swBtn: swBtn{swHit: swHit{what: "filter"}, label: label, lit: sb.fview, mark: len(sb.picks) > 0, on: true}})
+	if sb.fview && sb.filtering() {
+		add(ssBtnAt{swBtn: swBtn{swHit: swHit{what: "clear"}, label: "Clear", on: true}})
+	}
+	return out
+}
+
+// ssField: the search field, and its cross while letters stand in it
+func (sb *sbState) ssField() (field, cross image.Rectangle) {
+	btns := sb.ssHeadBtns()
+	x := ssGridX + 5
+	field = frect(x, ssFieldY, float64(btns[len(btns)-1].r.Min.X)-6-x, ssFieldH)
+	if sb.se != nil && len(sb.se.r) > 0 || strings.TrimSpace(sb.q) != "" {
+		cross = image.Rect(field.Max.X-24, field.Min.Y, field.Max.X, field.Max.Y)
+	}
+	return field, cross
+}
+
+// ssOffer: the tag the letters fit, as a button in the field (sounds_win.go, swOffer)
+func (sb *sbState) ssOffer() (ssBtnAt, bool) {
+	b, _, ok := sb.swOffer()
+	if !ok {
+		return ssBtnAt{}, false
+	}
+	field, _ := sb.ssField()
+	l := "Tag: " + natural(strings.TrimPrefix(b.label, "TAG: "))
+	w := ssBtnW(l, "")
+	b.label = l
+	b.r = frect(float64(field.Max.X)-26-w, ssFieldY+2.5, w, ssFieldH-5)
+	return ssBtnAt{swBtn: b}, true
+}
+
+// ssFootBtns: what one can do with the sound at the cursor: its tags, its collections; go back to the one from before,
+// keep this one, while one is heard that is not kept
+func (u *surface) ssFootBtns() []ssBtnAt {
+	sb := u.sb
+	row, ok := u.sbRow(sb)
+	var out []ssBtnAt
+	x := scrW - stripPad - 4.0
+	add := func(b ssBtnAt) {
+		w := ssBtnW(b.label, b.keyCap)
+		x -= w
+		b.r = frect(x, ssFootT, w, ssFootH)
+		x -= 5
+		out = append(out, b)
+	}
+	if u.ssHeard() {
+		caps := [2]string{"ENTER", "ESC"}
+		if ssTouch() {
+			caps = [2]string{}
+		}
+		add(ssBtnAt{swBtn: swBtn{swHit: swHit{what: "keep"}, label: "Keep it", on: true}, keyCap: caps[0], prime: true})
+		label := "Back"
+		if _, cr := u.ssHearing(); cr != nil && strings.TrimSpace(cr.Name) != "" {
+			label = "Back to " + fitSans(cr.Name, 90, 10.2)
+		}
+		add(ssBtnAt{swBtn: swBtn{swHit: swHit{what: "back"}, label: label, on: true}, keyCap: caps[1]})
+	}
+	add(ssBtnAt{swBtn: swBtn{swHit: swHit{what: "collect"}, label: "Collect", mark: ok && len(row.colls) > 0, on: u.sbActionOn(actFav)}})
+	add(ssBtnAt{swBtn: swBtn{swHit: swHit{what: "tags"}, label: "Tags", on: ok && (row.ref.Source == "user" || row.ref.Source == "factory")}})
+	return out
+}
+
+// ssHeard: a sound is heard that is not the one the device has
+func (u *surface) ssHeard() bool {
+	applied, cr := u.ssHearing()
+	row, ok := u.sbRow(u.sb)
+	return ok && applied != nil && applied.same(row.ref) && (cr == nil || !cr.same(row.ref))
+}
+
+// ssListRow: row r of a list on a card at x, w wide
+func ssListRow(x, w float64, r int, h float64) image.Rectangle {
+	return frect(x+3, ssTop+float64(r)*h, w-6, h-0.8)
+}
+
+func ssSound(x0 float64, c, r int) image.Rectangle {
+	return frect(x0+3+float64(c)*ssColW, ssSndTop+float64(r)*ssSndH, ssColW-6, ssSndH-0.7)
+}
+
+// ssGrid: where the sounds' columns begin and how many there are (in the filter the first is the narrower tags')
+func (sb *sbState) ssGrid() (float64, int) {
+	if sb.fview && len(sb.swKids()) > 0 {
+		return ssGridX + ssColW, ssCols - 1
+	}
+	return ssGridX, ssCols
+}
+
+// ssHits: every place a press does something in the strip's browser. Caller holds u.mu.
+func (u *surface) ssHits() []swHit {
+	sb := u.sb
+	var hs []swHit
+	add := func(r image.Rectangle, what string, i int) { hs = append(hs, swHit{r, what, i}) }
+	for _, b := range append(sb.ssHeadBtns(), u.ssFootBtns()...) {
+		if b.on {
+			hs = append(hs, b.swHit)
+		}
+	}
+	if b, ok := sb.ssOffer(); ok {
+		hs = append(hs, b.swHit)
+	}
+	field, cross := sb.ssField()
+	if !cross.Empty() {
+		add(cross, "clearq", 0)
+	}
+	add(field, "search", 0)
+	if sb.fview {
+		for i := range tagFilterGroups {
+			add(ssListRow(ssSrcX, ssSrcW, i, ssGroupH()), "group", i)
+		}
+		vals := sb.swVals()
+		for r := 0; r < ssRows && sb.winFV+r < len(vals); r++ {
+			add(ssListRow(ssBankX, ssBankW, r, ssRowH), "value", sb.winFV+r)
+		}
+		for r := range sb.swKids() {
+			if r < ssRows {
+				add(ssSound(ssGridX, 0, r), "kid", r)
+			}
+		}
+	} else {
+		for i := range sourceNames {
+			add(ssListRow(ssSrcX, ssSrcW, i, ssRowH), "src", i)
+		}
+		switch {
+		case sb.combined():
+			r := 0
+			for gi, g := range tagFilterGroups {
+				if sb.picks[g] != "" && r < ssRows {
+					add(ssListRow(ssBankX, ssBankW, r, ssRowH), "pick", gi)
+					r++
+				}
+			}
+			if strings.TrimSpace(sb.q) != "" && sb.se == nil && r < ssRows {
+				add(ssListRow(ssBankX, ssBankW, r, ssRowH), "query", 0)
+			}
+		case sb.hasBanks():
+			first, n := sb.swBankFirst(), len(sb.bankRows())
+			for r := 0; r < ssRows && first+r < n; r++ {
+				add(ssListRow(ssBankX, ssBankW, r, ssRowH), "bank", first+r)
+			}
+		}
+	}
+	x0, cols := sb.ssGrid()
+	n := len(sb.rows())
+	for c := 0; c < cols; c++ {
+		for r := 0; r < ssRows; r++ {
+			if i := (sb.winCol+c)*ssRows + r; i < n {
+				add(ssSound(x0, c, r), "sound", i)
+			}
+		}
+	}
+	return hs
+}
+
+// ---- drawing -----------------------------------------------------------------------------
 
 func (u *surface) drawSoundsStrip(img *image.NRGBA) {
-	sb := u.sb
-	rect(img, 0, 0, scrW, scrH, swGround)
-	x0, _ := sb.swGrid()
-	rect(img, swSrcW-1, 0, 1, swFootY, swRule)
-	rect(img, swGridX-1, 0, 1, swFootY, swRule)
-	if x0 != swGridX {
-		rect(img, x0-1, 0, 1, swFootY, swRule)
+	r := recOf(img)
+	if r == nil {
+		return
 	}
-	rect(img, 0, swFootY, scrW, 1, swRule)
+	sb := u.sb
+	r.plate(0, 0, scrW, scrH, stripR, csTop, csBot, csNone)
+	r.plate(ssSrcX, stripPad, ssSrcW, ssCardB-stripPad, stripCardR, csCard, csCard, csNone)
+	r.plate(ssBankX, stripPad, ssBankW, ssCardB-stripPad, stripCardR, csCard, csCard, csNone)
+	r.plate(ssGridX, stripPad, ssGridW, ssCardB-stripPad, stripCardR, csCard, csCard, csNone)
 	if sb.fview {
-		u.ssFilter(img)
+		u.ssFilter(r)
 	} else {
-		u.ssSources(img)
-		u.ssBanks(img)
+		u.ssSources(r)
+		u.ssBanks(r)
 	}
-	u.ssHead(img)
-	u.ssSounds(img)
+	u.ssHead(r)
+	u.ssSounds(r)
+	u.ssFoot(r)
 	if sb.menu != nil {
-		u.ssMenu(img)
+		u.ssMenu(r)
 	}
-	u.ssFoot(img)
+	r.plate(0, 0, scrW, scrH, stripR, csNone, csNone, csEdge)
 }
 
-// ssBtn: a button: chosen (a plate, the orange under it), with something standing (the orange under it), doing
-// nothing now (its word quiet), or ready (its own ground)
-func ssBtn(img *image.NRGBA, b swBtn) {
-	r := b.r
-	base := r.Min.Y + r.Dy()/2 + 5
-	col := cTabDim
+func (r *opRec) ssTitle(x float64, s string, w float64) {
+	r.caps(x+8.4, 18.5, cutTo(strings.ToUpper(asciiOnly(s)), w-17, func(t string) float64 { return capsW(t, 8.6) }), csDim, 8.6, -1)
+}
+
+// ssRowAt: a row of a list: chosen (a plate, Pung's orange at its edge) or not
+func (r *opRec) ssRowAt(q image.Rectangle, on bool, edge color.NRGBA) {
+	if !on {
+		return
+	}
+	x, y, w, h := float64(q.Min.X), float64(q.Min.Y), float64(q.Dx()), float64(q.Dy())
+	r.plate(x, y, w, h, 5, csCardOn, csPlate, csNone)
+	r.plate(x, y+h*0.2, 2.4, h*0.6, 1.2, edge, edge, csNone)
+}
+
+// ssItem: a list's row: its name, a count at its right (n < 0: none)
+func (r *opRec) ssItem(q image.Rectangle, name string, n int, on bool, ink color.NRGBA, x0 float64) {
+	r.ssRowAt(q, on, colInst)
+	base := float64(q.Min.Y+q.Max.Y)/2 + 4
+	right := float64(q.Max.X) - 7
+	if n >= 0 {
+		c := csDim
+		if n == 0 {
+			c = csFaint
+		}
+		right -= r.mono(right, base-0.5, fmt.Sprint(n), c, 8.8, 500, 1) + 6
+	}
+	r.sans(x0, base, fitSans(name, right-x0, 11.2), ink, 11.2, 600, -1)
+}
+
+func ssInk(on, off bool) color.NRGBA {
 	switch {
-	case b.lit:
-		rect(img, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), ssPlate)
-		rect(img, r.Min.X, r.Max.Y-2, r.Dx(), 2, colInst)
-		col = cFg
-	case !b.on:
-		col = ssOff
-	case b.mark:
-		rect(img, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), ssButton)
-		rect(img, r.Min.X, r.Max.Y-2, r.Dx(), 2, colInst)
-		col = cFg
-	default:
-		rect(img, r.Min.X, r.Min.Y, r.Dx(), r.Dy(), ssButton)
+	case on:
+		return csInk
+	case off:
+		return csFaint
 	}
-	ssName(img, r.Min.X+r.Dx()/2, base, natural(b.label), col, 0, r.Dx()-8)
+	return csInk2
 }
 
-func (u *surface) ssSources(img *image.NRGBA) {
+func (u *surface) ssSources(r *opRec) {
 	sb := u.sb
-	ssName(img, 10, swHeadY, "Source", swQuiet, -1, swSrcW-16)
+	r.ssTitle(ssSrcX, "Source", ssSrcW)
 	chosen, picked := sb.source, -1
 	if sb.combined() {
 		chosen, picked = -1, indexOr(sourceTags, sb.picks["Source"])
 	}
 	for i, s := range sourceNames {
-		y := swTop + i*swRowH
-		col := swText
-		n := sb.swCount(i)
+		n, off := sb.swCount(i), false
 		if sb.combined() && sb.m != nil {
-			if n = sb.swCountWith("Source", sourceTags[i]); n == 0 && i != picked {
-				col = ssOff
-			}
+			n = sb.swCountWith("Source", sourceTags[i])
+			off = n == 0 && i != picked
 		}
-		if i == chosen || i == picked {
-			ssRow(img, 0, y, swSrcW-1, colInst)
-			col = cFg
-		}
-		nw := 0
-		if n >= 0 {
-			nw = ssNum(img, swSrcW-10, y+12, fmt.Sprint(n), swQuiet, 1)
-		}
-		ssName(img, 10, y+12, natural(s), col, -1, swSrcW-26-nw)
+		on := i == chosen || i == picked
+		q := ssListRow(ssSrcX, ssSrcW, i, ssRowH)
+		r.ssItem(q, natural(s), n, on, ssInk(on, off), float64(q.Min.X)+8.5)
 	}
 }
 
@@ -140,9 +353,18 @@ func ssBankName(name string) string {
 	return b
 }
 
-func (u *surface) ssBanks(img *image.NRGBA) {
+// more: where in a list of n rows its first shown is, at the card's edge
+func (r *opRec) more(x float64, first, shown, n int) {
+	if n <= shown {
+		return
+	}
+	h := ssRows*ssRowH - 4
+	bh := math.Max(10, h*float64(shown)/float64(n))
+	r.plate(x, ssTop+(h-bh)*float64(first)/float64(max(1, n-shown)), 1.8, bh, 0.9, csFaint, csFaint, csNone)
+}
+
+func (u *surface) ssBanks(r *opRec) {
 	sb := u.sb
-	x := swSrcW + 10
 	if sb.combined() {
 		var on []string
 		for _, g := range tagFilterGroups {
@@ -156,10 +378,11 @@ func (u *surface) ssBanks(img *image.NRGBA) {
 		if len(on) == 0 {
 			return
 		}
-		ssName(img, x, swHeadY, "Filtered by", swQuiet, -1, swBankW-16)
-		for r, s := range on {
-			if r < swRows {
-				ssName(img, x, swTop+r*swRowH+12, s, cFg, -1, swBankW-20)
+		r.ssTitle(ssBankX, "Filtered by", ssBankW)
+		for i, s := range on {
+			if i < ssRows {
+				q := ssListRow(ssBankX, ssBankW, i, ssRowH)
+				r.ssItem(q, s, -1, false, csInk, float64(q.Min.X)+8.5)
 			}
 		}
 		return
@@ -168,163 +391,168 @@ func (u *surface) ssBanks(img *image.NRGBA) {
 	if sb.source == srcFavs {
 		what = "Collection"
 	}
-	ssName(img, x, swHeadY, what, swQuiet, -1, swBankW-16)
+	r.ssTitle(ssBankX, what, ssBankW)
 	banks := sb.bankRows()
 	if len(banks) == 0 {
+		q := ssListRow(ssBankX, ssBankW, 0, ssRowH)
+		r.ssItem(q, "All of them", -1, false, csFaint, float64(q.Min.X)+8.5)
 		return
 	}
 	colls := sb.collList()
 	at, first := sb.bankAt(), sb.swBankFirst()
-	for i := 0; i < swRows && first+i < len(banks); i++ {
-		y := swTop + i*swRowH
-		col := swText
-		if first+i == at {
-			ssRow(img, swSrcW, y, swBankW-1, colInst)
-			col = cFg
-		}
+	for i := 0; i < ssRows && first+i < len(banks); i++ {
+		q := ssListRow(ssBankX, ssBankW, i, ssRowH)
+		on := first+i == at
 		if sb.source == srcFavs && first+i < len(colls) {
 			c := colls[first+i]
-			rect(img, x, y+5, 7, 7, collColour(c.Colour))
-			nw := ssNum(img, swGridX-10, y+12, fmt.Sprint(sb.collHere(c)), swQuiet, 1)
-			ssName(img, x+12, y+12, c.Name, col, -1, swGridX-10-nw-6-(x+12))
+			r.ssItem(q, c.Name, sb.collHere(c), on, ssInk(on, false), float64(q.Min.X)+20)
+			cc := collColour(c.Colour)
+			r.plate(float64(q.Min.X)+8.5, float64(q.Min.Y+q.Max.Y)/2-3.5, 7, 7, 2, cc, cc, csNone)
 			continue
 		}
-		ssName(img, x, y+12, ssBankName(banks[first+i].Name), col, -1, swGridX-10-x)
+		r.ssItem(q, ssBankName(banks[first+i].Name), -1, on, ssInk(on, false), float64(q.Min.X)+8.5)
 	}
+	r.more(ssBankX+ssBankW-3.4, first, ssRows, len(banks))
 }
 
-func (u *surface) ssFilter(img *image.NRGBA) {
+func (u *surface) ssFilter(r *opRec) {
 	sb := u.sb
-	ssName(img, 10, swHeadY, "Filter", swQuiet, -1, swSrcW-16)
+	r.ssTitle(ssSrcX, "Filter", ssSrcW)
 	for i, g := range tagFilterGroups {
-		y := swTop + i*swRowH
-		col := swText
-		if i == sb.fg {
-			ssRow(img, 0, y, swSrcW-1, colInst)
-			col = cFg
+		q := ssListRow(ssSrcX, ssSrcW, i, ssGroupH())
+		on := i == sb.fg
+		r.ssItem(q, natural(filterGroupLabel(g)), -1, on, ssInk(on, false), float64(q.Min.X)+8.5)
+		if sb.picks[g] != "" { // something of it is picked
+			r.disc(float64(q.Max.X)-9, float64(q.Min.Y+q.Max.Y)/2, 2.4, colInst)
 		}
-		x := 10
-		if sb.picks[g] != "" { // a group with a pick: Ableton's dot
-			disc(img, 13, float64(y+8), 2.5, colInst)
-			x = 20
-		}
-		ssName(img, x, y+12, natural(filterGroupLabel(g)), col, -1, swSrcW-6-x)
 	}
 	g := tagFilterGroups[sb.fg]
 	pick := sb.picks[g]
-	ssName(img, swSrcW+10, swHeadY, natural(filterGroupLabel(g)), swQuiet, -1, swBankW-16)
+	r.ssTitle(ssBankX, natural(filterGroupLabel(g)), ssBankW)
 	vals := sb.swVals()
-	sb.winFV = max(0, min(sb.winFV, len(vals)-swRows))
-	value := func(x, w, y int, t, s string, lit bool) {
-		col := swText
-		n := sb.swCountWith(g, t)
-		if lit {
-			ssRow(img, x-10, y, w, colInst)
-			col = cFg
-		} else if n == 0 && t != "" {
-			col = ssOff
-		}
-		nw := 0
+	sb.winFV = max(0, min(sb.winFV, len(vals)-ssRows))
+	value := func(q image.Rectangle, t, s string, on bool) {
+		n := -1
 		if t != "" {
-			nw = ssNum(img, x+w-20, y+12, fmt.Sprint(n), swQuiet, 1)
+			n = sb.swCountWith(g, t)
 		}
-		ssName(img, x, y+12, s, col, -1, w-24-nw)
+		r.ssItem(q, s, n, on, ssInk(on, n == 0), float64(q.Min.X)+8.5)
 	}
-	for r := 0; r < swRows && sb.winFV+r < len(vals); r++ {
-		t := vals[sb.winFV+r]
-		s := "None"
+	for i := 0; i < ssRows && sb.winFV+i < len(vals); i++ {
+		t := vals[sb.winFV+i]
+		s := "Any"
 		if t != "" {
 			s = sb.pickLabel(t)
 		}
-		value(swSrcW+10, swBankW-1, swTop+r*swRowH, t, s, t == broadOf(pick))
+		value(ssListRow(ssBankX, ssBankW, i, ssRowH), t, s, t == broadOf(pick))
 	}
-	if len(vals) > swRows {
-		h := swRows * swRowH
-		bh := max(8, h*swRows/len(vals))
-		rect(img, swGridX-3, swTop+(h-bh)*sb.winFV/max(1, len(vals)-swRows), 1, bh, swQuiet)
-	}
-	if kids := sb.swKids(); len(kids) > 0 {
-		ssName(img, swGridX+10, swHeadY, "Narrower", swQuiet, -1, swColW-16)
-		for r, t := range kids {
-			if r >= swRows {
-				break
-			}
-			s := "All"
-			if r > 0 {
-				s = tagLeaf(t)
-			}
-			value(swGridX+10, swColW-1, swTop+r*swRowH, t, s, t == pick)
+	r.more(ssBankX+ssBankW-3.4, sb.winFV, ssRows, len(vals))
+	for i, t := range sb.swKids() {
+		if i >= ssRows {
+			break
 		}
+		s := "All of them"
+		if i > 0 {
+			s = tagLeaf(t)
+		}
+		value(ssSound(ssGridX, 0, i), t, s, t == pick)
+	}
+	if len(sb.swKids()) > 0 {
+		r.plate(ssGridX+ssColW-0.5, ssSndTop+2, 0.9, ssRows*ssSndH-6, 0, csTrack, csTrack, csNone)
 	}
 }
 
-func (u *surface) ssHead(img *image.NRGBA) {
-	sb := u.sb
-	btns := sb.swHeadBtns()
-	right := btns[0].r.Min.X - 12
-	x0, _ := sb.swGrid()
-	x := x0 + 10
-	rows := sb.rows()
+// ssBtn: a button: open (a lighter plate, orange under it), the one thing to do now (orange), ready, or doing nothing now
+func (r *opRec) ssBtn(b ssBtnAt) {
+	x, y, w, h := float64(b.r.Min.X), float64(b.r.Min.Y), float64(b.r.Dx()), float64(b.r.Dy())
+	bg, ink, key := csTab, csInk, csDim
 	switch {
-	case sb.se != nil: // the search: its letters, a caret, how many fit
-		x += ssName(img, x, swHeadY, "Search", swQuiet, -1, 80) + 10
-		q := string(sb.se.r)
-		if q != "" {
-			x += ssNum(img, x, swHeadY, q, cFg, -1) + 1
-		}
-		rect(img, x, swHeadY-10, 2, 12, colInst)
-		x += 14
-		says := fmt.Sprintf("%d sounds fit", len(rows))
-		if len(rows) == 1 {
-			says = "1 sound fits"
-		}
-		if strings.TrimSpace(q) == "" {
-			says = "Type a few letters of a name or a tag"
-		}
-		if b, _, ok := sb.swOffer(); ok {
-			right = b.r.Min.X - 12
-			ssBtn(img, b)
-		}
-		ssName(img, x, swHeadY, says, swQuiet, -1, right-x)
-	case sb.fview:
-		x += ssNum(img, x, swHeadY, fmt.Sprint(len(rows)), swQuiet, -1) + 5
-		x += ssName(img, x, swHeadY, presetsWord(len(rows)), swQuiet, -1, 80) + 16
-		var picked []string
-		for _, g := range tagFilterGroups {
-			if t := sb.picks[g]; t != "" {
-				picked = append(picked, sb.pickLabel(t))
-			}
-		}
-		if q := strings.TrimSpace(sb.q); q != "" {
-			picked = append(picked, `"`+q+`"`)
-		}
-		line, lc := "Nothing chosen", swQuiet
-		if len(picked) > 0 {
-			line, lc = strings.Join(picked, ", "), cFg
-		}
-		ssName(img, x, swHeadY, line, lc, -1, right-x)
-	default:
-		u.ssNow(img, x, right)
+	case b.prime:
+		bg, ink, key = colInst, csOnInst, csOnInst
+	case !b.on:
+		bg, ink = csPlate, csFaint
+	case b.lit:
+		bg = csCardRng
 	}
-	for _, b := range btns {
-		ssBtn(img, b)
+	r.plate(x, y, w, h, 5, bg, bg, csNone)
+	if (b.lit || b.mark) && b.on {
+		r.plate(x+6, y+h-2.4, w-12, 1.7, 0.85, colInst, colInst, csNone)
+	}
+	base := y + h/2 + 3.6
+	tw := r.sans(x+8, base, b.label, ink, 10.2, 600, -1)
+	if b.keyCap != "" {
+		r.spy(x+8+tw+5, base, monoW(b.keyCap, 7.6, 0.3), 7.6, -1, b.keyCap)
+		r.say(x+8+tw+5, base, b.keyCap, key, 7.6, 500, "m", 0.3, -1, monoW(b.keyCap, 7.6, 0.3))
 	}
 }
 
-// ssSoundName: a sound as the head and the foot say it: its bank or tag, its number, its name
-func (u *surface) ssSoundName(row sbRow) string {
+func (u *surface) ssHead(r *opRec) {
 	sb := u.sb
+	for _, b := range sb.ssHeadBtns() {
+		r.ssBtn(b)
+	}
+	field, cross := sb.ssField()
+	x, y, w, h := float64(field.Min.X), float64(field.Min.Y), float64(field.Dx()), float64(field.Dy())
+	ring := csNone
+	if sb.se != nil {
+		ring = colInst
+	}
+	r.plate(x, y, w, h, 5.9, csGround, csGround, ring)
+	cy := y + h/2
+	r.arc(x+12, cy-0.7, 3.5, 0, 2*math.Pi, 1.25, csDim)
+	r.curve([]float64{x + 14.6, cy + 1.9, x + 17.4, cy + 4.7}, 1.3, csDim, 0, 0)
+	right := x + w - 8
+	if !cross.Empty() {
+		mx := float64(cross.Min.X+cross.Max.X) / 2
+		r.curve([]float64{mx - 2.9, cy - 2.9, mx + 2.9, cy + 2.9}, 1.35, csInk2, 0, 0)
+		r.curve([]float64{mx + 2.9, cy - 2.9, mx - 2.9, cy + 2.9}, 1.35, csInk2, 0, 0)
+		right = float64(cross.Min.X) - 4
+	}
+	if b, ok := sb.ssOffer(); ok {
+		r.ssBtn(b)
+		right = float64(b.r.Min.X) - 8
+	}
+	n := len(sb.rows())
+	count := fmt.Sprintf("%d sounds", n)
+	if n == 1 {
+		count = "1 sound"
+	}
+	tx, base := x+25, cy+3.6
+	q := strings.ToLower(strings.TrimSpace(sb.q))
+	if sb.se != nil {
+		q = strings.ToLower(string(sb.se.r))
+	}
+	if sb.m != nil {
+		if cw := capsW(count, 8.6); right-cw > tx+150 || q != "" && right-cw > tx+sansW(q, 11.2)+20 {
+			r.caps(right, base-0.5, count, csDim, 8.6, 1)
+			right -= cw + 12
+		}
+	}
+	if q != "" {
+		q = fitSans(q, right-tx-8, 11.2)
+		tw := r.sans(tx, base, q, csInk, 11.2, 600, -1)
+		if sb.se != nil {
+			r.plate(tx+tw+1.5, cy-6, 1.5, 12, 0.7, colInst, colInst, csNone)
+		}
+		return
+	}
+	hint := "Search: just start typing"
+	if ssTouch() {
+		hint = "Search"
+	}
+	if sb.se != nil {
+		hint = "A few letters of a name or a tag"
+		r.plate(tx-0.5, cy-6, 1.5, 12, 0.7, colInst, colInst, csNone)
+		tx += 5
+	}
+	r.sans(tx, base, fitSans(hint, right-tx, 11), csDim, 11, 500, -1)
+}
+
+// ssSoundName: a sound as the foot says it: its number and its name
+func (u *surface) ssSoundName(row sbRow) string {
 	name := strings.TrimSpace(row.name)
 	if name == "" {
 		name = "-"
-	}
-	if row.num > 0 {
-		name = fmt.Sprintf("%03d %s", row.num, name)
-	}
-	if row.tag != "" && (sb.source != srcFactory || sb.combined()) {
-		name = row.tag + "  " + name
-	} else if sb.source == srcFactory && sb.m != nil && sb.m.v.Factory != nil && sb.m.v.Factory.Bank != "" {
-		name = ssBankName(sb.m.v.Factory.Bank) + "  " + name
 	}
 	return name
 }
@@ -343,38 +571,15 @@ func (u *surface) ssHearing() (applied, have *soundRef) {
 	return applied, sb.current()
 }
 
-func (u *surface) ssNow(img *image.NRGBA, x, right int) {
-	sb := u.sb
-	rows := sb.rows()
-	word := "Presets"
-	if sb.m != nil {
-		x += ssNum(img, x, swHeadY, fmt.Sprint(len(rows)), swQuiet, -1) + 5
-		word = presetsWord(len(rows))
+// ssLevel: how loud the device is now, 0..1 (what the bars beside the heard sound show)
+func (u *surface) ssLevel() float64 {
+	if d, _ := u.pungDevice(); d != nil && d.s != nil {
+		return dbFrac(peakDB(d.s.peak()))
 	}
-	x += ssName(img, x, swHeadY, word, swQuiet, -1, 80) + 16
-	applied, cr := u.ssHearing()
-	row, ok := u.sbRow(sb)
-	if !ok {
-		return
-	}
-	state, col := "Coming", cMod
-	switch {
-	case cr != nil && cr.same(row.ref):
-		state, col = "The preset you have", swQuiet
-		if sb.m.v.Edited {
-			state = "The preset you have, edited"
-		}
-	case applied != nil && applied.same(row.ref):
-		state = "Hearing it, not kept yet"
-	}
-	room := right - x - nameWidth(state) - 14
-	if room > 40 {
-		x += ssName(img, x, swHeadY, u.ssSoundName(row), cFg, -1, room) + 14
-	}
-	ssName(img, x, swHeadY, state, col, -1, right-x)
+	return 0
 }
 
-func (u *surface) ssSounds(img *image.NRGBA) {
+func (u *surface) ssSounds(r *opRec) {
 	sb := u.sb
 	rows := sb.rows()
 	cur := sb.cursor[sb.source]
@@ -383,45 +588,59 @@ func (u *surface) ssSounds(img *image.NRGBA) {
 		sb.swShow()
 	}
 	sb.swClamp()
-	x0, cols := sb.swGrid()
-	mid := (x0 + scrW) / 2
+	x0, cols := sb.ssGrid()
+	mid := (x0 + scrW - stripPad) / 2
+	say := func(s string) { r.sans(mid, 88, s, csDim, 11.2, 500, 0) }
 	switch {
 	case sb.m == nil:
-		ssName(img, mid, 84, "Reading the presets", swQuiet, 0, scrW-x0-24)
+		say("Reading the sounds")
 		return
 	case len(rows) == 0 && sb.combined():
-		ssName(img, mid, 84, "No sound fits", swQuiet, 0, scrW-x0-24)
+		say("No sound fits")
 		return
 	case len(rows) == 0:
-		ssName(img, mid, 84, natural(emptyText(sb)), swQuiet, 0, scrW-x0-24)
+		say(natural(emptyText(sb)))
 		return
 	}
 	_, cr := u.ssHearing()
-	sc := mixColor(slotColor(u.slot), 0.8)
+	heard := u.ssHeard()
+	var under image.Rectangle // (a sound's menu open over the list: what it covers is not drawn)
+	if sb.menu != nil {
+		under = ssMenuBox(sb.menu)
+	}
 	for c := 0; c < cols; c++ {
-		for r := 0; r < swRows; r++ {
-			i := (sb.winCol+c)*swRows + r
+		for j := 0; j < ssRows; j++ {
+			i := (sb.winCol+c)*ssRows + j
 			if i >= len(rows) {
 				break
 			}
-			row := rows[i]
-			cx, cy := x0+c*swColW, swTop+r*swRowH
-			num, name, tags, people := swQuiet, swText, sc, swQuiet
+			row, q := rows[i], ssSound(x0, c, j)
+			if q.Overlaps(under) {
+				continue
+			}
 			have := cr != nil && cr.same(row.ref)
-			if i == cur { // the cursor: the sound being heard (a press here hears it)
-				ssRow(img, cx, cy, swColW-2, cMod)
-				num, name = cTabDim, cFg
+			ink := csInk2
+			base := float64(q.Min.Y+q.Max.Y)/2 + 3.9
+			right := float64(q.Max.X) - 8
+			switch {
+			case i == cur && !have:
+				r.ssRowAt(q, true, cMod)
+				ink = csInk
+				if heard { // it is heard: its level, moving
+					l := u.ssLevel()
+					for k, f := range []float64{0.55, 1, 0.75} {
+						h := 2.2 + 7.8*f*math.Max(0.22, l)
+						r.plate(right-9+float64(k)*3.6, base-h+0.4, 2.1, h, 1, cMod, cMod, csNone)
+					}
+					right -= 17
+				}
+			case have: // the one you have
+				r.ssRowAt(q, i == cur, colInst)
+				ink = csHot
 			}
-			if have { // the one you have, where Escape leads back to: in orange
-				name = colInst
-			}
-			if row.num > 0 {
-				ssNum(img, cx+36, cy+12, fmt.Sprintf("%03d", row.num), num, 1)
-			}
-			right := cx + swColW - 10
 			if row.fav {
-				disc(img, float64(right-3), float64(cy+8), 3, colInst) // (Favourites: the star, as a dot)
-				right -= 12
+				r.disc(right-2.6, base-3.8, 2.6, colInst)
+				right -= 10
 			}
 			marks := 0
 			for _, id := range row.colls {
@@ -429,165 +648,128 @@ func (u *surface) ssSounds(img *image.NRGBA) {
 					continue
 				}
 				if cl, ok := sb.collByID(id); ok {
-					rect(img, right-6, cy+5, 6, 6, collColour(cl.Colour))
+					cc := collColour(cl.Colour)
+					r.plate(right-6, base-7, 6, 6, 1.8, cc, cc, csNone)
 					right -= 9
 					marks++
 				}
 			}
-			if marks > 0 {
-				right -= 3
-			}
-			n := strings.TrimSpace(row.name)
-			if n == "" {
-				n = "-"
-			}
-			if words, by := tagWords(row); len(words) > 0 {
-				for j := range words {
-					words[j] = natural(words[j])
+			x := float64(q.Min.X) + 8.5
+			n := u.ssSoundName(row)
+			nw := sansW(n, 11.2)
+			if words, _ := tagWords(row); len(words) > 0 { // what it is tagged, quietly, where there is room
+				for k := range words {
+					words[k] = natural(words[k])
 				}
-				room := right - (cx + 44) - min(nameWidth(n), 84) - 7
-				t := strings.Join(words, ", ")
-				if nameWidth(t) > room {
-					t = words[0]
+				room := right - x - nw - 12
+				t := asciiOnly(strings.Join(words, ", "))
+				if sansW(t, 9.4) > room {
+					t = asciiOnly(words[0])
 				}
-				if nameWidth(t) <= room {
-					col := tags
-					if by {
-						col = people
-					}
-					right -= ssName(img, right, cy+12, t, col, 1, room) + 7
+				if w := sansW(t, 9.4); w <= room {
+					r.sans(right, base-0.3, t, csFaint2, 9.4, 500, 1)
+					right -= w + 8
 				}
 			}
-			if row.name == "" && i != cur {
-				name = swQuiet
-			}
-			ssName(img, cx+44, cy+12, n, name, -1, right-(cx+44))
+			r.sans(x, base, fitSans(n, right-x, 11.2), ink, 11.2, 600, -1)
 		}
 	}
-	if all := (len(rows) + swRows - 1) / swRows; all > cols {
-		tx, tw := x0+10, scrW-x0-20
-		rect(img, tx, swFootY-3, tw, 1, swRule)
-		bw := max(12, tw*cols/all)
-		rect(img, tx+(tw-bw)*sb.winCol/max(1, all-cols), swFootY-3, bw, 1, swQuiet)
+	if all := (len(rows) + ssRows - 1) / ssRows; all > cols { // where in the list one is
+		tw := scrW - stripPad - x0 - 16
+		bw := math.Max(16, tw*float64(cols)/float64(all))
+		r.plate(x0+8+(tw-bw)*float64(sb.winCol)/float64(max(1, all-cols)), ssCardB-2.6, bw, 1.8, 0.9, csFaint, csFaint, csNone)
 	}
 }
 
-// ssFoot: what is being heard and how to keep it or go back; else which sound you have; in a search or the filter,
-// what its keys do. TAGS and COLLECT at the right, for the sound at the cursor.
-func (u *surface) ssFoot(img *image.NRGBA) {
+var csFaint2 = hexc(0x6b727b)
+
+// ssFoot: what is being heard, or which sound you have; and the buttons for it
+func (u *surface) ssFoot(r *opRec) {
 	sb := u.sb
-	btns := u.swFootBtns()
-	x, end, y := 10, btns[0].r.Min.X-10, swFootY+13
-	say := func(s string, col color.NRGBA) {
-		if x < end-20 {
-			x += ssName(img, x, y, s, col, -1, end-x) + 6
+	btns := u.ssFootBtns()
+	for _, b := range btns {
+		r.ssBtn(b)
+	}
+	x, end, base := stripPad+8.0, float64(btns[len(btns)-1].r.Min.X)-10, ssFootT+ssFootH/2+3.5
+	caps := func(s string, c color.NRGBA) {
+		x += r.caps(x, base-0.3, s, c, 8.4, -1) + 7
+	}
+	name := func(s string) {
+		s = fitSans(s, math.Max(0, end-x), 11)
+		x += r.sans(x, base, s, csInk, 11, 700, -1) + 7
+	}
+	quiet := func(s string) {
+		if end-x > 40 {
+			x += r.sans(x, base, fitSans(s, end-x, 10.2), csDim, 10.2, 500, -1) + 7
 		}
 	}
-	dot := func() { // (between two sayings: a dot drawn, the faces have no middle dot of their own)
-		if x < end-20 {
-			disc(img, float64(x+2), float64(y-4), 1.4, swQuiet)
-			x += 12
-		}
-	}
-	touch := here.Kind == kindIPad.Kind // (an iPad is played by touch; Panel, beside the window, keeps a sound heard)
-	tap := map[bool]string{false: "Click", true: "Tap"}[touch]
+	tap := map[bool]string{false: "click", true: "tap"}[ssTouch()]
 	switch {
-	case sb.se != nil:
-		say("Type", cFg)
-		say("letters of a name or a tag", cTabDim)
-		dot()
-		say("Enter", cFg)
-		say("done", cTabDim)
-		dot()
-		say("Esc", cFg)
-		say("no search", cTabDim)
+	case sb.se != nil && !ssTouch():
+		quiet("Enter: done.  Esc: no search")
 	case sb.fview:
-		say(tap, cFg)
-		say("picks, again: none", cTabDim)
-		dot()
-		if touch {
-			say("Filter", cFg)
-			say("closes it", cTabDim)
-		} else {
-			say("Esc", cFg)
-			say("closes the filter", cTabDim)
-		}
+		quiet("A " + tap + " picks, again: any")
 	default:
-		applied, cr := u.ssHearing()
+		_, cr := u.ssHearing()
 		row, ok := u.sbRow(sb)
-		heard := ok && applied != nil && applied.same(row.ref) && (cr == nil || !cr.same(row.ref))
 		switch {
-		case heard:
-			disc(img, float64(x+3), float64(y-4), 3, cMod)
-			x += 10
-			say("Hearing "+u.ssSoundName(row), cFg)
-			dot()
-			if touch {
-				say("Panel keeps it", cTabDim)
-			} else {
-				say("Enter or a double click keeps it", cTabDim)
-				if cr != nil {
-					dot()
-					say("Esc goes back to the one you have", cTabDim)
+		case u.ssHeard():
+			caps("Hearing", cMod)
+			name(u.ssSoundName(row))
+			if words, _ := tagWords(row); len(words) > 0 {
+				for k := range words {
+					words[k] = natural(words[k])
 				}
+				quiet(strings.Join(words, ", "))
 			}
 		case cr != nil:
-			disc(img, float64(x+3), float64(y-4), 3, colInst)
-			x += 10
-			say("You have "+cr.Name, cFg)
-			dot()
-			if touch {
-				say("a tap hears another", cTabDim)
-			} else {
-				say("a click hears another, a right click more, typing searches", cTabDim)
+			caps("You have", colInst)
+			name(cr.Name)
+			if ok && sb.m != nil && sb.m.v.Edited {
+				quiet("edited")
 			}
-		case touch:
-			say("A tap hears a sound", cTabDim)
-			dot()
-			say("Panel keeps the one you hear", cTabDim)
+			if ssTouch() {
+				quiet("a tap hears another")
+			} else {
+				quiet("a click hears another, a right click has more")
+			}
 		default:
-			say("A click hears a sound", cTabDim)
-			dot()
-			say("Enter or a double click keeps it", cTabDim)
-			dot()
-			say("typing searches", cTabDim)
+			quiet("A " + tap + " hears a sound")
 		}
-	}
-	for _, b := range btns {
-		ssBtn(img, b)
 	}
 }
 
-// ssMenu: a sound's menu over the list: a card, its sound's name, its items, the one at the cursor a plate with
-// the orange under it
-func (u *surface) ssMenu(img *image.NRGBA) {
+// ssMenuBox: where a sound's menu lies (soundsWinAt)
+func ssMenuBox(m *sbMenu) image.Rectangle {
+	_, n := menuShown(m)
+	return image.Rect(scrW-360-26, sbListTop-4, scrW-22, sbListTop+2+18+n*20+6)
+}
+
+// ssMenu: a sound's menu over the list: a card, its sound's name, its items
+func (u *surface) ssMenu(r *opRec) {
 	m := u.sb.menu
-	w := 360
 	first, n := menuShown(m)
 	shown := m.items[first : first+n]
-	h := 18 + len(shown)*20
-	x, y := scrW-w-24, sbListTop+2
-	rect(img, x, y, w, h, color.NRGBA{20, 22, 25, 255})
-	frameRect(img, x, y, w, h, cLine)
-	ssName(img, x+12, y+14, m.of.name, cTabDim, -1, w-24)
-	if first > 0 {
-		rect(img, x+w/2-12, y+16, 24, 2, cTabDim)
-	}
-	if first+len(shown) < len(m.items) {
-		rect(img, x+w/2-12, y+h-3, 24, 2, cTabDim)
+	w, h := 360.0, float64(18+n*20)
+	x, y := scrW-w-24, float64(sbListTop+2)
+	r.plate(x-2, y-6, w+4, h+12, 9, alpha(csGround, 0.6), alpha(csGround, 0.6), csNone)
+	r.plate(x, y-4, w, h+8, 7.6, csPlate, csCardOn, csCardRng)
+	r.caps(x+14, y+11, cutTo(strings.ToUpper(asciiOnly(m.of.name)), w-60, func(s string) float64 { return capsW(s, 8.6) }), csDim, 8.6, -1)
+	if len(m.items) > n {
+		r.caps(x+w-14, y+11, fmt.Sprintf("%d of %d", m.cur+1, len(m.items)), csDim, 8.6, 1)
 	}
 	for j, it := range shown {
 		i := first + j
-		iy := y + 18 + j*20
-		col := cFg
+		iy := y + 18 + float64(j)*20
 		if i == m.cur {
-			rect(img, x+6, iy, w-12, 18, ssPlate)
-			rect(img, x+6, iy+16, w-12, 2, colInst)
+			r.plate(x+6, iy, w-12, 19, 5, csOff, csOff, csNone)
+			r.plate(x+6, iy+4, 2.4, 11, 1.2, colInst, colInst, csNone)
 		}
+		c := csInk
 		if it.act == actConfirmDelete {
-			col = cWarn
+			c = cWarn
 		}
-		ssName(img, x+14, iy+13, natural(it.label), col, -1, w-28)
+		r.sans(x+15, iy+13.4, fitSans(natural(it.label), w-32, 11), c, 11, 600, -1)
 	}
 }
 
@@ -597,4 +779,91 @@ func presetsWord(n int) string {
 		return "preset"
 	}
 	return "presets"
+}
+
+// ---- the pointer ----------------------------------------------------------------------------
+
+// ssDrag: a press held in the browser: a tap when it lets go where it went down, or a drag that scrolls its list
+type ssDrag struct {
+	ev     winEvent
+	what   string
+	x, y   float64
+	col    int // the sounds' first column, or the list's first row, when it went down
+	moved  bool
+	banked int
+}
+
+// ssDown: a press on a list waits for what it becomes (true: it does). Caller holds u.mu.
+func (sb *sbState) ssDown(ev winEvent, what string) bool {
+	switch what {
+	case "sound", "", "bank", "value":
+	default:
+		return false
+	}
+	if ev.B != 0 || ev.Ctrl || ev.Clicks >= 2 || sb.menu != nil {
+		return false
+	}
+	if what == "" && ev.X < ssGridX {
+		return false
+	}
+	sb.drag = &ssDrag{ev: ev, what: what, x: ev.X, y: ev.Y, col: sb.winCol}
+	if what == "value" {
+		sb.drag.col = sb.winFV
+	}
+	return true
+}
+
+// ssMove: the held list goes with the pointer: the sounds across, two columns' way for one; a list up and down
+func (u *surface) ssMove(ev winEvent) {
+	sb := u.sb
+	d := sb.drag
+	if d == nil {
+		return
+	}
+	dx, dy := ev.X-d.x, ev.Y-d.y
+	if !d.moved && math.Hypot(dx, dy) < 6 {
+		return
+	}
+	d.moved = true
+	switch d.what {
+	case "sound", "":
+		sb.winCol = d.col - int(math.Round(dx/(ssColW/2)))
+		sb.swClamp()
+	case "value":
+		sb.winFV = max(0, min(d.col-int(math.Round(dy/ssRowH)), len(sb.swVals())-ssRows))
+	case "bank": // (the banks' list keeps the chosen one in view: a drag walks it)
+		if n := int(math.Round(-dy / ssRowH)); n != d.banked {
+			u.sbBank(n - d.banked)
+			d.banked, sb.winCol = n, 0
+		}
+	}
+	u.dirty.Store(true)
+}
+
+// swAgain: the sound heard is kept (or the one from before is back), and the list stays: where Panel | Sounds stands
+// beside the window, nothing in it closes it. Caller holds u.mu.
+func (u *surface) swAgain(keep bool) {
+	sb := u.sb
+	if !ssTouch() {
+		u.closeSounds(keep)
+		return
+	}
+	lib, d := u.h.sounds, sb.dev
+	var r *soundRef
+	if row, ok := u.sbRow(sb); ok && keep {
+		r = &row.ref
+	}
+	if sb.timer != nil {
+		sb.timer.Stop()
+	}
+	go func() {
+		if keep {
+			soundsKept(lib, d, r)
+		} else {
+			lib.Cancel(d)
+		}
+		lib.Open(d) //nolint:errcheck // (as the list opened: what can be gone back to from here)
+		u.readSounds(!keep)
+		u.dirty.Store(true)
+	}()
 }

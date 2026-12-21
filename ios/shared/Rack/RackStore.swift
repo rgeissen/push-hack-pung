@@ -34,6 +34,8 @@ struct RackChain: Decodable, Identifiable, Hashable {
     let limiter: Bool?
 
     var instrument: RackDevice? { devices.first { $0.kind == "instrument" } }
+    /// the device whose strip shows: the one chosen, else the instrument, else the first
+    func device(_ shown: Int?) -> RackDevice? { devices.first { $0.id == shown } ?? instrument ?? devices.first }
 }
 
 struct RackLoad: Decodable, Hashable {

@@ -2018,10 +2018,13 @@
       if (!s.length || !isFinite(x) || !isFinite(baseline)) return;
       const S = T.S, ctx = T.ctx;
       s = upperGo(s).replace(PM_RE, "\u00b1");
-      ctx.font = "500 " + (7 / 0.6) * S + "px " + MONO;
+      // (a letter every 7 grid pixels, as Pung laid it out: set smaller and spaced, as Pung's codes are everywhere else)
+      const size = 10.2, gap = 7 - 0.6 * size;
+      ctx.font = "500 " + size * S + "px " + MONO;
       ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
       setFill(T, c);
-      ctx.fillText(s, x * S, baseline * S, 7 * s.length * S);
+      if (SPACED) { ctx.letterSpacing = gap * S + "px"; ctx.fillText(s, (x + gap / 2) * S, (baseline - 0.4) * S); ctx.letterSpacing = "0px"; }
+      else for (let i = 0; i < s.length; i++) ctx.fillText(s[i], (x + gap / 2 + 7 * i) * S, (baseline - 0.4) * S);
     }
     function stripName(T, x, baseline, s, c, w) {
       s = asciiOnly(s).replace(PM_RE, "\u00b1");
@@ -2106,6 +2109,84 @@
       touch(pictures, key, cv, KEEP_PICS);
       return cv;
     }
+    // ---- the strip look's own steps (src/strip.go): plates with round corners, curves in one stroke with a soft light
+    // around them, their fills fading, and a text at any size. All in the window's own density: a hairline is a
+    // device pixel at least.
+    const css = (n) => { const c = rgba(n); return `rgba(${c[0]},${c[1]},${c[2]},${(c[3] / 255).toFixed(3)})`; };
+    function roundPath(ctx, x, y, w, h, r) {
+      r = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    function vertical(ctx, y0, y1, a, b) {
+      if (a === b || !(y1 > y0)) return css(a);
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, css(a)); g.addColorStop(1, css(b));
+      return g;
+    }
+    function plate(T, o) {
+      const S = T.S, ctx = T.ctx, x = o[1] * S, y = o[2] * S, w = o[3] * S, h = o[4] * S, r = o[5] * S;
+      if (!(w > 0) || !(h > 0)) return;
+      if ((o[6] & 255) || (o[7] & 255)) { roundPath(ctx, x, y, w, h, r); ctx.fillStyle = vertical(ctx, y, y + h, o[6], o[7]); ctx.fill(); }
+      if (o[8] & 255) { // the ring lies inside the edge, a pixel of the screen at least
+        const lw = Math.max(1, S * 0.85);
+        roundPath(ctx, x + lw / 2, y + lw / 2, w - lw, h - lw, r - lw / 2);
+        ctx.strokeStyle = css(o[8]); ctx.lineWidth = lw; ctx.stroke();
+      }
+    }
+    function tracePts(ctx, p, S) {
+      ctx.beginPath();
+      ctx.moveTo(p[0] * S, p[1] * S);
+      for (let i = 2; i + 1 < p.length; i += 2) ctx.lineTo(p[i] * S, p[i + 1] * S);
+    }
+    function areaOf(T, p, base, a, b) {
+      const S = T.S, ctx = T.ctx, n = p.length;
+      let top = base, bot = base;
+      for (let i = 1; i < n; i += 2) { top = Math.min(top, p[i]); bot = Math.max(bot, p[i]); }
+      tracePts(ctx, p, S);
+      ctx.lineTo(p[n - 2] * S, base * S); ctx.lineTo(p[0] * S, base * S); ctx.closePath();
+      if (bot > base + 0.5) { // (a wave swings about its middle: the fill fades toward it from both sides)
+        const g = ctx.createLinearGradient(0, top * S, 0, bot * S), m = Math.max(0, Math.min(1, (base - top) / (bot - top)));
+        g.addColorStop(0, css(a)); g.addColorStop(m, css(b)); g.addColorStop(1, css(a));
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = vertical(ctx, top * S, base * S, a, b);
+      ctx.fill();
+    }
+    function curveOf(T, p, width, c, glow, dash) {
+      const S = T.S, ctx = T.ctx, k = rgba(c);
+      ctx.save();
+      ctx.lineJoin = "round"; ctx.lineCap = dash > 0 ? "butt" : "round";
+      tracePts(ctx, p, S);
+      if (glow > 0) { // the light around it: the same stroke, wider and fainter (a blur costs a phone its frames)
+        for (const [w, a] of [[8, 0.05], [5.2, 0.075], [3, 0.12]]) {
+          ctx.lineWidth = (width + w) * S; ctx.strokeStyle = `rgba(60,200,230,${(a * glow).toFixed(3)})`; ctx.stroke();
+        }
+      }
+      if (dash > 0) ctx.setLineDash([dash * S, dash * S]);
+      ctx.lineWidth = Math.max(1, width * S); ctx.strokeStyle = `rgba(${k[0]},${k[1]},${k[2]},${(k[3] / 255).toFixed(3)})`;
+      ctx.stroke();
+      ctx.restore();
+    }
+    const shrunk = PungPanel._test && PungPanel._test.shrunk; // (a test's list of the texts Pung measured too narrow: look-view.html)
+    const SPACED = (() => { try { return "letterSpacing" in CanvasRenderingContext2D.prototype; } catch (e) { return false; } })();
+    function textOf(T, x, baseline, s, c, size, weight, face, spacing, align, w) {
+      const S = T.S, ctx = T.ctx, fam = face === "m" ? MONO : SANS;
+      s = String(s).split("+-").join("\u00b1");
+      if (!s.length || !isFinite(x) || !isFinite(baseline) || !(size > 0)) return;
+      const n = Array.from(s), sp = (+spacing || 0) * S;
+      const width = (px) => { ctx.font = `${weight} ${px * S}px ${fam}`; if (SPACED) ctx.letterSpacing = "0px"; return ctx.measureText(s).width + sp * (n.length - 1); };
+      let px = size, tw = width(px);
+      if (w > 0 && tw > (w + 0.5) * S) { if (shrunk && tw > w * S * 1.03) shrunk.push(s + ' ' + (tw / S).toFixed(1) + ' > ' + (+w).toFixed(1)); px = size * w * S / tw; tw = width(px); }
+      let left = x * S;
+      if (+align === 0) left -= tw / 2; else if (+align === 1) left -= tw;
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = css(c);
+      if (!sp) ctx.fillText(s, left, baseline * S);
+      else if (SPACED) { ctx.letterSpacing = sp + "px"; ctx.fillText(s, left, baseline * S); ctx.letterSpacing = "0px"; }
+      else for (const ch of n) { ctx.fillText(ch, left, baseline * S); left += ctx.measureText(ch).width + sp; } // (WebKit before 18.4)
+    }
     function run(T, steps) {
       const ctx = T.ctx, S = T.S;
       for (let i = 0; i < steps.length; i++) {
@@ -2129,6 +2210,17 @@
             if (!STRIP) faceText(T, o[1], o[2], o[3], rgba(o[4]), o[5]);
             else stripValue(T, o[1], o[2], o[3], rgba(o[4]), o[5], o[6], o[7]);
             break;
+          case "R": plate(T, o); break;
+          case "A": areaOf(T, o[1], o[2], o[3], o[4]); break;
+          case "P": curveOf(T, o[1], o[2], o[3], o[4], o[5]); break;
+          case "T": textOf(T, o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10]); break;
+          case "c": ctx.save(); roundPath(ctx, o[1] * S, o[2] * S, o[3] * S, o[4] * S, o[5] * S); ctx.clip(); break;
+          case "e": ctx.restore(); break;
+          case "K": // (what is left outside is the window's own ground)
+            ctx.globalCompositeOperation = "destination-in"; ctx.fillStyle = "#000";
+            roundPath(ctx, 0, 0, T.w * S, T.h * S, o[1] * S); ctx.fill();
+            ctx.globalCompositeOperation = "source-over";
+            break;
           case "L": ctx.globalCompositeOperation = "lighten"; rect(T, o[1], o[2], o[3], o[4], rgba(o[5])); ctx.globalCompositeOperation = "source-over"; break;
           case "D": ctx.globalAlpha = 2 / 3; rect(T, o[1], o[2], o[3], o[4], C_BLACK); ctx.globalAlpha = 1; break;
           case "G": {
@@ -2143,7 +2235,7 @@
             break;
           }
           case "g": {
-            const cv = picture(o[6], o[3], o[4], S, !o[5]);
+            const cv = picture(o[6], o[3], o[4], S, !o[5] && !STRIP); // (a strip's pictures lie softly on their cards)
             if (!cv) break;
             if (o[5]) { ctx.globalCompositeOperation = "copy"; ctx.drawImage(cv, 0, 0); ctx.globalCompositeOperation = "source-over"; }
             else ctx.drawImage(cv, Math.round(o[1] * S), Math.round(o[2] * S));

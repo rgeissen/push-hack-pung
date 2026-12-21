@@ -179,7 +179,7 @@ push.compartment({
   overview walk the segments in their declared order; a panel with segments takes the nudge right from a compartment's `wheel`: declare them in the order
   the eye reads the panel. Leaving the device, a page of another
   compartment, or another device leave the mode. Pages of the same panel keep it.
-- **What the screen is told**: `v.$segmode` (`""`, `"select"` or `"segment"`), `v.$segment` (the active
+- **What the screen is told**: `v.$segmode` (`""`, `"select"` or `"segment"`; in a strip `"page"` in place of `""`), `v.$segment` (the active
   id, `""` none), `v.$segments` (`[{id, label, rect, keys}]`, always). In a segment `v.$knobs` are the
   segment's keys, so an encoder row drawn from `v.$knobs` relabels itself, and `v` holds their values (a
   compartment's screen is given every segment's keys). While the mode is on, `v.$tabs` are the segments'
@@ -200,6 +200,55 @@ push.compartment({
   `draws_segments`; `GET /api/surface/state` says the mode (`segments`). The gallery (`PUNG_GALLERY`,
   `src/gallery_test.go`) writes `<id>-<compartment>-segments.png` and one
   `<id>-<compartment>-segment-<segment>.png` per segment.
+
+## In a strip: cards, and the row's words
+
+A device's window (an iPad's today; a computer's window shows the Push's screen until its own check) shows one
+compartment at a time as a **strip**: the same 960 x 160, drawn for a finger and a pointer. Nothing here is needed;
+every screen file works in a strip as it is:
+
+- a **front panel** is shown as you drew it, `y` 0 to 142; the bottom is Pung's (the compartment's name, the way to the
+  ones before and after it, its pages and segments as tabs). `v.$segmode` is `"page"` while a page is shown and
+  `"segment"` in a segment, never `""`: a panel that takes its tighter row whenever `v.$segmode` is set needs no change;
+- a page with a **band screen** keeps the screen, whole, over Pung's own row of eight;
+- a page **without one** is a card in Pung's colours: the envelope, filter, LFO or mix Pung finds in its keys, and a bar
+  to drag for every other control. A page with few controls stands beside its neighbours.
+
+**Cards.** A front panel that is a dashboard of pictures, and any page, can be cards of your own drawing instead: the
+picture of one segment or page on a plate about 60 pixels high, the one the row plays lit under Pung's orange bar.
+
+```js
+push.compartment({
+  id: "panel", label: "Panel", front_panel: true, screen: panel, cards: true,      // a strip shows the segments as cards
+  segments: [
+    { id: "osc", label: "Osc 1", rect: [4, 22, 214, 78], keys: OSC, card: { weight: 214, draw: waveCard, keys: ["wave_view"] } },
+    { id: "lfo1", label: "LFO 1", rect: [...], keys: L1, card: { weight: 288, label: "LFO", draw: lfosCard, keys: ALL_LFO } },
+    { id: "lfo2", label: "LFO 2", rect: [...], keys: L2, card: { with: "lfo1" } }     // one picture for both
+  ]
+});
+```
+
+- `card` on a segment or a page (no `cards: true` needed for pages: the pages that have one stand in a line): `draw(g, v,
+  t)`; `keys`: values the picture shows beside its own; `label`: its heading, else the segment's; `weight`: its share of
+  the width; `with`: another card (a segment's id, a page's label) stands for this one too. `card: [{...}, {...}]`: two
+  pictures for one page. `card: {weight: 1}` without `draw`: Pung's own picture of the keys, beside the others.
+- In a card the ground is Pung's: draw nothing behind. `"fg"` is the ink, `"dim"` quiet, `"mod"` cyan: **the sound** (a
+  wave, a curve, a level, where a value is now); `"slot"` orange: **what the player set**. A colour of your own only
+  where it means something (Amino's four layers). `v.$on`: it is the lit one; `v.$segment` the segment the row plays.
+- `g.text` is 8 pixels high there and `g.value` 11. `g.poly(points, width, color, {glow: 0..1, dash: pixels})`: a curve
+  in one stroke, with a light around it or dashed (dashed orange: where a value is set, when the sound has it
+  elsewhere); `g.area` fades toward its base; `"#rrggbbaa"` is a colour with an alpha. `g.bar(x, y, w, h, 0..1, color)`:
+  a level with round ends. `g.ring(x, y, hot)`: a point to take hold of (give it its `g.grip`). `g.note(x, y)`: a sounding
+  note. `g.tag(text)`: what the card says of itself at its heading's right ("LP24"). `g.filter` takes `{at, set}`: where
+  the response is, and where its knob has it. `g.segment(id, x, y, w, h)` in a card that stands for several: which
+  part is whose. `g.envelope`, `g.filter` and `g.lfo` draw as everywhere and bring their points and their life along.
+- **Every control one can see in a card is taken there**: a `g.grip` over each, as big as it can be without lying over
+  its neighbour's.
+
+**`row(v, keys)`** on a compartment: what the row says of the controls it plays, where they mean another thing with a
+mode (Mono Voice's eight change with its machine): one `{name, value, unit}` for each key, or `null` for Pung's own; a
+name of `"-"` leaves the place empty. Names are written out in full there ("Wave position", not WPOS), and `keys`'
+values are in `v` with the compartment's. It runs when a value changes, not every frame.
 
 ## The instrument's look on Pung's pages (`push.theme`)
 

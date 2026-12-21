@@ -410,6 +410,13 @@ steps: the listing, the privacy answers, the age rating).
   `/api/rack/modules`, a chain moved with `to` (`TestAChainMovesToItsNewPlace`). **Seen in the simulator** with four
   chains (screenshots). Not yet: duplicating a chain, the pictures in the add sheet (asked of `/screens`, not seen),
   Stage's pages stacked under the panel (the panel shows one page at a time, with its own tabs), VoiceOver walked by ear.
+- **The strip under the chain (2026-12-21).** An instrument's panel is a strip (`docs/overrides.md`, "In a strip") and
+  stands under the list of chains and the chain, at the Rack's whole width (`StripDock`), with the instrument's name, the
+  sound it has and Panel | Sounds over it. It was in the chain's own column: 370 points wide on an upright iPad.
+  **The sounds' search opens the iPad's keyboard**: a page's field that nobody sees gets none in a web view, so the page
+  says it wants one (`type`) and the app's own view takes the keyboard (`TypedKeys`), again a moment later, since the
+  web view takes the hands back after the touch; and while the keyboard is up the page leaves the focus alone until the
+  touch is over, or the panel slides away under the finger. `testAStripIsPlayedByHand` in the simulator.
 - **A fault the face found (2026-12-20): an iPad taken for a Push, and the app starting itself again and again.** Go
   names an iPad's system "ios", which fell through to a Push (`kindOf`): the app's Pung said a pairing code to pung.live
   (answered 429), looked for push-manager and Live's Remote Script. And the sound-list walk and the clip render start

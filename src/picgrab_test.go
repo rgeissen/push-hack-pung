@@ -370,6 +370,15 @@ func TestWindowEveryPicturePoint(t *testing.T) {
 				defer w.mu.Unlock()
 				return append([]picGrip(nil), w.grips...)
 			}
+			// a maker's g.grip where a window still shows the Push's look (a computer until its own check): between the
+			// top bar and the encoders' row, clear of the sound's tag in the corner
+			u.look = lookPush
+			for _, gp := range fresh() {
+				if z := gp.Zone; gp.Tap && (z.Min.X < 0 || z.Max.X > scrW || z.Min.Y < 20 || z.Max.Y > panelKnobsY || z.Overlaps(image.Rect(850, 0, scrW, 42))) {
+					t.Errorf("%s, page %q: g.grip at %v (%s, %s) reaches where it must not (the top bar, the tag's corner, the encoders' row)", id, cm.Banks[b].Name, z, gp.KX, gp.KY)
+				}
+			}
+			u.look = lookStrip
 			gs := fresh()
 			pages++
 			for i := range gs {
@@ -381,12 +390,10 @@ func TestWindowEveryPicturePoint(t *testing.T) {
 				gp := gs[i]
 				had = true
 				points++
-				if z := gp.Zone; gp.Tap && (z.Min.X < 0 || z.Max.X > scrW || z.Min.Y < 20 || z.Max.Y > panelKnobsY ||
-					z.Overlaps(image.Rect(850, 0, scrW, 42))) {
-					// a maker's g.grip: between the top bar and the encoders' row, clear of the sound's tag
-					t.Errorf("%s, page %q: g.grip at %v (%s, %s) reaches where it must not (the top bar, the tag's corner, the encoders' row)", id, cm.Banks[b].Name, z, gp.KX, gp.KY)
+				if z := gp.Zone; gp.Tap && (z.Min.X < 0 || z.Max.X > scrW || z.Min.Y < 0 || float64(z.Max.Y) > stripFootY) {
+					t.Errorf("%s, page %q: a stretch at %v (%s, %s) reaches out of the strip or into its foot", id, cm.Banks[b].Name, z, gp.KX, gp.KY)
 				}
-				if gp.X < 0 || gp.X >= scrW || gp.Y < topH || gp.Y >= botY {
+				if gp.X < 0 || gp.X >= scrW || gp.Y < 0 || gp.Y >= stripFootY {
 					t.Errorf("%s, page %q: a point at %.0f, %.0f (%s, %s) is outside where a press reaches it", id, cm.Banks[b].Name, gp.X, gp.Y, gp.KX, gp.KY)
 					continue
 				}

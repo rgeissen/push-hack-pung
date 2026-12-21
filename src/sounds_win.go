@@ -49,6 +49,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -135,13 +136,17 @@ func (sb *sbState) swBankFirst() int {
 		return 0
 	}
 	at := max(0, sb.bankAt())
-	return max(0, min(at-swRows/2, len(sb.bankRows())-swRows))
+	return max(0, min(at-sb.nRows()/2, len(sb.bankRows())-sb.nRows()))
 }
 
 // swGrid: where the sounds' columns begin and how many there are. In the
 // filter the first is the narrower tags' (as the Push's encoder 4 is beside
 // the list), and the list follows in the others.
 func (sb *sbState) swGrid() (x0, cols int) {
+	if sb.strip {
+		x, n := sb.ssGrid()
+		return int(x), n
+	}
 	if sb.fview {
 		return swGridX + swColW, swCols - 1
 	}
@@ -151,7 +156,7 @@ func (sb *sbState) swGrid() (x0, cols int) {
 // swShow: the sounds' columns moved so that the cursor is among them
 func (sb *sbState) swShow() {
 	_, cols := sb.swGrid()
-	col := sb.cursor[sb.source] / swRows
+	col := sb.cursor[sb.source] / sb.nRows()
 	if col < sb.winCol {
 		sb.winCol = col
 	}
@@ -163,7 +168,7 @@ func (sb *sbState) swShow() {
 
 func (sb *sbState) swClamp() {
 	_, cols := sb.swGrid()
-	all := (len(sb.rows()) + swRows - 1) / swRows
+	all := (len(sb.rows()) + sb.nRows() - 1) / sb.nRows()
 	sb.winCol = max(0, min(sb.winCol, all-cols))
 }
 
@@ -189,7 +194,7 @@ func (sb *sbState) swKids() []string {
 func (sb *sbState) swValsShow() {
 	vals := sb.swVals()
 	at := indexOf(vals, broadOf(sb.picks[tagFilterGroups[sb.fg]]))
-	sb.winFV = max(0, min(at-swRows/2, len(vals)-swRows))
+	sb.winFV = max(0, min(at-sb.nRows()/2, len(vals)-sb.nRows()))
 }
 
 // ---- what a press does where ----------------------------------------------
@@ -309,6 +314,9 @@ func (u *surface) swHits() []swHit {
 		}
 		return hs
 	}
+	if sb.strip { // the strip's own places (sounds_strip.go)
+		return u.ssHits()
+	}
 	for _, b := range sb.swHeadBtns() {
 		if b.on {
 			hs = append(hs, b.swHit)
@@ -426,7 +434,7 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 		u.drawCollect(img)
 		return
 	}
-	if stripOf(img) { // the strip look's browser, at the same places (sounds_strip.go)
+	if sb.strip = stripOf(img); sb.strip { // the strip look's browser, at the same places (sounds_strip.go)
 		u.drawSoundsStrip(img)
 		return
 	}
@@ -914,6 +922,29 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 		sb.cursor[sb.source], sb.confirm = i, ""
 		u.sbAudition()
 	}
+	if sb.strip { // a press on a list is a tap, or the way of a finger that scrolls it (sounds_strip.go)
+		switch ev.E {
+		case "down":
+			sb.drag = nil
+			if what, _ := u.soundsWinAt(x, y); sb.ssDown(ev, what) {
+				return
+			}
+		case "move":
+			u.ssMove(ev)
+			return
+		case "leave":
+			sb.drag = nil
+			return
+		case "up":
+			d := sb.drag
+			sb.drag = nil
+			if d == nil || d.moved {
+				return
+			}
+			ev = d.ev // (it did not move: the press it was)
+			x, y = int(math.Floor(ev.X)), int(math.Floor(ev.Y))
+		}
+	}
 	switch ev.E {
 	case "down":
 		what, i := u.soundsWinAt(x, y)
@@ -946,10 +977,29 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 				break
 			}
 			if ev.Clicks >= 2 && i == sb.cursor[sb.source] { // the second press on it: kept
-				u.closeSounds(true)
+				u.swAgain(true)
 				break
 			}
+			if sb.strip {
+				u.swSearchDone(false) // (a sound pressed: the search is done, its letters stand)
+				if _, cr := u.ssHearing(); i == sb.cursor[sb.source] && !u.ssHeard() {
+					if row, ok := u.sbRow(sb); ok && (cr == nil || !cr.same(row.ref)) {
+						u.sbAudition() // the one the list opened on, or a search left: a press hears it too
+					}
+				}
+			}
 			to(i)
+		case "keep":
+			u.swAgain(true)
+		case "back":
+			u.swAgain(false)
+		case "clearq": // the search's letters gone
+			if sb.se != nil {
+				u.swSearchDone(true)
+			} else {
+				sb.q = ""
+				sb.cursor[sb.source], sb.winCol = 0, 0
+			}
 		case "collect":
 			u.sbAction(actFav, true)
 		case "tags":
@@ -968,7 +1018,9 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 			sb.winCol = 0
 		case "search":
 			if sb.se != nil {
-				u.swSearchDone(false)
+				if !sb.strip || !ssTouch() { // (a second tap on the field is a finger's way back into it)
+					u.swSearchDone(false)
+				}
 				break
 			}
 			u.sbTagButton(108, true) // SEARCH: the letters standing are its start
@@ -1013,8 +1065,11 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 		switch what, _ := u.soundsWinAt(x, y); {
 		case sb.menu != nil:
 			sb.menu.cur = max(0, min(len(sb.menu.items)-1, sb.menu.cur+n))
-		case what == "value" || (sb.fview && x >= swSrcW && x < swGridX):
-			sb.winFV = max(0, min(sb.winFV+n, len(sb.swVals())-swRows))
+		case what == "value" || (sb.fview && !sb.strip && x >= swSrcW && x < swGridX):
+			sb.winFV = max(0, min(sb.winFV+n, len(sb.swVals())-sb.nRows()))
+		case what == "bank" && sb.strip:
+			u.sbBank(n)
+			sb.winCol = 0
 		case what == "group":
 			sb.fg = max(0, min(len(tagFilterGroups)-1, sb.fg+n))
 			sb.swValsShow()
@@ -1076,9 +1131,9 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 		case "ArrowUp":
 			move(-1)
 		case "ArrowRight":
-			move(swRows)
+			move(sb.nRows())
 		case "ArrowLeft":
-			move(-swRows)
+			move(-sb.nRows())
 		}
 	}
 }
@@ -1382,6 +1437,9 @@ func (u *surface) drawSoundTag(img *image.NRGBA) {
 // tagShown: the tag is on the frame: a window's device with sounds, its
 // panel or pages shown, the pointer in the window. Caller holds u.mu.
 func (u *surface) tagShown() bool {
+	if u.strip.on { // a strip says it at its foot (strip_row.go, stripSound)
+		return u.view == "chain" && u.pick == nil && !u.tagR[0].Empty()
+	}
 	return u.win != nil && u.winPtr && u.view == "chain" && u.open && u.hasSounds() && !u.ptrOnGrip() && u.pick == nil
 }
 

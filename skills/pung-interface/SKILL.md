@@ -154,6 +154,10 @@ measure it, stop at 4: a picture that lies is worse than knobs.
   same on every panel. Do not dim, frame or underline a segment yourself, and leave the 3 pixels above
   its rect free of text.
 - 16-bit colour: flat colours and 2-pixel lines, no gradients.
+- **In a strip** (an iPad's window today: overrides.md, *In a strip*) the same file is shown with Pung's own foot, and
+  a page's own row under it: leave `y` above 142 free of your row's values whenever `v.$segmode` is set. A panel that
+  is a dashboard of pictures, not an instrument's faceplate, can give each segment a `card` in Pung's colours: cyan for
+  the sound, orange (`"slot"`) for what the player set.
 
 ## Looking at a screen with no hardware
 

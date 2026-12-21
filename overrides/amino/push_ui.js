@@ -407,6 +407,82 @@ function frontPanel(g, v) {
 // Pung's default pages in Amino's slate, its teal
 push.theme({ ground: PANEL, panel: RAISED, ink: TEXT, dim: DIM, rule: LINE2, faint: LINE, accent: LC[0], knob: "ring" });
 
+// ---- in a strip (a device's window: an iPad, a computer): the panel as cards in Pung's colours --------------------------
+// docs/overrides.md, "Cards". Cyan is the sound: the wave as it plays, where a control is now; orange is where the player
+// has it. The four layers keep their colours: they mean something.
+var CYAN = "#3cc8e6", INK = "#eef0f2", QUIET = "#9aa1ab", LOW = "#6b727b", TRACK = "#262a30", TICK = "#3a4047", ORANGE = "#ff8a1f";
+function waveCard(n) {
+  var p = "osc" + n + "_", key = n === 1 ? "wave_view" : "wave_view2";
+  return function (g, v) {
+    var t = v.$touched || "", w = waveOf(v, key), lvl = num(v, p + "level", 1), live = lvl > 0.004, W = g.w, bw = W / 64, bot = g.h - 17, top = 2, mid = (top + bot) / 2;
+    var amp = (bot - top) / 2 * (0.35 + 0.65 * (live ? c01(lvl) : 0.6)), col = live ? CYAN : LOW, pts = [];
+    if (w) {
+      for (var i = 0; i < 64; i++) { var y = mid - w[i] / 128 * amp; pts.push(i * bw, y, (i + 1) * bw, y); }
+      g.area(pts, bot, col);
+      for (i = 1; i < 64; i++) g.line(i * bw, bot, i * bw, Math.max(pts[i * 4 + 1], pts[i * 4 - 1]) + 1, 0.9, v.$on ? "#1c1f23" : "#121416");
+      g.poly(pts, 1.5, hotIn(t, [p + "table", p + "level"]) ? "slot" : live ? CYAN : QUIET, { glow: live ? (v.$on ? 1 : 0.6) : 0 });
+    } else g.text(W / 2, mid + 3, known(v, key) ? "No wave" : "Reading the wave", LOW, 0);
+    // its place among the table's 64 waves: the ticks, where it is set, where the sound has it
+    var sy = g.h - 6, at = idx(v, p + "wave", 64), xs = (at + 0.5) * bw;
+    for (i = 0; i < 64; i++) g.line((i + 0.5) * bw, sy - (i % 8 ? 1.7 : 3.4), (i + 0.5) * bw, sy + (i % 8 ? 1.7 : 3.4), 0.8, TICK);
+    if (known(v, p + "wave")) {
+      if (moved(v, p + "wave")) {
+        var xn = (numNow(v, p + "wave", at) + 0.5) * bw;
+        g.line(xs, sy, xn, sy, 1.7, "#3cc8e680");
+        g.line(xn, sy - 4.2, xn, sy + 4.2, 2.1, CYAN);
+      }
+      g.line(xs, sy - 5.6, xs, sy + 5.6, 2.5, t === p + "wave" || live ? "slot" : INK);
+    }
+    var semi = Math.round(num(v, p + "semi", 0)), tb = n === 2 && num(v, "osc2_link", 0) >= 0.5 ? "osc1_table" : p + "table";
+    g.tag((known(v, tb) ? TABLES[idx(v, tb, TABLES.length)] : "") + " \u00b7 " + (CLASSIC[at] || "wave " + at) + (!live ? " \u00b7 silent" : semi ? " \u00b7 " + (semi > 0 ? "+" : "") + semi + " st" : ""));
+    g.grip(0, 0, W, g.h - 14, { across: p + "wave", up: p + "level" });
+    g.grip(0, g.h - 14, W, 14, { across: p + "wave" });
+  };
+}
+function filterCard(g, v) {
+  var ft = idx(v, "ftype", 7), c = num(v, "cutoff", 100), t = v.$touched || "";
+  g.filter(0, 0, g.w, g.h, { cutoff: "cutoff", resonance: moved(v, "res") ? nowOf(v, "res") : "res", type: FNAMES[ft], at: cutAt(numNow(v, "cutoff", c)), set: cutAt(c) });
+  var x = [];
+  if (num(v, "dirt", 0) > 0.004) x.push("dirt");
+  if (idx(v, "drv_type", 5) && num(v, "drive", 0) > 0.004) x.push("drive");
+  g.tag((known(v, "ftype") ? FTYPES[ft] : "") + (x.length ? " \u00b7 " + x.join(" \u00b7 ") : ""));
+}
+function envCard(e, tag) {
+  return function (g, v) {
+    g.envelope(0, 0, g.w, g.h, { attack: e + "_a", decay: e + "_d", sustain: e + "_s", release: e + "_r", curves: ENV_CURVES });
+    g.tag(tag(v));
+  };
+}
+function mixerCard(g, v) {
+  var R = [["Osc 1", "osc1_level"], ["Osc 2", "osc2_level"], ["Dirt", "dirt"], ["Drive", "drive"]], t = v.$touched || "", x = 38, w = g.w - x;
+  for (var i = 0; i < 4; i++) {
+    var y = 7 + i * 14.4, k = R[i][1], f = c01(num(v, k, 0)), on = f > 0.004 && (k !== "drive" || idx(v, "drv_type", 5) > 0);
+    g.text(0, y + 3, R[i][0], on ? INK : LOW, -1);
+    g.bar(x, y - 2.1, w, 4.2, f, t === k ? "slot" : on ? CYAN : LOW);
+    if (moved(v, k)) g.line(x + w * nowOf(v, k), y - 4, x + w * nowOf(v, k), y + 4, 2, CYAN);
+    g.grip(0, Math.round(y - 7), g.w, 14, { across: k, travel: w });
+  }
+  g.tag("Into the filter");
+}
+function layersCard(g, v) {
+  var el = editLayer(v), vs = voicesOf(v), n = 0, t = v.$touched || "", bx = Math.round(g.w * 0.5), bw = g.w - bx;
+  for (var i = 0; i < 4; i++) {
+    var y = 7 + i * 14.4, on = layerOn(v, i), me = i === el, pre = "l" + (i + 1) + "_", vol = c01(num(v, pre + "vol", 0.8));
+    if (on) n++;
+    if (me && on) g.fill(-4, Math.round(y - 7), g.w + 8, 14, "#22262b");
+    g.fill(0, Math.round(y - 5), 11, 11, on ? LC[i] : TRACK);
+    g.text(5.5, y + 3.2, String(i + 1), on ? "#0b0f13" : LOW, 0);
+    var tn = known(v, pre + "osc1_table") ? TABLES[idx(v, pre + "osc1_table", TABLES.length)] : "--";
+    g.text(17, y + 3, on ? tn : "Off", on ? INK : LOW, -1, bx - 28);
+    g.bar(bx, y - 1.7, bw, 3.4, on ? vol : 0, on ? LC[i] : TRACK);
+    if (on && vs && vs[i]) g.note(bx - 7, y);
+    if (on) g.grip(bx - 2, Math.round(y - 7), bw + 4, 14, { across: pre + "vol", travel: bw });
+  }
+  g.tag(n === 1 ? "One layer" : n + " layers");
+}
+function to(k) { return function (v) { return idx(v, k, TARGETS.length) ? "To " + TARGETS[idx(v, k, TARGETS.length)] : "Not routed"; }; }
+var CARD_AMP = { weight: 150, draw: envCard("e3", function (v) { return known(v, "poly") ? POLY[idx(v, "poly", 3)] : ""; }), keys: ["poly"] };
+
 var LAYER_KEYS = [];
 for (var li = 1; li <= 4; li++) ["on", "vol", "osc1_table", "osc1_wave", "key_lo", "key_hi", "route", "send"].forEach(function (k) { LAYER_KEYS.push("l" + li + "_" + k); });
 var OSC1 = ["osc1_table", "osc1_wave", "osc1_semi", "osc1_fine", "osc1_level", "osc1_wenv", "osc1_vel", "osc1_kbd"];
@@ -415,17 +491,17 @@ var FLT_SEG = ["ftype", "cutoff", "res", "fenv", "dirt_type", "dirt", "drv_type"
 var AMP_SEG = ["e3_a", "e3_d", "e3_s", "e3_r", "vol", "amp_vel", "pan_mode", "pan"];
 var LAY_SEG = ["edit_layer", "layer_count", "layer_mode", "voices", "poly", "glide", "octave", "master_vol"];
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true, draws_segments: true,
+  id: "panel", label: "Panel", front_panel: true, draws_segments: true, cards: true,
   pages: [
     { label: "Main", keys: ["cutoff", "res", "osc1_wave", "osc2_wave", "fenv", "e3_a", "e3_r", "flavour"] },
     { label: "Waves", keys: ["osc1_table", "osc1_wave", "osc2_table", "osc2_wave", "osc1_semi", "osc2_semi", "osc1_level", "osc2_level"] }
   ],
   segments: [
-    { id: "osc1", label: "Osc 1", rect: [CARDS.osc1[0], CARD_Y, CARDS.osc1[1], CARD_H], keys: OSC1 },
-    { id: "osc2", label: "Osc 2", rect: [CARDS.osc2[0], CARD_Y, CARDS.osc2[1], CARD_H], keys: OSC2 },
-    { id: "filter", label: "Filter", rect: [CARDS.filter[0], CARD_Y, CARDS.filter[1], CARD_H], keys: FLT_SEG },
-    { id: "amp", label: "Amp", rect: [CARDS.amp[0], CARD_Y, CARDS.amp[1], CARD_H], keys: AMP_SEG },
-    { id: "layers", label: "Layers", rect: [CARDS.layers[0], CARD_Y, CARDS.layers[1], CARD_H], keys: LAY_SEG }
+    { id: "osc1", label: "Osc 1", rect: [CARDS.osc1[0], CARD_Y, CARDS.osc1[1], CARD_H], keys: OSC1, card: { weight: 214, draw: waveCard(1), keys: ["wave_view"] } },
+    { id: "osc2", label: "Osc 2", rect: [CARDS.osc2[0], CARD_Y, CARDS.osc2[1], CARD_H], keys: OSC2, card: { weight: 214, draw: waveCard(2), keys: ["wave_view2", "osc1_table"] } },
+    { id: "filter", label: "Filter", rect: [CARDS.filter[0], CARD_Y, CARDS.filter[1], CARD_H], keys: FLT_SEG, card: { weight: 170, draw: filterCard } },
+    { id: "amp", label: "Amp", rect: [CARDS.amp[0], CARD_Y, CARDS.amp[1], CARD_H], keys: AMP_SEG, card: CARD_AMP },
+    { id: "layers", label: "Layers", rect: [CARDS.layers[0], CARD_Y, CARDS.layers[1], CARD_H], keys: LAY_SEG, card: { weight: 176, draw: layersCard, keys: LAYER_KEYS.concat("rui_live") } }
   ],
   extra_keys: ["preset", "preset_name", "wave_view", "wave_view2", "drv_pos", "poly", "glide"].concat(OSC1, OSC2, FLT_SEG, AMP_SEG, LAY_SEG, LAYER_KEYS),
   live_keys: ["rui_live"],
@@ -540,9 +616,9 @@ function wenvScreen(g, v) {
 push.compartment({
   id: "osc", label: "Oscillators",
   pages: [
-    { label: "Osc 1", keys: OSC1, screen: oscScreen(1) },
-    { label: "Osc 2", keys: OSC2, screen: oscScreen(2) },
-    { label: "Wave Env", keys: ["e1_a", "e1_d", "e1_s", "e1_r", "osc1_wave", "osc1_wenv", "osc2_wave", "osc2_wenv"], screen: wenvScreen }
+    { label: "Osc 1", keys: OSC1, screen: oscScreen(1), card: { weight: 340, draw: waveCard(1), keys: ["wave_view"] } },
+    { label: "Osc 2", keys: OSC2, screen: oscScreen(2), card: { weight: 340, draw: waveCard(2), keys: ["wave_view2", "osc1_table"] } },
+    { label: "Wave Env", keys: ["e1_a", "e1_d", "e1_s", "e1_r", "osc1_wave", "osc1_wenv", "osc2_wave", "osc2_wenv"], screen: wenvScreen, card: { weight: 244, label: "Wave envelope", draw: envCard("e1", function () { return "To the wave position"; }) } }
   ],
   extra_keys: ["edit_layer", "wave_view", "wave_view2", "osc1_table", "osc2_table", "osc1_wave", "osc2_wave", "osc1_level", "osc2_level", "osc1_wenv", "osc2_wenv",
     "osc2_link", "xmod_type", "xmod"]
@@ -648,10 +724,10 @@ function auxScreen(g, v) {
 push.compartment({
   id: "tone", label: "Filter & Amp",
   pages: [
-    { label: "Mixer", keys: ["osc1_level", "osc2_level", "dirt_type", "dirt", "drv_type", "drive", "drv_pos", "vol"], screen: mixerScreen },
-    { label: "Filter", keys: ["cutoff", "res", "fenv", "ftype", "e2_a", "e2_d", "e2_s", "e2_r"], screen: filterScreen },
-    { label: "Amp", keys: ["e3_a", "e3_d", "e3_s", "e3_r", "vol", "amp_vel", "pan_mode", "pan"], screen: ampScreen },
-    { label: "Aux Env", keys: ["e4_a", "e4_d", "e4_s", "e4_r", "e4_dst1", "e4_amt1", "e4_dst2", "e4_amt2"], screen: auxScreen }
+    { label: "Mixer", keys: ["osc1_level", "osc2_level", "dirt_type", "dirt", "drv_type", "drive", "drv_pos", "vol"], screen: mixerScreen, card: { weight: 210, draw: mixerCard } },
+    { label: "Filter", keys: ["cutoff", "res", "fenv", "ftype", "e2_a", "e2_d", "e2_s", "e2_r"], screen: filterScreen, card: { weight: 250, draw: filterCard, keys: ["dirt", "drv_type", "drive"] } },
+    { label: "Amp", keys: ["e3_a", "e3_d", "e3_s", "e3_r", "vol", "amp_vel", "pan_mode", "pan"], screen: ampScreen, card: { weight: 232, draw: CARD_AMP.draw, keys: ["poly"] } },
+    { label: "Aux Env", keys: ["e4_a", "e4_d", "e4_s", "e4_r", "e4_dst1", "e4_amt1", "e4_dst2", "e4_amt2"], screen: auxScreen, card: { weight: 232, label: "Aux envelope", draw: envCard("e4", to("e4_dst1")) } }
   ],
   extra_keys: ["edit_layer"]
 });
@@ -756,8 +832,8 @@ for (var ms = 1; ms <= 8; ms++) ["src", "dst", "amt", "via", "via_depth"].forEac
 push.compartment({
   id: "mod", label: "Modulation",
   pages: [
-    { label: "LFO 1", keys: ["lfo1_shape", "lfo1_rate", "lfo1_div", "lfo1_sync", "lfo1_phase", "lfo1_fade", "lfo1_mw", "lfo1_pitch"], screen: lfoScreen(1) },
-    { label: "LFO 2", keys: ["lfo2_shape", "lfo2_rate", "lfo2_div", "lfo2_sync", "lfo2_phase", "lfo2_fade", "lfo2_mw", "lfo2_pitch"], screen: lfoScreen(2) },
+    { label: "LFO 1", keys: ["lfo1_shape", "lfo1_rate", "lfo1_div", "lfo1_sync", "lfo1_phase", "lfo1_fade", "lfo1_mw", "lfo1_pitch"], screen: lfoScreen(1), card: { weight: 1 } },
+    { label: "LFO 2", keys: ["lfo2_shape", "lfo2_rate", "lfo2_div", "lfo2_sync", "lfo2_phase", "lfo2_fade", "lfo2_mw", "lfo2_pitch"], screen: lfoScreen(2), card: { weight: 1 } },
     { label: "Mod 1-2", keys: ["m1_src", "m1_dst", "m1_amt", "m1_via", "m2_src", "m2_dst", "m2_amt", "m2_via"], screen: modScreen(1) },
     { label: "Mod 3-4", keys: ["m3_src", "m3_dst", "m3_amt", "m3_via", "m4_src", "m4_dst", "m4_amt", "m4_via"], screen: modScreen(3) },
     { label: "Mod 5-6", keys: ["m5_src", "m5_dst", "m5_amt", "m5_via", "m6_src", "m6_dst", "m6_amt", "m6_via"], screen: modScreen(5) },

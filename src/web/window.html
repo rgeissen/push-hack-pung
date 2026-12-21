@@ -7,7 +7,10 @@
 <link rel="stylesheet" href="/fonts/faces.css">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
-  canvas { display: block; width: 100vw; background: #000; touch-action: none; cursor: default; outline: none;
+  html.strip, html.strip body { background: #0b0c0d; }  /* (a strip is a card with round corners: src/strip.go) */
+  html.strip.inapp, html.strip.inapp body { background: transparent; }  /* (the iPad app draws its own ground) */
+  #type { position: fixed; left: 40%; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+  canvas { display: block; width: 100vw; background: transparent; touch-action: none; cursor: default; outline: none;
     -webkit-user-select: none; user-select: none; }
   #say { position: fixed; left: 0; right: 0; bottom: 0; padding: 6px 10px; font: 12px/1.3 ui-monospace, Menlo, monospace; color: #ff9b76; background: rgba(0, 0, 0, .8); }
   #say:empty { display: none; }

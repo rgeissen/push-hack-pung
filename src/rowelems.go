@@ -30,7 +30,7 @@ const (
 )
 
 // rowStepperMost: the most values a whole number has and still is a stepper (beyond: a knob)
-const rowStepperMost = 25
+const rowStepperMost = 7
 
 // rowListMost: the most named values a list offers (beyond: a knob, the names read as it turns)
 const rowListMost = 128
@@ -285,8 +285,8 @@ func (u *surface) cellTap(col, x, y int) bool {
 		return false
 	}
 	v, ok := u.vals[u.valKey(p, key)]
-	panel := u.takeoverComp(p, b) != nil // a front panel draws its own row: no minus and plus to find there
-	if panel && y < panelKnobsY || !panel && (col >= 8 || !u.rowDrawn[col]) {
+	panel := u.strip.panel // a front panel draws its own row: no minus and plus to find there
+	if !u.strip.on || col >= 8 || m.Type == "file" {
 		return false
 	}
 	switch rowKindOf(m) {
@@ -307,12 +307,11 @@ func (u *surface) cellTap(col, x, y int) bool {
 		if panel || !ok {
 			return false
 		}
-		cx := col*colW + colW/2
-		d := 0
+		at, d := float64(x)-stripPad-float64(col)*stripCellW, 0
 		switch {
-		case x < cx-24:
+		case at < rowInX+27:
 			d = -1
-		case x > cx+24:
+		case at > stripCellW-6-27:
 			d = 1
 		}
 		if d == 0 {
@@ -341,6 +340,7 @@ type rowPick struct {
 	rows   int // rows of options in all
 	shown  int // rows shown at once
 	wheel  float64
+	comps  bool // the instrument's compartments, not a control's options (strip_row.go)
 }
 
 const (
@@ -455,7 +455,7 @@ func (u *surface) pickInput(ev winEvent, x, y int) bool {
 	case "down":
 		pt := image.Pt(x, y)
 		for j, r := range pk.chips {
-			if pt.In(r) {
+			if !pk.comps && pt.In(r) {
 				p, cm, _ := u.currentBank()
 				if cm != nil {
 					if m := cm.Params[pk.key]; m != nil && optionOK(u.availMask(m), pk.first+j) {
@@ -466,8 +466,18 @@ func (u *surface) pickInput(ev winEvent, x, y int) bool {
 				return true
 			}
 		}
-		if pt.In(pk.close) || y >= topH { // the close mark, or anywhere off the options: closed
-			u.closePick()
+		if pk.comps {
+			for j, r := range pk.chips {
+				if pt.In(r) {
+					u.closePick()
+					u.stripToComp(pk.first + j)
+					return true
+				}
+			}
+		}
+		u.closePick() // the close mark, or anywhere off the options
+		if u.look == lookStrip && float64(y) >= stripFootY {
+			return false // (the foot is in view beside the list: its press is its own)
 		}
 		return true
 	case "wheel":

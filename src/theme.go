@@ -20,6 +20,7 @@ type palette struct {
 	fill                         color.NRGBA // under a curve (an envelope's, a filter's, an LFO's); else the accent over the ground
 	knob                         string      // "ring" (Pung's), "pointer", "fader"
 	themed, hasAccent, hasFill   bool
+	card, on                     bool // a strip's card (strip_pics.go); the one its row plays
 }
 
 var defaultPal = &palette{ground: cBlack, panel: cFaint, fg: cFg, dim: cDim, faint: cFaint, line: cLine,

@@ -29,6 +29,19 @@ package main
 //	                                  is the frame, and replaces it
 //	["y", id]                         a kept layer of the picture being drawn: it replaces what the picture holds
 //
+// and, for a window in the strip look alone (strip.go: nothing of these reaches the Push's pixels):
+//
+//	["R", x, y, w, h, r, top, bot, ring] a plate with round corners, its fill from top to bot, a ring a pixel wide
+//	                                  inside its edge (a colour without alpha: none)
+//	["A", [x, y, ...], base, top, bot] the area between a curve and base, its fill from top (at the curve's
+//	                                  highest) to bot (at base)
+//	["P", [x, y, ...], width, c, glow, dash] a curve in one stroke, its joins round; glow 0..1: light around it;
+//	                                  dash: the length of a dash (0: none)
+//	["T", x, baseline, text, c, size, weight, face, spacing, align, w] a text at any size: face "s" (Plus Jakarta
+//	                                  Sans) or "m" (IBM Plex Mono), spacing between letters, no wider than w
+//	["c", x, y, w, h, r]  ["e"]       what follows stays inside a plate; until here
+//	["K", r]                          the frame's corners taken away: the window's own ground is behind them
+//
 // c is a colour as one number, 0xRRGGBBAA. id names a list of steps that is
 // handed over once (a group): a module's screen that did not change, or its
 // layer, is not sent again.
@@ -257,6 +270,100 @@ func (r *opRec) lighten(x, y, w, h int, c color.NRGBA) {
 	r.i(w)
 	r.i(h)
 	r.c(c)
+	r.close()
+}
+
+// ---- the strip look's own steps (strip.go) ----
+
+func (r *opRec) pts(p []float64) {
+	r.buf = append(r.buf, ',', '[')
+	for i, v := range p {
+		if i > 0 {
+			r.buf = append(r.buf, ',')
+		}
+		if v != v || v > 1e6 || v < -1e6 {
+			v = 0
+		}
+		r.buf = strconv.AppendFloat(r.buf, float64(int64(v*100+copysign05(v)))/100, 'f', -1, 64) // (a hundredth is plenty for a curve)
+	}
+	r.buf = append(r.buf, ']')
+}
+
+func (r *opRec) plate(x, y, w, h, rad float64, top, bot, ring color.NRGBA) {
+	r.open("R")
+	r.f(x)
+	r.f(y)
+	r.f(w)
+	r.f(h)
+	r.f(rad)
+	r.c(top)
+	r.c(bot)
+	r.c(ring)
+	r.close()
+}
+
+func (r *opRec) area(p []float64, base float64, top, bot color.NRGBA) {
+	if len(p) < 4 {
+		return
+	}
+	r.open("A")
+	r.pts(p)
+	r.f(base)
+	r.c(top)
+	r.c(bot)
+	r.close()
+}
+
+func (r *opRec) curve(p []float64, width float64, c color.NRGBA, glow, dash float64) {
+	if len(p) < 4 {
+		return
+	}
+	r.open("P")
+	r.pts(p)
+	r.f(width)
+	r.c(c)
+	r.f(glow)
+	r.f(dash)
+	r.close()
+}
+
+func (r *opRec) say(x, baseline float64, s string, c color.NRGBA, size float64, weight int, face string, spacing float64, align int, w float64) {
+	if s == "" {
+		return
+	}
+	r.open("T")
+	r.f(x)
+	r.f(baseline)
+	r.s(s)
+	r.c(c)
+	r.f(size)
+	r.i(weight)
+	r.s(face)
+	r.f(spacing)
+	r.i(align)
+	r.f(w)
+	r.close()
+}
+
+func (r *opRec) clip(x, y, w, h, rad float64) {
+	r.open("c")
+	r.f(x)
+	r.f(y)
+	r.f(w)
+	r.f(h)
+	r.f(rad)
+	r.close()
+}
+
+func (r *opRec) unclip() {
+	r.open("e")
+	r.close()
+}
+
+// corners: the frame's corners taken away
+func (r *opRec) corners(rad float64) {
+	r.open("K")
+	r.f(rad)
 	r.close()
 }
 

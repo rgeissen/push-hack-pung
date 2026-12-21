@@ -68,6 +68,7 @@
     const base = `/api/devices/${dev.n}/window`;
     const stats = { drawn: 0, frames: 0, ms: 0, sent: 0, errors: 0, scale: 0 };
     if (page) window.pungWindow = stats;
+    if (page && R.look === "strip") document.documentElement.classList.add("strip", location.protocol === "pung:" ? "inapp" : "window");
     let dead = false;
 
     // ---- the picture: the latest frame, at the box's size times the display's density
@@ -88,8 +89,8 @@
       const t0 = performance.now();
       try {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (R.look === "strip") ctx.clearRect(0, 0, canvas.width, canvas.height); // (a card: the page's ground is behind its corners)
+        else { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
         R.draw(ctx, ops, scale, W, H);
         stats.drawn++;
         stats.ms = performance.now() - t0;
@@ -149,7 +150,7 @@
         say("");
       });
       es.addEventListener("host", (e) => { if (page) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
-      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); } catch (err) { /* the shape stays */ } });
+      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); } catch (err) { /* the shape stays */ } });
       es.onerror = () => {
         if (dead || es.readyState !== 2) return;
         say("Pung does not answer. Waiting for it.");
@@ -176,12 +177,39 @@
       // a run of moves or of wheel turns is one, its ways added up
       const last = queue[queue.length - 1];
       if (last && last.e === ev.e && (ev.e === "move" || ev.e === "wheel") && last.shift === ev.shift && last.meta === ev.meta) {
-        last.dy += ev.dy; last.x = ev.x; last.y = ev.y;
+        last.dy += ev.dy; if (ev.dx) last.dx = (last.dx || 0) + ev.dx; last.x = ev.x; last.y = ev.y;
       } else queue.push(ev);
       if (!asked) asked = performance.now(); // (how long until a frame shows it: measured, above)
       send();
     }
-    let held = false, lastY = 0, hit = null;
+    // ---- a touch screen's keyboard: a press on what Pung says is typed into (the sounds' search: hit.type) opens it, and
+    // what it writes goes to Pung as a keyboard's keys do. The field is there for the keyboard alone: nobody sees it.
+    // In the iPad's app the app itself opens the keyboard (its web view gives a page none it did not ask for with a
+    // field one sees: 2026-12-21) and hands over what is written (typed).
+    let field = null, typingOn = false;
+    const key1 = (k) => { put({ e: "key", k, on: true, x: -1, y: -1 }); put({ e: "key", k, on: false, x: -1, y: -1 }); };
+    const native = () => (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.type) || null;
+    function typing(on) {
+      if (on === false && field && document.activeElement === field) canvas.focus({ preventScroll: true });
+      if (page && native()) { if (on || typingOn) native().postMessage(!!on); typingOn = !!on; return; }
+      if (!on) { if (field) field.blur(); return; }
+      if (!field) {
+        field = document.createElement("input");
+        field.id = "type"; field.type = "text"; field.autocapitalize = "off"; field.autocomplete = "off"; field.spellcheck = false;
+        field.setAttribute("autocorrect", "off"); field.setAttribute("enterkeyhint", "search"); field.setAttribute("aria-label", "Search the sounds");
+        field.addEventListener("input", (e) => { // (a space stands in it always, so that a delete is said too)
+          if (e.inputType && e.inputType.startsWith("delete")) key1("Backspace");
+          else for (const ch of Array.from(e.data || "")) key1(ch);
+          field.value = " ";
+        });
+        field.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") { key1("Enter"); field.blur(); e.preventDefault(); } });
+        field.addEventListener("keyup", (e) => e.stopPropagation());
+        document.body.appendChild(field);
+      }
+      field.value = " ";
+      field.focus({ preventScroll: true });
+    }
+    let held = false, lastX = 0, lastY = 0, hit = null;
     // how near a picture's point (an envelope's corner, the filter's point, a fader) a press takes hold of it, in
     // the window's own points: a finger is wider than a mouse. Said to Pung on the grid, where it finds the point
     const reach = (e) => { const r = canvas.getBoundingClientRect(); return (e.pointerType === "mouse" ? 9 : 22) * (W / Math.max(1, r.width)); };
@@ -200,7 +228,7 @@
         else if (p.y < hit.top_h) c = hit.top[col] ? "pointer" : "default";
         else if (p.y >= hit.bot_y) c = hit.bot[col] ? "pointer" : "default";
         else if ((hit.segs || []).some((r) => p.x >= r[0] && p.x < r[0] + r[2] && p.y >= r[1] && p.y < r[1] + r[3])) c = "pointer";
-        else if (p.y >= hit.knobs_y && hit.enc[col]) c = "ns-resize";
+        else if ((hit.turn || []).some(inside) || (p.y >= hit.knobs_y && hit.enc[col])) c = "ns-resize";
       }
       if (canvas.style.cursor !== c) canvas.style.cursor = c;
     }
@@ -208,26 +236,39 @@
     const bind = (el, name, fn, o) => { el.addEventListener(name, fn, o); on.push([el, name, fn, o]); };
 
     bind(canvas, "pointerdown", (e) => {
-      canvas.focus();
+      // (while the iPad's keyboard is up it stays until the touch is over: gone at once, the panel would slide away under
+      // the finger, and a tap on a sound found was read as a drag)
+      if (!typingOn && document.activeElement !== field) canvas.focus();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that cannot be held */ }
       const where = at(e), rad = reach(e);
       shape(where, rad);
-      held = true; lastY = e.clientY;
+      held = true; lastX = e.clientX; lastY = e.clientY;
       if (e.button === 0 && canvas.style.cursor === "grab") canvas.style.cursor = "grabbing";
       put(Object.assign({ e: "down", b: e.button, clicks: e.detail || 1, rad }, where, mods(e)));
       e.preventDefault();
     });
     bind(canvas, "pointermove", (e) => {
-      const dy = held ? e.clientY - lastY : 0;
-      lastY = e.clientY;
+      const dx = held ? e.clientX - lastX : 0, dy = held ? e.clientY - lastY : 0;
+      lastX = e.clientX; lastY = e.clientY;
       if (!held && e.buttons) return;
       const where = at(e);
       const rad = reach(e);
       shape(where, rad);
-      put(Object.assign({ e: "move", dy, rad }, where, mods(e)));
+      put(Object.assign({ e: "move", dx, dy, rad }, where, mods(e)));
     });
-    const up = (e) => { if (!held) return; held = false; put(Object.assign({ e: "up" }, at(e), mods(e))); shape(at(e), reach(e)); };
+    const up = (e) => {
+      if (!held) return;
+      held = false;
+      if (e.pointerType === "touch" && e.type === "pointerup") {
+        const p = at(e), t = hit && hit.type;
+        toType = !!(t && p.x >= t[0] && p.x < t[0] + t[2] && p.y >= t[1] && p.y < t[1] + t[3]);
+        if (!toType) typing(false);
+      }
+      put(Object.assign({ e: "up" }, at(e), mods(e))); shape(at(e), reach(e)); };
     bind(canvas, "pointerup", up);
+    // (WebKit opens its keyboard for a focus made in a touch's own end, which comes after the pointer's)
+    let toType = false;
+    bind(canvas, "touchend", () => { if (toType) { toType = false; typing(true); } });
     bind(canvas, "pointercancel", up);
     bind(canvas, "lostpointercapture", up);
     // the pointer left the panel: said, so that what is shown only while it is there (the sound's tag) goes
@@ -289,6 +330,7 @@
       fit,
       tap,
       sounds,
+      typed: (k) => { if (k === "\n") { key1("Enter"); typing(false); } else key1(k); },
       focus: () => canvas.focus(),
       stop() {
         if (dead) return;

@@ -399,6 +399,10 @@ func filterDB(f filterShape, u float64) float64 {
 // resonance or the type.
 func drawFilter(img *image.NRGBA, r image.Rectangle, f filterShape, sc color.NRGBA) {
 	P := palOf(f.Pal)
+	if rc := recOf(img); rc != nil && rc.strip {
+		cardFilter(img, rc, r, f, sc)
+		return
+	}
 	known := f.Known
 	if !known {
 		f = filterShape{Cutoff: 0.6, Res: 0.35, HasRes: true, Kind: "lp", Poles: 2}
@@ -712,6 +716,10 @@ func lfoValue(wave string, ph float64) float64 {
 // the wave or the rate draws it hot.
 func drawLFO(img *image.NRGBA, r image.Rectangle, l lfoShape, sc color.NRGBA) {
 	P := palOf(l.Pal)
+	if rc := recOf(img); rc != nil && rc.strip {
+		cardLFO(img, rc, r, l, sc)
+		return
+	}
 	known := l.Known
 	if !known {
 		l = lfoShape{Wave: "sine", Rate: 0.25}

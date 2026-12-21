@@ -66,6 +66,9 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 		}
 		u.assignLeave() // the module no longer answers its map: back to the segment, never a blank screen
 	}
+	if stripOf(img) && u.drawStrip(img, p, cm, b, ls) {
+		return // a device's window as a strip (strip.go)
+	}
 	if u.drawTakeover(img, p, cm, b, sc) {
 		// the screen is the module's, but the way back and the pages are
 		// Push's: over it for a moment (surface.go: rowsUntil)

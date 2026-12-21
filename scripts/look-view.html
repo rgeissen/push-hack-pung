@@ -15,13 +15,13 @@
   const Q = new URLSearchParams(location.search), d = Q.get("d") || "gal";
   const faces = await (await fetch(`../${d}/faces.json`)).json();
   if (Q.get("look")) faces.look = Q.get("look");
-  await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f)));
+  await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f)));
   // ?check=<list.json>: every frame the list names replayed at 2x on one canvas, and what went wrong said: a step
   // that threw, a text drawn wider than the box Pung measured it in (more than half a pixel)
   if (Q.get("check")) {
     const list = await (await fetch(`../${d}/${Q.get("check")}`)).json(), cv = document.createElement("canvas");
     cv.width = 1920; cv.height = 320;
-    const ctx = cv.getContext("2d"), wide = [], bad = [];
+    const ctx = cv.getContext("2d"), wide = PungPanel._test.shrunk = [], bad = [];
     const fill = ctx.fillText.bind(ctx);
     let cur = "";
     ctx.fillText = (s, x, y, max) => { // the box: maxWidth where one is given
@@ -49,7 +49,7 @@
     for (let i = 0; i < part.length; i++) {
       const msg = await (await fetch(`../${d}/${part[i]}.json`)).json();
       const one = document.createElement("canvas"); one.width = 960; one.height = 160; // (a replay sets its own transform)
-      const oc = one.getContext("2d"); oc.fillStyle = "#000"; oc.fillRect(0, 0, 960, 160);
+      const oc = one.getContext("2d"); if (faces.look !== "strip") { oc.fillStyle = "#000"; oc.fillRect(0, 0, 960, 160); }
       PungPanel.replayer(faces).frame(oc, msg, 1, 960, 160);
       ctx.drawImage(one, 0, 160 * i);
     }
@@ -62,7 +62,7 @@
     for (const s of (Q.get("s") || "1").split(",").map(Number)) {
       const R = PungPanel.replayer(faces), cv = document.createElement("canvas");
       cv.width = Math.round(960 * s); cv.height = Math.round(160 * s);
-      const ctx = cv.getContext("2d"); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+      const ctx = cv.getContext("2d"); if (faces.look !== "strip") { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); }
       R.frame(ctx, msg, s, 960, 160);
       document.getElementById("all").appendChild(cv);
     }
