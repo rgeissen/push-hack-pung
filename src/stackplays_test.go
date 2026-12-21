@@ -68,6 +68,7 @@ func TestAStackKeepsWhereItsSoundStood(t *testing.T) {
 // offered under, in the stack's order, each once; a sound not offered (another instrument's of that name, one
 // its player keeps for their own Pungs) is not named; a preset and a stack made with none say nothing.
 func TestAStackIsAnnouncedWithTheSoundsItWasMadeWith(t *testing.T) {
+	netWorld(t) // (its keys and waits: run alone, it had none and panicked; in the whole suite an earlier test set them)
 	var mu sync.Mutex
 	var recs []netIndexRecord
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

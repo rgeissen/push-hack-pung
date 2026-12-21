@@ -635,6 +635,11 @@ func (u *surface) drawCell(img *image.NRGBA, col int, p position, m *paramMeta, 
 		if now, ok := u.modNow(key); ok && !m.ReadOnly {
 			modMark(img, cx, knobCY, m.frac(v), m.frac(now), P)
 		}
+		if !stripOf(img) || m.ReadOnly {
+			// (the Push's look: how far Pung's modulation takes it is ASSIGN's to show there)
+		} else if lo, hi, ok := u.pmodRange(key, m.frac(v)); ok {
+			modRangeMark(img, cx, knobCY, lo, hi, P) // how far Pung's own modulation takes it (modrange.go)
+		}
 		if touched && !m.ReadOnly && m.Max > m.Min {
 			// the range, at the ends of the arc
 			lo, _ := m.display(strconv.FormatFloat(m.Min, 'f', -1, 64), true)
@@ -861,6 +866,7 @@ func (u *surface) ovValues(p position, cm *compMeta, keys []string) map[string]o
 		return raw, ok
 	})
 	withMod(vals, cm, u.modNow)
+	u.withRanges(vals, cm) // (how far Pung's own modulation takes each: modrange.go)
 	return vals
 }
 

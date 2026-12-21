@@ -612,6 +612,9 @@ type ovValue struct {
 	// HasNow: the module's live_mod (livemod.go)
 	Now    float64
 	HasNow bool
+	// RangeLo, RangeHi: how far Pung's own modulation can take it (0..1 of its range), when HasRange (modrange.go)
+	RangeLo, RangeHi float64
+	HasRange         bool
 }
 
 // render draws one widget into its own image (so it cannot draw outside its
@@ -629,9 +632,10 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	// picture that moves by itself (it read the time, or shows a sounding
 	// envelope) is drawn every frame. UX-GUIDELINES.md, "A custom screen
 	// costs no more than Pung's own".
-	slot := fmt.Sprintf("%v|%d|%d|%t", p.w.keys, p.col, p.span, p.full)
-	sig := frameSig(w, h, sc, p, vals, touched)
 	rec := recOf(dst) // the frame is recorded (a device's window: oprec.go): a kept picture needs its steps
+	strip := rec != nil && rec.strip
+	slot := fmt.Sprintf("%v|%d|%d|%t|%t", p.w.keys, p.col, p.span, p.full, strip) // (the strip look draws more: modrange.go)
+	sig := frameSig(w, h, sc, p, vals, touched)
 	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && s.failed == "" && (rec == nil || k.ops != nil) {
 		putFrameRec(dst, k.img, p, w, h, k.ops)
 		if p.full {
@@ -662,8 +666,8 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	var segs map[string][4]int // g.segment: where this frame put its segments
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	if rec != nil {
-		recBegin(img)
-		defer recEnd(img) // (whatever way this leaves: nothing is left registered)
+		recBegin(img).strip = strip // (the frame's look, for what Pung adds to a screen: modrange.go)
+		defer recEnd(img)           // (whatever way this leaves: nothing is left registered)
 	}
 	vm := s.vm
 	g := vm.NewObject()
@@ -694,7 +698,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 			keep := img
 			img = image.NewNRGBA(keep.Bounds())
 			if rec != nil {
-				recBegin(img)
+				recBegin(img).strip = strip
 			}
 			_, err := fn(goja.Undefined())
 			var lops *opGroup
@@ -1201,6 +1205,11 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 			}
 			kx, ky, r := float64(cx-34), float64(yRing), rr
 			arc(img, kx, ky, r, 0.75*math.Pi, 1.5*math.Pi, 3, cTrack)
+			defer func(e ovValue, kx, ky, r float64) { // (over the ring's arc, once it is drawn)
+				if stripOf(img) && e.Known {
+					ringMarks(img, kx, ky, r, e, palOf(p.pal)) // now and Pung's range on the panel's own ring (modrange.go)
+				}
+			}(e, kx, ky, r)
 			if e.Known {
 				c := ac
 				if pc, ok := per[k].(string); ok && pc != "" {
@@ -1465,6 +1474,9 @@ func frameSig(w, h int, sc color.NRGBA, p placement, vals map[string]ovValue, to
 		fmt.Fprint(hh, k, "=", e.Value, "\x00", e.Display, "\x00", e.Frac, e.Known, e.Name, ";")
 		if e.HasNow { // where the module's modulation has it now (live_mod): a new picture as it moves
 			fmt.Fprint(hh, "~", e.Now, ";")
+		}
+		if e.HasRange { // how far Pung's own modulation takes it (modrange.go): a route made or changed
+			fmt.Fprint(hh, "^", e.RangeLo, ",", e.RangeHi, ";")
 		}
 	}
 	fmt.Fprint(hh, p.info, p.liveOut.Keys) // fmt prints a map in key order
