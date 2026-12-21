@@ -562,7 +562,7 @@ steps: the listing, the privacy answers, the age rating).
   does, and so may a host exporting a song): its spare buffers were 4096. They are as large as the host says it will
   ask now; the rack renders a large block in pieces as before. `ios/run-hosttest.sh` holds after the change.
   **Not seen**: Live with GarageBand or AUM on the owner's iPad (which host it is cannot be asked of iOS: "in a host").
-- **Build 12 (2026-12-21): samples on an iPad, the size menu in one press, and the stack that "did not show".**
+- **Build 12 (uploaded 2026-12-21 00:02, 136827b): samples on an iPad, the size menu in one press, and the stack that "did not show".**
   - *An instrument's own folders are writable* (`src/moduletree.go`): the iPad's Pung runs its instruments from a
     mirror in the App Group (`<group>/Pung/mirror/modules`, shared by the app and every Pung Rack): a real folder per
     instrument, its shipped files linked into the bundle (made again at every start: an update moves the bundle), and the
