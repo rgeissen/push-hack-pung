@@ -589,7 +589,7 @@ steps: the listing, the privacy answers, the age rating).
     in frames taken from outside the app (XCTest waits for an animation to end before its own screenshot).
     **Not taken from the mockups**: the Waiting board's riding mark as a rule for every Pung (a proposal that changes
     WAITING.md: the iPad's native Rack uses it, nothing else does), and the makers' side colours in the app's Presets.
-  - *Build 11 (2026-12-20, the same evening)*: what the sync check found after build 10. **Every result row of the
+  - *Build 11 (uploaded 2026-12-20 21:22, 836302f)*: what the sync check found after build 10. **Every result row of the
     network's finder was ONE element for VoiceOver** ("Hear … Take it in About …"): the rows were ARIA options, whose
     insides are presentational, so Hear, Take it in and About could not be pressed by VoiceOver on any Pung, nor on
     pung.live's finder (at its next publish). The rows are list items now, the row the keys are on is the current one
