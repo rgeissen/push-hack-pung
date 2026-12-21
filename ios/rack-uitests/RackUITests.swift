@@ -455,6 +455,55 @@ final class RackUITests: XCTestCase {
         XCTAssertEqual(panel.frame.minY, before.minY, accuracy: 1, "a drag on the panel moved the view around it")
     }
 
+    /// a finger on the panel takes what it touches (site/docs/PANEL-STRIP.md, steps 1 and 2): Braids' TIMBRE, a knob its
+    /// panel draws (g.grip), dragged up turns it; its envelope's decay corner, a point of Pung's own picture, dragged across
+    /// and down moves it. Each changes the panel where it is drawn, and the view around it stays where it was.
+    func testATouchOnThePanelTurnsWhatItTouches() throws {
+        let newChain = app.buttons["New chain"]
+        XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        newChain.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap()
+        search.typeText("Braids")
+        let braids = app.descendants(matching: .any)["rack.add.braids"].firstMatch
+        XCTAssertTrue(braids.waitForExistence(timeout: 20), "Braids is not offered in the add sheet")
+        braids.tap()
+        let panel = app.webViews.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 60), "no panel for the new chain")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Braids…"])
+        waitForExpectations(timeout: 90)
+        sleep(3)
+        XCTAssertTrue(panel.isHittable, "the panel is not on screen: \(panel.frame)")
+        // the panel is the Push's 960 x 160, six to one: a place on it is a place on that grid
+        let k = panel.frame.width / 960
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            panel.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
+        }
+        func crop(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> [UInt8] {
+            let img = panel.screenshot().image
+            guard let cg = img.cgImage else { return [] }
+            let s = CGFloat(cg.width) / 960
+            guard let part = cg.cropping(to: CGRect(x: x * s, y: y * s, width: w * s, height: h * s)) else { return [] }
+            return pixels(UIImage(cgImage: part))
+        }
+        shot("6 the panel, untouched")
+        let view = panel.frame
+        // TIMBRE: the knob at 276, 62, dragged 40 up
+        let knob0 = crop(230, 24, 92, 76)
+        at(276, 62).press(forDuration: 0.2, thenDragTo: at(276, 22))
+        sleep(2)
+        shot("7 TIMBRE dragged up")
+        XCTAssertGreaterThan(apart(knob0, crop(230, 24, 92, 76)), 0.01, "a drag on TIMBRE did not turn it")
+        // the envelope's decay corner at 847, 28, dragged 30 across and 20 down: the decay longer, the sustain lower
+        let env0 = crop(790, 20, 166, 84)
+        at(847, 28).press(forDuration: 0.2, thenDragTo: at(877, 48))
+        sleep(2)
+        shot("8 the decay corner dragged")
+        XCTAssertGreaterThan(apart(env0, crop(790, 20, 166, 84)), 0.01, "a drag on the envelope's corner did not move it")
+        XCTAssertEqual(panel.frame.minY, view.minY, accuracy: 1, "a drag on the panel moved the view around it")
+    }
+
     /// the iPad's own deployment site: the sections of Pung's own page, as every Pung has them, beside the Rack; Setup's
     /// Sharing offers the app's own sign-in (docs/PUNG-IOS.md, 5a)
     func testTheIPadsOwnSite() throws {

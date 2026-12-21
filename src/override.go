@@ -1056,6 +1056,9 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 				}
 			}
 		}
+		if o, ok := call.Argument(4).Export().(map[string]any); ok {
+			l.RateKey, l.ShapeKey = keyOf(o, "rate"), keyOf(o, "shape") // (a window takes hold of its first cycle's end)
+		}
 		l.Pal = p.pal
 		drawLFO(img, rectOf(call), l, c)
 		return goja.Undefined()

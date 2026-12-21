@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
+	"hash/fnv"
 	"image"
 	"math"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
@@ -339,7 +342,14 @@ func TestWindowEveryPicturePoint(t *testing.T) {
 		u.rec, u.look = true, lookStrip
 		w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
 		had := false
-		for b := range cm.Banks {
+		// each page as the probe left it, then in two more states: a sound of the module's where the pack has one,
+		// and values drawn at random (what the probe never shows: a mode switched on, a section that appears; and
+		// the emulators, whose probe holds none of the player's firmware's values)
+		for pass := 0; pass < len(cm.Banks)*gripSets; pass++ {
+			b := pass % len(cm.Banks)
+			if b == 0 && pass > 0 {
+				gripValues(vals, cm, v.Probe.Initial, id, pass/len(cm.Banks))
+			}
 			fresh := func() []picGrip {
 				u.mu.Lock()
 				u.leaveSegments()
@@ -438,7 +448,7 @@ func TestWindowEveryPicturePoint(t *testing.T) {
 			mods++
 		}
 	}
-	t.Logf("%d modules with points, %d pages, %d points dragged", mods, pages, points)
+	t.Logf("%d modules with points, %d pages in %d states each, %d points dragged", mods, pages/gripSets, gripSets, points)
 	if only == nil && (mods < 40 || points < 500) {
 		t.Fatalf("only %d modules and %d points were tried", mods, points)
 	}
@@ -728,5 +738,71 @@ func TestAChoiceIsWalkedNotJumped(t *testing.T) {
 	w.input(winEvent{E: "up", X: 230, Y: 50})
 	if got := str(); got != "20" {
 		t.Fatalf("the option the pointer let go on: %q, want 20", got)
+	}
+}
+
+// gripSets: the states each page is dragged in (TestWindowEveryPicturePoint)
+const gripSets = 3
+
+// gripValues: the values of state n: the module's own sound (scripts/screens/values/<id>.json) for 1 where there
+// is one, else values drawn at random from n and the module's id (the same every run)
+func gripValues(vals map[string]string, cm *compMeta, initial map[string]string, id string, n int) {
+	clear(vals)
+	for k, x := range initial {
+		vals[k] = x
+	}
+	if n == 1 {
+		if b, err := os.ReadFile(filepath.Join("..", "scripts", "screens", "values", id+".json")); err == nil {
+			var own map[string]string
+			if json.Unmarshal(b, &own) == nil && len(own) > 0 {
+				for k, x := range own {
+					vals[k] = x
+				}
+				return
+			}
+		}
+	}
+	h := fnv.New64a()
+	h.Write([]byte(id)) //nolint:errcheck
+	r := rand.New(rand.NewSource(int64(h.Sum64()) + int64(n)))
+	keys := make([]string, 0, len(cm.Params))
+	for k := range cm.Params {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		m := cm.Params[k]
+		if m == nil || m.ReadOnly || m.Type == "string" || m.Type == "file" || m.Type == "canvas" || m.File != nil {
+			continue
+		}
+		if m.Type == "enum" && len(m.Options) == 0 || m.Type != "enum" && m.Max <= m.Min {
+			continue
+		}
+		vals[k] = m.fromNorm(r.Float64())
+	}
+}
+
+// An LFO's point is the end of its first cycle: across, its rate (a shorter
+// cycle a faster one), up its wave; a value moved by what a few pixels are
+// worth puts the point that far on.
+func TestAnLFOsCycleEndIsItsPoint(t *testing.T) {
+	draw := func(rate float64) []picGrip {
+		img := image.NewNRGBA(image.Rect(0, 0, 240, 70))
+		r := recBegin(img)
+		drawLFO(img, img.Bounds(), lfoShape{Known: true, Wave: "sine", WaveName: "Sine", Rate: rate, RateKey: "rate", ShapeKey: "wave"}, cFg)
+		recEnd(img)
+		return r.grips
+	}
+	g := draw(0.25)
+	if len(g) != 1 || g[0].KX != "rate" || g[0].SX >= 0 || g[0].KY != "wave" {
+		t.Fatalf("the LFO's point: %+v", g)
+	}
+	x0, n := 6.0, lfoCycles(0.25)
+	if math.Abs(g[0].X-(x0+(240-12)/n)) > 0.01 {
+		t.Fatalf("the point is not at the end of the first cycle: %v", g[0].X)
+	}
+	g2 := draw(0.25 + 3*g[0].SX) // three pixels' worth: the cycle's end three pixels on
+	if d := g2[0].X - g[0].X; math.Abs(d-3) > 0.3 {
+		t.Fatalf("three pixels' worth of rate moved the point %v", d)
 	}
 }

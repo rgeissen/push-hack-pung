@@ -153,6 +153,25 @@ func filterGrip(img *image.NRGBA, f filterShape, x0, x1, y, top, base float64) {
 	grip(img, g)
 }
 
+// lfoGrip: the end of an LFO's first cycle: across its rate (the cycle drawn
+// shorter is a faster rate: the picture shows 1 + 4 x rate cycles, so a pixel
+// is worth the inverse of that cycle's length's slope where it stands), up its
+// wave (a choice: walked, as every choice is)
+func lfoGrip(img *image.NRGBA, l lfoShape, n, x0, x1, mid, amp, h float64) {
+	if recOf(img) == nil || l.RateKey == "" && l.ShapeKey == "" || x1 <= x0 {
+		return
+	}
+	w := x1 - x0
+	g := picGrip{X: x0 + w/n, Y: mid - l.at(0.9999)*amp}
+	if l.RateKey != "" {
+		g.KX, g.SX = l.RateKey, -n*n/(4*w)
+	}
+	if l.ShapeKey != "" && len(l.Table) < 2 && h > 0 {
+		g.KY, g.SY = l.ShapeKey, 1/h
+	}
+	grip(img, g)
+}
+
 // mixGrip: a fader, by its cap or anywhere on its travel
 func mixGrip(img *image.NRGBA, key string, cx, y, top, base float64) {
 	if recOf(img) == nil || key == "" || base <= top {

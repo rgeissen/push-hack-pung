@@ -70,7 +70,7 @@ The frame starts at the widget's top left. Nothing you draw can leave it.
 
 In a device's window (a computer's, an iPad's) every element is taken where it is drawn. Pung's pictures do it by
 themselves: an envelope's corners (across its stage's time, up its level: the decay's corner is the sustain), the
-filter's point (across the cutoff, up the resonance), each fader of `g.mix` anywhere on its travel. Your own
+filter's point (across the cutoff, up the resonance), the end of an LFO's first cycle (across its rate, the cycle drawn shorter being faster; up its wave), each fader of `g.mix` anywhere on its travel. Your own
 drawing does it through `g.grip`. A drag moves the value from where it stood (the point stays under the pointer;
 Shift is four times finer); under 3 pixels of travel it is a tap; a double click puts the point back to its
 default. A point in a section that is not the encoders' makes that section theirs first, so the same control

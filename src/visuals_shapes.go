@@ -591,6 +591,9 @@ type lfoShape struct {
 	Live     *lfoLive  // its phase as it runs (livefx.go); nil: a still picture
 	Pal      *palette  // the module's theme (theme.go); nil: Pung's
 	Table    []float64 // one cycle as the engine makes it, -1..1 at evenly spaced phases (a module's own shape: Tenebrae's pump)
+	// RateKey, ShapeKey: the keys of its rate and wave, where they are keys (a window takes hold of the end of its
+	// first cycle: picgrab.go)
+	RateKey, ShapeKey string
 }
 
 // at: the wave at phase ph (cycles): its table where it has one.
@@ -645,8 +648,9 @@ func lfoShapeOf(g picGroup, vals map[string]ovValue, touchedKey string) lfoShape
 		}
 		switch role {
 		case "rate":
-			l.Rate = v.Frac
+			l.Rate, l.RateKey = v.Frac, k
 		default:
+			l.ShapeKey = k
 			l.WaveName = v.Display
 			if l.WaveName == "" {
 				l.WaveName = v.Value
@@ -728,6 +732,9 @@ func drawLFO(img *image.NRGBA, r image.Rectangle, l lfoShape, sc color.NRGBA) {
 		return
 	}
 	n := lfoCycles(l.Rate)
+	if known {
+		lfoGrip(img, l, n, x0, x1, mid, amp, base-top)
+	}
 	var pts [][2]float64
 	step := 1.0
 	for x := x0; x <= x1; x += step {
