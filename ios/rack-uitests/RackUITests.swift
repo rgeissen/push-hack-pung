@@ -121,6 +121,13 @@ final class RackUITests: XCTestCase {
                 print("audit \(screen) (an instrument's own screen, not counted): \(what)")
                 return true
             }
+            // a card the list built beneath the sheet's rounded edge, out of sight: its contrast is measured against what
+            // covers it (seen 2026-12-21: Bouba-Kiki's name below the add sheet's foot, counted in some runs and not in
+            // others, as the list built it or not). What cannot be touched is not seen: said here, and not counted
+            if issue.auditType == .contrast, let el = issue.element, el.exists, !el.isHittable {
+                print("audit \(screen) (out of sight, not counted): \(what)")
+                return true
+            }
             // iOS's own tab bar does not grow with the text size (it shows the Large Content Viewer when held instead):
             // the audit names no element for it, one finding per tab. Said here, and not counted.
             if issue.element == nil && issue.auditType == .dynamicType && issue.compactDescription.contains("partially") {

@@ -426,6 +426,10 @@ func (u *surface) drawSoundsWin(img *image.NRGBA) {
 		u.drawCollect(img)
 		return
 	}
+	if stripOf(img) { // the strip look's browser, at the same places (sounds_strip.go)
+		u.drawSoundsStrip(img)
+		return
+	}
 	x0, _ := sb.swGrid()
 	rect(img, swSrcW-1, 0, 1, swFootY, swRule)
 	rect(img, swGridX-1, 0, 1, swFootY, swRule)

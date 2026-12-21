@@ -89,6 +89,15 @@ func recEnd(img *image.NRGBA) *opRec {
 	return v.(*opRec)
 }
 
+// mutedRec: img is being recorded and what draws on it now is the Push's pixels only (look.go, drawName)
+func mutedRec(img *image.NRGBA) bool {
+	if recOn.Load() == 0 || img == nil {
+		return false
+	}
+	v, ok := recs.Load(img)
+	return ok && v.(*opRec).mute > 0
+}
+
 // recOf: img's recording, or nil. Nothing is recorded: one read of a counter.
 func recOf(img *image.NRGBA) *opRec {
 	if recOn.Load() == 0 || img == nil {

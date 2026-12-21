@@ -107,7 +107,9 @@ func label(img *image.NRGBA, x, baseline int, s string, col color.NRGBA, align i
 	case 1:
 		x -= w
 	}
-	spyText(x, baseline, w, nil, plain)
+	if !mutedRec(img) { // (the Push's pixels under a name the window draws in real type: not a text of its own)
+		spyText(x, baseline, w, nil, plain)
+	}
 	// (recorded with its "±" as the character itself: a window draws it as the face it draws in has it, and
 	// the Push look's replay draws it by hand as below, web/panel.js label; so its strokes are not steps)
 	r := recOf(img)
