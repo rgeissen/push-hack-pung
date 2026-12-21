@@ -1694,9 +1694,14 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   for all the metadata across deployments"; `src/paramtable.go`): key, registry number, name, type, range, unit,
   options, declared default, what it is in the row. Made by `make params` (from `scripts/screens/probes.json`, with the
   code a deployment builds its model with) into `build/params/`, named by checksum in each entry (`"params"`) by
-  `scripts/catalog-params.py`, which `publish-catalog.sh` runs and which refuses tables older than the probes: **`make
-  params` before a catalog publish**. A Pung reads its release's copy or fetches it (`<data>/catalog-params/`), and
-  `GET /api/params` says for every installed instrument whether it answers as its table says. Never a probe's values.
+  `scripts/catalog-params.py`, which `publish-catalog.sh` and `release.sh` run (a release carries the tables beside its
+  catalog; `make params` is among the release steps) and which refuses tables older than the probes: **`make params`
+  before a catalog publish**. A Pung reads its release's copy or fetches it (`<data>/catalog-params/`, only the
+  installed instruments'; another's when a page asks), and `GET /api/params` says for every installed instrument
+  whether it answers as its table says (also in the report; the sheet's Controls on both pages). The table carries the
+  module's declaration, so where a module answers no controls here its table's model stands in (`standIn`): the same
+  class a host gets once the module answers. Seen 2026-12-21: Nodal Red, Vavra, JE-8086 and Mini-JV answer their
+  controls without firmware today (JE-8086 lists no factory banks then, and the report says so). Never a probe's values.
 - **The pack key.** A served pack is taken only when signed with Pung's pack key: the public half is in
   `modpack.go`, the private one is the owner's (`~/.config/pung/pack-signing.key`, `scripts/packsign`), in no
   repository and no backup of this one. **Never make a new key**: every Pung in the world would refuse the

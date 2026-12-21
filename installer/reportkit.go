@@ -72,6 +72,10 @@ type reportFacts struct {
 	Devices          []reportDevice
 	InstrumentsKnown bool
 	Instruments      []string // "braids 1.2.0"
+	// ParamsKnown: Pung compared its instruments with their parameter tables (paramtable.go); ParamsDiffer: those
+	// whose module answers otherwise, each with what differs first
+	ParamsKnown  bool
+	ParamsDiffer []string
 
 	LiveVersions  []string // its folders, oldest first ("13.0b29")
 	LiveRunning   bool
@@ -464,6 +468,16 @@ func (f *reportFacts) text() string {
 		}
 	} else {
 		line("instruments installed", "not known (Pung does not answer)")
+	}
+	if f.ParamsKnown {
+		if len(f.ParamsDiffer) == 0 {
+			line("parameter tables", "every instrument answers as its table says")
+		} else {
+			line("parameter tables", strconv.Itoa(len(f.ParamsDiffer))+" answer otherwise")
+			for _, d := range f.ParamsDiffer {
+				b.WriteString("      " + d + "\n")
+			}
+		}
 	}
 
 	if f.Kind != "move" {

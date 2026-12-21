@@ -39,6 +39,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -53,6 +54,11 @@ type paramTable struct {
 	Kind   string     `json:"kind,omitempty"`   // the registry's word for what it is (instrument, midi_fx, audio_fx)
 	Source string     `json:"source,omitempty"` // what it was made from: the probe record's key (the module's build)
 	Params []paramRow `json:"params"`
+	// Declared: the module's own declaration as it answered it (chain_params, ui_hierarchy, value_lists): what a
+	// deployment builds its model of the instrument from where its own module answers no controls (an emulator
+	// before its firmware is added): the same model, so the same class in a host, from the start (paramModelOf).
+	// Its controls' vocabulary only: names, ranges, pages; nothing a player owns
+	Declared map[string]string `json:"declared,omitempty"`
 }
 
 // paramRow: one control
@@ -66,6 +72,7 @@ type paramRow struct {
 	Max       *float64 `json:"max,omitempty"`
 	Step      float64  `json:"step,omitempty"`
 	Unit      string   `json:"unit,omitempty"`
+	Shown     string   `json:"shown,omitempty"` // its range as Pung shows it ("0 to 100 %", "-24 to +24 st"): what a page says
 	Options   []string `json:"options,omitempty"`
 	Labels    []string `json:"labels,omitempty"`
 	Default   *float64 `json:"default,omitempty"`
@@ -79,9 +86,10 @@ type paramRow struct {
 
 var rowWords = map[int]string{rowKnob: "knob", rowSwitch: "switch", rowList: "list", rowStepper: "stepper", rowFact: "fact"}
 
-// paramTableOf: module's table from the model a deployment built of it. reg: the registry, for the numbers (nil: none).
-func paramTableOf(module string, cm *compMeta, reg *registry, source string) paramTable {
-	t := paramTable{Format: paramTableFormat, Module: module, Source: source, Params: []paramRow{}}
+// paramTableOf: module's table from the model a deployment built of it. reg: the registry, for the numbers (nil: none);
+// declared: what the module answered that model from (nil: not carried)
+func paramTableOf(module string, cm *compMeta, reg *registry, source string, declared map[string]string) paramTable {
+	t := paramTable{Format: paramTableFormat, Module: module, Source: source, Params: []paramRow{}, Declared: declared}
 	if cm == nil {
 		return t
 	}
@@ -104,6 +112,11 @@ func paramTableOf(module string, cm *compMeta, reg *registry, source string) par
 		if m.Type != "enum" && m.Type != "string" && m.Type != "bool" {
 			lo, hi := m.Min, m.Max
 			r.Min, r.Max = &lo, &hi
+			if hi > lo && len(m.Labels) == 0 {
+				a, u := m.display(strconv.FormatFloat(lo, 'f', -1, 64), true)
+				b, _ := m.display(strconv.FormatFloat(hi, 'f', -1, 64), true)
+				r.Shown = strings.TrimSpace(a + " to " + b + " " + u)
+			}
 		}
 		if i := slices.Index(kinds[t.Kind], key); i >= 0 {
 			r.Number = &i
@@ -159,7 +172,7 @@ func rowDifferences(a, b paramRow) []string {
 	say("min", num(a.Min), num(b.Min))
 	say("max", num(a.Max), num(b.Max))
 	say("step", a.Step, b.Step)
-	say("unit", a.Unit, b.Unit)
+	say("unit", a.Unit, b.Unit) // (not how it is shown: that follows from these, by the Pung that shows it)
 	say("options", strings.Join(a.Options, "|"), strings.Join(b.Options, "|"))
 	say("labels", strings.Join(a.Labels, "|"), strings.Join(b.Labels, "|"))
 	say("default", num(a.Default), num(b.Default))
@@ -191,12 +204,14 @@ func fileSum(path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// syncParams: <data>/catalog-params made to hold the tables the catalog in use names and the release does not
-// carry, each fetched from the catalog's address and kept only with the checksum the signature covers
+// syncParams: <data>/catalog-params made to hold the tables of the instruments installed here that the catalog in
+// use names and the release does not carry, each fetched from the catalog's address and kept only with the checksum
+// the signature covers. Another instrument's table is fetched when a page asks for it (paramTableFetch).
 func (mm *modMgr) syncParams(fetch bool) {
 	mm.mu.Lock()
 	doc := mm.cat
 	mm.mu.Unlock()
+	here := mm.installed()
 	root := paramsRoot(mm.h)
 	want := map[string]bool{}
 	base := ""
@@ -204,7 +219,7 @@ func (mm *modMgr) syncParams(fetch bool) {
 		base = strings.TrimSuffix(doc.BaseURL, "/")
 		for _, e := range doc.Modules {
 			sum := strings.ToLower(e.Params)
-			if len(sum) != 64 || !safeID(e.ID) {
+			if _, ok := here[e.ID]; !ok || len(sum) != 64 || !safeID(e.ID) {
 				continue
 			}
 			if p := paramShippedPath(sum); p != "" && fileSum(p) == sum {
@@ -287,6 +302,31 @@ func (mm *modMgr) paramTableFor(id string) *paramTable {
 	return nil
 }
 
+// paramTableFetch: the catalog's table of id, fetched now where it is not here (an instrument not installed here,
+// whose sheet a page opens); nil where the catalog names none or it does not come
+func (mm *modMgr) paramTableFetch(id string) *paramTable {
+	if t := mm.paramTableFor(id); t != nil {
+		return t
+	}
+	mm.mu.Lock()
+	doc := mm.cat
+	mm.mu.Unlock()
+	if doc == nil || !safeID(id) {
+		return nil
+	}
+	base := strings.TrimSuffix(doc.BaseURL, "/")
+	for _, e := range doc.Modules {
+		if sum := strings.ToLower(e.Params); e.ID == id && len(sum) == 64 && base != "" && !strings.HasPrefix(base, "file:") {
+			if err := uiFetch(base+"/params/"+sum, sum, filepath.Join(paramsRoot(mm.h), sum)); err != nil {
+				log.Printf("params: %s: %v", id, err)
+				return nil
+			}
+			return mm.paramTableFor(id)
+		}
+	}
+	return nil
+}
+
 // ---- what a deployment says of its instruments ----------------------------------------------
 
 // paramReport: one installed instrument, as its own module answered against its table
@@ -309,8 +349,41 @@ func (h *Host) paramHere(id string) *paramTable {
 		return nil
 	}
 	reg, _ := builtinRegistry()
-	t := paramTableOf(id, cm, reg, "")
+	t := paramTableOf(id, cm, reg, "", nil)
 	return &t
+}
+
+// paramModelOf: the model a deployment builds of an instrument from its table's declaration (nil: it carries none)
+func paramModelOf(t *paramTable) *compMeta {
+	if t == nil || len(t.Declared) == 0 || t.Declared["chain_params"] == "" {
+		return nil
+	}
+	cm := buildMeta(t.Module, func(k string) (string, bool) { v, ok := t.Declared[k]; return v, ok })
+	if cm == nil || len(cm.Order) == 0 {
+		return nil
+	}
+	return cm
+}
+
+// noControls: a model of a module that answered no controls
+func noControls(cm *compMeta) bool { return cm == nil || len(cm.Order) == 0 }
+
+// standIn: where a module answered no controls here (an emulator before its firmware), the model its catalog table
+// declares, said once in the log; else cm as it was. Its devices then have their controls from the start, in Pung
+// and in the host's class, and keep them when the firmware comes (the module answers the same declaration then).
+func (h *Host) standIn(id string, cm *compMeta) *compMeta {
+	if !noControls(cm) || h.mods == nil {
+		return cm
+	}
+	tm := paramModelOf(h.mods.paramTableFor(id))
+	if tm == nil {
+		return cm
+	}
+	if cm != nil {
+		tm.Initial = cm.Initial
+	}
+	log.Printf("params: %s answers no controls here (its files missing?): the controls its catalog table declares stand in", id)
+	return tm
 }
 
 // paramReports: every installed instrument against its table
@@ -357,8 +430,13 @@ func (h *Host) paramRoutes(mux *http.ServeMux) {
 			http.Error(w, "no such instrument", http.StatusNotFound)
 			return
 		}
-		if t := h.mods.paramTableFor(id); t != nil {
-			writeJSON(w, http.StatusOK, map[string]any{"from": "catalog", "table": t})
+		if t := h.mods.paramTableFetch(id); t != nil {
+			out := map[string]any{"from": "catalog", "table": t}
+			if here := h.paramHere(id); here != nil { // installed and answered here: as its table says, or how not
+				d := t.differences(*here)
+				out["answered"], out["same"], out["differences"] = true, len(d) == 0, d
+			}
+			writeJSON(w, http.StatusOK, out)
 			return
 		}
 		if t := h.paramHere(id); t != nil {

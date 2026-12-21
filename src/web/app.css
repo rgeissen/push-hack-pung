@@ -572,6 +572,19 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13.5px; }
 .facts dt { color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; padding-top: 3px; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+/* an instrument's controls, as its parameter table says them (modules.js, controlsSection) */
+.controls { margin: 14px 0 4px; }
+.controls summary { cursor: pointer; font-size: 13.5px; }
+.controls .muted { color: var(--muted); }
+.controls summary .muted { margin-left: 8px; }
+.ctl-wrap { overflow-x: auto; margin-top: 8px; }
+.ctl-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.ctl-table th { text-align: left; color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; font-weight: 500; padding: 4px 10px 6px 0; border-bottom: 1px solid var(--line); }
+.ctl-table td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ctl-table td:first-child { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; width: 3.5em; }
+.ctl-table td:nth-child(3) { white-space: nowrap; }
+.ctl-diff { margin: 6px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 12.5px; }
+.controls .small { font-size: 12px; margin-top: 8px; }
 .links { font-size: 13.5px; }
 .req { color: var(--caution); font-size: 13.5px; }
 .assets { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }

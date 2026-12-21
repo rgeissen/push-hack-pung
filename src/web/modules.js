@@ -50,6 +50,8 @@
   // (Vivace). Its row has Install or Update, and Pung Sync puts it among Schwung's instruments (movemodules.go);
   // every other instrument there is Schwung's to install. Once it is there and current, it is a row like any.
   const moveOffers = (x) => MOVE && x.in_catalog && (x.status === "available" || x.status === "update" || (x.job && x.job.state !== "done"));
+  // what this deployment is called in a sentence ("on this Push"); the kind the page was served for (deployment.go)
+  const DEPLOY_WORD = { push: "Push", mac: "Mac", pc: "PC", linux: "computer", move: "Move", ipad: "iPad" }[document.documentElement.dataset.kind] || "Pung";
   const MOVE_RESTART = "A slot that plays it goes on with the one it loaded. It plays the new one after your Move's next start.";
   // where the catalog and the screens are. On a deployment they are Pung's
   // own, at the root; on pung.live they are beside the page, or - since this
@@ -717,6 +719,7 @@
       ${x.limits && (x.limits.one || x.limits.emulator) ? `<p class="note limit"><b>Limits.</b> ${[x.limits.one ? oneText(x.limits) : "", x.limits.emulator ? emuText(x.limits) : ""].filter(Boolean).map(esc).join(" ")}</p>` : ""}
       <dl class="facts">${facts.filter(([, v]) => !(MOVE && v === "—")).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${links.length ? `<p class="links">${links.join(" · ")}</p>` : ""}
+      <section class="controls" id="mod-controls" hidden></section>
       ${x.requires && !specs(x).length && !(x.asset_state || []).length ? `<p class="req">${esc(x.requires)}</p>` : ""}
       ${assetsSection(x)}
       ${x.job && x.job.state === "failed" ? `<p class="err" role="alert">${esc(x.job.error)}</p>` : ""}
@@ -738,6 +741,60 @@
     if ($("mod-remove")) $("mod-remove").onclick = () => remove(x);
     body.querySelectorAll(".drop").forEach((z) => wireDrop(z, x));
     body.querySelectorAll("button[data-del]").forEach((b) => (b.onclick = () => delAsset(x, b.dataset.path, b.dataset.del)));
+    controlsSection(x);
+  }
+
+  // ---- its controls, as its parameter table says them (src/paramtable.go) -------------
+  // pung.live reads the table the catalog names beside its packages; a deployment's own page asks its Pung, which
+  // also says whether the module there answers as the table says
+  const ELEMENT = { knob: "Knob", switch: "Switch", list: "List", stepper: "Stepper", fact: "Fact" };
+  function rangeOf(r) {
+    const u = r.unit ? " " + r.unit : "";
+    if (r.options && r.options.length) return r.options.length <= 6 ? r.options.join(", ") : `${r.options.length} options: ${r.options.slice(0, 4).join(", ")} …`;
+    if (r.labels && r.labels.length) return r.labels.length <= 6 ? r.labels.join(", ") : `${r.labels.length} values: ${r.labels[0]} … ${r.labels[r.labels.length - 1]}`;
+    if (r.type === "bool") return "Off, On";
+    if (r.shown) return r.shown; // (as Pung shows it: "0 to 100 %")
+    if (r.min != null && r.max != null) return `${r.min} to ${r.max}${u}`;
+    return r.type === "string" ? "text" : "—";
+  }
+  async function controlsSection(x) {
+    const box = $("mod-controls");
+    if (!box) return;
+    let got = null;
+    try {
+      if (PUBLIC) {
+        const base = (m.data.catalog && m.data.catalog.base_url) || "";
+        if (!x.params || !base) return;
+        const r = await fetch(`${base}/params/${x.params}`);
+        if (r.ok) got = { table: await r.json() };
+      } else {
+        const r = await fetch(`/api/params/${encodeURIComponent(x.id)}`);
+        if (r.ok) got = await r.json();
+      }
+    } catch (e) { return; }
+    const t = got && got.table;
+    if (!t || !t.params || !t.params.length || m.open !== x.id || !$("mod-controls")) return;
+    const counts = {};
+    t.params.forEach((r) => (counts[r.element] = (counts[r.element] || 0) + 1));
+    const sum = Object.keys(ELEMENT).filter((k) => counts[k]).map((k) => `${counts[k]} ${ELEMENT[k].toLowerCase()}${counts[k] > 1 ? (k === "switch" ? "es" : "s") : ""}`).join(", ");
+    let here = "";
+    if (!PUBLIC && got.answered) {
+      here = got.same
+        ? `<p class="note">Its module on this ${esc(DEPLOY_WORD)} answers exactly as its table says.</p>`
+        : `<p class="note limit"><b>Its module on this ${esc(DEPLOY_WORD)} answers otherwise in ${got.differences.length} place${got.differences.length > 1 ? "s" : ""}.</b> A newer or older build than the catalog's, or one that is missing its files, says so here.</p>
+           <ul class="ctl-diff">${got.differences.slice(0, 12).map((d) => `<li>${esc(d)}</li>`).join("")}${got.differences.length > 12 ? `<li>and ${got.differences.length - 12} more</li>` : ""}</ul>`;
+    }
+    box.innerHTML = `<details>
+        <summary><b>Its ${t.params.length} controls</b> <span class="muted">${esc(sum)}</span></summary>
+        ${here}
+        <div class="ctl-wrap"><table class="ctl-table">
+          <thead><tr><th scope="col">No.</th><th scope="col">Control</th><th scope="col">Is a</th><th scope="col">Values</th></tr></thead>
+          <tbody>${t.params.map((r) => `<tr><td>${r.number != null ? r.number + 1 : "—"}</td><td>${esc(r.name)}${r.read_only ? ' <span class="muted">(read only)</span>' : ""}</td><td>${esc(ELEMENT[r.element] || r.element)}</td><td>${esc(rangeOf(r))}</td></tr>`).join("")}</tbody>
+        </table></div>
+        <p class="muted small">The number is the control's in every host, for good: what a host saves against it still points at it on every Pung.</p>
+      </details>`;
+    box.hidden = false;
+    if (!PUBLIC && got.answered && !got.same) box.querySelector("details").open = true;
   }
 
   // ---- its own interface, in the sheet ------------------------------------------------

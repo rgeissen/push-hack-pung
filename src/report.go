@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -203,6 +204,17 @@ func (h *Host) reportFactsHere() reportFacts {
 			f.Instruments = append(f.Instruments, id+" "+m.Version)
 		}
 		sort.Strings(f.Instruments)
+		f.ParamsKnown = true // (each instrument against its parameter table: paramtable.go)
+		for _, r := range h.paramReports() {
+			if r.Table && r.Answered && !r.Same {
+				d := r.Differences
+				more := ""
+				if len(d) > 3 {
+					d, more = d[:3], fmt.Sprintf("; %d more", len(r.Differences)-3)
+				}
+				f.ParamsDiffer = append(f.ParamsDiffer, r.Module+": "+strings.Join(d, "; ")+more)
+			}
+		}
 	}
 	return f
 }

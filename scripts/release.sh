@@ -35,7 +35,12 @@ for f in pung livedevice.so restart-live.sh "$CATALOG_DIR/catalog.json" build/sc
   [ -e "$f" ] || { echo "missing $f (make build; make screens; the catalog: build-catalog.py)" >&2; exit 1; }
 done
 
+# each instrument's parameter table, named in the release's catalog and carried beside it, so a fresh install has
+# them at its first start (src/paramtable.go: where a module answers no controls, its table's stand in)
+python3 scripts/catalog-params.py "$CATALOG_DIR" || { echo "the parameter tables could not be named (make params)" >&2; exit 1; }
+
 rm -rf dist && mkdir -p dist/pung/catalog/modules dist/seed
+cp -R "$CATALOG_DIR/params" dist/pung/catalog/params
 cp pung livedevice.so restart-live.sh hack.json LICENSE THIRD_PARTY_LICENSES.md dist/pung/
 cp -R licenses overrides dist/pung/
 cp -R build/screens dist/pung/screens # the Modules page's pictures of each module's own interface

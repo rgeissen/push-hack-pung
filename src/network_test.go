@@ -374,10 +374,15 @@ func TestAPackageIsAskedOnlyOfItsOwnPlatform(t *testing.T) {
 	if !stillThere {
 		t.Fatal("a member of another platform is no longer asked anything: the network would split again")
 	}
-	// of its own kind again: it comes
-	nb.mu.Lock()
-	ma.Platform = packPlatform
-	nb.mu.Unlock()
+	// of its own kind again: it comes. A says so itself and B hears it in a greeting, as above: set by hand on B's
+	// record, B's own network loop greeting A meanwhile put "another-machine" back (failed once under the whole
+	// suite's load on a Mac, 2026-12-21)
+	na.mu.Lock()
+	na.saysPlatform = ""
+	na.mu.Unlock()
+	if h, err := nb.greet(context.Background(), ma); err != nil || h.Platform != packPlatform {
+		t.Fatalf("A's hello does not say its own platform again: %+v (%v)", h, err)
+	}
 	if err := nb.Get(sha, int64(len(raw))); err != nil || !nb.st.has(sha) {
 		t.Fatalf("the package did not come from a member of the same platform: %v", err)
 	}

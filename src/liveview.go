@@ -620,6 +620,7 @@ func (h *Host) probeMeta(m ModuleInfo) (*compMeta, bool) {
 		if cm != nil {
 			cm.Initial = rec.Initial
 		}
+		cm = h.standIn(m.ID, cm) // (no controls answered here: its catalog table's: paramtable.go)
 		h.probeCache[m.ID] = cm
 		return cm, cm != nil
 	}
@@ -639,6 +640,7 @@ func (h *Host) probeMeta(m ModuleInfo) (*compMeta, bool) {
 		}
 	}
 	cSet(probe, prefix+":module", "")
+	cm = h.standIn(m.ID, cm) // (no controls answered here: its catalog table's: paramtable.go)
 	h.probeCache[m.ID] = cm
 	return cm, true
 }
