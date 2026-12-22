@@ -21,7 +21,7 @@ except ImportError:
     print("no Pillow (pip install pillow): the pictures are three times as large as they need to be", file=sys.stderr)
 
 index = json.load(open(os.path.join(SHOTS, "index.json")))
-jobs = [{"id": i, "name": f[:-4], "w": WIDE if f in (x.get("panel"), x.get("default")) else PAGE}
+jobs = [{"id": i, "name": f[:-4], "w": x.get("width") or (WIDE if f in (x.get("panel"), x.get("default")) else PAGE), "light": x.get("light", True)}
         for i, x in sorted(index.items()) for f in dict.fromkeys([x.get("panel")] + [p["file"] for p in x.get("pages") or []]) if f]
 new = tempfile.mkdtemp(prefix="screens-", dir=os.path.dirname(OUT))
 pool = concurrent.futures.ThreadPoolExecutor(max(2, os.cpu_count() or 2))
@@ -99,8 +99,9 @@ try:
     ok, said = open_page("http://127.0.0.1:%d/repo/scripts/draw-shots.html" % srv.server_port)
     for f in kept:
         f.result()
-    if not ok or len(kept) != 2 * len(jobs):
-        sys.exit("the pictures are not all drawn (%d of %d): %s" % (len(kept), 2 * len(jobs), said))
+    due = sum(1 + j["light"] for j in jobs)
+    if not ok or len(kept) != due:
+        sys.exit("the pictures are not all drawn (%d of %d): %s" % (len(kept), due, said))
     json.dump(index, open(os.path.join(new, "index.json"), "w"), indent=1)
     if os.path.islink(OUT):
         os.remove(OUT)
@@ -111,4 +112,4 @@ try:
 finally:
     shutil.rmtree(new, ignore_errors=True)
 size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
-print("%s: %d pictures of %d instruments, dark and light, %.1f MB" % (os.path.relpath(OUT, ROOT), len(jobs), len(index), size / 1e6))
+print("%s: %d pictures of %d instruments, %.1f MB" % (os.path.relpath(OUT, ROOT), len(jobs), len(index), size / 1e6))

@@ -337,6 +337,9 @@ func (u *surface) liveSlot() *Slot {
 // liveSess: the live session of the shown sound, kept ticking while the
 // Push view draws it (nil: none).
 func (u *surface) liveSess() *liveSession {
+	if u.sess != nil {
+		return u.sess
+	}
 	ls := u.h.liveSession(u.liveSlot())
 	if ls != nil {
 		ls.watchPush()
@@ -378,6 +381,9 @@ func (u *surface) readLiveMod(ls *liveSession, out liveOut, p position) bool {
 	prefix := p.Prefix
 	if u.liveActive() {
 		_, prefix = u.pungDevice()
+	}
+	if u.sess != nil {
+		prefix = "synth"
 	}
 	ls.wantMod(prefix)
 	u.modPrefix = prefix

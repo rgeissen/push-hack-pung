@@ -11,7 +11,7 @@
   function turn(i) {
     const s = i.getAttribute("src") || "";
     if (!PIC.test(s)) return;
-    const to = s.replace(/(-light)?\.png(?=\?|$)/, light() && !i.closest("[data-dark]") ? "-light.png" : ".png"); // (data-dark: a place that is dark on every page)
+    const to = s.replace(/(-light)?\.png(?=\?|$)/, light() && !i.closest("[data-dark], .lx-stage") ? "-light.png" : ".png"); // (places that are dark on every page)
     if (to !== s) i.setAttribute("src", to);
   }
   const all = () => document.querySelectorAll('img[src*="screens/"]').forEach(turn);

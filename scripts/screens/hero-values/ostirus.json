@@ -1,5 +1,12 @@
 {
 "arp_mode": "0",
+"assign1_amount": "34",
+"assign1_destination": "20",
+"assign1_source": "22",
+"assign_1_amount_2": "-21",
+"assign_1_amount_3": "11",
+"assign_1_destination_2": "73",
+"assign_1_destination_3": "22",
 "bank_name": "Pung",
 "category": "Pad",
 "chorus_mix": "48",

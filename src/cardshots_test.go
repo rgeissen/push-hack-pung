@@ -100,6 +100,38 @@ const (
 	cardShotDefaultPages = 4
 )
 
+// cardShotKinds: what each instrument is and is called (scripts/screens/kinds.json)
+func cardShotKinds() map[string]struct{ Kind, Name string } {
+	kinds := map[string]struct{ Kind, Name string }{}
+	if raw, err := os.ReadFile(filepath.Join(cardShotDir, "kinds.json")); err == nil {
+		json.Unmarshal(raw, &kinds) //nolint:errcheck
+	}
+	return kinds
+}
+
+// cardShotValues: the sound a picture shows: the module's own as it starts; one kept for it (values), or made up for the
+// front page (hero-values: Pung's own, never one of a firmware's); and for an emulator that has none, a neutral one.
+func cardShotValues(id string, rec *probeRecord) map[string]string {
+	vals := map[string]string{}
+	for k, x := range rec.Initial {
+		vals[k] = x
+	}
+	if cardShotEmulators[id] {
+		cm := buildMeta(id, func(k string) (string, bool) { s, ok := rec.Meta[k]; return s, ok })
+		for k, x := range neutralValues(cm) {
+			if _, ok := vals[k]; !ok {
+				vals[k] = x
+			}
+		}
+	}
+	for _, d := range []string{"hero-values", "values"} {
+		if raw, err := os.ReadFile(filepath.Join(cardShotDir, d, id+".json")); err == nil {
+			json.Unmarshal(raw, &vals) //nolint:errcheck
+		}
+	}
+	return vals
+}
+
 // TestCardShots writes what the pictures are drawn from (make screens; scripts/draw-shots.py draws them, as a window does):
 // PUNG_CARD_SHOTS=<out dir> gets faces.json, index.json, and for each instrument the steps of its front panel
 // (<id>/panel.json) and of each other compartment, or of the first pages Pung makes for it (<id>/p-NN.json).
@@ -118,10 +150,7 @@ func TestCardShots(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(out, "faces.json"), windowFaces(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[string]struct{ Kind, Name string }{}
-	if raw, err := os.ReadFile(filepath.Join(cardShotDir, "kinds.json")); err == nil {
-		json.Unmarshal(raw, &kinds) //nolint:errcheck
-	}
+	kinds := cardShotKinds()
 	custom := map[string]bool{}
 	for _, id := range cardShotModules() {
 		custom[id] = true
@@ -149,33 +178,15 @@ func TestCardShots(t *testing.T) {
 			}
 			continue
 		}
-		vals := map[string]string{}
-		for k, x := range v.Probe.Initial {
-			vals[k] = x
-		}
+		vals := cardShotValues(id, v.Probe)
 		ovDir := empty
 		if _, err := os.Stat(filepath.Join("../overrides", id, "push_ui.js")); err == nil {
 			ovDir, _ = filepath.Abs("../overrides")
 		} else if custom[id] {
 			ovDir, _ = filepath.Abs("../native")
 		}
-		if custom[id] {
-			for _, d := range []string{"hero-values", "values"} { // (the front page's own sound where there is no other: Vivace's)
-				if raw, err := os.ReadFile(filepath.Join(cardShotDir, d, id+".json")); err == nil && (d == "values" || !cardShotEmulators[id]) {
-					json.Unmarshal(raw, &vals) //nolint:errcheck
-				}
-			}
-		} else {
+		if !custom[id] {
 			galleryKinds[id], galleryNames[id] = kinds[id].Kind, kinds[id].Name
-		}
-		if cardShotEmulators[id] {
-			// no sound of the player's: a neutral setting Pung makes up
-			cm := buildMeta(id, func(k string) (string, bool) { s, ok := v.Probe.Meta[k]; return s, ok })
-			for k, x := range neutralValues(cm) {
-				if _, ok := vals[k]; !ok {
-					vals[k] = x
-				}
-			}
 		}
 		g := openGallery(t, ovDir, id, v.Probe, vals)
 		if g == nil || len(g.cm.Banks) == 0 {

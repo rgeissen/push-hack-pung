@@ -563,7 +563,7 @@
     if (!tb || !own.length || !plain || MOVE || SIDE.on) { if (box) box.hidden = true; return; }
     if (!box) {
       box = document.createElement("section");
-      box.id = "mod-hero"; box.className = "lx-hero lx-stage"; box.dataset.dark = ""; // (its stage is dark on every page, and so are its pictures: lit.js)
+      box.id = "mod-hero"; box.className = "lx-hero lx-stage";
       tb.parentNode.insertBefore(box, tb);
       box.addEventListener("click", (e) => {
         const b = e.target.closest("[data-hero],[data-hear],[data-open]");
@@ -794,7 +794,7 @@
         note: i ? "A page of its controls." : "What the instrument opens on: its first eight controls, drawn by Pung." }));
     }
     const l = [{ file: sh.panel, label: "Front panel", note: "What the instrument opens on: its own panel, eight controls under it, and its parts as tabs along the foot." }];
-    (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "One of its compartments." }));
+    (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "" }));
     return l;
   }
   function facesSection(x) {

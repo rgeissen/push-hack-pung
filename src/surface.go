@@ -68,6 +68,7 @@ type position struct {
 }
 
 type surface struct {
+	sess *liveSession // a sound of a test's own, in place of a device's (heroframes_test.go)
 	// an emulator still starting (view.go, starting): the device read, what it said, when it was read, since when
 	bootDev             *device
 	bootWhat            string

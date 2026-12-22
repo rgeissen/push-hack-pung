@@ -13,7 +13,7 @@ window.draw = async () => {
   for (const j of jobs) {
     try {
       const msg = await (await fetch(`/shots/${j.id}/${j.name}.json`)).json();
-      for (const light of [false, true]) {
+      for (const light of j.light ? [false, true] : [false]) {
         const cv = document.createElement("canvas");
         cv.width = j.w; cv.height = Math.round(j.w / 6);
         const R = PungPanel.replayer(faces);
