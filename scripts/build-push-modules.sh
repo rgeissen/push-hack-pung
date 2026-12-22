@@ -64,7 +64,7 @@ CATALOG=build/catalog-merged.json
 rm -rf build/recipes
 python3 scripts/gen-recipes.py "$CATALOG" build/modsrc build/recipes
 mkdir -p "$OUT/modules" "$OUT/logs" build/deps
-docker run --rm --platform linux/amd64 --network none \
+docker run --rm --platform linux/amd64 --network none -e JOBS="${JOBS:-6}" \
     -v "$PWD/build/modsrc:/modsrc:ro" -v "$SCHWUNG:/schwung:ro" -v "$PWD/build/deps:/deps:ro" \
     -v "$PWD/build/recipes:/recipes:ro" -v "$PWD/scripts/recipes:/hand:ro" -v "$PWD/scripts:/s:ro" \
     -v "$PWD/$OUT/modules:/out" -v "$PWD/$OUT/logs:/logs" \
