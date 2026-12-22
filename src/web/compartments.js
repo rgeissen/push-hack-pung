@@ -16,7 +16,7 @@
     const main = root.querySelector("main"), input = root.querySelector("input"), mk = root.querySelector(".pmaker");
     let doc = null, pics = null, dead = false;
     const canvases = new Map(); // id -> its picture, drawn once for each look
-    const lightNow = matchMedia("(prefers-color-scheme: light)"), onLight = () => { canvases.clear(); draw(); };
+    const lightNow = window.PungWindow.light, onLight = () => { canvases.clear(); draw(); };
     lightNow.addEventListener("change", onLight);
     const faces = Object.assign({}, o.faces, { look: "strip" });
     function picture(id) {

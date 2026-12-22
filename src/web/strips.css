@@ -1,9 +1,15 @@
 /* strips.css: the bar over an instrument's strips and the list of its compartments (strips.js, compartments.js), in the
    colours of the page they are in: the Rack's, light and dark (ios/shared/Rack/RackLook.swift, the design system) */
-:root { --p-raise: #efeee9; --p-raise2: #e6e4de; --p-panel: #fff; --p-line: #dcd9d2; --p-ring: #8e9198; --p-low: #c8c4bb; --p-fg: #17181a; --p-muted: #595d63; --p-soft: #3d4146;
-  --p-sound: #9a4703; --p-soundink: #8f4203; --p-soundback: #fff1e3; --p-onsound: #fff; --p-value: #ff8a1f; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root { --p-raise: #1f2327; --p-raise2: #2a2f34; --p-panel: #121416; --p-line: #2a2f34; --p-ring: #6b727b; --p-low: #3a4047; --p-fg: #eceef0; --p-muted: #8b929b; --p-soft: #c3c8ce;
+:where(html.ppage, .pstrips, .pcomps) { --p-raise: #efeee9; --p-raise2: #e6e4de; --p-panel: #fff; --p-line: #dcd9d2; --p-ring: #8e9198; --p-low: #c8c4bb; --p-fg: #17181a; --p-muted: #595d63; --p-soft: #3d4146;
+  --p-sound: #9a4703; --p-soundink: #8f4203; --p-soundback: #fff1e3; --p-onsound: #fff; --p-value: #ff8a1f; }
+@media (prefers-color-scheme: dark) { :where(html.ppage, .pstrips, .pcomps) { --p-raise: #1f2327; --p-raise2: #2a2f34; --p-panel: #121416; --p-line: #2a2f34; --p-ring: #6b727b; --p-low: #3a4047; --p-fg: #eceef0; --p-muted: #8b929b; --p-soft: #c3c8ce;
   --p-sound: #ff8a1f; --p-soundink: #ffb36b; --p-soundback: #2b1b0c; --p-onsound: #1a0e02; } }
+/* (a page's own choice, where it made one: data-theme; a page that dresses the strips itself does it on .pstrips and .pcomps) */
+:where(html[data-theme="light"]):where(.ppage), :where(html[data-theme="light"]) :where(.pstrips, .pcomps) { --p-raise: #efeee9; --p-raise2: #e6e4de; --p-panel: #fff; --p-line: #dcd9d2; --p-ring: #8e9198; --p-low: #c8c4bb; --p-fg: #17181a; --p-muted: #595d63; --p-soft: #3d4146;
+  --p-sound: #9a4703; --p-soundink: #8f4203; --p-soundback: #fff1e3; --p-onsound: #fff; --p-value: #ff8a1f; }
+:where(html[data-theme="dark"]):where(.ppage), :where(html[data-theme="dark"]) :where(.pstrips, .pcomps) { --p-raise: #1f2327; --p-raise2: #2a2f34; --p-panel: #121416; --p-line: #2a2f34; --p-ring: #6b727b; --p-low: #3a4047; --p-fg: #eceef0; --p-muted: #8b929b; --p-soft: #c3c8ce;
+  --p-sound: #ff8a1f; --p-soundink: #ffb36b; --p-soundback: #2b1b0c; --p-onsound: #1a0e02; }
+html.ppage { color-scheme: light dark; } html.ppage[data-theme="light"] { color-scheme: light; } html.ppage[data-theme="dark"] { color-scheme: dark; }
 .pstrips { position: relative; font: 14px/1.25 -apple-system, "SF Pro Text", "Plus Jakarta Sans", system-ui, sans-serif; color: var(--p-fg); -webkit-user-select: none; user-select: none; }
 .pstrips button, .pcomps button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pstrips svg, .pcomps svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
@@ -21,10 +27,16 @@
 .pmap { margin-left: auto; display: flex; align-items: center; flex: none; } .pmap button { width: 15px; height: 44px; display: grid; place-items: center; }
 .pmap i { display: block; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; border: 1.4px solid var(--p-ring); } .pmap .on i { background: var(--p-value); border-color: var(--p-value); }
 .pmap.many button { width: 7px; } .pmap.many i { width: 4px; height: 8px; border: 0; border-radius: 2px; background: var(--p-low); } .pmap.many .on i { height: 15px; background: var(--p-value); } .pmap.many .g { margin-left: 5px; }
+@media (pointer: coarse) { .pmap button { width: 26px; } .pmap i { width: 10px; height: 10px; } } /* (a finger's) */
 .pcnt { font: 12px "IBM Plex Mono", ui-monospace, Menlo, monospace; color: var(--p-muted); white-space: nowrap; }
 .pstrips .pmaker, .pcomps .pmaker { height: 32px; border-radius: 16px; background: var(--p-raise); padding: 0 13px; font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
-.plist { position: relative; display: flex; flex-direction: column; gap: 9px; } .pstrip { position: relative; aspect-ratio: 6; }
-.pstrip canvas, .psounds canvas { display: block; width: 100%; touch-action: none; outline: none; } .pstrips:not(.byhand) .pstrip canvas:focus-visible { border-radius: 1.25% / 7.4%; outline: 2px solid var(--p-sound); outline-offset: 1px; }
+.pname { font-size: 16px; font-weight: 700; padding-left: 2px; } .psw { display: flex; margin-left: auto; background: var(--p-raise); border-radius: 18px; padding: 3px; flex: none; } .pmap + .psw, .pcnt + .psw, .pmaker + .psw { margin-left: 4px; } .pstrips .psw button { height: 30px; padding: 0 14px; border-radius: 15px; font-weight: 600; } .pstrips .psw button[aria-pressed="true"] { background: var(--p-panel); box-shadow: 0 1px 3px #0003; }
+.plist { position: relative; display: flex; flex-direction: column; gap: 9px; } .pstrip { position: relative; }
+/* (a strip is as wide as the list and a sixth of that high, said in one direction only: the box by its padding, the canvas laid
+   into it. With aspect-ratio the WebKit of iOS and macOS 26 took the box's width from the height of the canvas in it, 2:1
+   before its first frame, and every strip stood three times too large: 2026-12-22, the owner's iPad) */
+.pstrip::before { content: ""; display: block; padding-top: 16.6667%; }
+.pstrip canvas { position: absolute; inset: 0; height: 100% !important; } .pstrip canvas, .psounds canvas { display: block; width: 100%; touch-action: none; outline: none; } .pstrips:not(.byhand) .pstrip canvas:focus-visible { border-radius: 1.25% / 7.4%; outline: 2px solid var(--p-sound); outline-offset: 1px; }
 .pstrip.wait { position: absolute; left: 0; right: 0; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .pstrip.new { animation: pin .26s cubic-bezier(.2, .9, .3, 1); } } @keyframes pin { from { opacity: 0; transform: translateY(-8px); } }
 .ptoast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; background: #17181a; color: #fff; border-radius: 22px; padding: 7px 8px 7px 17px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px #0006; z-index: 5; white-space: nowrap; }

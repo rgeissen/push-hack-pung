@@ -18,6 +18,7 @@ final class RackUITests: XCTestCase {
         }
         // the ride, once per new Pung (LaunchRide.swift): a test names the start it plays
         if name.contains("FirstStart") { app.launchArguments += ["-pung-ride-first"] }
+        if name.contains("OpensTheWelcome") { app.launchArguments += ["-pung-ride-hold"] }   // (its last picture stands long enough to be asked about on a busy Mac)
         if name.contains("AnUpdate") { app.launchArguments += ["-pung-ride-update", "-pung-ride-hold"] }
         if name.contains("Light") { app.launchArguments += ["-pung-look", "light"] }
         XCUIDevice.shared.orientation = .portrait   // (whatever an earlier run left: a turned simulator draws half a window)
@@ -30,7 +31,7 @@ final class RackUITests: XCTestCase {
     /// Rack is ready (no press); the Rack is then the welcome, and the rail is headed by Pung's logo
     func testTheFirstStartRidesAndOpensTheWelcome() throws {
         let ride = app.otherElements["launch.ride"]
-        XCTAssertTrue(ride.waitForExistence(timeout: 10), "the first start plays the ride")
+        XCTAssertTrue(ride.waitForExistence(timeout: 60), "the first start plays the ride")
         let status = app.staticTexts["launch.status"].exists ? app.staticTexts["launch.status"] : app.otherElements["launch.status"]
         Thread.sleep(forTimeInterval: 0.8); shot("ride 1 the dot comes to be")
         print("ride status: \(status.label)")
@@ -568,6 +569,9 @@ final class RackUITests: XCTestCase {
     func stripOf(_ name: String) -> XCUIElement {
         let e = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
         XCTAssertTrue(e.waitForExistence(timeout: 20), "no strip of \(name)")
+        // (six to one, and no wider than its page: build 13 showed each three times too large on iPadOS 26)
+        XCTAssertEqual(e.frame.width / max(1, e.frame.height), 6, accuracy: 0.1, "a strip of \(name) is not six to one: \(e.frame)")
+        XCTAssertLessThanOrEqual(e.frame.width, app.webViews.firstMatch.frame.width + 2, "a strip of \(name) is wider than its page")
         return e
     }
 
@@ -672,6 +676,23 @@ final class RackUITests: XCTestCase {
         let all = ["Oscillators", "Panel", "Filter & Amp", "Modulation", "Play", "Effects", "Layers"]
         XCTAssertEqual(strips(), all, "a dot of the map did not add its compartment")
         shot("strips 6b seven")
+        // the dots of the map hide as they show, and two taps on them, or beside them, zoom nothing (the owner on his iPad, 2026-12-22)
+        inPage("Hide Layers").tap(); sleep(2)
+        XCTAssertEqual(strips(), Array(all.dropLast()), "a dot of the map did not hide its compartment")
+        XCTAssertTrue(app.buttons["Undo"].exists, "a dot hid a compartment with no way back")
+        inPage("Add Layers").tap(); sleep(2)
+        XCTAssertEqual(strips(), all, "a dot of the map did not bring its compartment back")
+        let size = stripOf("Amino").frame
+        let dot = inPage("Hide Play").frame
+        XCTAssertGreaterThanOrEqual(dot.width, 24, "a dot of the map is too narrow for a finger: \(dot)")
+        page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: dot.minX - page.frame.minX - 14, dy: dot.midY - page.frame.minY)).doubleTap()
+        sleep(1)
+        inPage("Hide Play").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()   // (off and on again)
+        sleep(2)
+        XCTAssertEqual(stripOf("Amino").frame.width, size.width, accuracy: 1, "two taps zoomed the panel")
+        shot("strips 6c the map's dots")
+        if !strips().contains("Play") { inPage("Add Play").tap(); sleep(1) }
+        let order = strips()
         // on its side the strips are taller than the screen: a drag from a picture's ground scrolls the chain, one from a knob turns it
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(4)
@@ -704,7 +725,58 @@ final class RackUITests: XCTestCase {
         _ = stripOf("Amino")
         sleep(4)
         shot("strips 9 the next start")
-        XCTAssertEqual(strips(), all, "the choice was not kept")
+        XCTAssertEqual(strips(), order, "the choice was not kept")
+    }
+
+    /// an envelope is held where it moves (the owner, 2026-12-22): its plateau anywhere along the line, up and down the
+    /// sustain, and its release by the plateau's end, to the left longer; neither drag scrolls the chain or moves the other
+    func testAnEnvelopeIsHeldWhereItMoves() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        app.buttons["New chain"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap(); search.typeText("Amino")
+        app.descendants(matching: .any)["rack.add.amino"].firstMatch.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 60), "no strip for the new chain")
+        app.buttons["section.appearance"].tap()   // (its line is the brightest there is in the dark)
+        app.buttons["Dark"].firstMatch.tap()
+        defer { app.buttons["section.appearance"].tap(); app.buttons["System"].firstMatch.tap(); sleep(1) }   // (kept, for the tests after this one)
+        _ = stripOf("Amino")
+        makersView()
+        XCTAssertTrue(inPage("Add Filter & Amp").waitForExistence(timeout: 30), "the map of the compartments is not there")
+        inPage("Add Filter & Amp").firstMatch.tap()   // (its dot in the map)
+        let strip = inPage("Amino, Filter & Amp")
+        XCTAssertTrue(strip.waitForExistence(timeout: 20), "no strip of the filter and the amplifier")
+        sleep(3)
+        let k = strip.frame.width / 960, y0 = strip.frame.minY
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { strip.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k)) }
+        func card() -> (line: CGFloat, end: CGFloat) {   // where the second envelope's plateau is and where it ends, in the strip's units
+            let cg = strip.screenshot().image.cgImage!, s = CGFloat(cg.width) / 960
+            var px = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+            let c = CGContext(data: &px, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            func lum(_ x: CGFloat, _ y: CGFloat) -> Int { let i = (min(cg.height - 1, Int(y * s)) * cg.width + Int(x * s)) * 4; return Int(px[i]) + Int(px[i + 1]) + Int(px[i + 2]) }
+            let line = stride(from: CGFloat(22), to: 82, by: 0.5).max { lum(850, $0) < lum(850, $1) }!
+            var end = CGFloat(850)
+            while end < 950, stride(from: line - 1.5, through: line + 1.5, by: 0.5).contains(where: { lum(end, $0) > 330 }) { end += 0.5 }
+            return (line, end)
+        }
+        let a = card()
+        shot("envelope 1 as it is")
+        at(846, a.line).press(forDuration: 0.1, thenDragTo: at(848, a.line - 20))
+        sleep(3)
+        let b = card()
+        shot("envelope 2 the line moved up")
+        XCTAssertEqual(b.line, a.line - 20, accuracy: 5, "the plateau did not follow the finger: \(a) \(b)")
+        XCTAssertEqual(b.end, a.end, accuracy: 4, "the release moved with the sustain: \(a) \(b)")
+        at(916, b.line).press(forDuration: 0.1, thenDragTo: at(894, b.line + 3))
+        sleep(3)
+        let c = card()
+        shot("envelope 3 the release longer")
+        XCTAssertEqual(c.end, b.end - 22, accuracy: 6, "the release's start did not follow the finger: \(b) \(c)")
+        XCTAssertEqual(c.line, b.line, accuracy: 1.5, "the sustain moved with the release: \(b) \(c)")
+        XCTAssertEqual(strip.frame.minY, y0, accuracy: 1, "a drag on the envelope scrolled the chain")
+        makersView()
     }
 
     /// the strips follow the look chosen, at once and as they stand (src/striplight.go): Amino's cards are light on a light

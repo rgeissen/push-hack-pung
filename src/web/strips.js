@@ -6,7 +6,10 @@
 // map is Pung's to answer, and what is shown comes back from there, whoever changed it: this page, a strip, another
 // window, another of the player's deployments. Nothing is decided here but what a hand did.
 //
-//   PungStrips.mount({root, device, faces, say, native, plates}) -> {sounds, typed, undo, makers, faceplates, stop}
+//   PungStrips.mount({root, device, faces, say, native, plates, switcher, sounded}) -> {sounds, typed, undo, makers, faceplates, focus, shown, stop}
+//
+// switcher: Panel | Sounds stands in the bar (a page that has no such switch of its own: a window with nothing but the
+// strips). sounded(on): the sounds were opened or closed, from here or from inside (Enter in a strip; the list's own ways out).
 //
 // native: what the page is in, where it is in an app (the iPad's: ios/shared/Rack/PanelView.swift): {height(h), add(rect),
 // undo(text), held(places, chips)}: the app gives the page its height, shows the list in a popover of its own, says what can
@@ -14,6 +17,8 @@
 (() => {
   "use strict";
   const MANY = 12;
+  // the faceplates' look on a light page is chosen beside the page's own (app.js, Appearance), for every page of this Pung
+  const PLATES = "pung.faceplates", platesKept = () => { try { return localStorage.getItem(PLATES) === "light"; } catch (e) { return false; } };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   function mount(o) {
@@ -21,7 +26,7 @@
     root.classList.add("pstrips");
     root.innerHTML = '<div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div>';
     const bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
-    let doc = null, dead = false, inSounds = false, soundsH = null, before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates;
+    let doc = null, dead = false, inSounds = false, soundsH = null, barHtml = "", before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates;
     const slots = new Map(); // id -> {el, handle}
     // (where the focus is, is shown to who moves it with keys: a strip a hand has touched has it too)
     root.addEventListener("pointerdown", () => root.classList.add("byhand"), true);
@@ -109,7 +114,7 @@
       slots.set(id, slot);
       queueMicrotask(() => { // (in the page by then: a canvas has no width before)
         if (dead || slots.get(id) !== slot) return;
-        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => el.clientWidth, strips: show, first, say: o.say });
+        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => list.clientWidth, strips: show, first, enter: native ? null : () => { sounds(true); }, say: o.say });
       });
       return slot;
     }
@@ -147,15 +152,17 @@
     // ---- the bar
     function drawBar() {
       const c = doc.comps, w = root.clientWidth, many = c.length > MANY, one = doc.view.length < 2;
-      bar.hidden = c.length < 2;
+      bar.hidden = c.length < 2 && !o.switcher;
       if (bar.hidden) return;
+      const sw = o.switcher ? `<span class="psw" role="group" aria-label="Panel or sounds"><button data-f="sw0" data-s="0" aria-pressed="${!inSounds}">Panel</button><button data-f="sw1" data-s="1" aria-pressed="${inSounds}">Sounds</button></span>` : "";
       const kept = bar.querySelector(".pchips"), sx = kept ? kept.scrollLeft : 0, foc = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.dataset.f : null;
       const starts = c.map((x, i) => i > 0 && x.group !== c[i - 1].group);
-      bar.innerHTML = `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
+      const html = inSounds || c.length < 2 ? `<span class="pchips"><b class="pname">${esc(doc.name)}</b></span>${sw}` : `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
         `<button class="padd" data-f="add" aria-haspopup="dialog" aria-label="Add a compartment"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>${w > 470 ? "Add" : ""}</button>` +
-        (w > 520 ? `<span class="pmap${many ? " many" : ""}" role="group" aria-label="Every compartment">${c.map((x, i) => { const on = doc.view.includes(x.id); return `<button data-m="${esc(x.id)}" class="${on ? "on" : ""}${starts[i] ? " g" : ""}" title="${on ? esc(x.label) + ", shown" : "Add " + esc(x.label)}" aria-label="${on ? esc(x.label) + ", shown" : "Add " + esc(x.label)}"><i></i></button>`; }).join("")}</span>` : "") +
+        (w > 520 ? `<span class="pmap${many ? " many" : ""}" role="group" aria-label="Every compartment">${c.map((x, i) => { const on = doc.view.includes(x.id); const t = esc(!on ? "Add " + x.label : one ? x.label + ", the one shown" : "Hide " + x.label); return `<button data-m="${esc(x.id)}" data-f="m${esc(x.id)}" class="${on ? "on" : ""}${starts[i] ? " g" : ""}" title="${t}" aria-label="${t}" aria-pressed="${on}"><i></i></button>`; }).join("")}</span>` : "") +
         (w > 760 ? `<span class="pcnt">${doc.view.length} of ${c.length}</span>` : "") +
-        (w > 860 && !same(doc.view, doc.maker) ? '<button class="pmaker" data-f="maker">The maker\'s view</button>' : "");
+        (w > 860 && !same(doc.view, doc.maker) ? '<button class="pmaker" data-f="maker">The maker\'s view</button>' : "") + sw;
+      if (html !== barHtml || !kept) { barHtml = bar.innerHTML = html; } // (made anew under a finger, a press would be lost: a click needs the button it began on)
       const ch = bar.querySelector(".pchips");
       ch.scrollLeft = sx;
       ch.classList.toggle("more", ch.scrollWidth > ch.clientWidth + 2);
@@ -171,8 +178,14 @@
     bar.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b || moved) return;
-      if (b.dataset.x) hide(b.dataset.x);
-      else if (b.dataset.m) add(b.dataset.m);
+      if (b.dataset.s) sounds(b.dataset.s === "1");
+      else if (b.dataset.x) hide(b.dataset.x);
+      else if (b.dataset.m) { // a dot of the map shows its compartment, and hides one shown (the owner on his iPad, 2026-12-22)
+        // (of an instrument with many they are strokes no finger finds: there the map opens the list)
+        if (doc.comps.length > MANY && e.pointerType !== "mouse" && matchMedia("(pointer: coarse)").matches) openList(b.parentElement);
+        else if (doc.view.includes(b.dataset.m)) hide(b.dataset.m);
+        else add(b.dataset.m);
+      }
       else if (b.classList.contains("pmaker")) maker();
       else if (b.classList.contains("padd")) openList(b);
       else if (b.classList.contains("n")) { const s = slots.get(b.closest(".pchip").dataset.id); if (s) s.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
@@ -246,11 +259,14 @@
       const r = b.getBoundingClientRect(), R = root.getBoundingClientRect();
       pop.style.left = Math.max(0, Math.min(R.width - 408, r.left - R.left - 150)) + "px";
       pop.style.top = r.bottom - R.top + 8 + "px";
+      let sc = root.parentElement; // (to the end of what it scrolls in, or of the window)
+      while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      pop.style.maxHeight = Math.max(240, Math.min(620, (sc ? sc.getBoundingClientRect().bottom : window.innerHeight) - r.bottom - 22)) + "px";
       window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers, plates });
       setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
       document.addEventListener("keydown", esc1, true);
     }
-    const away = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".padd")) closeList(); };
+    const away = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".padd, .pmap")) closeList(); };
     const esc1 = (e) => { if (e.key === "Escape") closeList(); };
     function closeList() { if (pop) { pop.remove(); pop = null; } document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc1, true); }
 
@@ -288,13 +304,18 @@
     function sounds(on) {
       if (on === inSounds) return;
       inSounds = on;
-      bar.classList.toggle("off", on); list.hidden = on; sbox.hidden = !on;
+      if (!o.switcher) bar.classList.toggle("off", on);
+      list.hidden = on; sbox.hidden = !on;
+      if (doc) drawBar();
       if (on) {
         closeList();
         const cv = document.createElement("canvas");
         cv.tabIndex = 0; cv.setAttribute("aria-label", `${dev.name}, its sounds`); cv.setAttribute("role", "application"); cv.setAttribute("aria-roledescription", "list");
         sbox.replaceChildren(cv);
-        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, plates: () => plates, width: () => sbox.clientWidth, sounds: true, held: said, say: o.say });
+        let open = false; // (closed from inside, by Enter or Escape in it: the strips are back)
+        const listed = (l) => { if (l) open = true; else if (open && inSounds && !native) { open = false; sounds(false); const s = slots.get(doc.view[0]); if (s && s.handle) s.handle.focus(); } };
+        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, plates: () => plates, width: () => sbox.clientWidth, sounds: true, held: said, listed, say: o.say });
+        if (!native) cv.focus({ preventScroll: true });
       } else if (soundsH) {
         const h = soundsH;
         soundsH = null;
@@ -302,6 +323,7 @@
         setTimeout(() => { h.stop(); if (!inSounds) sbox.replaceChildren(); }, 400);
         requestAnimationFrame(() => slots.forEach((s) => s.handle && s.handle.fit()));
       }
+      if (o.sounded) o.sounded(on);
       measure();
     }
     const ro = new ResizeObserver(() => { if (doc && !(drag && moved)) drawBar(); slots.forEach((s) => s.handle && s.handle.fit()); if (soundsH) soundsH.fit(); measure(); });
@@ -324,6 +346,8 @@
 
     return {
       sounds, undo, makers, faceplates,
+      shown: () => (doc ? doc.view.length : 1),
+      focus: () => { const s = inSounds ? { handle: soundsH } : doc && slots.get(doc.view[0]); if (s && s.handle) s.handle.focus(); },
       typed: (k) => { if (soundsH) soundsH.typed(k); },
       stop() {
         window.removeEventListener("keydown", keyed, true);
@@ -334,7 +358,7 @@
       },
     };
   }
-  window.PungStrips = { mount };
+  window.PungStrips = { mount, platesKept, PLATES };
 
   // ---- the page itself (strips.html)
   const root = document.getElementById("strips");
@@ -343,11 +367,16 @@
   const post = (m) => H.strips.postMessage(m);
   const native = H.strips ? { height: (h) => post({ op: "height", h }), add: (r) => post(Object.assign({ op: "add" }, r)), undo: (t) => post({ op: "undo", t }), held: (places, chips) => post({ op: "held", places, chips }) } : null;
   if (location.protocol === "pung:") document.documentElement.classList.add("inapp");
+  if (!native) { // a window of its own, a browser's or an app's: light or dark as Pung's page has it, there and here at once
+    const theme = () => { let t = null; try { t = localStorage.getItem("pung.theme"); } catch (e) { /* the system's */ } if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme"); };
+    theme();
+    window.addEventListener("storage", (e) => { if (e.key === "pung.theme" || e.key === null) theme(); if ((e.key === PLATES || e.key === null) && window.pungWindow) window.pungWindow.faceplates(platesKept()); });
+  }
   const say = (t) => { const e = document.getElementById("say"); if (e) e.textContent = t || ""; };
   (async () => {
     const dev = await window.PungWindow.find({ id: Q.get("device") || "", n: Q.get("n") });
     if (!dev) { say("This device is not known to Pung."); return; }
     document.title = dev.name || "Pung";
-    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: Q.get("plates") === "1" });
+    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), switcher: !native });
   })().catch((e) => say("This instrument could not be shown: " + ((e && e.message) || e)));
 })();

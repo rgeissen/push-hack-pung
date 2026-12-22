@@ -1,6 +1,6 @@
 // rack.js: the Rack — Pung playing without a DAW (docs/PUNG-RACK.md).
 //
-// The page is the rack's one interface: chains down the page, each one a MIDI
+// The page is the rack's one interface: chains, each one a MIDI
 // channel and a key zone, holding the devices Live's words call a chain (MIDI
 // effects, one instrument, audio effects). Everything here is the deployment's
 // own: /api/rack says what it is, /api/rack/moving what moves.
@@ -8,9 +8,9 @@
 // Two rules it keeps:
 //   * nothing moves unless something sounds (UX-GUIDELINES.md): the meters and
 //     the keys are read often while a note is held and twice a second at rest.
-//   * a device of the rack's is a Pung device: its panel is the window Pung
-//     already draws (window.html), its sounds are in that window (0.7.1). This
-//     page never draws a second one.
+//   * a device of the rack's is a Pung device: its panel is the strips Pung
+//     draws for every window (strips.js), its sounds with them. This page
+//     never draws a second one.
 (function () {
   const $ = (id) => document.getElementById(id);
   // a plugin instance's rack (an iPad's Pung Rack: racks.go) when the page is opened with ?rack=<n>; Pung's own rack else
@@ -25,7 +25,11 @@
     if (!r.ok && j.ok !== false) j.ok = false;
     return j;
   };
-  const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  // changes: how many of the rack this page has begun or ended. What was asked before one is of the rack as it was, and is
+  // not shown (readAll): the reading of every five seconds, on its way when M was pressed, took the press back (2026-12-22)
+  let changes = 0, changing = 0;
+  const change = async (f) => { changes++; changing++; try { return await f(); } finally { changes++; changing--; } };
+  const post = (path, body) => { const f = () => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); return path === "/api/rack/note" ? f() : change(f); };
   // doing: one long change of the rack at a time, said while it runs (docs/WAITING.md). Adding a device, opening a
   // saved rack, choosing the audio device, switching the rack on hold its lock for seconds: a second press queued
   // behind the first (an instrument added twice) and the page looked frozen. A press meanwhile is answered with what it
@@ -51,7 +55,7 @@
       <div class="wt-meter s-running moving"><i style="width:30%"></i></div>
       <div class="wt-sub"><span>The next change to the rack waits for this one</span><span class="wt-fig"></span></div></div>`;
   }
-  const del = (path) => api(path, { method: "DELETE" });
+  const del = (path) => change(() => api(path, { method: "DELETE" }));
   const toast = (t, bad) => (window.PungToast ? PungToast(t, bad) : null);
   const ask = (t, yes, danger) => (window.PungConfirm ? PungConfirm(t, yes, danger) : Promise.resolve(true));
 
@@ -70,13 +74,13 @@
   const S = {
     r: null,          // the whole rack, as /api/rack says it
     gen: -1,
-    // What the dock shows (the owner settled it, 2026-11-30): press a chain
-    // and it is the chain; press one of its segments and it is that device;
-    // press anywhere else in a chain and you are back to the chain. One rule,
-    // and no second meaning for a second press - so the list never unfolds.
-    // chain: the chain's id (0: the master, -1: nothing yet); dev: the place
-    // of the device in that chain, or -1 for the chain itself.
+    // What the chain's view shows: chain, its id (0: the master, -1: nothing
+    // yet); dev, the place of the device in it whose panel is shown (-1: none).
     sel: { chain: -1, dev: -1 },
+    view: "chain",    // rack, keys or chain
+    folded: false,    // the list of chains at the side
+    zone: false,      // Channel & keys is open
+    sounds: false,    // the device's sounds in its panel's place
     out: {},          // devices playing in a window of their own, by their slot
     mods: null,       // what may stand in a chain
     peaks: {},        // the peak that stands, per chain (and "m" for the master)
@@ -92,9 +96,10 @@
 
   // ======================= reading =========================================
   async function readAll() {
-    const v = await api("/api/rack");
+    const asked = changes, v = await api("/api/rack");
     S.tried = true;
     if (!v.ok) return;
+    if (changes !== asked || changing) { clearTimeout(S.again); S.again = setTimeout(readAll, 250); return; } // (asked again once it has settled)
     S.r = v;
     S.gen = v.gen === undefined ? S.gen : v.gen;
     if (v.possible === false) { markPossible(false); return; }
@@ -121,60 +126,43 @@
     const badge = $("view-rack-count");
     if (badge) { badge.textContent = n || ""; badge.hidden = !n; }
 
+    $("rack-view").dataset.rv = S.view;
     facts();
-    chains();
-    master();
-    dock();
+    views();
+    takes();
     kbTargets();
     $("rk-err").hidden = !r.error;
     $("rk-err").textContent = r.error || "";
   }
 
-  // ---- the four facts, each one a press to its settings
+  // ---- what it plays through, in a line: each a press to its settings
   function facts() {
-    const r = S.r, a = r.audio || {}, srcs = r.midi || [];
-    const on = srcs.filter((s) => s.on);
-    const L = r.load || {};
+    const r = S.r, a = r.audio || {}, srcs = r.midi || [], on = srcs.filter((s) => s.on), L = r.load || {};
+    const one = (k, name, value, title) => `<button class="rk-fact${S.settings === k ? " on" : ""}" data-set="${k}" data-k="f${k}" aria-expanded="${S.settings === k}" title="${esc(title)}"><span class="kicker">${name}</span><b>${value}</b></button>`;
     const n = (r.chains || []).length;
-    const el = $("rk-facts");
-    el.innerHTML = `
-      <button class="rk-fact${S.settings === "rack" ? " on" : ""}" data-set="rack">
-        <span class="kicker">Rack</span>
-        <b><span class="nm">${r.name ? esc(r.name) : "not saved"}</span></b>
-        <small>${n} chain${n === 1 ? "" : "s"} · ${r.name ? "press to save or open" : "press to save it"}</small>
-      </button>
-      <button class="rk-fact${S.settings === "output" ? " on" : ""}" data-set="output">
-        <span class="kicker">Output</span>
-        <b><i class="led ${r.on ? "on" : ""}" aria-hidden="true"></i><span class="nm">${esc(a.name || "not chosen")}</span></b>
-        <small>${a.rate ? `${(a.rate / 1000).toFixed(1)} kHz · ${a.frames} frames · ${a.latency_ms ? a.latency_ms.toFixed(1) + " ms out" : "—"}` : "press to choose"}</small>
-      </button>
-      <button class="rk-fact${S.settings === "midi" ? " on" : ""}" data-set="midi">
-        <span class="kicker">MIDI in</span>
-        <b><span class="mini" id="rk-act" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="nm">${on.length ? esc(on.map((s) => s.name).join(", ")) : srcs.length ? "none listening" : "no source"}</span></b>
-        <small>${on.length} of ${srcs.length} source${srcs.length === 1 ? "" : "s"} · every channel</small>
-      </button>
-      <button class="rk-fact${S.settings === "tempo" ? " on" : ""}" data-set="tempo">
-        <span class="kicker">Tempo</span>
-        <b>${(r.tempo || 120).toFixed(1)} BPM</b>
-        <small>the rack's own clock</small>
-      </button>
-      <button class="rk-fact${S.settings === "load" ? " on" : ""}" data-set="load">
-        <span class="kicker">Load</span>
-        <b id="rk-load">${Math.round((L.share || 0) * 100)} % of a block</b>
-        <small id="rk-load2">${L.chains || 0} chain${L.chains === 1 ? "" : "s"} · ${L.voices || 0} voice${L.voices === 1 ? "" : "s"} · ${L.late ? L.late + " late" : "no late block"}</small>
-      </button>`;
-    el.querySelectorAll("[data-set]").forEach((b) => (b.onclick = () => {
-      S.settings = S.settings === b.dataset.set ? "" : b.dataset.set;
-      facts(); settings();
-    }));
+    put($("rk-facts"),
+      one("output", "Output", `<span class="nm">${esc(a.name || "not chosen")}</span>`, a.rate ? `${a.name}: ${(a.rate / 1000).toFixed(1)} kHz, ${a.frames} frames${a.latency_ms ? `, ${a.latency_ms.toFixed(1)} ms out` : ""}` : "Choose what the rack plays through") +
+      one("midi", "MIDI in", `<span class="mini" id="rk-act" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="nm">${on.length ? esc(on.map((s) => s.name).join(", ")) : srcs.length ? "none listening" : "no source"}</span>`, `${on.length} of ${srcs.length} source${srcs.length === 1 ? "" : "s"} listened to`) +
+      one("tempo", "Tempo", `${(r.tempo || 120).toFixed(1)} BPM`, "The rack's own clock") +
+      one("load", "Load", `<span id="rk-load">${Math.round((L.share || 0) * 100)} %</span>`, "What the rack takes of the time it has for a block"));
+    const lib = $("rk-lib");
+    lib.setAttribute("aria-expanded", String(S.settings === "rack"));
+    lib.classList.toggle("on", S.settings === "rack");
+    $("rk-h").textContent = r.name || "Rack";
+    $("rk-h").title = r.name ? `The rack “${r.name}”, ${n} chain${n === 1 ? "" : "s"}` : "";
     settings();
   }
+  function openSettings(k) { S.settings = S.settings === k ? "" : k; settingsAs = ""; facts(); }
 
   // the strip under the facts: what that fact lets you change
+  let settingsAs = ""; // what it was drawn for: not drawn again under a hand while nothing of it changed
   function settings() {
     const box = $("rk-settings"), r = S.r;
-    if (!S.settings) { box.hidden = true; box.innerHTML = ""; return; }
+    if (!S.settings) { box.hidden = true; box.innerHTML = ""; settingsAs = ""; return; }
     box.hidden = false;
+    const as = JSON.stringify([S.settings, S.settings === "output" ? r.audio : S.settings === "midi" ? r.midi : S.settings === "tempo" ? r.tempo : S.settings === "load" ? r.load : [r.name, S.saved]]);
+    if (as === settingsAs) return;
+    settingsAs = as;
     const a = r.audio || {};
     if (S.settings === "rack") { library(); return; }
     if (S.settings === "output") {
@@ -315,42 +303,29 @@
     return `${Math.round(s / 86400)} days ago`;
   }
 
-  // ---- the chains
+  // ---- the rack: the chains, each a row; a press on one opens it
   function chains() {
-    const r = S.r, list = $("rk-list");
-    if (!(r.chains || []).length) {
-      list.innerHTML = `<div class="rk-none"><p class="kicker">Nothing in the rack yet</p>
-        <h3>Add a chain, choose an instrument, play</h3>
-        <p>A chain is one instrument with its effects, on a MIDI channel of its own. Add as many as the machine carries.</p></div>`;
-      return;
-    }
-    list.innerHTML = r.chains.map((c, i) => row(c, i)).join("");
-    wireChains();
-  }
-
-  function glyph(c) {
-    return c.devices.map((d) => `<i class="${CLS[d.kind][0]}" title="${esc(d.name)}"></i>`).join("");
+    const r = S.r;
+    put($("rk-list"), (r.chains || []).length ? r.chains.map((c, i) => row(c, i)).join("")
+      : `<div class="rk-none"><p class="kicker">Nothing in the rack yet</p>
+        <h3>Add a chain, choose a Sound, play</h3>
+        <p>A chain is one instrument with its effects, on a MIDI channel of its own. Add as many as the machine carries.</p></div>`);
   }
 
   function row(c, at) {
-    const inst = c.devices.find((d) => d.kind === "instrument");
-    // under its name: the sound it is playing, or else what it is made of
-    const sound = inst && inst.sound ? inst.sound
-      : c.devices.length ? c.devices.map((d) => d.name).join(" → ")
-      : "nothing in it yet";
     const src = (S.r.midi || []).find((s) => s.n === c.source);
     return `<div class="rk-row${S.sel.chain === c.id ? " on" : ""}${c.mute ? " muted" : ""}" data-id="${c.id}">
-      <div class="rk-main">
+      <div class="rk-main" data-row="${c.id}">
         <span class="rk-n">${at + 1}<span class="dot" data-dot="${c.id}"></span></span>
-        <div class="rk-name"><b>${esc(c.name)}<span class="rk-glyph">${glyph(c)}</span></b><span>${esc(sound)}</span></div>
+        <div class="rk-name"><button data-open="${c.id}" data-k="o${c.id}" title="Open this chain">${esc(c.name)}</button>${way(c)}</div>
         <div class="rk-midi"><b>${c.channel < 0 ? "ANY CH" : "CH " + (c.channel + 1)}</b> ${esc(src ? src.name : "any source")}</div>
         ${keyStrip(c)}
         <div class="rk-meter" title="Its level"><i data-meter="${c.id}" style="width:0"></i><u data-peak="${c.id}" style="left:0"></u></div>
         <div class="rk-db">${dbText(c.gain_db)}</div>
         <div class="rk-btns">
-          <button class="rk-sq kb" data-kb="${c.id}" aria-pressed="${S.kbTo === c.id}" title="Pung's keyboard plays this chain">K</button>
-          <button class="rk-sq" data-mute="${c.id}" aria-pressed="${!!c.mute}" title="Mute">M</button>
-          <button class="rk-sq solo" data-solo="${c.id}" aria-pressed="${!!c.solo}" title="Solo">S</button>
+          <button class="rk-sq plays" data-kb="${c.id}" data-k="k${c.id}" aria-pressed="${S.kbTo === c.id}" title="Pung's keyboard plays this chain alone">K</button>
+          <button class="rk-sq" data-mute="${c.id}" data-k="m${c.id}" aria-pressed="${!!c.mute}" title="Mute">M</button>
+          <button class="rk-sq solo" data-solo="${c.id}" data-k="s${c.id}" aria-pressed="${!!c.solo}" title="Solo">S</button>
         </div>
       </div>
     </div>`;
@@ -386,7 +361,6 @@
     return [BLACK.includes(n % 12) ? k * ww - ww * 0.3 : k * ww, ww];
   }
 
-  // ---- a chain, open: its devices, what plays it, its level
   // what Live's own browser calls the module's kind ("Instrument|Synth"): the part that says something
   function tagOf(m) {
     const t = (m.tags || "").split("|").map((x) => x.trim()).filter(Boolean);
@@ -399,32 +373,22 @@
     return s;
   }
 
-  // ---- the master
+  // ---- the master, the last row; what it plays is recorded here
   function master() {
-    const m = S.r.master || { devices: [] };
-    const names = m.devices.length ? m.devices.map((d) => d.name).join(" → ") + (S.r.master.limiter ? " → limiter" : "")
-      : S.r.master.limiter ? "a limiter, nothing else" : "nothing";
-    const rec = (S.r.rec || {});
-    const box = $("rk-master");
+    const m = S.r.master || { devices: [] }, rec = S.r.rec || {}, box = $("rk-master");
     box.className = "rk-master" + (S.sel.chain === 0 ? " on" : "");
-    box.innerHTML = `
+    put(box, `<div class="rk-mrow" data-row="0">
       <span class="rk-n">M</span>
-      <div class="rk-name"><b>Master<span class="rk-glyph">${m.devices.map(() => '<i class="a"></i>').join("")}</span></b><span>${esc(names)}</span></div>
+      <div class="rk-name"><button data-open="0" data-k="o0" title="Open the master">Master</button>${way(chainOf(0))}</div>
       <div class="rk-meter" title="The master's level"><i data-meter="m" style="width:0"></i><u data-peak="m" style="left:0"></u></div>
-      <div class="rk-db">${dbText(S.r.master.gain_db)}</div>
-      <div class="rk-btns">
-        <button class="rk-sq rec${rec.on ? " on" : ""}" id="rk-rec" title="${rec.on ? "Stop recording" : "Record what the rack plays"}">●</button>
-      </div>`;
-    $("rk-rec").onclick = async (e) => {
-      e.stopPropagation();
-      const v = await post("/api/rack/record", { on: !(S.r.rec || {}).on });
-      if (v.ok === false) { toast(v.error, true); return; }
-      S.r.rec = v.rec; S.r.takes = v.takes; master(); readAll();
-      if (!v.rec.on && v.rec.name) toast("Recorded " + v.rec.seconds.toFixed(1) + " s: " + v.rec.name);
-    };
-    // the master is a chain like any other: pressing it puts it in the dock
-    box.onclick = (e) => { if (!e.target.closest("button")) pick(0, -1); };
-    takes();
+      <div class="rk-db">${dbText(m.gain_db)}</div>
+      <div class="rk-btns"><button class="rk-sq rec${rec.on ? " on" : ""}" data-rec data-k="rec" title="${rec.on ? "Stop recording" : "Record what the rack plays"}">●</button></div></div>`);
+  }
+  async function record() {
+    const v = await post("/api/rack/record", { on: !(S.r.rec || {}).on });
+    if (v.ok === false) { toast(v.error, true); return; }
+    S.r.rec = v.rec; S.r.takes = v.takes; render(); readAll();
+    if (!v.rec.on && v.rec.name) toast("Recorded " + v.rec.seconds.toFixed(1) + " s: " + v.rec.name + ". It is in the Rack view.");
   }
 
   // what has been recorded
@@ -445,22 +409,37 @@
     }));
   }
 
-  // ======================= the dock ========================================
-  // One band at the foot of the rack, showing whatever you are on (the owner
-  // settled it, 2026-11-30, and chose it over a panel folded into the chain:
-  // a panel is 960 by 160, six to one, so a band is the shape the drawing
-  // wants, and a band is the one thing that does not move as you step from
-  // instrument to instrument).
-  //
-  // A device in it is the SAME panel as its own window: window.js is mounted
-  // on the band's canvas, with Pung's frames, Pung's pointer and Pung's keys.
-  // There is no second drawing of an instrument anywhere in Pung.
+  // ======================= the three views =================================
+  // The rack (every chain in a row), the keys (every chain's zone), a chain (the chains at the side, one of them beside
+  // them, its instrument's compartments one under the other): the same three, in the same words, as an iPad's Rack
+  // (ios/shared/Rack/RackScreen.swift; the owner, 2026-12-22, from a mockup: site/docs/panel-strip/rack-computer.html).
+  // Which one was open is kept in this browser.
+  const VIEWS = ["rack", "keys", "chain"], keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* this visit */ } }, kept = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  S.view = VIEWS.includes(kept("pung.rack.view")) ? kept("pung.rack.view") : "chain";
+  S.folded = kept("pung.rack.folded") === "1";
+  function setView(v) { S.view = v; keep("pung.rack.view", v); render(); }
 
-  let dockSig = "";   // what the band is drawn for: it is rebuilt for nothing else
-  let panel = null;   // the mounted panel (window.js), while one is shown
-  let loading = null; // the script the panel needs, fetched once
+  // put: an element drawn again only when it says something else, so that nothing is taken from under a hand or a key: a
+  // press needs the button it began on, a field what is being written into it. Where the keyboard was is where it stays.
+  function put(el, html) {
+    if (el.drawnAs === html) return false;
+    const a = document.activeElement, k = a && el.contains(a) && a !== el ? a.dataset.k : null, top = el.scrollTop, left = el.scrollLeft;
+    el.drawnAs = html;
+    el.innerHTML = html;
+    if (k) { const b = el.querySelector(`[data-k="${CSS.escape(k)}"]`); if (b) b.focus({ preventScroll: true }); }
+    el.scrollTop = top; el.scrollLeft = left;
+    return true;
+  }
 
-  function pick(chain, dev) { S.sel = { chain, dev }; render(); }
+  // sel: a chain, on the device of it that plays (its Sound; else its first; -1: there is none)
+  function pick(chain, dev) {
+    const c = chainOf(chain);
+    if (dev === undefined && c) { dev = c.devices.findIndex((d) => d.kind === "instrument"); if (dev < 0) dev = c.devices.length ? 0 : -1; }
+    if (chain !== S.sel.chain) { S.sounds = false; if (chain === 0) S.zone = false; }
+    if (dev !== S.sel.dev) S.sounds = false;
+    S.sel = { chain, dev };
+    render();
+  }
 
   // the master is a chain like any other here: a path of effects and a level
   function chainOf(id) {
@@ -471,127 +450,86 @@
     return (S.r.chains || []).find((c) => c.id === id);
   }
 
-  // panel.js is 120 KB of drawing: it is fetched the first time a panel is
-  // shown, not by everyone who opens Pung's page
-  function needPanel() {
-    if (window.PungWindow && window.PungPanel) return Promise.resolve();
-    if (!loading) {
-      const one = (src) => new Promise((ok, no) => {
-        const el = document.createElement("script");
-        el.src = src; el.onload = ok; el.onerror = () => no(new Error(src));
-        document.head.appendChild(el);
-      });
-      loading = one("/panel.js").then(() => one("/window.js"));
-    }
-    return loading;
-  }
-
-  function unmount() {
-    if (panel) { panel.stop(); panel = null; }
-  }
-
-  function dock() {
-    const box = $("rk-dock"), r = S.r;
-    if (!r || !r.possible) { box.hidden = true; dockSig = ""; unmount(); return; }
+  function views() {
+    const r = S.r;
     let c = chainOf(S.sel.chain);
-    if (!c) {
-      // nothing chosen yet: the first chain, on its instrument where it has one
+    if (!c) { // nothing chosen yet, or it is gone: the first chain, on its Sound
       c = (r.chains || [])[0];
-      if (!c) { box.hidden = true; dockSig = ""; unmount(); return; }
-      S.sel = { chain: c.id, dev: c.devices.findIndex((d) => d.kind === "instrument") };
+      S.sel = { chain: c ? c.id : 0, dev: c ? c.devices.findIndex((d) => d.kind === "instrument") : -1 };
+      c = c || chainOf(0);
     }
-    if (S.sel.dev >= c.devices.length) S.sel.dev = -1;
-    const d = S.sel.dev >= 0 ? c.devices[S.sel.dev] : null;
-    const path = c.devices.map((x) => [x.id, x.name, x.kind, x.bypass ? 1 : 0, x.n]);
-    const sig = JSON.stringify(d
-      ? ["d", c.id, c.name, path, S.sel.dev, d.n, !!S.out[d.n], !!r.on]
-      : ["c", c.id, c.name, path, c.master ? [r.master.gain_db, r.master.limiter] :
-         [c.source, c.channel, c.transpose, c.key_lo, c.key_hi, c.vel_lo, c.vel_hi, c.gain_db, c.pan], !!r.on]);
-    if (sig === dockSig) return;   // the band is not rebuilt while nothing it shows has changed
-    dockSig = sig;
-    box.hidden = false;
-    box.innerHTML = `<div class="rk-dhead">${crumb(c)}<span class="grow"></span>
-      <div class="rk-dacts">${acts(c, d)}</div></div>${d ? glass(c, d) : strip(c)}`;
-    wireDock(c, d);
+    if (S.sel.dev >= c.devices.length) S.sel.dev = c.devices.length - 1;
+    document.querySelectorAll("#rk-views [data-rv]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.rv === S.view)));
+    $("rk-over").hidden = S.view !== "rack";
+    $("rk-lanes").hidden = S.view !== "keys";
+    $("rk-split").hidden = S.view !== "chain";
+    if (S.view === "rack") { chains(); master(); }
+    if (S.view === "keys") lanes();
+    if (S.view === "chain") { side(); detail(c); } else unmount();
   }
 
-  // the crumb: the chain, then its devices in the order the signal meets them
-  function crumb(c) {
-    const segs = c.devices.map((d, i) => {
-      const drag = d.kind === "instrument" ? "" : ` draggable="true" data-dev="${d.id}" data-kind="${d.kind}" data-at="${i}"`;
-      return `${i ? '<span class="rk-arrow" aria-hidden="true">→</span>' : ""}<button class="rk-seg ${CLS[d.kind]}${S.sel.dev === i ? " on" : ""}${d.bypass ? " by" : ""}"${drag} data-seg="${i}"
-        aria-pressed="${S.sel.dev === i}" title="${esc(d.name)}${d.bypass ? " · switched off" : ""}${d.n < 0 ? " · not loaded" : ""}"><i class="k" aria-hidden="true"></i>${esc(d.name)}</button>`;
-    }).join("");
-    const full = c.master ? c.devices.length >= 8 : false;
-    return `<div class="rk-crumb">
-      <button class="rk-home${S.sel.dev < 0 ? " on" : ""}" data-seg="-1" aria-pressed="${S.sel.dev < 0}">${esc(c.name)}</button>
-      <span class="rk-sep" aria-hidden="true">›</span>
-      ${segs || '<span class="rk-empty">nothing in it yet</span>'}
-      ${full ? "" : `<button class="rk-seg add" id="rk-plus" title="Put something in this chain">+</button>`}</div>`;
+  // what a chain is made of: each device by its kind's colour and its name, the way the sound goes
+  const way = (c) => `<span class="rk-way">${c.devices.length ? c.devices.map((d) => `<span class="${CLS[d.kind]}${d.bypass ? " by" : ""}"><i></i>${esc(d.name)}</span>`).join("")
+    : `<span>${c.master ? "the limiter alone" : "nothing in it yet"}</span>`}</span>`;
+  const hears = (c) => {
+    const src = (S.r.midi || []).find((s) => s.n === c.source);
+    return [src ? src.name : c.channel < 0 ? "Any channel" : "", c.channel < 0 ? (src ? "any channel" : "") : "Channel " + (c.channel + 1)].filter(Boolean).join(", ");
+  };
+  const zoneText = (c) => `${hears(c)} · ${c.key_lo <= 0 && c.key_hi >= 127 ? "all keys" : noteName(c.key_lo) + " to " + noteName(c.key_hi)} · ${c.vel_lo <= 1 && c.vel_hi >= 127 ? "every velocity" : "velocity " + c.vel_lo + " to " + c.vel_hi}`;
+
+  // ---- the chains at the side: each with what it is made of and its level; folded, its name and its level
+  function side() {
+    const r = S.r, rec = r.rec || {};
+    const one = (c, i) => `<div class="rk-srow${S.sel.chain === c.id ? " on" : ""}${c.mute ? " muted" : ""}" data-chain="${c.id}">
+      <button class="rk-sname" data-pick="${c.id}" data-k="c${c.id}" aria-current="${S.sel.chain === c.id}"><span class="rk-n">${c.master ? "" : i + 1}<span class="dot" data-dot="${c.id}"></span></span><span class="rk-t"><b>${esc(c.name)}</b>${way(c)}</span></button>
+      <span class="rk-btns">${c.master
+        ? `<button class="rk-sq rec${rec.on ? " on" : ""}" data-rec data-k="rec" title="${rec.on ? "Stop recording" : "Record what the rack plays"}" aria-label="${rec.on ? "Stop recording" : "Record what the rack plays"}">●</button>`
+        : `<button class="rk-sq" data-mute="${c.id}" data-k="m${c.id}" aria-pressed="${!!c.mute}" title="Mute" aria-label="Mute ${esc(c.name)}">M</button><button class="rk-sq solo" data-solo="${c.id}" data-k="s${c.id}" aria-pressed="${!!c.solo}" title="Solo" aria-label="Solo ${esc(c.name)}">S</button>`}</span>
+      <span class="rk-lv" aria-hidden="true"><i data-meter="${c.master ? "m" : c.id}"></i></span></div>`;
+    $("rk-split").classList.toggle("fold", S.folded);
+    put($("rk-side"), `<div class="rk-shead"><span class="kicker">Chains</span><button class="rk-sq" data-fold data-k="fold" aria-expanded="${!S.folded}" title="${S.folded ? "Open the list of chains" : "Fold the list of chains"}" aria-label="${S.folded ? "Open the list of chains" : "Fold the list of chains"}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3 3 8l5 5M13 3 8 8l5 5"/></svg></button></div>
+      ${(r.chains || []).map(one).join("")}
+      <button class="rk-sadd" id="rk-addbtn" data-addchain data-k="add" title="Add a chain"><b>+</b><span>Add a chain</span></button>
+      <div class="rk-smaster">${one(chainOf(0), -1)}</div>`);
   }
 
-  // what may be done to what the band shows
-  function acts(c, d) {
-    if (d) {
-      if (S.out[d.n]) return `<button class="btn" data-back="${d.n}">Bring it back</button>`;
-      const playable = d.n >= 0 && S.r.on;
-      return `${d.kind === "instrument" && playable ? `<button class="btn" data-dsounds="${d.n}">Sounds</button>` : ""}
-        <button class="btn" data-dby="${d.id}" aria-pressed="${!!d.bypass}" title="Switch it off, keep it in the chain">Bypass</button>
-        <button class="btn" data-dpull="${d.id}">Take it out</button>
-        ${playable ? `<button class="btn" data-dout="${d.n}">Open in its own window</button>` : ""}`;
-    }
-    if (c.master) return "";
-    return `<button class="btn danger" data-ddrop="${c.id}">Remove the chain</button>`;
+  // ---- the chain chosen: its name, how it is played, its way from left to right, the panel of the device chosen, its level
+  const KINDNAME = { midi_fx: "MIDI FX", instrument: "Sound", audio_fx: "Audio FX" };
+  const makerOf = (d) => ((S.mods || []).find((m) => m.module === d.module) || {}).maker || "";
+
+  function detail(c) {
+    const d = S.sel.dev >= 0 ? c.devices[S.sel.dev] : null, none = !c.master && !(S.r.chains || []).length;
+    put($("rk-dhead"), none ? "" : `<div><h2>${esc(c.name)}</h2><p>${c.master ? "Everything the rack plays goes through here" : esc(zoneText(c))}</p></div>
+      ${c.master ? "" : `<button class="btn" data-zone data-k="zone" aria-expanded="${!!S.zone}">Channel &amp; keys</button>`}`);
+    const z = $("rk-zone");
+    z.hidden = !S.zone || !!c.master || none;
+    if (!z.hidden) put(z, zone(c));
+    put($("rk-path"), none ? `<div class="rk-none"><p class="kicker">Nothing in the rack yet</p><h3>Add a chain, choose a Sound, play</h3>
+      <p>A chain is one instrument with its effects, on a MIDI channel of its own. Add as many as the machine carries.</p><button class="btn primary" data-addchain>Add a chain</button></div>` : path(c));
+    level(c, none);
+    panel(c, d);
   }
 
-  // a device: the panel Pung draws, as its own window draws it
-  function glass(c, d) {
-    if (S.out[d.n]) {
-      return `<div class="rk-dnote"><p><b>${esc(d.name)} is playing in its own window.</b>
-        Everything still reaches it — the keyboard, your MIDI, the rack's audio. Only the glass moved.</p></div>`;
-    }
-    if (d.n < 0 || !S.r.on) {
-      return `<div class="rk-dnote"><p><b>${esc(d.name)} is not loaded.</b>
-        Switch the rack on and its panel is here.</p></div>`;
-    }
-    return `<canvas class="rk-glass" id="rk-glass" tabindex="0" aria-label="${esc(d.name)}, as Pung draws it"></canvas>
-      <div class="rk-dfoot"><span>${esc(KINDNAME[d.kind])}</span>
-        <span class="grow"></span>
-        <span><kbd>↑</kbd><kbd>↓</kbd> chain</span><span><kbd>←</kbd><kbd>→</kbd> device</span>
-        <span><kbd>Enter</kbd> into it</span><span><kbd>Esc</kbd> the chain</span></div>`;
+  function path(c) {
+    const card = (d, i) => `<button class="rk-seg ${CLS[d.kind]}${S.sel.dev === i ? " on" : ""}${d.bypass ? " by" : ""}" data-seg="${i}" data-k="d${d.id}"${d.kind === "instrument" ? "" : ` draggable="true"`} data-dev="${d.id}" data-kind="${d.kind}" data-at="${i}" aria-pressed="${S.sel.dev === i}">
+      <span class="k">${KINDNAME[d.kind]}${d.bypass ? " · off" : ""}</span><b>${esc(d.name)}</b><small>${d.n < 0 ? "not loaded" : makerOf(d) ? "Made by " + esc(makerOf(d)) : ""}</small></button>`;
+    const plus = (kind, cls, words) => `<button class="rk-plus ${cls}" data-plus="${kind}" data-k="p${kind}" aria-label="Add ${words}"><b>+</b>${KINDNAME[kind]}</button>`;
+    const of = (k) => c.devices.map((d, i) => [d, i]).filter(([d]) => d.kind === k).map(([d, i]) => card(d, i));
+    const ar = '<span class="rk-arrow" aria-hidden="true">→</span>';
+    const inst = of("instrument"), all = c.master ? of("audio_fx") : [...of("midi_fx"), ...(inst.length ? inst : [plus("instrument", "inst", "a Sound")]), ...of("audio_fx")];
+    return (c.master ? "" : plus("midi_fx", "midi", "a MIDI FX")) + all.join(ar) + (c.master && c.devices.length >= 8 ? "" : plus("audio_fx", "afx", "an Audio FX"));
   }
 
-  // the chain itself, in the panel's own grammar: a row of sections, each
-  // with its dot, its name and its value, then a row of controls beneath.
-  // A chain and an instrument then read as one surface, because they are one.
-  function strip(c) {
-    if (c.master) {
-      const m = S.r.master;
-      return `<div class="rk-strip">
-        <div class="rk-secs master">
-          <section class="rk-sec out"><header><i class="dot"></i>Output<b>${dbText(m.gain_db)}</b></header>
-            <div class="rk-lvl"><i data-meter="m" style="width:0"></i><u data-peak="m" style="left:0"></u></div>
-            <div class="rk-ticks"><span>−60</span><span>−12</span><span>0</span></div></section>
-          <section class="rk-sec"><header><i class="dot"></i>The limiter<b>${m.limiter ? "ON" : "OFF"}</b></header>
-            <label class="switch"><input type="checkbox" role="switch" id="f-lim"${m.limiter ? " checked" : ""}>
-              <span class="track" aria-hidden="true"></span><span class="lb">Nothing leaves the rack above 0 dB</span></label></section>
-        </div>
-        <div class="rk-knobs">
-          <div class="rk-kn wide"><span>Volume</span><div class="rk-fader">
-            <input type="range" min="-60" max="12" step="0.5" value="${m.gain_db}" data-mfader="gain_db" aria-label="The master's volume"><b>${dbText(m.gain_db)}</b></div></div>
-          <span class="grow"></span>
-          <span class="rk-says">everything the rack plays goes through here</span>
-        </div></div>`;
-    }
+  // how a chain is played, in the panel's own grammar: a row of sections, each with its name and its value
+  function zone(c) {
     const srcs = S.r.midi || [];
-    return `<div class="rk-strip">
-      <div class="rk-secs">
+    return `<div class="rk-secs">
         <section class="rk-sec"><header><i class="dot" data-dot="${c.id}"></i>Plays from<b>${c.channel < 0 ? "ANY CH" : "CH " + (c.channel + 1)}</b></header>
           <div class="rk-two">
-            <select data-f="source" aria-label="Which MIDI source this chain listens to">
+            <select data-f="source" data-k="fsource" aria-label="Which MIDI source this chain listens to">
               <option value="-1"${c.source < 0 ? " selected" : ""}>Any source</option>
               ${srcs.map((x) => `<option value="${x.n}"${x.n === c.source ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
-            <select data-f="channel" class="narrow" aria-label="Which MIDI channel">
+            <select data-f="channel" data-k="fchannel" class="narrow" aria-label="Which MIDI channel">
               <option value="-1"${c.channel < 0 ? " selected" : ""}>Any</option>
               ${Array.from({ length: 16 }, (_, i) => `<option value="${i}"${i === c.channel ? " selected" : ""}>${i + 1}</option>`).join("")}</select>
           </div>
@@ -600,27 +538,19 @@
         <section class="rk-sec key"><header><i class="dot"></i>Key zone<b>${noteName(c.key_lo)} – ${noteName(c.key_hi)}</b></header>
           ${keyStrip(c)}
           <div class="rk-two">
-            <select data-f="key_lo" aria-label="The lowest key">${notes(c.key_lo)}</select>
-            <select data-f="key_hi" aria-label="The highest key">${notes(c.key_hi)}</select></div></section>
+            <select data-f="key_lo" data-k="fkey_lo" aria-label="The lowest key">${notes(c.key_lo)}</select>
+            <select data-f="key_hi" data-k="fkey_hi" aria-label="The highest key">${notes(c.key_hi)}</select></div></section>
         <section class="rk-sec vel"><header><i class="dot"></i>Velocity<b>${c.vel_lo} – ${c.vel_hi}</b></header>
           ${velWedge(c.vel_lo, c.vel_hi)}
           <div class="rk-two">
-            <input type="number" min="1" max="127" value="${c.vel_lo}" data-f="vel_lo" aria-label="The softest it answers">
-            <input type="number" min="1" max="127" value="${c.vel_hi}" data-f="vel_hi" aria-label="The hardest it answers"></div></section>
-        <section class="rk-sec out"><header><i class="dot"></i>Output<b>${dbText(c.gain_db)}</b></header>
-          <div class="rk-lvl"><i data-meter="${c.id}" style="width:0"></i><u data-peak="${c.id}" style="left:0"></u></div>
-          <div class="rk-ticks"><span>−60</span><span>−12</span><span>0</span></div></section>
+            <input type="number" min="1" max="127" value="${c.vel_lo}" data-f="vel_lo" data-k="fvel_lo" aria-label="The softest it answers">
+            <input type="number" min="1" max="127" value="${c.vel_hi}" data-f="vel_hi" data-k="fvel_hi" aria-label="The hardest it answers"></div></section>
+        <section class="rk-sec"><header><i class="dot"></i>Transpose<b>${c.transpose > 0 ? "+" : ""}${c.transpose} ST</b></header>
+          <select data-f="transpose" data-k="ftranspose" aria-label="Transpose">${Array.from({ length: 49 }, (_, i) => i - 24).map((t) =>
+            `<option value="${t}"${t === c.transpose ? " selected" : ""}>${t > 0 ? "+" : ""}${t} semitones</option>`).join("")}</select></section>
       </div>
-      <div class="rk-knobs">
-        <div class="rk-kn"><span>Transpose</span>
-          <select data-f="transpose" aria-label="Transpose">${Array.from({ length: 49 }, (_, i) => i - 24).map((t) =>
-            `<option value="${t}"${t === c.transpose ? " selected" : ""}>${t > 0 ? "+" : ""}${t} st</option>`).join("")}</select></div>
-        <div class="rk-kn wide"><span>Volume</span><div class="rk-fader">
-          <input type="range" min="-60" max="12" step="0.5" value="${c.gain_db}" data-fader="gain_db" aria-label="Volume"><b>${dbText(c.gain_db)}</b></div></div>
-        <div class="rk-kn wide"><span>Pan</span><div class="rk-fader">
-          <input type="range" min="-50" max="50" step="1" value="${Math.round(c.pan * 50)}" data-fader="pan" aria-label="Pan"><b>${panText(c.pan)}</b></div></div>
-        <div class="rk-kn name"><span>Name</span><input type="text" value="${esc(c.name)}" data-f="name" spellcheck="false" aria-label="The chain's name"></div>
-      </div></div>`;
+      <div class="rk-named"><label>Name <input type="text" value="${esc(c.name)}" data-f="name" data-k="fname" spellcheck="false" aria-label="The chain's name"></label>
+        <button class="btn danger" data-ddrop="${c.id}">Remove the chain</button></div>`;
   }
 
   // the velocity window, drawn as the ramp it is: soft at the left, hard at the right
@@ -634,154 +564,217 @@
       <rect x="${x(lo).toFixed(2)}" y="0.5" width="${Math.max(1, x(hi) - x(lo)).toFixed(2)}" height="25" class="edge"/></svg>`;
   }
 
-  function wireDock(c, d) {
-    const box = $("rk-dock");
-    // the one rule: a segment is that device, the chain's name is the chain
-    box.querySelectorAll("[data-seg]").forEach((b) => (b.onclick = (e) => {
-      if (e.target.closest("[data-dev]") && drag) return;
-      pick(c.id, +b.dataset.seg);
-    }));
-    const plus = $("rk-plus");
-    if (plus) plus.onclick = (e) => { e.stopPropagation(); picker(plus, c.id, c.master ? "audio_fx" : "*"); };
-    // dragging an effect along its own kind, as it was in the pane
-    box.querySelectorAll('.rk-seg[draggable="true"]').forEach((pc) => {
-      pc.ondragstart = (e) => { drag = { id: +pc.dataset.dev, kind: pc.dataset.kind, chain: c.id }; pc.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; };
-      pc.ondragend = () => { box.querySelectorAll(".rk-seg").forEach((x) => x.classList.remove("drag", "over")); drag = null; };
-      pc.ondragover = (e) => {
-        if (!drag || drag.kind !== pc.dataset.kind || drag.chain !== c.id || drag.id === +pc.dataset.dev) return;
-        e.preventDefault();
-        box.querySelectorAll(".rk-seg.over").forEach((x) => x.classList.remove("over"));
-        pc.classList.add("over");
-      };
-      pc.ondrop = async (e) => {
-        if (!drag) return;
-        e.preventDefault();
-        const v = await post(`/api/rack/devices/${drag.id}`, { to: +pc.dataset.at });
-        if (v.ok === false) toast(v.error, true);
-        drag = null; readAll();
-      };
-    });
-    // what may be done to the device shown
-    const on = (sel, fn) => box.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
-    on("[data-dsounds]", (b) => { if (panel) panel.sounds(true); else openPanel(+b.dataset.dsounds, true); });
-    on("[data-dby]", async (b) => {
-      const yes = b.getAttribute("aria-pressed") !== "true";
-      const v = await post(`/api/rack/devices/${b.dataset.dby}`, { bypass: yes });
-      if (v.ok === false) { toast(v.error, true); return; }
-      readAll();
-    });
-    on("[data-dpull]", async (b) => {
-      const v = await del(`/api/rack/devices/${b.dataset.dpull}`);
-      if (v.ok === false) { toast(v.error, true); return; }
-      S.sel.dev = -1; S.r = v; render();
-    });
-    on("[data-dout]", (b) => {
-      const n = +b.dataset.dout;
-      if (!openPanel(n, false)) return;
-      S.out[n] = true; unmount(); dockSig = ""; dock();
-    });
-    on("[data-back]", (b) => {
-      const n = +b.dataset.back;
-      const w = window.open("", "pung-panel-" + n);   // the one it was given
-      if (w) w.close();
-      delete S.out[n]; dockSig = ""; dock();
-    });
-    on("[data-ddrop]", async (b) => {
-      const ch = (S.r.chains || []).find((x) => x.id === +b.dataset.ddrop);
-      if (!(await ask(`Remove ${ch ? ch.name : "this chain"} and everything in it?`, "Remove", true))) return;
-      const v = await del(`/api/rack/chains/${b.dataset.ddrop}`);
-      S.sel = { chain: -1, dev: -1 }; S.r = v; render();
-    });
-    // the chain's own controls
-    box.querySelectorAll("[data-f]").forEach((el) => (el.onchange = async () => {
-      const v = await post(`/api/rack/chains/${c.id}`, { [el.dataset.f]: el.type === "text" ? el.value : +el.value });
-      if (v.ok === false) { toast(v.error, true); return; }
-      readAll();
-    }));
-    box.querySelectorAll("[data-fader]").forEach((el) => {
-      const say = () => (el.nextElementSibling.textContent = el.dataset.fader === "pan" ? panText(el.value / 50) : dbText(+el.value));
-      el.oninput = say;
-      el.onchange = async () => {
-        const val = el.dataset.fader === "pan" ? el.value / 50 : +el.value;
-        await post(`/api/rack/chains/${c.id}`, { [el.dataset.fader]: val });
-        const ch = (S.r.chains || []).find((x) => x.id === c.id);
-        if (ch) ch[el.dataset.fader] = val;
-        dockSig = "";   // the header's value and the row's follow
-        render();
-      };
-    });
-    const mf = box.querySelector("[data-mfader]");
-    if (mf) {
-      mf.oninput = () => (mf.nextElementSibling.textContent = dbText(+mf.value));
-      mf.onchange = async () => {
-        await post("/api/rack/chains/0", { gain_db: +mf.value });
-        S.r.master.gain_db = +mf.value; dockSig = ""; render();
-      };
+  function level(c, none) {
+    const box = $("rk-level");
+    box.hidden = none;
+    if (none) return;
+    const id = c.master ? "m" : c.id, l = c.master ? S.r.master : c;
+    put(box, `<div class="rk-kn"><span class="kicker">Volume</span><div class="rk-fader"><input type="range" min="-60" max="12" step="0.5" value="${l.gain_db}" data-fader="gain_db" data-k="vol" aria-label="${c.master ? "The master's volume" : "Volume"}"><b>${dbText(l.gain_db)}</b></div></div>
+      ${c.master ? `<label class="switch"><input type="checkbox" role="switch" id="f-lim" data-k="lim"${l.limiter ? " checked" : ""}><span class="track" aria-hidden="true"></span><span class="lb">Limiter: nothing leaves above 0 dB</span></label>`
+        : `<div class="rk-kn pan"><span class="kicker">Pan</span><div class="rk-fader"><input type="range" min="-50" max="50" step="1" value="${Math.round(c.pan * 50)}" data-fader="pan" data-k="pan" aria-label="Pan"><b>${panText(c.pan)}</b></div></div>`}
+      <div class="rk-lvl" title="${c.master ? "The master's level" : "Its level"}"><i data-meter="${id}"></i><u data-peak="${id}"></u></div>`);
+  }
+
+  // ---- the panel: the page of strips (strips.js), mounted once for a device and left alone while anything else changes.
+  // There is no second drawing of an instrument in Pung: it is the one its windows and an iPad show.
+  let strips = null, stripsOf = null, loading = null; // the mounted strips; the slot they are of; what they need, fetched once
+
+  function needPanel() {
+    if (window.PungStrips) return Promise.resolve();
+    if (!loading) {
+      const one = (src) => new Promise((ok, no) => {
+        const el = document.createElement("script");
+        el.src = src; el.onload = ok; el.onerror = () => no(new Error(src));
+        document.head.appendChild(el);
+      });
+      const css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = "/strips.css";
+      const seen = new Promise((ok) => { css.onload = css.onerror = ok; });
+      document.head.prepend(css); // (before the page's own: the Rack dresses the strips in its colours, app.css)
+      loading = Promise.all([one("/panel.js").then(() => one("/window.js")).then(() => one("/compartments.js")).then(() => one("/strips.js")), seen]);
+      loading.catch(() => { loading = null; });
     }
-    const lim = $("f-lim");
-    if (lim) lim.onchange = async () => {
-      await post("/api/rack/chains/0", { limiter: lim.checked });
-      S.r.master.limiter = lim.checked; dockSig = ""; render();
-    };
-    // and the panel itself, where a device is shown
-    const glassEl = $("rk-glass");
-    unmount();                                 // the canvas it drew on is gone
-    if (!glassEl) return;
+    return loading;
+  }
+
+  function unmount() {
+    if (strips) strips.stop();
+    strips = null; stripsOf = null;
+    const box = $("rk-strips");
+    if (box) { box.className = "rk-strips"; box.replaceChildren(); }
+  }
+
+  function panel(c, d) {
+    const box = $("rk-panel"), live = d && d.n >= 0 && S.r.on, out = d && S.out[d.n];
+    box.hidden = !d;
+    if (!d) { unmount(); return; }
+    put($("rk-phead"), `<h3>${esc(d.name)}</h3>
+      ${out ? `<button class="btn" data-back="${d.n}">Bring it back</button>` : `
+      <button class="btn" data-dby="${d.id}" data-k="by" aria-pressed="${!!d.bypass}" title="Switch it off, keep it in the chain">Bypass</button>
+      <button class="btn" data-dpull="${d.id}" data-k="pull">Take it out</button>
+      ${live ? `<button class="btn" data-dout="${d.n}" data-k="out" title="These panels in a window of their own">Own window</button>
+      <span class="rk-views" role="group" aria-label="Panel or sounds"><button data-snd="0" data-k="snd0" aria-pressed="${!S.sounds}">Panel</button><button data-snd="1" data-k="snd1" aria-pressed="${!!S.sounds}">Sounds</button></span>` : ""}`}`);
+    const say = (h) => { if (stripsOf !== h) { unmount(); stripsOf = h; $("rk-strips").innerHTML = `<p class="rk-dnote">${h}</p>`; } };
+    if (out) { say(`<b>${esc(d.name)} is open in a window of its own.</b> Everything still reaches it: the keyboard, your MIDI, the rack's audio.`); return; }
+    if (!live) { say(`<b>${esc(d.name)} is not loaded.</b> ${S.r.on ? "It could not be started here." : "Switch the rack on and its panel is here."}`); return; }
+    if (stripsOf === d.n) { if (strips) strips.sounds(!!S.sounds); return; }
+    unmount();
+    const n = stripsOf = d.n;
     needPanel().then(async () => {
-      const faces = await PungWindow.faces();
-      if ($("rk-glass") !== glassEl) return;   // the band moved on while this was fetched
-      panel = PungWindow.mount({ canvas: glassEl, faces,
-        device: { n: d.n, name: d.name, module: d.module },
-        say: (t) => { if (t) toast(t, true); } });
+      const faces = await window.PungWindow.faces();
+      if (stripsOf !== n) return; // (another device meanwhile)
+      const root = $("rk-strips"), dev = { n: d.n, name: d.name, module: d.module };
+      root.replaceChildren();
+      strips = window.PungStrips.mount({ root, device: dev, faces, plates: window.PungStrips.platesKept(), sounds: !!S.sounds,
+        sounded: (on) => { if (S.sounds !== on) { S.sounds = on; if (S.r) render(); } }, say: (t) => { if (t) toast(t, true); } });
     }).catch((e) => toast("The panel could not be drawn: " + ((e && e.message) || e), true));
   }
+  window.addEventListener("pung:plates", (e) => { if (strips) strips.faceplates(e.detail.light); });
 
-  const KINDNAME = { midi_fx: "MIDI FX", instrument: "Sound", audio_fx: "Audio FX" };
+  // for the program around the page (macos/app/main.m, windows/app/main.cpp): the slot of the device chosen, for a window of its own
+  window.PungRack = { chosenDevice: () => { const c = S.r && chainOf(S.sel.chain), d = c && S.sel.dev >= 0 ? c.devices[S.sel.dev] : null; return d && d.n >= 0 ? String(d.n) : ""; } };
 
-  // ======================= what the hands do ===============================
-  function wireChains() {
-    const list = $("rk-list");
-    list.querySelectorAll(".rk-main").forEach((el) => (el.onclick = (e) => {
-      if (e.target.closest("button, select, input, a")) return;
-      pick(+el.closest(".rk-row").dataset.id, -1); // a chain is the chain
-    }));
-    list.querySelectorAll("[data-mute]").forEach((b) => (b.onclick = async (e) => {
-      e.stopPropagation();
-      const on = b.getAttribute("aria-pressed") !== "true";
-      await post(`/api/rack/chains/${b.dataset.mute}`, { mute: on });
-      b.setAttribute("aria-pressed", String(on));
-      b.closest(".rk-row").classList.toggle("muted", on);
-      const c = S.r.chains.find((x) => x.id === +b.dataset.mute); if (c) c.mute = on;
-    }));
-    list.querySelectorAll("[data-solo]").forEach((b) => (b.onclick = async (e) => {
-      e.stopPropagation();
-      const on = b.getAttribute("aria-pressed") !== "true";
-      await post(`/api/rack/chains/${b.dataset.solo}`, { solo: on });
-      b.setAttribute("aria-pressed", String(on));
-      const c = S.r.chains.find((x) => x.id === +b.dataset.solo); if (c) c.solo = on;
-    }));
-    list.querySelectorAll("[data-kb]").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      S.kbTo = S.kbTo === +b.dataset.kb ? 0 : +b.dataset.kb;
-      if (!S.kbOn) toggleKb(true);
-      render();
-    }));
+  // ---- the keys: every chain's zone on a keyboard of its own, one under the other. An end is dragged to its key.
+  function lanes() {
+    const cs = S.r.chains || [];
+    put($("rk-lanes"), cs.length ? cs.map((c) => `<div class="rk-lane${S.sel.chain === c.id ? " on" : ""}">
+      <button class="rk-lname" data-open="${c.id}" data-k="l${c.id}" title="Open this chain"><b>${esc(c.name)}</b><small>${esc(hears(c))}</small></button>
+      <div class="rk-lkeys" data-lane="${c.id}">${keyStrip(c)}${["lo", "hi"].map((e) => `<span class="rk-end ${e}" role="slider" tabindex="0" data-end="${e}" data-k="e${e}${c.id}" aria-label="${esc(c.name)}: the ${e === "lo" ? "lowest" : "highest"} key" aria-valuemin="0" aria-valuemax="127" aria-valuenow="${c["key_" + e]}" aria-valuetext="${noteName(c["key_" + e])}" style="left:${endAt(c, e)}%"></span>`).join("")}</div>
+      <span class="rk-lsays" data-lsays="${c.id}">${noteName(c.key_lo)} – ${noteName(c.key_hi)}</span></div>`).join("")
+      : `<p class="rk-dnote">No chain has keys yet: add one in the Chain view.</p>`);
+  }
+  const endAt = (c, e) => { const [x, w] = keyX(e === "lo" ? c.key_lo : c.key_hi); return (((e === "lo" ? x : x + w) / 150) * 100).toFixed(2); };
+  const keyAt = (f) => { let best = 0, d = 1e9; for (let n = 0; n < 128; n++) { const [x, w] = keyX(n), q = Math.abs((x + w / 2) / 150 - f); if (q < d) { d = q; best = n; } } return best; };
+  async function setZone(id, lo, hi) {
+    const c = chainOf(id);
+    if (!c || (c.key_lo === lo && c.key_hi === hi)) return;
+    const v = await post(`/api/rack/chains/${id}`, { key_lo: lo, key_hi: hi });
+    if (v.ok === false) toast(v.error, true);
+    c.key_lo = lo; c.key_hi = hi;
+    render(); readAll();
   }
 
-  let drag = null;
+  // ======================= what the hands do ===============================
+  let drag = null, zdrag = null;
+  function wireRack() {
+    const root = $("rack-view");
+    const say = async (v) => { const r = await v; if (r && r.ok === false) toast(r.error || "That did not work.", true); return r; };
+    root.addEventListener("click", async (e) => {
+      const b = e.target.closest("button, [data-row]"), D = b && b.dataset;
+      if (!b || !root.contains(b)) return;
+      if (D.rv) { setView(D.rv); return; }
+      if ("addchain" in D) { picker(b, null, "instrument"); return; }
+      if ("fold" in D) { S.folded = !S.folded; keep("pung.rack.folded", S.folded ? "1" : "0"); render(); return; }
+      if (D.pick) { pick(+D.pick); return; }
+      if (D.open) { S.view = "chain"; keep("pung.rack.view", "chain"); pick(+D.open); return; }
+      if (D.mute || D.solo) {
+        const id = +(D.mute || D.solo), what = D.mute ? "mute" : "solo", c = chainOf(id), on = b.getAttribute("aria-pressed") !== "true";
+        if (c) c[what] = on;
+        render(); await say(post(`/api/rack/chains/${id}`, { [what]: on }));
+        return;
+      }
+      if (D.kb) { S.kbTo = S.kbTo === +D.kb ? 0 : +D.kb; if (!S.kbOn) toggleKb(true); render(); return; }
+      if ("rec" in D) { record(); return; }
+      if ("zone" in D) { S.zone = !S.zone; render(); return; }
+      if (D.seg) { if (!drag) pick(S.sel.chain, +D.seg); return; }
+      if (D.plus) { picker(b, S.sel.chain, D.plus); return; }
+      if (D.snd) { S.sounds = D.snd === "1"; render(); if (strips) strips.focus(); return; }
+      if (D.dby) {
+        const c = chainOf(S.sel.chain), d = c && c.devices.find((x) => x.id === +D.dby), yes = b.getAttribute("aria-pressed") !== "true";
+        const v = await say(post(`/api/rack/devices/${D.dby}`, { bypass: yes }));
+        if (v.ok !== false && d) d.bypass = yes;
+        readAll(); return;
+      }
+      if (D.dpull) { const v = await say(del(`/api/rack/devices/${D.dpull}`)); if (v.ok !== false) { S.r = v; pick(S.sel.chain); } return; }
+      if (D.dout) { const n = +D.dout; if (openPanel(n)) { S.out[n] = true; render(); } return; }
+      if (D.back) { const w = window.open("", "pung-panel-" + D.back); if (w) w.close(); delete S.out[+D.back]; render(); return; }
+      if (D.ddrop) {
+        const ch = chainOf(+D.ddrop);
+        if (!(await ask(`Remove ${ch ? ch.name : "this chain"} and everything in it?`, "Remove", true))) return;
+        const v = await say(del(`/api/rack/chains/${D.ddrop}`));
+        if (v.ok !== false) { S.zone = false; S.sel = { chain: -1, dev: -1 }; S.r = v; render(); }
+        return;
+      }
+      if (D.row) { S.view = "chain"; keep("pung.rack.view", "chain"); pick(+D.row); }
+    });
+    // a chain's own controls
+    root.addEventListener("change", async (e) => {
+      const el = e.target;
+      if (el.dataset.f) { await say(post(`/api/rack/chains/${S.sel.chain}`, { [el.dataset.f]: el.type === "text" ? el.value : +el.value })); readAll(); return; }
+      if (el.dataset.fader) {
+        const f = el.dataset.fader, val = f === "pan" ? el.value / 50 : +el.value, c = S.sel.chain === 0 ? S.r.master : chainOf(S.sel.chain);
+        if (c) c[f] = val;
+        await say(post(`/api/rack/chains/${S.sel.chain}`, { [f]: val })); render(); return;
+      }
+      if (el.id === "f-lim") { S.r.master.limiter = el.checked; await say(post("/api/rack/chains/0", { limiter: el.checked })); render(); }
+    });
+    root.addEventListener("input", (e) => { const f = e.target.dataset.fader; if (f) e.target.nextElementSibling.textContent = f === "pan" ? panText(e.target.value / 50) : dbText(+e.target.value); });
+    // an effect dragged among those of its kind
+    const segs = () => root.querySelectorAll("#rk-path .rk-seg");
+    root.addEventListener("dragstart", (e) => { const s = e.target.closest && e.target.closest(".rk-seg[draggable]"); if (!s) return; drag = { id: +s.dataset.dev, kind: s.dataset.kind }; s.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; });
+    root.addEventListener("dragend", () => { segs().forEach((x) => x.classList.remove("drag", "over")); setTimeout(() => { drag = null; }, 0); });
+    root.addEventListener("dragover", (e) => {
+      const s = e.target.closest(".rk-seg");
+      if (!drag || !s || drag.kind !== s.dataset.kind || drag.id === +s.dataset.dev) return;
+      e.preventDefault();
+      segs().forEach((x) => x.classList.toggle("over", x === s));
+    });
+    root.addEventListener("drop", async (e) => {
+      const s = e.target.closest(".rk-seg");
+      if (!drag || !s || drag.kind !== s.dataset.kind) return;
+      e.preventDefault();
+      const id = drag.id;
+      await say(post(`/api/rack/devices/${id}`, { to: +s.dataset.at }));
+      await readAll();
+      const c = chainOf(S.sel.chain), i = c ? c.devices.findIndex((x) => x.id === id) : -1;
+      if (i >= 0) pick(S.sel.chain, i);
+    });
+    // an end of a chain's zone, dragged along its keys or walked with the arrows
+    root.addEventListener("pointerdown", (e) => {
+      const h = e.target.closest("[data-end]");
+      if (!h) return;
+      const box = h.closest("[data-lane]"), c = chainOf(+box.dataset.lane);
+      if (!c) return;
+      e.preventDefault(); h.focus({ preventScroll: true });
+      zdrag = { h, box, c, end: h.dataset.end, lo: c.key_lo, hi: c.key_hi };
+      try { h.setPointerCapture(e.pointerId); } catch (x) { /* a pointer that cannot be held */ }
+    });
+    root.addEventListener("pointermove", (e) => {
+      if (!zdrag) return;
+      const r = zdrag.box.getBoundingClientRect(), n = keyAt(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)));
+      if (zdrag.end === "lo") zdrag.lo = Math.min(n, zdrag.hi); else zdrag.hi = Math.max(n, zdrag.lo);
+      const now = { key_lo: zdrag.lo, key_hi: zdrag.hi };
+      zdrag.h.style.left = endAt(now, zdrag.end) + "%";
+      root.querySelector(`[data-lsays="${zdrag.c.id}"]`).textContent = `${noteName(zdrag.lo)} – ${noteName(zdrag.hi)}`;
+    });
+    const let1 = () => { if (!zdrag) return; const z = zdrag; zdrag = null; if (z.lo === z.c.key_lo && z.hi === z.c.key_hi) { $("rk-lanes").drawnAs = ""; lanes(); } else setZone(z.c.id, z.lo, z.hi); };
+    root.addEventListener("pointerup", let1);
+    root.addEventListener("pointercancel", let1);
+    root.addEventListener("keydown", (e) => {
+      const h = e.target.closest && e.target.closest("[data-end]"), d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -12, PageUp: 12 }[e.key];
+      if (!h || !d) return;
+      e.preventDefault(); e.stopPropagation();
+      const c = chainOf(+h.closest("[data-lane]").dataset.lane), lim = (n) => Math.max(0, Math.min(127, n));
+      if (c) setZone(c.id, h.dataset.end === "lo" ? Math.min(c.key_hi, lim(c.key_lo + d)) : c.key_lo, h.dataset.end === "hi" ? Math.max(c.key_lo, lim(c.key_hi + d)) : c.key_hi);
+    });
+  }
 
-  // A panel's window is the Push's screen and nothing else: 960 by 160, so it
-  // is asked for at six to one (window.js draws the canvas that shape and the
-  // rest of a taller window is black - the owner saw half a window of it,
-  // 2026-11-30). The sounds take the panel's place at the same size.
-  const PANEL_W = 1200, PANEL_H = 200;
-
-  function openPanel(n, sounds) {
-    const w = window.open(`/window.html?n=${n}${sounds ? "&sounds=1" : ""}`, "pung-panel-" + n,
-      `width=${PANEL_W},height=${PANEL_H}`);
-    if (w) { w.focus(); return true; }
-    toast("The browser did not open the panel's window.", true);
-    return false;
+  // A device's panels in a window of their own: the page of strips (strips.html), as wide as a rack is and as tall as
+  // what it shows now; more than the screen holds scrolls in it.
+  function openPanel(n) {
+    const many = strips && stripsOf === n ? strips.shown() : 1, W = 1200;
+    const H = Math.min(Math.round((window.screen && screen.availHeight || 900) * 0.85), Math.round(70 + many * ((W - 20) / 6 + 9)));
+    const w = window.open(`/strips.html?n=${n}`, "pung-panel-" + n, `width=${W},height=${H}`);
+    if (!w) { toast("The browser did not open the panel's window.", true); return false; }
+    w.focus();
+    const gone = setInterval(() => { // (closed by its own button: the panel is back in the rack)
+      let shut = true;
+      try { shut = w.closed; } catch (e) { shut = false; }
+      if (!shut) return;
+      clearInterval(gone);
+      if (S.out[n]) { delete S.out[n]; if (S.r) render(); }
+    }, 700);
+    return true;
   }
 
   // ---- the picker: only what may stand in this zone (chainID null: a new chain of its own)
@@ -812,9 +805,9 @@
           ? post("/api/rack/chains", { module: li.dataset.mod })
           : post(`/api/rack/chains/${chainID}/devices`, { module: li.dataset.mod, kind: li.dataset.kind }));
         if (v.ok === false) { toast(v.error, true); return; }
-        if (chainID === null) S.sel = { chain: v.id, dev: 0 }; // a new chain, on its instrument
+        if (chainID === null) { S.sel = { chain: v.id, dev: 0 }; S.view = "chain"; keep("pung.rack.view", "chain"); } // a new chain, on its instrument
         S.r = v.rack;
-        if (chainID !== null) { // what was just put in is what the band shows
+        if (chainID !== null) { // what was just put in is what is shown
           const ch = chainOf(chainID);
           if (ch) S.sel = { chain: chainID, dev: ch.devices.findIndex((d) => d.module === li.dataset.mod && d.kind === li.dataset.kind) };
         }
@@ -831,11 +824,15 @@
   }
 
   // ======================= Pung's own keyboard =============================
+  // It plays the chain shown in the Chain view, as an iPad's does, and in the others the rack by its zones; or, by a
+  // row's K, that chain alone wherever one looks. A note goes off where it went on.
+  const kbChain = () => S.kbTo || (S.view === "chain" && S.sel.chain > 0 ? S.sel.chain : 0);
+  const kbWent = new Map();
   function kbTargets() {
     const to = $("kb-to");
     if (!to) return;
-    const c = (S.r.chains || []).find((x) => x.id === S.kbTo);
-    to.textContent = c ? `Plays ${c.name} alone` : "Plays every chain";
+    const c = (S.r.chains || []).find((x) => x.id === kbChain());
+    to.textContent = c ? `Plays ${c.name}` : "Plays the rack by its zones";
     const b = $("kb-toggle");
     if (b) b.setAttribute("aria-pressed", String(S.kbOn));
   }
@@ -871,9 +868,10 @@
     if (!on && !S.kbDown.has(n)) return;
     const el = keyEl(n);
     if (el) el.classList.toggle("down", on);
-    if (on) S.kbDown.add(n); else S.kbDown.delete(n);
+    const to = on ? kbChain() : kbWent.get(n) || 0;
+    if (on) { S.kbDown.add(n); kbWent.set(n, to); } else { S.kbDown.delete(n); kbWent.delete(n); }
     S.fast = Date.now() + 2500;
-    post("/api/rack/note", { note: n, velocity: on ? S.kbVel : 0, chain: S.kbTo });
+    post("/api/rack/note", { note: n, velocity: on ? S.kbVel : 0, chain: to });
   }
   const allOff = () => { [...S.kbDown].forEach((n) => play(n, false)); };
 
@@ -927,9 +925,12 @@
     addEventListener("keydown", (e) => {
       if (document.body.dataset.view !== "rack" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-      // the panel's own keys are the panel's: while it has the focus, the
-      // arrows walk the Push's view inside it, not the rack around it
-      if (e.target.id !== "rk-glass" && walk(e)) return;
+      // the panel's own keys are the panel's: while a strip has the focus the arrows go through it, not through the rack
+      // around it, Escape gives them back; in the sounds every letter is the search's
+      const inPanel = e.target.closest && e.target.closest(".pstrips");
+      if (inPanel && e.target.closest(".psounds, .ppop")) return;
+      if (inPanel && e.key === "Escape") { const d = document.querySelector("#rk-path .rk-seg.on"); if (d) d.focus(); return; }
+      if (!inPanel && walk(e)) return;
       if (e.key === "k" || e.key === "K") { toggleKb(); return; }
       if (!S.kbOn || e.repeat) return;
       if (e.key === "z" || e.key === "Z") { allOff(); S.kbLo = Math.max(0, S.kbLo - 12); drawKeys(); return; }
@@ -945,15 +946,17 @@
       if (o !== undefined) play(S.kbLo + 12 + o, false);
     });
     addEventListener("blur", allOff);
-    $("rk-addbtn").onclick = (e) => picker(e.currentTarget, null, "instrument");
+    wireRack();
+    $("rk-facts").addEventListener("click", (e) => { const b = e.target.closest("[data-set]"); if (b) openSettings(b.dataset.set); });
+    $("rk-lib").onclick = () => openSettings("rack");
     document.addEventListener("click", (e) => {
-      if (!e.target.closest("#rk-pick") && !e.target.closest("#rk-plus") && !e.target.closest("#rk-addbtn")) $("rk-pick").classList.remove("on");
+      if (!e.target.closest("#rk-pick") && !e.target.closest("[data-plus]") && !e.target.closest("[data-addchain]")) $("rk-pick").classList.remove("on");
     });
   }
 
   // walk: the rack, by the keys. Up and down along the chains (the master is
   // the last of them), left and right along the chain's path, Enter into the
-  // panel itself, Escape back out to the chain.
+  // panel itself, Escape back out of it (above), and out of what is open.
   function walk(e) {
     const r = S.r;
     if (!r || !r.possible || !(r.chains || []).length) return false;
@@ -963,26 +966,28 @@
       case "ArrowUp":
       case "ArrowDown": {
         const k = at < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
-        pick(ids[k], -1);
+        pick(ids[k]);
         break;
       }
       case "ArrowLeft":
       case "ArrowRight": {
         const c = chainOf(S.sel.chain);
         if (!c) return false;
-        const k = Math.max(-1, Math.min(c.devices.length - 1, S.sel.dev + (e.key === "ArrowRight" ? 1 : -1)));
-        pick(c.id, k);
+        if (S.view !== "chain" || !c.devices.length) return false;
+        pick(c.id, Math.max(0, Math.min(c.devices.length - 1, S.sel.dev + (e.key === "ArrowRight" ? 1 : -1))));
         break;
       }
       case "Enter": {
-        const g = $("rk-glass");
-        if (!g) return false;
-        g.focus();           // from here the keys are the instrument's own
+        if (e.target.closest && e.target.closest("button, a, [role=slider]") && !e.target.closest(".rk-seg.on")) return false; // (a button is pressed)
+        if (S.view !== "chain") { S.view = "chain"; keep("pung.rack.view", "chain"); render(); break; }
+        if (!strips) return false;
+        strips.focus();      // from here the keys are the instrument's own
         break;
       }
       case "Escape":
-        if (S.sel.dev < 0) return false;
-        pick(S.sel.chain, -1);
+        if (S.settings) { openSettings(S.settings); break; }
+        if (!S.zone) return false;
+        S.zone = false; render();
         break;
       default:
         return false;
@@ -1027,9 +1032,8 @@
       document.querySelectorAll("#kb-keys [data-n]").forEach((el) => el.classList.toggle("in", all.has(+el.dataset.n) && !S.kbDown.has(+el.dataset.n)));
     }
     const L = m.load || {};
-    const ld = $("rk-load"), ld2 = $("rk-load2");
-    if (ld) ld.textContent = Math.round((L.share || 0) * 100) + " % of a block";
-    if (ld2) ld2.textContent = `${L.chains || 0} chain${L.chains === 1 ? "" : "s"} · ${L.voices || 0} voice${L.voices === 1 ? "" : "s"} · ${L.late ? L.late + " late" : "no late block"}`;
+    const ld = $("rk-load");
+    if (ld) { ld.textContent = Math.round((L.share || 0) * 100) + " %" + (L.late ? ` · ${L.late} late` : ""); ld.classList.toggle("late", !!L.late); }
     const act = $("rk-act");
     if (act) {
       const n = m.midi - S.midiSeen;
@@ -1052,22 +1056,14 @@
     setTimeout(loop, quick ? 80 : 500);
   }
 
-  // the panel gives the keys back: Escape in it steps out to the chain
-  addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || e.target.id !== "rk-glass") return;
-    const g = $("rk-glass");
-    if (g) g.blur();
-  });
-
   // ======================= start ===========================================
   function boot() {
     if (!$("rack-view")) return;
     wireKeyboard();
     readAll();
     window.addEventListener("pung:view", (e) => {
-      if (e.detail.view === "rack") { dockSig = ""; readAll(); S.fast = Date.now() + 600; return; }
-      unmount();      // another section: the band draws nothing and asks for nothing
-      dockSig = "";
+      if (e.detail.view === "rack") { readAll(); S.fast = Date.now() + 600; return; }
+      unmount();      // another section: the panel draws nothing and asks for nothing
     });
     setInterval(() => { if (document.body.dataset.view === "rack" && !document.hidden) readAll(); }, 5000);
     loop();

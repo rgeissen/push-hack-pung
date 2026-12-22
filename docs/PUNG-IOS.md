@@ -234,6 +234,12 @@ would run interpreted, which is too slow for a Virus or a microQ on an iPad. **N
 
 - **The simulator** (iOS 27.2 on this Mac): the engine and a host of our own (AVAudioEngine instantiating the AUv3),
   rendered offline and measured, as the Linux and Mac checks do. No GarageBand there.
+- **This Mac's own WebKit** (`macos/webkit-check.sh <a scratch Pung> <device number>`): the page of strips with a
+  finger's touches, at four widths, dark and light. Run before every upload, beside the simulator: the web engine of
+  iPadOS 26 is macOS 26's, and lays out what the simulator's (27) and Chrome do not. Build 13 passed both and showed
+  every strip three times too large on the owner's iPad (2026-12-22): a box with `aspect-ratio: 6` and a canvas in it
+  that is 2:1 before its first frame took its width from the canvas's height. A box around a canvas gets its height
+  by its padding, never by `aspect-ratio`.
 - **The owner's iPad**: GarageBand, Logic Pro for iPad, AUM; the window; the Rack; timing. Developer Mode on it.
 
 ## Signing (the owner's account, team LA65YP49P3)

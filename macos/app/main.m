@@ -589,12 +589,7 @@ static NSString *const PungRecentKey = @"PungRecentRacks";
 // already draws a device's panel for a pointer (winview.go, window.js), so
 // this is that page in a native window - not a second panel.
 - (void)tearOff:(id)s {
-    NSString *ask =
-        @"(() => {"
-        @"  if (window.PungRack && PungRack.chosenDevice) return String(PungRack.chosenDevice() || '');"
-        @"  const el = document.querySelector('.rk-dev.at[data-dev], .rk-dev[data-dev].on, .rk-dev[data-dev]');"
-        @"  return el ? String(el.dataset.dev) : '';"
-        @"})()";
+    NSString *ask = @"window.PungRack ? PungRack.chosenDevice() : ''"; // (its slot: web/rack.js)
     [self.web evaluateJavaScript:ask completionHandler:^(id got, NSError *err) {
         NSString *dev = Str(got);
         if (!dev.length) {
@@ -626,12 +621,12 @@ static NSString *const PungRecentKey = @"PungRecentRacks";
     win.title = @"Pung";
     win.releasedWhenClosed = NO;
     win.delegate = self;
-    // An instrument's panel is one shape - the Push's screen - and the page
-    // draws it to the window's WIDTH, so a window any taller than that is
-    // black below the instrument (the owner, 2026-11-30). The page says what
-    // shape it wants when it opens the window; the window keeps it from then
-    // on, however it is dragged.
-    win.contentAspectRatio = NSMakeSize(f.size.width, f.size.height);
+    // One panel is one shape, the Push's screen, and the page draws it to the
+    // window's WIDTH, so a window any taller than that is empty below it (the
+    // owner, 2026-11-30): asked for at six to one, it stays six to one however
+    // it is dragged. The page of an instrument's strips (rack.js, openPanel)
+    // is as tall as what it shows and scrolls: its window is dragged freely.
+    if (fabs(f.size.width / f.size.height - 6.0) < 0.06) win.contentAspectRatio = NSMakeSize(f.size.width, f.size.height);
     [win cascadeTopLeftFromPoint:NSMakePoint(90 + 26 * self.panels.count, 0)];
     WKWebView *child = [[WKWebView alloc] initWithFrame:f configuration:cfg];
     child.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -707,18 +702,17 @@ initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL 
 }
 
 - (void)panelWindow:(NSString *)device {
-    NSRect f = NSMakeRect(0, 0, 1200, 200);   // the Push's screen: six to one
+    NSRect f = NSMakeRect(0, 0, 1200, 280);   // one strip and the bar over it (web/strips.html); more of them scroll
     NSWindow *w = [[NSWindow alloc] initWithContentRect:f
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
         backing:NSBackingStoreBuffered defer:NO];
     w.title = @"Pung — instrument";
     w.releasedWhenClosed = NO;
-    w.contentAspectRatio = f.size;
     [w cascadeTopLeftFromPoint:NSMakePoint(80 + 24 * self.panels.count, 0)];
     WKWebView *web = [[WKWebView alloc] initWithFrame:f configuration:[WKWebViewConfiguration new]];
     web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:
-        PungAt([NSString stringWithFormat:@"/window.html?device=%@",
+        PungAt([NSString stringWithFormat:@"/strips.html?n=%@",
             [device stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]])]]];
     w.contentView = web;
     [self.win addChildWindow:w ordered:NSWindowAbove];
@@ -1051,7 +1045,7 @@ initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL 
                         [self check:@"the page's own window.open is answered"
                                  ok:([got boolValue] && self.panels.count == 1)
                                says:[got boolValue] ? @"" : @"the page was refused"];
-                        // 5c. and that window is the Push's screen, no taller,
+                        // 5c. and a window asked for in the shape of the Push's screen is that, no taller,
                         // and stands over the rack it is played in
                         if (self.panels.count == 1) {
                             NSWindow *pan = self.panels[0];
@@ -1064,6 +1058,11 @@ initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL 
                                      ok:(pan.parentWindow == self.win) says:@""];
                         }
                         [self closePanels:nil];
+                        // 5d. the menu's own way: the instrument the page has chosen is known by its slot
+                        [self.web evaluateJavaScript:@"window.PungRack ? PungRack.chosenDevice() : 'no page'" completionHandler:^(id slot, NSError *se) {
+                            NSString *n = Str(slot);
+                            [self check:@"the instrument chosen in the page is known" ok:(n && (n.length == 0 || n.integerValue >= 0) && ![n isEqualToString:@"no page"]) says:n.length ? n : @"none chosen"];
+                        }];
                     // 6. panic, which must never fail quietly
                     PungCall(@"POST", @"/api/rack/panic", PungJSON(@{}), ^(NSDictionary *d4, NSData *b4, NSError *e4) {
                         [self check:@"Rack ▸ Panic" ok:(!e4) says:@""];

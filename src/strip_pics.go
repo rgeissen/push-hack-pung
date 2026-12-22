@@ -173,9 +173,16 @@ func cardEnvelope(img *image.NRGBA, r *opRec, b image.Rectangle, e envShape, sc 
 	}
 	if e.Known {
 		small := math.Max(0.55, math.Min(1, float64(b.Dy())/58)) // (a small picture's points are small)
+		// a ring where something is to be held (picgrab.go, envGrips): the release where it begins, its end only where
+		// a knob sets its level
+		own := func(k string) bool { return k != "" && !strings.HasPrefix(k, "#") }
+		pl, corner := e.plateau(), e.Corner
+		if pl >= 0 && corner-1 > pl && e.HotAt {
+			corner--
+		}
 		for i := 1; i < len(pts); i++ {
-			if s := e.Segs[i-1]; i < len(pts)-1 || s.TimeKey != "" && !strings.HasPrefix(s.TimeKey, "#") {
-				r.ringOf(pts[i].X, pts[i].Y, small, e.Corner == i, P.ground)
+			if s := e.Segs[i-1]; i < len(pts)-1 || pl < 0 && own(s.TimeKey) || len(s.Keys) > 1 && own(s.Keys[1]) {
+				r.ringOf(pts[i].X, pts[i].Y, small, corner == i, P.ground)
 			}
 		}
 	}

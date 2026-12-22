@@ -141,9 +141,9 @@ func TestTheStripReachesEverything(t *testing.T) {
 			}
 		}
 		set := u.ov.get(u.h.modulesDir, u.positions[u.pos].Module)
-		for i, b := range cm.Banks { // (a page a segment of the same name plays whole has no tab of its own)
+		for i, b := range cm.Banks { // (a page that says no more than a segment has no tab of its own)
 			c := set.compartment(b.Compartment)
-			if !seen[i] && (c == nil || !samePage(c.segments, stripTab{label: b.Name, keys: b.Keys})) {
+			if !seen[i] && (c == nil || pageSeg(c.segments, stripTab{label: b.Name, keys: b.Keys}, i == 0 || cm.Banks[i-1].Compartment != b.Compartment) == "") {
 				t.Errorf("%s: page %q is not reached by the foot", id, b.Name)
 			}
 		}

@@ -90,9 +90,9 @@ func TestAnEnvelopesCornersAreWhereItDrawsThem(t *testing.T) {
 	}
 	gs := draw()
 	if len(gs) != 4 {
-		t.Fatalf("an ADSR has four corners that move: %+v", gs)
+		t.Fatalf("an ADSR has three corners and a line that move: %+v", gs)
 	}
-	want := []struct{ kx, ky string }{{"a", ""}, {"d", "s"}, {"", "s"}, {"r", ""}}
+	want := []struct{ kx, ky string }{{"a", ""}, {"d", "s"}, {"r", "s"}, {"", "s"}}
 	for i, w := range want {
 		if gs[i].KX != w.kx || gs[i].KY != w.ky {
 			t.Errorf("corner %d moves %q across and %q up, want %q and %q", i+1, gs[i].KX, gs[i].KY, w.kx, w.ky)
@@ -105,6 +105,30 @@ func TestAnEnvelopesCornersAreWhereItDrawsThem(t *testing.T) {
 	gs2 := draw()
 	if math.Abs(gs2[1].X-(d0+10)) > 0.01 || math.Abs(gs2[1].Y-(s0-10)) > 0.01 {
 		t.Fatalf("the corner moved from %.2f,%.2f to %.2f,%.2f, want 10 across and 10 up", d0, s0, gs2[1].X, gs2[1].Y)
+	}
+	// the release is held where it begins, which is what moves with its time (its end stands at the picture's edge):
+	// 10 pixels to the left is 10 pixels' worth longer; and the plateau's line is the sustain, 10 up is 10 pixels up
+	set("d", 0.5)
+	set("s", 0.5)
+	gs = draw()
+	if r, l := gs[2], gs[3]; r.SX >= 0 || !r.Lock || !l.Line || l.Zone.Min.X < int(gs[1].X) || l.Zone.Max.X > int(r.X)+1 || float64(l.Zone.Min.Y) > l.Y-8 || float64(l.Zone.Max.Y) < l.Y+8 {
+		t.Fatalf("the release's corner %+v, the plateau's line %+v", r, l)
+	}
+	set("r", 0.5-10*gs[2].SX)
+	set("s", 0.5+10*gs[3].SY)
+	if g3 := draw(); math.Abs(g3[2].X-(gs[2].X-10)) > 0.01 || math.Abs(g3[3].Y-(gs[3].Y-10)) > 0.01 || math.Abs(g3[1].X-gs[1].X) > 0.01 {
+		t.Fatalf("the release 10 to the left and the sustain 10 up: %+v, before %+v", g3, gs)
+	}
+	set("r", 0.5)
+	set("s", 0.5)
+	// a finger is wide: the line's middle is the line's, its ends the corners'
+	for _, c := range []struct {
+		x  float64
+		kx string
+	}{{gs[1].X + 3, "d"}, {gs[3].X, ""}, {gs[2].X - 3, "r"}} {
+		if g, ok := gripAt(gs, c.x, gs[3].Y+5, 26); !ok || g.KX != c.kx {
+			t.Errorf("a finger at %.0f on the plateau (%.0f to %.0f) takes %+v", c.x, gs[1].X, gs[2].X, g)
+		}
 	}
 	// rates are speeds: across is the other way
 	rk := map[string]string{"rate1": "r1", "level1": "l1", "rate2": "r2", "level2": "l2"}
@@ -189,6 +213,43 @@ func TestTheWindowDragsAPicturesPoints(t *testing.T) {
 		t.Fatalf("grips: %d, then %d from the kept screen; want the envelope's four, the filter's point and a fader", n, len(w.grips))
 	}
 	w.mu.Unlock()
+
+	// the plateau's line: the sustain alone, however the hand goes; the release's corner: the way it goes first
+	line := picGrip{}
+	w.mu.Lock()
+	for _, g := range w.grips {
+		if g.Line {
+			line = g
+		}
+	}
+	w.mu.Unlock()
+	drag := func(g picGrip, dx, dy float64) {
+		w.input(winEvent{E: "down", X: g.X, Y: g.Y, Clicks: 1, Rad: 22})
+		w.input(winEvent{E: "move", X: g.X + dx/2, Y: g.Y - dy/2})
+		w.input(winEvent{E: "move", X: g.X + dx, Y: g.Y - dy})
+		w.input(winEvent{E: "up", X: g.X + dx, Y: g.Y - dy})
+	}
+	stands := func(what string, a, d, s, r float64) {
+		t.Helper()
+		for k, want := range map[string]float64{"osc_wave": a, "osc_tune": d, "osc_mix": s, "env": r} {
+			if got := w.valOf(t, k); math.Abs(got-want) > 0.0002 {
+				t.Errorf("%s: %s is %.4f, want %.4f", what, k, got, want)
+			}
+		}
+	}
+	drag(line, 6, 12)
+	stands("the line 12 up", 0.5, 0.5, 0.5+12*line.SY, 0.5)
+	drag(line, -6, -12) // (from where it was: a held value is what a drag begins from)
+	stands("and 12 down", 0.5, 0.5, 0.5, 0.5)
+	rel := gripOf("env")
+	drag(rel, -12, 5)
+	stands("the release's corner to the left", 0.5, 0.5, 0.5, 0.5-12*rel.SX)
+	rel = gripOf("env")
+	drag(rel, 12, 5)
+	stands("and back", 0.5, 0.5, 0.5, 0.5)
+	drag(rel, 4, 12)
+	stands("the release's corner up", 0.5, 0.5, 0.5+12*rel.SY, 0.5)
+	drag(rel, 4, -12)
 
 	// the decay's corner, 10 across and 10 up
 	d := gripOf("osc_tune")

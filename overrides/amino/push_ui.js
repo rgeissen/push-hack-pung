@@ -317,7 +317,12 @@ function voicesOf(v) {
   var s = rawStr(v, "rui_live"), m = /v=(\d+),(\d+),(\d+),(\d+),(\d+)/.exec(s);
   return m ? [+m[2], +m[3], +m[4], +m[5]] : null;
 }
-function layerOn(v, i) { return known(v, "l" + (i + 1) + "_on") ? num(v, "l" + (i + 1) + "_on", 0) >= 0.5 : i < Math.round(num(v, "layer_count", 1)); }
+// a layer sounds when it is within the count and its own switch is on (Amino's voice.c): the count going down leaves the
+// switches of the layers beyond it as they were
+function layerOn(v, i) {
+  if (i >= Math.round(num(v, "layer_count", 1))) return false;
+  return !known(v, "l" + (i + 1) + "_on") || num(v, "l" + (i + 1) + "_on", 0) >= 0.5;
+}
 function panelGround(g, v, seg, el) {
   var lc = LC[el];
   g.fill(0, 0, 960, 160, BG);

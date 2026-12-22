@@ -973,6 +973,19 @@ func (u *surface) takeoverInfo(p position, cm *compMeta, b *bank, comp *ovCompar
 		}
 		pages = append(pages, cm.Banks[i].Name)
 	}
+	if u.look == lookStrip && u.strip.on && len(pages) > 1 {
+		// (the pages a section stands for are not said to be there: of those left only the first, it is the only one)
+		n, only := 0, true
+		for _, t := range u.strip.tabs {
+			if t.seg == "" {
+				n++
+				only = only && cm.Banks[t.bank].Name == pages[0]
+			}
+		}
+		if n <= 1 && only {
+			pages, page = pages[:1], 0
+		}
+	}
 	knobs := make([]string, 8)
 	copy(knobs, b.Keys)
 	track := ""

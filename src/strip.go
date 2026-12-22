@@ -20,6 +20,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +66,7 @@ var (
 	csDim     = hexc(0x9aa1ab)
 	csFaint   = hexc(0x4b5158)
 	csPlate   = hexc(0x1f2327)
+	csCell    = hexc(0x292e33) // an option of a list, on csPlate
 	csTab     = hexc(0x22262b)
 	csTrack   = hexc(0x262a30)
 	csOff     = hexc(0x2a2f34)
@@ -271,7 +273,7 @@ func (u *surface) stripTabs(p position, cm *compMeta, c stripComp) []stripTab {
 		if oc != nil && oc.takeover && len(c.banks) == 1 {
 			t.label = "Main"
 		}
-		if oc != nil && len(out) == 0 { // (a page called as one of the panel's segments: what is under the hands first)
+		if oc != nil && i == c.banks[0] { // (a page called as one of the panel's segments: what is under the hands first)
 			for _, g := range oc.segments {
 				if strings.EqualFold(g.label, t.label) {
 					t.label = "Main"
@@ -281,8 +283,17 @@ func (u *surface) stripTabs(p position, cm *compMeta, c stripComp) []stripTab {
 		if oc != nil && b.Page >= 0 && b.Page < len(oc.pages) {
 			t.cards = oc.pages[b.Page].cards
 		}
-		if oc != nil && len(out) > 0 && samePage(oc.segments, t) {
-			continue // (the segment of its name plays the same controls: one tab says it)
+		if oc != nil && oc.takeover && len(t.cards) == 0 && pageSeg(oc.segments, t, i == c.banks[0]) != "" {
+			continue // (a segment plays the same controls: one tab says it)
+		}
+		// (no name twice in the row: a page that has more than the segment of its name, or a second page of one name)
+		same, base := 1, t.label
+		if oc != nil && slices.ContainsFunc(oc.segments, func(g *ovSegment) bool { return strings.EqualFold(g.label, base) }) {
+			t.label = base + " +"
+		}
+		for slices.ContainsFunc(out, func(o stripTab) bool { return strings.EqualFold(o.label, t.label) }) {
+			same++
+			t.label = base + " " + strconv.Itoa(same)
 		}
 		out = append(out, t)
 	}
@@ -294,24 +305,58 @@ func (u *surface) stripTabs(p position, cm *compMeta, c stripComp) []stripTab {
 	return out
 }
 
-// samePage: a page that a segment of the same name plays whole
-func samePage(segs []*ovSegment, t stripTab) bool {
+// pageSeg: the segment that says all a page says, so that one tab does ("": none; first: the compartment's first page).
+// Every control of the page is in one of the panel's sections, and the page is one of them in all but its name: it is
+// called as it, or holds it whole, or three quarters of the page are in it (Bouba-Kiki's Envelope beside its Amp: the
+// owner, 2026-12-22). A page that gathers controls of many sections stays: it is a way to play. The first page is what
+// the maker put under the hands first, and gives way only to a section that is the same, control for control.
+func pageSeg(segs []*ovSegment, t stripTab, first bool) string {
+	page, all := map[string]bool{}, map[string]bool{}
+	for _, k := range t.keys {
+		if k != "" {
+			page[k] = true
+		}
+	}
 	for _, s := range segs {
-		if !strings.EqualFold(s.label, t.label) {
-			continue
-		}
-		in := map[string]bool{"": true}
 		for _, k := range s.keys {
-			in[k] = true
+			all[k] = true
 		}
-		for _, k := range t.keys {
-			if !in[k] {
-				return false
+	}
+	for k := range page {
+		if !all[k] {
+			return ""
+		}
+	}
+	best, most := "", 0
+	for _, s := range segs {
+		n, of := 0, 0
+		seen := map[string]bool{}
+		for _, k := range s.keys {
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			of++
+			if page[k] {
+				n++
 			}
 		}
-		return true
+		switch {
+		case n == 0:
+			continue
+		case first:
+			if n == of && n == len(page) {
+				return s.id
+			}
+			continue
+		case strings.EqualFold(s.label, t.label):
+			return s.id
+		}
+		if (n == of && n > 1 || n*4 >= len(page)*3) && n > most {
+			best, most = s.id, n
+		}
 	}
-	return false
+	return best
 }
 
 // stripSync: what the strip shows now, from where the view is. Caller holds u.mu.
@@ -328,9 +373,14 @@ func (u *surface) stripSync(p position, cm *compMeta) {
 	}
 	s.tabs = u.stripTabs(p, cm, s.comps[s.comp])
 	_, seg := u.segSync()
-	for i, t := range s.tabs { // (a page that has no tab of its own is its segment's: samePage)
-		if seg == nil && t.seg != "" && u.bank < len(cm.Banks) && strings.EqualFold(t.label, cm.Banks[u.bank].Name) {
-			s.tab = i
+	// a page that has no tab of its own is its segment's (pageSeg), and that is what the hands get
+	if seg == nil && u.bank < len(cm.Banks) && !slices.ContainsFunc(s.tabs, func(t stripTab) bool { return t.seg == "" && t.bank == u.bank }) {
+		if pn := u.segPanel(); pn != nil {
+			b := &cm.Banks[u.bank]
+			if id := pageSeg(pn.segments, stripTab{label: b.Name, keys: b.Keys}, u.bank == s.comps[s.comp].banks[0]); id != "" {
+				u.segMode, u.segComp, u.segID = segSegment, pn.id, id
+				seg = pn.segment(id)
+			}
 		}
 	}
 	for i, t := range s.tabs {

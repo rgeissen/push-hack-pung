@@ -36,23 +36,23 @@ type deploymentKind struct {
 	// one core (govRoom). Half a core beside Live on a Push, by measurement;
 	// a whole one on a computer, where a DAW and its other plugins run beside.
 	FreeShare float64
-	// Strip: its devices' windows are drawn in the strip look (look.go). An iPad first; the others once the look
-	// has been checked on them (the owner, 2026-12-21: "iOS, Macos, Linux and PC, Push last").
+	// Strip: its devices' windows are drawn in the strip look (look.go). An iPad first, then the computers with
+	// their Rack (the owner, 2026-12-21: "iOS, Macos, Linux and PC, Push last"); a Push's own once it is decided.
 	Strip bool
 }
 
 var (
 	kindPush = deploymentKind{Kind: "push", Name: "Push", MaxEmulators: 2, EmulatorCosts: true, EachEmulator: 1, FreeShare: govFreeShare}
-	kindMac  = deploymentKind{Kind: "mac", Name: "Mac", RoomLearned: true, FreeShare: 100}
+	kindMac  = deploymentKind{Kind: "mac", Name: "Mac", RoomLearned: true, FreeShare: 100, Strip: true}
 	// A Windows PC: no count either; what it carries it shows (docs/PUNG-WINDOWS.md: an Intel N95 is at its
 	// end with one OsTIrus, where a Mac carries several).
-	kindPC = deploymentKind{Kind: "pc", Name: "PC", RoomLearned: true, FreeShare: 100}
+	kindPC = deploymentKind{Kind: "pc", Name: "PC", RoomLearned: true, FreeShare: 100, Strip: true}
 	// kindMove: an Ableton Move beside Schwung, which synchronizes and plays nothing (place_move.go):
 	// no engine, so nothing to limit. Chosen by the build (deployment_move.go), not by the system.
 	kindMove = deploymentKind{Kind: "move", Name: "Move"}
 	// kindLinux: a Linux computer (docs/PUNG-LINUX.md): a computer as a Mac and a PC are, with no count; chosen by
 	// the build (deployment_desktop.go), since a Push is a Linux machine too
-	kindLinux = deploymentKind{Kind: "linux", Name: "Linux", RoomLearned: true, FreeShare: 100}
+	kindLinux = deploymentKind{Kind: "linux", Name: "Linux", RoomLearned: true, FreeShare: 100, Strip: true}
 	// kindIPad: an iPad (docs/PUNG-IOS.md): Pung inside the app and inside the Pung Rack's plugin, beside its host on
 	// the player's own device, as on a computer; no Live, no Push surface, no Max for Live. Go names its system "ios".
 	kindIPad = deploymentKind{Kind: "ipad", Name: "iPad", RoomLearned: true, FreeShare: 100, Strip: true}

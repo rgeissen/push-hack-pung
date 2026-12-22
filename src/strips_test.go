@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -545,5 +546,147 @@ func TestTheOldestPicturesGoFirst(t *testing.T) {
 	dropOld(m, 1)
 	if len(m) != 1 || m["a"] == nil {
 		t.Errorf("the one in use went: %v", m)
+	}
+}
+
+// A list's options are as large as there is room for: few of them stand in one or two rows a finger finds, many fill
+// the four rows, and none is narrower than its name (2026-12-22: nine compartments stood in one thin row, 18 points high
+// on an iPad, over an empty plate).
+func TestAListsOptionsAreAsLargeAsTheyCanBe(t *testing.T) {
+	for _, need := range []float64{86, 120, 300, 2000} {
+		for n := 1; n <= 128; n++ {
+			per, rows, w, h := listGrid(n, need)
+			all := (n + per - 1) / per
+			if w < math.Min(need, scrW-2*listX)-0.01 || float64(per)*(w+listGap)-listGap > scrW-2*listX+0.01 {
+				t.Errorf("%d options of %.0f: %d in a row, %.1f wide", n, need, per, w)
+			}
+			if rows > listRows || (all < rows) || (all > rows && rows < listRows) {
+				t.Errorf("%d options of %.0f: %d rows of %d shown", n, need, rows, all)
+			}
+			if listFoot-float64(rows)*(h+listGap)+listGap < listTop-0.01 {
+				t.Errorf("%d options of %.0f: %d rows of %.1f are taller than the strip", n, need, rows, h)
+			}
+			if need == 86 && n <= 18 && h < 31 {
+				t.Errorf("%d options: %.1f high, there is room for more", n, h)
+			}
+		}
+	}
+}
+
+// A list left open in a strip that went is closed when the strip comes back, and is not in the first frame it is handed;
+// a press in the list beside its options leaves it open.
+func TestAListLeftOpenIsNotThereAgain(t *testing.T) {
+	t.Setenv("PUNG_GRIP_ONLY", "amino")
+	stripEach(t, func(id string, w *winView, u *surface, cm *compMeta) {
+		s := w.join(false)
+		u.only = "panel"
+		rowFrame(t, w)
+		open := func() bool { u.mu.Lock(); defer u.mu.Unlock(); return u.pick != nil }
+		if !u.stripPress("name", 0) || !open() {
+			t.Fatal("the list did not open")
+		}
+		rowFrame(t, w)
+		tap(w, 300, float64(u.pick.box.Min.Y+8)) // (its title's line)
+		if !open() {
+			t.Error("a press beside the options closed the list")
+		}
+		w.leave(s)
+		if open() {
+			t.Error("nobody looks, and the list is open still")
+		}
+		s = w.join(false)
+		select {
+		case m := <-s.ch:
+			if m.event == "frame" {
+				t.Error("the frame with the list in it was handed to who came back")
+			}
+		default:
+		}
+	})
+}
+
+// Amino's layers: one taken away is off in every picture, though its own switch stays on in the module (its voice.c plays
+// a layer within the count whose switch is on; the owner, 2026-12-22: "I can add layers but removing doesn't work").
+func TestAminosLayersGoOffWithTheCount(t *testing.T) {
+	t.Setenv("PUNG_GRIP_ONLY", "amino")
+	stripEach(t, func(id string, w *winView, u *surface, cm *compMeta) {
+		u.only = "layers"
+		u.mu.Lock()
+		u.stripHome()
+		p, _, _ := u.currentBank()
+		u.mu.Unlock()
+		for count, off := range map[string]int{"1": 3, "3": 1, "4": 0} {
+			u.mu.Lock()
+			for i := 1; i <= 4; i++ {
+				u.vals[u.valKey(p, fmt.Sprintf("l%d_on", i))] = "1"
+			}
+			u.vals[u.valKey(p, "layer_count")] = count
+			u.mu.Unlock()
+			rowFrame(t, w)
+			if got := strings.Count(opsOf(u.lastOps), `"OFF"`); got != off {
+				t.Errorf("%s of 4 layers: %d are said to be off, not %d", count, got, off)
+			}
+		}
+	})
+}
+
+// No tab says what another says: no name stands twice in a compartment's row, no page repeats one of the panel's
+// sections under another name (Bouba-Kiki's Envelope beside its Amp: the owner, 2026-12-22), and what gives way takes no
+// control with it: every one its pages have is still in one of the tabs. Where the page that gave way is the one shown,
+// the section is what the hands get, control for control.
+func TestNoTabSaysWhatAnotherSays(t *testing.T) {
+	gone := 0
+	stripEach(t, func(id string, w *winView, u *surface, cm *compMeta) {
+		p, _, _ := u.currentBank()
+		for _, c := range stripComps(cm, p.Name) {
+			tabs := u.stripTabs(p, cm, c)
+			names, has, pages := map[string]bool{}, map[string]bool{}, map[int]bool{}
+			for _, x := range tabs {
+				if n := strings.ToLower(x.label); names[n] {
+					t.Errorf("%s: %s: two tabs are called %q", id, c.label, x.label)
+				} else {
+					names[n] = true
+				}
+				for _, k := range x.keys {
+					has[k] = true
+				}
+				if x.seg == "" {
+					pages[x.bank] = true
+				}
+			}
+			for _, b := range c.banks {
+				for _, k := range cm.Banks[b].Keys {
+					if k != "" && !has[k] {
+						t.Errorf("%s: %s: no tab has %s, which page %q has", id, c.label, k, cm.Banks[b].Name)
+					}
+				}
+				if pages[b] {
+					continue
+				}
+				gone++
+				u.mu.Lock()
+				u.leaveSegments()
+				u.setBank(b)
+				u.mu.Unlock()
+				rowFrame(t, w)
+				u.mu.Lock()
+				tab := u.strip.tabs[u.strip.tab]
+				_, _, bk := u.currentBank()
+				enc := u.encKeys(bk)
+				u.mu.Unlock()
+				if tab.seg == "" {
+					t.Errorf("%s: page %q has no tab, and %q is lit", id, cm.Banks[b].Name, tab.label)
+				}
+				for i, k := range tab.keys {
+					if i < 8 && k != "" && (i >= len(enc) || enc[i] != k) {
+						t.Errorf("%s: page %q is %q in the row, whose control %d is %s, and the hand has %v", id, cm.Banks[b].Name, tab.label, i+1, k, enc)
+						break
+					}
+				}
+			}
+		}
+	})
+	if gone < 20 && gripOnly() == nil {
+		t.Errorf("only %d pages gave way", gone)
 	}
 }

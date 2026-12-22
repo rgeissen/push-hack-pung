@@ -29,6 +29,18 @@
   const scaleOf = (mod) => { try { return +(JSON.parse(localStorage.getItem(SCALES) || "{}")[mod]) || 0; } catch (e) { return 0; } };
   const keepScale = (mod, s) => { try { const all = JSON.parse(localStorage.getItem(SCALES) || "{}"); all[mod] = Math.round(s * 100) / 100; localStorage.setItem(SCALES, JSON.stringify(all)); } catch (e) { /* no storage */ } };
 
+  // light: whether the page is light: its own choice where it made one (data-theme, app.js: Appearance), else the system's.
+  // Asked and listened to as a media query is, by everything that draws in the strip look (strips.js, compartments.js)
+  const light = (() => {
+    const sys = window.matchMedia ? matchMedia("(prefers-color-scheme: light)") : { matches: false, addEventListener() {} }, root = document.documentElement, hear = new Set();
+    const now = () => { const t = root.getAttribute("data-theme"); return t === "light" || t === "dark" ? t === "light" : sys.matches; };
+    let was = now();
+    const look = () => { const n = now(); if (n !== was) { was = n; hear.forEach((f) => f()); } };
+    sys.addEventListener("change", look);
+    new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return { get matches() { return now(); }, addEventListener(_, f) { hear.add(f); }, removeEventListener(_, f) { hear.delete(f); } };
+  })();
+
   let facesOnce = null;
   function faces() {
     if (!facesOnce) facesOnce = api("/api/window/faces");
@@ -127,7 +139,7 @@
         .then(() => { if (dead) return; R.refresh(); dirty = true; draw(); });
     }
     // a strip in a page of strips follows the page's look (panel.js, "light"): the same frame, its colours turned
-    const lightNow = opts.app && window.matchMedia ? matchMedia("(prefers-color-scheme: light)") : null;
+    const lightNow = opts.app ? light : null;
     // (and the faceplates: as their makers drew them, or light too, as the player has it: opts.plates)
     const lit = () => R.light(lightNow.matches, !!(opts.plates && opts.plates()));
     const onLight = () => { if (lightNow && lit()) { dirty = true; draw(); } };
@@ -161,7 +173,7 @@
       });
       es.addEventListener("host", (e) => { if (page) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
       es.addEventListener("strips", (e) => { if (opts.strips) try { opts.strips(JSON.parse(e.data)); } catch (err) { /* asked for again */ } });
-      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); if (opts.held) opts.held(); } catch (err) { /* the shape stays */ } });
+      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); if (opts.held) opts.held(); if (opts.listed) opts.listed(!!hit.sounds); } catch (err) { /* the shape stays */ } });
       es.onerror = () => {
         if (dead || es.readyState !== 2) return;
         say("Pung does not answer. Waiting for it.");
@@ -337,6 +349,7 @@
     // a letter is said as it was typed (what it means, a search or a name, is Pung's)
     const typed = (e) => e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;
     const key = (down) => (e) => {
+      if (e.key === "Enter" && opts.enter) { if (down && !e.repeat) opts.enter(); e.preventDefault(); return; } // (a strip: its page opens the sounds)
       if ((!KEYS[e.key] && !typed(e)) || (e.repeat && (e.key === "Delete" || e.key === "Backspace" || e.key === "Shift" || e.key === "Meta" || e.key === "Control"))) return;
       // (Shift, Command: the key itself went down or up; where the pointer is does not matter)
       const m = mods(e);
@@ -402,7 +415,7 @@
     };
   }
 
-  window.PungWindow = { find, faces, mount, W, H };
+  window.PungWindow = { find, faces, mount, light, W, H };
 
   // ---- the window's own page starts itself -------------------------------
   const canvas = document.getElementById("panel");

@@ -17,21 +17,42 @@ func TestTheLookIsTheDeployments(t *testing.T) {
 	defer func() { here = keep }()
 	t.Setenv("PUNG_LOOK", "")
 	os.Unsetenv("PUNG_LOOK")
-	for goos, want := range map[string]string{"ios": lookStrip, "darwin": lookPush, "windows": lookPush, "linux": lookPush} {
+	for goos, want := range map[string]string{"ios": lookStrip, "darwin": lookStrip, "windows": lookStrip, "linux": lookPush} {
 		here = kindOf(goos)
 		if got := windowLook(); got != want {
 			t.Errorf("%s: windows drawn in the %q look, want %q", goos, got, want)
 		}
 	}
-	here = kindOf("darwin")
+	if !kindLinux.Strip || kindPush.Strip { // (Go calls both linux: a computer is the build's word, deployment_desktop.go)
+		t.Error("a Linux computer's windows have the strip look, a Push's not yet")
+	}
+	here = kindPush
 	t.Setenv("PUNG_LOOK", "strip")
 	if windowLook() != lookStrip {
-		t.Error("PUNG_LOOK=strip did not draw a Mac's windows in the strip look")
+		t.Error("PUNG_LOOK=strip did not draw a Push's windows in the strip look")
 	}
 	here = kindOf("ios")
 	t.Setenv("PUNG_LOOK", "push")
 	if windowLook() != lookPush {
 		t.Error("PUNG_LOOK=push did not draw an iPad's windows in the Push's look")
+	}
+}
+
+// A Max for Live device's face is a Push's screen (face.go): where the windows are drawn as strips, which are steps and no
+// pixels, it has a view of its own in the Push's look; where they have the Push's, it is the window's view, as it was.
+func TestAFaceKeepsThePushsLook(t *testing.T) {
+	h, d, _ := stripsRig(t, "amino")
+	t.Setenv("PUNG_LOOK", "strip")
+	w := h.faceViewFor(d)
+	if w == h.winViewFor(d) || w.u.look != lookPush || w.u.only != "" {
+		t.Fatalf("the face's view: look %q, only %q, the window's own view: %v", w.u.look, w.u.only, w == h.winViewFor(d))
+	}
+	if h.faceViewFor(d) != w {
+		t.Error("each look at the face makes another view")
+	}
+	t.Setenv("PUNG_LOOK", "push")
+	if h.faceViewFor(d) != h.winViewFor(d) {
+		t.Error("in the Push's look the face has a view beside its window's")
 	}
 }
 
