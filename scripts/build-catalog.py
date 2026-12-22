@@ -536,6 +536,12 @@ if _none:
 if _bad:
     print("\nThe registry (src/registry.json) is not one this pack may carry:\n  " + "\n  ".join(_bad), file=sys.stderr)
     sys.exit(2)
+# what this catalog carries is published: other players may be offered what is made with it (src/published.go)
+_new = sorted(set(REGISTRY.get("unpublished", [])) & {e["id"] for e in published})
+if _new:
+    REGISTRY["unpublished"] = [m for m in REGISTRY["unpublished"] if m not in _new]
+    print("published with this catalog: " + " ".join(_new) + " (take them off \"unpublished\" in src/registry.json once it is out:"
+          " an iPad reads no catalog and goes by that file)")
 catalog = {
     "catalog_version": 1,
     "registry": REGISTRY,

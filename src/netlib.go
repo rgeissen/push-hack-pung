@@ -371,6 +371,9 @@ func (n *network) scanLibrary() {
 		}
 		keep := d.Items[:0:0]
 		for _, it := range d.All {
+			if n.notOutYet(it) {
+				continue // (asked at every scan, not in the folder's reading: it is offered once its instrument is out)
+			}
 			if id, ok := tasted[it.sound]; ok && it.sound != "" && !it.held {
 				if id != "" {
 					extra[id] = true
@@ -428,6 +431,9 @@ func (n *network) scanLibrary() {
 		}
 		kept := from[:0:0]
 		for _, it := range from {
+			if n.notOutYet(it) {
+				continue // (published.go: a stack or a thing held for its maker, as a preset above)
+			}
 			if n.down(it.Kind, it.ID) != nil {
 				if !it.held {
 					ix.Down = append(ix.Down, it)

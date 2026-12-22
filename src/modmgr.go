@@ -209,6 +209,8 @@ type modMgr struct {
 	h *Host
 	// params: the instruments' parameter tables read so far (paramtable.go)
 	params paramTables
+	// out: the instruments that are published (published.go)
+	out publishedSet
 
 	mu sync.Mutex
 	// packMu: one reading of the pack at a time (catalogPack). Two that overlap - the network's

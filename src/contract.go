@@ -74,6 +74,9 @@ type registry struct {
 	// name), and Pung turns its value into the control it is now. Only ever
 	// grows, as the rest does.
 	Varies map[string]map[string]string `json:"varies,omitempty"`
+	// Unpublished: the instruments that have their places and are not in
+	// the published catalog yet (published.go)
+	Unpublished []string `json:"unpublished,omitempty"`
 }
 
 //go:embed registry.json

@@ -253,6 +253,14 @@ a preset's tags on the page is owed too (the field is in the preset's own file a
 Three rules, in the code, with a test each (and since 2026-12-13 a fourth, of what a player may offer of their own
 library at all: "Only what was created with the network", below):
 
+**And before any of them: nothing made with an instrument that is not published is offered** (the owner, 2026-12-22;
+`src/published.go`): no preset, no stack and no collection that names one. The registry (`src/registry.json`)
+says it for every platform: `scripts/registry.py add` marks a new instrument `unpublished`, the catalog build
+leaves the mark out of the catalog that carries it, and Pung believes its own registry and pung.live's signed one.
+An instrument no registry names, put there by hand, is not published either. What was saved meanwhile is offered
+by itself once the instrument is out. **After the release, take the mark off in `src/registry.json`**: an iPad
+reads no catalog. The player's own deployments go on sharing such presets among themselves.
+
 1. **Nothing of a module that needs files of its player's.** A module one of whose asset folders is
    required and names files (every emulator) is excluded whole: not its firmware, not its presets, not a
    preset for it, and not a stack that names it. An emulator's patch is the manufacturer's factory preset

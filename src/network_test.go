@@ -169,6 +169,17 @@ func givePack(t *testing.T, d *dep, at string, ents ...catalogEntry) {
 	mm.mu.Unlock()
 }
 
+// signPack: a catalog as pung.live signed it, put where one is kept
+func signPack(t *testing.T, d *dep, raw []byte) {
+	t.Helper()
+	mm := d.h.mods
+	mm.packMu.Lock()
+	defer mm.packMu.Unlock()
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw))
+	writeFileAtomic(mm.path("pack.json"), raw)
+	writeFileAtomic(mm.path("pack.json.sig"), []byte(sig))
+}
+
 // ---- the grant --------------------------------------------------------------
 
 func TestANetworkGrantIsOnlyPungLivesWord(t *testing.T) {

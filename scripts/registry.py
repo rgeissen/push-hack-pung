@@ -17,6 +17,10 @@ controls are other controls with each effect): a host is given each as a neutral
 good, and Pung turns its value into the module's control of the moment (src/follow.go). Written by hand; it only
 grows, and a name once there stays.
 
+"unpublished" names the modules that are in no published catalog yet: nothing made with one is offered to other
+players (src/published.go). `add` puts a new module there; the catalog build leaves it out of the catalog that
+carries it, and says that it can go from here.
+
 The registry holds names of controls, never anything of a firmware.
 """
 import json
@@ -32,6 +36,8 @@ def layouts(path):
 
 
 def write(path, reg):
+    if not reg.get("unpublished"):
+        reg.pop("unpublished", None)
     reg["modules"] = {k: reg["modules"][k] for k in sorted(reg["modules"])}
     with open(path, "w") as f:
         json.dump(reg, f, indent=1, sort_keys=False)
@@ -92,6 +98,9 @@ def main():
         for (mod, kind), x in sorted(exp.items()):
             if only and mod not in only:
                 continue
+            if mod not in reg["modules"]:
+                reg["unpublished"] = sorted({*reg.get("unpublished", []), mod})
+                print(f"{mod}: new, and unpublished until a catalog carries it")
             have = reg["modules"].setdefault(mod, {}).setdefault(kind, [])
             new = [k for k in x["keys"] if k not in have]
             if new:

@@ -280,6 +280,9 @@ func (lib *soundLib) shareOf(module, name string, made *userMade) (string, strin
 	if n != nil && n.excluded(module) {
 		return "home", "Its instrument needs files of your own, and nothing for it is on the network."
 	}
+	if n != nil && n.unpublished(module) {
+		return "home", "Its instrument is not in the published catalog, so nothing made with it goes to other players. It stays with you and your own Pungs."
+	}
 	c := lib.metaOf(module, name)
 	if c.path == "" || c.modules {
 		return "", "" // (one its instrument wrote there itself is the instrument's: never offered, and nothing to say)

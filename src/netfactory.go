@@ -79,6 +79,9 @@ func (n *network) factoryOffer() []netLibraryItem {
 		if n.excluded(m.ID) {
 			continue // an emulator: not its sounds, and not their names either
 		}
+		if n.unpublished(m.ID) {
+			continue
+		}
 		ix := n.h.sounds.store.Index(m.ID)
 		banks := make([]string, 0, len(ix.Names))
 		for k := range ix.Names {

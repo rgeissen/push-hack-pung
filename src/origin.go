@@ -102,6 +102,9 @@ func (h *Host) stackShare(path string) (string, string) {
 			if n.excluded(m) {
 				return "home", "One of its instruments needs files of your own, and nothing for it is on the network."
 			}
+			if n.unpublished(m) {
+				return "home", "One of its instruments is not in the published catalog, so nothing made with it goes to other players. It stays with you and your own Pungs."
+			}
 		}
 	}
 	if n == nil || !n.seeder() {
