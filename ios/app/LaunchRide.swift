@@ -45,9 +45,9 @@ enum PungVersion {
 /// what this Pung brings, said once after an update (in the player's words; the release note's first lines)
 enum WhatsNew {
     static let lines: [(String, String)] = [
-        ("Save a rack as a stack", "⌘S, or Save in the Rack's bar. It goes to your other Pungs and opens in GarageBand, AUM and your Mac's Rack."),
-        ("Keys under the Rack", "Play the chosen chain from the screen, with every finger; the octave is kept."),
-        ("Your network, everywhere", "Switch the network or keeping in step on one Pung, and every Pung of yours follows."),
+        ("Take hold of what you see", "Drag an envelope's corner, a filter's point or a knob. Tap a switch, a list or a card."),
+        ("More of an instrument at once", "Add puts its compartments one under the other: drag their names into order, hide one with its cross."),
+        ("Panels in light mode", "They follow your mode. Under Appearance, choose the original faceplates or light ones."),
     ]
 }
 
@@ -88,7 +88,7 @@ struct LaunchRide: View {
                         Text("PUNG \(PungVersion.short)").font(.caption.monospaced().weight(.medium)).foregroundStyle(RackLook.muted)
                             .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 32).padding(.bottom, 24)
+                    .padding(.horizontal, 32).padding(.bottom, 11)
                 }
             }
         }
@@ -111,21 +111,29 @@ struct LaunchRide: View {
         .onAppear { UIAccessibility.post(notification: .announcement, argument: "Pung. \(words)") }
     }
 
+    /// the words under the logo, on one line exactly as wide as it (the brand's lockup: site/pung.css, .lockup): from the
+    /// P's stem to the G's edge, whatever the logo's size, so the space between the letters is what is left. Lettering of
+    /// the logo, drawn as it is, and said as one
     private func tagline(width: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            Text("OPEN")
-            Text(" · ").foregroundStyle(PungInk.dot)
-            Text("INSTRUMENT")
-            Text(" · ").foregroundStyle(PungInk.dot)
-            Text("NETWORK")
+        let size = width * 0.0345
+        return Canvas { ctx, box in
+            let letters = "OPEN · INSTRUMENT · NETWORK".map { c in
+                ctx.resolve(Text(String(c)).font(.system(size: size, weight: .semibold).width(.expanded))
+                    .foregroundStyle(c == "·" ? PungInk.dot : RackLook.muted))
+            }
+            let wide = letters.map { $0.measure(in: CGSize(width: 1000, height: 1000)).width }
+            let bear = size * 0.055   // (the room a letter has at its sides: the O and the K stand on the logo's edges)
+            let gap = (box.width + 2 * bear - wide.reduce(0, +)) / CGFloat(letters.count - 1)
+            var x = -bear
+            for (l, w) in zip(letters, wide) {
+                ctx.draw(l, at: CGPoint(x: x, y: box.height / 2), anchor: .leading)
+                x += w + gap
+            }
         }
-        .font(.system(size: max(13, width * 0.026), weight: .semibold).width(.expanded))
-        .tracking(max(13, width * 0.026) * 0.34)
-        .foregroundStyle(RackLook.muted)
-        .lineLimit(1).minimumScaleFactor(0.6)
-        .padding(.leading, width * 0.004)
+        .frame(width: width, height: size * 1.4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Open Instrument Network")
+        .accessibilityAddTraits(.isStaticText)
     }
 
     private var news: some View {
@@ -133,7 +141,7 @@ struct LaunchRide: View {
             Text("NEW IN THIS PUNG").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.soundInk)
             ForEach(WhatsNew.lines, id: \.0) { l in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(l.0).font(.headline)
+                    Text(l.0).font(.headline).fixedSize(horizontal: false, vertical: true)
                     Text(l.1).font(.subheadline).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -164,8 +172,10 @@ struct LaunchRide: View {
                 .contentTransition(.opacity)
         }
         .animation(.easeInOut(duration: 0.25), value: words)
+        .frame(minHeight: 44).contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words)
+        .accessibilityAddTraits(.isStaticText)   // (said, not pressed: a press anywhere goes on)
         .accessibilityIdentifier("launch.status")
     }
 
@@ -175,6 +185,8 @@ struct LaunchRide: View {
             // ("Ready · opening your Rack" is read, then it goes; after an update the news stays long enough to be read)
             var stay = still ? 0.3 : 0.9
             if case .update = moment { stay = 2.6 }
+            // (a UI test looks at the notice while it stands, not while it goes: ios/rack-uitests, testAnUpdateSaysWhatIsNew)
+            if ProcessInfo.processInfo.arguments.contains("-pung-ride-hold") { stay = 12 }
             try? await Task.sleep(for: .seconds(stay))
             leave()
         }

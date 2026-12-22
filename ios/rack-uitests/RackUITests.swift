@@ -18,7 +18,7 @@ final class RackUITests: XCTestCase {
         }
         // the ride, once per new Pung (LaunchRide.swift): a test names the start it plays
         if name.contains("FirstStart") { app.launchArguments += ["-pung-ride-first"] }
-        if name.contains("AnUpdate") { app.launchArguments += ["-pung-ride-update"] }
+        if name.contains("AnUpdate") { app.launchArguments += ["-pung-ride-update", "-pung-ride-hold"] }
         if name.contains("Light") { app.launchArguments += ["-pung-look", "light"] }
         XCUIDevice.shared.orientation = .portrait   // (whatever an earlier run left: a turned simulator draws half a window)
         app.launch()
