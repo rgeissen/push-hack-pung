@@ -495,10 +495,9 @@
 
   // ---- the chain chosen: its name, how it is played, its way from left to right, the panel of the device chosen, its level
   const KINDNAME = { midi_fx: "MIDI FX", instrument: "Sound", audio_fx: "Audio FX" };
-  // who made it, in a line (credits.js); in the list it stands under the name, and a press on it under the device's own
-  // name opens everybody who worked on it
+  // who made it, in a line (credits.js): in the list under each name; for the device chosen under its name, where a press
+  // opens everybody who worked on it
   const madeBy = (m) => (window.PungCredits && m ? PungCredits.text({ credits: m.credits, author: m.maker }) : "");
-  const makerOf = (d) => madeBy((S.mods || []).find((m) => m.module === d.module));
 
   function detail(c) {
     const d = S.sel.dev >= 0 ? c.devices[S.sel.dev] : null, none = !c.master && !(S.r.chains || []).length;
@@ -515,7 +514,7 @@
 
   function path(c) {
     const card = (d, i) => `<button class="rk-seg ${CLS[d.kind]}${S.sel.dev === i ? " on" : ""}${d.bypass ? " by" : ""}" data-seg="${i}" data-k="d${d.id}"${d.kind === "instrument" ? "" : ` draggable="true"`} data-dev="${d.id}" data-kind="${d.kind}" data-at="${i}" aria-pressed="${S.sel.dev === i}">
-      <span class="k">${KINDNAME[d.kind]}${d.bypass ? " · off" : ""}</span><b>${esc(d.name)}</b><small>${d.n < 0 ? "not loaded" : esc(makerOf(d))}</small></button>`;
+      <span class="k">${KINDNAME[d.kind]}${d.bypass ? " · off" : ""}</span><b>${esc(d.name)}</b>${d.n < 0 ? "<small>not loaded</small>" : ""}</button>`;
     const plus = (kind, cls, words) => `<button class="rk-plus ${cls}" data-plus="${kind}" data-k="p${kind}" aria-label="Add ${words}"><b>+</b>${KINDNAME[kind]}</button>`;
     const of = (k) => c.devices.map((d, i) => [d, i]).filter(([d]) => d.kind === k).map(([d, i]) => card(d, i));
     const ar = '<span class="rk-arrow" aria-hidden="true">→</span>';

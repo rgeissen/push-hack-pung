@@ -432,7 +432,6 @@ private fun UnitPath(store: RackStore, chain: RackChain, height: Dp, narrow: Boo
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 KindDot(d.kind); Say(d.name, Type.subheadline.weight(500), lines = 2, decoration = if (d.bypass) TextDecoration.LineThrough else null)
             }
-            if (full) CreditWords(store.module(d.module), 2)
         }
     }
     if (chain.instrument != null) plus(RackKind.Midi)
@@ -460,7 +459,7 @@ private fun SoundTile(d: RackDevice, module: RackModule?, height: Dp, tile: Dp, 
             if (full) Say("SOUND", Type.monoStrong, l.soundInk, lines = 1)
             Say(d.name, if (full) Type.headline else Type.subheadline.weight(600), lines = 2)
             if (!d.sound.isNullOrEmpty()) Say(d.sound, Type.caption, l.soft, lines = if (full) 2 else 1)
-            if (height >= 120.dp) CreditWords(module, 2)
+            if (height >= 150.dp) CreditWords(module)
         }
     }
 }

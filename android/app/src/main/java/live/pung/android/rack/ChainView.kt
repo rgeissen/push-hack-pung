@@ -119,7 +119,7 @@ fun ChainDetail(store: RackStore, chain: RackChain, adding: (AddTarget) -> Unit,
             val path: @Composable () -> Unit = {
                 AddButton(RackKind.Midi, "Add a MIDI FX") { adding(AddTarget(chain.id, RackKind.Midi)) }
                 chain.devices.forEachIndexed { i, d -> key(d.id) {
-                    DeviceCard(store, chain, d, i, if (phone) null else store.module(d.module), d.id == device?.id, { shown = d.id; sounds = false }) { shown = d.id; sounds = true }
+                    DeviceCard(store, chain, d, i, d.id == device?.id, { shown = d.id; sounds = false }) { shown = d.id; sounds = true }
                     if (i < chain.devices.size - 1) Sym(Icons.AutoMirrored.Outlined.ArrowForward, 18.dp, l.muted)
                 } }
                 if (chain.instrument == null) AddButton(RackKind.Sound, "Choose a Sound") { adding(AddTarget(chain.id, RackKind.Sound)) }
@@ -150,17 +150,17 @@ private fun AddButton(k: RackKind, words: String, on: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeviceCard(store: RackStore, chain: RackChain, d: RackDevice, i: Int, module: RackModule?, shown: Boolean, show: () -> Unit, sounds: () -> Unit) {
+private fun DeviceCard(store: RackStore, chain: RackChain, d: RackDevice, i: Int, shown: Boolean, show: () -> Unit, sounds: () -> Unit) {
     val l = look
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.then(if (module != null) Modifier.width(200.dp) else Modifier.widthIn(min = 110.dp, max = 200.dp)).heightIn(min = 76.dp).alpha(if (d.bypass) 0.55f else 1f)
+    Box(Modifier.widthIn(min = 110.dp, max = 200.dp).heightIn(min = 76.dp).alpha(if (d.bypass) 0.55f else 1f)
         .card(l, if (shown && d.kind == "instrument") l.soundBack else l.raise, 12.dp, if (shown) l.kind(d.kind) else l.line, if (shown) 2.dp else 1.dp)
         .combinedClickable(remember { MutableInteractionSource() }, null, onClickLabel = "Shows its panel", onLongClickLabel = "More", onLongClick = { menu = true }, onClick = show)
         .semantics(mergeDescendants = true) { selected = shown; role = Role.Button }) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
             Say(kindTitle(d.kind).uppercase(), Type.monoStrong, l.kind(d.kind))
             Say(d.name, Type.headline, decoration = if (d.bypass) TextDecoration.LineThrough else null)
-            CreditWords(module)
+            // (who made it stands under its name with its panel, below: StripCard)
         }
         PungMenu(menu, { menu = false }) { listOf(
             MenuItem("Sounds", Icons.AutoMirrored.Outlined.QueueMusic, on = sounds),

@@ -500,7 +500,7 @@ struct RackUnit: View {
                     ident(compactZone: false).frame(maxWidth: .infinity, alignment: .leading)
                     controls(full: true).frame(minWidth: 250).fixedSize(horizontal: true, vertical: false)
                 }
-                RackPathScroller { path(height: max(70, height - 112)).padding(.horizontal, 14) }.padding(.bottom, 6)
+                RackPathScroller { path(height: max(70, height - 130)).padding(.horizontal, 14) }.padding(.bottom, 6)
                     .opacity(silent ? 0.45 : 1)
             }
         }
@@ -674,7 +674,6 @@ struct RackUnit: View {
                     KindDot(kind: d.kind)
                     Text(d.name).font(.subheadline.weight(.medium)).strikethrough(d.bypass).fixedSize(horizontal: false, vertical: true)
                 }
-                if height >= 90 { CreditWords(module: store.module(d.module)) }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .frame(minWidth: 96, maxWidth: narrow ? 108 : 128, minHeight: min(height, height >= 90 ? height : 52), maxHeight: min(height, height >= 90 ? height : 52), alignment: .leading)
@@ -700,9 +699,9 @@ struct RackUnit: View {
                 }
                 Text(d.name).font(height >= 90 ? .headline : .subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 if let s = d.sound, !s.isEmpty { Text(s).font(.caption).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true) }
-                if height >= 120 { CreditWords(module: store.module(d.module)) }
+                if height >= 110 && !narrow || height >= 150 { CreditWords(module: store.module(d.module)) }
             }
-            .frame(minWidth: 90, alignment: .leading)
+            .frame(minWidth: 90, maxWidth: 190, alignment: .leading)   // (its words wrap: the picture has the room)
         }
         .padding(8)
         .frame(height: min(height, height >= 90 ? height : 52))

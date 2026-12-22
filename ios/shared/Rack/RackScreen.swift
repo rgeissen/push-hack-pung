@@ -400,8 +400,7 @@ struct ChainDetail: View {
         RackFlow(spacing: 10, lineSpacing: 10) {   // (every card in view: a long chain wraps to a second row)
                 addButton(.midi, "Add a MIDI FX")
                 ForEach(chain.devices) { d in
-                    DeviceCard(device: d, module: store.module(d.module),
-                               shown: d.id == device?.id)
+                    DeviceCard(device: d, shown: d.id == device?.id)
                         .onTapGesture { shown = d.id; sounds = false }
                         .contextMenu { deviceMenu(d) }
                     if d.id != chain.devices.last?.id { Image(systemName: "arrow.right").foregroundStyle(RackLook.muted).accessibilityHidden(true) }
@@ -507,17 +506,16 @@ struct StripCard: View {
 
 struct DeviceCard: View {
     let device: RackDevice
-    let module: RackModule?
     let shown: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(RackLook.kindTitle(device.kind).uppercased()).font(.caption.monospaced().weight(.semibold))
                 .foregroundStyle(RackLook.kind(device.kind))
             Text(device.name).font(.headline).strikethrough(device.bypass).fixedSize(horizontal: false, vertical: true)
-            CreditWords(module: module)
+            // (who made it stands under its name with its panel, below: StripCard)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(width: 200, alignment: .leading)
+        .frame(minWidth: 130, maxWidth: 200, alignment: .leading)
         .frame(minHeight: 76)
         .background(shown && device.kind == "instrument" ? RackLook.soundBack : RackLook.raise, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(shown ? RackLook.kind(device.kind) : RackLook.line, lineWidth: shown ? 2 : 1))

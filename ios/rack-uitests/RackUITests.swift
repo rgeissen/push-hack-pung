@@ -811,6 +811,7 @@ final class RackUITests: XCTestCase {
         app.buttons["section.appearance"].tap()   // (its line is the brightest there is in the dark)
         app.buttons["Dark"].firstMatch.tap()
         defer { app.buttons["section.appearance"].tap(); app.buttons["System"].firstMatch.tap(); sleep(1) }   // (kept, for the tests after this one)
+        openChains(false)   // (the bar has its map where the chain has the room; an earlier test may have left the list open)
         _ = stripOf("Amino")
         makersView()
         XCTAssertTrue(inPage("Add Filter & Amp").waitForExistence(timeout: 30), "the map of the compartments is not there")
@@ -906,6 +907,7 @@ final class RackUITests: XCTestCase {
                 shot("look the rack, faceplates light")
                 choose("Original faceplates")
                 shot("look the rack, faceplates as designed")
+                choose("Light faceplates")   // (as it begins, for the tests after this one)
             }
         }
         choose("System")
