@@ -1,0 +1,273 @@
+{
+ "_about": "What scripts/credits.py cannot read by itself, and nothing else: a maker with one spelling and an ordinary author line needs no entry. people: one spelling for each maker, with the others they go by. not_people: words that stand where a maker's name would. lines: author lines read by hand. instruments: an instrument read by hand; \"line\" is the author line it was read from, and a changed one stops the build. proposed: what an instrument's own README says and its author line does not; it is shown nowhere until the owner takes it (scripts/credits.py --confirm <id>). A credit is [name, role] or [name, role, what of it]. Roles: created, brought, refined, interface.",
+ "people": {
+  "Charles Vestal": [
+   "charlesvestal"
+  ],
+  "filliformes": [],
+  "Google": [],
+  "mestela": [
+   "Matt Estela"
+  ],
+  "Punk Labs": [
+   "Punk Labs LLC"
+  ],
+  "Emilie Gillet": [
+   "Émilie Gillet"
+  ],
+  "rgeissen": []
+ },
+ "not_people": [
+  "AI",
+  "gearmulator",
+  "TAL"
+ ],
+ "lines": {
+  "athousanddetails; voices after 606-Inspired-Synth-Drums (Matthew Fecher / AudioKit Pro)": [
+   [
+    "athousanddetails",
+    "created"
+   ],
+   [
+    "Matthew Fecher",
+    "created",
+    "the voices they follow"
+   ]
+  ],
+  "athousanddetails; circuit models from the TR-808 service notes and Werner/Abel/Smith; rim shot transcribed from sc808 (Yoshinosuke Horiuchi / Sam Aaron, Sonic Pi)": [
+   [
+    "athousanddetails",
+    "created"
+   ],
+   [
+    "Yoshinosuke Horiuchi",
+    "created",
+    "the rim shot"
+   ],
+   [
+    "Sam Aaron",
+    "created",
+    "the rim shot"
+   ]
+  ],
+  "athousanddetails; after Wavetable by Roland Rabien (FigBug)": [
+   [
+    "Roland Rabien",
+    "created"
+   ],
+   [
+    "athousanddetails",
+    "brought"
+   ]
+  ]
+ },
+ "instruments": {
+  "clap": {
+   "line": "charlesvestal, Chris Johnson (Airwindows)",
+   "credits": [
+    [
+     "Chris Johnson",
+     "created"
+    ],
+    [
+     "Charles Vestal",
+     "brought"
+    ]
+   ],
+   "evidence": "The effects are Airwindows, by Chris Johnson; the module plays them (its description)."
+  },
+  "vivace": {
+   "line": "rgeissen (Pung module), on GPLv3 open-source synthesis code",
+   "credits": [
+    [
+     "rgeissen",
+     "brought"
+    ]
+   ],
+   "note": "on GPLv3 open-source synthesis code",
+   "evidence": "native/vivace/licenses/NOTICE.txt: what it stands on is named there and nowhere else (its licence)."
+  },
+  "dragonfly-hall": {
+   "line": "bradcoomber",
+   "credits": [
+    [
+     "Michael Willis",
+     "created"
+    ],
+    [
+     "Rob van den Berg",
+     "created"
+    ],
+    [
+     "bradcoomber",
+     "brought"
+    ]
+   ],
+   "evidence": "README: \"A port of Dragonfly Hall Reverb by Michael Willis\"; \"Dragonfly Reverb by Michael Willis & Rob van den Berg (GPL-3.0)\""
+  },
+  "model-72": {
+   "line": "sd88me",
+   "credits": [
+    [
+     "Idle Foundry",
+     "created"
+    ],
+    [
+     "sd88me",
+     "brought"
+    ]
+   ],
+   "evidence": "README: \"Model-72 is a port of CA-72, Idle Foundry's free, open-source software\""
+  },
+  "plank": {
+   "line": "legsmechanical",
+   "credits": [
+    [
+     "Punk Labs",
+     "created"
+    ],
+    [
+     "legsmechanical",
+     "brought"
+    ]
+   ],
+   "evidence": "README: \"a port of Punk Labs' OneTrick CHONK (GPL-3.0-or-later)\""
+  },
+  "hatchet": {
+   "line": "legsmechanical",
+   "credits": [
+    [
+     "legsmechanical",
+     "created"
+    ],
+    [
+     "Punk Labs",
+     "created",
+     "the string model"
+    ]
+   ],
+   "evidence": "README: \"its strings derived from Punk Labs' OneTrick CHONK (GPL-3.0-or-later)\""
+  },
+  "hatchet-amp": {
+   "line": "legsmechanical",
+   "credits": [
+    [
+     "legsmechanical",
+     "created"
+    ],
+    [
+     "Guitarix",
+     "created",
+     "the tube, tone-stack and cabinet models"
+    ]
+   ],
+   "evidence": "README: \"from Guitarix's tube, tone-stack and cabinet models\""
+  },
+  "freak": {
+   "line": "handcraftedcc",
+   "credits": [
+    [
+     "handcraftedcc",
+     "created"
+    ],
+    [
+     "Emilie Gillet",
+     "created",
+     "the synthesis core (Plaits)"
+    ]
+   ],
+   "evidence": "README: \"built on Mutable Instruments Plaits core DSP\""
+  },
+  "bizar": {
+   "line": "AI & Klaine",
+   "credits": [
+    [
+     "Klaine",
+     "created"
+    ],
+    [
+     "Emilie Gillet",
+     "created",
+     "several engines (Plaits)"
+    ]
+   ],
+   "evidence": "README: \"Several engines are adapted from Emilie Gillet's Plaits (MIT)\""
+  },
+  "palette": {
+   "line": "filliformes",
+   "credits": [
+    [
+     "filliformes",
+     "created"
+    ],
+    [
+     "Emilie Gillet",
+     "created",
+     "parts of the DSP (Clouds, Warps)"
+    ]
+   ],
+   "evidence": "README: \"Built on MIT-licensed DSP from Mutable Instruments (Clouds, Warps)\""
+  },
+  "sophie": {
+   "line": "mestela",
+   "credits": [
+    [
+     "mestela",
+     "created"
+    ],
+    [
+     "soejrd",
+     "created",
+     "code adapted from digisophie"
+    ]
+   ],
+   "evidence": "README: \"adapted from soejrd/digisophie, MIT\""
+  },
+  "dissolver": {
+   "line": "filliformes",
+   "credits": [
+    [
+     "filliformes",
+     "created"
+    ],
+    [
+     "Paul Nasca",
+     "created",
+     "the spectral algorithms (PaulXStretch)"
+    ]
+   ],
+   "evidence": "README: \"Spectral algorithms derived from PaulXStretch (Nasca/Xenakios/Chappell)\""
+  },
+  "structor": {
+   "line": "filliformes",
+   "credits": [
+    [
+     "filliformes",
+     "created"
+    ],
+    [
+     "Chris Johnson",
+     "created",
+     "the Isolator3 filter"
+    ]
+   ],
+   "evidence": "README: \"Isolator3 filter: Based on Airwindows Isolator3 by Chris Johnson (MIT)\""
+  },
+  "euclidrum": {
+   "line": "filliformes",
+   "credits": [
+    [
+     "filliformes",
+     "created"
+    ],
+    [
+     "handcraftedcc",
+     "created",
+     "the Euclidean engine (Eucalypso)"
+    ]
+   ],
+   "evidence": "README: \"Euclidean engine based on Eucalypso by handcraftedcc\""
+  }
+ },
+ "proposed": {}
+}

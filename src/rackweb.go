@@ -58,7 +58,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 			Name   string `json:"name"`
 			Kind   string `json:"kind"`
 			Tags   string `json:"tags,omitempty"`
-			Maker  string `json:"maker,omitempty"` // who made it (and brought it over), as its module.json says
+			Maker  string `json:"maker,omitempty"` // who made it (and brought it over), credits.go
 		}
 		seen := map[string]bool{}
 		var out []mod
@@ -79,7 +79,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 		}
 		makers := map[string]string{}
 		for _, m := range scanModules(h.modulesDir) {
-			makers[m.ID] = m.Author
+			makers[m.ID] = h.mods.madeBy(m.ID, m.Author)
 		}
 		for i := range out {
 			out[i].Maker = makers[out[i].Module]

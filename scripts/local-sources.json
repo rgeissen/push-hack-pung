@@ -2,7 +2,8 @@
  "schwung-je8086": {
   "path": "../schwung-je8086",
   "why": "rgeissen's fork, branch remote-ui: the JP-8000 front panel as the module's web page, the modulation lever, and live_mod (each voice's cutoff from the H8S's ASIC writes); not upstream yet",
-  "github_repo": "rgeissen/schwung-je8086"
+  "github_repo": "rgeissen/schwung-je8086",
+  "credit": "refined"
  },
  "schwung-jv880": {
   "path": "../schwung-jv880",
@@ -17,7 +18,8 @@
  "schwung-surge": {
   "path": "../schwung-surge",
   "why": "rgeissen's fork, branch pung-modulation: the modulation map, routes and live modulation (mod_map, mod_set, live_mod) for Pung's ASSIGN; proposed upstream",
-  "github_repo": "rgeissen/schwung-surge"
+  "github_repo": "rgeissen/schwung-surge",
+  "credit": "refined"
  },
  "amino": {
   "path": "../pung-forks/amino",

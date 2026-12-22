@@ -54,7 +54,8 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 ## What a module is
 
 - **`module.json`**: `id`, `name`, `abbrev`, `version`, `description`, `author` (the maker: who wrote the
-  instrument, and who brought it over where that is someone else, as "Emilie Gillet (port: yourname)";
+  instrument, and who brought it over where that is someone else, as "Emilie Gillet (port: yourname)"),
+  `credits` where that line does not say it all (who did what: the format document, "Makers and sources";
   Pung shows it with the instrument wherever it is shown), `dsp` (the plugin
   file), `api_version` (2), and `capabilities` with `component_type`: `sound_generator`, `audio_fx` or
   `midi_fx`. Optional `assets`: what the player brings (each an object: `path` inside the module's

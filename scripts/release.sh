@@ -39,6 +39,9 @@ done
 # them at its first start (src/paramtable.go: where a module answers no controls, its table's stand in)
 python3 scripts/catalog-params.py "$CATALOG_DIR" || { echo "the parameter tables could not be named (make params)" >&2; exit 1; }
 
+# who made each instrument, in which role (scripts/credits.py)
+python3 scripts/credits.py "$CATALOG_DIR" || { echo "the credits could not be read" >&2; exit 1; }
+
 rm -rf dist && mkdir -p dist/pung/catalog/modules dist/seed
 cp -R "$CATALOG_DIR/params" dist/pung/catalog/params
 cp pung livedevice.so restart-live.sh hack.json LICENSE THIRD_PARTY_LICENSES.md dist/pung/

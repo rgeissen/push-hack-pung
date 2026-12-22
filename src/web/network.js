@@ -336,7 +336,7 @@
     if (v.asked !== undefined) { B.asked = v.asked; B.answered = v.answered; }
     B.rest = v.rest || 0; // what the certified filter is keeping out of this list
     B.gen = (v.index || {}).gen;
-    const rows = (v.objects || []).filter((o) => !B.maker || o.by === B.maker);
+    const rows = (v.objects || []).filter((o) => !B.maker || o.by === B.maker || (o.credits || []).some((c) => c.name === B.maker));
     B.pages.set(Math.floor(offset / PAGE), rows);
     // (pung.live: which of these the player's own Pungs hold already is asked once, and said in their rows)
     if (PUBLIC && SRC && SRC.gets && SRC.gets.seen) SRC.gets.seen(rows);

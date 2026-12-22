@@ -246,6 +246,28 @@ described by how far it goes:
 An instrument is made by its **maker**: whoever wrote it, and whoever brought it into a module format. A
 maker is named with the instrument wherever it is shown, and the instrument keeps its maker's licence.
 
+What each did is a role, and no role stands above another. One maker can have several, and several makers one:
+
+| Role | What it is |
+|---|---|
+| `created` | The engine, or the design it stands on |
+| `brought` | Brought it into a module format |
+| `refined` | Changed how it sounds or plays |
+| `interface` | Designed its screens |
+
+An instrument says so in its `module.json`, with `of` where a part is meant and not the whole:
+
+```json
+"credits": [
+  {"name": "Emilie Gillet", "roles": ["created"]},
+  {"name": "Mara Lind", "roles": ["brought", "interface"]},
+  {"name": "Jo Beck", "roles": ["created"], "of": "the filter"}
+]
+```
+
+Without it, Pung's catalog reads the roles from the `author` line ("Emilie Gillet (port: Mara Lind)"). Building
+and packaging a module earns no credit, and a credit is not a permission: the licence says what may be done.
+
 A module reaches a platform from a **source**: where modules come from. A source is a catalogue, a
 module format, or both. The engine's five layers are the same whatever the source, and a platform that knows
 a source plays its modules as they are, built for the machine it runs on.

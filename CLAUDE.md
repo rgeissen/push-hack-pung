@@ -1269,7 +1269,7 @@ commercial decisions (who sells, the payment partner) are not raised again until
   it happens to know, as every Pung up to 0.16.1 does.
 - **A maker's name is the account's, one for all its Pungs and nobody else's** (`docs/OPEN-NETWORK.md`, "A name is
   one account's"; the site's `account/maker.go`, core's `rename`, `NickSet`, `nameUnsaid`). The names kept back are
-  `site/account/reserved_makers.txt`, written by `reserved.py` from the site's `makers.json` and its own few (the
+  `site/account/reserved_makers.txt`, written by `reserved.py` from core's credits (`scripts/credits.py`) and its own few (the
   makers pung.live's seeder carries): **a maker newly carried by the seeder is added there**, and given to their
   account by an admin when they come (`POST /v1/admin/maker`). **Going live: the account service first, then the
   index** (it honours a credit only from a membership the account service marked), then any Pung.
@@ -1578,6 +1578,17 @@ this network by letting pung core participate as a client."*
   sentence above the grid, nothing on the front page. The "Pung native" filter that stood among Installed
   and Custom interface is that group's second button now. A third source (a module from the network, a
   port built from upstream) is a third button, not a badge.
+- **Who made an instrument is read in one place** (the owner, 2026-12-22: "a catalogue/index that is automatically
+  maintained - and make sure that all relevant code items are using this catalogue"): `scripts/credits.py` writes
+  `"credits"` (a name and its roles: `created`, `brought`, `refined`, `interface`; roles, not levels) into every entry
+  of the catalog, at its build and again before it is signed. **Nothing else reads an `author` line**: Pung
+  (`src/credits.go`), its page (`whoMade` in `modules.js`), pung.live (`made_by` in `site/build.py`) and the account's
+  reserved names take the credits. A new instrument needs nothing where its author line is an ordinary one; a line
+  that cannot be read stops the build and gets its reading in `scripts/credits.json`. What an instrument's own README
+  says beyond its author line goes under `proposed` there and is shown nowhere until the owner takes it (`credits.py
+  --confirm <id>`). A screen file is `rgeissen`'s unless it says `// Interface: <name>` in its head; a fork of ours
+  counts as `refined` only where `local-sources.json` says `"credit": "refined"` (Surge, JE-8086: the others only
+  answer readings). `scripts/credits_test.py`; `credits.py --report build/catalog` lists it all.
 - **Maker, source, format** (the owner's word, 2026-11-29, after Schwung's author declined a shared format:
   "sound layer is independent to schwung - schwung is one engine sound source - more can come"; "i would
   like to credit more the sound module creators - to me schwung is just a distribution channel and a format

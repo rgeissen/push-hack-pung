@@ -84,6 +84,10 @@ if not os.path.exists(cat_path):
 else:
     built_after("build/catalog/catalog.json", "native", "scripts/recipes", "scripts/catalog-policy.json",
                 "scripts/module-revisions.json")
+    # (release.sh and publish-catalog.sh write the credits afresh: here only that every line can be read)
+    import subprocess as _sp
+    if _sp.run([sys.executable, os.path.join(ROOT, "scripts/credits.py"), "--check", "build/catalog"], cwd=ROOT).returncode:
+        problems.append("an instrument's credits cannot be read (scripts/credits.py --check build/catalog)")
     mods = json.load(open(cat_path))["modules"]
     own = f"https://github.com/{REPO}"
     for mod in mods:
