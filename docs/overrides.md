@@ -282,7 +282,8 @@ which words lost.
 
 A custom screen is the instrument; Pung's default pages (every page without a screen of its own: its
 cells, knobs, enum boxes, and the envelopes, filters, LFOs and mixers it recognizes) are drawn in Pung's
-grey unless the screen file says how its instrument looks:
+grey unless the screen file says how its instrument looks. **This is a Push's display**: a window, the Rack and the apps
+draw Pung's own pages alike for every instrument, light or dark as the player has it (`light`, above, is what they read):
 
 ```js
 push.theme({ ground: "#d4740f", panel: "#2a221d", ink: "#2b1606", dim: "#5a2e08", rule: "#a85a0b",

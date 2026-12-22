@@ -96,7 +96,8 @@ Go one step at a time, look at the gallery, and stop where the next step would a
 
 1. **Nothing.** Pung builds pages from the module's parameters and draws its own live pictures for the
    envelopes, filters, LFOs and mixers it recognizes among the keys.
-2. **A theme** (`push.theme`): the module's own ground, ink and knob style on Pung's pages. Every module
+2. **A theme** (`push.theme`): the module's own ground, ink and knob style on Pung's pages, on a Push's
+   display (windows, the Rack and the apps draw those pages alike for every instrument). Every module
    should have one, an effect as much as an instrument; it is four lines. Keep `accent` apart from
    the slot's colour, which means "touched" (orange in the gallery; another device has another): an
    accent close to it makes every knob look touched.

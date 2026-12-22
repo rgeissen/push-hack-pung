@@ -45,9 +45,10 @@ enum PungVersion {
 /// what this Pung brings, said once after an update (in the player's words; the release note's first lines)
 enum WhatsNew {
     static let lines: [(String, String)] = [
-        ("Take hold of what you see", "Drag an envelope's corner, a filter's point or a knob. Tap a switch, a list or a card."),
-        ("More of an instrument at once", "Add puts its compartments one under the other: drag their names into order, hide one with its cross."),
-        ("Panels in light mode", "They follow your mode. Under Appearance, choose the original faceplates or light ones."),
+        ("Sextant, a new instrument", "Six-operator FM with 32 algorithms and 38 sounds of its own."),
+        ("Who made it", "Every instrument names its makers. Press the line to see everyone who worked on it."),
+        ("In the light", "Instruments turn light with your mode. Appearance has the original faceplates too."),
+        ("Run in background", "Switch it on in Setup and Pung plays on when you leave it."),
     ]
 }
 

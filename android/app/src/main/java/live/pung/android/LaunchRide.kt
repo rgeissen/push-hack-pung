@@ -43,9 +43,10 @@ sealed interface LaunchMoment {
 
 /** what this Pung brings, said once after an update (in the player's words) */
 private val NEWS = listOf(
-    "Take hold of what you see" to "Drag an envelope's corner, a filter's point or a knob. Tap a switch, a list or a card.",
-    "More of an instrument at once" to "Add puts its compartments one under the other: drag their names into order, hide one with its cross.",
-    "Panels in light mode" to "They follow your mode. Under Appearance, choose the original faceplates or light ones.")
+    "Sextant, a new instrument" to "Six-operator FM with 32 algorithms and 38 sounds of its own.",
+    "Who made it" to "Every instrument names its makers. Press the line to see everyone who worked on it.",
+    "In the light" to "Instruments turn light with your mode. Appearance has the original faceplates too.",
+    "Run in background" to "Switch it on in Setup and Pung plays on when you leave it.")
 
 @Composable
 fun LaunchRide(moment: LaunchMoment, store: RackStore, at: Double? = null, done: () -> Unit) {
