@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- scripts/draw-shots.html: the instruments' pictures drawn as a window draws them (scripts/draw-shots.py opens this and keeps
+     what it is sent). Every frame is replayed by the same code a window and the Rack have, src/web/panel.js. -->
+<meta charset="utf-8">
+<title>Pung: the instruments' pictures</title>
+<link rel="stylesheet" href="/repo/src/web/fonts/faces.css">
+<script src="/repo/src/web/panel.js"></script>
+<script>
+// draw: every picture, dark and light, sent back as a PNG; says "ok", or what went wrong
+window.draw = async () => {
+  const bad = [], faces = Object.assign({}, await (await fetch("/shots/faces.json")).json(), { look: "strip" }), jobs = await (await fetch("/jobs")).json();
+  await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "IBM Plex Mono"', '500 12px "Plus Jakarta Sans"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"', '700 15px "Archivo"'].map((f) => document.fonts.load(f)));
+  for (const j of jobs) {
+    try {
+      const msg = await (await fetch(`/shots/${j.id}/${j.name}.json`)).json();
+      for (const light of [false, true]) {
+        const cv = document.createElement("canvas");
+        cv.width = j.w; cv.height = Math.round(j.w / 6);
+        const R = PungPanel.replayer(faces);
+        R.light(light, false);
+        R.frame(cv.getContext("2d"), msg, j.w / 960, 960, 160);
+        const b = await new Promise((r) => cv.toBlob(r, "image/png"));
+        const a = await fetch(`/put/${j.id}/${j.name}${light ? "-light" : ""}.png`, { method: "PUT", body: b });
+        if (!a.ok) throw new Error("not kept");
+      }
+    } catch (e) { bad.push(`${j.id}/${j.name}: ${(e && e.message) || e}`); }
+  }
+  return bad.length ? bad.length + " not drawn: " + bad.slice(0, 5).join("; ") : "ok";
+};
+</script>

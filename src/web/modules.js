@@ -375,7 +375,7 @@
 
   function badges(x) {
     const out = [];
-    if (customOf(x)) out.push(`<span class="tag iface" title="It opens on a front panel of its own, drawn in its own design language: the same on a Push, in Live's device chain and in a plug-in's window">Custom interface</span>`);
+    if (customOf(x)) out.push(`<span class="tag iface" title="It opens on a front panel of its own, drawn in its own design language, in Live, in a plug-in's window and in the Pung Rack">Custom interface</span>`);
     if (x.license && x.license.spdx) out.push(`<span class="tag" title="Licence: ${esc(x.license.from || "")}">${esc(shortLicence(x.license.spdx))}</span>`);
     if (x.license && x.license.noncommercial) out.push(`<span class="tag" title="May not be sold or used commercially">Non-commercial</span>`);
     if (needsFiles(x)) out.push(`<span class="tag need" title="${esc(needText(x))}">${x.installed && !x.assets_ready ? "ROM missing" : "Needs ROM"}</span>`);
@@ -545,9 +545,7 @@
   // them (the dock, player.js). The page opens on one of Pung's own instruments, its screen large: on pung.live
   // the site's own picture and film of it, with a sound in it (data-hero), on a deployment its front panel.
   const FINDER = () => window.PungFinder || null;
-  // (a deployment has the five pictures itself, src/web/hero/; the films are pung.live's alone)
   const HEROFILMS = String(document.body.dataset.hero || "");
-  const HEROPICS = HEROFILMS || (PUBLIC ? "" : "/hero/");
   const H = { at: "", counts: null, asked: false };
   function askCounts() {
     if (H.asked || !FINDER() || !FINDER().presetCounts) return;
@@ -565,7 +563,7 @@
     if (!tb || !own.length || !plain || MOVE || SIDE.on) { if (box) box.hidden = true; return; }
     if (!box) {
       box = document.createElement("section");
-      box.id = "mod-hero"; box.className = "lx-hero lx-stage";
+      box.id = "mod-hero"; box.className = "lx-hero lx-stage"; box.dataset.dark = ""; // (its stage is dark on every page, and so are its pictures: lit.js)
       tb.parentNode.insertBefore(box, tb);
       box.addEventListener("click", (e) => {
         const b = e.target.closest("[data-hero],[data-hear],[data-open]");
@@ -582,7 +580,7 @@
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     const t = TYPE[x.component_type] || { label: "" };
-    const pic = (r) => (HEROPICS ? `${HEROPICS}${encodeURIComponent(r.id)}.png` : shotURL(r, shotsOf(r).panel));
+    const pic = (r) => shotURL(r, shotsOf(r).panel);
     const first = String(x.description || "").split(":")[0].split(" (")[0];
     box.innerHTML = `<div class="lx-hero-top">
         <div class="lx-hero-copy">
@@ -594,11 +592,10 @@
             <span class="has">${presetsOf(x) ? `${presetsOf(x)} presets in the network` : needsFiles(x) ? "its sounds are your own firmware's" : ""}</span></div>
         </div>
         <div class="lx-hero-pick" role="group" aria-label="Pung's own instruments"><p class="kicker">Written for Pung</p>
-          ${own.map((r) => `<button type="button" data-hero="${esc(r.id)}" aria-pressed="${r.id === x.id}"><img src="${pic(r)}" alt="" onerror="this.src='${shotURL(r, shotsOf(r).panel)}'; this.onerror=null">${esc(r.name)}</button>`).join("")}
+          ${own.map((r) => `<button type="button" data-hero="${esc(r.id)}" aria-pressed="${r.id === x.id}"><img src="${pic(r)}" alt="">${esc(r.name)}</button>`).join("")}
         </div>
       </div>
-      <div><div class="lx-screen"><img src="${pic(x)}" alt="${esc(x.name)}'s screen" onerror="this.src='${shotURL(x, shotsOf(x).panel)}'; this.onerror=null">${HEROFILMS ? `<video src="${HEROFILMS}${encodeURIComponent(x.id)}.mp4" muted loop playsinline autoplay aria-hidden="true" onerror="this.remove()"></video>` : ""}</div>
-        <div class="lx-encoders" aria-hidden="true">${"<i></i>".repeat(8)}</div></div>`;
+      <div><div class="lx-screen"><img src="${pic(x)}" alt="${esc(x.name)}'s screen">${HEROFILMS ? `<video src="${HEROFILMS}${encodeURIComponent(x.id)}.mp4" muted loop playsinline autoplay aria-hidden="true" onerror="this.remove()"></video>` : ""}</div></div>`;
   }
 
   function catLabel(x) {
@@ -794,11 +791,10 @@
     if (!sh.panel) {
       // Pung's own pages for it: its controls, eight to a page
       return (sh.pages || []).map((p, i) => ({ file: p.file, label: p.label || "Page " + (i + 1),
-        note: i ? "A page of its controls." : "What the instrument shows when its device opens: its first eight controls, in Pung's own view." }));
+        note: i ? "A page of its controls." : "What the instrument opens on: its first eight controls, drawn by Pung." }));
     }
-    const l = [{ file: sh.panel, label: "Front panel", note: "What the instrument shows when its device opens. The row along its foot is its eight controls." }];
-    if (sh.segments) l.push({ file: sh.segments, label: "Segment mode", note: "The panel's sections, each named: the eight controls play the one chosen." });
-    (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "A page of its own." }));
+    const l = [{ file: sh.panel, label: "Front panel", note: "What the instrument opens on: its own panel, eight controls under it, and its parts as tabs along the foot." }];
+    (sh.pages || []).forEach((p) => l.push({ file: p.file, label: p.label, note: "One of its compartments." }));
     return l;
   }
   function facesSection(x) {

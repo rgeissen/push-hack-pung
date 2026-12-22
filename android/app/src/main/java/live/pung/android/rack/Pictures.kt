@@ -26,23 +26,26 @@ import live.pung.android.Faceplates
 import live.pung.android.Pung
 import org.json.JSONObject
 
+/** how a picture stands on the page: dark; on a light page (what Pung draws light, a maker's panel as it was made); there with the faceplates light too */
+enum class PictureLight { Dark, Page, All }
+
 object RackPictures {
     private var index: JSONObject? = null
     private val lock = Mutex()
     // (1920 by 320 is 2.4 MB: about thirty in memory, more than any list shows at once)
     private val kept = object : LruCache<String, ImageBitmap>(72 shl 20) { override fun sizeOf(k: String, v: ImageBitmap) = v.width * v.height * 4 }
 
-    private fun key(module: String, lit: Boolean) = if (lit) "$module lit" else module
-    fun now(module: String, lit: Boolean): ImageBitmap? = kept.get(key(module, lit))
+    private fun key(module: String, light: PictureLight) = "$module ${light.name}"
+    fun now(module: String, light: PictureLight): ImageBitmap? = kept.get(key(module, light))
 
-    suspend fun image(module: String, lit: Boolean): ImageBitmap? = now(module, lit) ?: withContext(Dispatchers.IO) {
+    suspend fun image(module: String, light: PictureLight): ImageBitmap? = now(module, light) ?: withContext(Dispatchers.IO) {
         val idx = lock.withLock { index ?: Pung.call("GET", "/screens/index.json").takeIf { it.ok }?.json?.also { index = it } } ?: return@withContext null
         val e = idx.optJSONObject(module) ?: return@withContext null
         val file = e.optString("panel").ifEmpty { e.optJSONArray("pages")?.optJSONObject(0)?.optString("file") ?: "" }
         if (file.isEmpty()) return@withContext null
-        val r = Pung.call("GET", "/screens/$module/$file" + if (lit) "?light=1" else "")
+        val r = Pung.call("GET", "/screens/$module/" + when (light) { PictureLight.Dark -> file; PictureLight.Page -> file.removeSuffix(".png") + "-light.png"; PictureLight.All -> "$file?light=1" })
         if (!r.ok) return@withContext null
-        BitmapFactory.decodeByteArray(r.body, 0, r.body.size)?.asImageBitmap()?.also { kept.put(key(module, lit), it) }
+        BitmapFactory.decodeByteArray(r.body, 0, r.body.size)?.asImageBitmap()?.also { kept.put(key(module, light), it) }
     }
 }
 
@@ -50,10 +53,10 @@ object RackPictures {
 @Composable
 fun RackPicture(module: String, modifier: Modifier = Modifier) {
     val l = look
-    val lit = !l.dark && Faceplates.light
-    val image by produceState(RackPictures.now(module, lit), module, lit) { value = RackPictures.now(module, lit) ?: RackPictures.image(module, lit) }
+    val light = if (l.dark) PictureLight.Dark else if (Faceplates.light) PictureLight.All else PictureLight.Page
+    val image by produceState(RackPictures.now(module, light), module, light) { value = RackPictures.now(module, light) ?: RackPictures.image(module, light) }
     Canvas(modifier.aspectRatio(6f).clip(RoundedCornerShape(5.dp)).clearAndSetSemantics { }) {
-        drawRect(if (lit) l.raise else l.screen)
+        drawRect(if (light == PictureLight.Dark) l.screen else l.raise)
         image?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.High) }
     }
 }

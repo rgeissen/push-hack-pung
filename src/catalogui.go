@@ -45,6 +45,10 @@ type uiPictures struct {
 	Segments string          `json:"segments,omitempty"`
 	Pages    []uiPicturePage `json:"pages,omitempty"`
 	Default  string          `json:"default,omitempty"`
+	// Look: what they are drawn in ("strip": what a window, the Rack and the apps show); Light: each has another beside
+	// it for a light page, <name>-light.png (scripts/draw-shots.py)
+	Look  string `json:"look,omitempty"`
+	Light bool   `json:"light,omitempty"`
 }
 
 type uiPicturePage struct {

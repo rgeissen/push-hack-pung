@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // The pictures the Modules page shows of a module's own interface (its card
@@ -49,6 +51,7 @@ func neutralValues(cm *compMeta) map[string]string {
 	if cm == nil {
 		return out
 	}
+	out["preset_name"] = "Init" // (a sound with nothing in it, and called that)
 	for k, m := range cm.Params {
 		switch {
 		case m.ReadOnly || m.Type == "string" || m.Type == "file" || m.Type == "canvas":
@@ -57,11 +60,16 @@ func neutralValues(cm *compMeta) map[string]string {
 		case m.Type == "enum":
 			out[k] = "0"
 		case k == "preset" || k == "performance":
-			out[k] = strconv.FormatFloat(m.Min, 'f', -1, 64)
+			out[k] = strconv.FormatFloat(math.Max(m.Min, 0), 'f', -1, 64)
 		case m.Type == "int":
 			out[k] = strconv.Itoa(int(math.Round((m.Min + m.Max) / 2)))
 		case m.Max > m.Min:
 			out[k] = strconv.FormatFloat((m.Min+m.Max)/2, 'f', -1, 64)
+		}
+	}
+	for _, k := range []string{"preset", "performance"} { // (its default can be "none": -1)
+		if strings.HasPrefix(out[k], "-") {
+			out[k] = "0"
 		}
 	}
 	return out
@@ -73,50 +81,92 @@ type cardShotPage struct {
 }
 
 type cardShotIndex struct {
-	Panel    string         `json:"panel,omitempty"`
-	Segments string         `json:"segments,omitempty"`
-	Pages    []cardShotPage `json:"pages,omitempty"`
+	Panel string         `json:"panel,omitempty"`
+	Pages []cardShotPage `json:"pages,omitempty"`
 	// Default: a module without a front panel of its own: the first of the
 	// pages Pung draws for it (Pages: the first few)
 	Default string `json:"default,omitempty"`
+	// Look: what the pictures are drawn in: "strip", the one every window, the Rack and the apps have (strip.go). A
+	// catalog and the website refuse pictures of another (scripts/catalog-ui.py, the site's build.py)
+	Look string `json:"look"`
+	// Light: every picture has one for a light page beside it, "<name>-light.png"
+	Light bool `json:"light"`
 }
 
-// cardShotDefaultPages: how many of a module's default pages are drawn (they
-// are alike: its controls, eight to a page)
-const cardShotDefaultPages = 4
+// how many of a module's pictures are kept: the compartments of one with screens of its own, and the first pages of one
+// that Pung draws (they are alike: its controls, eight to a page)
+const (
+	cardShotComps        = 24
+	cardShotDefaultPages = 4
+)
 
-// TestCardShots draws them (make screens): PUNG_CARD_SHOTS=<out dir> gets
-// <id>/panel.png (the front panel's first page), <id>/segments.png (its
-// sections, segment mode), <id>/p-NN.png (each screen of the module's
-// own once: a compartment's first page, a page's own screen) and index.json naming them.
+// TestCardShots writes what the pictures are drawn from (make screens; scripts/draw-shots.py draws them, as a window does):
+// PUNG_CARD_SHOTS=<out dir> gets faces.json, index.json, and for each instrument the steps of its front panel
+// (<id>/panel.json) and of each other compartment, or of the first pages Pung makes for it (<id>/p-NN.json).
 func TestCardShots(t *testing.T) {
 	out := os.Getenv("PUNG_CARD_SHOTS")
 	if out == "" {
 		t.Skip("PUNG_CARD_SHOTS not set")
 	}
+	t.Setenv("PUNG_GALLERY_LOOK", lookStrip)
 	probes := cardShotProbes(t)
 	screenMu.Lock()
 	screenResults = probes
 	screenMu.Unlock()
 	initFaces()
 	os.MkdirAll(out, 0o755)
-	index := map[string]cardShotIndex{}
+	if err := os.WriteFile(filepath.Join(out, "faces.json"), windowFaces(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]struct{ Kind, Name string }{}
+	if raw, err := os.ReadFile(filepath.Join(cardShotDir, "kinds.json")); err == nil {
+		json.Unmarshal(raw, &kinds) //nolint:errcheck
+	}
+	custom := map[string]bool{}
 	for _, id := range cardShotModules() {
-		v := probes[id]
-		if v.Probe == nil {
+		custom[id] = true
+	}
+	var ids []string
+	for id := range probes {
+		if custom[id] || !cardShotEmulators[id] {
+			ids = append(ids, id)
+		}
+	}
+	for id := range custom {
+		if _, ok := probes[id]; !ok {
 			t.Errorf("%s: no probe record", id)
+		}
+	}
+	sort.Strings(ids)
+	index := map[string]cardShotIndex{}
+	empty, _ := filepath.Abs(t.TempDir())
+	own := 0
+	for _, id := range ids {
+		v := probes[id]
+		if v.Probe == nil || v.Probe.Meta["chain_params"] == "" && v.Probe.Meta["ui_hierarchy"] == "" {
+			if custom[id] {
+				t.Errorf("%s: no probe record", id)
+			}
 			continue
 		}
 		vals := map[string]string{}
 		for k, x := range v.Probe.Initial {
 			vals[k] = x
 		}
-		if raw, err := os.ReadFile(filepath.Join(cardShotDir, "values", id+".json")); err == nil {
-			json.Unmarshal(raw, &vals) //nolint:errcheck
-		}
-		ovDir, _ := filepath.Abs("../overrides")
-		if _, err := os.Stat(filepath.Join(ovDir, id, "push_ui.js")); err != nil {
+		ovDir := empty
+		if _, err := os.Stat(filepath.Join("../overrides", id, "push_ui.js")); err == nil {
+			ovDir, _ = filepath.Abs("../overrides")
+		} else if custom[id] {
 			ovDir, _ = filepath.Abs("../native")
+		}
+		if custom[id] {
+			for _, d := range []string{"hero-values", "values"} { // (the front page's own sound where there is no other: Vivace's)
+				if raw, err := os.ReadFile(filepath.Join(cardShotDir, d, id+".json")); err == nil && (d == "values" || !cardShotEmulators[id]) {
+					json.Unmarshal(raw, &vals) //nolint:errcheck
+				}
+			}
+		} else {
+			galleryKinds[id], galleryNames[id] = kinds[id].Kind, kinds[id].Name
 		}
 		if cardShotEmulators[id] {
 			// no sound of the player's: a neutral setting Pung makes up
@@ -128,112 +178,142 @@ func TestCardShots(t *testing.T) {
 			}
 		}
 		g := openGallery(t, ovDir, id, v.Probe, vals)
-		if g == nil {
-			continue
-		}
-		dir := filepath.Join(out, id)
-		os.MkdirAll(dir, 0o755)
-		ix := cardShotIndex{}
-		seen := map[string]bool{} // a compartment's screen once: its other pages differ in their knobs only
-		for b := range g.cm.Banks {
-			bk := g.cm.Banks[b]
-			c := g.set.compartment(bk.Compartment)
-			if c == nil {
-				continue
-			}
-			switch {
-			case c.takeover && ix.Panel == "":
-				g.u.setBank(b)
-				g.put()
-				g.shot(filepath.Join(dir, "panel.png"))
-				ix.Panel = "panel.png"
-				if g.u.segPanel() != nil {
-					g.u.top(segmentsButton)
-					if g.u.segMode == segSelect {
-						g.shot(filepath.Join(dir, "segments.png"))
-						ix.Segments = "segments.png"
-					}
-					g.u.top(segmentsButton) // EXIT
-				}
-			case !c.takeover && c.screen != nil && !seen[c.id]:
-				seen[c.id] = true
-				g.u.setBank(b)
-				g.put()
-				fn := fmt.Sprintf("p-%02d.png", b)
-				g.shot(filepath.Join(dir, fn))
-				ix.Pages = append(ix.Pages, cardShotPage{File: fn, Label: c.label})
-			case !c.takeover && c.screen == nil && bk.Page < len(c.pages) && c.pages[bk.Page].screen != nil:
-				g.u.setBank(b) // a page with a screen of its own
-				g.put()
-				fn := fmt.Sprintf("p-%02d.png", b)
-				g.shot(filepath.Join(dir, fn))
-				ix.Pages = append(ix.Pages, cardShotPage{File: fn, Label: bk.Name})
-			}
-		}
-		if ix.Panel == "" {
-			t.Errorf("%s: no front panel drawn", id)
-			continue
-		}
-		index[id] = ix
-		t.Logf("%s: panel, %d pages%s", id, len(ix.Pages), map[bool]string{true: ", segments"}[ix.Segments != ""])
-	}
-	// and every other module, as Pung's own view shows it: its first pages
-	// (its controls, eight to a page, in the colours of its kind). From its
-	// probe record and the values a fresh instance has: its own defaults.
-	custom := map[string]bool{}
-	for _, id := range cardShotModules() {
-		custom[id] = true
-	}
-	kinds := map[string]struct{ Kind, Name string }{}
-	if raw, err := os.ReadFile(filepath.Join(cardShotDir, "kinds.json")); err == nil {
-		json.Unmarshal(raw, &kinds) //nolint:errcheck
-	}
-	var rest []string
-	for id := range probes {
-		if !custom[id] && !cardShotEmulators[id] {
-			rest = append(rest, id)
-		}
-	}
-	sort.Strings(rest)
-	empty, _ := filepath.Abs(t.TempDir())
-	for _, id := range rest {
-		v := probes[id]
-		if v.Probe == nil || v.Probe.Meta["chain_params"] == "" && v.Probe.Meta["ui_hierarchy"] == "" {
-			continue
-		}
-		galleryKinds[id], galleryNames[id] = kinds[id].Kind, kinds[id].Name
-		vals := map[string]string{}
-		for k, x := range v.Probe.Initial {
-			vals[k] = x
-		}
-		g := openGallery(t, empty, id, v.Probe, vals)
 		if g == nil || len(g.cm.Banks) == 0 {
 			continue
 		}
 		dir := filepath.Join(out, id)
 		os.MkdirAll(dir, 0o755)
-		ix := cardShotIndex{}
-		for b := 0; b < len(g.cm.Banks) && b < cardShotDefaultPages; b++ {
-			g.u.setBank(b)
+		u, ix := g.u, cardShotIndex{Look: lookStrip, Light: true}
+		// one picture: what the strip shows now, as the steps that draw it
+		frame := func(file string) {
 			g.put()
-			fn := fmt.Sprintf("p-%02d.png", b)
-			g.shot(filepath.Join(dir, fn))
-			if b == 0 {
-				ix.Default = fn
+			u.rowsUntil, u.strip.shown = time.Time{}, nil
+			u.render(0)
+			if u.lastOps == nil || !u.strip.on {
+				t.Errorf("%s: %s is not drawn as a strip", id, file)
+				return
 			}
-			ix.Pages = append(ix.Pages, cardShotPage{File: fn, Label: g.cm.Banks[b].Name})
+			if err := os.WriteFile(filepath.Join(dir, strings.TrimSuffix(file, ".png")+".json"), opFrame(u.lastOps, newOpHave()), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
-		index[id] = ix
-	}
-	own := 0
-	for _, ix := range index {
+		p, cm, _ := u.currentBank()
+		if cm == nil {
+			t.Errorf("%s: no pages", id)
+			continue
+		}
+		comps := stripComps(cm, p.Name)
+		if !custom[id] && len(comps) == 1 { // Pung's own pages, a tab each
+			u.stripSync(p, cm)
+			for i := 0; i < len(u.strip.tabs) && i < cardShotDefaultPages; i++ {
+				u.stripGo(i)
+				fn := fmt.Sprintf("p-%02d.png", i)
+				frame(fn)
+				ix.Pages = append(ix.Pages, cardShotPage{File: fn, Label: u.strip.tabs[i].label})
+			}
+		} else {
+			for i, c := range comps {
+				if len(ix.Pages) >= cardShotComps {
+					t.Logf("%s: %d compartments, the first %d drawn", id, len(comps), i)
+					break
+				}
+				u.stripSync(p, cm)
+				u.stripToComp(i)
+				if oc := g.set.compartment(c.id); oc != nil && oc.takeover && ix.Panel == "" {
+					ix.Panel = "panel.png"
+					frame(ix.Panel)
+					continue
+				}
+				fn := fmt.Sprintf("p-%02d.png", i)
+				frame(fn)
+				ix.Pages = append(ix.Pages, cardShotPage{File: fn, Label: c.label})
+			}
+		}
+		if ix.Panel == "" && len(ix.Pages) > 0 {
+			ix.Default = ix.Pages[0].File
+		}
+		if custom[id] && ix.Panel == "" {
+			t.Errorf("%s: no front panel drawn", id)
+			continue
+		}
 		if ix.Panel != "" {
 			own++
 		}
+		index[id] = ix
 	}
 	t.Logf("%d modules with a front panel of their own, %d with Pung's own pages", own, len(index)-own)
 	raw, _ := json.MarshalIndent(index, "", " ")
 	if err := os.WriteFile(filepath.Join(out, "index.json"), raw, 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A front panel in a strip ends above its foot, which is Pung's (docs/overrides.md): nothing it writes is cut off by the
+// tabs. Orbit Rooms' row of controls was, in every window and in the Rack (2026-12-22): it asked for the segment mode's
+// two names and not for a strip's.
+func TestAPanelsRowStandsAboveTheFoot(t *testing.T) {
+	t.Setenv("PUNG_GALLERY_LOOK", lookStrip)
+	probes := cardShotProbes(t)
+	screenMu.Lock()
+	screenResults = probes
+	screenMu.Unlock()
+	initFaces()
+	for _, id := range cardShotModules() {
+		if probes[id].Probe == nil {
+			continue
+		}
+		vals := map[string]string{}
+		for k, x := range probes[id].Probe.Initial {
+			vals[k] = x
+		}
+		ovDir, _ := filepath.Abs("../overrides")
+		if _, err := os.Stat(filepath.Join(ovDir, id, "push_ui.js")); err != nil {
+			ovDir, _ = filepath.Abs("../native")
+		}
+		g := openGallery(t, ovDir, id, probes[id].Probe, vals)
+		if g == nil {
+			continue
+		}
+		p, cm, _ := g.u.currentBank()
+		if cm == nil {
+			continue
+		}
+		for i, c := range stripComps(cm, p.Name) {
+			if oc := g.set.compartment(c.id); oc == nil || !oc.takeover {
+				continue
+			}
+			g.u.stripSync(p, cm)
+			g.u.stripToComp(i)
+			g.put()
+			g.u.rowsUntil, g.u.strip.shown = time.Time{}, nil
+			g.u.render(0)
+			var msg any
+			json.Unmarshal(opFrame(g.u.lastOps, newOpHave()), &msg) //nolint:errcheck
+			var cut []string
+			var walk func(any)
+			walk = func(x any) {
+				switch x := x.(type) {
+				case map[string]any:
+					for _, y := range x {
+						walk(y)
+					}
+				case []any:
+					if len(x) > 4 {
+						kind, _ := x[0].(string)
+						at, isAt := x[2].(float64)
+						if s, ok := x[3].(string); ok && isAt && (kind == "t" || kind == "s") && at > stripFootY+1 && strings.TrimSpace(s) != "" {
+							cut = append(cut, fmt.Sprintf("%q at %g", s, at))
+						}
+					}
+					for _, y := range x {
+						walk(y)
+					}
+				}
+			}
+			walk(msg)
+			if len(cut) > 0 {
+				t.Errorf("%s, %s: written into the strip's foot, which begins at %g: %s", id, c.label, stripFootY, strings.Join(cut[:min(4, len(cut))], ", "))
+			}
+		}
 	}
 }

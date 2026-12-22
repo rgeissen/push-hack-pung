@@ -64,7 +64,10 @@ def main():
             n_screens += 1
         pics = shots.get(mid)
         if pics:
-            names = [pics.get("panel"), pics.get("segments"), pics.get("default")] + [p["file"] for p in pics.get("pages") or []]
+            if pics.get("look") != "strip":
+                sys.exit("%s: its pictures are not in the look windows have (docs/overrides.md): make screens" % mid)
+            names = [pics.get("panel"), pics.get("default")] + [p["file"] for p in pics.get("pages") or []]
+            names += [n[:-4] + "-light.png" for n in names if n]
             for name in sorted({n for n in names if n}):
                 p = os.path.join(SHOTS, mid, name)
                 if not os.path.exists(p):

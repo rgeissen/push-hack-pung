@@ -254,6 +254,12 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 		if ok && h.mods != nil {
 			p = h.mods.uiPicturePath(id, name)
 		}
+		if dark, ok := strings.CutSuffix(name, "-light.png"); ok && p == "" && h.mods != nil {
+			// (a picture from before, or one drawn on this machine, has none for a light page: it is answered turned)
+			if p = h.mods.uiPicturePath(id, dark+".png"); p != "" && h.serveLit(w, id, p) {
+				return
+			}
+		}
 		if p == "" {
 			http.NotFound(w, r)
 			return

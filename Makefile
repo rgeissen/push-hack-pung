@@ -55,8 +55,9 @@ params:
 	$(DOCKER) -w /w/src $(IMAGE) sh -c "PUNG_PARAMS=/w/build/params CGO_ENABLED=1 go test -count=1 -run 'TestWriteParamTables$$' ."
 
 screens:
-	rm -rf build/screens
-	$(DOCKER) -w /w/src $(IMAGE) sh -c "PUNG_CARD_SHOTS=/w/build/screens CGO_ENABLED=1 go test -count=1 -run 'TestCardShots$$' ."
+	rm -rf build/shots
+	$(DOCKER) -w /w/src $(IMAGE) sh -c "PUNG_CARD_SHOTS=/w/build/shots CGO_ENABLED=1 go test -count=1 -run 'TestCardShots$$' ."
+	python3 scripts/draw-shots.py
 
 # A release, every step in its order (CLAUDE.md, Release), with what each
 # step needs checked first (scripts/release-check.py). The catalog comes

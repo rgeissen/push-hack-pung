@@ -317,30 +317,40 @@ final class TypedKeys: UIView, UIKeyInput {
 }
 
 /// an instrument's picture, as Pung draws it on this iPad (src/screendraw.go, served at /screens/<id>/): its panel, or
-/// its first page. Read once and kept for the life of the process.
+/// its first page. Read once, no larger than it is ever shown, and kept while there is room (a plugin's process has little).
 @MainActor
 final class RackPictures {
     static let shared = RackPictures()
+    /// how a picture stands on the page: dark; on a light page (what Pung draws light, a maker's panel as it was made:
+    /// "<name>-light.png"); there with the faceplates light too (src/litpicture.go)
+    enum Light: String { case dark = "", page = " page", all = " all" }
     private var index: [String: Any]?
-    private var images = [String: UIImage]()
+    private let images = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 48 << 20; return c }()
     private var asking = Set<String>()
 
-    /// lit: as on a light page, the faceplates light too (src/litpicture.go)
-    private func key(_ module: String, _ lit: Bool) -> String { lit ? module + " lit" : module }
-    func image(_ module: String, lit: Bool) -> UIImage? { images[key(module, lit)] }
+    private func key(_ module: String, _ light: Light) -> String { module + light.rawValue }
+    func image(_ module: String, _ light: Light) -> UIImage? { images.object(forKey: key(module, light) as NSString) }
 
-    func want(_ module: String, lit: Bool, then: @escaping () -> Void) {
-        let key = key(module, lit)
-        if images[key] != nil || asking.contains(key) { return }
+    func want(_ module: String, _ light: Light, then: @escaping () -> Void) {
+        let key = key(module, light)
+        if images.object(forKey: key as NSString) != nil || asking.contains(key) { return }
         asking.insert(key)
         Task.detached(priority: .utility) {
             let idx = await self.readIndex()
-            guard let e = idx?[module] as? [String: Any] else { return }
-            let file = (e["panel"] as? String) ?? ((e["pages"] as? [[String: Any]])?.first?["file"] as? String)
-            guard let file else { return }
-            let (code, data) = PungScheme.call("GET", "/screens/\(module)/\(file)\(lit ? "?light=1" : "")")
-            guard code == 200, let img = UIImage(data: data) else { return }
-            await MainActor.run { self.images[key] = img; then() }
+            let e = idx?[module] as? [String: Any]
+            let file = (e?["panel"] as? String) ?? ((e?["pages"] as? [[String: Any]])?.first?["file"] as? String)
+            var img: UIImage?
+            if let file {
+                let path = light == .page ? file.replacingOccurrences(of: ".png", with: "-light.png") : file + (light == .all ? "?light=1" : "")
+                let (code, data) = PungScheme.call("GET", "/screens/\(module)/\(path)")
+                if code == 200, let whole = UIImage(data: data) {
+                    img = whole.size.width > 1440 ? whole.preparingThumbnail(of: CGSize(width: 1440, height: 240)) : whole.preparingForDisplay()
+                }
+            }
+            await MainActor.run {
+                self.asking.remove(key)   // (let go for want of room, it is asked for again)
+                if let img { self.images.setObject(img, forKey: key as NSString, cost: Int(img.size.width * img.size.height * 4)); then() }
+            }
         }
     }
 
@@ -359,21 +369,21 @@ struct RackPicture: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var look = PungLook.shared
     @State private var image: UIImage?
-    private var lit: Bool { scheme == .light && look.faceplates == .light }
+    private var light: RackPictures.Light { scheme != .light ? .dark : look.faceplates == .light ? .all : .page }
     private func show() {
-        let lit = lit
-        if let i = RackPictures.shared.image(module, lit: lit) { image = i }
-        RackPictures.shared.want(module, lit: lit) { if lit == self.lit { image = RackPictures.shared.image(module, lit: lit) } }
+        let light = light
+        if let i = RackPictures.shared.image(module, light) { image = i }
+        RackPictures.shared.want(module, light) { if light == self.light { image = RackPictures.shared.image(module, light) } }
     }
     var body: some View {
         ZStack {
-            lit ? RackLook.raise : RackLook.screen
+            light == .dark ? RackLook.screen : RackLook.raise
             if let image { Image(uiImage: image).resizable().interpolation(.high) }
         }
         .aspectRatio(6, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .accessibilityHidden(true)
         .onAppear { show() }
-        .onChange(of: lit) { _, _ in show() }
+        .onChange(of: light) { _, _ in show() }
     }
 }

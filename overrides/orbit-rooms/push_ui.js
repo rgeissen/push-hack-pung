@@ -566,7 +566,7 @@ function encoderRow(g, v, seg) {
 
 // ---- the panel ------------------------------------------------------------------------------------------------
 function panel(g, v) {
-  var seg = v.$segmode === "segment" || v.$segmode === "select", t = v.$touched || "";
+  var seg = !!v.$segmode, t = v.$touched || "";  // (set in the segment mode and in a strip: the foot is Pung's, the row stands higher)
   var M = modeOf(v), L = livePos(v), phones = pick(v, "listening", 1) === 1;
   g.layer("orbit|" + (seg ? 1 : 0) + (M.fixed ? 1 : 0) + (phones ? 1 : 0), function () { ground(g, seg, !!M.fixed, phones); });
   g.text(8, 10, "ORBIT ROOMS", LABEL, -1);

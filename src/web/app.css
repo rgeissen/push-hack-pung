@@ -406,7 +406,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .lib-sounds li:hover .lib-pp, .lib-sounds li.on .lib-pp { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
 .lib-pp { flex: none; }
 .lib-wf { flex: 0 1 200px; min-width: 70px; width: 200px; height: 36px; display: block; }
-.lib-shot { width: 132px; height: 22px; object-fit: cover; border-radius: 3px; display: block; box-shadow: 0 0 0 1px #000; }
+.lib-shot { width: 132px; height: 22px; object-fit: cover; display: block; }
 .lib-sounds li:last-child { border-bottom: 0; }
 .lib-sounds li:hover { background: var(--raise); }
 .lib-sounds .nm { flex: 1 1 160px; min-width: 0; font: 650 15px var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -541,16 +541,16 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .tag.iface { color: var(--amber); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 70%, transparent); }
 .mod-sheet.wide { width: min(1010px, calc(100vw - 24px)); }
 .faces { display: flex; flex-direction: column; gap: 10px; margin: 0 -24px; padding: 0 0 4px; }
-.face-main { margin: 0; background: #000; --fg: #eceef0; --muted: #8b929b; --faint: #7d858e; color: var(--fg); }
+.face-main { margin: 0; padding: 0 24px; }
 .face-main img { display: block; width: 100%; height: auto; aspect-ratio: 6 / 1; image-rendering: auto; }
-.face-main figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 24px 0; font-size: 13px; color: var(--muted); }
+.face-main figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 0 0; font-size: 13px; color: var(--muted); }
 .face-main figcaption b { color: var(--fg); font-size: 14px; }
 .face-main #face-count { font: 11px var(--mono); color: var(--faint); }
 .face-main #face-note { flex-basis: 100%; }
 .face-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 24px 8px; scroll-snap-type: x proximity; outline: none; }
 .face-strip .thumb { flex: none; width: 180px; padding: 0; background: none; border: 1px solid var(--line); cursor: pointer; scroll-snap-align: start;
   display: flex; flex-direction: column; text-align: left; color: var(--muted); }
-.face-strip .thumb img { display: block; width: 100%; height: auto; aspect-ratio: 6 / 1; background: #000; }
+.face-strip .thumb img { display: block; width: 100%; height: auto; aspect-ratio: 6 / 1; }
 .face-strip .thumb span { padding: 4px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .face-strip .thumb:hover { border-color: var(--line2); color: var(--fg); }
 .face-strip .thumb[aria-selected="true"] { border-color: var(--amber); color: var(--fg); }
@@ -1610,8 +1610,6 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .lx-stage { background: var(--stage); color: var(--stage-fg); border: 1px solid var(--stage-line); border-radius: 18px; --fg: #eef0f2; --muted: #9aa1ab; }
 .lx-screen { background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 6 / 1; width: 100%; position: relative; box-shadow: 0 0 0 1px #000, 0 0 0 5px #17191c, 0 18px 50px rgba(0, 0, 0, .5); }
 .lx-screen img, .lx-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.lx-encoders { display: grid; grid-template-columns: repeat(8, 1fr); padding: 12px 0 0; }
-.lx-encoders i { justify-self: center; width: clamp(14px, 2.6vw, 30px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3a3e45, #17191c 70%); border: 1px solid #2c3036; }
 .lx-hero { padding: clamp(18px, 3vw, 34px); display: grid; gap: 22px; margin: 4px 0 6px; }
 .lx-hero[hidden] { display: none; }
 .lx-hero-top { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: flex-end; }
@@ -1644,7 +1642,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
   transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
 .mod.native { background: var(--panel); }
 .mod:hover, .mod:focus-visible { transform: translateY(-3px); border-color: var(--line2); border-top-color: var(--line2); background: var(--panel); box-shadow: 0 14px 34px rgba(0, 0, 0, .16); }
-.mod .face { margin: -14px -16px 6px; padding: 14px 14px 0; height: 132px; aspect-ratio: auto; background: var(--stage); border-bottom: 0; position: relative; overflow: hidden; }
+.mod .face { margin: -14px -16px 6px; padding: 14px 14px 0; height: 132px; aspect-ratio: auto; background: none; border-bottom: 0; position: relative; overflow: hidden; }
 .mod .face::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--k); }
 .mod .face img { width: 100%; height: auto; aspect-ratio: 6 / 1; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px #000, 0 6px 18px rgba(0, 0, 0, .5); }
 .mod .face img.f2 { margin-top: 10px; opacity: .5; transition: opacity .2s ease, transform .2s ease; }
@@ -1719,7 +1717,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .lx-x:hover { color: var(--warn); background: var(--raise); }
 .lx-chain { display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
 .lx-dev { flex: 1 1 0; min-width: 170px; max-width: 340px; background: var(--stage); color: var(--stage-fg); border-radius: 10px; overflow: hidden; display: grid; border: 1px solid var(--stage-line); }
-.lx-dev img, .lx-dev-nopic { width: 100%; aspect-ratio: 6 / 1; object-fit: cover; display: block; background: #000; }
+.lx-dev img, .lx-dev-nopic { width: 100%; aspect-ratio: 6 / 1; object-fit: cover; display: block; }
 .lx-dev-b { padding: 7px 10px 8px; display: grid; gap: 1px; }
 .lx-dev-b b { font: 650 13px var(--sans); }
 .lx-dev-b span { font-size: 11.5px; color: var(--stage-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; }
@@ -1960,3 +1958,9 @@ body.wt-holding #offline { display: none !important; }
 html.in-app header.bar { display: none !important; }
 html.in-app { --barh: 0px; }
 html.in-app .views [data-view="rack"] { display: none !important; }
+
+/* an instrument's picture (screens/<id>/..., lit.js): it has round corners of its own, as its window has, and no frame */
+img[src*="screens/"] { background: none; border-radius: 1.25% / 7.5%; box-shadow: none; }
+.mod .face img[src*="screens/"] { box-shadow: 0 5px 16px rgba(0, 0, 0, .28); }
+:root[data-theme="light"] .mod .face img[src*="screens/"] { box-shadow: 0 4px 14px rgba(20, 24, 30, .14); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .mod .face img[src*="screens/"] { box-shadow: 0 4px 14px rgba(20, 24, 30, .14); } }
