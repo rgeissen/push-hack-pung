@@ -13,14 +13,19 @@ window.draw = async () => {
   for (const j of jobs) {
     try {
       const msg = await (await fetch(`/shots/${j.id}/${j.name}.json`)).json();
-      for (const light of j.light ? [false, true] : [false]) {
+      // dark; on a light page; there with the faceplate as its maker drew it, where that is another picture
+      let last = "";
+      for (const [as, light, plates] of j.light ? [["", false, false], ["-light", true, true], ["-original", true, false]] : [["", false, false]]) {
         const cv = document.createElement("canvas");
         cv.width = j.w; cv.height = Math.round(j.w / 6);
         const R = PungPanel.replayer(faces);
-        R.light(light, false);
+        R.light(light, plates);
         R.frame(cv.getContext("2d"), msg, j.w / 960, 960, 160);
+        const now = as ? cv.toDataURL() : "";
+        if (as === "-original" && now === last) continue;
+        last = now;
         const b = await new Promise((r) => cv.toBlob(r, "image/png"));
-        const a = await fetch(`/put/${j.id}/${j.name}${light ? "-light" : ""}.png`, { method: "PUT", body: b });
+        const a = await fetch(`/put/${j.id}/${j.name}${as}.png`, { method: "PUT", body: b });
         if (!a.ok) throw new Error("not kept");
       }
     } catch (e) { bad.push(`${j.id}/${j.name}: ${(e && e.message) || e}`); }

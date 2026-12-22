@@ -273,6 +273,9 @@ fun PungSheet(title: String, close: () -> Unit, width: Dp = 560.dp, height: Dp =
               content: @Composable ColumnScope.() -> Unit) {
     val l = look
     Dialog({ if (dismissable) close() }, DialogProperties(dismissOnClickOutside = dismissable, dismissOnBackPress = dismissable, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // (a sheet is a window of its own: the clock over it in the look's colour, dark on a light page)
+        val own = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        LaunchedEffect(own, l.dark) { own?.let { w -> androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).apply { isAppearanceLightStatusBars = !l.dark; isAppearanceLightNavigationBars = !l.dark } } }
         CompositionLocalProvider(LocalContentColor provides l.fg) {
             BoxWithConstraints(Modifier.fillMaxSize().imePadding(), Alignment.Center) {
                 val phone = maxWidth < 600.dp

@@ -3,7 +3,8 @@
 
 The pictures of every instrument, in the look its windows have: what TestCardShots kept of each (the steps that draw it) is
 replayed by Pung's own web code (src/web/panel.js) in this machine's WebKit and written as <id>/<name>.png and, for a light
-page, <id>/<name>-light.png, with index.json beside them. Until 2026-12-22 they were the Push's own drawing, 960 points wide.
+page, <id>/<name>-light.png, and there with the original faceplate, where the maker drew one, <id>/<name>-original.png;
+index.json beside them. Until 2026-12-22 they were the Push's own drawing, 960 points wide.
 
 On a Mac the page is opened by macos/webkit-check.swift (Apple's own WebKit, nothing to install); elsewhere by Playwright's
 Chromium, where it is there. Pillow (a palette of 256 colours: a third of the size, and nobody has seen the difference) is
@@ -100,7 +101,7 @@ try:
     for f in kept:
         f.result()
     due = sum(1 + j["light"] for j in jobs)
-    if not ok or len(kept) != due:
+    if not ok or len(kept) < due:
         sys.exit("the pictures are not all drawn (%d of %d): %s" % (len(kept), due, said))
     json.dump(index, open(os.path.join(new, "index.json"), "w"), indent=1)
     if os.path.islink(OUT):

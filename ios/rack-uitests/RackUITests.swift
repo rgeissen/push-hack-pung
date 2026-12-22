@@ -143,7 +143,7 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 20), "Braids is not found by its maker's name, or names nobody")
         XCTAssertEqual(line.label, "Created by Emilie Gillet · brought over by Charles Vestal")
         shot("credits in the list")
-        try audit("the add sheet with its makers")
+        // (the sheet with its lines is audited in testAPlayerBuildsAChain, before a key is pressed: here the keyboard's own suggestions would be found)
         line.tap()
         XCTAssertTrue(app.navigationBars["Braids"].waitForExistence(timeout: 10), "the line opens nothing")
         for t in ["Emilie Gillet", "Charles Vestal", "rgeissen"] { XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", t)).firstMatch.exists, "the sheet does not name \(t)") }

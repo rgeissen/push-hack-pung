@@ -321,8 +321,8 @@ final class TypedKeys: UIView, UIKeyInput {
 @MainActor
 final class RackPictures {
     static let shared = RackPictures()
-    /// how a picture stands on the page: dark; on a light page (what Pung draws light, a maker's panel as it was made:
-    /// "<name>-light.png"); there with the faceplates light too (src/litpicture.go)
+    /// how a picture stands on the page: dark; on a light page as its maker drew the panel ("<name>-original.png"); there
+    /// with the faceplates light too ("<name>-light.png": scripts/draw-shots.py)
     enum Light: String { case dark = "", page = " page", all = " all" }
     private var index: [String: Any]?
     private let images = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 48 << 20; return c }()
@@ -341,7 +341,7 @@ final class RackPictures {
             let file = (e?["panel"] as? String) ?? ((e?["pages"] as? [[String: Any]])?.first?["file"] as? String)
             var img: UIImage?
             if let file {
-                let path = light == .page ? file.replacingOccurrences(of: ".png", with: "-light.png") : file + (light == .all ? "?light=1" : "")
+                let path = light == .dark ? file : file.replacingOccurrences(of: ".png", with: light == .all ? "-light.png" : "-original.png")
                 let (code, data) = PungScheme.call("GET", "/screens/\(module)/\(path)")
                 if code == 200, let whole = UIImage(data: data) {
                     img = whole.size.width > 1440 ? whole.preparingThumbnail(of: CGSize(width: 1440, height: 240)) : whole.preparingForDisplay()

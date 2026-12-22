@@ -260,6 +260,12 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 				return
 			}
 		}
+		if dark, ok := strings.CutSuffix(name, "-original.png"); ok && p == "" && h.mods != nil {
+			// (on a light page with the original faceplates: only a maker's own panel has a picture for it, any other is the light one)
+			if p = h.mods.uiPicturePath(id, dark+"-light.png"); p == "" {
+				p = h.mods.uiPicturePath(id, dark+".png")
+			}
+		}
 		if p == "" {
 			http.NotFound(w, r)
 			return

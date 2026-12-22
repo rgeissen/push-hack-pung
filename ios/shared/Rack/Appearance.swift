@@ -6,7 +6,8 @@
 // Pung's page on a Push or a computer has the same three-way choice in its bar (src/web/app.js).
 //
 // And with it, how the instruments' faceplates go in the light (the owner, 2026-12-22: "keep that optional ... with the
-// mode itself"): as their makers drew them, which is how it begins, or light too (src/striplight.go).
+// mode itself"): light with it, which is how it begins ("if we draw pictures in light we should also use
+// light themed faceplates"), or as their makers drew them (src/striplight.go).
 import SwiftUI
 import UIKit
 
@@ -40,7 +41,7 @@ enum PungFaceplates: String, CaseIterable, Identifiable {
     case made, light
 
     static let key = "pung.faceplates"
-    static var current: PungFaceplates { PungFaceplates(rawValue: PungAppearance.store.string(forKey: key) ?? "") ?? .made }
+    static var current: PungFaceplates { PungFaceplates(rawValue: PungAppearance.store.string(forKey: key) ?? "") ?? .light }
 
     var id: String { rawValue }
     var title: String { self == .made ? "Original faceplates" : "Light faceplates" }

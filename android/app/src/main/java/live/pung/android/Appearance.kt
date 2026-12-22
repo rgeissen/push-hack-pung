@@ -1,5 +1,5 @@
 // Appearance: System, Light or Dark, one choice for the whole app (ios/shared/Rack/Appearance.swift), and with it how the
-// instruments' faceplates go in the light: as their makers drew them, which is how it begins, or light too
+// instruments' faceplates go in the light: light with it, which is how it begins, or as their makers drew them
 // (src/striplight.go). The choice is put on the activity's own configuration (MainActivity), so what is drawn here and the
 // page in the web views follow at once.
 package live.pung.android
@@ -37,7 +37,7 @@ enum class Appearance(val title: String, val icon: ImageVector) {
 }
 
 object Faceplates {
-    var light by mutableStateOf(false); private set
-    fun read(c: Context) { light = c.prefs().getBoolean("faceplates.light", false) }
+    var light by mutableStateOf(true); private set
+    fun read(c: Context) { light = c.prefs().getBoolean("faceplates.light", true) }
     fun set(c: Context, on: Boolean) { light = on; c.prefs().edit().putBoolean("faceplates.light", on).apply() }
 }

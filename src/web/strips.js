@@ -21,7 +21,7 @@
   "use strict";
   const MANY = 12;
   // the faceplates' look on a light page is chosen beside the page's own (app.js, Appearance), for every page of this Pung
-  const PLATES = "pung.faceplates", platesKept = () => { try { return localStorage.getItem(PLATES) === "light"; } catch (e) { return false; } };
+  const PLATES = "pung.faceplates", platesKept = () => { try { return localStorage.getItem(PLATES) !== "original"; } catch (e) { return true; } };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   function mount(o) {

@@ -1880,7 +1880,8 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   and never takes an emulator's.
 - **Every picture of an instrument is drawn as its window shows it** (the owner, 2026-12-22): `make screens` keeps the
   steps (`TestCardShots`, `build/shots`) and `scripts/draw-shots.py` replays them with the windows' own code in a Mac's
-  WebKit, dark and for a light page (`<name>-light.png`; `src/web/lit.js` turns them with the page). So `make screens`
+  WebKit, dark and for a light page, the faceplate light with it (`<name>-light.png`; `src/web/lit.js` turns them with the
+  page; `-original.png` for a player who keeps the original faceplates). So `make screens`
   needs a Mac. An emulator is drawn with a sound of Pung's own (`scripts/screens/hero-values/<id>.json`). On pung.live
   `[[inst id= at= film=]]` puts one into a page; `[[screen]]` stays for pictures of the Push itself.
 - **Who made an instrument is one line and one sheet, everywhere** (the owner, 2026-12-22, from a mockup): "Created by X ·

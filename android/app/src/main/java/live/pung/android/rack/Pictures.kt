@@ -43,7 +43,7 @@ object RackPictures {
         val e = idx.optJSONObject(module) ?: return@withContext null
         val file = e.optString("panel").ifEmpty { e.optJSONArray("pages")?.optJSONObject(0)?.optString("file") ?: "" }
         if (file.isEmpty()) return@withContext null
-        val r = Pung.call("GET", "/screens/$module/" + when (light) { PictureLight.Dark -> file; PictureLight.Page -> file.removeSuffix(".png") + "-light.png"; PictureLight.All -> "$file?light=1" })
+        val r = Pung.call("GET", "/screens/$module/" + when (light) { PictureLight.Dark -> file; PictureLight.Page -> file.removeSuffix(".png") + "-original.png"; PictureLight.All -> file.removeSuffix(".png") + "-light.png" })
         if (!r.ok) return@withContext null
         BitmapFactory.decodeByteArray(r.body, 0, r.body.size)?.asImageBitmap()?.also { kept.put(key(module, light), it) }
     }

@@ -1497,11 +1497,11 @@
     menu.querySelectorAll("[data-t]").forEach((m) => m.setAttribute("aria-checked", String(m.dataset.t === c)));
     menu.querySelectorAll("[data-fp]").forEach((m) => m.setAttribute("aria-checked", String(m.dataset.fp === plates())));
   };
-  // the instruments' faceplates on a light page: as their makers drew them, or light too (the owner, 2026-12-22: chosen
+  // the instruments' faceplates on a light page: light with it, which is how it begins, or as their makers drew them (the owner, 2026-12-22: chosen
   // beside the page's own look; the same two words as the iPad's app). Kept in this browser; the Rack and a window of an
   // instrument's own follow at once (strips.js, rack.js).
-  const plates = () => { try { return localStorage.getItem("pung.faceplates") === "light" ? "light" : "original"; } catch (e) { return "original"; } };
-  const setPlates = (p) => { try { if (p === "light") localStorage.setItem("pung.faceplates", "light"); else localStorage.removeItem("pung.faceplates"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:plates", { detail: { light: p === "light" } })); };
+  const plates = () => { try { return localStorage.getItem("pung.faceplates") === "original" ? "original" : "light"; } catch (e) { return "light"; } };
+  const setPlates = (p) => { try { if (p === "original") localStorage.setItem("pung.faceplates", "original"); else localStorage.removeItem("pung.faceplates"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:plates", { detail: { light: p === "light" } })); };
   const set = (t) => {
     if (t === "system") { r.removeAttribute("data-theme"); try { localStorage.removeItem("pung.theme"); } catch (e) { /* this visit only */ } }
     else { r.setAttribute("data-theme", t); try { localStorage.setItem("pung.theme", t); } catch (e) { /* this visit only */ } }

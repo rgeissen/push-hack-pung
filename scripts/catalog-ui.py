@@ -68,6 +68,8 @@ def main():
                 sys.exit("%s: its pictures are not in the look windows have (docs/overrides.md): make screens" % mid)
             names = [pics.get("panel"), pics.get("default")] + [p["file"] for p in pics.get("pages") or []]
             names += [n[:-4] + "-light.png" for n in names if n]
+            # (with the original faceplate on a light page: only where the maker drew one)
+            names += [o for n in names if n and not n.endswith("-light.png") for o in [n[:-4] + "-original.png"] if os.path.exists(os.path.join(SHOTS, mid, o))]
             for name in sorted({n for n in names if n}):
                 p = os.path.join(SHOTS, mid, name)
                 if not os.path.exists(p):
