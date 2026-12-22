@@ -557,7 +557,7 @@ func (n *network) browse(w browseWant) browseResult {
 				continue
 			}
 			all = append(all, netObject{ID: e.ID, Kind: "module", Name: names[e.ID], Module: e.ID,
-				Size: e.Size, By: e.Author, Here: installed[e.ID]})
+				Size: e.Size, By: e.madeBy(), Credits: e.Credits, Here: installed[e.ID]})
 			have[k] = true
 		}
 	}
@@ -613,7 +613,7 @@ func (n *network) browse(w browseWant) browseResult {
 			if skip != "tag" && w.Tag != "" && !hasTag(o.Tags, w.Tag) {
 				return false
 			}
-			if skip != "maker" && w.Maker != "" && o.By != w.Maker {
+			if skip != "maker" && w.Maker != "" && o.By != w.Maker && !creditedTo(o.Credits, w.Maker) {
 				return false
 			}
 			if w.Plays && !playsHere(o, installed) {
@@ -641,8 +641,8 @@ func (n *network) browse(w browseWant) browseResult {
 			for _, m := range o.allModules() {
 				modCount[m]++
 			}
-			if o.By != "" {
-				makeCount[o.By]++
+			for _, name := range o.makers() {
+				makeCount[name]++
 			}
 			for _, t := range o.Tags {
 				tagCount[t]++
@@ -662,8 +662,10 @@ func (n *network) browse(w browseWant) browseResult {
 					tagCount[t]++
 				}
 			}
-			if pass("maker") && o.By != "" {
-				makeCount[o.By]++
+			if pass("maker") {
+				for _, name := range o.makers() {
+					makeCount[name]++
+				}
 			}
 		}
 	}
@@ -768,7 +770,7 @@ func playsHere(o netObject, installed map[string]bool) bool {
 }
 
 func objectWords(o netObject, names map[string]string, words []string) bool {
-	hay := strings.ToLower(o.Name + " " + o.By + " " + o.Module + " " + strings.Join(o.Modules, " "))
+	hay := strings.ToLower(o.Name + " " + o.By + " " + strings.Join(o.makers(), " ") + " " + o.Module + " " + strings.Join(o.Modules, " "))
 	for _, m := range o.allModules() {
 		if nm := names[m]; nm != "" {
 			hay += " " + strings.ToLower(nm)

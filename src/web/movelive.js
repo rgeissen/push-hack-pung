@@ -73,7 +73,7 @@
     const s = (S.slots || []).find((x) => String(x.slot) === sn), c = s && (s.comps || []).find((x) => x.comp === comp);
     if (!c) { box.hidden = true; box.innerHTML = ""; return; }
     const m = S.cat[c.module] || {};
-    const meta = [c.module, m.version ? "v" + m.version : "", m.author || ""].filter(Boolean).map(esc).join(" · ");
+    const meta = [c.module, m.version ? "v" + m.version : "", m.made_by || m.author || ""].filter(Boolean).map(esc).join(" · ");
     box.hidden = false;
     box.innerHTML = `<header class="unit-head">
         <div class="unit-id"><p class="kicker">Slot ${s.slot} · ${esc(KIND[c.kind] || "")}${c.bypass ? " · bypassed" : ""}</p>

@@ -141,7 +141,7 @@
       (m.runs === "all" || (x.runs_on || []).includes(m.runs)) &&
       (m.show === "all" || (m.show === "installed" && x.installed) || (m.show === "updates" && x.status === "update") || (m.show === "face" && customOf(x))) &&
       (!m.by || madeBy(x, m.by)) &&
-      (!q || [x.name, x.id, x.author, x.description, x.license && x.license.spdx].join(" ").toLowerCase().includes(q)));
+      (!q || [x.name, x.id, x.author, creditsOf(x).join(" "), x.description, x.license && x.license.spdx].join(" ").toLowerCase().includes(q)));
   }
 
   // Written for Pung itself. Only that is marked (the owner, 2026-11-27: where a module's code came from is its
@@ -450,55 +450,42 @@
   const EARN_WHY = "Pung's own instruments come through the open instrument network, to players who share their presets and stacks. Switch both on in Setup and it is yours; switch one off and it sleeps until both are back.";
 
   // the category's name, as the catalogues and Pung's site name it
-  // who made it, and who brought it over (the catalog keeps both in one line: "X (port: Y)", "X (Pung module: Y)")
-  function makers(by) {
-    by = String(by || "");
-    let k = /^(.*?)\s*\(Pung module:\s*([^)]+)\)\s*$/.exec(by);
-    if (k) return { maker: k[1], port: k[2], pung: true };
-    k = /^(.*?)\s*\(port:\s*([^)]+)\)\s*$/.exec(by) || /^(.*?)\s*·\s*port:\s*(.+)$/.exec(by);
-    if (k) return { maker: k[1], port: k[2] };
-    k = /^(\S+) \(Pung module\),? ?(.*)$/.exec(by);
-    if (k) return { maker: k[1], port: "", note: k[2] };
-    return { maker: by, port: "" };
-  }
+  // Who made it, each in their roles, is the catalog's word (scripts/credits.py, "credits"): never read out of the
+  // author line here. The line stands as it is where a catalog says no credits (one from before, a hand install).
+  const inRole = (x, role) => (x.credits || []).filter((c) => (c.roles || []).includes(role));
   // On pung.live every maker named is a link to their page there (the owner, 2026-12-17: "on all the assets in the
-  // player pages for instruments, presets, stacks i must be able to link to the makers page"). The site's catalog
-  // data names each instrument's makers as its credits spell them (x.makers, site/makers.json); who of them brought
-  // it over is whoever the catalog's "port" names. A deployment's own page has no makers' pages: the names alone.
+  // player pages for instruments, presets, stacks i must be able to link to the makers page"). A deployment's own page
+  // has no makers' pages: the names alone.
   const MAKERS_AT = String((document.body && document.body.dataset.makers) || "");
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const maker = (n) => (MAKERS_AT ? `<a class="maker" href="${esc(MAKERS_AT + encodeURIComponent(n))}"><b>${esc(n)}</b></a>` : `<b>${esc(n)}</b>`);
-  function whoMade(x) {
-    const k = makers(x.author);
-    if (!k.maker) return "";
-    const names = Array.isArray(x.makers) ? x.makers : [];
-    if (names.length) {
-      // (who brought it over: the site works it out, aliases and all: build.py, brought_over)
-      const p = norm(k.port);
-      const port = Array.isArray(x.brought) ? names.filter((n) => x.brought.includes(n)) : p ? names.filter((n) => p.includes(norm(n))) : [];
-      const made = names.filter((n) => !port.includes(n));
-      return `${(made.length ? made : names).map(maker).join(", ")}${k.note ? ", " + esc(k.note) : ""}${port.length && made.length ? (k.pung ? " · a Pung instrument by " : " · brought over by ") + port.map(maker).join(", ") : ""}`;
-    }
-    return `<b>${esc(k.maker)}</b>${k.note ? ", " + esc(k.note) : ""}${k.port ? (k.pung ? ` · a Pung instrument by ${esc(k.port)}` : ` · brought over by ${esc(k.port)}`) : ""}`;
+  // a card names who made it and who brought it over; its sheet (all) also who refined it and who designed its
+  // screens, and what of it is whose. The same reading as build.py's maker_links: change one, change both.
+  function whoMade(x, all) {
+    const made = inRole(x, "created"), port = inRole(x, "brought").filter((c) => !made.includes(c));
+    if (!made.length && !port.length) return x.author ? `<b>${esc(x.author)}</b>` : "";
+    const say = (cs) => cs.map((c) => maker(c.name) + (all && c.of ? ` (${esc(c.of)})` : "")).join(", ");
+    let s = say(made.length ? made : port) + (x.credit_note ? ", " + esc(x.credit_note) : "");
+    if (made.length && port.length) s += (native(x) ? " · a Pung instrument by " : " · brought over by ") + say(port);
+    if (all) [["refined", "refined by"], ["interface", "interface by"]].forEach(([r, w]) => {
+      const cs = inRole(x, r);
+      if (cs.length) s += ` · ${w} ${cs.map((c) => maker(c.name)).join(", ")}`;
+    });
+    return s;
   }
-  const byLine = (x) => { const w = whoMade(x); return w ? "by " + w : ""; };
+  const byLine = (x, all) => { const w = whoMade(x, all); return w ? "by " + w : ""; };
 
   // ---- the makers' side of pung.live (site/makers.js, make.html) ----------------------------------------------------
   // The players' Instruments page seen from a maker's side, as the makers' Presets and Stacks are the players'
   // finder seen from there (the owner, 2026-12-17: "it should show the makers specific perspective - as the makers
   // preset page and stacks page are"; "Consistency is key across pages"). "Made by" heads the narrowing, in the
   // finder's own form (a row of pills: You, All makers, then each maker with how many), and the page opens on the
-  // player's own. An instrument is a maker's when the maker is among the names its credits give (x.makers, and who
-  // brought it over, x.brought): a maker's name in the catalog is kept for that maker's account (the account
+  // player's own. An instrument is a maker's when the maker is among the names its credits give (x.credits, in
+  // any role): a maker's name in the catalog is kept for that maker's account (the account
   // service's reserved names), so "You" can go by the name.
   const SIDE = { on: false, you: "", changed: null, emptyYou: "" };
   const INST_AT = String((document.body && document.body.dataset.instruments) || "");
-  const creditsOf = (x) => {
-    const names = (Array.isArray(x.makers) ? x.makers : []).concat(Array.isArray(x.brought) ? x.brought : []);
-    if (names.length) return names;
-    const k = makers(x.author);
-    return [k.maker, k.port].filter(Boolean);
-  };
+  const creditsOf = (x) => ((x.credits || []).length ? x.credits.map((c) => c.name) : [x.author].filter(Boolean));
   const madeBy = (x, name) => { const n = norm(name); return !!n && creditsOf(x).some((c) => norm(c) === n); };
   function renderMade(all) {
     const box = $("mod-made"), ul = $("mod-makers");
@@ -708,7 +695,7 @@
       <header class="sheet-head ${t.cls}">
         <span class="kind">${esc(t.label)} ${originChip(x)} ${surfaceChip(x)}</span>
         <h2 id="mod-sheet-title">${esc(x.name)}</h2>
-        <p class="by" title="${esc(x.author || "")}">${byLine(x)}</p>
+        <p class="by">${byLine(x, true)}</p>
         ${hearBtn(x, "btn primary lx-sheet-hear")}
       </header>
       ${facesSection(x)}

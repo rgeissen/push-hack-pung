@@ -58,6 +58,8 @@ fi
 python3 scripts/catalog-ui.py "$SRC" || { echo "the interfaces could not be named: NOT published" >&2; exit 1; }
 # each instrument's parameter table, named the same way (scripts/catalog-params.py, src/paramtable.go)
 python3 scripts/catalog-params.py "$SRC" || { echo "the parameter tables could not be named: NOT published" >&2; exit 1; }
+# who made each instrument, in which role (scripts/credits.py, src/credits.go): a changed credit needs no other build
+python3 scripts/credits.py "$SRC" || { echo "the credits could not be read: NOT published" >&2; exit 1; }
 # the pack is signed: a Pung takes it only with Pung's pack key (src/modpack.go).
 # The private half is the owner's (scripts/packsign keygen), in no repository.
 KEY="${PUNG_PACK_KEY:-$HOME/.config/pung/pack-signing.key}"

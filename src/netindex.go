@@ -744,6 +744,7 @@ type netObject struct {
 	Modules  []string  `json:"modules,omitempty"`
 	Size     int64     `json:"size,omitempty"`
 	By       string    `json:"by,omitempty"`         // who offered it, by their name in the network
+	Credits  []credit  `json:"credits,omitempty"`    // an instrument: who made it, each in their roles (credits.go)
 	Maker    []string  `json:"maker_tags,omitempty"` // what its maker tagged it (sndtags.go)
 	Members  []string  `json:"members,omitempty"`    // the members that answered that they hold it
 	Accounts []string  `json:"accounts,omitempty"`   // the accounts those members are in (a player's own deployments count once)

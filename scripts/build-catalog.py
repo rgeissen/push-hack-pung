@@ -472,6 +472,8 @@ for m in mods:
     maker_direct = EXTRA.get(mid, {}).get("source") == "maker"
     entry["origin"] = "pung" if m["source"].get("native") or maker_direct else "schwung"
     entry["native"] = bool(m["source"].get("native"))
+    if mj.get("credits"):
+        entry["credits_said"] = mj["credits"]  # (its own word on who made it: credits.py)
     # a takeover module: its surface on Push is a Push Hack app (module.json "pung": {"surface_app"})
     if (mj.get("pung") or {}).get("surface_app"):
         entry["surface_app"] = mj["pung"]["surface_app"]
@@ -535,6 +537,13 @@ if _none:
     _bad.append("no entry for: " + " ".join(_none) + " (scripts/registry.py add src/registry.json <an export of GET /api/layouts> <id>)")
 if _bad:
     print("\nThe registry (src/registry.json) is not one this pack may carry:\n  " + "\n  ".join(_bad), file=sys.stderr)
+    sys.exit(2)
+# who made each, in which role (credits.py): a line it cannot read stops the build and is never guessed
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import credits as _credits
+_lost = _credits.Credits().apply(published)
+if _lost:
+    print("\nCredits that cannot be read (scripts/credits.json, \"lines\" or \"instruments\"):\n  " + "\n  ".join(_lost), file=sys.stderr)
     sys.exit(2)
 catalog = {
     "catalog_version": 1,

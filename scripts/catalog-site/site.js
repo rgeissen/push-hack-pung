@@ -36,6 +36,13 @@
   const shortLic = (s) => (s || "").replace(/^LicenseRef-/, "").replace(/-only$|-or-later$/, "");
   const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 
+  // who made it and who brought it over (scripts/credits.py)
+  const madeBy = (m) => {
+    const cs = m.credits || [], made = cs.filter((c) => c.roles.includes("created")), port = cs.filter((c) => c.roles.includes("brought") && !made.includes(c));
+    const say = (l) => l.map((c) => c.name).join(", ");
+    return made.length || port.length ? say(made.length ? made : port) + (m.credit_note ? ", " + m.credit_note : "") + (made.length && port.length ? " · brought over by " + say(port) : "") : m.author || "";
+  };
+
   function card(m) {
     const cat = catLabel(m);
     const tags = (m.tags || []).filter((t) => t !== "needs-assets");
@@ -47,7 +54,7 @@
       </div>
       <p class="desc" title="${esc(m.description)}">${esc(m.description)}</p>
       ${tags.length || needsFiles(m) ? `<div class="tags">${needsFiles(m) ? `<span class="pill need">needs files</span>` : ""}${tags.map((t) => `<span class="pill">${esc(t)}</span>`).join("")}</div>` : ""}
-      <div class="meta"><span class="by">by ${esc(m.author || "—")}</span><span class="v">v${esc(String(m.version).replace(/^v/, ""))}</span></div>
+      <div class="meta"><span class="by">by ${esc(madeBy(m) || "—")}</span><span class="v">v${esc(String(m.version).replace(/^v/, ""))}</span></div>
       ${m.released || m.updated ? `<div class="dates">${m.released ? `<span>Released ${date(m.released)}</span>` : ""}${m.updated ? `<span>Updated ${date(m.updated)}</span>` : ""}</div>` : ""}
       ${req ? `<p class="req">${esc(req)}</p>` : ""}
       <div class="foot-row">
@@ -66,7 +73,7 @@
     const list = st.mods.filter((m) =>
       (st.kind === "all" || m.component_type === st.kind) &&
       (st.sub === "all" || m.subcategory === st.sub) &&
-      (!q || [m.name, m.id, m.author, m.description, catLabel(m), (m.tags || []).join(" ")].join(" ").toLowerCase().includes(q)));
+      (!q || [m.name, m.id, m.author, madeBy(m), m.description, catLabel(m), (m.tags || []).join(" ")].join(" ").toLowerCase().includes(q)));
     const by = {
       name: (a, b) => a.name.localeCompare(b.name),
       updated: (a, b) => (b.updated || "").localeCompare(a.updated || "") || a.name.localeCompare(b.name),

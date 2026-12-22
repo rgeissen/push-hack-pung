@@ -92,7 +92,10 @@ type catalogEntry struct {
 	ComponentType string `json:"component_type"`
 	Description   string `json:"description"`
 	Author        string `json:"author"`
-	Requires      string `json:"requires"`
+	// Credits: who made it, each in their roles (credits.go); CreditNote: what is said of it beside a name
+	Credits    []credit `json:"credits,omitempty"`
+	CreditNote string   `json:"credit_note,omitempty"`
+	Requires   string   `json:"requires"`
 	// Origin: "pung" (a Pung-native module) or "schwung"; from the catalog,
 	// else from the installed module (view)
 	Origin string `json:"origin,omitempty"`
@@ -1448,6 +1451,7 @@ type moduleRow struct {
 	SurfaceAppInstalled bool   `json:"surface_app_installed"`
 	InCatalog           bool   `json:"in_catalog"`
 	Supported           bool   `json:"supported"`
+	MadeBy              string `json:"made_by,omitempty"`   // whose it is, in a line (credits.go)
 	Installed           string `json:"installed,omitempty"` // its version
 	Managed             bool   `json:"managed"`
 	Status              string `json:"status"` // available | installed | update | builtin
@@ -1550,6 +1554,7 @@ func (mm *modMgr) view() map[string]any {
 		if r.Origin != "pung" {
 			r.Origin = "schwung"
 		}
+		r.MadeBy = e.madeBy()
 		rows = append(rows, r)
 		seen[e.ID] = true
 	}
@@ -1562,6 +1567,7 @@ func (mm *modMgr) view() map[string]any {
 			r.Status = "installed"
 		}
 		r.ID, r.Name, r.Version, r.Description, r.Author = id, i.Name, i.Version, i.Description, i.Author
+		r.MadeBy = i.Author
 		r.ComponentType = i.Type
 		r.Origin = i.Origin
 		r.SurfaceApp = i.SurfaceApp
