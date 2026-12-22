@@ -1,16 +1,21 @@
 ---
 name: pung-interface
-description: Design and write an instrument's screen for Pung, its screen file (push_ui.js) - its designed hardware interface, written once and shown by every hardware interface Pung has (a Push 3, a device's window in any VST3 host on a Mac or a PC, Live's device chain, a Push 3 in Control mode) - the instrument's theme, readable values, pages and compartments, widgets, band screens, front panels with segments, Pung's live envelope, filter and LFO pictures and modulation display. Use when asked to create, improve or review a module's screen, front panel, widget, theme or page layout for Pung, or to check one against Pung's UX guidelines.
+description: Design and write an instrument's screen for Pung, its screen file (push_ui.js) - its designed hardware interface, written once and shown by every hardware interface Pung has (a Push 3, a device's window in a VST3 or Audio Unit host, the Pung Rack, an iPad, Live's device chain, a Push 3 in Control mode) - the instrument's theme, readable values, compartments and pages, strips and cards, controls taken where they are drawn, widgets, band screens, front panels with segments, Pung's live envelope, filter and LFO pictures and modulation display. Use when asked to create, improve or review a module's screen, front panel, widget, theme, compartments or page layout for Pung, or to check one against Pung's UX guidelines.
 ---
 
 # An instrument's screen
 
 In the **Open Instrument format** an instrument is an engine with two interfaces on it: a hardware
-interface, one per kind of hardware, and a web interface. Pung has four kinds of hardware interface today, and
-more may come: **a Push 3**, **a device's window in any VST3 host** on a Mac or a PC, **Live's device chain**
-(through Pung's Max for Live device) and **a Push 3 in Control mode** beside a Mac or a PC. Every one of them
-shows the same thing: **the instrument's screen**, 960 x 160 pixels, with eight controls under it and a row of
-buttons above and below, each kind reaching them in its own way (an encoder, a pointer, a key).
+interface, one per kind of hardware, and a web interface. Every kind Pung draws shows the same thing: **the
+instrument's screen**, 960 x 160, with eight controls under it. They show it in two ways, and one file serves both:
+
+- **As a Push shows it**: one compartment at a time, under eight encoders and two rows of buttons. A Push 3, a Push 3
+  in Control mode beside a computer, and Live's device chain (through Pung's Max for Live device).
+- **As strips**: a compartment is a strip, several stand one under the other as the player chose them, and every control
+  is taken where it is drawn, with a finger or a pointer. An iPad, the Pung Rack, and a device's window in a VST3 or
+  Audio Unit host on a Mac, a PC or a Linux computer. (On computers from the Pung after 0.19.0.)
+
+More kinds may come.
 
 An instrument gets a complete, playable screen from Pung with no code at all: **Pung Default**. A screen file
 named `push_ui.js` (the name is the first hardware's, kept) adds to it, up to a front panel that draws the
@@ -22,7 +27,7 @@ depend on.
 
 Your work is that one file. It only draws: Pung owns every control and value.
 
-A fifth kind is not Pung's to draw: **an Ableton Move**, where an engine in the module format plays under Schwung
+One kind is not Pung's to draw: **an Ableton Move**, where an engine in the module format plays under Schwung
 (built on Schwung, MIT). Schwung draws the instrument there, with a Move interface of the module's own (`ui.js`,
 in Schwung's format, documented by Schwung) or its default. This skill does not write one.
 
@@ -37,8 +42,10 @@ section 3).
 - `references/OPEN-INSTRUMENT.md`: how Pung looks at an instrument (Pung's own, a draft): what an
   interface is and is not.
 - `references/overrides.md`: the whole API (`push.*`, `g.*`, `v`), with every option. Read it before
-  writing any code; do not guess a call from its name.
-- `references/UX-GUIDELINES.md`: what good looks like. For a screen file read section 3 (the screen: its
+  writing any code; do not guess a call from its name. *In a strip* and *Touched where it is seen* are the two
+  sections older screen files knew nothing of.
+- `references/UX-GUIDELINES.md`: what good looks like. For a screen file read section 1 (compartments, strips and
+  segments: three words, never mixed), section 3 (the screen: its
   geometry, colour, type; "The controls" only for a front panel), in section 4 "Recognized structures"
   and "States", section 5 (custom screens: the bar and the rules), in section 7 "Live pictures", and
   section 8 (the review checklist). The rest is about Pung's own pages and its web page: skip it.
@@ -67,17 +74,17 @@ Before writing anything, see what the module already has. In a clone of Pung, on
 (`make image` once builds the image):
 
 ```sh
-mkdir -p overrides/<id> && [ -f overrides/<id>/push_ui.js ] || echo "// <name>" > overrides/<id>/push_ui.js
 docker run --rm --platform linux/amd64 -v "$PWD":/w -v push-hack-pung-gomod:/root/go/pkg/mod \
   -w /w/src push-hack-pung-builder sh -c 'PUNG_GALLERY=/w/build/gallery \
   PUNG_GALLERY_CACHE=/w/scripts/screens/probes.json PUNG_GALLERY_ONLY=<id> \
   CGO_ENABLED=1 go test -count=1 -run "TestGallery\$" .'
 ```
 
-It writes every page of the module as every hardware interface shows it (`build/gallery/<id>-NN-<PAGE>.png`, the whole
-960 x 160 frame, the module's real parameters and the values it starts with). A module is drawn only
-if it has a `push_ui.js` (a comment is enough) and a record in the cache file; for a module that is not
-in `probes.json`, give a Pung's `module-screen.json` as `PUNG_GALLERY_CACHE`.
+It writes every page of the module as a Push shows it (`build/gallery/<id>-NN-<PAGE>.png`, the whole
+960 x 160 frame, the module's real parameters and the values it starts with), with the module's screen file where
+`overrides/<id>/push_ui.js` holds one and Pung's own pages where it does not. Pictures of other instruments are written
+beside it: yours begin with its id. A module is drawn only if it has a record in the cache file; for one that is not in
+`probes.json`, give a Pung's `module-screen.json` as `PUNG_GALLERY_CACHE`.
 `PUNG_GALLERY_VALUES=<dir>` with a `<id>.json` (`{"key": "raw value"}`) draws other values: use it to
 look at the ends of the ranges.
 
@@ -98,7 +105,9 @@ Go one step at a time, look at the gallery, and stop where the next step would a
    `push.display` (a unit that stands only in `ui_hierarchy` is such a case). Short names for the row
    under a screen; no page of knobs that turn nothing, said from the module's source code, never guessed.
 4. **Compartments** (`push.compartment` with `pages`): the instrument's own sections, in its own words
-   and order. Not for a module whose one page is already right.
+   and order. Not for a module whose one page is already right. They are the step that pays most: a compartment is
+   a screen on a Push, a strip the player can put beside others everywhere else, and a section of the web page
+   ("Compartments and strips", below).
 5. **A widget or a band screen** (952 x 86 above the encoders' names and values): only for what knobs
    side by side cannot show: a relationship, the whole at once, the instrument's own vocabulary.
 6. **A front panel** (`front_panel: true`, all 960 x 160) with **segments**: the instrument as an
@@ -135,7 +144,7 @@ measure it, stop at 4: a picture that lies is worse than knobs.
 - **A module whose controls follow its sound** (Esspee's six knobs are other controls with each effect):
   `v[key]` is the control the sound has now (`name`, `type`, `min`, `max`, `options`), and a key the sound
   lacks has no `type`. Draw what you find on every frame, never one meaning of a key; `push.display(key,
-  raw, control)` is handed the control of the moment as its third argument (`docs/overrides.md`, *Values*).
+  raw, control)` is handed the control of the moment as its third argument (`references/overrides.md`, *Values*).
 - **Every value is readable as text somewhere** on the screen; fit every text by measuring (`g.text` and
   `g.value` with a width, `g.measure`).
 - **A screen gets only its own pages' keys.** A key from another page must be named in `extra_keys`, or
@@ -153,17 +162,57 @@ measure it, stop at 4: a picture that lies is worse than knobs.
 - **Segments**: declare each section's `rect` and `keys`; Pung draws the bar over the active one, the
   same on every panel. Do not dim, frame or underline a segment yourself, and leave the 3 pixels above
   its rect free of text.
-- 16-bit colour: flat colours and 2-pixel lines, no gradients.
-- **In a strip** (an iPad's window today: overrides.md, *In a strip*) the same file is shown with Pung's own foot, and
-  a page's own row under it: leave `y` above 142 free of your row's values whenever `v.$segmode` is set. A panel that
-  is a dashboard of pictures, not an instrument's faceplate, can give each segment a `card` in Pung's colours: cyan for
-  the sound, orange (`"slot"`) for what the player set. A player can have several compartments on the screen at once and
-  chooses them from a list: with more than about eight, give each a `group` (its heading there), and call pages what a
-  player would search for.
+- 16-bit colour on a Push: flat colours and 2-pixel lines, no gradients.
+
+## Compartments and strips
+
+A **compartment** is a section of the instrument (its oscillators, its filter, its effects) with a name, a place in the
+order and its controls. **Pages** divide a compartment, eight controls each. A **segment** is a place on a front panel
+that brings eight controls under the hands. Three things, three words: do not use one for another.
+
+Outside a Push a compartment is a **strip**: your drawing, then the row of eight, then Pung's foot (the compartment's
+name, the ones before and after it, its pages and segments as tabs). The player adds, hides and reorders strips from a
+list, on each instrument for itself, and the choice follows them to their other Pungs. **Every screen file works in a
+strip as it is.** These make it good there (`references/overrides.md`, *In a strip*, has every option):
+
+- **Name compartments, pages and segments as a player would search for them**: the list is searched by all three.
+- **`shown: true`** on the compartments the instrument should open with; without it, the first one alone.
+- **`group: "Effects"`** on every compartment once there are more than about eight: its heading in the list. Neighbours
+  together, each heading once.
+- **A tab says something new.** A page that only repeats a segment gets no tab; give a page that gathers more a name
+  that says what more it has.
+- **Leave `y` above 142 free** of your own row whenever `v.$segmode` is set: Pung's foot stands there.
+- **A `g.grip` over every control you drew by hand**, as large as it can be without lying over its neighbour's.
+- **`card`** where a panel or page is a dashboard of pictures and not a faceplate: one picture per segment or page, on
+  Pung's ground, in Pung's two colours. Cyan (`"mod"`) is the sound, orange (`"slot"`) is what the player set.
+  A faceplate, the instrument as an object, stays a front panel and keeps its look.
+- **`row(v, keys)`** where controls mean other things with a mode: names written out in full ("Wave position").
+- **Keep nothing between two drawings** (a page, a mode, what was touched) in a variable: several compartments are on
+  the screen at once, drawn by the one script. What is shown is in `v`.
+- **On a light page** Pung turns the colours itself. Draw for a dark ground, look at it once in the light, and use
+  `push.theme({ light: "own" })` only where its guess is wrong.
+
+A compartment's choice and place are the player's: nothing a Set or a sound needs may depend on them.
 
 ## Looking at a screen with no hardware
 
-The gallery above draws screens too, in Pung's whole frame. A second test draws each screen and widget
+The gallery above draws the screens as a Push shows them. **As strips**, the same test with the look named, then a page
+that draws what it recorded, as an iPad and a computer's window do:
+
+```sh
+docker run --rm --platform linux/amd64 -v "$PWD":/w -v push-hack-pung-gomod:/root/go/pkg/mod \
+  -w /w/src push-hack-pung-builder sh -c 'PUNG_LOOK=strip PUNG_GALLERY_LOOK=strip PUNG_GALLERY=/w/build/strips \
+  PUNG_GALLERY_CACHE=/w/scripts/screens/probes.json PUNG_GALLERY_ONLY=<id> \
+  CGO_ENABLED=1 go test -count=1 -run "TestGallery\$" .'
+python3 -m http.server 8011 --bind 127.0.0.1     # in the repository's root
+```
+
+Then open `http://127.0.0.1:8011/scripts/look-view.html?d=build/strips&f=<id>-00-<PAGE>&s=1,2` (`f`: the names of the
+`.json` files written, without the ending, separated by commas; `s`: the sizes; `&light=1`: on a light page, `light=2`: the
+faceplate light too). This run may end in `FAIL` over Vavra's segments: a known limit of the test, not your file's; what
+it says of your own id counts.
+
+A second test draws each screen and widget
 alone, with made-up values, and fails on a script error:
 
 ```sh
@@ -190,10 +239,12 @@ and **restart Pung**: it keeps a screen file loaded.
 |---|---|---|
 | A Mac | `~/Library/Application Support/Pung` | `launchctl kickstart -k gui/$(id -u)/live.pung` |
 | A PC | `%LOCALAPPDATA%\Pung` | `%LOCALAPPDATA%\Pung\app\pung.exe -agent restart` |
+| A Linux computer | `~/.local/share/Pung` | `systemctl --user restart live.pung` |
 | A Push | `/data/push-hack/data/pung` | `/etc/init.d/push-hack-pung restart` |
 
-- On a Mac or a PC, open the device's window in any VST3 host, or its screen in Live's device chain: walk
-  every page, drag every control, play a note through the pages that should move.
+- On a Mac, a PC or a Linux computer, open the device's window in a host, or its panel in the Pung Rack: add every
+  compartment from the list, press every tab, drag every control where it is drawn, play a note through the pages that
+  should move. On a Mac or a PC with Max for Live, look at Live's device chain too: it shows the Push's way.
 - On a Push, the screen as it shows it: `GET http://<push>:7701/api/display/mirror/frame` (a 1920 x 320 PNG);
   how long your draw takes: `module_ui_draw_us` in `GET http://<push>:7720/api/surface/state`. Walk every page,
   turn every encoder, play a note through the pages that should move.

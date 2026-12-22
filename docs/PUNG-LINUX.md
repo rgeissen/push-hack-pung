@@ -2,7 +2,14 @@
 
 *Begun 2026-12-18, at Pung 0.18.0, on the owner's word: "let's prepare for pung on linux - including the rack".
 This is the plan as written before any work, from reading the code; nothing in it has been run on a Linux
-computer yet. Where a fact is not checked, it says "to check". The Mac's port (`docs/PUNG-MACOS.md`) and the
+computer yet.*
+
+**Where it stands: released with Pung 0.19.0 (2026-12-19)**, for Intel, AMD and Arm: the installer's "This Linux computer",
+the Rack, the plugin seen in REAPER, a device's window, and 141 instruments in the catalog. What was built, measured and
+seen is in the later sections; what follows here is the plan as it was. Not seen: Bitwig on Linux, a real Linux computer
+(two virtual machines so far).
+
+*Where a fact is not checked, it says "to check". The Mac's port (`docs/PUNG-MACOS.md`) and the
 Windows port (`docs/PUNG-WINDOWS.md`) are the models, and this follows them step by step.*
 
 ## Why Linux is nearer than Windows was
@@ -295,7 +302,8 @@ heard at PipeWire's output.
   is why it came and went; AddressSanitizer named it, on arm64 and on x86-64 alike; it is the Windows build's
   "Structor ends Pung". Fixed in Pung's recipe on a copy of the source (`scripts/recipes/structor.sh`, revision 2);
   AddressSanitizer clean, and the run that failed passes three times over. **Owed**: the Push's, the Mac's and the
-  PC's packages built with it at the next release, and the fix offered to its maker.
+  PC's packages built with it at the next release, and the fix offered to its maker. (Since: in the Push's catalog from 0.19.0,
+revision 2; the PC's catalog, 0.15.0's, never carried Structor. The offer to its maker is still owed.)
 - **`linux/check-pack.py` has two tools for such a fault**: `--repeat N` (each module N times in one Pung) and
   `CHECK_MALLOC=1` (glibc's checking allocator, which stops at the first damaged free).
 - **Docker's `/dev/shm` is 64 MB**, a computer's half its memory: an emulator's engine shares its sound with Pung there,
@@ -365,9 +373,9 @@ packs (`TestASeederReadsEveryReleasedPlatformsPack`); `release-check.py` holds t
 version, commit and pack. **Not seen for 0.19.0**: a real Linux computer; Bitwig on Linux (left out); anything on the
 Push or the PC (away: the site's `docs/WHEN-HOME.md`).
 
-Not yet: publishing the catalog (pung.live, signed, the seeder's list in `netseed.go`: a platform is named there when
-pung.live serves it), the window helper, the Pung app, the installer, pung.live's kind, a real keyboard pulled out while it
-plays, and every measurement of time (the guest's sound goes through macOS).
+Done since, with 0.19.0: the catalogs on pung.live (signed, both processors), the window helper, the installer, pung.live's
+kind. **Not yet**: a real keyboard pulled out while it plays, and every measurement of time (the guest's sound goes through
+macOS).
 
 ## A first route
 

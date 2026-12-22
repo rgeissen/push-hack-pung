@@ -37,7 +37,7 @@ it: a player already in stays in.
 
 **What has changed since that first sentence** (each in a section of its own further down): only what was made
 with Pung is offered to other players (2026-12-13, 0.16.0: "Only what was created with the network"); a taken thing is held for
-its maker as the same object (2026-12-08, 0.13.1); and, on branch `makers`, not released (2026-12-15): Get from a
+its maker as the same object (2026-12-08, 0.13.1); and, released with 0.17.0 (2026-12-16): Get from a
 page of pung.live, a maker's name that is one account's, takedowns that reach every Pung in two kinds, a choice
 for each thing (My Pungs / Everyone), a collection as one thing on pung.live, and a stack that names the maker's
 sounds it was made with. Selling is postponed (the owner, 2026-12-15).
@@ -820,7 +820,7 @@ by the sharer's Pung.
   (`TestADeskCertificationReachesTheFinder`), the index's `clip_test.go`, and the pages with a pointer: the
   site's `tests/finder-play-test.py`.
 
-## Get, from a page of pung.live (built 2026-12-15, not released)
+## Get, from a page of pung.live (built 2026-12-15, released with 0.17.0)
 
 A page of pung.live shows the network's things and cannot reach a Pung, so "taking one is a press on your own
 Pung" meant finding the thing a second time there. The owner, 2026-12-15, of the makers' pages: removing friction

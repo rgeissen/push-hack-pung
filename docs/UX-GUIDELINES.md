@@ -10,7 +10,8 @@ says what good looks like, and what a review checks.
 
 ## 1. One instrument, two surfaces
 
-A module has one structure: its **compartments** (one compartment = one Push screen = one web section).
+A module has one structure: its **compartments** (one compartment = one Push screen = one strip in a window = one web
+section).
 The Push and the web page are two views of that one structure, and each one does what the other cannot:
 
 | | Push | Web page |
@@ -28,6 +29,22 @@ there, two pages of four knobs somewhere else). So a module says once what its c
 drawing for one hardware (a Push screen's pixels, a front panel's segment positions) never decides what a
 compartment is or which controls it has. Today both stand in one file, `push_ui.js`; when a second kind
 of hardware gets drawings of its own, they go beside the Push's, under the same compartments.
+
+**Where there is room, a compartment is a strip, and the player chooses the strips** (2026-12-21 and 22; the design and
+what was decided: `overrides.md`, "In a strip", for makers; `src/strip.go`, `src/strips.go`). On an iPad, in the Rack
+and in a device's window on a computer:
+
+- One strip per compartment, 960 x 160 in its proportions at any size, never laid out differently for a display.
+- A strip is the pictures (a front panel, or cards), the row of eight, and the foot: the compartment's name (a press lists
+  all of them), the ones before and after it, its pages and segments as tabs.
+- Over the strips, a bar: a chip for each one shown (its cross hides it, with Undo; a drag, or Alt and the arrows, moves
+  it), **Add**, a map of every compartment, *The maker's view*, and *Panel | Sounds*.
+- An instrument opens with what its maker named (`shown`), else its first compartment. The choice is the player's, per
+  instrument, on all their deployments; it is never in a Set, a sound or a stack.
+- **Every element is taken where it is seen**: a drag moves the value from where it stands, Shift is finer, a double click
+  is the default, a tap does what the element says (turns a switch over, opens a list, selects a section).
+- Two colours carry it: orange is what the player set and touches, cyan is the sound now. Pung's own modulation is magenta.
+- A Push shows one compartment at a time and has them all; the strips chosen elsewhere change nothing there.
 
 **Segments are the hardware's** (the owner, 2026-11-28): a segment groups single controls so that a hand
 reaches them easily, eight at a time because a Push has eight encoders, at a place on a panel of 960 by
@@ -823,6 +840,8 @@ Before a screen, widget or web section ships:
 - [ ] Names and order match on the Push and the web page (§1).
 - [ ] It is a compartment, or lives inside one; its title on the web turns the Push to it.
 - [ ] Pung's pictures are used for the structures Pung knows (§4, §5.1).
+- [ ] In a strip: every control drawn by hand has its `g.grip`; more than about eight compartments have a `group`; the names
+      are ones a player would search for (`overrides.md`, "In a strip").
 - [ ] The touched element is in slot colour; slot colour is used for nothing else.
 - [ ] Unknown values draw a neutral shape, never a guess.
 - [ ] Every value is readable as text somewhere on the screen (the row under a picture counts).

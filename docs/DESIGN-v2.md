@@ -1,7 +1,8 @@
 # Pung on Push 3, version 2: every module is a Live device
 
-Status: design, 2026-11-14. Replaces the track engine of version 1 (`DESIGN.md`) as the core. Nothing here
-is built yet; the spikes at the end come first.
+Status: design, 2026-11-14, which replaced the track engine of version 1 (`DESIGN.md`) as the core. **It was built**, and
+Pung has run this way since its first release; this is the record of the design as it was decided. Where it differs from
+the code or a newer document (`OPEN-INSTRUMENT.md`, `SET-CONTRACT.md`, `PRESETS.md`), those hold.
 
 ## The idea in one paragraph
 

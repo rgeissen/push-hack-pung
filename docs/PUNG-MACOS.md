@@ -1,7 +1,8 @@
 # Pung in Live on macOS
 
-A design (2026-11-28). Pung in Live on the computer, worked out for the Mac. What is measured says
-so; everything else is a plan. Nothing here is built unless a line under "The proof" says so.
+**Released with Pung 0.6.6 (2026-11-29)**; the Rack with 0.8.0, Audio Units with 0.17.0. This began as a design
+(2026-11-28), and its first sections are kept as they were written: what was built since stands in the later ones ("The
+device's window", "Audio Units" and after), and they win where the two differ.
 
 ## The two ambitions
 

@@ -2,7 +2,8 @@
 
 An instrument's screen is its designed hardware interface (`OPEN-INSTRUMENT.md`, "The hardware interface"):
 written once, and shown by every kind of hardware interface Pung has, a Push 3, a device's window in any VST3
-host on a Mac or a PC, Live's device chain and a Push 3 in Control mode, and by any kind that comes later. The
+host on a Mac, a PC or a Linux computer, the Pung Rack, an iPad, Live's device chain and a Push 3 in Control mode, and by
+any kind that comes later. The
 file is named after the first hardware that drew it; nothing in it is that hardware's alone. The screen is
 960 x 160 with eight controls under it and a row of buttons above and below; each kind reaches them in its
 own way (an encoder, a pointer, a key). Where this document says "encoder", read "the control under the
@@ -211,8 +212,9 @@ push.compartment({
 
 ## In a strip: cards, and the row's words
 
-A device's window (an iPad's today; a computer's window shows the Push's screen until its own check) shows one
-compartment at a time as a **strip**: the same 960 x 160, drawn for a finger and a pointer. Nothing here is needed;
+An iPad, the Pung Rack and a device's window on a Mac, a PC or a Linux computer show a compartment as a **strip**: the same
+960 x 160, drawn for a finger and a pointer, several compartments one under the other as the player chose them. (A Push,
+and a Max for Live device's face in Live's chain or on a Push in Control mode, show the Push's screen.) Nothing here is needed;
 every screen file works in a strip as it is:
 
 - a **front panel** is shown as you drew it, `y` 0 to 142; the bottom is Pung's (the compartment's name, the way to the
@@ -258,14 +260,14 @@ mode (Mono Voice's eight change with its machine): one `{name, value, unit}` for
 name of `"-"` leaves the place empty. Names are written out in full there ("Wave position", not WPOS), and `keys`'
 values are in `v` with the compartment's. It runs when a value changes, not every frame.
 
-**`group` and `shown`** on a compartment: where there is room for several strips (an iPad's Rack), a player chooses which
+**`group` and `shown`** on a compartment: where there is room for several strips (an iPad, the Rack, a device's window), a player chooses which
 compartments stand one under the other, from a list. `group: "Effects"` is the heading a compartment stands under
 there; give one to every compartment once there are more than about eight, neighbours together, each heading once.
 `shown: true`: it is on the screen when the instrument is first opened (without it, the first compartment alone is). The
 player's own choice goes over it, and `segments`' and pages' names are searched too: name them as a player would.
 `GET /api/devices/<n>/strips` says what a list shows of an instrument (`src/strips.go`).
 
-**On a light page** (an iPad in the light) Pung turns the colours as the page draws: its own to its light ones, yours to
+**On a light page** (an iPad in the light, the Rack's page on a computer) Pung turns the colours as the page draws: its own to its light ones, yours to
 the same hue at the lightness that has the same part there, and a word until it reads on its ground as it did in the
 dark. Draw for a dark ground as always. A front panel stays as you drew it unless the player chose "Light faceplates"
 beside the mode; a screen on a light or coloured ground of its own is never turned. Where Pung's guess is wrong:

@@ -3,8 +3,9 @@
 Every module is built from its own source code for every kind of Pung. This document is the **reference
 build**, a Push 3's: x86_64 and glibc 2.35, the same as AbletonOS. It is the one a maker runs
 (`scripts/dev-module.sh`) and the strictest, and its recipes are the ones the other builds use: a Mac's
-(`macos/build-pack.py`, arm64) and a PC's (`windows/build-pack.py`, x86_64 Windows) build the same recipes,
-and what only Linux has goes into their `compat/` folders, never into a module's source. A module is offered
+(`macos/build-pack.py`, arm64), a PC's (`windows/build-pack.py`, x86_64 Windows), an Arm Linux computer's
+(`linux/build-pack.py`) and an iPad's (`ios/build-pack.py`) build the same recipes, and an Intel or AMD Linux computer plays
+the Push's own build. What a machine lacks goes into its `compat/` folder, never into a module's source. A module is offered
 wherever its code builds.
 
 Every module in a source's catalogue (today Schwung's: `../schwung/module-catalog.json`) is built here.

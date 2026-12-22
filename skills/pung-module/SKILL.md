@@ -1,11 +1,12 @@
 ---
 name: pung-module
-description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module as Pung's instrument catalog builds it (the reference build, a Push's x86_64 Linux with glibc 2.35; the catalog builds the same recipe for a Mac and a PC), checking what it answers and how it sounds with no hardware, and what a module needs to be offered in Pung's instrument catalog. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build, or prepare it for the instrument catalog.
+description: Make, port, review or package the engine of an instrument, audio effect or MIDI generator for Pung, in the Open Instrument format - its five layers (sound, parameters, state, structure, live signals), module.json, the plugin's C interface, chain_params, ui_hierarchy, building one module as Pung's instrument catalog builds it (the reference build, a Push's x86_64 Linux with glibc 2.35; the catalog builds the same recipe for a Mac, a PC and a Linux computer), checking what it answers and how it sounds with no hardware, and what a module needs to be offered in Pung's instrument catalog. A module from a source Pung knows (today: Schwung's module format) is played as it is. Use when asked to write a new Pung module, bring an existing synth or effect to Pung, review a module or say how far its engine goes, fix its build, or prepare it for the instrument catalog.
 ---
 
 # A module for Pung
 
-Pung runs instruments as a VST3 in any VST3 host on a Mac or a PC, and as devices in Ableton Live on a Push 3, and distributes them. An instrument is built in the
+Pung runs instruments as devices in Ableton Live on a Push 3, as a VST3 in any VST3 host on a Mac, a PC or a Linux computer
+(on a Mac an Audio Unit too), and without a host in the Pung Rack, and distributes them. An instrument is built in the
 **Open Instrument format**: an **engine**, which is the same wherever Pung runs, and two interfaces on
 it, a hardware interface and a web interface. Pung gives every engine both interfaces for nothing. This
 skill is about the engine.
@@ -25,7 +26,7 @@ layer by layer in `references/OPEN-INSTRUMENT.md`.
 
 A module is built from its source code for every kind of Pung. The reference build is a Push's (an x86_64
 Linux computer with glibc 2.35): it is the one you run, and the strictest. The catalog builds the same recipe
-for a Mac and a PC, and offers a module wherever its code builds. The same engine plays on an Ableton Move under
+for a Mac, a PC and a Linux computer (and, where its licence allows the App Store, for an iPad), and offers a module wherever its code builds. The same engine plays on an Ableton Move under
 Schwung (built on Schwung, MIT), where the module format began: there it is built for the Move's ARM processor and
 installed as Schwung's documents say, and a module built for Move has to be built again for Pung; its source code
 usually needs no change.
@@ -41,7 +42,8 @@ usually needs no change.
   own interface (`ui.js`, `ui_chain.js`, the shadow UI, overtake modules, LEDs). Those files travel in
   a package and Pung does not run them: on Pung a module's interface is its parameters and, where it
   has one, a designed hardware interface: the instrument's screen, one file shown by every hardware interface
-  Pung has (the `pung-interface` skill).
+  Pung has (the `pung-interface` skill). Its **compartments**, the instrument's own sections, are declared there today,
+  not in the engine.
 - `references/push-module-builds.md`: how Pung builds a module (the reference build), what the check refuses,
   the known limits (hard-coded Move paths among them).
 - `references/plugin_api_v1.h`: the plugin interface Pung's host is built with (v1, and the
@@ -92,6 +94,11 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   says how it reads. Enum options by name.
 - **Pages of up to eight that belong together**, the most played controls first, every key on some
   page. Pung makes pages of leftovers for keys no page names.
+- **Levels that are the instrument's sections**, under names a player would search for ("Filter", "Mod envelope", never
+  "Page 3"). Without a screen file Pung takes the instrument's compartments from them, and on an iPad and in a computer's
+  windows a player chooses compartments by name and sees several at once.
+- **What a control is, said**: an on/off value as an enum of two names, a small count as an `int`, a choice as an `enum`
+  with its options named. Pung draws a switch, a stepper or a list from that alone; a float from 0 to 1 is a knob.
 - **One key for one control.** Two keys that set the same thing fight in the state: whichever is
   restored last wins.
 - **Controls that change with the sound** (an instrument that is several in one: an effect chosen from
@@ -144,7 +151,7 @@ and `package:`. `[id]` says which module when the working copy holds several.
 - Refused by the check: fix the build, never the check.
 - A working copy that is not a git repository builds, and its package names no commit. The catalog needs
   one: commit before offering it.
-- This is the reference build. The Mac's and the PC's are the maintainers', from the same recipe, when the
+- This is the reference build. The Mac's, the PC's and the Linux computer's are the maintainers', from the same recipe, when the
   instrument enters the catalog; what does not build there yet is said in the hand-over, never patched in the
   module's source for one machine.
 
@@ -185,8 +192,8 @@ instrument catalog (a fork's build carries a fourth number).
 
 ## On a Pung
 
-The reference build plays on a Push. On a Mac or a PC a module plays once the catalog has built it for that
-machine.
+The reference build plays on a Push, and on a Linux computer with an Intel or AMD processor. On a Mac, a PC or an Arm
+Linux computer a module plays once the catalog has built it for that machine.
 
 On a Push:
 

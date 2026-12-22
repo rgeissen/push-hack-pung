@@ -1,15 +1,15 @@
 # Pung-native modules
 
-Status: 2026-11-18. The first one, Nodal Red 2X, runs as a device in Live on a Push 3 with the firmware:
-notes, SOUNDS with its banks and names, its own screens, the firmware's own sounds, and its state across
-a restart of Pung. It is not in the published catalog yet.
+Status: 2026-12-22. Five are in the published instrument catalog: Nodal Red 2X, OsTIrus, Vavra, Xenia and Vivace, on a
+Push, a Mac, a PC (from 0.13.0) and a Linux computer (from 0.19.0), and Vivace on an Ableton Move as well. Sextant is built
+and not released. They were written for the Push first, and the rules below are the Push's, the strictest.
 
 ## Two kinds of module
 
 | | From another source | Pung-native |
 |---|---|---|
 | Source code | the module's own repository, listed in its source's `module-catalog.json` | `native/<id>/` in this repository, listed in `native/catalog.json` |
-| Built for | Move (ARM) by its author, and for the Push by Pung | the Push only (x86-64) |
+| Built for | Move (ARM) by its author, and for every kind of Pung by Pung | the Push first (x86-64), then every computer; Vivace also for a Move |
 | Build | a recipe read from the module's build script, never run (`docs/push-module-builds.md`) | its own CMake and a hand recipe, `scripts/recipes/<id>.sh` |
 | Limits | Move's processor, Move's 128x64 screen, Move's `ui.js` | the Push's: four cores, its screen, its eight encoders |
 | Updates | follow the author's releases; what Pung adds sits in layers on top | released with Pung's catalog |

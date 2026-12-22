@@ -4,9 +4,10 @@ Working memory for agents (and people) on Pung: what the code does not say by it
 work, and the mistakes that were made once and must not be made again. The subsystem documents hold the
 detail; this file says when to read them.
 
-Pung runs Schwung modules, and Pung-native ones, as Ableton Live devices on an **Ableton Push 3
-Standalone**, with its own Push view (`src/`, Go), a web page, a module catalog that ships inside each
-release, and native instruments built from gearmulator (`native/`).
+Pung runs open instruments (most in Schwung's module format, some its own: `native/`) as devices in Ableton Live on an
+**Ableton Push 3**, with its own Push view (`src/`, Go); as a VST3 and an Audio Unit on a Mac, a VST3 on a PC and a Linux
+computer, and without a DAW in the Pung Rack; on an iPad (a beta) and, begun, on Android. It has a web page, and an
+instrument catalog that ships inside each release. Beside Schwung on an Ableton Move it is Pung Sync.
 
 ## Read before touching
 
@@ -19,9 +20,11 @@ release, and native instruments built from gearmulator (`native/`).
 | Module builds for the Push | `docs/push-module-builds.md` |
 | What devices cost (processor, energy), `GET /api/governor` | `docs/GOVERNOR.md` |
 | The Set contract: its five clauses, and one parameter order for every Pung (on by default since 2026-11-28) | `docs/SET-CONTRACT.md` |
-| Pung on a Mac (released with 0.6.6): Sets that cross between a Push and a Mac, the same experience there, the window, the pack; Audio Units for GarageBand and Logic (built 2026-12-15, branch `audio-unit`, not released) | `docs/PUNG-MACOS.md` |
+| Pung on a Mac (released with 0.6.6): Sets that cross between a Push and a Mac, the same experience there, the window, the pack; Audio Units (0.17.0; seen in GarageBand, Logic not yet) | `docs/PUNG-MACOS.md` |
 | Pung on a Linux computer, the Rack included: a `desktop` build tag (`-tags desktop`; the Push's files carry `!desktop`), the Push's folders by a preloaded library (`linux/paths`), the Rack through ALSA and the sequencer, realtime through rtkit, the plugin for Arm Linux (core patched: `linux/patches`), Reaper seen; the instrument catalog for Arm Linux built, packaged and played (`linux/build-pack.py`, `package-pack.py`, `check-pack.py`); branch `linux`, 2026-12-19, not released (no installer target, no window, nothing on pung.live: the site names Linux by its `LINUX` flag the day a release carries it) | `docs/PUNG-LINUX.md` |
-| Pung as an AUv3, for an iPad (a design, nothing built; on a Mac the AUv2 of 2026-12-15 stands in for its first half) | `docs/PUNG-AUV3.md` |
+| Pung on an iPad: the Pung Rack as an app and an AUv3 (a beta by invitation, TestFlight), Pung as a library in the app's process | `docs/PUNG-IOS.md`, `ios/`; the design before it: `docs/PUNG-AUV3.md` |
+| Pung on Android: the iPad app's face over the same library (begun 2026-12-22, not released) | `docs/PUNG-ANDROID.md`, `android/` |
+| **Compartments and strips**: an instrument's sections, one strip each on an iPad, in the Rack and in a computer's windows, chosen by the player; a control taken where it is drawn (built, on computers not released) | `docs/overrides.md` "In a strip", `docs/UX-GUIDELINES.md` section 1, `src/look.go`, `strip.go`, `strips.go`, `web/strips.js`; the record: `site/docs/PANEL-STRIP.md` |
 | Pung in Live on a computer as ONE Max for Live device per instrument: its screen in Live's chain or a window, and on a Push 3 in Control mode (Pung 0.9.0; needs Max for Live) | `docs/PUNG-LIVE-WRAPPER.md`, `src/livewrap.go` |
 | The Pung Rack: playing without a DAW on a Mac or a PC - chains, the audio device, MIDI in, Pung's own keyboard | `docs/PUNG-RACK.md` |
 | **Pung Sync for Ableton Move** (public since 0.14.0, a beta until 2026-12-19, when the owner took the word off the site; a background service of Schwung 1.10 since 0.16.0): Pung beside Schwung on a Move, a sync participant with no engine; the installer offers it | `docs/PUNG-MOVE.md`, `src/place_move.go`, `installer/move.go`, `move/` |
@@ -29,7 +32,7 @@ release, and native instruments built from gearmulator (`native/`).
 | pung.live and a deployment over https (so it works in Safari and on an iPad): half built, a plan for the rest | `docs/SECURE-LINK.md` |
 | A player's deployments synchronizing directly (peer to peer): identity, pung.live's grant, the roster, the sync, being let into an account and taken out of one | `src/peers.go` (its head says the whole), `peernet.go`, `peersync.go`, `peerloop.go`, `peerapi.go`, `peerclaim.go`, `claimview.go`, `peerstanding.go` |
 | The open instrument network: between DIFFERENT players, modules by default, stacks and presets by opt-in (only what was made with Pung, since 0.16.0), pung.live seeding as a member | `docs/OPEN-NETWORK.md`, `src/network.go` (its head says the whole) |
-| Makers on pung.live (2026-12-15, branches `makers`, not released): a maker's page, Get, a maker's name, takedowns that reach Pungs, "Who may have it", collections and stacks from a maker's things; selling postponed | CLAUDE.md "Makers, and Get from pung.live", `docs/OPEN-NETWORK.md` from "Get, from a page of pung.live" on, `src/wants.go`, `netdown.go`, `keepfor.go`, `stackplays.go` |
+| Makers on pung.live (released with 0.17.0): a maker's page, Get, a maker's name, takedowns that reach Pungs, "Who may have it", collections and stacks from a maker's things; selling postponed | CLAUDE.md "Makers, and Get from pung.live", `docs/OPEN-NETWORK.md` from "Get, from a page of pung.live" on, `src/wants.go`, `netdown.go`, `keepfor.go`, `stackplays.go` |
 | pung.live's seeder: every instrument of every platform always (to build), and presets and stacks only while their maker shares them (design only; a legal look first) | `docs/SEEDER.md` |
 | Architecture and history | `docs/DESIGN-v2.md`, `docs/DESIGN.md` |
 | pung.live's pages (the manual too): a private repository, checked out at `site/` | `site/CLAUDE.md`, `site/README.md` |
@@ -41,9 +44,9 @@ What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOW
 
 - **The layout of folders** (paths beside core matter: `scripts/local-sources.json` names them):
   `<dir>/push-hack-pung` (core, `github.com/rgeissen/push-hack-pung`, branch `main`); inside it `site/`, a
-  clone of the private `github.com/rgeissen/pung-extended` (branch `publish-2026-12-05` holds what pung.live shows,
-  the pages of 0.16.1, and is pushed; `main` lags behind it at 0.15.0's pages; `makers` is the development branch
-  since 2026-12-15, the published pages plus work not published yet; `pung-0.9.0` and `network` are history);
+  clone of the private `github.com/rgeissen/pung-extended` (branch `publish-2026-12-05` holds what pung.live shows
+  and is pushed; `main` lags behind it at 0.15.0's pages; **`common` is the development branch since 2026-12-22**, here and
+  in core; `makers`, `pung-0.9.0` and `network` are history);
   beside it `../pung-forks/<name>` and `../schwung-je8086`, `../schwung-jv880`, `../schwung-stacks`,
   `../schwung-surge` (the modules' forks, each on its remote), `../ableton-push-hack` (the owner's fork of
   Push Hack; upstream `federico-pepe/ableton-push-hack`; branch `feat/livedevice-param-ids` is the
@@ -85,7 +88,8 @@ What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOW
   `patches/` (applied to gearmulator at build), listed in `native/catalog.json`, built by
   `scripts/recipes/<id>.sh`. Today: `nodalred` (Nord Lead 2X), `ostirus` (Virus TI), `vavra` (microQ),
   `xenia` (Microwave II/XT), and `vivace`, a port of an open-source wavetable synth (GPLv3; its licence
-  forbids its name on a build: it appears only in `licenses/NOTICE.txt`).
+  forbids its name on a build: it appears only in `licenses/NOTICE.txt`), and `sextant`, Pung's own FM instrument
+  (Apache-2.0, not released).
 - `overrides/<id>/push_ui.js` screens Pung ships for Schwung modules.
 - `skills/` what an AI assistant needs to make a module (`pung-module`) or its interface (`pung-interface`) for
   Pung: the owner wants a community of developers (2026-11-28), and pung.live's Develop page offers these as
@@ -1242,7 +1246,7 @@ approved a working mockup the same day. The design, its decisions and its build 
   the Mac's "not at home" first (the stand-in Mac closed its port 15 s after opening it), which is how the
   route reading was found to fail too, not only the table.
 
-## Makers, and Get from pung.live (begun 2026-12-15, branches `makers` in core and the site; not released)
+## Makers, and Get from pung.live (begun 2026-12-15, released with 0.17.0)
 
 The owner's commercial infrastructure for makers (his words and the plan: the notes' `maker-marketplace`, and the
 mockup he approved, https://claude.ai/artifact/NPtEF8gayMQAn9PeuEJSBo): a page for every player who shares, things
