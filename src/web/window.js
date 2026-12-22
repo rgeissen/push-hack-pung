@@ -197,7 +197,7 @@
       });
       es.addEventListener("host", (e) => { if (app) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
       es.addEventListener("strips", (e) => { if (opts.strips) try { opts.strips(JSON.parse(e.data)); } catch (err) { /* asked for again */ } });
-      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); if (opts.held) opts.held(); if (opts.listed) opts.listed(!!hit.sounds); } catch (err) { /* the shape stays */ } });
+      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); writing(!!hit.typing); if (opts.held) opts.held(); if (opts.listed) opts.listed(!!hit.sounds); } catch (err) { /* the shape stays */ } });
       es.onerror = () => {
         if (dead || es.readyState !== 2) return;
         say("Pung does not answer. Waiting for it.");
@@ -259,6 +259,26 @@
       field.value = " ";
       field.focus({ preventScroll: true });
     }
+    // writing: Pung says whether something is written into (hit.typing). In Live's device chain the page stands in a
+    // Max object that has the computer's keyboard once it was clicked, and Pung's plug-in there gives Live every letter
+    // the page does not write with (core's editor_mac.mm). It knows by what the browser says of the page: that a field
+    // is in focus. So there one is, for as long as something is written, and its keys are the panel's own.
+    const inMax = !!window.max;
+    let slip = null;
+    function writing(on) {
+      if (on === !!canvas.dataset.typing) return;
+      if (on) canvas.dataset.typing = "1"; else delete canvas.dataset.typing;
+      if (!inMax) return;
+      if (!slip) {
+        slip = document.createElement("input");
+        slip.type = "text"; slip.autocomplete = "off"; slip.spellcheck = false; slip.tabIndex = -1; slip.setAttribute("aria-label", "Search the sounds");
+        slip.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0";
+        slip.addEventListener("beforeinput", (e) => e.preventDefault()); // (its letters are Pung's; none stands in it)
+        if (keysOn === canvas) { slip.addEventListener("keydown", key(true)); slip.addEventListener("keyup", key(false)); }
+        document.body.appendChild(slip);
+      }
+      if (on) slip.focus({ preventScroll: true }); else canvas.focus({ preventScroll: true });
+    }
     let held = false, lastX = 0, lastY = 0, hit = null;
     // how near a picture's point (an envelope's corner, the filter's point, a fader) a press takes hold of it, in
     // the window's own points: a finger is wider than a mouse. Said to Pung on the grid, where it finds the point
@@ -313,7 +333,7 @@
     bind(canvas, "pointerdown", (e) => {
       // (while the iPad's keyboard is up it stays until the touch is over: gone at once, the panel would slide away under
       // the finger, and a tap on a sound found was read as a drag)
-      if (!typingOn && document.activeElement !== field) canvas.focus();
+      if (!typingOn && document.activeElement !== field && !(slip && document.activeElement === slip)) canvas.focus();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that cannot be held */ }
       const where = at(e), rad = reach(e);
       shape(where, rad);
@@ -375,11 +395,19 @@
       e.preventDefault();
     }, { passive: false });
     const KEYS = { ArrowLeft: 1, ArrowRight: 1, ArrowUp: 1, ArrowDown: 1, Enter: 1, Escape: 1, Delete: 1, Backspace: 1, Shift: 1, Meta: 1, Control: 1 };
-    // a letter is said as it was typed (what it means, a search or a name, is Pung's)
+    // a letter is said as it was typed (what it means, a search or a name, is Pung's), and only while Pung says something
+    // is written into (hit.typing: the search open, a name). Else it is left alone, all the way out: a music program plays
+    // notes with the letters, and starts with the space bar, and so does Pung's own keyboard in the Rack (rack.js).
     const typed = (e) => e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;
     const key = (down) => (e) => {
       if (e.key === "Enter" && opts.enter) { if (down && !e.repeat) opts.enter(); e.preventDefault(); return; } // (a strip: its page opens the sounds)
+      if (down && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f" && hit && hit.sounds) { // the search, as in every program
+        if (!hit.typing) put(Object.assign({ e: "key", k: "f", on: true, x: -1, y: -1 }, mods(e)));
+        e.preventDefault();
+        return;
+      }
       if ((!KEYS[e.key] && !typed(e)) || (e.repeat && (e.key === "Delete" || e.key === "Backspace" || e.key === "Shift" || e.key === "Meta" || e.key === "Control"))) return;
+      if (typed(e) && !(hit && hit.typing)) return;
       // (Shift, Command: the key itself went down or up; where the pointer is does not matter)
       const m = mods(e);
       if (e.key === "Shift") m.shift = down;

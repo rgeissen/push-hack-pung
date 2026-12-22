@@ -540,6 +540,28 @@ func TestWindowSoundTags(t *testing.T) {
 // the filter's.
 func TestWindowSoundsSearch(t *testing.T) {
 	w, u, sb, _ := winTagRig(t)
+	typing := func() bool {
+		var m struct{ Typing bool }
+		json.Unmarshal(w.hitMap(nil), &m) //nolint:errcheck
+		return m.Typing
+	}
+	// a letter is not the list's until the search is open: the music program's keyboard, or the Rack's, plays with it
+	keys(w, "d", "u", " ")
+	if sb.se != nil || sb.q != "" || typing() {
+		t.Fatalf("a letter opened the search by itself: %v %q", sb.se != nil, sb.q)
+	}
+	w.input(winEvent{E: "key", K: "f", Meta: true, On: true, X: -1, Y: -1})
+	if sb.se == nil || !typing() {
+		t.Fatal("Command and F does not open the search")
+	}
+	keys(w, "Escape")
+	if sb.se != nil || typing() {
+		t.Fatal("Escape does not leave the search")
+	}
+	pressAt(t, w, "search", 0)
+	if !typing() {
+		t.Fatal("the search is open and the page is not told that letters are written")
+	}
 	keys(w, "d", "u")
 	if sb.se == nil || string(sb.se.r) != "DU" || shownNames(sb) != "Dust Pad" {
 		t.Fatalf("letters typed in the list: the search (%v) %q -> %s", sb.se != nil, sb.q, shownNames(sb))
@@ -567,6 +589,7 @@ func TestWindowSoundsSearch(t *testing.T) {
 		t.Fatalf("Escape in the search: %v %q %q -> %s", sb.se != nil, sb.q, u.view, shownNames(sb))
 	}
 	// a tag is offered as soon as the letters fit one
+	pressAt(t, w, "search", 0)
 	keys(w, "p", "a")
 	b, tag, ok := sb.swOffer()
 	if !ok || tag != "Sounds|Pad" || b.label != "TAG: PAD" {

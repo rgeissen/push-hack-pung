@@ -1018,7 +1018,7 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 			sb.winCol = 0
 		case "search":
 			if sb.se != nil {
-				if !sb.strip || !ssTouch() { // (a second tap on the field is a finger's way back into it)
+				if !sb.strip { // (in a strip it is a field: pressed again one is still in it)
 					u.swSearchDone(false)
 				}
 				break
@@ -1101,8 +1101,19 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 				sb.swShow()
 			}
 		}
-		if ch, ok := typed(ev); ok { // on a computer the keyboard types: the search
-			u.swType(ch)
+		if ch, ok := typed(ev); ok {
+			// A letter is the search's only while the search is open (its field pressed, or Command/Control and F): else
+			// it is not the list's at all, but the music program's own, or Pung's keyboard in the Rack, both of which play
+			// notes with the letters (the owner, 2026-12-22: a sound chosen was to be played, and the search opened instead)
+			if sb.se != nil {
+				u.swType(ch)
+			}
+			break
+		}
+		if r := []rune(ev.K); len(r) == 1 && (r[0] == 'f' || r[0] == 'F') && (ev.Meta || ev.Ctrl) {
+			if sb.se == nil && !sb.fview {
+				u.sbTagButton(108, true) // SEARCH, as in every program
+			}
 			break
 		}
 		switch ev.K {

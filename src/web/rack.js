@@ -926,10 +926,11 @@
       if (document.body.dataset.view !== "rack" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       // the panel's own keys are the panel's: while a strip has the focus the arrows go through it, not through the rack
-      // around it, Escape gives them back; in the sounds every letter is the search's
+      // around it, Escape gives them back. A letter is the panel's only while something is written into (the sounds'
+      // search, a name: window.js), so a sound chosen is played with the next key
       const inPanel = e.target.closest && e.target.closest(".pstrips");
-      if (inPanel && e.target.closest(".psounds, .ppop")) return;
-      if (inPanel && e.key === "Escape") { const d = document.querySelector("#rk-path .rk-seg.on"); if (d) d.focus(); return; }
+      if (inPanel && (e.target.closest(".ppop") || e.target.dataset.typing)) return;
+      if (inPanel && e.key === "Escape" && !e.target.closest(".psounds")) { const d = document.querySelector("#rk-path .rk-seg.on"); if (d) d.focus(); return; }
       if (!inPanel && walk(e)) return;
       if (e.key === "k" || e.key === "K") { toggleKb(); return; }
       if (!S.kbOn || e.repeat) return;

@@ -256,3 +256,23 @@ instrument and nothing else does, the host's number for a class), `face_test.go`
 asked, the squeeze), `livewrap_push_test.go` (the device's script itself in a stand-in for Max and Live:
 its screen and controls on the Push, given back when the device goes or the Push shows another, and
 nothing sent to a Push that Live quitting took away).
+
+## The letters are Live's (2026-12-22)
+
+Live plays notes with the letters of the computer's keyboard. The panel stands in the device chain as a Chromium view
+([jweb]), and such a view keeps the keyboard once it was clicked: after a sound was changed on the panel no letter
+played, and Live took some of them for shortcuts ("s" switched the track's Solo). Two rules since:
+
+- **A letter is Pung's only while something is written into**: the sounds' search (its field pressed, or Command and F)
+  or a name. Pung says so with what is where in the picture (`typing`, `winview.go`), and `window.js` leaves every other
+  letter alone, in a window, in the Rack (where Pung's own keyboard plays with it) and in Live. No letter opens the
+  search by itself any more.
+- **The plug-in gives Live what the page leaves** (`ldKeysBack`, core's `editor_mac.mm`, in `macos/patches`): it runs in
+  Live's process inside the same device, looks at each key before it is handed out, and passes a letter, a number or the
+  space bar to Live's own view when a view of Chromium's in the shape of a panel (six to one) has the focus and nothing
+  on its page is written into. The panel keeps the focus, so the arrows still go through the sounds. While something is
+  written, `window.js` puts a real field in focus: that is how the plug-in knows.
+
+`macos/live-check/run.sh` holds it, in Live itself and with no hand: a second Live beside the player's own, with a home
+folder of its own. Seen also in Max's plug-in window and in Live's own (an Audio Unit): there the letters came through
+already once the page left them alone. On Windows nothing passes the keys on yet (the PC has not seen it).

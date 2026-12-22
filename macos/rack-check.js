@@ -98,6 +98,15 @@ if (W > 760) {
 await press("#kb-toggle", 300); fits("with the keyboard");
 ok("the keyboard says whom it plays", /Night/.test($("#kb-to").textContent), $("#kb-to").textContent);
 { const w = $('#kb-keys .w'), [x, y] = at(w); ev(w, "pointerdown", x, y + 20); ok("a note is heard by this chain alone", await until(async () => { const m = await api("/api/rack/moving"); return m.chains.some((c) => c.id === id && (c.held || []).length) && !m.chains.some((c) => c.id !== id && (c.held || []).length); }, 2500)); await shot(`rack-${look}-${W}-keys-down`); ev(w, "pointerup", x, y + 20, 0); ok("and let go", await until(async () => !(await api("/api/rack/moving")).chains.some((c) => (c.held || []).length), 2500)); }
+// the letters play it from the panel and from the sounds, and are the search's only while its field is pressed
+{ const held = async () => (await api("/api/rack/moving")).chains.some((c) => c.id === id && (c.held || []).length), down = (k, t, o) => t.dispatchEvent(new KeyboardEvent("keydown", Object.assign({ key: k, bubbles: true, cancelable: true }, o))), up = (k, t) => t.dispatchEvent(new KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
+  const c = $(".pstrip canvas"); c.focus(); down("a", c); ok("a letter plays from the panel", await until(held, 2500)); up("a", c); ok("and stops", await until(async () => !(await held()), 2500));
+  await press('[data-snd="1"]', 1200); const l = $(".psounds canvas"), r = l.getBoundingClientRect(), k = r.width / 960, hit = async (x, y) => { ev(l, "pointerdown", r.left + x * k, r.top + y * k); await sl(40); ev(l, "pointerup", r.left + x * k, r.top + y * k, 0); await sl(700); };
+  await hit(360, 64); down("a", l); ok("a sound pressed is played by the next letter", await until(held, 2500)); up("a", l); ok("and is let go", await until(async () => !(await held()), 2500)); ok("no search by itself", !l.dataset.typing);
+  await hit(420, 19); ok("the field pressed is written into", await until(() => l.dataset.typing === "1", 2500)); down("a", l); up("a", l); await sl(400); ok("a letter in it plays nothing", !(await held())); await shot(`rack-${look}-${W}-search`);
+  down("Escape", l); up("Escape", l); ok("Escape leaves the search, not the sounds", await until(() => !l.dataset.typing, 2500) && !$(".psounds").hidden);
+  down("f", l, { metaKey: true }); ok("Command and F is the search", await until(() => l.dataset.typing === "1", 2500)); down("Enter", l); up("Enter", l); await until(() => !l.dataset.typing, 2500);
+  down("a", l); ok("and after it the letters play again", await until(held, 2500)); up("a", l); await press('[data-snd="0"]', 900); }
 await press("#kb-toggle", 200);
 
 // by the keys: the chains up and down, the devices across, into the panel and out of it

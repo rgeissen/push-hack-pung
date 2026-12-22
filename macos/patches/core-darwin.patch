@@ -1,6 +1,6 @@
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livedevice/bundle.go
---- a/core/livedevice/bundle.go	2026-11-21 23:45:24
-+++ b/core/livedevice/bundle.go	2026-11-29 03:16:33
+--- a/core/livedevice/bundle.go	2026-11-21 18:45:24
++++ b/core/livedevice/bundle.go	2026-12-19 12:05:01
 @@ -2,11 +2,16 @@
  
  import (
@@ -125,8 +125,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livede
  
  // retirePresetFolder removes the .adg entries a hack wrote into a browser
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livedevice/server.go
---- a/core/livedevice/server.go	2026-11-21 23:45:24
-+++ b/core/livedevice/server.go	2026-11-29 03:16:33
+--- a/core/livedevice/server.go	2026-11-21 18:45:24
++++ b/core/livedevice/server.go	2026-12-19 12:05:01
 @@ -38,6 +38,15 @@
  	Close()
  }
@@ -180,8 +180,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
  			if mine[req.ID] {
  				s.destroy(req.ID)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/livedevice/sys_darwin.go
---- a/core/livedevice/sys_darwin.go	1970-01-01 01:00:00
-+++ b/core/livedevice/sys_darwin.go	2026-11-29 03:16:33
+--- a/core/livedevice/sys_darwin.go	1969-12-31 19:30:00
++++ b/core/livedevice/sys_darwin.go	2026-12-19 12:05:01
 @@ -0,0 +1,97 @@
 +//go:build darwin
 +
@@ -281,8 +281,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/li
 +// Linux's and means nothing here).
 +func setRealtime(priority int) { C.ld_realtime() }
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/livedevice/sys_linux.go
---- a/core/livedevice/sys_linux.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_linux.go	2026-11-29 03:16:33
+--- a/core/livedevice/sys_linux.go	2026-11-21 18:45:24
++++ b/core/livedevice/sys_linux.go	2026-12-19 12:05:01
 @@ -3,11 +3,15 @@
  package livedevice
  
@@ -300,8 +300,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/liv
  func shmCreate(path string, size int) ([]byte, error) {
  	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o666)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
---- a/core/livedevice/sys_other.go	2026-11-21 23:45:24
-+++ b/core/livedevice/sys_other.go	2026-11-29 03:16:33
+--- a/core/livedevice/sys_other.go	2026-11-21 18:45:24
++++ b/core/livedevice/sys_other.go	2026-12-19 12:05:01
 @@ -1,4 +1,4 @@
 -//go:build !linux
 +//go:build !linux && !darwin
@@ -318,8 +318,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/liv
  func shmCreate(path string, size int) ([]byte, error) {
  	return nil, errors.New("livedevice: devices need Linux")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt b/core/livedevice/vst3/CMakeLists.mac.txt
---- a/core/livedevice/vst3/CMakeLists.mac.txt	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-11-29 03:16:33
+--- a/core/livedevice/vst3/CMakeLists.mac.txt	1969-12-31 19:30:00
++++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-12-19 12:05:01
 @@ -0,0 +1,45 @@
 +# livedevice for macOS: the same proxy, as a VST3 bundle Live on a Mac loads
 +# (Pung, docs/PUNG-MACOS.md). Built with Makefiles and Apple's command line
@@ -367,8 +367,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt
 +set_source_files_properties(test/viewtest.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 +target_link_libraries(viewtest PRIVATE sdk_hosting "-framework Cocoa" "-framework WebKit")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b/core/livedevice/vst3/source/classes.h
---- a/core/livedevice/vst3/source/classes.h	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/classes.h	2026-11-29 03:16:33
+--- a/core/livedevice/vst3/source/classes.h	2026-11-21 18:45:24
++++ b/core/livedevice/vst3/source/classes.h	2026-12-19 12:05:01
 @@ -34,7 +34,7 @@
  // the plugin belongs to. $LIVEDEVICE_CONFIG, $LIVEDEVICE_SOCKET and
  // $LIVEDEVICE_CLASSES override it (tests).
@@ -379,9 +379,9 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b
  const Config& config();
  
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.mm b/core/livedevice/vst3/source/editor_mac.mm
---- a/core/livedevice/vst3/source/editor_mac.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/source/editor_mac.mm	2026-11-29 03:21:58
-@@ -0,0 +1,261 @@
+--- a/core/livedevice/vst3/source/editor_mac.mm	1969-12-31 19:30:00
++++ b/core/livedevice/vst3/source/editor_mac.mm	2026-12-22 14:37:46
+@@ -0,0 +1,314 @@
 +// editor_mac.mm: a device's window on macOS: the hack's own page for that
 +// device, in a web view. The page is the hack's (Pung serves its interface on
 +// this machine); the plugin only gives it a place in the host's window.
@@ -481,6 +481,59 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +    gesture_(what, (unsigned)i.integerValue, v ? v.doubleValue : 0);
 +}
 +@end
++
++// ---- the letters a page does not write with ------------------------------------
++// A music program plays notes with the letters of the computer's keyboard (Live's
++// computer MIDI keyboard) and starts with the space bar. Live shows this plugin's
++// page in a Max for Live device too, in a Chromium view ([jweb]); a view of
++// Chromium's that was clicked has the keyboard and drops every key its page has no
++// use for, so after a press on a panel no letter played until another part of Live
++// was clicked (found 2026-12-22 in Live 13.0b32, on the owner's word). The keys
++// are therefore looked at before they are handed out: a letter, a number, a mark or
++// the space bar that comes to such a view while nothing on its page is written into
++// (Chromium then has no input context for it) goes to the program's own view, and
++// the panel keeps everything else it had, the arrows and the focus too.
++//
++// Only in Live, and only for a view in the shape of a device's screen, six to one:
++// another maker's page in a device beside it is not this plugin's to touch.
++static bool ldPagePassesKeys(NSView* v) {
++    if (![NSStringFromClass(v.class) isEqualToString:@"RenderWidgetHostViewCocoa"]) return false;
++    NSSize z = v.bounds.size;
++    if (z.height < 40 || fabs(z.width / z.height - 6) > 0.12) return false;
++    return v.inputContext == nil;
++}
++static bool ldWritten(NSEvent* e) { // (what the key writes; the arrows and the like are Unicode's private ones, from F700)
++    if (e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption)) return false;
++    NSString* s = e.charactersIgnoringModifiers;
++    if (s.length != 1) return false;
++    unichar c = [s characterAtIndex:0];
++    return c >= 0x20 && c != 0x7f && !(c >= 0xf700 && c <= 0xf8ff);
++}
++void ldKeysBack() {
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        // a key passed on goes there with its release too, wherever the focus is by then: no note is left hanging
++        static NSMutableDictionary<NSNumber*, NSView*>* down;
++        down = [NSMutableDictionary dictionary];
++        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp handler:^NSEvent*(NSEvent* e) {
++            NSNumber* k = @(e.keyCode);
++            if (e.type == NSEventTypeKeyUp) {
++                NSView* to = down[k];
++                if (!to) return e;
++                [down removeObjectForKey:k];
++                [to keyUp:e];
++                return nil;
++            }
++            NSView* to = e.window.contentView;
++            NSResponder* r = e.window.firstResponder;
++            if (!to || ![NSStringFromClass(to.class) isEqualToString:@"TCocoaMainView"] || ![r isKindOfClass:[NSView class]]
++                || !ldWritten(e) || !ldPagePassesKeys((NSView*)r)) return e;
++            down[k] = to;
++            [to keyDown:e];
++            return nil;
++        }];
++    });
++}
 +
 +namespace {
 +
@@ -644,8 +697,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +    return new WebEditor(std::move(url), std::move(gesture), key, vendor);
 +}
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
---- a/core/livedevice/vst3/source/params.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/params.cpp	2026-11-29 03:16:33
+--- a/core/livedevice/vst3/source/params.cpp	2026-11-21 18:45:24
++++ b/core/livedevice/vst3/source/params.cpp	2026-12-19 12:05:01
 @@ -210,6 +210,7 @@
                  c.email = strOf(root, "email");
                  c.socket = strOf(root, "socket");
@@ -655,8 +708,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp 
          }
          // a test runs a bundle against its own hack
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
---- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/source/proxy.cpp	2026-11-29 03:21:36
+--- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 18:45:24
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-22 14:38:03
 @@ -14,6 +14,8 @@
  #include "base/source/fstreamer.h"
  #include "pluginterfaces/base/ibstream.h"
@@ -686,7 +739,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  #include <thread>
  #include <unistd.h>
  
-@@ -43,6 +49,14 @@
+@@ -43,6 +49,15 @@
  
  #define LD_PLUGIN_VERSION "0.1.0"
  
@@ -696,12 +749,13 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
 +// editor_mac.mm. gesture: what the page says while a control is held (0 begin, 1 set, 2 end)
 +// key: whose window it is (the class), for the size it was left at
 +Steinberg::IPlugView* ldMakeView(std::function<std::string()> url, std::function<void(int op, unsigned param, double value)> gesture, const std::string& key, const std::string& vendor);
++void ldKeysBack(); // the letters a page in Live's device chain has no use for, given to Live
 +#endif
 +
  namespace livedevice {
  
  // hidden parameters that carry MIDI controllers (VST3 has no CC events)
-@@ -83,11 +97,22 @@
+@@ -83,11 +98,22 @@
  static inline float* f32(uint8_t* m, int off) { return reinterpret_cast<float*>(m + off); }
  static inline double* f64(uint8_t* m, int off) { return reinterpret_cast<double*>(m + off); }
  
@@ -724,7 +778,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
  // ---- the control socket -------------------------------------------------------
  
-@@ -104,7 +129,7 @@
+@@ -104,7 +130,7 @@
          std::lock_guard<std::mutex> g(mu_);
          if (fd_ < 0 && !connect()) return false;
          std::string out = line + "\n";
@@ -733,7 +787,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
          for (;;) {
              size_t nl = buf_.find('\n');
-@@ -127,8 +152,16 @@
+@@ -127,8 +153,16 @@
  
  private:
      bool connect() {
@@ -750,7 +804,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          sockaddr_un a{};
          a.sun_family = AF_UNIX;
          std::strncpy(a.sun_path, config().socket.c_str(), sizeof a.sun_path - 1);
-@@ -184,10 +217,34 @@
+@@ -184,10 +218,34 @@
          return kResultFalse;
      }
      tresult PLUGIN_API canProcessSampleSize(int32 s) override { return s == kSample32 ? kResultTrue : kResultFalse; }
@@ -785,7 +839,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
      tresult PLUGIN_API process(ProcessData& d) override {
          uint8_t* m = shm_.load(std::memory_order_acquire);
-@@ -219,7 +276,7 @@
+@@ -219,7 +277,7 @@
          futexWake(u32(m, LD_OFF_REQ));
          // at most half a block: Live's deadline is the block, ours is half of it
          auto deadline = std::chrono::steady_clock::now() +
@@ -794,7 +848,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          for (;;) {
              uint32_t done = __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_ACQUIRE);
              if (done == req) break;
-@@ -436,8 +493,11 @@
+@@ -436,8 +494,11 @@
                  // creating a device loads its engine, which can take seconds (a
                  // large module, a ROM boot): 2 s gave up on a device that was
                  // still loading, and the retry loaded it a second time
@@ -807,7 +861,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
                      std::string st;
                      {
                          std::lock_guard<std::mutex> g(stateMu_);
-@@ -456,6 +516,10 @@
+@@ -456,6 +517,10 @@
                  continue;
              }
              sleepMs(250);
@@ -818,7 +872,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
              uint32_t a = __atomic_load_n(u32(m, LD_OFF_ALIVE), __ATOMIC_RELAXED) + __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_RELAXED);
              quiet = (a == lastAlive) ? quiet + 1 : 0;
              lastAlive = a;
-@@ -469,7 +533,11 @@
+@@ -469,7 +534,11 @@
          }
      }
      bool map(const std::string& path) {
@@ -830,7 +884,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          if (fd < 0) return false;
          void* p = mmap(nullptr, LD_IPC_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
          ::close(fd);
-@@ -498,8 +566,10 @@
+@@ -498,8 +567,10 @@
      std::atomic<uint8_t*> shm_{nullptr};
      uint8_t* mapped_ = nullptr;
      std::atomic<bool> resend_{false};
@@ -843,7 +897,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
      std::mutex stateMu_;
      std::string state_;
  };
-@@ -583,6 +653,68 @@
+@@ -563,6 +634,9 @@
+     tresult PLUGIN_API initialize(FUnknown* context) override {
+         tresult r = EditController::initialize(context);
+         if (r != kResultOk) return r;
++#ifdef __APPLE__
++        ldKeysBack();
++#endif
+         for (size_t i = 0; i < ci_->params.size(); i++) parameters.addParameter(new DeviceParam(ci_->params[i], (ParamID)i));
+         if (ci_->kind == "instrument" || ci_->kind == "midi") {
+             parameters.addParameter(STR16("Pitch Bend"), nullptr, 0, 0.5, ParameterInfo::kIsHidden, kPitchBend);
+@@ -583,6 +657,68 @@
          return kResultFalse;
      }
  
@@ -912,7 +976,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
      OBJ_METHODS(Controller, EditController)
      DEFINE_INTERFACES
          DEF_INTERFACE(IMidiMapping)
-@@ -591,6 +723,11 @@
+@@ -591,6 +727,11 @@
  
  private:
      const ClassInfo* ci_;
@@ -925,8 +989,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
  } // namespace livedevice
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
---- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 23:45:24
-+++ b/core/livedevice/vst3/test/playtest.cpp	2026-11-29 03:16:33
+--- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 18:45:24
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-12-19 12:05:01
 @@ -3,7 +3,11 @@
  // effect, notes out of a MIDI device. Prints the peak, the time each block
  // took and the late blocks.
@@ -1027,8 +1091,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
                  argv[2], peak, sounding, blocks, sum / std::max(1, counted), worst, 1e6 * frames / rate);
      return peak > 0.001 ? 0 : 3;
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b/core/livedevice/vst3/test/viewtest.mm
---- a/core/livedevice/vst3/test/viewtest.mm	1970-01-01 01:00:00
-+++ b/core/livedevice/vst3/test/viewtest.mm	2026-11-29 03:16:33
+--- a/core/livedevice/vst3/test/viewtest.mm	1969-12-31 19:30:00
++++ b/core/livedevice/vst3/test/viewtest.mm	2026-12-19 12:05:01
 @@ -0,0 +1,297 @@
 +// viewtest: opens a device's window the way a host does and takes a picture
 +// of it (macOS). A validator cannot tell a window that shows the hack's page

@@ -34,6 +34,7 @@ func browserStates(t *testing.T, draw func(name string, u *surface)) {
 	pressAt(t, w2, "value", indexOr(sb2.swVals(), "Sounds|Bass"))
 	draw("filter", u2)
 	w3, u3, _, _ := winTagRig(t)
+	pressAt(t, w3, "search", 0)
 	keys(w3, "d", "u")
 	draw("search", u3)
 }

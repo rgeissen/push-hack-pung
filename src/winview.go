@@ -372,6 +372,7 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 			f.Max.X -= x.Dx()
 			said["type"] = [4]int{f.Min.X, f.Min.Y, f.Dx(), f.Dy()}
 		}
+		said["typing"] = u.sb.se != nil && u.sb.tv == nil && u.sb.cv == nil && u.sb.menu == nil
 		b, _ := json.Marshal(said)
 		return b
 	}
@@ -434,7 +435,7 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 	}
 	// (sounds: the list, or what is open from it, a name written or a file looked for: a page that shows it in the panel's
 	// place knows by it when it was closed from inside: strips.js)
-	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "grab": grab, "knobs_y": knobsY, "top_h": topH, "bot_y": botY, "sounds": u.sb != nil && u.view != "chain"})
+	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "grab": grab, "knobs_y": knobsY, "top_h": topH, "bot_y": botY, "sounds": u.sb != nil && u.view != "chain", "typing": u.view == "name"})
 	return b
 }
 

@@ -536,10 +536,7 @@ func (u *surface) ssHead(r *opRec) {
 		}
 		return
 	}
-	hint := "Search: just start typing"
-	if ssTouch() {
-		hint = "Search"
-	}
+	hint := "Search"
 	if sb.se != nil {
 		hint = "A few letters of a name or a tag"
 		r.plate(tx-0.5, cy-6, 1.5, 12, 0.7, colInst, colInst, csNone)

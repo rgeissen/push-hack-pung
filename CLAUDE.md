@@ -330,6 +330,11 @@ owner moved it after reading what the GPL asks of a host that loads GPL modules.
 - **`build/macos/pack/modules/chain` is a copy**: one from before the 0.6.5 fix stood there on 2026-11-29
   and the check reproduced the old fault with it. The scripts now copy it fresh; never test with a module
   tree whose chain host you did not just build.
+- **Pung in Live itself, tested without a hand and beside the player's own Live**: `macos/live-check/run.sh` (2026-12-22)
+  starts a second Live with a home folder of its own (`CFFIXED_USER_HOME`), loads a device into it and presses, types and
+  looks from inside its process: no permission from macOS, no pointer moved. A new thing to hold in Live goes into it.
+  **It runs the plug-in it is given**: Max loads the one its own list names (`VST3_Scanned_64.xml`, `Pung.vst3info`),
+  which was the installed one until the script rewrote them. `pgrep -f "MacOS/Live"` before touching Live, still.
 - **The same host test runs on the Push**: core's `playtest`, built for Linux in core's Docker image from
   the Mac's test source (scratch `corelinux/`), run on the Push as `/lib/ld-linux-x86-64.so.2 /tmp/playtest
   /data/.vst3/Pung.vst3 "<class name>" 600`. It makes and drops a device in the Push's Pung without Live
