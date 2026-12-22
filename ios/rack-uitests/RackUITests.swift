@@ -102,6 +102,35 @@ final class RackUITests: XCTestCase {
         }
     }
 
+    /// "Run in background" (Setup; the owner, 2026-12-22): off, the Rack is silent from the moment the app is left and plays
+    /// again when the player is back; on, it is not stopped. Read from Pung's own log, which says both.
+    func testItPlaysInTheBackgroundOnlyWhereItsPlayerSaysSo() throws {
+        let data = NSHomeDirectory().components(separatedBy: "/Containers/")[0] + "/Containers/Shared/AppGroup"
+        let logs = try FileManager.default.contentsOfDirectory(atPath: data).map { "\(data)/\($0)/PungAppUITest/pung.log" }.filter { FileManager.default.fileExists(atPath: $0) }
+        let log = try XCTUnwrap(logs.first, "no log of the app's Pung under \(data)")
+        func said() -> [String] {
+            ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init).filter { $0.hasPrefix("the Rack plays") || $0.hasPrefix("the Rack is silent") || $0.hasPrefix("the Rack cannot") }
+        }
+        XCTAssertTrue(until(120) { said() == ["the Rack plays"] }, "it does not play in front: \(said())")
+        func away() { XCUIDevice.shared.press(.home); sleep(3) }
+        func here() { app.activate(); XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); sleep(2) }
+        away()
+        XCTAssertTrue(until(20) { said().last == "the Rack is silent: Pung was left" }, "off is not the way it begins: \(said())")
+        here()
+        XCTAssertTrue(until(10) { said() == ["the Rack plays", "the Rack is silent: Pung was left", "the Rack plays"] }, "it does not play again: \(said())")
+        app.buttons["section.setup"].tap()
+        let s = app.webViews.switches["Keep playing while another app is in front or the screen is off"].firstMatch
+        XCTAssertTrue(s.waitForExistence(timeout: 60), "no switch in Setup")
+        XCTAssertEqual("\(s.value ?? "")", "0")
+        for _ in 0..<6 where !s.isHittable { app.webViews.firstMatch.swipeUp() }
+        s.tap(); sleep(2); shot("run in background, on")
+        away(); sleep(6); here()
+        XCTAssertEqual(said().count, 3, "switched on, it was stopped all the same: \(said())")
+        s.tap(); sleep(2)
+        away(); XCTAssertTrue(until(20) { said().count == 4 }, "\(said())"); here(); _ = until(10) { said().count == 5 }
+        XCTAssertEqual(said().count, 5, "switched off again, it plays on: \(said())")
+    }
+
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name

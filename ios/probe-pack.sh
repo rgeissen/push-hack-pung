@@ -22,7 +22,7 @@ D=/tmp/pung-probe-pack; rm -rf $D; mkdir -p $D/data
 trap '[ -f $D/shipped.json ] && mv $D/shipped.json "$APP/probes.json"' EXIT
 python3 -c "import json;d=json.load(open('hack.json'));d['port']=7821;json.dump(d,open('$D/hack.json','w'))"
 want=$(find "$APP/Frameworks" -maxdepth 1 -name 'PM_*.framework' | grep -vc PM_chain_ || true)
-SIMCTL_CHILD_PUNG_NO_SUPERVISOR=1 SIMCTL_CHILD_PUNG_PACK_URL=none SIMCTL_CHILD_PUNG_RELEASE_URL=none \
+SIMCTL_CHILD_PUNG_NO_SUPERVISOR=1 SIMCTL_CHILD_PUNG_FRAMEWORKS="$APP/Frameworks" SIMCTL_CHILD_PUNG_PACK_URL=none SIMCTL_CHILD_PUNG_RELEASE_URL=none \
   xcrun simctl spawn "$UD" "$ROOT/build/ios/sim/hosttest" $D/hack.json "$APP/modules" $D/data $D/take probes > $D/out.txt 2>&1 &
 PID=$!
 echo "probing in the simulator ($want libraries; an instrument that never says ready takes two minutes)"

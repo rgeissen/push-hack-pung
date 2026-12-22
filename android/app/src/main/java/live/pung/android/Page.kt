@@ -53,7 +53,7 @@ enum class Section(val title: String, val icon: ImageVector, val hash: String) {
 }
 
 /** the one web view of the page, for the life of its activity */
-class PageHost(private val a: Activity, private val pick: (Intent, ValueCallback<Array<Uri>>) -> Boolean, private val join: () -> Unit) {
+class PageHost(private val a: Activity, private val pick: (Intent, ValueCallback<Array<Uri>>) -> Boolean, private val background: (Boolean) -> Unit, private val join: () -> Unit) {
     /** (the page's process went: a new web view) */
     var life by mutableIntStateOf(0); private set
     private var web: PungWeb? = null
@@ -62,7 +62,7 @@ class PageHost(private val a: Activity, private val pick: (Intent, ValueCallback
 
     @SuppressLint("ClickableViewAccessibility")
     fun view(): PungWeb = web ?: PungWeb(a, mapOf("pung" to { m -> android.util.Log.w("pung", "page: $m") },
-        "pungApp" to { m -> if ((m as? JSONObject)?.optString("do") == "join") join() })).also { w ->
+        "pungApp" to { m -> (m as? JSONObject)?.let { if (it.optString("do") == "join") join() else if (it.optString("do") == "background") background(it.optBoolean("on")) } })).also { w ->
         web = w; loaded = false
         w.webChromeClient = Dialogs()
         w.settings.setSupportMultipleWindows(true)

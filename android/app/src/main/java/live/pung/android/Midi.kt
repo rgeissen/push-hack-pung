@@ -58,6 +58,9 @@ class Midi(private val app: Context) {
 class PungMidiService : MidiDeviceService() {
     override fun onGetInputPortReceivers(): Array<MidiReceiver> = arrayOf(IntoRack())
     // (another app plays the Rack: it sounds from then on, whether its window was opened or not)
-    override fun onDeviceStatusChanged(s: MidiDeviceStatus) { playing = s.isInputPortOpen(0); if (playing) (application as? PungApp)?.play() }
+    override fun onDeviceStatusChanged(s: MidiDeviceStatus) {
+        playing = s.isInputPortOpen(0); val app = application as? PungApp
+        if (playing) app?.play() else if (!MainActivity.shown) app?.left()   // (it let go, and nobody looks)
+    }
     companion object { @Volatile var playing = false; private set }
 }

@@ -208,7 +208,7 @@ def main():
     sp = os.path.join(mp.PACK, "summary.json")
     old = {r["id"]: r for r in json.load(open(sp))} if os.path.exists(sp) else {}
     old.update({r["id"]: r for r in res})
-    json.dump([old[i] for i in mods if i in old], open(sp, "w"), indent=1)
+    json.dump([old[i] for i in [*mods, *sorted(set(old) - set(mods))] if i in old], open(sp, "w"), indent=1)  # (one of Pung's own may be here before any catalog names it)
     print("\n%d of %d built, %d left out" % (sum(r["built"] for r in res), len(res), len(left)))
 
 

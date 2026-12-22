@@ -135,7 +135,7 @@ final class RackAudio {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? session.setPreferredIOBufferDuration(256.0 / 48000.0)
-        try? session.setActive(true)
+        try? session.setActive(true)   // (the output says its format only then)
         let out = engine.outputNode.outputFormat(forBus: 0)
         let rate = out.sampleRate > 0 ? out.sampleRate : 48000
         let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
@@ -149,12 +149,57 @@ final class RackAudio {
         }
         engine.attach(src)
         engine.connect(src, to: engine.mainMixerNode, format: fmt)
-        try? engine.start()
+        engine.prepare()   // (it plays from the app's first moment in front: a start of iOS's own for the sync needs no sound)
+        // (asked of the application, not of the scene's phase, which says nothing of the first moment in front)
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.back() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in self?.left() }
         // (another app took the audio, a call came: the engine is started again when it may)
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
-            if let v = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: v) == .ended {
+            if let v = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: v) == .ended, self?.playing == true {
                 try? AVAudioSession.sharedInstance().setActive(true)
                 try? self?.engine.start()
+            }
+        }
+    }
+
+    private static func log(_ s: String) { fputs(s + "\n", stderr) }   // (into Pung's own log: PungEngine)
+
+    /// the Rack is to be heard: in front, and after it was left where its player switched that on
+    private var playing = false
+
+    /// "Run in background", in Setup (off unless the player says so; the owner, 2026-12-22): Pung's own settings hold it
+    static var runsInBackground: Bool {
+        let (_, d) = PungScheme.call("GET", "/api/settings")
+        let s = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["settings"] as? [String: Any]
+        return s?["run_in_background"] as? Bool ?? false
+    }
+
+    /// the player is back, or here for the first time
+    func back() {
+        if playing { return }
+        playing = true
+        try? AVAudioSession.sharedInstance().setActive(true)
+        engine.mainMixerNode.outputVolume = 1
+        do { try engine.start(); Self.log("the Rack plays") } catch { Self.log("the Rack cannot play: \(error)") }
+    }
+
+    /// the player left: silent from here on, every note let go, and iOS may put the app to sleep; not where they want it to
+    /// play on
+    func left() {
+        if !playing || Self.runsInBackground { return }
+        playing = false
+        engine.mainMixerNode.outputVolume = 0
+        let task = UIApplication.shared.beginBackgroundTask()
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = PungScheme.call("POST", "/api/rack/panic")
+            usleep(80_000)   // (the last blocks go out silent: no click, and the notes' ends are rendered)
+            DispatchQueue.main.async {
+                if !self.playing {   // (not back again already)
+                    self.engine.pause()
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                    Self.log("the Rack is silent: Pung was left")
+                }
+                UIApplication.shared.endBackgroundTask(task)
             }
         }
     }

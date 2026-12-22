@@ -396,6 +396,18 @@
         </p>
         <p class="note">Pung Sync runs as a background service of Schwung's: Schwung Manager starts it with the Move and starts it again if it stops. Its switch and the last lines of its log are in Schwung Manager, under Modules, Pung Sync.</p>
       </section>
+      <section class="card only-app" aria-labelledby="bg-title">
+        <p class="kicker">Sound</p>
+        <h2 id="bg-title">Run in background</h2>
+        <label class="switch wide">
+          <input type="checkbox" role="switch" id="pref-background">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">Keep playing while another app is in front or the screen is off</span>
+        </label>
+        <p class="note">Off: Pung falls silent when you leave it, and saves your battery. It plays again when you come back.</p>
+        <p class="note only-ipad">The Pung Rack in AUM or another host is not changed by this: there the host decides.</p>
+        <p class="note only-android">An app that plays the Pung Rack over MIDI keeps it sounding, whatever stands here.</p>
+      </section>
       <section class="card not-move" aria-labelledby="prefs-title">
         <p class="kicker"><span class="on-push">Push display</span><span class="on-computer">Device window</span></p>
         <h2 id="prefs-title">Detail card on touch</h2>

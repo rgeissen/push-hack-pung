@@ -852,6 +852,7 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
    too, and not shown. .only-mac: what only a Mac has (nothing since Max for Live came to a PC, 2026-12-04). */
 html[data-kind="mac"] .on-push, html[data-kind="pc"] .on-push, html[data-kind="linux"] .on-push, html[data-kind="ipad"] .on-push, html[data-kind="android"] .on-push { display: none !important; }
 /* an iPad (the Pung app): a computer in its words, with no Live, no Max for Live and nothing installed: those go */
+html:not(.in-app) .only-app, html:not([data-kind="ipad"]) .only-ipad, html:not([data-kind="android"]) .only-android { display: none !important; }
 html[data-kind="ipad"] .not-ipad, html[data-kind="android"] .not-ipad { display: none !important; }
 /* a Move (Pung Sync beside Schwung): nothing of a host or a Push's screen; its own words and Schwung's pages */
 html[data-kind="move"] .on-push, html[data-kind="move"] .not-move { display: none !important; }

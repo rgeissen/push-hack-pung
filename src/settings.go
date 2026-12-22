@@ -21,6 +21,11 @@ type settings struct {
 	// touched one shows the range, the neighbouring options and the fine
 	// mode in place (view.go, drawCell). Off unless asked for.
 	TouchCard bool `json:"touch_card"`
+	// RunInBackground: the Pung app on an iPad or an Android device plays on while another app is in front or the screen is
+	// off (the owner, 2026-12-22: a switch in Setup, off unless asked for). Off, it falls silent as its player leaves it and
+	// spends nothing. The app reads it as it is left (ios/app/PungApp.swift, android's PungApp.kt); a rack in a host is the
+	// host's to play, whatever stands here.
+	RunInBackground bool `json:"run_in_background,omitempty"`
 	// NoLiveWrappers: on a computer, Pung does not write its instruments as Max for Live devices into
 	// Live's User Library (livewrap.go). Written unless the player says no (a Live without Max for Live
 	// lists them and cannot load them).

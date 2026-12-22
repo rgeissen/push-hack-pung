@@ -63,12 +63,27 @@ class PungApp : Application() {
     @Volatile private var wanted = false
     /** the Rack sounds from now on (asked while Pung still wakes: as soon as it is up) */
     fun play() { wanted = true; scope.launch(Dispatchers.IO) { Pung.soundOn() } }
-    fun silence() { wanted = false; scope.launch(Dispatchers.IO) { Pung.soundOff() } }
+    fun silence() { wanted = false; scope.launch(Dispatchers.IO) { Pung.call("POST", "/api/rack/panic"); Pung.soundOff() } }
+
+    /**
+     * "Run in background", in Setup (off unless the player says so; the owner, 2026-12-22). Pung's settings hold it; kept here
+     * too, since the window asks as it comes and goes and Pung may still be waking then.
+     */
+    private val kept by lazy { getSharedPreferences("app", MODE_PRIVATE) }
+    val runsInBackground: Boolean get() = kept.getBoolean("background", false)
+    fun background(on: Boolean) {
+        kept.edit().putBoolean("background", on).apply()
+        if (on) PlayingService.start(this) else PlayingService.stop(this)
+    }
+    /** the window is there: the Rack sounds; and with a notice, as Android wants it, where it is to play on without it */
+    fun shown() { if (runsInBackground) PlayingService.start(this) else play() }
+    /** the window went: silent, unless its player wants it to play on or another app plays it */
+    fun left() { if (!runsInBackground && !PungMidiService.playing) silence() }
 }
 
 /**
- * keeps the Rack sounding while another app is in front, as the iPad's audio background mode does: a notice with Stop, as
- * Android wants it. A rack that has been silent for ten minutes with nobody looking is let rest.
+ * keeps the Rack sounding while another app is in front, where its player switched "Run in background" on (Setup): a notice
+ * with Stop, as Android wants it. A rack that has been silent for ten minutes with nobody looking is let rest.
  */
 class PlayingService : Service() {
     private val app get() = application as PungApp
@@ -77,6 +92,7 @@ class PlayingService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         if (i?.action == STOP) { end(); return START_NOT_STICKY }
+        if (i?.action == OFF) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }   // (switched off with the window there: it plays on)
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("playing", "The Rack plays", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         fun to(x: Intent) = x.setPackage(packageName)
         val open = PendingIntent.getActivity(this, 0, to(Intent(this, MainActivity::class.java)), PendingIntent.FLAG_IMMUTABLE)
@@ -103,6 +119,8 @@ class PlayingService : Service() {
 
     companion object {
         private const val STOP = "live.pung.android.STOP"
+        private const val OFF = "live.pung.android.OFF"
+        fun stop(c: Context) { runCatching { c.startService(Intent(c, PlayingService::class.java).setAction(OFF)) } }
         fun start(c: Context) = runCatching { c.startForegroundService(Intent(c, PlayingService::class.java)) }.onFailure { Log.w("pung", "the Rack cannot play in the background: $it") }
     }
 }
@@ -130,7 +148,7 @@ class MainActivity : ComponentActivity() {
         page = PageHost(this, { i, done ->
             picked?.onReceiveValue(null); picked = done
             runCatching { picker.launch(i) }.onFailure { picked = null }.isSuccess
-        }) { SyncJoin.start(this, app.scope) }
+        }, { app.background(it) }) { SyncJoin.start(this, app.scope) }
         SyncJoin.onJoined = { page.reload() }
         if (b == null) came(intent)
         setContent { PungTheme { AppRoot(app.store, page, app.moment, app.scope, openAt, { app.moment = LaunchMoment.Ordinary }) { a -> Appearance.keep(this, a); recreate() } } }
@@ -144,9 +162,13 @@ class MainActivity : ComponentActivity() {
         when (u.host) { "joined" -> SyncJoin.cameBack(this, u); "setup" -> openAt.value = Section.Setup }
     }
 
-    override fun onStart() { super.onStart(); shown = true; app.store.start(); SyncMonitor.start(); PlayingService.start(this) }
+    override fun onStart() { super.onStart(); shown = true; app.store.start(); SyncMonitor.start(); app.shown() }
     override fun onResume() { super.onResume(); SyncJoin.resumed() }
-    override fun onStop() { shown = false; app.store.stop(); SyncMonitor.stop(); super.onStop() }
+    override fun onStop() {
+        shown = false; app.store.stop(); SyncMonitor.stop()
+        if (!isChangingConfigurations) app.left()   // (a change of appearance makes the window anew: it is not left)
+        super.onStop()
+    }
     override fun onDestroy() { page.drop(); super.onDestroy() }
 
     companion object { @Volatile var shown = false; private set }
@@ -172,7 +194,9 @@ fun AppRoot(store: RackStore, page: PageHost, moment: LaunchMoment, scope: Corou
         BoxWithConstraints(if (launch != LaunchMoment.Ordinary) Modifier.clearAndSetSemantics { } else Modifier) {
             if (maxWidth < 600.dp) Column {
                 body(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).consumeWindowInsets(WindowInsets.navigationBars))
-                if (!WindowInsets.isImeVisible) SectionBar(section, appearance, setAppearance) { section = it }
+                // (by its height: isImeVisible begins with yes and, in a window made anew for another appearance, stayed so, with no
+                // keyboard there and the bar gone: 2026-12-22)
+                if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) SectionBar(section, appearance, setAppearance) { section = it }
             } else Row {
                 SectionRail(section, railOpen, { railOpen = it; ctx.prefs().edit().putBoolean(railKey, it).apply() }, store, appearance, setAppearance) { section = it }
                 body(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)))

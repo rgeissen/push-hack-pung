@@ -1193,6 +1193,18 @@
 
   async function loadPrefs() {
     loadLiveWrappers();
+    // the Pung app on an iPad or an Android device: does it play on when its player leaves it (the app reads it as it is left)
+    const bg = $("pref-background");
+    if (bg && APP) {
+      try { bg.checked = !!(await api("/api/settings")).settings.run_in_background; } catch (e) { /* off, as drawn */ }
+      bg.onchange = async () => {
+        let r = { ok: false };
+        try { r = await post("/api/settings", { run_in_background: bg.checked }); } catch (e) { /* said below */ }
+        if (!r.ok) { bg.checked = !bg.checked; toast(r.error || "The setting could not be saved.", true); return; }
+        toApp({ do: "background", on: bg.checked });
+        toast(bg.checked ? "Pung plays on in the background." : "Pung falls silent when you leave it.");
+      };
+    }
     const box = $("pref-touch-card");
     if (!box) return;
     try { box.checked = !!(await api("/api/settings")).settings.touch_card; } catch (e) { return; }

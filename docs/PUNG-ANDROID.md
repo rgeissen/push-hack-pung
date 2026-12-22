@@ -146,3 +146,19 @@ on while Pung is in front. Not seen yet: a MIDI keyboard, Bluetooth, the emulato
    screen put beside the iPad's at the same size before it counts as done.
 6. **pung.live**: the kind `android` on Deployments and in the account service; the open network's platform names.
 7. **Out**: an APK for the owner's device first; Google Play (its account, listing and testing track are the owner's).
+
+## In an emulator on this Mac (2026-12-22)
+
+The owner's phone was away and its list of compartments was an empty card; the emulator showed it, and why. Google's
+emulator and an Arm image of Android 15 (`system-images;android-35;google_apis;arm64-v8a`, 5 GB on the disk) are beside the
+SDK in `build/tools/android-sdk`; the device is `build/android/avd`. Started with
+`emulator -avd pung -no-window -no-audio -no-snapshot -gpu swiftshader_indirect` (`ANDROID_AVD_HOME` set to that folder);
+`uiautomator dump` says what is on the screen and where, `input tap` presses it, `screencap` shows it, and a debug build's web
+views are open to Chrome's tools (`adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`).
+
+- **A web view says that it fills its place** (`WebBridge.kt`): without layout parameters Android answers a page's
+  `height: 100%` with nothing. What asks for it was laid out, read by a screen reader, and 0 high.
+- **The keyboard is there when it has a height** (`PungApp.kt`): `WindowInsets.isImeVisible` begins with yes and stays so in a
+  window made anew; the bar of sections was gone after a change of appearance.
+- **Run in background** (Setup, off): a window that is left lets the Rack fall silent; switched on, `PlayingService` keeps it
+  sounding with its notice. An app that plays the Rack over MIDI keeps it sounding either way.

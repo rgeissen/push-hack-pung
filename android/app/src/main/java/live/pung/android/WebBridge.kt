@@ -56,6 +56,9 @@ open class PungWeb(context: Context, private val handlers: Map<String, (Any?) ->
     var tooOld = false; private set
 
     init {
+        // (it fills what it is put into, and says so: with "as high as its content", which is what a view without a word on it
+        // gets, Android answers a page's height: 100% with nothing, and the list of compartments was there and 0 high: 2026-12-22)
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
