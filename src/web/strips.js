@@ -6,7 +6,7 @@
 // map is Pung's to answer, and what is shown comes back from there, whoever changed it: this page, a strip, another
 // window, another of the player's deployments. Nothing is decided here but what a hand did.
 //
-//   PungStrips.mount({root, device, faces, say, native}) -> {sounds, typed, undo, stop}
+//   PungStrips.mount({root, device, faces, say, native, plates}) -> {sounds, typed, undo, makers, faceplates, stop}
 //
 // native: what the page is in, where it is in an app (the iPad's: ios/shared/Rack/PanelView.swift): {height(h), add(rect),
 // undo(text), held(places, chips)}: the app gives the page its height, shows the list in a popover of its own, says what can
@@ -21,7 +21,7 @@
     root.classList.add("pstrips");
     root.innerHTML = '<div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div>';
     const bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
-    let doc = null, dead = false, inSounds = false, soundsH = null, before = null, beforeT = 0, height = 0, laid = "";
+    let doc = null, dead = false, inSounds = false, soundsH = null, before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates;
     const slots = new Map(); // id -> {el, handle}
     // (where the focus is, is shown to who moves it with keys: a strip a hand has touched has it too)
     root.addEventListener("pointerdown", () => root.classList.add("byhand"), true);
@@ -109,7 +109,7 @@
       slots.set(id, slot);
       queueMicrotask(() => { // (in the page by then: a canvas has no width before)
         if (dead || slots.get(id) !== slot) return;
-        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, width: () => el.clientWidth, strips: show, first, say: o.say });
+        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => el.clientWidth, strips: show, first, say: o.say });
       });
       return slot;
     }
@@ -246,7 +246,7 @@
       const r = b.getBoundingClientRect(), R = root.getBoundingClientRect();
       pop.style.left = Math.max(0, Math.min(R.width - 408, r.left - R.left - 150)) + "px";
       pop.style.top = r.bottom - R.top + 8 + "px";
-      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers });
+      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers, plates });
       setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
       document.addEventListener("keydown", esc1, true);
     }
@@ -294,7 +294,7 @@
         const cv = document.createElement("canvas");
         cv.tabIndex = 0; cv.setAttribute("aria-label", `${dev.name}, its sounds`); cv.setAttribute("role", "application"); cv.setAttribute("aria-roledescription", "list");
         sbox.replaceChildren(cv);
-        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, width: () => sbox.clientWidth, sounds: true, held: said, say: o.say });
+        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, plates: () => plates, width: () => sbox.clientWidth, sounds: true, held: said, say: o.say });
       } else if (soundsH) {
         const h = soundsH;
         soundsH = null;
@@ -314,8 +314,16 @@
     })();
     if (o.sounds) sounds(true);
 
+    // on a light page: the faceplates light too (true), or as their makers drew them (src/striplight.go)
+    function faceplates(on) {
+      if (plates === !!on) return;
+      plates = !!on;
+      slots.forEach((s) => s.handle && s.handle.relight());
+      if (soundsH) soundsH.relight();
+    }
+
     return {
-      sounds, undo, makers,
+      sounds, undo, makers, faceplates,
       typed: (k) => { if (soundsH) soundsH.typed(k); },
       stop() {
         window.removeEventListener("keydown", keyed, true);
@@ -340,6 +348,6 @@
     const dev = await window.PungWindow.find({ id: Q.get("device") || "", n: Q.get("n") });
     if (!dev) { say("This device is not known to Pung."); return; }
     document.title = dev.name || "Pung";
-    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1" });
+    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: Q.get("plates") === "1" });
   })().catch((e) => say("This instrument could not be shown: " + ((e && e.message) || e)));
 })();

@@ -4,6 +4,9 @@
 // own setting. The choice is put on the windows themselves (overrideUserInterfaceStyle), so SwiftUI, UIKit and the
 // web sections inside the app (WKWebView answers prefers-color-scheme from it) all follow at once.
 // Pung's page on a Push or a computer has the same three-way choice in its bar (src/web/app.js).
+//
+// And with it, how the instruments' faceplates go in the light (the owner, 2026-12-22: "keep that optional ... with the
+// mode itself"): as their makers drew them, which is how it begins, or light too (src/striplight.go).
 import SwiftUI
 import UIKit
 
@@ -30,4 +33,27 @@ enum PungAppearance: String, CaseIterable, Identifiable {
     @MainActor static func apply(_ a: PungAppearance = current, to view: UIView) {
         view.overrideUserInterfaceStyle = a.style
     }
+}
+
+/// the instruments' faceplates on a light page
+enum PungFaceplates: String, CaseIterable, Identifiable {
+    case made, light
+
+    static let key = "pung.faceplates"
+    static var current: PungFaceplates { PungFaceplates(rawValue: PungAppearance.store.string(forKey: key) ?? "") ?? .made }
+
+    var id: String { rawValue }
+    var title: String { self == .made ? "Original faceplates" : "Light faceplates" }
+    var symbol: String { self == .made ? "paintbrush.pointed" : "sun.max" }
+}
+
+/// the choice as the views have it: one for the process, read again when a host shows the plugin's window (another
+/// process may have changed it meanwhile)
+@MainActor
+final class PungLook: ObservableObject {
+    static let shared = PungLook()
+    @Published var faceplates = PungFaceplates.current {
+        didSet { if faceplates != PungFaceplates.current { PungAppearance.store.set(faceplates.rawValue, forKey: PungFaceplates.key) } }
+    }
+    func read() { if faceplates != PungFaceplates.current { faceplates = PungFaceplates.current } }
 }

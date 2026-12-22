@@ -126,6 +126,12 @@
         .map((f) => document.fonts.load(f).catch(() => null)))
         .then(() => { if (dead) return; R.refresh(); dirty = true; draw(); });
     }
+    // a strip in a page of strips follows the page's look (panel.js, "light"): the same frame, its colours turned
+    const lightNow = opts.app && window.matchMedia ? matchMedia("(prefers-color-scheme: light)") : null;
+    // (and the faceplates: as their makers drew them, or light too, as the player has it: opts.plates)
+    const lit = () => R.light(lightNow.matches, !!(opts.plates && opts.plates()));
+    const onLight = () => { if (lightNow && lit()) { dirty = true; draw(); } };
+    if (lightNow) { lit(); lightNow.addEventListener("change", onLight); }
     const onVis = () => { dirty = true; };
     document.addEventListener("visibilitychange", onVis);
     let sized = false;
@@ -377,6 +383,7 @@
       stats,
       fit,
       held: heldPlaces,
+      relight: onLight,
       tap,
       sounds,
       typed: (k) => { if (k === "\n") { key1("Enter"); typing(false); } else key1(k); },
@@ -388,6 +395,7 @@
         clearTimeout(waiting);
         if (es) es.close();
         document.removeEventListener("visibilitychange", onVis);
+        if (lightNow) lightNow.removeEventListener("change", onLight);
         window.removeEventListener("resize", onResize);
         on.forEach(([el, name, fn, o]) => el.removeEventListener(name, fn, o));
       },

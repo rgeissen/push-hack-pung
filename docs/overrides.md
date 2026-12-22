@@ -257,6 +257,14 @@ there; give one to every compartment once there are more than about eight, neigh
 player's own choice goes over it, and `segments`' and pages' names are searched too: name them as a player would.
 `GET /api/devices/<n>/strips` says what a list shows of an instrument (`src/strips.go`).
 
+**On a light page** (an iPad in the light) Pung turns the colours as the page draws: its own to its light ones, yours to
+the same hue at the lightness that has the same part there, and a word until it reads on its ground as it did in the
+dark. Draw for a dark ground as always. A front panel stays as you drew it unless the player chose "Light faceplates"
+beside the mode; a screen on a light or coloured ground of its own is never turned. Where Pung's guess is wrong:
+`push.theme({ light: "own" })`: none of your screens is ever turned; `{ light: "turn" }`: they can be, whatever their
+ground. See it: `scripts/look-view.html?light=1` (a front panel too: `light=2`), and `scripts/light-check.html` says
+which words lost.
+
 - Every compartment can be on the screen at the same time, each drawn by its own `screen` through the one script:
   keep nothing of one drawing in a variable for the next (a page, a mode, what was touched). What is shown is in `v`.
 

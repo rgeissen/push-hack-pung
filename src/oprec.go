@@ -69,6 +69,7 @@ type opGroup struct {
 }
 
 type opRec struct {
+	owns  []int // whose colours these are, on a light page (striplight.go)
 	buf   []byte
 	n     int
 	kids  []*opGroup
@@ -374,6 +375,7 @@ func (r *opRec) group(x, y, w, h int, whole bool, g *opGroup) {
 	}
 	if whole { // it replaces the frame: what was drawn before it is gone
 		r.buf, r.n, r.kids, r.grips = r.buf[:0], 0, nil, nil
+		r.ownStep(ownNever) // (said of this picture, just before it: striplight.go)
 	}
 	r.open("g")
 	r.i(x)

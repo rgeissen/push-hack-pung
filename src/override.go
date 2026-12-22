@@ -227,11 +227,12 @@ type overrideSet struct {
 	kept map[string]*keptFrame
 	// layers: what a screen drew once and keeps (g.layer), by size, colour and key
 	layers     map[string]*keptLayer
-	picTick    uint64        // counts the uses of kept and layers: the one longest unused goes first (dropOld)
-	lastDrawUS int64         // the last Push draw, in microseconds (/api/surface/state)
-	off        bool          // the user chose the native UI
-	envTimes   goja.Callable // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
-	display    goja.Callable // push.display: how the module's values read (nil: Pung's own)
+	ownAt      map[string]bool // the screens whose colours are the instrument's own on a light page (striplight.go)
+	picTick    uint64          // counts the uses of kept and layers: the one longest unused goes first (dropOld)
+	lastDrawUS int64           // the last Push draw, in microseconds (/api/surface/state)
+	off        bool            // the user chose the native UI
+	envTimes   goja.Callable   // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
+	display    goja.Callable   // push.display: how the module's values read (nil: Pung's own)
 	dispMu     sync.Mutex
 	dispMemo   map[string][2]string // key|raw[|the control's shape] -> value, unit ("\x00" in [0]: Pung's own)
 	short      goja.Callable        // push.short: the encoders' names under a screen (nil: the module's)
@@ -734,7 +735,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	slot := fmt.Sprintf("%v|%d|%d|%t|%t|%t%s", p.w.keys, p.col, p.span, p.full, strip, p.card, p.liveKey[:map[bool]int{true: len(p.liveKey)}[p.card]]) // (the strip look draws more: modrange.go)
 	sig := frameSig(w, h, sc, p, vals, touched)
 	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && s.failed == "" && (rec == nil || k.ops != nil) {
-		putFrameRec(dst, k.img, p, w, h, k.ops)
+		putFrameRec(dst, k.img, p, w, h, k.ops, s.ownKind(strip, slot, k.img, p))
 		s.picTick++
 		k.used = s.picTick
 		if p.said != nil {
@@ -1544,7 +1545,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		// system kept it waiting. Not the script's doing: this frame keeps
 		// the last picture, and nothing is counted against it
 		if k := s.kept[slot]; k != nil {
-			putFrameRec(dst, k.img, p, w, h, k.ops)
+			putFrameRec(dst, k.img, p, w, h, k.ops, s.ownKind(strip, slot, k.img, p))
 		}
 		return true
 	}
@@ -1601,7 +1602,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	if p.said != nil {
 		*p.said = picSaid{segs, tag}
 	}
-	putFrameRec(dst, img, p, w, h, ops)
+	putFrameRec(dst, img, p, w, h, ops, s.ownKind(strip, slot, img, p))
 	return true
 }
 
@@ -1796,11 +1797,13 @@ func (p placement) origin() (int, int) {
 // putFrame copies a screen's picture into the frame, at its place.
 // putFrameRec: putFrame, and where dst is recorded, the picture's own steps
 // laid in as a group (ops nil: nothing is known of how it was drawn).
-func putFrameRec(dst, img *image.NRGBA, p placement, w, h int, ops *opGroup) {
+func putFrameRec(dst, img *image.NRGBA, p placement, w, h int, ops *opGroup, own int) {
 	putFrame(dst, img, p, w, h)
 	if rc := recOf(dst); rc != nil && ops != nil {
 		x, y := p.origin()
+		rc.own(own)
 		rc.group(x, y, w, h, p.full && dst.Bounds() == img.Bounds(), ops)
+		rc.unown()
 	}
 }
 

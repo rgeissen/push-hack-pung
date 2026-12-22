@@ -202,6 +202,7 @@
   // ---- colours (draw.go, theme.go) -------------------------------------------------------
 
   const C_BLACK = [0, 0, 0], C_FG = [238, 236, 230], C_DIM = [140, 138, 132], C_FAINT = [38, 38, 36], C_LINE = [64, 63, 60];
+  const C_PAPER = [0xf4, 0xf2, 0xee, 255]; // (a light strip's ground)
   const C_MOD = [60, 200, 230], C_WARN = [255, 90, 78];
   const C_STAGE_OFF = [40, 42, 46], C_SPEC_FILL = [36, 38, 41], C_SPEC_LINE = [104, 108, 112];
   const SLOT_COLORS = [[255, 138, 31], [90, 176, 255], [255, 95, 162], [123, 216, 143], [255, 210, 63], [164, 140, 255], [60, 200, 230], [255, 90, 78]];
@@ -1987,13 +1988,104 @@
   //
   // A group (a module's own screen, a kept layer) is drawn once on a canvas
   // of its own and laid in from there while it stays the same.
+  // Pung's strip colours (src/strip.go, the cs... and the three signals) on a light ground. TestEveryStripColourHasALightOne.
+  const ROLES = {
+    0x0b0c0d: 0xf1efea, 0x16181b: 0xf8f7f4, 0x0f1113: 0xf1efea, 0x262a30: 0xdad6cd, 0x121416: 0xfbfaf8, 0x1c1f23: 0xffffff,
+    0x33393f: 0xcfcabf, 0xeef0f2: 0x17181a, 0xc9ced4: 0x2f3237, 0xc3c8ce: 0x3d4146, 0x9aa1ab: 0x5c6067, 0x4b5158: 0xa19d93,
+    0x1f2327: 0xe9e6df, 0x22262b: 0xe6e3dc, 0x2a2f34: 0xd3cfc5, 0x3a4047: 0xbdb8ad, 0xffa451: 0x8f4203, 0x1a0f04: 0xffffff,
+    0xff8a1f: 0xdb6a08, 0x3cc8e6: 0x0b83a0, 0xff7ae2: 0xb3319a,
+  };
+  const WORDS = { 0xff8a1f: 0x9a4703, 0x3cc8e6: 0x086a82, 0x4b5158: 0x77736a }; // (as text)
+  const LIT = [[0, 0.975], [0.15, 0.96], [0.22, 0.945], [0.3, 0.905], [0.38, 0.85], [0.46, 0.76], [0.56, 0.62], [0.68, 0.5], [0.8, 0.42], [0.92, 0.27], [1, 0.2]];
+  const litAt = (l) => { for (let i = 1; i < LIT.length; i++) if (l <= LIT[i][0]) { const [x0, y0] = LIT[i - 1], [x1, y1] = LIT[i]; return y0 + ((y1 - y0) * (l - x0)) / (x1 - x0); } return 0.2; };
+  // OKLab (https://bottosson.github.io/posts/oklab/): how light a colour is to the eye, and its two ways of being a colour
+  function labOf(hex) {
+    const lin = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    const r = lin(hex >> 16), g = lin((hex >> 8) & 255), b = lin(hex & 255);
+    const x = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), y = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), z = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z, 1.9779984951 * x - 2.428592205 * y + 0.4505937099 * z, 0.0259040371 * x + 0.7827717662 * y - 0.808675766 * z];
+  }
+  function ofLab(l, A, B) { // (as much of the colour as a screen has at that lightness)
+    const gam = (v) => Math.round(255 * Math.max(0, Math.min(1, v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
+    let q;
+    for (let i = 0, k = 1; i < 14; i++, k *= 0.9) {
+      const a = A * k, d = B * k, u = (l + 0.3963377774 * a + 0.2158037573 * d) ** 3, v = (l - 0.1055613458 * a - 0.0638541728 * d) ** 3, w = (l - 0.0894841775 * a - 1.291485548 * d) ** 3;
+      q = [4.0767416621 * u - 3.3077115913 * v + 0.2309699292 * w, -1.2684380046 * u + 2.6097574011 * v - 0.3413193965 * w, -0.0041960863 * u - 0.7034186147 * v + 1.707614701 * w];
+      if (q.every((e) => e >= -0.002 && e <= 1.002)) break;
+    }
+    return (gam(q[0]) << 16) | (gam(q[1]) << 8) | gam(q[2]);
+  }
+  // litColour: a colour of the dark on a light ground
+  function litColour(hex, words) {
+    const [L, A, B] = labOf(hex), ch = Math.hypot(A, B), at = litAt(L);
+    let l = at, c = ch;
+    if (ch > 0.04) { // a colour: a dark ground's tint stays a tint, a bright one stays itself, dark enough to be seen
+      if (L < 0.45) { l = at - ch * 0.25; c = ch * 0.75; } else { l = words ? Math.min(0.5, at + 0.02) : Math.min(0.62, at + 0.14); c = Math.max(ch, 0.11); }
+    }
+    return ofLab(l, (A * c) / (ch || 1), (B * c) / (ch || 1));
+  }
+  // contrast: WCAG's, 1 to 21
+  const lumOf = (hex) => { const f = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(hex >> 16) + 0.7152 * f((hex >> 8) & 255) + 0.0722 * f(hex & 255); };
+  const contrast = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // readable: a word's colour on its ground, both turned, read as well as they were in the dark (or at 3.4 : 1, where that
+  // was more): the word goes darker on a light ground and lighter on a dark one until it is
+  function readable(word, ground, was) {
+    const want = Math.min(3.4, was);
+    if (contrast(word, ground) >= want) return word;
+    const [L, A, B] = labOf(word), up = contrast(0xffffff, ground) > contrast(0x17181a, ground);
+    let best = word;
+    for (let l = L; up ? l < 1.02 : l > 0.14; l += up ? 0.03 : -0.03) { best = ofLab(Math.min(1, l), A, B); if (contrast(best, ground) >= want) break; }
+    return best;
+  }
+
   function replayer(faces) {
     const groups = new Map();    // id -> its steps (Pung says which to keep: "defs" and "drop")
     const pictures = new Map();  // id@scale@size -> its canvas (the last few)
     const glyphs = {};           // font -> code -> Path2D
-    const KEEP_PICS = 24;
+    const KEEP_PICS = 48; // (a strip of a dozen cards, in both looks for a moment)
     const touch = (m, k, v, cap) => { m.delete(k); m.set(k, v); while (m.size > cap) m.delete(m.keys().next().value); };
-    const rgba = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    // ---- a light page (src/striplight.go): Pung draws a strip in its dark colours, and here they are turned. Pung's own
+    // go to the design system's light ones, by name; any other to the same hue at the lightness that has the same part on
+    // a light ground (LIT: how light it is in the dark, how light here), so a maker's green stays that green. Between
+    // ["O", 1] and ["O", 0] stands what keeps its colours always (a screen on a ground of its own), between ["O", 2] and
+    // ["O", 0] a faceplate, turned where the player has them light too.
+    let light = false, plates = false, own = false, words = false;
+    const lit = new Map();
+    function turned(n) {
+      if (!(n & 255)) return n;
+      const key = n * 2 + (words ? 1 : 0);
+      let v = lit.get(key);
+      if (v === undefined) {
+        if (lit.size > 4000) lit.clear(); // (a colour that fades by itself is a new one every frame)
+        const hex = n >>> 8;
+        let to = words ? WORDS[hex] : undefined;
+        if (to === undefined) to = ROLES[hex];
+        lit.set(key, v = ((to === undefined ? litColour(hex, words) : to) * 256 + (n & 255)) >>> 0);
+      }
+      return v;
+    }
+    // what a word stands on: the last plate laid under it. The plates of a picture are kept with it (beneath), and go
+    // where it is laid in; a word's colour is turned as its ground asks (readable).
+    let plated = [], fixed = false;
+    const beneath = new Map(), inks = new Map();
+    const plateAt = (x, y, w, h, c) => { if (light && !own && w >= 6 && h >= 6 && (c & 255) > 200) plated.push([x, y, w, h, c >>> 8]); };
+    function ink(n, x, y) {
+      if (!light || own || !(n & 255)) return n;
+      let g = 0x121416; // (nothing said: a card's ground)
+      for (let i = plated.length - 1; i >= 0; i--) { const p = plated[i]; if (x >= p[0] && x < p[0] + p[2] && y >= p[1] && y < p[1] + p[3]) { g = p[4]; break; } }
+      const t = turned(n);
+      const key = (n >>> 8) * 16777216 + g;
+      let v = inks.get(key);
+      if (v === undefined) {
+        if (inks.size > 2000) inks.clear();
+        words = false;
+        const ground = turned(g * 256 + 255) >>> 8;
+        words = true;
+        inks.set(key, v = readable(t >>> 8, ground, contrast(n >>> 8, g)));
+      }
+      return (v * 256 + (n & 255)) >>> 0;
+    }
+    const rgba = (n) => { if (light && !own && !fixed) n = turned(n); return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; };
     const glyph = (font, code) => {
       const f = glyphs[font] || (glyphs[font] = {});
       let p = f[code];
@@ -2087,14 +2179,18 @@
     // edge there is mixed with black and stands solid (draw.go, blend): on a coloured page its
     // curves have a dark rim. The same here, pixel by pixel, where the canvas left an edge half clear.
     function picture(id, w, h, S, solid) {
-      const key = id + "@" + S + "@" + w + "x" + h + (solid ? "s" : "");
+      const key = id + "@" + S + "@" + w + "x" + h + (solid ? "s" : "") + (light && !own ? "l" : "");
       let cv = pictures.get(key);
       if (cv) { touch(pictures, key, cv, KEEP_PICS); return cv; }
       const steps = groups.get(id);
       if (!steps) return null;
+      const outer = plated;
+      plated = [];
       cv = canvasOf(Math.max(1, Math.round(w * S)), Math.max(1, Math.round(h * S)));
       const cx = cv.getContext("2d", solid ? { willReadFrequently: true } : undefined);
       run(target(cx, w, h, S, 0, 0), steps);
+      if (light && !own) beneath.set(id, plated);
+      plated = outer;
       if (solid) {
         const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
         let any = false;
@@ -2162,7 +2258,7 @@
       tracePts(ctx, p, S);
       if (glow > 0) { // the light around it: the same stroke, wider and fainter (a blur costs a phone its frames)
         for (const [w, a] of [[8, 0.05], [5.2, 0.075], [3, 0.12]]) {
-          ctx.lineWidth = (width + w) * S; ctx.strokeStyle = `rgba(60,200,230,${(a * glow).toFixed(3)})`; ctx.stroke();
+          ctx.lineWidth = (width + w) * S; ctx.strokeStyle = light && !own ? `rgba(11,131,160,${(a * glow * 0.8).toFixed(3)})` : `rgba(60,200,230,${(a * glow).toFixed(3)})`; ctx.stroke();
         }
       }
       if (dash > 0) ctx.setLineDash([dash * S, dash * S]);
@@ -2187,42 +2283,55 @@
       else if (SPACED) { ctx.letterSpacing = sp + "px"; ctx.fillText(s, left, baseline * S); ctx.letterSpacing = "0px"; }
       else for (const ch of n) { ctx.fillText(ch, left, baseline * S); left += ctx.measureText(ch).width + sp; } // (WebKit before 18.4)
     }
+    // asked: a step of the strip's own sets the canvas' colours and widths itself: what the others remember of them (setFill,
+    // setStroke) is no longer so (a dark pad after a curve in orange was filled in orange: Simian, 2026-12-22)
+    const under = (id, dx, dy) => { if (light && !own) (beneath.get(id) || []).forEach((p) => plated.push([p[0] + dx, p[1] + dy, p[2], p[3], p[4]])); };
+    const inked = (c, x, y, draw) => { const n = ink(c, x, y); fixed = light && !own; draw(n); fixed = false; };
+    const asked = (T) => { T.fillC = T.strokeC = T.lw = T.cap = undefined; };
     function run(T, steps) {
       const ctx = T.ctx, S = T.S;
       for (let i = 0; i < steps.length; i++) {
         const o = steps[i];
+        words = o[0] === "t" || o[0] === "s" || o[0] === "T";
         switch (o[0]) {
+          case "O": own = o[1] === 1 || (o[1] === 2 && !plates); break; // (it goes for what is laid in, too: the pictures of a faceplate are its own)
           case "r": {
             const c = rgba(o[5]);
+            plateAt(o[1], o[2], o[3], o[4], o[5]);
             if (c[3] === 255) rect(T, o[1], o[2], o[3], o[4], c);
             else if (c[3] > 0) { ctx.globalAlpha = c[3] / 255; rect(T, o[1], o[2], o[3], o[4], c); ctx.globalAlpha = 1; }
             break;
           }
           case "a": arc(T, o[1], o[2], o[3], o[4], o[5], o[6], rgba(o[7])); break;
-          case "d": disc(T, o[1], o[2], o[3], rgba(o[4])); break;
+          case "d": disc(T, o[1], o[2], o[3], rgba(o[4])); plateAt(o[1] - 0.8 * o[3], o[2] - 0.8 * o[3], 1.6 * o[3], 1.6 * o[3], o[4]); break;
           case "l": aaLine(T, o[1], o[2], o[3], o[4], o[5], rgba(o[6])); break;
           case "t":
             if (!STRIP) label(T, o[1], o[2], o[3], rgba(o[4]), -1);
-            else if (o[5] === "n") stripName(T, o[1], o[2], o[3], rgba(o[4]), o[6]);
-            else stripCode(T, o[1], o[2], o[3], rgba(o[4]));
+            else inked(o[4], o[1] + 3, o[2] - 3, (n) => { if (o[5] === "n") stripName(T, o[1], o[2], o[3], rgba(n), o[6]); else stripCode(T, o[1], o[2], o[3], rgba(n)); });
             break;
           case "s":
             if (!STRIP) faceText(T, o[1], o[2], o[3], rgba(o[4]), o[5]);
-            else stripValue(T, o[1], o[2], o[3], rgba(o[4]), o[5], o[6], o[7]);
+            else inked(o[4], o[1] + 3, o[2] - 4, (n) => stripValue(T, o[1], o[2], o[3], rgba(n), o[5], o[6], o[7]));
             break;
-          case "R": plate(T, o); break;
-          case "A": areaOf(T, o[1], o[2], o[3], o[4]); break;
-          case "P": curveOf(T, o[1], o[2], o[3], o[4], o[5]); break;
-          case "T": textOf(T, o[1], o[2], o[3], o[4], o[5], o[6], o[7], o[8], o[9], o[10]); break;
+          case "R": plate(T, o); plateAt(o[1], o[2], o[3], o[4], o[6]); asked(T); break;
+          case "A":
+            areaOf(T, o[1], o[2], o[3], o[4]); asked(T);
+            if (o[1].length <= 16) { // (a shape, not a curve: a pad's half, a badge)
+              const xs = o[1].filter((v, k) => !(k & 1)), ys = o[1].filter((v, k) => k & 1).concat(o[2]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+              plateAt(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0, o[3]);
+            }
+            break;
+          case "P": curveOf(T, o[1], o[2], o[3], o[4], o[5]); asked(T); break;
+          case "T": inked(o[4], o[1] - 3 * (+o[9] || 0), o[2] - 3, (n) => textOf(T, o[1], o[2], o[3], n, o[5], o[6], o[7], o[8], o[9], o[10])); asked(T); break;
           case "c": ctx.save(); roundPath(ctx, o[1] * S, o[2] * S, o[3] * S, o[4] * S, o[5] * S); ctx.clip(); break;
-          case "e": ctx.restore(); break;
+          case "e": ctx.restore(); asked(T); break;
           case "K": // (what is left outside is the window's own ground)
             ctx.globalCompositeOperation = "destination-in"; ctx.fillStyle = "#000";
             roundPath(ctx, 0, 0, T.w * S, T.h * S, o[1] * S); ctx.fill();
-            ctx.globalCompositeOperation = "source-over";
+            ctx.globalCompositeOperation = "source-over"; asked(T);
             break;
-          case "L": ctx.globalCompositeOperation = "lighten"; rect(T, o[1], o[2], o[3], o[4], rgba(o[5])); ctx.globalCompositeOperation = "source-over"; break;
-          case "D": ctx.globalAlpha = 2 / 3; rect(T, o[1], o[2], o[3], o[4], C_BLACK); ctx.globalAlpha = 1; break;
+          case "L": ctx.globalCompositeOperation = light && !own ? "darken" : "lighten"; rect(T, o[1], o[2], o[3], o[4], rgba(o[5])); ctx.globalCompositeOperation = "source-over"; break;
+          case "D": ctx.globalAlpha = 2 / 3; rect(T, o[1], o[2], o[3], o[4], light && !own ? C_PAPER : C_BLACK); ctx.globalAlpha = 1; break;
           case "G": {
             const X = Math.round(o[1] * S), Y = Math.round(o[2] * S), W = Math.round((o[1] + o[3]) * S) - X, H = Math.round((o[2] + o[4]) * S) - Y;
             if (W <= 0 || H <= 0) break;
@@ -2239,11 +2348,14 @@
             if (!cv) break;
             if (o[5]) { ctx.globalCompositeOperation = "copy"; ctx.drawImage(cv, 0, 0); ctx.globalCompositeOperation = "source-over"; }
             else ctx.drawImage(cv, Math.round(o[1] * S), Math.round(o[2] * S));
+            if (o[5]) plated = [];
+            under(o[6], o[1], o[2]);
             break;
           }
           case "y": {
             const cv = picture(o[1], T.w, T.h, S);
             if (!cv) break;
+            plated = []; under(o[1], 0, 0);
             ctx.globalCompositeOperation = "copy"; ctx.drawImage(cv, 0, 0); ctx.globalCompositeOperation = "source-over";
             break;
           }
@@ -2255,22 +2367,26 @@
       const defs = msg.defs || {};
       for (const id in defs) groups.set(id, defs[id]);
       (msg.drop || []).forEach((id) => {
-        groups.delete(id);
+        groups.delete(id); beneath.delete(id);
         for (const k of Array.from(pictures.keys())) if (k.startsWith(id + "@")) pictures.delete(k);
       });
     }
     // draw: a frame's steps onto ctx (a canvas of w x h grid pixels, 960 x 160, at scale device pixels each)
     function draw(ctx, ops, scale, w, h) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      own = false; plated = [];
       run(target(ctx, w || SCR_W, h || SCR_H, scale > 0 ? scale : 1, 0, 0), ops || []);
     }
     return {
       take, draw,
       frame(ctx, msg, scale, w, h) { take(msg); draw(ctx, msg.ops, scale, w, h); },
-      forget() { groups.clear(); pictures.clear(); },
+      forget() { groups.clear(); pictures.clear(); beneath.clear(); },
       // refresh: the pictures drawn so far drawn again (the strip look's faces have loaded since)
       refresh() { pictures.clear(); },
       known: () => groups.size,
+      // light: the page is light (true) or dark, and there the faceplates too (faces) or as their makers drew them: what
+      // is drawn from now on. true: it changed
+      light(on, faces) { on = !!on && STRIP; faces = !!faces; if (on === light && faces === plates) return false; light = on; plates = faces; return true; },
       look: STRIP ? "strip" : "push",
     };
   }

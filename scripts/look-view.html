@@ -15,6 +15,8 @@
   const Q = new URLSearchParams(location.search), d = Q.get("d") || "gal";
   const faces = await (await fetch(`../${d}/faces.json`)).json();
   if (Q.get("look")) faces.look = Q.get("look");
+  const lit = (R) => { if (Q.get("light")) R.light(true, Q.get("light") === "2"); return R; }; // (light=1: as on a light page, light=2: the faceplates light too: src/striplight.go)
+  if (Q.get("light")) document.body.style.background = "#fff";
   await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f)));
   // ?check=<list.json>: every frame the list names replayed at 2x on one canvas, and what went wrong said: a step
   // that threw, a text drawn wider than the box Pung measured it in (more than half a pixel)
@@ -31,7 +33,7 @@
     let n = 0, t0 = performance.now();
     for (const name of list) {
       cur = name;
-      try { const msg = await (await fetch(`../${d}/${name}.json`)).json(); PungPanel.replayer(faces).frame(ctx, msg, 2, 960, 160); n++; }
+      try { const msg = await (await fetch(`../${d}/${name}.json`)).json(); lit(PungPanel.replayer(faces)).frame(ctx, msg, 2, 960, 160); n++; }
       catch (e) { bad.push(name + ": " + e); }
     }
     document.getElementById("say").textContent = JSON.stringify({ frames: list.length, drawn: n, ms: Math.round(performance.now() - t0), errors: bad.slice(0, 20), errorCount: bad.length, wide: wide.slice(0, 20), wideCount: wide.length });
@@ -50,7 +52,7 @@
       const msg = await (await fetch(`../${d}/${part[i]}.json`)).json();
       const one = document.createElement("canvas"); one.width = 960; one.height = 160; // (a replay sets its own transform)
       const oc = one.getContext("2d"); if (faces.look !== "strip") { oc.fillStyle = "#000"; oc.fillRect(0, 0, 960, 160); }
-      PungPanel.replayer(faces).frame(oc, msg, 1, 960, 160);
+      lit(PungPanel.replayer(faces)).frame(oc, msg, 1, 960, 160);
       ctx.drawImage(one, 0, 160 * i);
     }
     cv.style.margin = "0";
@@ -60,7 +62,7 @@
   for (const name of (Q.get("f") || "").split(",").filter(Boolean)) {
     const msg = await (await fetch(`../${d}/${name}.json`)).json();
     for (const s of (Q.get("s") || "1").split(",").map(Number)) {
-      const R = PungPanel.replayer(faces), cv = document.createElement("canvas");
+      const R = lit(PungPanel.replayer(faces)), cv = document.createElement("canvas");
       cv.width = Math.round(960 * s); cv.height = Math.round(160 * s);
       const ctx = cv.getContext("2d"); if (faces.look !== "strip") { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); }
       R.frame(ctx, msg, s, 960, 160);

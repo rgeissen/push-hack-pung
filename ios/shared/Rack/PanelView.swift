@@ -13,6 +13,7 @@ struct PanelView: View {
     let name: String
     /// a compartment was hidden, or another choice made that can be taken back
     var undo: (StripUndo) -> Void = { _ in }
+    @ObservedObject private var look = PungLook.shared
     @State private var drawn = false
     @State private var height: CGFloat?      // the page's own, once it has said it
     @State private var list = PanelList()    // what the list has to say to the strips' page
@@ -20,17 +21,17 @@ struct PanelView: View {
 
     var body: some View {
         ZStack {
-            PanelWeb(device: device, sounds: sounds, drawn: $drawn, height: $height, adding: $adding, list: list, undo: undo)
+            PanelWeb(device: device, sounds: sounds, plates: look.faceplates == .light, drawn: $drawn, height: $height, adding: $adding, list: list, undo: undo)
                 .popover(isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } }),
                          attachmentAnchor: .rect(.rect(adding ?? .zero)), arrowEdge: .top) {
-                    CompartmentsWeb(device: device) { list.maker($0) }
+                    CompartmentsWeb(device: device, plates: look.faceplates == .light) { list.maker($0) }
                         .frame(minWidth: 320, idealWidth: 404, minHeight: 320, idealHeight: 560)
                         .background(RackLook.panel)
                 }
             if !drawn {   // (Pung makes the device and draws its first frame: a moment, said)
                 // (in place of iOS's spinner, where the panel will be: the mark's dot rides while Pung wakes it)
                 Label { Text("Waking \(name)…") } icon: { PungWait(size: 20) }
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark)
+                    .font(.subheadline).foregroundStyle(RackLook.muted)
             }
         }
         .modifier(PanelHeight(height: height))
@@ -101,6 +102,7 @@ private final class PanelList {
 /// the list of an instrument's compartments (src/web/compartments.js), in the popover
 private struct CompartmentsWeb: UIViewRepresentable {
     let device: Int
+    let plates: Bool
     let maker: ([String]) -> Void
     final class Heard: NSObject, WKScriptMessageHandler {
         let maker: ([String]) -> Void
@@ -120,7 +122,7 @@ private struct CompartmentsWeb: UIViewRepresentable {
         w.scrollView.isScrollEnabled = false   // (the page scrolls its list itself)
         w.accessibilityLabel = "Compartments"
         w.configuration.userContentController.add(context.coordinator, name: "strips")
-        w.load(URLRequest(url: URL(string: "pung://pung/compartments.html?n=\(device)")!))
+        w.load(URLRequest(url: URL(string: "pung://pung/compartments.html?n=\(device)\(plates ? "&plates=1" : "")")!))
         return w
     }
     func updateUIView(_ w: WKWebView, context: Context) {}
@@ -131,6 +133,8 @@ private struct PanelWeb: UIViewRepresentable {
     let device: Int
     /// open with its sound list showing
     var sounds = false
+    /// the faceplates light too on a light page (Appearance.swift)
+    var plates = false
     @Binding var drawn: Bool
     @Binding var height: CGFloat?
     @Binding var adding: CGRect?
@@ -170,6 +174,10 @@ private struct PanelWeb: UIViewRepresentable {
         // Panel | Sounds: told to the window, which shows the list or the panel whatever it shows now (src/winview.go,
         // "sounds"). Loading the page again with ?sounds=1 pressed Enter, which turns the list the other way: build 5
         // stayed in the list for Panel and closed it for Sounds (2026-12-20)
+        if context.coordinator.plates != plates {
+            context.coordinator.plates = plates
+            w.evaluateJavaScript("window.pungWindow && window.pungWindow.faceplates(\(plates))")
+        }
         if context.coordinator.sounds != sounds {
             context.coordinator.sounds = sounds
             w.evaluateJavaScript("window.pungWindow && window.pungWindow.sounds(\(sounds))")
@@ -180,6 +188,7 @@ private struct PanelWeb: UIViewRepresentable {
     final class Shown: NSObject, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         var shown = ""
         var sounds = false
+        var plates = false
         var of: PanelWeb
         weak var web: WKWebView?
         /// a drag that starts on a control is the instrument's: the scroll views around it wait for this one, which
@@ -269,8 +278,9 @@ private struct PanelWeb: UIViewRepresentable {
         c.shown = key
         c.forget()
         c.sounds = sounds
+        c.plates = plates
         DispatchQueue.main.async { c.of.drawn = false }
-        w.load(URLRequest(url: URL(string: "pung://pung/strips.html?n=\(device)\(sounds ? "&sounds=1" : "")")!))
+        w.load(URLRequest(url: URL(string: "pung://pung/strips.html?n=\(device)\(sounds ? "&sounds=1" : "")\(plates ? "&plates=1" : "")")!))
     }
 }
 
@@ -314,19 +324,22 @@ final class RackPictures {
     private var images = [String: UIImage]()
     private var asking = Set<String>()
 
-    func image(_ module: String) -> UIImage? { images[module] }
+    /// lit: as on a light page, the faceplates light too (src/litpicture.go)
+    private func key(_ module: String, _ lit: Bool) -> String { lit ? module + " lit" : module }
+    func image(_ module: String, lit: Bool) -> UIImage? { images[key(module, lit)] }
 
-    func want(_ module: String, then: @escaping () -> Void) {
-        if images[module] != nil || asking.contains(module) { return }
-        asking.insert(module)
+    func want(_ module: String, lit: Bool, then: @escaping () -> Void) {
+        let key = key(module, lit)
+        if images[key] != nil || asking.contains(key) { return }
+        asking.insert(key)
         Task.detached(priority: .utility) {
             let idx = await self.readIndex()
             guard let e = idx?[module] as? [String: Any] else { return }
             let file = (e["panel"] as? String) ?? ((e["pages"] as? [[String: Any]])?.first?["file"] as? String)
             guard let file else { return }
-            let (code, data) = PungScheme.call("GET", "/screens/\(module)/\(file)")
+            let (code, data) = PungScheme.call("GET", "/screens/\(module)/\(file)\(lit ? "?light=1" : "")")
             guard code == 200, let img = UIImage(data: data) else { return }
-            await MainActor.run { self.images[module] = img; then() }
+            await MainActor.run { self.images[key] = img; then() }
         }
     }
 
@@ -342,18 +355,24 @@ final class RackPictures {
 /// an instrument's picture in a list or a card (a dark ground until it is there)
 struct RackPicture: View {
     let module: String
+    @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var look = PungLook.shared
     @State private var image: UIImage?
+    private var lit: Bool { scheme == .light && look.faceplates == .light }
+    private func show() {
+        let lit = lit
+        if let i = RackPictures.shared.image(module, lit: lit) { image = i }
+        RackPictures.shared.want(module, lit: lit) { if lit == self.lit { image = RackPictures.shared.image(module, lit: lit) } }
+    }
     var body: some View {
         ZStack {
-            RackLook.screen
+            lit ? RackLook.raise : RackLook.screen
             if let image { Image(uiImage: image).resizable().interpolation(.high) }
         }
         .aspectRatio(6, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .accessibilityHidden(true)
-        .onAppear {
-            image = RackPictures.shared.image(module)
-            RackPictures.shared.want(module) { image = RackPictures.shared.image(module) }
-        }
+        .onAppear { show() }
+        .onChange(of: lit) { _, _ in show() }
     }
 }

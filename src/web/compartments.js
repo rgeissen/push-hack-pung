@@ -15,14 +15,16 @@
     root.innerHTML = '<header><div><h1>Compartments</h1><button class="pmaker" hidden>The maker\'s view</button></div><input type="search" placeholder="Search" aria-label="Search the compartments" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></header><main></main>';
     const main = root.querySelector("main"), input = root.querySelector("input"), mk = root.querySelector(".pmaker");
     let doc = null, pics = null, dead = false;
-    const canvases = new Map(); // id -> its picture, drawn once
+    const canvases = new Map(); // id -> its picture, drawn once for each look
+    const lightNow = matchMedia("(prefers-color-scheme: light)"), onLight = () => { canvases.clear(); draw(); };
+    lightNow.addEventListener("change", onLight);
     const faces = Object.assign({}, o.faces, { look: "strip" });
     function picture(id) {
       let c = canvases.get(id);
       if (c) return c;
       c = document.createElement("canvas");
       c.width = 522; c.height = 87; c.setAttribute("aria-hidden", "true");
-      if (pics && pics[id]) { window.PungPanel.replayer(faces).frame(c.getContext("2d"), pics[id], 522 / 960, 960, 160); canvases.set(id, c); }
+      if (pics && pics[id]) { const R = window.PungPanel.replayer(faces); R.light(lightNow.matches, !!o.plates); R.frame(c.getContext("2d"), pics[id], 522 / 960, 960, 160); canvases.set(id, c); }
       return c;
     }
     function draw() {
@@ -71,7 +73,7 @@
       if (document.fonts && document.fonts.load) await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f).catch(() => null)));
       if (!dead) draw();
     })();
-    const again = setInterval(() => { if (!root.isConnected) { dead = true; clearInterval(again); } else read(); }, 2000); // (a strip's arrow meanwhile)
+    const again = setInterval(() => { if (!root.isConnected) { dead = true; clearInterval(again); lightNow.removeEventListener("change", onLight); } else read(); }, 2000); // (a strip's arrow meanwhile)
     return { stop() { dead = true; clearInterval(again); } };
   }
   window.PungCompartments = { mount };
@@ -82,6 +84,6 @@
   (async () => {
     const dev = await window.PungWindow.find({ id: "", n: new URLSearchParams(location.search).get("n") });
     const app = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.strips;
-    if (dev) mount({ root, device: dev, faces: await window.PungWindow.faces(), maker: app ? (was) => app.postMessage({ op: "maker", was }) : null });
+    if (dev) mount({ root, device: dev, faces: await window.PungWindow.faces(), plates: new URLSearchParams(location.search).get("plates") === "1", maker: app ? (was) => app.postMessage({ op: "maker", was }) : null });
   })();
 })();

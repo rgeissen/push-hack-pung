@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- scripts/light-check.html: is every text of a strip read on a light page as well as in the dark? (src/striplight.go)
+     The frames are the gallery's (scripts/look-view.html says how), ?d=<their folder>; plates=1: the faceplates light too. Each is replayed in both looks, and
+     each text's contrast with what lies behind it measured (WCAG's ratio). Said: how many texts are under 3 : 1 in each
+     look, and the ones that lost by the turning (under 3, and under 0.8 of what they have in the dark). -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="../src/web/fonts/faces.css">
+<pre id="say"></pre>
+<script src="../src/web/panel.js"></script>
+<script>
+(async () => {
+  const Q = new URLSearchParams(location.search), d = Q.get("d") || "gal", names = await (await fetch(`../${d}/list.json`)).json();
+  const faces = await (await fetch(`../${d}/faces.json`)).json(); faces.look = "strip";
+  await Promise.all(['500 12px "IBM Plex Mono"', '600 12px "IBM Plex Mono"', '600 12px "Plus Jakarta Sans"', '700 15px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f)));
+  const lum = (c) => { const f = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const parse = (s) => { if (s[0] === "#") return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)).concat(1); const m = s.match(/[\d.]+/g).map(Number); return m.length < 4 ? m.concat(1) : m; };
+  let seen = null, paper = null;
+  // (a maker's pictures are drawn on canvases of their own, which are another class: both are listened to)
+  for (const C of [CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D].filter(Boolean)) { const fill = C.prototype.fillText; C.prototype.fillText = function (s, x, y, max) {
+    if (seen && s.trim()) {
+      const m = this.measureText(s), w = Math.max(1, Math.ceil(m.width)), a = Math.ceil(m.actualBoundingBoxAscent) || 8, t = this.getTransform();
+      const im = this.getImageData(Math.round(x + t.e), Math.round(y - a + t.f), w, a).data, n = new Map();
+      for (let i = 0; i < im.length; i += 4) { const k = im[i + 3] < 128 ? -1 : (im[i] >> 3) * 1024 + (im[i + 1] >> 3) * 32 + (im[i + 2] >> 3); n.set(k, (n.get(k) || 0) + 1); }
+      const k = [...n].sort((p, q) => q[1] - p[1])[0][0], g = k < 0 ? paper : [((k >> 10) << 3) + 4, (((k >> 5) & 31) << 3) + 4, ((k & 31) << 3) + 4];
+      const c = parse(this.fillStyle), over = [0, 1, 2].map((i) => c[i] * c[3] + g[i] * (1 - c[3])), l = lum(over), b = lum(g);
+      seen.push([s, (Math.max(l, b) + 0.05) / (Math.min(l, b) + 0.05), over.map(Math.round).join(), g.join()]);
+    }
+    return max === undefined ? fill.call(this, s, x, y) : fill.call(this, s, x, y, max);
+  }; }
+  const cv = document.createElement("canvas"); cv.width = 1920; cv.height = 320;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  let texts = 0, dark = 0, light = 0; const lost = {}, bad = [];
+  for (const name of names) {
+    try {
+      const msg = await (await fetch(`../${d}/${name}.json`)).json(), both = [];
+      for (const on of [false, true]) { const R = PungPanel.replayer(faces); R.light(on, Q.get("plates") === "1"); paper = on ? [251, 250, 248] : [18, 20, 22]; seen = []; ctx.clearRect(0, 0, 1920, 320); R.frame(ctx, msg, 2, 960, 160); both.push(seen); }
+      const [a, b] = both; if (Q.get("all")) bad.push(JSON.stringify(b.map((t, i) => [t[0], +a[i][1].toFixed(1), +t[1].toFixed(1), t[2], t[3]]))); if (a.length !== b.length) bad.push(name + ": not the same texts");
+      b.forEach((t, i) => { texts++; if (a[i][1] < 3) dark++; if (t[1] < 3) { light++; if (t[1] < 0.8 * a[i][1]) { const k = name.replace(/-(\d\d|[a-z0-9]+-segment).*/, "") + " " + t[2] + " on " + t[3]; (lost[k] = lost[k] || { n: 0, c: t[1].toFixed(1), was: a[i][1].toFixed(1), s: t[0], f: name }).n++; } } });
+    } catch (e) { bad.push(name + ": " + e); }
+  }
+  document.getElementById("say").textContent = JSON.stringify({ frames: names.length, texts, under3dark: dark, under3light: light, lost: Object.entries(lost).sort((p, q) => q[1].n - p[1].n).map(([k, v]) => `${k}: ${v.n}x ${v.c} (was ${v.was}) "${v.s}" ${v.f}`), errors: bad.slice(0, 20) });
+  document.body.dataset.done = "1";
+})().catch((e) => { document.getElementById("say").textContent = String(e && e.stack || e); document.body.dataset.done = "1"; });
+</script>

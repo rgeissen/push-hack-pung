@@ -4,12 +4,16 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -409,6 +413,123 @@ func TestAllStripsOfAnInstrumentAtOnce(t *testing.T) {
 	})
 	if tried < 8 && gripOnly() == nil {
 		t.Errorf("only %d instruments", tried)
+	}
+}
+
+// On a light page (striplight.go): a front panel keeps its colours, on every page and segment of it, and so does a band
+// screen on a coloured ground; Pung's cards never do; the foot is outside; and a maker's word goes over it.
+func TestAFaceplateKeepsItsColours(t *testing.T) {
+	panels, cards := 0, 0
+	steps := regexp.MustCompile(`\["O",([012])\]`)
+	inside := func(ops string) (in, kind string) { // what lies between ["O",kind] and ["O",0]
+		at := steps.FindAllStringSubmatchIndex(ops, -1)
+		if len(at) == 0 {
+			return "", ""
+		}
+		if last := at[len(at)-1]; ops[last[2]:last[3]] != "0" {
+			t.Fatalf("not closed: %s", ops[:min(300, len(ops))])
+		}
+		return ops[at[0][0]:at[len(at)-1][0]], ops[at[0][2]:at[0][3]]
+	}
+	own := map[string]bool{}
+	stripEach(t, func(id string, w *winView, u *surface, cm *compMeta) {
+		set := u.ov.get(u.h.modulesDir, id)
+		rowFrame(t, w)
+		for i, c := range stripComps(cm, "") {
+			u.mu.Lock()
+			u.stripToComp(i)
+			u.mu.Unlock()
+			oc := set.compartment(c.id)
+			for k := range u.strip.tabs {
+				u.mu.Lock()
+				u.stripGo(k)
+				u.mu.Unlock()
+				rowFrame(t, w)
+				ops := string(u.lastOps.raw)
+				in, kind := inside(ops)
+				if kind == "1" && oc != nil && oc.takeover {
+					own[id] = true
+				}
+				switch {
+				case oc != nil && oc.takeover && !oc.cards:
+					panels++
+					if !strings.Contains(in, `["g",0,0,960,160,1,`) {
+						t.Errorf("%s, %s: its front panel is turned on a light page", id, u.strip.tabs[k].label)
+					}
+					if name := asciiOnly(c.label); len(name) > 3 && strings.Contains(in, strconv.Quote(name)+",12") {
+						t.Errorf("%s: Pung's foot keeps the panel's colours", id)
+					}
+				case oc != nil && oc.cards:
+					cards++
+					if in != "" {
+						t.Errorf("%s, %s: Pung's cards are not turned", id, u.strip.tabs[k].label)
+					}
+				}
+			}
+		}
+	})
+	if gripOnly() == nil && (panels < 200 || cards < 5) {
+		t.Errorf("%d pages of front panels, %d of cards", panels, cards)
+	}
+	// the ones on a ground of their own, whatever the player has the faceplates be
+	for _, id := range []string{"303", "6w6", "9w9", "clementine-xt", "fivefold", "gresil", "nodalred", "plaits", "xenia"} {
+		if !own[id] && gripOnly() == nil {
+			t.Errorf("%s: its front panel can be turned", id)
+		}
+	}
+	for _, id := range []string{"braids", "obxd", "dexed", "tinyhouse", "hatchet", "plank", "8w8", "hush1", "moog"} {
+		if own[id] {
+			t.Errorf("%s: its front panel cannot be turned", id)
+		}
+	}
+	s := &overrideSet{themeSpec: map[string]any{}}
+	img := image.NewNRGBA(image.Rect(0, 0, 960, 160))
+	for i := range img.Pix {
+		img.Pix[i] = 230 // (a light plate)
+	}
+	for _, c := range []struct {
+		said string
+		p    placement
+		want int
+	}{
+		{"", placement{full: true}, ownAlways}, {"turn", placement{full: true}, ownPlate}, {"turn", placement{}, ownNever},
+		{"own", placement{}, ownAlways}, {"own", placement{full: true}, ownAlways}, {"own", placement{card: true}, ownNever},
+	} {
+		s.themeSpec["light"] = c.said
+		if got := s.ownLook("x", img, c.p); got != c.want {
+			t.Errorf("its maker says %q, full %v, card %v: %d, want %d", c.said, c.p.full, c.p.card, got, c.want)
+		}
+	}
+}
+
+// Every colour Pung draws a strip in has its light one in the replay (panel.js, ROLES): none is guessed.
+func TestEveryStripColourHasALightOne(t *testing.T) {
+	js, err := os.ReadFile("web/panel.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, roles, ok := strings.Cut(string(js), "const ROLES = {")
+	roles, _, ok2 := strings.Cut(roles, "};")
+	if !ok || !ok2 {
+		t.Fatal("no ROLES in panel.js")
+	}
+	src, err := os.ReadFile("strip.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(`(?m)^\t(cs[A-Z]\w*) += hexc\(0x([0-9a-f]{6})\)`).FindAllStringSubmatch(string(src), -1)
+	if len(found) < 18 {
+		t.Fatalf("only %d of the strip's colours read", len(found))
+	}
+	for _, m := range found {
+		if !strings.Contains(roles, "0x"+m[2]+":") {
+			t.Errorf("%s (#%s) has no light colour in panel.js", m[1], m[2])
+		}
+	}
+	for n, c := range map[string]color.NRGBA{"colInst": colInst, "cMod": cMod, "cPMod": cPMod} {
+		if h := fmt.Sprintf("0x%02x%02x%02x:", c.R, c.G, c.B); !strings.Contains(roles, h) {
+			t.Errorf("%s (%s) has no light colour in panel.js", n, h)
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ SYS=$(xcrun --sdk $SDK --show-sdk-path)
 T=build/tools; GO=$ROOT/$T/go/bin/go; OUT=$ROOT/build/ios/$WHERE; mkdir -p "$OUT"
 [ -f build/macos/pung.go.mod ] || { echo "no build/macos/pung.go.mod: macos/build.sh first (core with the computer's port)" >&2; exit 1; }
 echo "== libpung ($WHERE)"
+rm -f "$OUT/libpung.a" # (one from before must not stand in for a build that failed)
 (cd src && GOOS=ios GOARCH=arm64 CGO_ENABLED=1 CC="$(xcrun --sdk $SDK -f clang) -target $TARGET -isysroot $SYS" \
   CXX="$(xcrun --sdk $SDK -f clang++) -target $TARGET -isysroot $SYS" GOPROXY="file://$ROOT/$T/goproxy" GOSUMDB=off GOFLAGS=-mod=mod \
   "$GO" build -trimpath -buildmode=c-archive -modfile="$ROOT/build/macos/pung.go.mod" -ldflags "-X main.buildVersion=$(cat "$ROOT/VERSION")" \

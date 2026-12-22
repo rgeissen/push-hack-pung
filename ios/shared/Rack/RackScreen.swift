@@ -493,8 +493,8 @@ struct StripCard: View {
                 PanelView(device: device.n, sounds: sounds, name: device.name) { undo = $0 }
                     .id(device.n)
             } else {
-                RoundedRectangle(cornerRadius: 12).fill(RackLook.screen).aspectRatio(6, contentMode: .fit)
-                    .overlay { Label { Text("Waking \(device.name)…") } icon: { PungWait(size: 18) }.foregroundStyle(.white.opacity(0.75)).environment(\.colorScheme, .dark) }
+                RoundedRectangle(cornerRadius: 12).fill(RackLook.raise).aspectRatio(6, contentMode: .fit)
+                    .overlay { Label { Text("Waking \(device.name)…") } icon: { PungWait(size: 18) }.foregroundStyle(RackLook.muted) }
             }
         }
         .padding(12)

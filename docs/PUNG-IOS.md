@@ -421,6 +421,11 @@ steps: the listing, the privacy answers, the age rating).
   plugin), and goes to the player's other deployments; never into a stack or a preset. Cost, measured in the simulator
   with a note held: the app 43 % of a core with one strip of Amino, 51 % with seven, its page's process 4 % and 13 %.
   Held by `testAPlayerChoosesTheStrips`.
+- **The strips in the light (2026-12-22).** They follow System, Light, Dark at once; a faceplate as its maker drew it, or
+  light too, in the Appearance menu ("Original faceplates" to begin with; the owner: "keep that
+  optional ... with the mode itself"), kept with the mode for the app and every Pung Rack in a host
+  (`Appearance.swift`, `PungFaceplates`). One frame serves both looks: `src/striplight.go`, `web/panel.js` ("light").
+  The small pictures in the Rack go with the faceplates (`src/litpicture.go`). Held by `testTheStripsFollowTheLook`.
 - **The strip in its chain, and a list of chains that folds (2026-12-21; the owner's choice, from a mockup).** An
   instrument's panel is a strip (`docs/overrides.md`, "In a strip") in the chain's own column (`StripCard`). Beside the
   open list it is 380 points wide on an upright iPad, too small for a finger, so the list folds to a narrow one

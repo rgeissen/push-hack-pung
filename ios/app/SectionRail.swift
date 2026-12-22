@@ -113,9 +113,11 @@ struct SectionRail: View {
 }
 
 /// Appearance, where a player finds it: a row like the sections' (its symbol, and its words where the rail has them);
-/// a press opens the three (Appearance.swift; the owner, 2026-12-20)
+/// a press opens the three, and under them how the instruments' faceplates go in the light (Appearance.swift; the owner,
+/// 2026-12-20 and 22)
 struct AppearanceMenu: View {
     @AppStorage(PungAppearance.key, store: PungAppearance.store) private var choice = PungAppearance.system
+    @ObservedObject private var look = PungLook.shared
     var names = true
 
     var body: some View {
@@ -123,6 +125,11 @@ struct AppearanceMenu: View {
             Picker("Appearance", selection: $choice) {
                 ForEach(PungAppearance.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
+            .pickerStyle(.inline)
+            Picker("Faceplates in light mode", selection: $look.faceplates) {   // (iOS shows no heading over it: its words say it)
+                ForEach(PungFaceplates.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: choice.symbol).font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 30)
@@ -137,6 +144,7 @@ struct AppearanceMenu: View {
             .frame(maxWidth: .infinity, minHeight: 50, alignment: names ? .leading : .center)
             .contentShape(Rectangle())
         }
+        .menuOrder(.fixed)   // (it opens upwards here: the mode stays on top all the same)
         .accessibilityLabel("Appearance")
         .accessibilityValue(choice.title)
         .accessibilityIdentifier("section.appearance")

@@ -62,6 +62,7 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 	defer func() { u.fxUsed = u.liveDrew || liveKeys || liveMod }()
 	if u.assignActive() && cm != nil {
 		if u.readModMap(false) != nil {
+			defer u.ownFrame(img, p, b, sc)()
 			u.drawAssign(img, p, cm, sc) // ASSIGN in a segment (assign.go)
 			return
 		}
@@ -70,6 +71,7 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 	if stripOf(img) && u.drawStrip(img, p, cm, b, ls) {
 		return // a device's window as a strip (strip.go)
 	}
+	defer u.ownFrame(img, p, b, sc)()
 	if u.drawTakeover(img, p, cm, b, sc) {
 		// the screen is the module's, but the way back and the pages are
 		// Push's: over it for a moment (surface.go: rowsUntil)

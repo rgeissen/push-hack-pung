@@ -258,6 +258,9 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
+		if r.URL.Query().Get("light") == "1" && strings.HasSuffix(p, ".png") && h.serveLit(w, id, p) { // (litpicture.go)
+			return
+		}
 		http.ServeFile(w, r, p)
 	}))
 

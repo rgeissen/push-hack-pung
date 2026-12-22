@@ -529,7 +529,9 @@ func (u *surface) stripBand(img *image.NRGBA, r *opRec, p position, cm *compMeta
 	pl := placement{w: &ovWidget{keys: skeys, draw: screen}, col: 0, span: 8, info: u.takeoverInfo(p, cm, b, comp),
 		live: ls, liveOut: u.liveOut, liveKey: "push/" + p.Module + "/" + b.Name + "/screen", fx: p.Kind == "fx", pal: th,
 		at: &image.Point{X: 4, Y: 3}}
+	r.own(groundKind(palOf(th).ground)) // (its ground, with the picture on it: striplight.go)
 	r.plate(stripPad-1, 3, scrW-2*stripPad+2, ovHeight, stripCardR, palOf(th).ground, palOf(th).ground, csNone)
+	r.unown()
 	r.clip(stripPad-1, 3, scrW-2*stripPad+2, ovHeight, stripCardR)
 	ok := set.render(img, pl, u.ovValues(p, cm, skeys), touched, colInst)
 	r.unclip()
@@ -544,6 +546,8 @@ func (u *surface) stripBand(img *image.NRGBA, r *opRec, p position, cm *compMeta
 // stripWidgets: a page with widgets of its maker's: each over its own controls' columns, the rest as Pung's bars
 func (u *surface) stripWidgets(img *image.NRGBA, r *opRec, p position, cm *compMeta, b *bank, set *overrideSet, touched string, ls *liveSession) bool {
 	th := set.theme(colInst)
+	r.own(groundKind(palOf(th).ground)) // (the whole page is on it, Pung's bars too: striplight.go)
+	defer r.unown()
 	r.plate(stripPad-1, 3, scrW-2*stripPad+2, ovHeight, stripCardR, palOf(th).ground, palOf(th).ground, csEdge)
 	covered := [8]bool{}
 	for _, pl := range set.place(b.Keys) {

@@ -274,6 +274,7 @@ public class PungRackViewController: AUViewController, AUAudioUnitFactory {
     public override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         PungAppearance.apply(to: view)
+        PungLook.shared.read()
     }
 
     public override func viewDidAppear(_ animated: Bool) {

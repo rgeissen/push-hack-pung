@@ -707,6 +707,68 @@ final class RackUITests: XCTestCase {
         XCTAssertEqual(strips(), all, "the choice was not kept")
     }
 
+    /// the strips follow the look chosen, at once and as they stand (src/striplight.go): Amino's cards are light on a light
+    /// page; Braids' front panel stays as its maker drew it, with Pung's foot under it light, or is light too, as the menu
+    /// says (the owner, 2026-12-22)
+    func testTheStripsFollowTheLook() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        let pick = app.buttons["section.appearance"]
+        func choose(_ name: String) {
+            pick.tap()
+            let item = app.buttons[name].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "\(name) is not offered")
+            item.tap()
+            sleep(2)
+        }
+        func bright(_ e: XCUIElement, _ from: CGFloat, _ to: CGFloat) -> Double {   // (of the strip, by its height)
+            guard let cg = e.screenshot().image.cgImage else { return -1 }
+            let h = CGFloat(cg.height)
+            guard let part = cg.cropping(to: CGRect(x: 0, y: from * h, width: CGFloat(cg.width), height: (to - from) * h)) else { return -1 }
+            let px = pixels(UIImage(cgImage: part))
+            return Double(px.reduce(0) { $0 + Int($1) }) / Double(px.count) / 255
+        }
+        func strip(_ name: String) -> XCUIElement {
+            app.buttons["New chain"].tap()
+            let f = app.searchFields.firstMatch
+            XCTAssertTrue(f.waitForExistence(timeout: 20), "no add sheet")
+            f.tap(); f.typeText(name)
+            app.descendants(matching: .any)["rack.add.\(name.lowercased())"].firstMatch.tap()
+            let s = stripOf(name)
+            sleep(3)
+            makersView()
+            return stripOf(name)
+        }
+        pick.tap()
+        sleep(1)
+        shot("look the menu")
+        XCTAssertTrue(app.buttons["Light faceplates"].exists, "the menu does not offer the faceplates")
+        app.buttons["Original faceplates"].firstMatch.tap()
+        sleep(1)
+        for name in ["Amino", "Braids"] {
+            let s = strip(name)
+            choose("Dark")
+            let (dark, darkFoot) = (bright(s, 0.05, 0.85), bright(s, 0.92, 0.99))
+            shot("look \(name) dark")
+            choose("Light")
+            let (light, lightFoot) = (bright(s, 0.05, 0.85), bright(s, 0.92, 0.99))
+            shot("look \(name) light")
+            XCTAssertGreaterThan(lightFoot - darkFoot, 0.4, "\(name): Pung's foot did not turn")
+            if name == "Amino" { XCTAssertGreaterThan(light - dark, 0.4, "Amino's cards did not turn") }
+            else {
+                XCTAssertEqual(light, dark, accuracy: 0.04, "Braids' faceplate was changed")
+                choose("Light faceplates")
+                shot("look Braids light, its faceplate too")
+                XCTAssertGreaterThan(bright(s, 0.05, 0.85) - dark, 0.4, "Braids' faceplate did not turn")
+                app.segmentedControls.buttons["Rack"].firstMatch.tap()
+                sleep(2)
+                shot("look the rack, faceplates light")
+                choose("Original faceplates")
+                shot("look the rack, faceplates as designed")
+            }
+        }
+        choose("System")
+    }
+
     /// an instrument as a strip (site/docs/PANEL-STRIP.md): Amino's cards: a tap on a card gives the row its controls, a
     /// drag on the filter's point moves the curve, the arrow puts the next compartment here; its sounds are searched with
     /// the iPad's keyboard, which a tap on the search field opens
