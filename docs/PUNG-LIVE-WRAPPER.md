@@ -277,3 +277,7 @@ played, and Live took some of them for shortcuts ("s" switched the track's Solo)
 `macos/live-check/run.sh` holds it, in Live itself and with no hand: a second Live beside the player's own, with a home
 folder of its own. Seen also in Max's plug-in window and in Live's own (an Audio Unit): there the letters came through
 already once the page left them alone. On Windows nothing passes the keys on yet (the PC has not seen it).
+
+**Open, seen by the same check (2026-12-22): Undo after a drag in the chain.** The device's script tells Live each value of a
+drag (`list()` in `pungwrap.js`, `set` on the parameter's box), and Live makes an undo step of each: one Undo takes back the
+last part of the drag, the next one gives it back. In a plug-in's window a drag is the host's own gesture and one step.

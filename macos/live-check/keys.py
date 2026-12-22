@@ -65,6 +65,27 @@ def quiet(what, *ks):
 def snd(): return get(f"/api/devices/{n}/window/state").get("sounds") or {}
 
 
+# ---- the mouse on the panel in the chain: what is dragged there is Live's own parameter, both ways, and automation
+def val(): return float(live("print([p.value for p in song.tracks[0].devices[0].parameters if p.name == 'Cutoff'][0])") or -1)
+def pung(): return float(get(f"/api/devices/{n}/param?key=synth:cutoff")["value"])
+def drag(x, y, dy, steps=8):
+    k = R[2] / 960; px, py = R[0] + x * k, R[1] + R[3] - y * k; hand(f"activate {W}"); time.sleep(0.2)
+    hand(f"move {W} {px} {py}", f"down {W} {px} {py}")
+    for i in range(1, steps + 1): time.sleep(0.05); hand(f"drag {W} {px} {py - dy * k * i / steps}")
+    time.sleep(0.1); hand(f"up {W} {px} {py - dy * k}"); time.sleep(0.7)
+def shown(): return json.dumps([c["key"] for c in get(f"/api/devices/{n}/window/state")["controls"]])
+
+
+a = val(); drag(40, 122, 30); b = val()
+ok("a knob dragged in the chain turns Live's Cutoff", b < a and abs(b - pung()) < 0.51, f"{a} -> {b}, Pung has {pung()}")
+live("[setattr(p, 'value', p.min + 0.8 * (p.max - p.min)) for p in song.tracks[0].devices[0].parameters if p.name == 'Cutoff']")
+ok("and Live's turns the panel's", until(lambda: abs(pung() - 80) < 0.6, 5), str(pung()))
+live("song.record_mode = True; song.start_playing()"); time.sleep(1); drag(40, 122, 40, 14); live("song.stop_playing(); song.record_mode = False"); time.sleep(0.5)
+ok("a drag while Live records is automation", "'Cutoff', 1" in live("print([(p.name, int(p.automation_state)) for p in song.tracks[0].devices[0].parameters])"))
+was = shown(); click(690, 40); ok("a section of the panel is opened by a press on it", until(lambda: shown() != was, 4), was[:80])
+# (not held: Live's Undo after such a drag. A Max device's parameter told by its script is a step for each value told, so an
+# undo takes back a part of the drag, and the next one gave it back: docs/PUNG-LIVE-WRAPPER.md)
+
 live("t = song.tracks[0]; t.arm = True; t.solo = False"); time.sleep(1)
 hand(f"activate {W}"); time.sleep(0.5)
 click(480, 90); plays("a letter plays after a click in the panel"); plays("and the next one", "s"); ok("which is a note and not Live's shortcut too (Solo)", "False" in live("print(song.tracks[0].solo)"))
