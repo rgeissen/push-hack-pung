@@ -1033,6 +1033,14 @@ file in `banks/` is a bank).
 - **Held against the original** (32 random voices, one per algorithm, the original run at the 49096 Hz it was made
   for): level within 0.10 dB in the middle case, spectra alike to 0.9999. At 44.1 kHz the original's envelopes run
   a tenth slow; Sextant's do not.
+- **And with a real bank** (the 32 voices beside Google's source, played in a scratch folder, never shipped; two notes each):
+  all 32 read with their names; spectra alike to 1.0000 in the middle case, 0.984 at worst, level within 0.13 dB, with
+  both engines starting their operators in step (a voice with key sync off runs free, as on the original, so no two notes of
+  it are alike). It found what made-up voices had not: **a transposed voice scaled its operators by the key pressed**, where
+  the original's firmware adds the transpose first. `tools/dx7_check.py <built dsp>` holds it.
+  Compare with everything below 20 Hz taken out: Google's engine gives out the DC of two drifting operators.
+- **What of a DX7 it does not do**: system exclusive over MIDI (banks come as files), writing `.syx`, the performance
+  settings (wheel, breath, portamento) of a function dump, the DX7II's additions, four-operator banks.
 - **Measured on a Mac**: aliases 98 to 111 dB down (notes 84 to 103), tuning within a cent, 3 to 11 % of one core with eight
   notes held.
 - **Its sounds are voiced by measurement**: `tools/voice_sounds.py <built dsp> [--write] [--volumes]` levels them to

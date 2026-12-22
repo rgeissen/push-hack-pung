@@ -274,15 +274,16 @@ private:
 
     uint32_t rnd() { seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5; return seed; }
     static double rank(const Voice &v) { return (v.held ? 2e9 : v.sustained ? 1e9 : 0) + v.age; } // the released first, then the oldest
+    int key_of(const Voice &v) const { return std::clamp(v.note + p.transpose, 0, 127); } // the key a transposed sound is scaled by, as the original's
     int out_of(const OpPatch &o, const Voice &v) const {
-        int l = std::min(127, scale_out(o.level) + scale_level(v.note, o.bp, o.ld, o.rd, o.lc, o.rc)) * 32;
+        int l = std::min(127, scale_out(o.level) + scale_level(key_of(v), o.bp, o.ld, o.rd, o.lc, o.rc)) * 32;
         return std::max(0, l + scale_velocity(int(100 + (v.vel - 100) * p.velAmt), o.vs));
     }
     void strike(Voice &v, int vel, bool fresh) {
         v.vel = vel;
         for (int e = 0; e < OPS; e++) {
             const double was = v.env[e].lev;
-            v.env[e].start(p.op[e], out_of(p.op[e], v), scale_rate(v.note, p.op[e].rs));
+            v.env[e].start(p.op[e], out_of(p.op[e], v), scale_rate(key_of(v), p.op[e].rs));
             if (!fresh) v.env[e].lev = was, v.env[e].advance(0, p.op[e]); // a mono voice struck again goes on from where it is
             v.off[e] = bright_of(e, v);
         }

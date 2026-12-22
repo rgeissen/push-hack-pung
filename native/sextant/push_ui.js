@@ -314,11 +314,11 @@ function keysScreen(o) {
   return function (g, v) {
     g.fill(0, 0, 952, 86, BG); g.fill(4, 2, 944, 82, PLATE);
     var lo = 21, hi = 108, bp = num(v, k + "break", 39), ld = num(v, k + "left_depth", 0), rd = num(v, k + "right_depth", 0);
-    var lc = pick(v, k + "left_curve", CURVES, 0), rc = pick(v, k + "right_curve", CURVES, 0), lev = num(v, k + "level", 0), base = outLevel(lev);
+    var lc = pick(v, k + "left_curve", CURVES, 0), rc = pick(v, k + "right_curve", CURVES, 0), lev = num(v, k + "level", 0), base = outLevel(lev), tr = num(v, "transpose", 0); // (a transposed sound is scaled by the key it sounds at)
     function X(n) { return 12 + 938 * (n - lo) / (hi - lo + 1); }
     function Y(l) { return 58 - 50 * clamp(l, 0, 127) / 127; }
-    function L(n) { return Math.min(127, base + scaling(n, bp, ld, rd, lc, rc)); }
-    var n, pts = [], car = wiring(algo(v)).out.indexOf(o) >= 0, col = car ? CAR : MODU, b = clamp(bp + 17, lo, hi);
+    function L(n) { return Math.min(127, base + scaling(clamp(n + tr, 0, 127), bp, ld, rd, lc, rc)); }
+    var n, pts = [], car = wiring(algo(v)).out.indexOf(o) >= 0, col = car ? CAR : MODU, b = clamp(bp + 17 - tr, lo, hi);
     for (n = lo; n <= hi; n++) pts.push([X(n) + 5, Y(L(n))]);
     g.area(pts, 58, mix(PLATE, col, 0.2));
     g.fill(12, Y(base), 938, 1, LINE);
@@ -479,7 +479,7 @@ push.compartment({ id: "fx", label: "Effects", group: "The voice", pages: [
 OPS.forEach(function (o) {
   var k = "op" + o + "_";
   push.compartment({
-    id: "op" + o, label: "Op " + o, group: "Operators", extra_keys: VOICE_KEYS, live_keys: ["op_live", "partials"],
+    id: "op" + o, label: "Op " + o, group: "Operators", extra_keys: VOICE_KEYS.concat(["transpose"]), live_keys: ["op_live", "partials"],
     pages: [
       { label: "Op " + o, keys: [k + "level", k + "coarse", k + "fine", k + "detune", k + "wave", k + "mode", k + "velocity", k + "amp_mod"], screen: toneScreen(o) },
       { label: "Op " + o + " Env", keys: [k + "rate1", k + "rate2", k + "rate3", k + "rate4", k + "level1", k + "level2", k + "level3", k + "level4"], screen: envScreen(o) },
