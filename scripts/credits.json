@@ -76,6 +76,12 @@
    ],
    "evidence": "The effects are Airwindows, by Chris Johnson; the module plays them (its description)."
   },
+  "sextant": {
+    "line": "rgeissen (Pung instrument), on Google's Apache-licensed FM laws",
+    "credits": [["rgeissen", "created"]],
+    "note": "on Google's Apache-licensed FM laws",
+    "evidence": "native/sextant/licenses/NOTICE.txt: written for Pung; its envelope, scaling, LFO and pitch laws and the algorithm table follow music-synthesizer-for-android."
+  },
   "vivace": {
    "line": "rgeissen (Pung module), on GPLv3 open-source synthesis code",
    "credits": [
