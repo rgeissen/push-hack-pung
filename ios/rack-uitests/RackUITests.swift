@@ -131,6 +131,47 @@ final class RackUITests: XCTestCase {
         XCTAssertEqual(said().count, 5, "switched off again, it plays on: \(said())")
     }
 
+    /// who made an instrument (Credits.swift): the line in the list one picks from and under its name in the chain, a press
+    /// on it everybody by what they did; and in Setup everybody whose work is in the app, found by name, with no network asked
+    func testTheMakersAreNamed() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        app.buttons["New chain"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap(); search.typeText("Gillet")   // (by who made it)
+        let line = app.buttons["credits.braids"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 20), "Braids is not found by its maker's name, or names nobody")
+        XCTAssertEqual(line.label, "Created by Emilie Gillet · brought over by Charles Vestal")
+        shot("credits in the list")
+        try audit("the add sheet with its makers")
+        line.tap()
+        XCTAssertTrue(app.navigationBars["Braids"].waitForExistence(timeout: 10), "the line opens nothing")
+        for t in ["Emilie Gillet", "Charles Vestal", "rgeissen"] { XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", t)).firstMatch.exists, "the sheet does not name \(t)") }
+        sleep(1); shot("credits sheet")
+        try audit("the credits sheet")
+        app.buttons["credits.done"].tap()
+        app.descendants(matching: .any)["rack.add.braids"].firstMatch.tap()   // (the row still chooses it)
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 60), "no panel for the new chain")
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "the chain does not say who made its Sound")
+        sleep(3); shot("credits in the chain")
+        line.tap()
+        XCTAssertTrue(app.buttons["credits.done"].waitForExistence(timeout: 10))
+        app.buttons["credits.done"].tap()
+
+        app.buttons["section.setup"].tap()
+        let all = app.webViews.buttons.matching(NSPredicate(format: "label ==[c] %@", "See everyone")).firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 60), "no Acknowledgments in Setup")
+        for _ in 0..<8 where !all.isHittable { app.webViews.firstMatch.swipeUp() }
+        all.tap()
+        let find = app.webViews.searchFields.firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 10), "the Acknowledgments did not open")
+        sleep(1); shot("acknowledgments")
+        find.tap(); find.typeText("Braids")
+        let three = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '3 of '")).firstMatch
+        XCTAssertTrue(three.waitForExistence(timeout: 5), "Braids does not find its three")
+        shot("acknowledgments, Braids")
+    }
+
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name

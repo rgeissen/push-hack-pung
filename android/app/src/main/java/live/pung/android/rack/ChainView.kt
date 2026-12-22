@@ -119,7 +119,7 @@ fun ChainDetail(store: RackStore, chain: RackChain, adding: (AddTarget) -> Unit,
             val path: @Composable () -> Unit = {
                 AddButton(RackKind.Midi, "Add a MIDI FX") { adding(AddTarget(chain.id, RackKind.Midi)) }
                 chain.devices.forEachIndexed { i, d -> key(d.id) {
-                    DeviceCard(store, chain, d, i, if (phone) null else store.maker(d.module), d.id == device?.id, { shown = d.id; sounds = false }) { shown = d.id; sounds = true }
+                    DeviceCard(store, chain, d, i, if (phone) null else store.module(d.module), d.id == device?.id, { shown = d.id; sounds = false }) { shown = d.id; sounds = true }
                     if (i < chain.devices.size - 1) Sym(Icons.AutoMirrored.Outlined.ArrowForward, 18.dp, l.muted)
                 } }
                 if (chain.instrument == null) AddButton(RackKind.Sound, "Choose a Sound") { adding(AddTarget(chain.id, RackKind.Sound)) }
@@ -128,7 +128,7 @@ fun ChainDetail(store: RackStore, chain: RackChain, adding: (AddTarget) -> Unit,
             // (a phone upright: one line that scrolls, the maker named under the instrument, so its panel is in view)
             if (phone) PathScroller(content = path)
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) { path() }
-            if (device != null) StripCard(device, if (phone) store.maker(device.module) else null, if (phone) ({ store.large = device }) else null, sounds, { sounds = it }) { undo = it }
+            if (device != null) StripCard(device, store.module(device.module), if (phone) ({ store.large = device }) else null, sounds, { sounds = it }) { undo = it }
             else Column(Modifier.fillMaxWidth().heightIn(min = 180.dp).dashed(l.line2, 14.dp).press { adding(AddTarget(chain.id, RackKind.Sound)) }.padding(16.dp),
                 Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Sym(Icons.Outlined.Piano, 36.dp); Say("Choose an instrument for ${chain.name}", Type.headline); Say("Its controls show here.", Type.subheadline, l.muted)
@@ -150,17 +150,17 @@ private fun AddButton(k: RackKind, words: String, on: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeviceCard(store: RackStore, chain: RackChain, d: RackDevice, i: Int, maker: String?, shown: Boolean, show: () -> Unit, sounds: () -> Unit) {
+private fun DeviceCard(store: RackStore, chain: RackChain, d: RackDevice, i: Int, module: RackModule?, shown: Boolean, show: () -> Unit, sounds: () -> Unit) {
     val l = look
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.then(if (maker != null) Modifier.width(200.dp) else Modifier.widthIn(min = 110.dp, max = 200.dp)).heightIn(min = 76.dp).alpha(if (d.bypass) 0.55f else 1f)
+    Box(Modifier.then(if (module != null) Modifier.width(200.dp) else Modifier.widthIn(min = 110.dp, max = 200.dp)).heightIn(min = 76.dp).alpha(if (d.bypass) 0.55f else 1f)
         .card(l, if (shown && d.kind == "instrument") l.soundBack else l.raise, 12.dp, if (shown) l.kind(d.kind) else l.line, if (shown) 2.dp else 1.dp)
         .combinedClickable(remember { MutableInteractionSource() }, null, onClickLabel = "Shows its panel", onLongClickLabel = "More", onLongClick = { menu = true }, onClick = show)
         .semantics(mergeDescendants = true) { selected = shown; role = Role.Button }) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
             Say(kindTitle(d.kind).uppercase(), Type.monoStrong, l.kind(d.kind))
             Say(d.name, Type.headline, decoration = if (d.bypass) TextDecoration.LineThrough else null)
-            if (maker != null) Say("Made by $maker", Type.caption, l.muted)
+            CreditWords(module)
         }
         PungMenu(menu, { menu = false }) { listOf(
             MenuItem("Sounds", Icons.AutoMirrored.Outlined.QueueMusic, on = sounds),
@@ -173,7 +173,7 @@ private fun DeviceCard(store: RackStore, chain: RackChain, d: RackDevice, i: Int
 
 /** an instrument's strips in its chain: its name, the sound it has (a press: its sounds), Panel | Sounds, the strips */
 @Composable
-private fun StripCard(d: RackDevice, maker: String?, enlarge: (() -> Unit)?, sounds: Boolean, setSounds: (Boolean) -> Unit, undo: (StripUndo) -> Unit) {
+private fun StripCard(d: RackDevice, module: RackModule?, enlarge: (() -> Unit)?, sounds: Boolean, setSounds: (Boolean) -> Unit, undo: (StripUndo) -> Unit) {
     val l = look
     Column(Modifier.fillMaxWidth().card(l).padding(12.dp), Arrangement.spacedBy(10.dp)) {
         BoxWithConstraints {
@@ -191,11 +191,14 @@ private fun StripCard(d: RackDevice, maker: String?, enlarge: (() -> Unit)?, sou
                     Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, head)
                     if (enlarge != null) PressButton(null, Icons.Outlined.OpenInFull, height = 36.dp, said = "Show ${d.name} large", on = enlarge)
                 }
-                if (!maker.isNullOrEmpty()) Say("Made by $maker", Type.caption, l.muted)
+                CreditLine(module)
                 pick(Modifier.fillMaxWidth())
             }
-            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, head); pick(Modifier.width(200.dp))
+            else Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, head); pick(Modifier.width(200.dp))
+                }
+                CreditLine(module)
             }
         }
         if (d.n >= 0) key(d.n) { PanelView(d.n, sounds, d.name, d.module, undo) }

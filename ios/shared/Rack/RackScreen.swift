@@ -365,7 +365,7 @@ struct ChainDetail: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 path
-                if let d = device { StripCard(device: d, sounds: $sounds, undo: $undo) } else { empty }
+                if let d = device { StripCard(device: d, module: store.module(d.module), sounds: $sounds, undo: $undo) } else { empty }
                 level
             }
             .padding(18)
@@ -400,7 +400,7 @@ struct ChainDetail: View {
         RackFlow(spacing: 10, lineSpacing: 10) {   // (every card in view: a long chain wraps to a second row)
                 addButton(.midi, "Add a MIDI FX")
                 ForEach(chain.devices) { d in
-                    DeviceCard(device: d, maker: store.modules.first { $0.module == d.module }?.maker,
+                    DeviceCard(device: d, module: store.module(d.module),
                                shown: d.id == device?.id)
                         .onTapGesture { shown = d.id; sounds = false }
                         .contextMenu { deviceMenu(d) }
@@ -461,6 +461,7 @@ struct ChainDetail: View {
 /// Panel | Sounds, and its strips one under the other, with the bar that says which are shown
 struct StripCard: View {
     let device: RackDevice
+    let module: RackModule?
     @Binding var sounds: Bool
     @Binding var undo: StripUndo?
 
@@ -489,6 +490,7 @@ struct StripCard: View {
                 }
                 .pickerStyle(.segmented).frame(width: 200)
             }
+            CreditLine(module: module).padding(.top, -8)
             if device.n >= 0 {
                 PanelView(device: device.n, sounds: sounds, name: device.name) { undo = $0 }
                     .id(device.n)
@@ -505,16 +507,14 @@ struct StripCard: View {
 
 struct DeviceCard: View {
     let device: RackDevice
-    let maker: String?
+    let module: RackModule?
     let shown: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(RackLook.kindTitle(device.kind).uppercased()).font(.caption.monospaced().weight(.semibold))
                 .foregroundStyle(RackLook.kind(device.kind))
             Text(device.name).font(.headline).strikethrough(device.bypass).fixedSize(horizontal: false, vertical: true)
-            if let maker, !maker.isEmpty {
-                Text("Made by \(maker)").font(.caption).foregroundStyle(RackLook.muted).fixedSize(horizontal: false, vertical: true)
-            }
+            CreditWords(module: module)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(width: 200, alignment: .leading)
@@ -664,24 +664,27 @@ struct AddSheet: View {
     private var list: [RackModule] {
         store.modules.filter { $0.kind == kind.rawValue }
             .filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
-                || ($0.maker ?? "").localizedCaseInsensitiveContains(search) || ($0.tags ?? "").localizedCaseInsensitiveContains(search) }
+                || ($0.madeByText ?? "").localizedCaseInsensitiveContains(search) || ($0.tags ?? "").localizedCaseInsensitiveContains(search) }
     }
 
     var body: some View {
         NavigationStack {
             List(list) { m in
-                Button { pick(m) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // (the row chooses it; the line under it says who made it, and a press there everybody)
+                VStack(alignment: .leading, spacing: 0) {
+                    Button { pick(m) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            RackPicture(module: m.module).frame(maxWidth: 360, alignment: .leading)
                             Text(m.name).font(.headline).foregroundStyle(RackLook.fg)
-                            if let maker = m.maker, !maker.isEmpty { Text("Made by \(maker)").font(.caption).foregroundStyle(RackLook.muted).lineLimit(1) }
                         }
-                        RackPicture(module: m.module).frame(maxWidth: 360, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
-                    .padding(.vertical, 4)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(m.name)
+                    .accessibilityIdentifier("rack.add.\(m.module)")
+                    CreditLine(module: m)
                 }
-                .accessibilityLabel("\(m.name)\(m.maker.map { ", made by \($0)" } ?? "")")
-                .accessibilityIdentifier("rack.add.\(m.module)")
+                .padding(.vertical, 4)
             }
             .overlay { if list.isEmpty { ContentUnavailableView.search(text: search) } }
             .searchable(text: $search, prompt: "Search")

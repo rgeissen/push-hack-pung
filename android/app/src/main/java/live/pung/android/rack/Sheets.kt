@@ -48,7 +48,7 @@ fun AddSheet(store: RackStore, target: AddTarget, close: () -> Unit) {
     var kind by remember { mutableStateOf(target.kind) }
     var search by remember { mutableStateOf(TextFieldValue("")) }
     val q = search.text.trim()
-    val list = store.modules.filter { it.kind == kind.raw && (q.isEmpty() || it.name.contains(q, true) || (it.maker ?: "").contains(q, true) || (it.tags ?: "").contains(q, true)) }
+    val list = store.modules.filter { it.kind == kind.raw && (q.isEmpty() || it.name.contains(q, true) || (it.madeBy ?: "").contains(q, true) || (it.tags ?: "").contains(q, true)) }
     val title = if (target.chain == null) "New chain" else "Add to ${store.chain(target.chain)?.name ?: "the chain"}"
     fun pick(m: RackModule) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -68,11 +68,13 @@ fun AddSheet(store: RackStore, target: AddTarget, close: () -> Unit) {
             if (q.isNotEmpty()) Say("Search by name, by maker or by what it is.", Type.subheadline, l.muted)
         } else LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp)) {
             items(list, { it.id }) { m ->
-                Column(Modifier.fillMaxWidth().press { pick(m) }.semantics(mergeDescendants = true) { }.padding(vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Say(m.name, Type.headline, lines = 1); if (!m.maker.isNullOrEmpty()) Say("Made by ${m.maker}", Type.caption, l.muted, Modifier.weight(1f), 1)
+                // (the row chooses it; the line under it says who made it, and a press there everybody)
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
+                    Column(Modifier.fillMaxWidth().press { pick(m) }.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp)) {
+                        RackPicture(m.module, Modifier.widthIn(max = 360.dp).fillMaxWidth())
+                        Say(m.name, Type.headline, lines = 1)
                     }
-                    RackPicture(m.module, Modifier.widthIn(max = 360.dp).fillMaxWidth())
+                    CreditLine(m)
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(l.line))
             }

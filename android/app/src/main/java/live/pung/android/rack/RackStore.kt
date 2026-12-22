@@ -48,7 +48,9 @@ data class RackDoc(val name: String?, val tempo: Double?, val chains: List<RackC
 /** a key struck into the rack, whatever the zones (src/rack.go, playedKey): a zone is set by playing (RackKeys) */
 data class Played(val n: Long, val key: Int)
 
-data class RackModule(val module: String, val name: String, val kind: String, val tags: String?, val maker: String?) {
+/** credits: who did what for it (Credits.kt); maker: the same in a line, for one whose credits nobody knows */
+data class RackModule(val module: String, val name: String, val kind: String, val tags: String?, val maker: String?,
+                      val credits: List<RackCredit> = emptyList(), val creditNote: String? = null, val version: String? = null, val license: String? = null) {
     val id: String get() = "$module/$kind"
 }
 
@@ -74,7 +76,9 @@ internal object RackJson {
     fun doc(o: JSONObject) = RackDoc(o.str("name"), if (o.has("tempo")) o.dbl("tempo") else null,
         o.optJSONArray("chains").each(::chain), o.optJSONObject("master")?.let(::chain))
 
-    fun module(o: JSONObject) = RackModule(o.optString("module"), o.optString("name"), o.optString("kind"), o.str("tags"), o.str("maker"))
+    fun module(o: JSONObject) = RackModule(o.optString("module"), o.optString("name"), o.optString("kind"), o.str("tags"), o.str("maker"),
+        o.optJSONArray("credits").each { c -> RackCredit(c.optString("name"), c.optJSONArray("roles")?.let { r -> List(r.length()) { r.optString(it) } } ?: emptyList(), c.str("of")) },
+        o.str("credit_note"), o.str("version"), o.str("license"))
 }
 
 @Stable
@@ -111,7 +115,7 @@ class RackStore(val base: String = "/api/rack", private val scope: CoroutineScop
     val chains: List<RackChain> get() = doc?.chains ?: emptyList()
     val ready: Boolean get() = doc != null
     fun chain(id: Int?): RackChain? = chains.firstOrNull { it.id == id }
-    fun maker(module: String): String? = modules.firstOrNull { it.module == module }?.maker?.takeIf { it.isNotEmpty() }
+    fun module(id: String): RackModule? = modules.firstOrNull { it.module == id }
 
     /** starts reading (while shown); stop when the app goes */
     fun start() {

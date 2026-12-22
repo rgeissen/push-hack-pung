@@ -70,7 +70,11 @@ struct RackModule: Decodable, Identifiable, Hashable {
     let name: String
     let kind: String
     let tags: String?
-    let maker: String?
+    let maker: String?          // who made it, in a line, for one whose credits nobody knows
+    let credits: [RackCredit]?  // who did what for it (Credits.swift)
+    let creditNote: String?
+    let version: String?
+    let license: String?
     var id: String { module + "/" + kind }
 }
 
@@ -93,6 +97,7 @@ final class RackStore {
     private(set) var masterLevel = 0.0
     private(set) var load = 0.0
     private(set) var modules = [RackModule]()
+    func module(_ id: String) -> RackModule? { modules.first { $0.module == id } }
     /// the chain shown on the right
     var selection: Int?
     /// what Pung refused last, said where the player looks (cleared by the next thing that works)

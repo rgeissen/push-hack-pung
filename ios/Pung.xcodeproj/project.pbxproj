@@ -212,6 +212,16 @@
 			isa = PBXBuildFile;
 			fileRef = "22556C5A7770F420188B9690";
 		};
+		999AF397562EA3CA43471222 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/Credits.swift";
+			sourceTree = "<group>";
+		};
+		E90F14AFCF68690CFC9575C9 = {
+			isa = PBXBuildFile;
+			fileRef = "999AF397562EA3CA43471222";
+		};
 		771F416CCE24F434A73CCE86 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -247,6 +257,7 @@
 				A0777460793452F1AF716C58,
 				EECE61D8324F6576C9977AB1,
 				"22556C5A7770F420188B9690",
+				"999AF397562EA3CA43471222",
 				"771F416CCE24F434A73CCE86",
 				"0476C6C48A09767E4F2D1FF8",
 			);
@@ -276,6 +287,7 @@
 				CD11406B408176E11A6E1BB4,
 				D53DDFB575395F8FA684769B,
 				"96460EACBCA6F64264743BF6",
+				E90F14AFCF68690CFC9575C9,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -540,6 +552,16 @@
 			isa = PBXBuildFile;
 			fileRef = E1FA963851FE169655EE0E63;
 		};
+		608D4592883C4AA4239EE96A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = "../shared/Rack/Credits.swift";
+			sourceTree = "<group>";
+		};
+		281875EEF88E6AC7227000E3 = {
+			isa = PBXBuildFile;
+			fileRef = "608D4592883C4AA4239EE96A";
+		};
 		A17E81AB04E57C69B51A7D31 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -571,6 +593,7 @@
 				"0C7CF60CBEACD9F7ED47893C",
 				"982DE26479E6DD6305ABE257",
 				E1FA963851FE169655EE0E63,
+				"608D4592883C4AA4239EE96A",
 				A17E81AB04E57C69B51A7D31,
 				C59723793C94C4BFA1CF1358,
 			);
@@ -597,6 +620,7 @@
 				B22C2CFA5944962EDC9FE378,
 				AE76356AB7253FB7A5A1513A,
 				"1E0605CD3ACE4481B2A42372",
+				"281875EEF88E6AC7227000E3",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

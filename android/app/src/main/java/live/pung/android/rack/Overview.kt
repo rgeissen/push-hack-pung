@@ -432,14 +432,14 @@ private fun UnitPath(store: RackStore, chain: RackChain, height: Dp, narrow: Boo
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 KindDot(d.kind); Say(d.name, Type.subheadline.weight(500), lines = 2, decoration = if (d.bypass) TextDecoration.LineThrough else null)
             }
-            if (full) store.maker(d.module)?.let { Say(it, Type.caption, l.muted, lines = 2) }
+            if (full) CreditWords(store.module(d.module), 2)
         }
     }
     if (chain.instrument != null) plus(RackKind.Midi)
     for (d in midi) key(d.id) { fx(d) }
     if (midi.isNotEmpty()) arrow()
     val s = chain.instrument
-    if (s != null) SoundTile(s, store.maker(s.module), height, tile, full, Modifier.layoutId("sound").press { into(s) })
+    if (s != null) SoundTile(s, store.module(s.module), height, tile, full, Modifier.layoutId("sound").press { into(s) })
     else Row(Modifier.widthIn(min = 220.dp).height(minOf(height, 56.dp)).dashed(l.line2, 10.dp).press { adding(after) }.padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Sym(Icons.Outlined.Add, 18.dp); Say("Choose a Sound", Type.subheadline.weight(600), lines = 1)
     }
@@ -449,7 +449,7 @@ private fun UnitPath(store: RackStore, chain: RackChain, height: Dp, narrow: Boo
 }
 
 @Composable
-private fun SoundTile(d: RackDevice, maker: String?, height: Dp, tile: Dp, full: Boolean, modifier: Modifier) {
+private fun SoundTile(d: RackDevice, module: RackModule?, height: Dp, tile: Dp, full: Boolean, modifier: Modifier) {
     val l = look
     Row(modifier.height(if (full) tile else 52.dp).alpha(if (d.bypass) 0.55f else 1f).card(l, l.raise, 10.dp).padding(8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (height >= 60.dp) {
@@ -460,7 +460,7 @@ private fun SoundTile(d: RackDevice, maker: String?, height: Dp, tile: Dp, full:
             if (full) Say("SOUND", Type.monoStrong, l.soundInk, lines = 1)
             Say(d.name, if (full) Type.headline else Type.subheadline.weight(600), lines = 2)
             if (!d.sound.isNullOrEmpty()) Say(d.sound, Type.caption, l.soft, lines = if (full) 2 else 1)
-            if (height >= 120.dp && maker != null) Say("Made by $maker", Type.caption, l.muted, lines = 2)
+            if (height >= 120.dp) CreditWords(module, 2)
         }
     }
 }
@@ -510,11 +510,11 @@ private fun RackEmpty(store: RackStore, chain: RackChain?, adding: (AddTarget) -
                 Say("$n instruments are on this device. The keyboard below plays the first you choose.", Type.title3.weight(400), l.soft, Modifier.padding(bottom = 8.dp))
                 val cards: List<@Composable (Modifier) -> Unit> = sounds.map<RackModule, @Composable (Modifier) -> Unit> { m -> { mod ->
                     Column(mod.card(l).press { if (chain != null) store.add(m, chain.id, true) else store.newChain(m) }
-                        .clearAndSetSemantics { contentDescription = "Choose ${m.name}" + (m.maker?.let { ", made by $it" } ?: ""); role = Role.Button; onClick { if (chain != null) store.add(m, chain.id, true) else store.newChain(m); true } }.padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                        .clearAndSetSemantics { contentDescription = "Choose ${m.name}" + (m.madeBy?.let { ", ${it.replaceFirstChar(Char::lowercase)}" } ?: ""); role = Role.Button; onClick { if (chain != null) store.add(m, chain.id, true) else store.newChain(m); true } }.padding(12.dp), Arrangement.spacedBy(8.dp)) {
                         RackPicture(m.module, Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { KindDot("instrument"); Say("SOUND", Type.monoStrong, l.soundInk) }
                         Say(m.name, Type.title3.weight(700))
-                        if (!m.maker.isNullOrEmpty()) Say("Made by ${m.maker}", Type.caption, l.muted)
+                        CreditWords(m)
                     } } } + { mod ->
                     Column(mod.heightIn(min = 180.dp).card(l, l.soundBack, line = l.sound.copy(alpha = 0.45f)).press { adding(AddTarget(chain?.id, RackKind.Sound)) }.padding(16.dp), Arrangement.spacedBy(10.dp)) {
                         Say("All $n instruments", Type.title3.weight(700))

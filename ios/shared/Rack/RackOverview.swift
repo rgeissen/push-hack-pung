@@ -674,9 +674,7 @@ struct RackUnit: View {
                     KindDot(kind: d.kind)
                     Text(d.name).font(.subheadline.weight(.medium)).strikethrough(d.bypass).fixedSize(horizontal: false, vertical: true)
                 }
-                if height >= 90, let maker = maker(d) {
-                    Text(maker).font(.caption).foregroundStyle(RackLook.muted).fixedSize(horizontal: false, vertical: true)
-                }
+                if height >= 90 { CreditWords(module: store.module(d.module)) }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .frame(minWidth: 96, maxWidth: narrow ? 108 : 128, minHeight: min(height, height >= 90 ? height : 52), maxHeight: min(height, height >= 90 ? height : 52), alignment: .leading)
@@ -702,7 +700,7 @@ struct RackUnit: View {
                 }
                 Text(d.name).font(height >= 90 ? .headline : .subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 if let s = d.sound, !s.isEmpty { Text(s).font(.caption).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true) }
-                if height >= 120, let m = maker(d) { Text("Made by \(m)").font(.caption).foregroundStyle(RackLook.muted).fixedSize(horizontal: false, vertical: true) }
+                if height >= 120 { CreditWords(module: store.module(d.module)) }
             }
             .frame(minWidth: 90, alignment: .leading)
         }
@@ -711,10 +709,6 @@ struct RackUnit: View {
         .background(RackLook.raise, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RackLook.line))   // (quiet: orange is the chosen unit's)
         .opacity(d.bypass ? 0.55 : 1)
-    }
-
-    private func maker(_ d: RackDevice) -> String? {
-        store.modules.first { $0.module == d.module }?.maker.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// chips for the one-line unit: the path as words

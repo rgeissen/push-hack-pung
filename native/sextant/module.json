@@ -7,6 +7,7 @@
     "author": "rgeissen (Pung instrument), on Google's Apache-licensed FM laws",
     "license": "Apache-2.0",
     "origin": "pung",
+    "min_pung": "0.20.0",
     "dsp": "dsp.so",
     "api_version": 2,
     "assets": [

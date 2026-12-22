@@ -9,7 +9,7 @@ KIND=${1:-debug}
 A=$ROOT/build/android
 [ "${2:-}" = engine ] && bash "$ROOT/android/build-engine.sh"
 PROBES=$A/standin/probes.json; [ -f "$PROBES" ] || { echo "no $PROBES (android/standin.sh probes): a first start would probe every instrument for minutes" >&2; exit 1; }
-PUNG_PROBES=$PROBES PUNG_BASE_LIB=$A/device/lib PUNG_SCREENS=${PUNG_SCREENS:-$REL/build/screens} \
+PUNG_PROBES=$PROBES PUNG_BASE_LIB=$A/device/lib PUNG_SCREENS=${PUNG_SCREENS:-$ROOT/build/screens} \
   python3 "$ROOT/android/embed.py" "$A/embed" "$A/device/base" "$A/device/pack/modules"
 export JAVA_HOME=$T/jdk/Contents/Home GRADLE_USER_HOME=$A/gradle ANDROID_HOME=$T/android-sdk
 case $KIND in debug) V=Debug F=debug/app-debug.apk ;; release) V=Release F=release/app-release-unsigned.apk ;; *) sed -n 2,5p "$0"; exit 2 ;; esac

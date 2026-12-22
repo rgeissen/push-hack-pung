@@ -1878,6 +1878,17 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   <export of /api/layouts>` from a deployment that has it (a stand-in with the pack installed will do; the
   Multisampler's probe crashes there without samples, its record is the Push's). It never replaces a record
   and never takes an emulator's.
+- **Every picture of an instrument is drawn as its window shows it** (the owner, 2026-12-22): `make screens` keeps the
+  steps (`TestCardShots`, `build/shots`) and `scripts/draw-shots.py` replays them with the windows' own code in a Mac's
+  WebKit, dark and for a light page (`<name>-light.png`; `src/web/lit.js` turns them with the page). So `make screens`
+  needs a Mac. An emulator is drawn with a sound of Pung's own (`scripts/screens/hero-values/<id>.json`). On pung.live
+  `[[inst id= at= film=]]` puts one into a page; `[[screen]]` stays for pictures of the Push itself.
+- **Who made an instrument is one line and one sheet, everywhere** (the owner, 2026-12-22, from a mockup): "Created by X ·
+  brought over by Y" under its name, a press opens everybody by role, and Setup has the Acknowledgments. The words are in
+  four places that change together: `src/web/credits.js`, `ios/shared/Rack/Credits.swift`, Android's `rack/Credits.kt`,
+  `site/build.py` (`maker_links`, `maker_roles`). Who did what is `scripts/credits.py`'s; the same index is built into Pung
+  (`src/credits-index.json`, written by the catalog build: commit it), for a Pung with no catalog. Not on strips or in a
+  plug-in's window: that space is the instrument's.
 - **`push.theme`**: every instrument's screen file declares its look for Pung's default pages (ground,
   ink, knob style; `src/theme.go`), so a page turn never drops into Pung's grey.
 - **Segments** (`segments: [{id, label, rect, keys}]` on a front panel, `src/segments.go`): Pung draws
