@@ -704,3 +704,8 @@ steps: the listing, the privacy answers, the age rating).
     fix, owed: a writable home for each instrument's folders in the App Group (the modules run from a mirror of the
     bundle with real folders where they keep files) and the Push's folders answered from the App Group, as a Mac does
     (`macos/paths`); and the Files app reaching them. The sync check says it plainly ("NOT CHECKED") until then.
+- **TestFlight build 16 uploaded (2026-12-22, 18:16 Mac time, from 2ebbaa0)**: Sextant; every picture in the look the
+  instruments have, on a light page light with its faceplate (Light faceplates is what a player begins with, Original
+  faceplates the choice beside it); who made each instrument, in a line that opens everybody, and the Acknowledgments in
+  Setup; Run in background (Setup, off); the Rack's tall unit keeps its head clear. All 23 UI tests of the simulator hold
+  (the account's own needs the stage and was not run), `macos/webkit-check.sh` 8 of 8. Not seen on a real iPad.

@@ -539,7 +539,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .cr-all li button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}.cr-all li .cr-more{color:var(--amber)}
 @media(hover:hover){.cr-all li button:hover{text-decoration:underline;text-underline-offset:3px}}
 .cr-all li.cr-none{display:block;color:var(--muted)}.cr-all>.cr-note{padding:12px 22px;border-top:1px solid var(--line)}
-@media(max-width:560px){.cr-all{width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}.cr-all li{grid-template-columns:minmax(0,1fr)}
+@media(max-width:560px){.cr-all{width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}.cr-all li{grid-template-columns:minmax(0,1fr)}.cr-find input{flex-basis:100%}
 .cr-all li button{padding:3px 0}}
 .lx-made { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px 26px; }
 .lx-made li { min-width: 0; font-size: 14px; } .lx-made li > b { display: block; font-weight: 600; }
