@@ -634,7 +634,7 @@ body.drawer-open .drawer { transform: none; visibility: visible; transition: tra
 .env .seg.hot { stroke: var(--slot); stroke-width: 3.6; }
 .env .handle { fill: var(--fg); pointer-events: none; }
 .env .handle.hot { fill: var(--slot); }
-.env .grab { fill: transparent; cursor: grab; }
+.env .grab { fill: transparent; cursor: grab; } .env .grab.ln { stroke: transparent; stroke-width: 22; cursor: ns-resize; }
 .env .grab:active { cursor: grabbing; }
 .env .letter { fill: var(--muted); font: 600 10px var(--mono); text-anchor: middle; }
 .env .letter.hot { fill: var(--slot); }

@@ -66,10 +66,18 @@ The frame starts at the widget's top left. Nothing you draw can leave it.
 | `g.grip(x, y, w, h, {up, across, travel})` | draws nothing: says that this place of your own drawing holds a control (a fader, a slider, a switch drawn by hand), so that in a device's window it is dragged where it stands (*Touched where it is seen*, below). `up`, `across`: the keys a way up and a way across move; `travel`: the pixels the whole range takes (else the place's height up, its width across; give it where the place is small: about 120 for an amount, 14 an option for a choice, the fader's own length for a fader you draw; below 0 where your drawing grows the other way, down or to the left: a drawbar, a list that runs downward). A choice is never walked faster than an option every 4 pixels, and is written no more than eleven times a second, as an encoder steps through one (a drag through a hundred presets loads them in turn, and the one let go on stays). A tap on a control of two states turns it over; on any other it only selects. A key the screen was not given is ignored |
 | `g.segment(id, x, y, w, h)` | this frame the segment `id` sits here, not at its declared `rect`: for a panel that moves a section with a value (Maze Voice's ORDER swaps the folder and the filter). Pung's bar and the outlines while choosing follow it; call it on every frame it applies |
 
+**The strip's row says each thing once.** In a window a front panel's pages and segments stand in one row of tabs. A page
+that only repeats a segment has no tab there: every control of it is in some segment, and it holds one of them whole, has
+its name, or is three quarters of it (the first page only gives way to a segment with exactly its controls). A page
+that gathers controls from many sections stays, for that is a way to play. A page with the name of a segment and more
+controls than it is written with a plus ("Effects +"): better, give it a name that says what more it has.
+
 ### Touched where it is seen
 
 In a device's window (a computer's, an iPad's) every element is taken where it is drawn. Pung's pictures do it by
-themselves: an envelope's corners (across its stage's time, up its level: the decay's corner is the sustain), the
+themselves: an envelope's corners (across its stage's time, up its level: the decay's corner is the sustain; the release where it
+begins, the plateau's end, to the left longer, for its end always stands at the picture's edge) and its plateau anywhere
+along the line (up and down the sustain), the
 filter's point (across the cutoff, up the resonance), the end of an LFO's first cycle (across its rate, the cycle drawn shorter being faster; up its wave), each fader of `g.mix` anywhere on its travel. Your own
 drawing does it through `g.grip`. A drag moves the value from where it stood (the point stays under the pointer;
 Shift is four times finer); under 3 pixels of travel it is a tap; a double click puts the point back to its

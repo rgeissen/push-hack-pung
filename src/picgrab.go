@@ -35,6 +35,8 @@ type picGrip struct {
 	Zone   image.Rectangle // and, where not empty, anywhere in it (a fader's travel)
 	KX, KY string          // the keys its way across and its way up move ("": that way moves nothing)
 	SX, SY float64         // how far each moves for a pixel, in parts of its range (a rate's across is negative)
+	Lock   bool            // one of the two at a time: the way the pointer goes first (an envelope's release, and its level)
+	Line   bool            // the Zone lies along a line between two points: they are taken near their ends of it
 	Tap    bool            // a tap turns a switch over (a maker's g.grip; a picture's point is only taken hold of)
 }
 
@@ -95,6 +97,9 @@ func gripAt(gs []picGrip, x, y, rad float64) (picGrip, bool) {
 			continue // (another zone's handle, near this one's edge)
 		}
 		dx, dy := g.X-x, g.Y-y
+		if in >= 0 && i != in && gs[in].Line && math.Abs(dx) > float64(gs[in].Zone.Dx())/3 {
+			continue // (the middle of a line is the line's, however wide a finger is and near its ends)
+		}
 		if d := dx*dx + dy*dy; d <= bd {
 			best, bd = i, d
 		}
@@ -115,19 +120,34 @@ func gripAt(gs []picGrip, x, y, rad float64) (picGrip, bool) {
 // at where a knob sets one (a decay's end is the sustain; the plateau's end
 // the Virus's slope, or the sustain). The width a stage takes is 5% of the
 // whole plus 25% at its knob's end, scaled by k (envLayout).
+//
+// The picture is as wide as its place, and the plateau takes what the stages
+// leave: the release's end always stands at the right, and what moves with its
+// time is where it begins, the plateau's end. So that is where the release is
+// held (to the left it is longer), and the end holds only a level, where a
+// knob sets one. The plateau itself, anywhere along it, is the level a held
+// key waits at, up and down (the owner, 2026-12-22).
 func envGrips(img *image.NRGBA, e envShape, pts []envPt, k, x0, x1, top, base float64) {
 	if recOf(img) == nil || !e.Known || len(pts) != len(e.Segs)+1 {
 		return
 	}
-	span, lv := x1-x0, 1/math.Max(1, base-top)
+	span, lv, pl := x1-x0, 1/math.Max(1, base-top), e.plateau()
 	for i := 1; i < len(pts); i++ {
 		s := e.Segs[i-1]
 		g := picGrip{X: pts[i].X, Y: pts[i].Y}
-		if !s.Plateau && s.TimeKey != "" && span > 0 && k > 0 {
-			g.KX, g.SX = s.TimeKey, 1/(span*0.25*k)
-			if e.Rates {
+		across := func(s envSeg, way float64) {
+			if s.TimeKey == "" || span <= 0 || k <= 0 {
+				return
+			}
+			if g.KX, g.SX = s.TimeKey, way/(span*0.25*k); e.Rates {
 				g.SX = -g.SX
 			}
+		}
+		if pl < 0 || i-1 < pl {
+			across(s, 1)
+		} else if i < len(e.Segs) { // (from the plateau's end on: the stage that begins here)
+			across(e.Segs[i], -1)
+			g.Lock = true
 		}
 		switch {
 		case s.Plateau && len(s.Keys) > 1 && s.Keys[1] != "":
@@ -138,6 +158,20 @@ func envGrips(img *image.NRGBA, e envShape, pts []envPt, k, x0, x1, top, base fl
 			g.KY, g.SY = s.Keys[1], lv
 		}
 		grip(img, g)
+	}
+	if pl < 0 || pl+1 >= len(pts) {
+		return
+	}
+	held := "" // the level a held key waits at: the sustain, or where the stage before it ends
+	if ks := e.Segs[pl].Keys; len(ks) > 0 {
+		held = ks[0]
+	} else if pl > 0 && len(e.Segs[pl-1].Keys) > 1 {
+		held = e.Segs[pl-1].Keys[1]
+	}
+	if a, b := pts[pl], pts[pl+1]; held != "" {
+		y0, y1 := math.Max(top-6, math.Min(a.Y, b.Y)-11), math.Min(base+6, math.Max(a.Y, b.Y)+11)
+		grip(img, picGrip{X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2, Line: true, KY: held, SY: lv,
+			Zone: image.Rect(int(math.Ceil(a.X)), int(y0), int(b.X), int(math.Ceil(y1)))})
 	}
 }
 
@@ -366,8 +400,8 @@ func (w *winView) grabAt(ev winEvent, zone string, seg int, segMode string) bool
 		return false
 	}
 	if ev.Clicks >= 2 {
-		for _, k := range []string{g.KX, g.KY} {
-			if k != "" {
+		for i, k := range []string{g.KX, g.KY} {
+			if k != "" && (i == 0 || !g.Lock || g.KX == "") {
 				u.resetKey(k)
 			}
 		}
@@ -527,6 +561,13 @@ func (w *winView) grabMove(ev winEvent) {
 			return
 		}
 		gr.moved = true // (from where it was taken hold of: the point stays under the pointer)
+		if gr.g.Lock && gr.g.KX != "" && gr.g.KY != "" {
+			if math.Abs(dx) >= math.Abs(dy) {
+				gr.g.KY = ""
+			} else {
+				gr.g.KX = ""
+			}
+		}
 	}
 	s := 1.0
 	if gr.fine {

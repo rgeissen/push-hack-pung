@@ -163,7 +163,7 @@ func TestATapDoesWhatTheElementSays(t *testing.T) {
 	}
 	tap(w, col(1), rowMid)
 	rowFrame(t, w)
-	tap(w, 900, 100)
+	tap(w, 900, float64(u.pick.box.Min.Y-20)) // (the strip seen above the list)
 	if u.pick != nil || val("res") != "Notch" {
 		t.Fatalf("a press off the options: open %v, %q", u.pick != nil, val("res"))
 	}

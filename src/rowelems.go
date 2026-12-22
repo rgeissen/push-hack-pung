@@ -340,7 +340,8 @@ type rowPick struct {
 	rows   int // rows of options in all
 	shown  int // rows shown at once
 	wheel  float64
-	comps  bool // the instrument's compartments, not a control's options (strip_row.go)
+	comps  bool            // the instrument's compartments, not a control's options (strip_row.go)
+	box    image.Rectangle // the strip look's list: a press in it that is on no option leaves it open
 }
 
 const (
@@ -454,6 +455,18 @@ func (u *surface) pickInput(ev winEvent, x, y int) bool {
 	switch ev.E {
 	case "down":
 		pt := image.Pt(x, y)
+		if pt.In(pk.box) && !pt.In(pk.close) { // (between two options: the nearer one)
+			on, near := pt, 7.0
+			for _, r := range pk.chips {
+				to := image.Pt(max(r.Min.X, min(r.Max.X-1, x)), max(r.Min.Y, min(r.Max.Y-1, y)))
+				if d := math.Hypot(float64(to.X-x), float64(to.Y-y)); d < near {
+					on, near = to, d
+				}
+			}
+			if pt = on; near == 7 {
+				return true
+			}
+		}
 		for j, r := range pk.chips {
 			if !pk.comps && pt.In(r) {
 				p, cm, _ := u.currentBank()

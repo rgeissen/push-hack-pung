@@ -23,8 +23,12 @@
 .pmap.many button { width: 7px; } .pmap.many i { width: 4px; height: 8px; border: 0; border-radius: 2px; background: var(--p-low); } .pmap.many .on i { height: 15px; background: var(--p-value); } .pmap.many .g { margin-left: 5px; }
 .pcnt { font: 12px "IBM Plex Mono", ui-monospace, Menlo, monospace; color: var(--p-muted); white-space: nowrap; }
 .pstrips .pmaker, .pcomps .pmaker { height: 32px; border-radius: 16px; background: var(--p-raise); padding: 0 13px; font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
-.plist { position: relative; display: flex; flex-direction: column; gap: 9px; } .pstrip { position: relative; aspect-ratio: 6; }
-.pstrip canvas, .psounds canvas { display: block; width: 100%; touch-action: none; outline: none; } .pstrips:not(.byhand) .pstrip canvas:focus-visible { border-radius: 1.25% / 7.4%; outline: 2px solid var(--p-sound); outline-offset: 1px; }
+.plist { position: relative; display: flex; flex-direction: column; gap: 9px; } .pstrip { position: relative; }
+/* (a strip is as wide as the list and a sixth of that high, said in one direction only: the box by its padding, the canvas laid
+   into it. With aspect-ratio the WebKit of iOS and macOS 26 took the box's width from the height of the canvas in it, 2:1
+   before its first frame, and every strip stood three times too large: 2026-12-22, the owner's iPad) */
+.pstrip::before { content: ""; display: block; padding-top: 16.6667%; }
+.pstrip canvas { position: absolute; inset: 0; height: 100% !important; } .pstrip canvas, .psounds canvas { display: block; width: 100%; touch-action: none; outline: none; } .pstrips:not(.byhand) .pstrip canvas:focus-visible { border-radius: 1.25% / 7.4%; outline: 2px solid var(--p-sound); outline-offset: 1px; }
 .pstrip.wait { position: absolute; left: 0; right: 0; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .pstrip.new { animation: pin .26s cubic-bezier(.2, .9, .3, 1); } } @keyframes pin { from { opacity: 0; transform: translateY(-8px); } }
 .ptoast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; background: #17181a; color: #fff; border-radius: 22px; padding: 7px 8px 7px 17px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px #0006; z-index: 5; white-space: nowrap; }

@@ -289,11 +289,25 @@ func (w *winView) join(host bool) *winSub {
 func (w *winView) leave(s *winSub) {
 	w.mu.Lock()
 	delete(w.subs, s)
-	if len(w.subs) == 0 {
+	last := len(w.subs) == 0
+	if last {
 		w.idle = time.Now()
 		w.u.focused.Store(false) // nobody looks: nothing is drawn
 	}
 	w.mu.Unlock()
+	if last && w.u.only != "" { // (a list left open in a strip that went is not there when the strip comes back)
+		w.u.mu.Lock()
+		open := w.u.pick != nil
+		w.u.closePick()
+		w.u.mu.Unlock()
+		if open {
+			w.mu.Lock()
+			if len(w.subs) == 0 {
+				w.last, w.hit = nil, nil
+			}
+			w.mu.Unlock()
+		}
+	}
 }
 
 // publish: a frame to every window. One that is behind is not sent this

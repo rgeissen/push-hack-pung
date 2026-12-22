@@ -284,6 +284,8 @@
         h += `<rect class="stage${hc}" data-seg="${i - 1}" x="${sx.toFixed(1)}" y="${base + 5}" width="${w.toFixed(1)}" height="14" rx="1"/>`;
         if (txt) h += `<text class="sl${hc}" data-seg="${i - 1}" x="${((sx + ex) / 2).toFixed(1)}" y="${base + 15.5}">${txt}</text>`;
       }
+      // the plateau, anywhere along it: the level a held key waits at
+      if (pl >= 0 && heldKey(e, pl)) h += `<line class="grab ln" data-ln="${pl}" x1="${pts[pl].x}" y1="${pts[pl].y}" x2="${pts[pl + 1].x}" y2="${pts[pl + 1].y}"/>`;
       // the handles: every point where two segments meet
       for (let i = 1; i < pts.length - 1; i++) {
         const big = e.Corner === i;
@@ -359,7 +361,10 @@
 
     // dragging: a handle is the end of a segment. Across, it sets that
     // segment's time knob (its width); up and down, its level knob (the
-    // plateau's: the sustain, and its slope at its end)
+    // plateau's: the sustain, and its slope at its end). The release ends at the picture's right edge whatever its time:
+    // it is held where it begins, the plateau's end (to the left it is longer), one way at a time: across the
+    // release, or up the level. As picgrab.go, envGrips.
+    const heldKey = (e, pl) => e.Segs[pl].Keys[0] || (pl > 0 && e.Segs[pl - 1].Keys[1]) || "";
     const toLocal = (ev) => {
       const r = svg.getBoundingClientRect();
       return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H };
@@ -374,21 +379,41 @@
       if (String(v) !== String(io.value(key))) io.set(key, String(v));
     };
     svg.addEventListener("pointerdown", (ev) => {
-      const pt = ev.target.dataset && +ev.target.dataset.pt;
+      const pt = ev.target.dataset && +ev.target.dataset.pt, ln = ev.target.dataset && ev.target.dataset.ln;
+      if (ln !== undefined) { // the plateau's line
+        ev.preventDefault();
+        svg.setPointerCapture(ev.pointerId);
+        const e = shape(), key = heldKey(e, +ln);
+        drag = { line: key, y: toLocal(ev).y, f: frac(key) || 0 };
+        hot = key;
+        draw();
+        return;
+      }
       if (!pt) return;
       ev.preventDefault();
       svg.setPointerCapture(ev.pointerId);
       const e = shape(), L = layout(e, x0, x1, top, base);
-      drag = { seg: pt - 1, from: L.pts[pt - 1].x, k: L.k, span: L.span };
+      drag = { seg: pt - 1, from: L.pts[pt - 1].x, k: L.k, span: L.span, at: toLocal(ev), way: "" };
       const s = e.Segs[pt - 1];
       hot = s.Plateau ? s.Keys[1] || s.Keys[0] || "" : s.Keys[s.Keys.length - 1] || s.TimeKey;
       draw();
     });
     svg.addEventListener("pointermove", (ev) => {
       if (!drag) return;
-      const q = toLocal(ev), e = shape(), s = e.Segs[drag.seg];
+      const q = toLocal(ev);
+      if (drag.line) { setFrac(drag.line, drag.f + (drag.y - q.y) / (base - top)); draw(); return; }
+      const e = shape(), s = e.Segs[drag.seg], next = e.Segs[drag.seg + 1];
       const level = (base - q.y) / (base - top);
-      if (s.Plateau) {
+      if (s.Plateau && !drag.way) {
+        const dx = Math.abs(q.x - drag.at.x), dy = Math.abs(q.y - drag.at.y);
+        if (Math.max(dx, dy) < 3) return;
+        drag.way = dx >= dy && next && next.TimeKey ? "across" : "up";
+        if (drag.way === "across") hot = next.TimeKey;
+      }
+      if (drag.way === "across") {
+        const w = ((x1 - q.x) / (drag.span * drag.k) - 0.05) / 0.25;
+        setFrac(next.TimeKey, e.Rates ? 1 - w : w);
+      } else if (s.Plateau) {
         const [susK, slopeK] = s.Keys;
         if (slopeK) { const sus = frac(susK) || 0; setFrac(slopeK, (level - sus) / 1.6 + 0.5); }
         else if (susK) setFrac(susK, level);

@@ -21,7 +21,7 @@
     root.classList.add("pstrips");
     root.innerHTML = '<div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div>';
     const bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
-    let doc = null, dead = false, inSounds = false, soundsH = null, before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates;
+    let doc = null, dead = false, inSounds = false, soundsH = null, barHtml = "", before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates;
     const slots = new Map(); // id -> {el, handle}
     // (where the focus is, is shown to who moves it with keys: a strip a hand has touched has it too)
     root.addEventListener("pointerdown", () => root.classList.add("byhand"), true);
@@ -109,7 +109,7 @@
       slots.set(id, slot);
       queueMicrotask(() => { // (in the page by then: a canvas has no width before)
         if (dead || slots.get(id) !== slot) return;
-        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => el.clientWidth, strips: show, first, say: o.say });
+        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => list.clientWidth, strips: show, first, say: o.say });
       });
       return slot;
     }
@@ -151,11 +151,12 @@
       if (bar.hidden) return;
       const kept = bar.querySelector(".pchips"), sx = kept ? kept.scrollLeft : 0, foc = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.dataset.f : null;
       const starts = c.map((x, i) => i > 0 && x.group !== c[i - 1].group);
-      bar.innerHTML = `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
+      const html = `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
         `<button class="padd" data-f="add" aria-haspopup="dialog" aria-label="Add a compartment"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>${w > 470 ? "Add" : ""}</button>` +
         (w > 520 ? `<span class="pmap${many ? " many" : ""}" role="group" aria-label="Every compartment">${c.map((x, i) => { const on = doc.view.includes(x.id); return `<button data-m="${esc(x.id)}" class="${on ? "on" : ""}${starts[i] ? " g" : ""}" title="${on ? esc(x.label) + ", shown" : "Add " + esc(x.label)}" aria-label="${on ? esc(x.label) + ", shown" : "Add " + esc(x.label)}"><i></i></button>`; }).join("")}</span>` : "") +
         (w > 760 ? `<span class="pcnt">${doc.view.length} of ${c.length}</span>` : "") +
         (w > 860 && !same(doc.view, doc.maker) ? '<button class="pmaker" data-f="maker">The maker\'s view</button>' : "");
+      if (html !== barHtml || !kept) { barHtml = bar.innerHTML = html; } // (made anew under a finger, a press would be lost: a click needs the button it began on)
       const ch = bar.querySelector(".pchips");
       ch.scrollLeft = sx;
       ch.classList.toggle("more", ch.scrollWidth > ch.clientWidth + 2);

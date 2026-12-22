@@ -506,11 +506,37 @@ func (u *surface) stripReadout(r *opRec) {
 // ---- the list --------------------------------------------------------------------------
 
 const (
-	listTop  = 34.0 // the options' first row
-	listRowH = 21.0
+	listTop  = 34.0 // the options' first row, where four rows of them are shown
 	listGap  = 4.0
 	listFoot = 137.0
+	listX    = 14.0
+	listRows = 4
+	listMost = 40.0 // the tallest an option is
 )
+
+// listGrid: how a list's options stand: per in a row, rows of them shown, each w by h; need is the least width one has.
+// Few options are large ones (a finger is wider than a name), many fill the room there is, and more than fit are scrolled.
+func listGrid(n int, need float64) (per, rows int, w, h float64) {
+	const room = scrW - 2*listX
+	need = math.Min(need, room)
+	most := max(1, int((room+listGap)/(need+listGap)))
+	width := func(per int) float64 { return (room - float64(per-1)*listGap) / float64(per) }
+	height := func(rows int) float64 {
+		return math.Min(listMost, (listFoot-listTop-float64(rows-1)*listGap)/float64(rows))
+	}
+	best := 0.0
+	per, rows = most, listRows
+	for r := 1; r <= listRows; r++ {
+		p := max(1, (n+r-1)/r)
+		if p > most {
+			continue
+		}
+		if at := math.Min(width(p)/3.4, height(r)); at > best {
+			best, per, rows = at, p, r
+		}
+	}
+	return per, rows, width(per), height(rows)
+}
 
 // drawStripList: a control's options (or the compartments) over the strip, above its foot: every one to be seen or a
 // way of the wheel or a finger away, the one it has in orange. Caller holds u.mu.
@@ -540,20 +566,12 @@ func (u *surface) drawStripList(r *opRec) {
 		cur, mask, title = optionOf(m, u.vals[u.valKey(p, pk.key)], true), u.availMask(m), nameFor(m, 500, u.stripSections()...)
 	}
 	n := len(names)
-	w := 86.0
+	need := 86.0
 	for _, s := range names {
-		w = math.Max(w, sansW(s, 10.4)+26)
+		need = math.Max(need, sansW(s, 10.4)+26)
 	}
-	const x0, room = 14.0, scrW - 28.0
-	w = math.Min(w, room)
-	per := max(1, int((room+listGap)/(w+listGap)))
-	if n <= per { // one line of them: no wider than they need
-		w = math.Min(150, (room-float64(per-1)*listGap)/float64(per))
-	} else {
-		w = (room - float64(per-1)*listGap) / float64(per)
-	}
-	pk.rows = (n + per - 1) / per
-	pk.shown = 4 // (what stands between listTop and listFoot)
+	per, rows, w, h := listGrid(n, need)
+	pk.rows, pk.shown = (n+per-1)/per, rows
 	if pk.scroll < 0 {
 		pk.scroll = 0
 		if cur >= 0 {
@@ -561,36 +579,46 @@ func (u *surface) drawStripList(r *opRec) {
 		}
 	}
 	pk.scroll = max(0, min(max(0, pk.rows-pk.shown), pk.scroll))
-	r.plate(4, 4, scrW-8, listFoot+1, 8.5, csPlate, csCardOn, csCardRng)
-	r.sans(x0+4, 22.5, title, csInk, 11, 700, -1)
-	if cur >= 0 {
-		r.caps(scrW-42, 22, strconv.Itoa(cur+1)+" of "+strconv.Itoa(n), csDim, 8.4, 1)
+	// as tall as it needs, over the foot; the strip goes back behind it, and is seen above it
+	size := 10.4
+	if h >= 30 {
+		size = 12
 	}
-	pk.close = image.Rect(scrW-38, 6, scrW-6, 32)
-	r.curve([]float64{scrW - 26, 14, scrW - 18, 22}, 1.5, csInk2, 0, 0)
-	r.curve([]float64{scrW - 18, 14, scrW - 26, 22}, 1.5, csInk2, 0, 0)
+	first := listFoot - float64(rows)*(h+listGap) + listGap
+	top := math.Max(4, first-30)
+	const x0 = listX
+	r.plate(0, 0, scrW, stripFootY, 0, alpha(csGround, 0.62), alpha(csGround, 0.62), csNone)
+	r.plate(4, top, scrW-8, listFoot+5-top, 8.5, csPlate, csCardOn, csCardRng)
+	pk.box = image.Rect(4, int(top), scrW-4, int(listFoot+5))
+	r.sans(x0+4, first-11.5, title, csInk, 11, 700, -1)
+	if cur >= 0 {
+		r.caps(scrW-42, first-12, strconv.Itoa(cur+1)+" of "+strconv.Itoa(n), csDim, 8.4, 1)
+	}
+	pk.close = image.Rect(scrW-44, int(first)-30, scrW-4, int(first)-1)
+	r.curve([]float64{scrW - 26, first - 20, scrW - 18, first - 12}, 1.5, csInk2, 0, 0)
+	r.curve([]float64{scrW - 18, first - 20, scrW - 26, first - 12}, 1.5, csInk2, 0, 0)
 	pk.chips, pk.first = pk.chips[:0], pk.scroll*per
 	for i := pk.first; i < n && i < (pk.scroll+pk.shown)*per; i++ {
-		x, y := x0+float64(i%per)*(w+listGap), listTop+float64(i/per-pk.scroll)*(listRowH+listGap)
-		bg, ink := csCardOn, csInk
+		x, y := x0+float64(i%per)*(w+listGap), first+float64(i/per-pk.scroll)*(h+listGap)
+		bg, ink := csCell, csInk
 		switch {
 		case i == cur:
 			bg, ink = hexc(0x2b1b0c), csHot
 		case !optionOK(mask, i):
 			ink = csFaint
 		}
-		r.plate(x, y, w, listRowH, 5, bg, bg, csNone)
+		r.plate(x, y, w, h, 5, bg, bg, csNone)
 		if i == cur {
-			r.plate(x, y+4, 2.4, listRowH-8, 1.2, colInst, colInst, csNone)
+			r.plate(x, y+4, 2.4, h-8, 1.2, colInst, colInst, csNone)
 		}
-		r.sans(x+10, y+14.2, cutTo(asciiOnly(names[i]), w-16, func(s string) float64 { return sansW(s, 10.4) }), ink, 10.4, 600, -1)
-		pk.chips = append(pk.chips, image.Rect(int(x), int(y), int(x+w), int(y+listRowH)))
+		r.sans(x+10, y+h/2+size*0.355, cutTo(asciiOnly(names[i]), w-16, func(s string) float64 { return sansW(s, size) }), ink, size, 600, -1)
+		pk.chips = append(pk.chips, image.Rect(int(x), int(y), int(x+w), int(y+h)))
 	}
 	if pk.rows > pk.shown { // where one is in it, at its edge
-		h := listFoot - listTop - 4
+		h := listFoot - first
 		bh := math.Max(12, h*float64(pk.shown)/float64(pk.rows))
-		by := listTop + (h-bh)*float64(pk.scroll)/float64(max(1, pk.rows-pk.shown))
-		r.plate(scrW-10.5, listTop, 2.4, h, 1.2, csOff, csOff, csNone)
+		by := first + (h-bh)*float64(pk.scroll)/float64(max(1, pk.rows-pk.shown))
+		r.plate(scrW-10.5, first, 2.4, h, 1.2, csOff, csOff, csNone)
 		r.plate(scrW-10.5, by, 2.4, bh, 1.2, csDim, csDim, csNone)
 	}
 }

@@ -268,6 +268,7 @@ type envShape struct {
 	Labels bool // the stage bar under it
 	Still  bool // it runs on something no note shows (a looping envelope's own phase)
 	Hot    int  // the segment under a finger (-1: none)
+	HotAt  bool // it is the stage's time that is touched, not its level
 	Corner int  // the point whose handle is touched (-1: none); point i ends segment i-1
 	Live   *envLive
 	Pal    *palette // the module's theme (theme.go); nil: Pung's
@@ -344,7 +345,7 @@ func envShapeWith(keys map[string]string, vals map[string]ovValue, touched strin
 	for i, s := range e.Segs {
 		for j, k := range s.Keys {
 			if k != "" && k == touched {
-				e.Hot, e.Corner = i, i+1
+				e.Hot, e.Corner, e.HotAt = i, i+1, k == s.TimeKey
 				if s.Plateau && j == 0 { // the sustain level: where the plateau starts
 					e.Corner = i
 				}
