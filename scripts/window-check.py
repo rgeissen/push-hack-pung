@@ -44,7 +44,7 @@ with sync_playwright() as p:
         time.sleep(0.45)
     post(f"/api/devices/{n}/param", {"key":"synth:timbre","value":"0.3"}); post(f"/api/devices/{n}/param", {"key":"synth:cutoff","value":"0.5"})
     pg.goto(f"{B}/?embed=1&device={d['id']}")
-    pg.wait_for_function("window.pungWindow && window.pungWindow.drawn > 0", timeout=20000); time.sleep(0.6)
+    pg.wait_for_function("window.pungWindow && window.pungWindow.stats.drawn > 0", timeout=20000); time.sleep(0.6)
     print("Braids, a front panel with segments")
     check("the window's page is the screen's", pg.evaluate("location.pathname")=="/window.html" and pg.evaluate("[document.getElementById('panel').width, document.getElementById('panel').height]")==[2880,480])
     pg.screenshot(path=out+"/i-braids-overview.png")
@@ -112,7 +112,7 @@ with sync_playwright() as p:
     # a module with no screen file
     d=devs["Freeverb"]; n=d["n"]
     pg.goto(f"{B}/?embed=1&device={d['id']}")
-    pg.wait_for_function("window.pungWindow && window.pungWindow.drawn > 0", timeout=20000); time.sleep(0.6)
+    pg.wait_for_function("window.pungWindow && window.pungWindow.stats.drawn > 0", timeout=20000); time.sleep(0.6)
     print("Freeverb, Pung's default page")
     s=get(f"/api/devices/{n}/window/state"); k0=s["knobs"][0]
     v=lambda: float(get(f"/api/devices/{n}/param?key=fx1:{k0}")["value"])
@@ -124,7 +124,7 @@ with sync_playwright() as p:
     pg.screenshot(path=out+"/i-freeverb-assign.png")
     pg.keyboard.press("Escape"); time.sleep(0.3)
     check("no error in the page", not logs and pg.evaluate("pungWindow.errors")==0, logs[:3])
-    print("frames, draws, a draw's ms:", pg.evaluate("[pungWindow.frames, pungWindow.drawn, Math.round(pungWindow.ms*10)/10]"))
+    print("frames, draws, a draw's ms:", pg.evaluate("[pungWindow.stats.frames, pungWindow.stats.drawn, Math.round(pungWindow.stats.ms*10)/10]"))
     b.close()
 print("%d checks failed" % len(fails) if fails else "every check passed")
 sys.exit(1 if fails else 0)

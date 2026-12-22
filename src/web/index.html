@@ -38,6 +38,9 @@
       <button type="button" role="menuitemradio" data-t="system" aria-checked="true">System</button>
       <button type="button" role="menuitemradio" data-t="light" aria-checked="false">Light</button>
       <button type="button" role="menuitemradio" data-t="dark" aria-checked="false">Dark</button>
+      <span class="theme-of on-computer" id="theme-of">Faceplates on a light page</span>
+      <button type="button" class="on-computer" role="menuitemradio" data-fp="original" aria-checked="true" title="As their makers drew them">Original faceplates</button>
+      <button type="button" class="on-computer" role="menuitemradio" data-fp="light" aria-checked="false">Light faceplates</button>
     </div>
   </div>
 </div></header>
@@ -162,38 +165,55 @@
        channel and a key zone, holding the devices Live's words call a chain. Shown only where this
        deployment has an audio device of its own. -->
   <section class="view rack-view" id="rack-view" hidden aria-labelledby="rk-h">
-    <header class="view-head">
-      <p class="kicker" data-num>Rack</p>
-      <h1 id="rk-h">Play Pung without a DAW</h1>
-      <span class="grow"></span>
+    <!-- the rack's bar: its name, the three views of it, what it plays through (each fact a press to its settings) -->
+    <header class="rk-bar">
+      <h1 id="rk-h">Rack</h1>
+      <span class="rk-views" id="rk-views" role="group" aria-label="View">
+        <button type="button" data-rv="rack" aria-pressed="false" title="Every chain, with its channel, keys and level">Rack</button>
+        <button type="button" data-rv="keys" aria-pressed="false" title="Which keys play which chain">Keys</button>
+        <button type="button" data-rv="chain" aria-pressed="false" title="One chain, with its panels">Chain</button>
+      </span>
       <p class="kicker" id="rk-state"></p>
+      <div class="rk-facts" id="rk-facts"></div>
       <label class="switch" title="The rack holds the audio device and answers your MIDI keyboard">
         <input type="checkbox" role="switch" id="rk-on">
         <span class="track" aria-hidden="true"></span>
-        <span class="lb">Rack on</span>
+        <span class="lb">On</span>
       </label>
       <button class="btn" id="kb-toggle" aria-pressed="false" title="Pung's own keyboard: play without a MIDI device (K)">Keyboard</button>
       <button class="btn" id="rk-panic" title="All notes off, on every chain">Panic</button>
+      <button class="btn primary" id="rk-lib" aria-expanded="false" title="Save this rack, or open one kept here">Save</button>
     </header>
-
     <p class="rk-err" id="rk-err" role="status" hidden></p>
-
-    <!-- what it plays through: four facts, each a press to its settings -->
-    <div class="rk-facts" id="rk-facts"></div>
     <div class="rk-settings" id="rk-settings" hidden></div>
 
-    <div class="rk-headrow" aria-hidden="true">
-      <span></span><span>Chain</span><span>Listens to</span><span>Keys</span><span>Level</span><span></span><span></span>
+    <!-- the rack: every chain in a row, the master last (rack.js, over) -->
+    <div class="rk-over" id="rk-over" hidden>
+      <div class="rk-headrow" aria-hidden="true">
+        <span></span><span>Chain</span><span>Listens to</span><span>Keys</span><span>Level</span><span></span><span></span>
+      </div>
+      <div class="rk-list" id="rk-list"></div>
+      <button class="rk-add" data-addchain><b>+</b> Add a chain</button>
+      <div class="rk-master" id="rk-master"></div>
+      <div class="rk-takesbox" id="rk-takes" hidden></div>
     </div>
-    <div class="rk-list" id="rk-list"></div>
-    <button class="rk-add" id="rk-addbtn"><b>+</b> Add a chain</button>
-
-    <div class="rk-master" id="rk-master"></div>
-    <div class="rk-takesbox" id="rk-takes" hidden></div>
-
-    <!-- the dock: one band at the foot of the rack, showing whatever you are on -
-         a chain, or one of its devices as the panel Pung draws (rack.js, dock()) -->
-    <div class="rk-dock" id="rk-dock" hidden></div>
+    <!-- the keys: every chain's zone, one keyboard under the other; its ends are dragged -->
+    <div class="rk-lanes" id="rk-lanes" hidden></div>
+    <!-- a chain: the chains at the side, the one chosen beside them, its instrument's compartments one under the
+         other (strips.js): the same place for everything as on an iPad (site/docs/PANEL-STRIP.md) -->
+    <div class="rk-split" id="rk-split" hidden>
+      <aside class="rk-side" id="rk-side" aria-label="Chains"></aside>
+      <div class="rk-det" id="rk-det">
+        <header class="rk-dhead" id="rk-dhead"></header>
+        <section class="rk-card rk-zone" id="rk-zone" aria-label="Channel and keys" hidden></section>
+        <div class="rk-path" id="rk-path"></div>
+        <section class="rk-card" id="rk-panel" hidden>
+          <header class="rk-phead" id="rk-phead"></header>
+          <div class="rk-strips" id="rk-strips"></div>
+        </section>
+        <section class="rk-card rk-level" id="rk-level" aria-label="Level"></section>
+      </div>
+    </div>
 
     <div class="pick" id="rk-pick" role="dialog" aria-label="What may stand here">
       <h5>Instrument</h5>

@@ -352,11 +352,11 @@ func (u *surface) drawStripFoot(r *opRec) {
 }
 
 // stripSound: at the foot's right the sound the device has, with the one before and after it: the way into the sounds.
-// Where Panel | Sounds stands beside the window (an iPad) it is said there. Returns where it begins.
+// Where Panel | Sounds stands beside the window (an iPad, a page of strips) it is said there. Returns where it begins.
 func (u *surface) stripSound(r *opRec, cy float64) float64 {
 	right := scrW - stripPad
 	u.tagR = [3]image.Rectangle{}
-	if u.win == nil || ssTouch() || !u.hasSounds() {
+	if u.win == nil || u.only != "" || ssTouch() || !u.hasSounds() {
 		return right
 	}
 	name := asciiOnly(u.soundTitle())

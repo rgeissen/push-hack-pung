@@ -234,6 +234,9 @@ Pung (`installer/mac_darwin.go`).
 - **A panel's window is six to one** (`contentAspectRatio`), because the page draws the panel to the
   window's WIDTH and anything taller is black below the instrument. It is a child window of the rack's,
   so it stays above the rack it is played in and travels with it.
+  From 2026-12-22 the page opens an instrument's strips in it (`strips.html`), as tall as what is shown: such a window is
+  dragged freely and scrolls; only one asked for at six to one keeps that shape. The menu's "Open the Chosen
+  Instrument in a Window" asks the page which (`PungRack.chosenDevice`); it had looked for a mark the page no longer had.
 - **It has a title bar of its own.** It began with `NSWindowStyleMaskFullSizeContentView` and a
   transparent bar: the close, minimise and zoom buttons then sat on Pung's own logo, and there was
   nothing left to drag the window by (the owner, 2026-11-30). The bar follows the page's own light or

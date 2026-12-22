@@ -232,7 +232,7 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 		if in.Rows < 0 || in.Rows >= scrH {
 			in.Rows = 0
 		}
-		path, seq := h.winViewFor(d).faceAsk(on, fileFor(d), in.Rows)
+		path, seq := h.faceViewFor(d).faceAsk(on, fileFor(d), in.Rows)
 		writeJSON(w, 200, map[string]any{"ok": true, "file": filepath.ToSlash(path), "seq": seq, "on": on})
 	})
 	mux.HandleFunc("GET /api/devices/{n}/face/next", func(w http.ResponseWriter, r *http.Request) {
@@ -241,7 +241,7 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 			return
 		}
 		seq, _ := strconv.ParseUint(r.URL.Query().Get("seq"), 10, 64)
-		path, now := h.winViewFor(d).faceNext(seq)
+		path, now := h.faceViewFor(d).faceNext(seq)
 		writeJSON(w, 200, map[string]any{"ok": true, "file": filepath.ToSlash(path), "seq": now})
 	})
 	// a face's own account of what it does, into Pung's log where the file face-debug lies in Pung's data
@@ -299,7 +299,7 @@ func (h *Host) faceRoutes(mux *http.ServeMux) {
 // faceMIDI: the Push's messages into the device's view, as the Push in Standalone sends them to Pung's
 // view; whether the jog went on past the device's first (-1) or last (1) page
 func (h *Host) faceMIDI(d *device, msgs [][]int) int {
-	wv := h.winViewFor(d)
+	wv := h.faceViewFor(d)
 	wv.u.mu.Lock()
 	wv.u.pastEnd = 0
 	wv.u.mu.Unlock()

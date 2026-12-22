@@ -160,6 +160,7 @@ private struct PanelWeb: UIViewRepresentable {
         w.addSubview(context.coordinator.keys)
         w.scrollView.isScrollEnabled = false
         w.scrollView.bounces = false
+        w.scrollView.pinchGestureRecognizer?.isEnabled = false   // (a panel does not zoom, by two fingers or two taps: strips.html says the same)
         w.backgroundColor = .clear   // (a strip is a card with round corners of its own: src/strip.go)
         w.accessibilityLabel = "The instrument's panel"
         w.addGestureRecognizer(context.coordinator.holder)

@@ -142,6 +142,19 @@ type winKey struct {
 
 func (h *Host) winViewFor(d *device) *winView { return h.winViewOf(d, "") }
 
+// faceKey: the name of the view a face has, where the windows are drawn in the strip look
+const faceKey = "\x00face"
+
+// faceViewFor: the view a Max for Live device's face shows (face.go). A face is a Push's screen, 960 by 160 pixels, and a
+// strip is steps for a window, no pixels: where the windows have the strip look the face has a view of its own in the
+// Push's. Elsewhere it is the window's view, as it was.
+func (h *Host) faceViewFor(d *device) *winView {
+	if windowLook() == lookPush {
+		return h.winViewFor(d)
+	}
+	return h.winViewOf(d, faceKey)
+}
+
 // wakeWindows: a value of the device changed: its windows show it now, not a quarter second on
 func (d *device) wakeWindows() {
 	if l := d.win.Load(); l != nil {
@@ -199,8 +212,11 @@ func (h *Host) winSurface(d *device, strip string) *surface {
 	} else {
 		u.ov = newOverrides()
 	}
-	u.win, u.rec, u.only = d, true, strip
 	u.look = windowLook()
+	if strip == faceKey {
+		u.look, strip = lookPush, ""
+	}
+	u.win, u.rec, u.only = d, true, strip
 	if strip != "" {
 		u.look = lookStrip // (a strip is one wherever it is asked for)
 	}
@@ -350,7 +366,7 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 	}
 	if u.view == "sounds" && u.sb != nil { // the sounds' list has no buttons' rows: it is pressed where things are
 		press = u.swPress()
-		said := map[string]any{"top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH}
+		said := map[string]any{"sounds": true, "top": top, "bot": bot, "enc": enc, "segs": [][4]int{}, "press": press, "knobs_y": scrH, "top_h": 0, "bot_y": scrH}
 		if sb := u.sb; sb.strip && sb.tv == nil && sb.cv == nil && sb.menu == nil { // the search field: where a touch screen's keyboard opens
 			f, x := sb.ssField()
 			f.Max.X -= x.Dx()
@@ -416,7 +432,9 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 			}
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "grab": grab, "knobs_y": knobsY, "top_h": topH, "bot_y": botY})
+	// (sounds: the list, or what is open from it, a name written or a file looked for: a page that shows it in the panel's
+	// place knows by it when it was closed from inside: strips.js)
+	b, _ := json.Marshal(map[string]any{"top": top, "bot": bot, "enc": enc, "segs": segs, "press": press, "grab": grab, "knobs_y": knobsY, "top_h": topH, "bot_y": botY, "sounds": u.sb != nil && u.view != "chain"})
 	return b
 }
 

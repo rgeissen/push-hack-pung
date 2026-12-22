@@ -207,40 +207,36 @@ on the home network, on a phone.
 
 ## What the player sees
 
-A **Rack** section in Pung's own page, beside Live, Instruments, Presets, Stacks and Setup. A head with
-the audio device, the MIDI sources, the tempo and the load. **One row per chain, and the row never
-opens**: its name and what it is playing, what it listens to, the keys it answers drawn as a keyboard,
-its level and meter, and the three buttons that are reached for while playing (K for Pung's keyboard, M,
-S). A foot for the master. "Add a chain" at the end.
+A **Rack** section in Pung's own page, beside Live, Instruments, Presets, Stacks and Setup, as tall as the window. Its bar
+holds the rack's name, three views of it, what it plays through in a line (output, MIDI in, tempo, load: each a press to its
+settings), the switch, Pung's keyboard, Panic and Save. **The same place for everything as on an iPad** (the owner,
+2026-12-22, chosen from a mockup, `site/docs/panel-strip/rack-computer.html`, over today's page with a band that grows;
+the band at the foot, "the dock", was the page from 2026-11-30 to then):
 
-**The dock** (built 2026-11-30, the owner chose it from mockups over a panel folded into the chain): one
-band at the foot of the list, sticking to the foot of the window as the rack is scrolled, showing
-**whatever you are on**. The rule is the owner's own words:
+- **Chain**: the chains at the side, each with what it is made of, its level, M and S, the master last with its record
+  button; the list folds to names. Beside it the chain chosen: its name and how it is played (Channel & keys opens source,
+  channel, key zone, velocity, transpose, name and the way to remove it), its path from the MIDI FX through the Sound to
+  the Audio FX with a + at each end, the panel of the device chosen, and its volume and pan.
+- **Rack**: every chain in a row: what it listens to, the keys it answers drawn as a keyboard, its level, K (Pung's keyboard
+  plays this chain alone), M and S; the master, and what was recorded. A press on a row opens its chain.
+- **Keys**: every chain's zone, one keyboard under the other; its ends are dragged to a key, or walked with the arrows.
 
-> press a chain and the band is the chain; press one of its segments and the band is that device; press
-> anywhere else in a chain and you are back to the chain.
+**A device's panel is the page of strips** (`web/strips.js`, `PungStrips.mount`): the instrument's compartments the player
+chose, one under the other, added and hidden there, with its sounds in their place (Panel | Sounds; Enter in a strip opens
+them, Escape or Enter in them closes them). It is the page an iPad shows and the window "Own window" opens
+(`strips.html`); there is no second drawing of an instrument. It is mounted once for a device and left alone while
+anything else on the page changes: every part of the page is drawn again only when it says something else (`put`), so a
+press never loses the button it began on. Light and dark follow the page's own choice, and whether faceplates are light on
+a light page is chosen beside it (Appearance).
 
-No second meaning for a second press. The band's head carries the chain's signal path - its name, then
-MIDI effects -> instrument -> audio effects, with one `+` for whatever may still stand in it - so the
-list has nothing left to unfold, and the master is a chain like any other there.
+**Pung's keyboard** plays the chain shown in the Chain view and the rack by its zones in the others, as on an iPad; or, by a
+row's K, that chain alone.
 
-**A device in the band is the window's own panel**, not a second drawing of it: `web/window.js` is a
-thing to MOUNT (`PungWindow.mount`), on the window page's canvas or on the band's, so the frames, the
-pointer, the keys and the sounds are one implementation. `panel.js` is fetched the first time a panel is
-shown, not by everyone who opens Pung's page. The band is as wide as the page, so its height follows at
-six to one; it is rebuilt only when what it shows has changed, never by the page's own polling.
+**The keys walk it**: up and down along the chains (the master is the last), left and right along the path, Enter into the
+panel, Escape back out. While the panel has the focus the arrows are the instrument's own.
 
-**A chain in the band is drawn in the panel's grammar**, so a chain and an instrument read as one
-surface: a row of sections, each with its dot, its name and its value at the right - Plays from, Key
-zone (the keyboard drawn with the zone lit), Velocity (the ramp it is, the window lit), Output (the live
-meter) - then Transpose, Volume, Pan and the name beneath.
-
-**Its own window stays**, as the second way: "Open in its own window" in the band's corner. The band then
-says where the instrument went and brings it back in one press, so a device is in one place at a time.
-
-**The keys walk it**: up and down along the chains (the master is the last), left and right along the
-path, Enter into the panel, Escape back out. While the panel has the focus the arrows are the
-instrument's own.
+**It is held by** `macos/rack-check.sh <a scratch Pung>`: the whole of it played by a hand in this Mac's own WebKit, the
+engine of Pung.app, at three widths, dark and light, every press where the thing is seen.
 
 **The rules of Pung's pages hold** (`docs/UX-GUIDELINES.md`): nothing moves unless something sounds; the
 same in light and dark; it works on a phone on the home network; nothing is loaded from another host.
@@ -248,17 +244,17 @@ same in light and dark; it works on a phone on the home network; nothing is load
 **The design imperative** (the owner, 2026-11-29: "world class, in regard to form and function"). What
 that means here, in the order it was decided in the mockup:
 
-- **A player sees in one glance whether it is working.** The four facts across the head (output, MIDI in,
+- **A player sees in one glance whether it is working.** The four facts in the bar (output, MIDI in,
   tempo, load) and, on every chain, a dot that flashes with the MIDI arriving and a meter that moves with
   what it makes. "Why do I hear nothing" is answered by looking, not by hunting.
 - **A split is seen, not read.** Every chain's key range is drawn as the keyboard it is, so two chains
   sharing a channel show their split at a glance; the note being played lights up in it.
-- **One row, one chain, and the row never opens.** The list stays readable at three chains and at thirty
-  because every chain is one line, always; what a chain is made of (MIDI effects → instrument → audio
-  effects) is in the dock's head, in Pung's own colours for the three kinds.
+- **One row, one chain.** A list stays readable at three chains and at thirty because every chain is a line of its own,
+  always; what it is made of (MIDI effects → instrument → audio effects) stands under its name, in Pung's own
+  colours for the three kinds.
 - **What is played with the hands looks like it**: volume and pan are faders, not fields.
 - **Nothing new to learn.** It is Pung's page, its bar, its type, its colours, light and dark; and an
-  instrument is edited in the panel that already exists, whether it is in the band or in a window.
+  instrument is edited in the panel that already exists, whether it is in the rack or in a window.
 
 ### The rest: a quiet rack gives its audio device back (0.13.2)
 

@@ -676,6 +676,23 @@ final class RackUITests: XCTestCase {
         let all = ["Oscillators", "Panel", "Filter & Amp", "Modulation", "Play", "Effects", "Layers"]
         XCTAssertEqual(strips(), all, "a dot of the map did not add its compartment")
         shot("strips 6b seven")
+        // the dots of the map hide as they show, and two taps on them, or beside them, zoom nothing (the owner on his iPad, 2026-12-22)
+        inPage("Hide Layers").tap(); sleep(2)
+        XCTAssertEqual(strips(), Array(all.dropLast()), "a dot of the map did not hide its compartment")
+        XCTAssertTrue(app.buttons["Undo"].exists, "a dot hid a compartment with no way back")
+        inPage("Add Layers").tap(); sleep(2)
+        XCTAssertEqual(strips(), all, "a dot of the map did not bring its compartment back")
+        let size = stripOf("Amino").frame
+        let dot = inPage("Hide Play").frame
+        XCTAssertGreaterThanOrEqual(dot.width, 24, "a dot of the map is too narrow for a finger: \(dot)")
+        page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: dot.minX - page.frame.minX - 14, dy: dot.midY - page.frame.minY)).doubleTap()
+        sleep(1)
+        inPage("Hide Play").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()   // (off and on again)
+        sleep(2)
+        XCTAssertEqual(stripOf("Amino").frame.width, size.width, accuracy: 1, "two taps zoomed the panel")
+        shot("strips 6c the map's dots")
+        if !strips().contains("Play") { inPage("Add Play").tap(); sleep(1) }
+        let order = strips()
         // on its side the strips are taller than the screen: a drag from a picture's ground scrolls the chain, one from a knob turns it
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(4)
@@ -708,7 +725,7 @@ final class RackUITests: XCTestCase {
         _ = stripOf("Amino")
         sleep(4)
         shot("strips 9 the next start")
-        XCTAssertEqual(strips(), all, "the choice was not kept")
+        XCTAssertEqual(strips(), order, "the choice was not kept")
     }
 
     /// an envelope is held where it moves (the owner, 2026-12-22): its plateau anywhere along the line, up and down the
@@ -726,6 +743,7 @@ final class RackUITests: XCTestCase {
         defer { app.buttons["section.appearance"].tap(); app.buttons["System"].firstMatch.tap(); sleep(1) }   // (kept, for the tests after this one)
         _ = stripOf("Amino")
         makersView()
+        XCTAssertTrue(inPage("Add Filter & Amp").waitForExistence(timeout: 30), "the map of the compartments is not there")
         inPage("Add Filter & Amp").firstMatch.tap()   // (its dot in the map)
         let strip = inPage("Amino, Filter & Amp")
         XCTAssertTrue(strip.waitForExistence(timeout: 20), "no strip of the filter and the amplifier")

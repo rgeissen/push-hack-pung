@@ -65,7 +65,7 @@ with sync_playwright() as p:
     pg.locator("#rk-pick.on").wait_for(timeout=5000)
     pg.fill("#rk-pick input", "braids")
     pg.click('#rk-pick li[data-mod="braids"]')
-    pg.wait_for_function(f"document.querySelectorAll('#rk-list [data-kb]').length > {before}", timeout=20000)
+    pg.wait_for_function(f"document.querySelectorAll('#rk-side [data-pick]').length > {before} + 1", timeout=20000)
     chains = rack().get("chains") or []
     check("Braids, chosen in the picker, is a chain", len(chains) == before + 1
           and any(d.get("module") == "braids" for d in chains[-1].get("devices") or []))

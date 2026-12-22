@@ -346,7 +346,7 @@ struct Panel {
     HWND hwnd = nullptr;
     ICoreWebView2Controller* ctl = nullptr;
     ICoreWebView2* web = nullptr;
-    double aspect = 6.0; // width over height: the Push's screen
+    double aspect = 6.0; // width over height: the Push's screen; 0: any
 };
 
 struct App {
@@ -857,7 +857,10 @@ Panel* newPanelWindow(int w, int h) {
     UINT dpi = GetDpiForWindow(g.main);
     double s = dpi / 96.0;
     auto* p = new Panel;
+    // (one panel, asked for at six to one, stays six to one; the page of an instrument's strips, as tall as what it
+    // shows, is dragged freely and scrolls: rack.js, openPanel)
     p->aspect = h > 0 ? (double)w / h : 6.0;
+    if (std::fabs(p->aspect - 6.0) > 0.06) p->aspect = 0;
     RECT r{0, 0, (LONG)std::lround(w * s), (LONG)std::lround(h * s)};
     AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, FALSE, 0, dpi);
     RECT at;
@@ -900,7 +903,7 @@ void wirePanel(Panel* p) {
 
 // panelWindow: an instrument's panel by its device number, from the menus
 void panelWindow(int n) {
-    Panel* p = newPanelWindow(1200, 200);
+    Panel* p = newPanelWindow(1200, 280); // one strip and the bar over it (web/strips.html); more of them scroll
     HWND hw = p->hwnd;
     auto* done = new CtlDone([p, hw, n](HRESULT r, ICoreWebView2Controller* c) -> HRESULT {
         if (!IsWindow(hw)) return S_OK;
@@ -909,7 +912,7 @@ void panelWindow(int n) {
         p->ctl = c;
         p->web = webOf(c);
         wirePanel(p);
-        p->web->Navigate(pungAt("/window.html?n=" + std::to_string(n)).c_str());
+        p->web->Navigate(pungAt("/strips.html?n=" + std::to_string(n)).c_str());
         return S_OK;
     });
     g.env->CreateCoreWebView2Controller(hw, done);
@@ -1002,7 +1005,7 @@ LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         break;
     case WM_SIZING: {
         // the shape the page asked for, kept: the client area, not the frame
-        if (!p) break;
+        if (!p || p->aspect <= 0) break;
         RECT* r = (RECT*)lp;
         RECT fr{0, 0, 0, 0};
         AdjustWindowRectExForDpi(&fr, (DWORD)GetWindowLongW(w, GWL_STYLE), FALSE, 0, GetDpiForWindow(w));
@@ -1469,7 +1472,7 @@ void command(UINT id) {
     case C_ADDCHAIN:
         // the page's own button, so a chain is added the one way there is
         // (the picker opens on the instrument it is to hold)
-        script(L"(() => { const b = document.getElementById('rk-addbtn'); if (b && b.offsetParent) { b.click(); return true; } return false; })()",
+        script(L"(() => { const b = [...document.querySelectorAll('[data-addchain]')].find((b) => b.offsetParent); if (b) { b.click(); return true; } return false; })()",
                [](const std::string& got) {
                    if (got != "true") saying(g.main, "The rack is not shown.", "Pung's page is still loading, or this Pung has no rack.");
                });
@@ -2075,7 +2078,7 @@ void selfCheck() {
     http("POST", "/api/rack/clear", "{}");
     sync([] { reloadPage(); });
     until([] { bool l = false; sync([&] { l = g.loaded; }); return l; }, 10000);
-    until([] { return pageSays(&g.web, L"!!document.getElementById('rk-addbtn') && !!document.getElementById('rk-addbtn').offsetParent") == "true"; },
+    until([] { return pageSays(&g.web, L"!![...document.querySelectorAll('[data-addchain]')].find((b) => b.offsetParent)") == "true"; },
           8000);
     // (the page reads what is installed once, after it starts: a picker opened
     // before that lists nothing, so the check waits for the page as a player would)
@@ -2294,7 +2297,7 @@ void selfCheck() {
         check("Window > Close Every Instrument Window", until([] { size_t k = 1; sync([&] { k = g.panels.size(); }); return k == 0; }, 4000));
     }
     // the page's own "in a window of its own", from the menu
-    pageSays(&g.web, L"(() => { const d = document.querySelector('[data-dev], .rk-seg, .rk-chain'); if (d) d.click(); return !!d; })()");
+    pageSays(&g.web, L"(() => { const d = document.querySelector('#rk-side [data-pick]'); if (d) d.click(); return !!d; })()");
     press(C_TEAROFF);
     bool torn = until([] { size_t k = 0; sync([&] { k = g.panels.size(); }); return k >= 1; }, 5000);
     bool told = !g.said.empty() && g.said.back().find("No instrument") != std::string::npos;
