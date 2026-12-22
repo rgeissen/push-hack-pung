@@ -770,6 +770,10 @@ caught it.
    until 2026-12-03, when 0.6.0 to 0.9.0 were given theirs from their Discord posts. Verify: download
    `pung.tar.gz` from pung.live, check `hack.json`, the catalog's versions and commits, and that every
    `source.archive` answers. Releases up to 0.5.0 and their sources stay on GitHub's releases.
+6a. **The new faceplates in every picture first** (the owner, 2026-12-22: "everywhere when we are releasing", "on all
+   website appearances"): the release that carries the strips waits until every picture of an instrument on pung.live
+   is drawn in their look. The list of places and what draws each: the site's `docs/PANEL-STRIP.md`. And **a change
+   that a Push, the PC or the Move will run is in `site/docs/WHEN-HOME.md` in the same commit**, as steps to run.
 7. The pages: `site/publish.sh`, from the site's repository (it needs this one around it: the release's
    catalog, `build/screens`, `build/installer`). It also writes `modules/`: Pung's own Modules page
    (`src/web/modules.js` with `<body data-public>`). A release of core needs no site: nothing in `make
