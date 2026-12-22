@@ -3,7 +3,8 @@
 // Under the headings its maker gave them (push.compartment's group); a search finds one by its name, its heading or what its pages
 // are called.
 //
-//   PungCompartments.mount({root, device, faces, changed, maker})     maker(before): back to the maker's view, from these
+//   PungCompartments.mount({root, device, faces, changed, maker, close})  close: a Done of its own (the list has the window)
+//      maker(before): back to the maker's view, from these
 (() => {
   "use strict";
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -13,6 +14,7 @@
     root.classList.add("pcomps");
     root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Compartments");
     root.innerHTML = '<header><div><h1>Compartments</h1><button class="pmaker" hidden>The maker\'s view</button></div><input type="search" placeholder="Search" aria-label="Search the compartments" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></header><main></main>';
+    if (o.close) { const x = document.createElement("button"); x.className = "pdone"; x.textContent = "Done"; x.onclick = o.close; root.querySelector("header div").appendChild(x); }
     const main = root.querySelector("main"), input = root.querySelector("input"), mk = root.querySelector(".pmaker");
     let doc = null, pics = null, dead = false;
     const canvases = new Map(); // id -> its picture, drawn once for each look

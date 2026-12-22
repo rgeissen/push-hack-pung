@@ -97,6 +97,7 @@ type Host struct {
 	wins       map[winKey]*winView
 	strips     stripChoices   // which compartments a player shows of each instrument (strips.go)
 	stripPages stripPages     // the pages of strips with a stream open (stripstream.go)
+	stripSay   sync.Mutex     // what is shown, read and said to the pages in one hold (strips.go)
 	settings   *settingsStore // Pung's own settings (settings.go)
 	mods       *modMgr        // modules from the catalog (modmgr.go)
 	peers      *peerLayer     // this player's other deployments (peers.go); nil: none

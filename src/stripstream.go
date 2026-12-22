@@ -10,7 +10,8 @@ package main
 //	POST /api/devices/{n}/strips/stream               {"page": name, "strips": ["osc~3", ...]}: all it wants now
 //
 // A strip is asked for as <compartment>~<number>, the number the page's own: a strip closed and opened again is another
-// one, and gets the whole of its frame. Its events are named <compartment>~<number>|frame, |hit, |strips.
+// one, and gets the whole of its frame. Its events are named <compartment>~<number>|frame, |hit, |strips, and in a
+// host's window (?host=1) |host: what the plug-in is to set as the host's own gesture (winview.go, hostWrite).
 
 import (
 	"encoding/json"
@@ -26,10 +27,10 @@ const stripsAtOnce = 64 // (more strips than any instrument has compartments is 
 type stripPage struct {
 	h *Host
 	d *device
+	// host: the page is a plug-in's window in a host (?host=1): what a strip sets goes to the host as its own gesture
+	host bool
 
-	wmu sync.Mutex // one event at a time
-	w   http.ResponseWriter
-	fl  http.Flusher
+	out *events // its page (evstream.go)
 
 	mu   sync.Mutex
 	over bool
@@ -43,15 +44,6 @@ type stripSub struct {
 	wv   *winView
 	sub  *winSub
 	done chan struct{}
-}
-
-func (p *stripPage) say(event string, data []byte) {
-	p.wmu.Lock()
-	defer p.wmu.Unlock()
-	p.w.Write([]byte("event: " + event + "\ndata: ")) //nolint:errcheck
-	p.w.Write(data)                                   //nolint:errcheck
-	p.w.Write([]byte("\n\n"))                         //nolint:errcheck
-	p.fl.Flush()
 }
 
 // want: these strips from now on, and no others
@@ -81,7 +73,7 @@ func (p *stripPage) want(keys []string) {
 		}
 		wv := p.h.winViewOf(p.d, id)
 		p.h.stripsLook(wv)
-		s := &stripSub{wv: wv, sub: wv.join(false), done: make(chan struct{})}
+		s := &stripSub{wv: wv, sub: wv.join(p.host), done: make(chan struct{})}
 		p.subs[k] = s
 		p.wg.Add(1)
 		go func() {
@@ -96,7 +88,7 @@ func (p *stripPage) want(keys []string) {
 						p.once.Do(func() { close(p.gone) }) // (its device is gone)
 						return
 					}
-					p.say(k+"|"+m.event, m.data)
+					p.out.say(k+"|"+m.event, m.data)
 				}
 			}
 		}()
@@ -127,12 +119,15 @@ func (h *Host) stripStreamRoutes(mux *http.ServeMux) {
 			return
 		}
 		name := r.URL.Query().Get("page")
-		flusher, ok := w.(http.Flusher)
-		if !ok || name == "" {
+		if name == "" {
 			fail(w, 400, "which page? (?page=name)")
 			return
 		}
-		p := &stripPage{h: h, d: d, w: w, fl: flusher, subs: map[string]*stripSub{}, gone: make(chan struct{})}
+		p := &stripPage{h: h, d: d, host: r.URL.Query().Get("host") == "1", subs: map[string]*stripSub{}, gone: make(chan struct{})}
+		if p.out = openEvents(w, r); p.out == nil {
+			return
+		}
+		defer p.out.close()
 		h.stripPages.mu.Lock()
 		if h.stripPages.by == nil {
 			h.stripPages.by = map[string]*stripPage{}
@@ -147,13 +142,9 @@ func (h *Host) stripStreamRoutes(mux *http.ServeMux) {
 			h.stripPages.mu.Unlock()
 			p.end()
 		}()
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("X-Accel-Buffering", "no")
-		w.WriteHeader(200)
-		p.say("page", []byte("{}"))
+		p.out.say("page", []byte("{}"))
 		select {
-		case <-r.Context().Done():
+		case <-p.out.done:
 		case <-p.gone:
 		}
 	})

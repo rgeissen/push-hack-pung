@@ -248,6 +248,20 @@ Pung (`installer/mac_darwin.go`).
 
 ## The device's window
 
+**Since 2026-12-22 a device's window in a host is the page an iPad shows** (`web/strips.html`; the owner: "make sure that
+the vst/au versions have the same polish as the ones on ios"): the compartments the player chose, one under the other,
+with their bar, the list of all of them, Panel | Sounds, light and dark; VST3 and Audio Unit alike, on a Mac, a PC and
+Linux. What a strip sets is the host's own gesture (`?host=1` on the page's stream). The page says its height, the
+window keeps those proportions, and everything in it goes with the width (`strips.js`, `hostWindow`; `--s` in
+`strips.css`): 82 % of the screen's height at most, then it scrolls. A host's window can count as hidden while it is seen
+(Max's always does): nothing there may wait for an animation. The one strip of before (`window.html`) is what stands in
+Live's device chain, whose height is Live's: every compartment is in its foot.
+
+**A panel's stream is a WebSocket** (`src/evstream.go`): a browser has six connections for all its pages of one address,
+and from the seventh Pung screen in one browser on, screens stayed black and no press on any of them arrived.
+
+What follows is the window's record from before.
+
 The owner's requirements (2026-11-28): the window in a host shows **what the Push's display shows**, moving
 as it does there; its elements are **adjusted with the mouse directly**; the window **has the size of the
 screen** and **scales**; Shift and Select mean what they mean on the Push; and it is to be best in class.

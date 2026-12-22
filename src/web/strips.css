@@ -49,3 +49,12 @@ html.ppage { color-scheme: light dark; } html.ppage[data-theme="light"] { color-
 .pcomps .pit { width: 100%; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 8px; min-height: 52px; text-align: left; } .pcomps .pit canvas { width: 174px; height: 29px; border-radius: 4px; flex: none; background: var(--p-raise); } .pcomps .pit span { flex: 1; font-weight: 600; min-width: 0; } .pcomps .pit small { display: block; font-weight: 400; font-size: 12px; color: var(--p-muted); margin-top: 2px; }
 .pcomps .pit em { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--p-raise); color: var(--p-soft); flex: none; } .pcomps .pit em svg { width: 14px; height: 14px; } .pcomps .pit.on em { background: var(--p-sound); color: var(--p-onsound); } .pcomps .pit:disabled { cursor: default; } .pcomps .pit:disabled em { opacity: .55; }
 @media (hover: hover) { .pcomps .pit:hover { background: var(--p-raise); } }
+/* in a host's window (strips.js, hostWindow): everything goes with the window's width. --s is 1 at 960 points */
+html.phost { --z: calc(.7 * var(--s, 1.5)); height: 100%; } html.phost body { box-sizing: border-box; min-height: 100%; padding: calc(6px * var(--s, 1.5)); overflow: hidden auto; }
+.phost .pbar { width: calc(100% / var(--z)); transform: scale(var(--z)); transform-origin: 0 0; margin-bottom: calc(44px * var(--z) - 44px + 3px * var(--s, 1.5)); }
+.phost .plist { gap: calc(5px * var(--s, 1.5)); } .phost .ptoast { position: fixed; }
+.phost .pstrip.new { animation: none; } /* (a host's window can count as hidden while it is seen: what fades in there stays unseen) */
+.phost .ppop { position: fixed; inset: calc(6px * var(--s, 1.5)); width: auto; max-height: none; border-radius: calc(8px * var(--s, 1.5)); }
+.phost .pcomps header { display: flex; align-items: center; gap: 14px; padding: 10px 14px 8px; } .phost .pcomps header div { order: 2; flex: 1; margin: 0; } .phost .pcomps header input { order: 1; width: 260px; height: 34px; font-size: 14px; }
+.phost .pcomps main { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 2px 10px; align-content: start; } .phost .pcomps h2 { grid-column: 1 / -1; }
+.pcomps .pdone { height: 32px; border-radius: 16px; background: var(--p-sound); color: var(--p-onsound); padding: 0 15px; font-size: 13px; font-weight: 650; flex: none; }

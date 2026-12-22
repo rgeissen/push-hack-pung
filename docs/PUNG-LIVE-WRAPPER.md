@@ -125,6 +125,10 @@ patcher as JSON.
   test moves, Live's API over a Set with the device and a Push) and replays that quit; the script as 0.10.1
   shipped fails it (22 frames, the clearing frame and 25 calls to a Push Live no longer had). **Not seen
   yet**: the Push after a quit with the fixed device, by the owner.
+- **No press in the chain's screen reached Pung** (the owner, 2026-12-22, Live 13.0b30: "the mouse controls do not work at
+  all"). The page's own count said 938 errors and nothing sent, while its other requests arrived: those that failed were
+  the ones asked for with `keepalive`. The page asks for it now only as it goes, and says its last error with its counts
+  (`GET /api/devices/{n}/window/state`, "page"): read that first. **Not seen yet**: a press in Live with the change.
 - **A long HTTP wait stalls in Max while other requests go out.** Frames are found by reading a counter
   file 60 times a second (below), and the Push's controls are sent as datagrams.
 - **On Windows a file cannot be replaced while another program has it open** (2026-12-04, a turn seen on

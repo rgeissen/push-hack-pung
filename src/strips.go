@@ -232,6 +232,8 @@ func (h *Host) stripsDoc(d *device) *stripsDoc {
 
 // stripsSaid: every window of a device of module is told what is shown now
 func (h *Host) stripsSaid(module string) {
+	h.stripSay.Lock()
+	defer h.stripSay.Unlock()
 	h.winMu.Lock()
 	var ws []*winView
 	for k, w := range h.wins {
@@ -258,17 +260,27 @@ func (h *Host) stripsSaid(module string) {
 	}
 }
 
-// stripsLook: w's pages have the doc as it is now
+// stripsRead: a test's, between the doc read and said
+var stripsRead func()
+
+// stripsLook: w's pages have the doc as it is now. Read and said in one hold with stripsSaid (stripSay): a strip that
+// joined as its player chose another set read the doc from before and said it after the new one, and the press was
+// undone on the page (2026-12-22)
 func (h *Host) stripsLook(w *winView) {
 	if w.u.look != lookStrip {
 		return // (the Push's look: one window, every page of it)
 	}
+	h.stripSay.Lock()
+	defer h.stripSay.Unlock()
 	w.u.mu.Lock()
 	doc := h.stripsDocOf(w.d, w.u)
 	if doc != nil {
 		w.u.strip.shown = doc.View
 	}
 	w.u.mu.Unlock()
+	if stripsRead != nil {
+		stripsRead()
+	}
 	if doc != nil {
 		raw, _ := json.Marshal(doc)
 		w.sayStrips(raw)

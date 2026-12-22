@@ -41,6 +41,28 @@
     return { get matches() { return now(); }, addEventListener(_, f) { hear.add(f); }, removeEventListener(_, f) { hear.delete(f); } };
   })();
 
+  // events: Pung's stream at an address of its own, as an EventSource gives it ({addEventListener, close, onerror,
+  // readyState}), over a WebSocket: a browser has six connections for all its pages of one address, and a stream of
+  // events holds one (src/evstream.go). An app's page (pung://) has no WebSocket to go to: there it is an EventSource,
+  // and so it is where a WebSocket never opened. onerror: it is over (readyState 2), the page opens another.
+  let noSockets = !/^https?:$/.test(location.protocol) || !window.WebSocket;
+  function events(path) {
+    if (noSockets) return new EventSource(path);
+    const on = {}, o = { readyState: 0, onerror: null, addEventListener(t, fn) { (on[t] = on[t] || []).push(fn); }, close() { o.readyState = 2; if (ws) ws.close(); } };
+    const ws = new WebSocket(location.origin.replace(/^http/, "ws") + path);
+    ws.onopen = () => { if (o.readyState === 0) o.readyState = 1; };
+    ws.onmessage = (e) => { const i = e.data.indexOf("\n"), l = on[e.data.slice(0, i)]; if (l && o.readyState !== 2) { const m = { data: e.data.slice(i + 1) }; l.forEach((fn) => fn(m)); } };
+    ws.onclose = () => {
+      if (o.readyState === 2) return;
+      if (o.readyState === 0) never++; else never = 0;
+      if (never > 3) noSockets = true;
+      o.readyState = 2;
+      if (o.onerror) o.onerror();
+    };
+    return o;
+  }
+  let never = 0; // (how often in a row one never opened: Pung starting anew, or something between that knows none)
+
   let facesOnce = null;
   function faces() {
     if (!facesOnce) facesOnce = api("/api/window/faces");
@@ -82,6 +104,8 @@
     const strip = opts.strip || "", ask = strip ? "?strip=" + encodeURIComponent(strip) : "", app = page || !!opts.app;
     const base = `/api/devices/${dev.n}/window`;
     const stats = { drawn: 0, frames: 0, ms: 0, sent: 0, errors: 0, scale: 0 };
+    let lastError = ""; // (said to Pung with the rest: a page inside a host has no console anybody sees)
+    const failed = (what, e) => { stats.errors++; lastError = (what + ": " + ((e && e.message) || e)).slice(0, 160); };
     if (page) window.pungWindow = stats;
     if (app && R.look === "strip") document.documentElement.classList.add("strip", location.protocol === "pung:" ? "inapp" : "window");
     let dead = false;
@@ -110,7 +134,7 @@
         stats.drawn++;
         stats.ms = performance.now() - t0;
         drawMs.push(stats.ms);
-      } catch (e) { stats.errors++; say("This frame could not be drawn: " + ((e && e.message) || e)); }
+      } catch (e) { failed("draw", e); say("This frame could not be drawn: " + ((e && e.message) || e)); }
     }
     // (a panel nobody sees gets no animation frames: it is still drawn, now and then, so it is
     // never black when it comes to the front)
@@ -121,14 +145,14 @@
     };
     // What this page measures of itself, said to Pung every few seconds while something happens: how a
     // window fares inside a host is read from there (GET .../window/state, "page"), where nobody can look.
-    let rafs = 0, asked = 0, lag = [], rep = { t: performance.now(), frames: 0, drawn: 0, sent: 0 }, drawMs = [];
+    let rafs = 0, asked = 0, lag = [], rep = { t: performance.now(), frames: 0, drawn: 0, sent: 0, errors: 0 }, drawMs = [];
     const reporter = setInterval(() => {
       const now = performance.now(), s = (now - rep.t) / 1000, mid = (a) => (a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0), top = (a) => (a.length ? Math.max.apply(null, a) : 0);
       const said = { frames_s: +((stats.frames - rep.frames) / s).toFixed(1), drawn_s: +((stats.drawn - rep.drawn) / s).toFixed(1), raf_s: +(rafs / s).toFixed(1), inputs_s: +((stats.sent - rep.sent) / s).toFixed(1),
         input_to_frame_ms: Math.round(mid(lag)), input_to_frame_worst_ms: Math.round(top(lag)), inputs_measured: lag.length, draw_ms: +mid(drawMs).toFixed(1), draw_worst_ms: +top(drawMs).toFixed(1),
-        hidden: document.hidden, scale: stats.scale, in_host: !!host(), where: page ? "window" : "dock", errors: stats.errors };
-      const idle = stats.frames === rep.frames && stats.sent === rep.sent;
-      rep = { t: now, frames: stats.frames, drawn: stats.drawn, sent: stats.sent }; rafs = 0; lag = []; drawMs = [];
+        hidden: document.hidden, scale: stats.scale, in_host: !!host(), where: page ? "window" : "dock", errors: stats.errors, last_error: lastError };
+      const idle = stats.frames === rep.frames && stats.sent === rep.sent && stats.errors === rep.errors;
+      rep = { t: now, frames: stats.frames, drawn: stats.drawn, sent: stats.sent, errors: stats.errors }; rafs = 0; lag = []; drawMs = [];
       if (!idle) fetch(`${base}/stats${ask}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) }).catch(() => {});
     }, 3000);
     // the strip look's faces (panel.js, replayer): drawn as the system's until Pung's own have loaded, then
@@ -156,10 +180,10 @@
       if (dead) return;
       if (es) es.close();
       R.forget(); // (a new stream hands everything over again)
-      es = opts.source ? opts.source() : new EventSource(`${base}/stream${ask}${page && host() ? (ask ? "&" : "?") + "host=1" : ""}`);
+      es = opts.source ? opts.source() : events(`${base}/stream${ask}${app && host() ? (ask ? "&" : "?") + "host=1" : ""}`);
       es.addEventListener("frame", (e) => {
         let msg;
-        try { msg = JSON.parse(e.data); } catch (err) { stats.errors++; return; }
+        try { msg = JSON.parse(e.data); } catch (err) { failed("frame", err); return; }
         R.take(msg);
         ops = msg.ops;
         dirty = true;
@@ -171,7 +195,7 @@
         draw();
         say("");
       });
-      es.addEventListener("host", (e) => { if (page) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
+      es.addEventListener("host", (e) => { if (app) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
       es.addEventListener("strips", (e) => { if (opts.strips) try { opts.strips(JSON.parse(e.data)); } catch (err) { /* asked for again */ } });
       es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); if (opts.held) opts.held(); if (opts.listed) opts.listed(!!hit.sounds); } catch (err) { /* the shape stays */ } });
       es.onerror = () => {
@@ -183,13 +207,16 @@
 
     // ---- the pointer and the keys: said to Pung as they are, in order
     const queue = [];
-    let sending = false;
+    let sending = false, going = false;
     async function send() {
       if (sending) return;
       sending = true;
       while (queue.length) {
         const batch = queue.splice(0, queue.length);
-        try { await fetch(`${base}/input${ask}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch), keepalive: true }); stats.sent += batch.length; } catch (e) { stats.errors++; }
+        // (keepalive, which lets a request outlive its page, only while the page goes: the browser inside Max refused
+        // every request that asked for it, and no press or drag in Live's device chain reached Pung - the owner, 2026-12-22)
+        const post = () => fetch(`${base}/input${ask}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch), keepalive: going });
+        try { await post(); stats.sent += batch.length; } catch (e) { failed("input", e); }
       }
       sending = false;
     }
@@ -257,6 +284,8 @@
     }
     const on = []; // everything to take back at stop()
     const bind = (el, name, fn, o) => { el.addEventListener(name, fn, o); on.push([el, name, fn, o]); };
+    bind(window, "pagehide", () => { going = true; });
+    bind(window, "pageshow", () => { going = false; });
 
     // In a page of strips a drag may be the page's own way down it: what starts on a control or on a picture's point is
     // the instrument's, and so is all of it while a list lies over it; from anywhere else the page scrolls, and what is
@@ -415,20 +444,14 @@
     };
   }
 
-  window.PungWindow = { find, faces, mount, light, W, H };
-
-  // ---- the window's own page starts itself -------------------------------
-  const canvas = document.getElementById("panel");
-  if (!canvas) return;
-  const Q = new URLSearchParams(location.search);
-  const say = (t) => { const el = document.getElementById("say"); if (el) el.textContent = t || ""; };
-  (async () => {
-    // A device its host asked for that Pung's governor makes wait is not a device yet: the window says so,
-    // and why, and goes on looking (it starts by itself when there is room: devices.go, heldBack).
-    let dev = null, saidHeld = false;
+  // wait: the device a page of its own means (Q: its address). One its host asked for that Pung's governor makes wait is
+  // not a device yet: the page says so, and why, and goes on looking (it starts by itself when there is room:
+  // devices.go, heldBack). null: Pung does not know it.
+  async function wait(Q, say) {
+    let saidHeld = false;
     for (let round = 0; ; round++) {
-      dev = await find({ id: Q.get("device") || "", n: Q.get("n"), tries: 8 });
-      if (dev) break;
+      const dev = await find({ id: Q.get("device") || "", n: Q.get("n"), tries: 8 });
+      if (dev) { say(""); return dev; }
       let held = [], where = "";
       try { const dv = await api("/api/pung-devices"); held = dv.waiting || []; where = dv.deployment || ""; } catch (e) { /* Pung is starting */ }
       if (held.length) {
@@ -436,9 +459,21 @@
         const names = held.map((w) => w.name).join(", ");
         say(`${names} ${held.length > 1 ? "are" : "is"} waiting: Pung's governor starts an emulator only while ${where ? "this " + where : "the machine"} has the room to play it cleanly. ` +
             held[0].why.charAt(0).toUpperCase() + held[0].why.slice(1) + ".");
-      } else if (round >= 7) { say("This device is not known to Pung."); return; }   // (15 s, as before)
+      } else if (round >= 7) { say("This device is not known to Pung."); return null; }   // (15 s, as before)
       else if (saidHeld) say("");
     }
+  }
+
+  window.PungWindow = { events, wait, tell, scaleOf, keepScale, find, faces, mount, light, W, H };
+
+  // ---- the window's own page starts itself -------------------------------
+  const canvas = document.getElementById("panel");
+  if (!canvas) return;
+  const Q = new URLSearchParams(location.search);
+  const say = (t) => { const el = document.getElementById("say"); if (el) el.textContent = t || ""; };
+  (async () => {
+    const dev = await wait(Q, say);
+    if (!dev) return;
     document.title = dev.name || "Pung";
     // (window.pungWindow: the page's window, for its host: the iPad's Panel | Sounds switch, ios/shared/Rack/PanelView.swift)
     window.pungWindow = mount({ canvas, device: dev, faces: await faces(), say, page: true, sounds: Q.get("sounds") === "1" });

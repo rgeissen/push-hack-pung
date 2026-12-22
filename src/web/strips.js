@@ -6,10 +6,13 @@
 // map is Pung's to answer, and what is shown comes back from there, whoever changed it: this page, a strip, another
 // window, another of the player's deployments. Nothing is decided here but what a hand did.
 //
-//   PungStrips.mount({root, device, faces, say, native, plates, switcher, sounded}) -> {sounds, typed, undo, makers, faceplates, focus, shown, stop}
+//   PungStrips.mount({root, device, faces, say, native, plates, switcher, sounded, hosted, sized}) -> {sounds, typed, undo, makers, faceplates, focus, shown, stop}
 //
 // switcher: Panel | Sounds stands in the bar (a page that has no such switch of its own: a window with nothing but the
 // strips). sounded(on): the sounds were opened or closed, from here or from inside (Enter in a strip; the list's own ways out).
+//
+// hosted: the page is a plug-in's window in a host (Live, REAPER, Logic): what a strip sets is the host's own gesture, and
+// the list of compartments has the whole window. sized(sounds): what the page shows may have another height now.
 //
 // native: what the page is in, where it is in an app (the iPad's: ios/shared/Rack/PanelView.swift): {height(h), add(rect),
 // undo(text), held(places, chips)}: the app gives the page its height, shows the list in a popover of its own, says what can
@@ -37,9 +40,12 @@
     const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
     // ---- what is shown: asked of Pung, said to it
+    let puts = 0; // (said and not answered yet: what a strip's stream still says of before is not listened to)
+    const heard = (d) => { if (!puts) show(d); };
     async function put(view, undo) {
       if (undo) before = { text: undo, view: doc.view.slice() };
       const was = doc;
+      puts++;
       show(Object.assign({}, doc, { view: view.length ? view : doc.maker })); // (at once; Pung's word follows)
       try {
         const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
@@ -47,7 +53,7 @@
         if (!d.ok) throw new Error(d.error || "it was not kept");
         show(d);
         if (undo) offer();
-      } catch (e) { before = null; show(was); if (o.say) o.say("Not kept: " + ((e && e.message) || e)); }
+      } catch (e) { before = null; show(was); if (o.say) o.say("Not kept: " + ((e && e.message) || e)); } finally { puts--; }
     }
     const hide = (id) => { if (doc.view.length > 1) put(doc.view.filter((x) => x !== id), label(id) + " hidden"); };
     const add = (id) => { if (!doc.view.includes(id)) put(doc.view.concat([id])); };
@@ -75,7 +81,7 @@
     const hear = (key, type, fn) => es.addEventListener(key + "|" + type, (e) => { if (parts.has(key)) fn(e); });
     function open() {
       if (dead) return;
-      es = new EventSource(`${url}/stream?page=${pageName}`);
+      es = window.PungWindow.events(`${url}/stream?page=${pageName}${o.hosted ? "&host=1" : ""}`);
       es.addEventListener("page", () => { ready = true; want(); });
       parts.forEach((l, key) => l.forEach(([t, fn]) => hear(key, t, fn)));
       es.onerror = () => {
@@ -114,7 +120,7 @@
       slots.set(id, slot);
       queueMicrotask(() => { // (in the page by then: a canvas has no width before)
         if (dead || slots.get(id) !== slot) return;
-        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => list.clientWidth, strips: show, first, enter: native ? null : () => { sounds(true); }, say: o.say });
+        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => list.clientWidth, strips: heard, first, enter: native ? null : () => { sounds(true); }, say: o.say });
       });
       return slot;
     }
@@ -151,7 +157,7 @@
 
     // ---- the bar
     function drawBar() {
-      const c = doc.comps, w = root.clientWidth, many = c.length > MANY, one = doc.view.length < 2;
+      const c = doc.comps, w = bar.clientWidth || root.clientWidth, many = c.length > MANY, one = doc.view.length < 2;
       bar.hidden = c.length < 2 && !o.switcher;
       if (bar.hidden) return;
       const sw = o.switcher ? `<span class="psw" role="group" aria-label="Panel or sounds"><button data-f="sw0" data-s="0" aria-pressed="${!inSounds}">Panel</button><button data-f="sw1" data-s="1" aria-pressed="${inSounds}">Sounds</button></span>` : "";
@@ -257,12 +263,14 @@
       pop.className = "ppop";
       root.appendChild(pop);
       const r = b.getBoundingClientRect(), R = root.getBoundingClientRect();
+      if (!o.hosted) { // (in a host's window the list has all of it: strips.css)
       pop.style.left = Math.max(0, Math.min(R.width - 408, r.left - R.left - 150)) + "px";
       pop.style.top = r.bottom - R.top + 8 + "px";
       let sc = root.parentElement; // (to the end of what it scrolls in, or of the window)
       while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
       pop.style.maxHeight = Math.max(240, Math.min(620, (sc ? sc.getBoundingClientRect().bottom : window.innerHeight) - r.bottom - 22)) + "px";
-      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers, plates });
+      }
+      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers, plates, close: o.hosted ? closeList : null });
       setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
       document.addEventListener("keydown", esc1, true);
     }
@@ -285,6 +293,7 @@
     function measure() {
       said();
       if (dead) return;
+      if (o.sized && doc) o.sized(inSounds);
       const h = Math.ceil(root.getBoundingClientRect().height);
       if (h !== height) { height = h; if (native) native.height(h); }
     }
@@ -346,6 +355,7 @@
 
     return {
       sounds, undo, makers, faceplates,
+      get stats() { const s = inSounds ? { handle: soundsH } : doc && slots.get(doc.view[0]); return (s && s.handle && s.handle.stats) || {}; },
       shown: () => (doc ? doc.view.length : 1),
       focus: () => { const s = inSounds ? { handle: soundsH } : doc && slots.get(doc.view[0]); if (s && s.handle) s.handle.focus(); },
       typed: (k) => { if (soundsH) soundsH.typed(k); },
@@ -372,11 +382,46 @@
     theme();
     window.addEventListener("storage", (e) => { if (e.key === "pung.theme" || e.key === null) theme(); if ((e.key === PLATES || e.key === null) && window.pungWindow) window.pungWindow.faceplates(platesKept()); });
   }
+  // ---- in a host's window (the plug-in's: Live, REAPER, Logic...): the window is the page's height, and everything in it
+  // goes with its width (--s: 1 at 960), so dragged larger it is the same page, larger. The plug-in keeps the proportions
+  // it was told while a corner is dragged; a compartment more is a taller window, up to most of the screen, then it scrolls.
+  const hosted = !native && !!H.device;
+  function hostWindow(dev) {
+    const W = window.PungWindow, el = document.documentElement, scale = () => Math.max(0.3, window.innerWidth / W.W);
+    const grid = () => el.style.setProperty("--s", scale());
+    let told = 0, last = window.innerWidth, first = true, t = 0, again = 0;
+    el.classList.add("phost");
+    grid();
+    const say1 = () => {
+      const s = scale(), all = (root.getBoundingClientRect().height + (document.getElementById("say") || { offsetHeight: 0 }).offsetHeight) / s + 12;
+      const most = Math.max(200, ((window.screen && screen.availHeight) || 900) * 0.82 / s), h = Math.round(Math.min(all, most));
+      // (said again, a few times, where the host gave the window another height than the one it was told: a size kept
+      // from before, a corner dragged in a host that does not ask the plug-in)
+      const right = Math.abs(window.innerHeight / s - told) < 3;
+      if (Math.abs(h - told) < 2 && (right || again > 2)) { if (right) again = 0; return; }
+      again = Math.abs(h - told) < 2 ? again + 1 : 0;
+      told = h;
+      W.tell({ op: "size", w: W.W, h, s: first ? W.scaleOf(dev.module) || 1.5 : s });
+      first = false;
+    };
+    const soon = () => { clearTimeout(t); t = setTimeout(say1, 60); };
+    window.addEventListener("resize", () => { grid(); if (window.innerWidth !== last) { last = window.innerWidth; if (!first) W.keepScale(dev.module, scale()); } soon(); });
+    window.addEventListener("keydown", (e) => { // Command and + or -: a step larger or smaller, where a host's window has no corner
+      if (!(e.metaKey || e.ctrlKey) || !["=", "+", "-", "0"].includes(e.key)) return;
+      const now = Math.round(scale() * 4) / 4, s = e.key === "0" ? 1.5 : Math.max(0.75, Math.min(2, now + (e.key === "-" ? -0.25 : 0.25)));
+      W.keepScale(dev.module, s);
+      W.tell({ op: "size", w: W.W, h: told, s });
+      e.preventDefault();
+    });
+    return (sounds) => { if (!sounds) soon(); }; // (the sounds stand in the window as it is: it does not jump to and fro)
+  }
   const say = (t) => { const e = document.getElementById("say"); if (e) e.textContent = t || ""; };
   (async () => {
-    const dev = await window.PungWindow.find({ id: Q.get("device") || "", n: Q.get("n") });
-    if (!dev) { say("This device is not known to Pung."); return; }
+    const dev = await window.PungWindow.wait(Q, say);
+    if (!dev) return;
+    const sized = hosted ? hostWindow(dev) : null;
     document.title = dev.name || "Pung";
-    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), switcher: !native });
+    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), switcher: !native, hosted, sized });
+    if (hosted) window.pungWindow.focus();
   })().catch((e) => say("This instrument could not be shown: " + ((e && e.message) || e)));
 })();

@@ -690,3 +690,45 @@ func TestNoTabSaysWhatAnotherSays(t *testing.T) {
 		t.Errorf("only %d pages gave way", gone)
 	}
 }
+
+// A strip that joins while its player chooses other strips never leaves its page with the choice of before: read
+// before the choice and said after it, the old one undid the press on the page (2026-12-22).
+func TestAStripThatJoinsNeverBringsBackTheChoiceOfBefore(t *testing.T) {
+	h, d, _ := stripsRig(t, "amino")
+	wv := h.winViewOf(d, "osc")
+	want := []string{"osc", "fx"}
+	chosen := make(chan error, 1)
+	setFor(t, &stripsRead, func() { // (the player presses exactly between the read and the saying)
+		stripsRead = nil
+		go func() { chosen <- h.setStripChoice("amino", want) }()
+		select {
+		case err := <-chosen: // (it was said meanwhile, and what was read before is said over it)
+			chosen <- err
+		case <-time.After(300 * time.Millisecond):
+		}
+	})
+	h.stripsLook(wv)
+	if err := <-chosen; err != nil {
+		t.Fatal(err)
+	}
+	var said stripsDoc
+	wv.mu.Lock()
+	json.Unmarshal(wv.strips, &said) //nolint:errcheck
+	wv.mu.Unlock()
+	if !slices.Equal(said.View, want) {
+		t.Fatalf("the page was told %v last, chosen was %v", said.View, want)
+	}
+}
+
+// A page in a host's window has what its strips set as the host's to set, one that is not has it from Pung.
+func TestAHostsPageOfStripsHearsWhatToSet(t *testing.T) {
+	h, d, _ := stripsRig(t, "amino")
+	for _, host := range []bool{false, true} {
+		p := &stripPage{h: h, d: d, host: host, out: &events{end: func() {}, put: func(string, []byte) error { return nil }}, subs: map[string]*stripSub{}, gone: make(chan struct{})}
+		p.want([]string{"osc~1"})
+		if got := h.winViewOf(d, "osc").hosted(); got != host {
+			t.Errorf("host %v: the strip's view is hosted: %v", host, got)
+		}
+		p.end()
+	}
+}

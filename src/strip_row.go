@@ -284,6 +284,9 @@ func (r *opRec) knob(cx, cy, k float64, m *paramMeta, e ovValue, hot bool) {
 // stripMapMost: up to this many compartments the map is a dot each; more: small bars and a count
 const stripMapMost = 12
 
+// stripNameMost: the room every compartment's name has, whichever is shown
+const stripNameMost = 84
+
 func (r *opRec) chevron(cx, cy, d float64, c color.NRGBA) {
 	r.curve([]float64{cx - 1.9*d, cy - 3.6, cx + 1.9*d, cy, cx - 1.9*d, cy + 3.6}, 1.4, c, 0, 0)
 }
@@ -307,6 +310,11 @@ func (u *surface) drawStripFoot(r *opRec) {
 	name = cutTo(name, 170, func(t string) float64 { return sansW(t, 10.6) * 1.03 })
 	w := r.sans(x, cy+3.7, name, csInk, 10.6, 700, -1)
 	x0 := x
+	// (the way on stands where it stood when the name changes: pressed again and again, it stays under the pointer. The
+	// longest name says the place, up to stripNameMost: a longer one has its own)
+	for _, c := range s.comps {
+		w = math.Max(w, math.Min(stripNameMost, sansW(asciiOnly(c.label), 10.6)*1.03))
+	}
 	x += w + 6.5
 	if n > 1 {
 		if n <= stripMapMost {
@@ -337,7 +345,8 @@ func (u *surface) drawStripFoot(r *opRec) {
 				r.plate(px, cy-h/2, 3.4, h, 1.2, c, c, csNone)
 			}
 			x += float64(n)*5.4 + 5
-			x += r.mono(x, cy+3.1, strconv.Itoa(s.comp+1)+"/"+strconv.Itoa(n), csDim, 8.4, 500, -1) + 5
+			r.mono(x, cy+3.1, strconv.Itoa(s.comp+1)+"/"+strconv.Itoa(n), csDim, 8.4, 500, -1)
+			x += monoW(strconv.Itoa(n)+"/"+strconv.Itoa(n), 8.4, 0) + 5
 			s.hit(x0-3, stripFootY-1, x-x0, scrH-stripFootY+1, "name", 0)
 		}
 		x += 6

@@ -916,32 +916,24 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 		if !ok {
 			return
 		}
-		flusher, ok := w.(http.Flusher)
-		if !ok {
-			fail(w, 500, "streaming not supported")
+		out := openEvents(w, r)
+		if out == nil {
 			return
 		}
+		defer out.close()
 		wv := h.winViewOf(d, r.URL.Query().Get("strip"))
 		h.stripsLook(wv)
 		sub := wv.join(r.URL.Query().Get("host") == "1")
 		defer wv.leave(sub)
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("X-Accel-Buffering", "no")
-		w.WriteHeader(200)
-		flusher.Flush()
 		for {
 			select {
-			case <-r.Context().Done():
+			case <-out.done:
 				return
 			case m, ok := <-sub.ch:
 				if !ok {
 					return
 				}
-				w.Write([]byte("event: " + m.event + "\ndata: ")) //nolint:errcheck
-				w.Write(m.data)                                   //nolint:errcheck
-				w.Write([]byte("\n\n"))                           //nolint:errcheck
-				flusher.Flush()
+				out.say(m.event, m.data)
 			}
 		}
 	})
