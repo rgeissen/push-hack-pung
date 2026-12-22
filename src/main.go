@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -95,7 +94,7 @@ func main() {
 		keepLogSmall()
 		keepLogSmallWhileRunning()
 	}
-	if onIOS {
+	if inApp() {
 		// an iPad: what a release ships beside the binary (screens/, overrides/) is in the app's bundle, beside the
 		// instruments, for the app and for the Pung Rack's extension alike, which runs from a bundle of its own
 		app := filepath.Dir(*modules)
@@ -257,7 +256,7 @@ func main() {
 	h.ifaceRoutes(mux)
 	h.winRoutes(mux)
 	h.paramRoutes(mux) // (each instrument's parameter table, and how this deployment's modules answer against it)
-	if onComputer && !onIOS {
+	if onComputer && !inApp() {
 		// a device's frames and the Push's controls for the Max for Live devices (face.go, livewrap.go):
 		// a computer's alone. On a Push the page answers the whole home network, and anybody there could
 		// keep it encoding and writing frames to its flash (the review of 2026-12-03)
@@ -296,7 +295,7 @@ func main() {
 		log.Printf("http: no port; the page is served in the process (inproc.go)")
 	}
 	// a face's turns over UDP (face.go): a computer's Max for Live devices (none on an iPad)
-	if onComputer && !onIOS {
+	if onComputer && !inApp() {
 		go h.serveFaceUDP(cfg.Port)
 	}
 	// the same over https, where this deployment has a certificate (secure.go)
@@ -352,7 +351,7 @@ func main() {
 	// the Push's own sequencer port, for Live there, after its USB-A port has settled. A Linux computer has the
 	// sequencer too, but no Live on it: its keyboards are the rack's (rackaudio_desktop.c), and a port of Pung's own
 	// would only stand among them
-	if !onDesktop && !onIOS {
+	if !onDesktop && !inApp() {
 		alsaseq.WaitForBootSettle()
 		if err := h.openPort(); err != nil && !onComputer { // (a computer has no such port: Live reaches a device through the plugin)
 			log.Printf("midi: %v (slots play, but Live cannot reach them)", err)
@@ -520,7 +519,7 @@ func main() {
 	}
 
 	sig := make(chan os.Signal, 1)
-	if runtime.GOOS != "ios" { // (on an iPad Pung lives in the app's or the extension's process: its signals are theirs)
+	if !inApp() { // (on an iPad Pung lives in the app's or the extension's process: its signals are theirs)
 		signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	}
 	restart := false

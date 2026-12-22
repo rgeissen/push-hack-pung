@@ -39,6 +39,7 @@ core() {
 }
 
 case ${1:-} in
+core) core; exit 0 ;;  # (core alone, patched, for the Android app's stand-in: android/standin.sh)
 modules)
   SCHWUNG=${SCHWUNG:-$ROOT/build/deps/schwung-vst}
   [ -f "$SCHWUNG/src/modules/chain/dsp/chain_bus.c" ] || { echo "no Schwung source with chain_bus.c at $SCHWUNG (CLAUDE.md, Release 0)" >&2; exit 1; }

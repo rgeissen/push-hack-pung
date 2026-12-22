@@ -184,7 +184,7 @@ func (h *Host) startPeers(ctx context.Context, pagePort int, homeOnly bool, inCh
 		host = "127.0.0.1" // (only its number: closed below)
 	}
 	ln, port := peerListen(h.dataDir, pagePort, host)
-	if onIOS && ln != nil {
+	if inApp() && ln != nil {
 		// an iPad only calls (docs/PUNG-IOS.md, 5a): it cannot know its home network as a computer does, an app is
 		// not there to answer when iOS suspends it, and a port nobody may call spends nothing
 		ln.Close()

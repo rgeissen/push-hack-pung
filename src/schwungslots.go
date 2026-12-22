@@ -230,7 +230,7 @@ func (h *Host) schwungSetStack(home string, carry bool) (*setStack, error) {
 // slot its chain's index
 func (h *Host) schwungStackOf(home string, slots []schwungSlot, set string, carry bool) (*setStack, map[int]int) {
 	chainOf := map[int]int{}
-	host, _ := os.Hostname()
+	host, _ := hostName()
 	st := &setStack{Format: setStackFormat, Name: set,
 		Host:   map[string]string{"kind": "rack", "app": "schwung", "pung": buildVersion},
 		MadeOn: h.madeOnHere(host),

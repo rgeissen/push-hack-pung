@@ -1,6 +1,9 @@
 package main
 
-import "runtime"
+import (
+	"runtime"
+	"time"
+)
 
 // deployment.go: what this Pung runs on, and what that carries.
 //
@@ -39,6 +42,10 @@ type deploymentKind struct {
 	// Strip: its devices' windows are drawn in the strip look (look.go). An iPad first, then the computers with
 	// their Rack (the owner, 2026-12-21: "iOS, Macos, Linux and PC, Push last"); a Push's own once it is decided.
 	Strip bool
+	// SlowDraw: what a screen file may take for a frame, over time, before its picture is switched off. 0: the Push's
+	// (ovBudget, ovTakeoverBudget), which keep the processor for Live. A phone draws the same screens in 15 to 27 ms
+	// (a Pixel 7a, 2026-12-22: Vivace's faceplate came and went), and has nothing beside it to keep them short for.
+	SlowDraw time.Duration
 }
 
 var (
@@ -55,7 +62,10 @@ var (
 	kindLinux = deploymentKind{Kind: "linux", Name: "Linux", RoomLearned: true, FreeShare: 100, Strip: true}
 	// kindIPad: an iPad (docs/PUNG-IOS.md): Pung inside the app and inside the Pung Rack's plugin, beside its host on
 	// the player's own device, as on a computer; no Live, no Push surface, no Max for Live. Go names its system "ios".
-	kindIPad = deploymentKind{Kind: "ipad", Name: "iPad", RoomLearned: true, FreeShare: 100, Strip: true}
+	kindIPad = deploymentKind{Kind: "ipad", Name: "iPad", RoomLearned: true, FreeShare: 100, Strip: true, SlowDraw: 100 * time.Millisecond}
+	// kindAndroid: an Android tablet or phone (docs/PUNG-ANDROID.md): Pung inside its app, as on an iPad, and the Rack's
+	// own audio. Chosen by the build (deployment_apk.go): a Push is Linux underneath too.
+	kindAndroid = deploymentKind{Kind: "android", Name: "Android", RoomLearned: true, FreeShare: 100, Strip: true, SlowDraw: 100 * time.Millisecond}
 )
 
 // here: the kind this Pung runs on. (A variable: the tests look at a Mac's limits from a Push's build.)
@@ -83,13 +93,18 @@ var onWindows = runtime.GOOS == "windows"
 
 // onComputer: a Mac, a Windows PC or a Linux computer (onDesktop, a build's: deployment_desktop.go): Pung beside a
 // host on the player's own machine, answering that machine alone (place_*.go), not a Push.
-var onComputer = onMac || onWindows || onDesktop || onIOS
+var onComputer = onMac || onWindows || onDesktop || onIOS || onAndroid
 
 // onIOS: an iPad (kindIPad). A computer in every way the Push is not (onComputer), and like a Linux computer it has no
 // Live: no Remote Script to put in place, no sequencer port of Pung's own, no Max for Live faces. Before this, Go's
 // "ios" fell through to a Push: the app's Pung said a pairing code to pung.live, looked for push-manager and Live's
 // Remote Script (seen in the simulator, 2026-12-20).
 var onIOS = runtime.GOOS == "ios"
+
+// inApp: Pung is a library inside an app's process (an iPad's or an Android one): no program of its own to start again
+// or as a child, no port for its page, its instruments the app's, no Live, no home network it could know. What is a
+// rule of both asks this; onIOS and onAndroid only where the two differ. (A function: the tests set onIOS.)
+func inApp() bool { return onIOS || onAndroid }
 
 // limits: what this deployment carries, as /api/system answers it.
 func (k deploymentKind) limits() map[string]any {

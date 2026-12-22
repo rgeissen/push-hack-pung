@@ -385,6 +385,6 @@ func (h *Host) stackMadeHere(m map[string]string) bool {
 		raw, err := os.ReadFile(filepath.Join(h.dataDir, "origin-id"))
 		return h.dataDir != "" && err == nil && strings.TrimSpace(string(raw)) == by
 	}
-	host, _ := os.Hostname()
+	host, _ := hostName()
 	return m["kind"] == here.Kind && m["name"] != "" && m["name"] == host
 }

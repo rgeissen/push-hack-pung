@@ -45,7 +45,7 @@
   // readyState}), over a WebSocket: a browser has six connections for all its pages of one address, and a stream of
   // events holds one (src/evstream.go). An app's page (pung://) has no WebSocket to go to: there it is an EventSource,
   // and so it is where a WebSocket never opened. onerror: it is over (readyState 2), the page opens another.
-  let noSockets = !/^https?:$/.test(location.protocol) || !window.WebSocket;
+  let noSockets = !/^https?:$/.test(location.protocol) || !window.WebSocket || !!window.PungInApp; // (Android's app: https, and its own EventSource, bridge.js)
   function events(path) {
     if (noSockets) return new EventSource(path);
     const on = {}, o = { readyState: 0, onerror: null, addEventListener(t, fn) { (on[t] = on[t] || []).push(fn); }, close() { o.readyState = 2; if (ws) ws.close(); } };
@@ -107,7 +107,7 @@
     let lastError = ""; // (said to Pung with the rest: a page inside a host has no console anybody sees)
     const failed = (what, e) => { stats.errors++; lastError = (what + ": " + ((e && e.message) || e)).slice(0, 160); };
     if (page) window.pungWindow = stats;
-    if (app && R.look === "strip") document.documentElement.classList.add("strip", location.protocol === "pung:" ? "inapp" : "window");
+    if (app && R.look === "strip") document.documentElement.classList.add("strip", (location.protocol === "pung:" || window.PungInApp) ? "inapp" : "window");
     let dead = false;
 
     // ---- the picture: the latest frame, at the box's size times the display's density

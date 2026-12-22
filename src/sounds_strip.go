@@ -89,7 +89,7 @@ func ssBtnW(label, keyCap string) float64 {
 }
 
 // ssTouch: played by touch, and Panel | Sounds stands beside the window: no keys to name, and nothing closes the list
-func ssTouch() bool { return here.Kind == kindIPad.Kind }
+func ssTouch() bool { return here.Kind == kindIPad.Kind || here.Kind == kindAndroid.Kind }
 
 // ssHeadBtns: the filter's button at the head's right, and CLEAR while something of it stands
 func (sb *sbState) ssHeadBtns() []ssBtnAt {

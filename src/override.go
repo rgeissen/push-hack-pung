@@ -1559,10 +1559,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	if !p.offline {
 		s.lastDrawUS = used.Microseconds()
 	}
-	budget := ovBudget
-	if p.full {
-		budget = ovTakeoverBudget
-	}
+	budget := drawBudget(p.full)
 	_ = start
 	if took := used; p.offline && err == nil {
 		// a web render runs beside the Push's, on a busy device: it is
@@ -1611,6 +1608,17 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	}
 	putFrameRec(dst, img, p, w, h, ops, s.ownKind(strip, slot, img, p))
 	return true
+}
+
+// drawBudget: what a frame of a screen file may take here, over time (full: a front panel, which draws it all).
+func drawBudget(full bool) time.Duration {
+	if here.SlowDraw > 0 {
+		return here.SlowDraw
+	}
+	if full {
+		return ovTakeoverBudget
+	}
+	return ovBudget
 }
 
 // rowSays: what a compartment's screen file says of the row's controls (push.compartment's row): what it says of a

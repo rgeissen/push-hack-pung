@@ -36,6 +36,7 @@
   const chain = (tiles) => `<div class="lx-chain">${tiles.join('<span class="lx-wire"></span>')}</div>`;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
   // on a Move the project is Schwung's Set, its lines its slots (src/schwungslots.go)
+  const ON_ANDROID = document.documentElement.dataset.kind === "android"; // (no Live there: what is kept is the Rack)
   const ON_MOVE = document.documentElement.dataset.kind === "move";
   const json = (u, o) => fetch(u, o).then((x) => x.json()).catch(() => null);
   const post = (u, body) => json(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -463,10 +464,10 @@
     spot();
     facets(all);
     list();
-    $("stk-steps").innerHTML = all.length ? "" : `<p class="note nb-none lx-none">No stacks here yet. ${lines.length || playing.length ? "Keep your Set above," : "Put Pung devices in a Set and it appears here to keep,"} or take one that players share under Global.</p>
+    $("stk-steps").innerHTML = all.length ? "" : `<p class="note nb-none lx-none">No stacks here yet. ${ON_ANDROID ? "Save your Rack and it is here, and on your other Pungs," : lines.length || playing.length ? "Keep your Set above," : "Put Pung devices in a Set and it appears here to keep,"} or take one that players share under Global.</p>
       <h2 class="lx-sec">How a stack is made</h2>
-      <ol class="lx-steps"><li><b>Play a Set</b>${ON_MOVE ? "in Schwung's slots on this Move, or with Pung devices in it on a Push, a Mac or a PC." : "with Pung devices in it, on a Push, a Mac or a PC."}</li>
-      <li><b>Keep the whole Set</b>as one stack, or one device alone. Nothing leaves your machines.</li>
+      <ol class="lx-steps"><li><b>${ON_ANDROID ? "Play the Rack" : "Play a Set"}</b>${ON_ANDROID ? "with as many chains as you like, or a Set with Pung devices in it on a Push, a Mac or a PC." : ON_MOVE ? "in Schwung's slots on this Move, or with Pung devices in it on a Push, a Mac or a PC." : "with Pung devices in it, on a Push, a Mac or a PC."}</li>
+      <li><b>${ON_ANDROID ? "Save it" : "Keep the whole Set"}</b>as one stack, or one device alone. Nothing leaves your machines.</li>
       <li><b>Share your stacks</b>in Setup, and players find them under Global and bring them in.</li></ol>`;
   }
   // why: what a stack lacks here, in the player's words (stacks.go, stackWhy)

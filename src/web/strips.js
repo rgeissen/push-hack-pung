@@ -376,7 +376,7 @@
   const Q = new URLSearchParams(location.search), H = (window.webkit && window.webkit.messageHandlers) || {};
   const post = (m) => H.strips.postMessage(m);
   const native = H.strips ? { height: (h) => post({ op: "height", h }), add: (r) => post(Object.assign({ op: "add" }, r)), undo: (t) => post({ op: "undo", t }), held: (places, chips) => post({ op: "held", places, chips }) } : null;
-  if (location.protocol === "pung:") document.documentElement.classList.add("inapp");
+  if (location.protocol === "pung:" || window.PungInApp) document.documentElement.classList.add("inapp");
   if (!native) { // a window of its own, a browser's or an app's: light or dark as Pung's page has it, there and here at once
     const theme = () => { let t = null; try { t = localStorage.getItem("pung.theme"); } catch (e) { /* the system's */ } if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme"); };
     theme();

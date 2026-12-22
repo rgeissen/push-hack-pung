@@ -1,4 +1,4 @@
-//go:build ios
+//go:build ios || apk
 
 // rackaudio_host.c: the Pung Rack played by its host (docs/PUNG-IOS.md, "The shape"). On an iPad the Rack is an AUv3:
 // there is no audio device of Pung's own; the host calls the Audio Unit's render block, which calls pung_host_render,

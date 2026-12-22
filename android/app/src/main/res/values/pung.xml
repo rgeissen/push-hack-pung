@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#F6F5F2</color>
+    <style name="Pung" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/ground</item><item name="android:windowSplashScreenBackground" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31">@color/ground</item></style>
+    <color name="icon_ground">#100F0D</color>
+</resources>

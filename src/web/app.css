@@ -850,9 +850,9 @@ svg .moddot { fill: #3cc8e6; stroke: var(--panel, #111); stroke-width: 1.5; }
 /* What a sentence says depends on what Pung runs on (web.go puts data-kind on the page): a Push, or a
    computer beside Live (a Mac, a PC: its name in .here-name, app.js). The other one's wording is in the page
    too, and not shown. .only-mac: what only a Mac has (nothing since Max for Live came to a PC, 2026-12-04). */
-html[data-kind="mac"] .on-push, html[data-kind="pc"] .on-push, html[data-kind="linux"] .on-push, html[data-kind="ipad"] .on-push { display: none !important; }
+html[data-kind="mac"] .on-push, html[data-kind="pc"] .on-push, html[data-kind="linux"] .on-push, html[data-kind="ipad"] .on-push, html[data-kind="android"] .on-push { display: none !important; }
 /* an iPad (the Pung app): a computer in its words, with no Live, no Max for Live and nothing installed: those go */
-html[data-kind="ipad"] .not-ipad { display: none !important; }
+html[data-kind="ipad"] .not-ipad, html[data-kind="android"] .not-ipad { display: none !important; }
 /* a Move (Pung Sync beside Schwung): nothing of a host or a Push's screen; its own words and Schwung's pages */
 html[data-kind="move"] .on-push, html[data-kind="move"] .not-move { display: none !important; }
 html:not([data-kind="move"]) .on-move, html:not([data-kind="move"]) .only-move { display: none !important; }
@@ -861,7 +861,7 @@ html:not([data-kind="move"]) .on-move, html:not([data-kind="move"]) .only-move {
 .bar-ext { font-size: 13px; color: var(--fg); text-decoration: none; white-space: nowrap; padding: 6px 10px; border: 1px solid var(--line, rgba(127,127,127,.35)); border-radius: 6px; align-self: center; }
 .bar-ext:hover, .bar-ext:focus-visible { border-color: var(--amber); color: var(--amber); outline: none; }
 .sw-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-html:not([data-kind="mac"]):not([data-kind="pc"]):not([data-kind="linux"]):not([data-kind="ipad"]) .on-computer { display: none !important; }
+html:not([data-kind="mac"]):not([data-kind="pc"]):not([data-kind="linux"]):not([data-kind="ipad"]):not([data-kind="android"]) .on-computer { display: none !important; }
 html:not([data-kind="mac"]) .only-mac { display: none !important; }
 html:not([data-kind="linux"]) .only-linux, html[data-kind="linux"] .not-linux { display: none !important; }
 
@@ -1199,6 +1199,9 @@ body[data-public] .nb-rail .dot { display: none; }
 .circle header { display: flex; align-items: center; gap: 18px; margin: 0 0 8px; }
 .circle header h2 { font: 600 20px/1.2 var(--sans); margin: 0; flex: 1; }
 .circle header .kicker { margin: 0; }
+.circle #peers-none p + p { margin-top: 10px; }
+/* (a phone upright: what the circle is called stands above its name, which has the line to itself) */
+@media (max-width: 560px) { .circle header { flex-wrap: wrap; } .circle header h2 { flex: 1 1 0; min-width: 0; } .circle header .kicker { order: -1; flex: 1 0 100%; } }
 .circle header .kicker.ok { color: var(--ok); }
 .circle .note.under { margin: 0 0 6px; max-width: 78ch; }
 .circle .subs { display: flex; gap: 28px; flex-wrap: wrap; align-items: center; margin: 10px 0 2px; }

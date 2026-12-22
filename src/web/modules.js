@@ -12,8 +12,8 @@
   "use strict";
   // MAC: this page is a Pung's own, on a computer, a Mac or a PC (web.go says so in the page it serves; never
   // on pung.live); HERE: its name in a sentence
-  const MAC = ["mac", "pc", "linux", "ipad"].includes(document.documentElement.dataset.kind);
-  const HERE = { pc: "PC", linux: "Linux computer", ipad: "iPad" }[document.documentElement.dataset.kind] || "Mac";
+  const MAC = ["mac", "pc", "linux", "ipad", "android"].includes(document.documentElement.dataset.kind);
+  const HERE = { pc: "PC", linux: "Linux computer", ipad: "iPad", android: "device" }[document.documentElement.dataset.kind] || "Mac";
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // THE WORDS (the owner, 2026-11-30). An INSTRUMENT is the thing that is
@@ -44,14 +44,15 @@
   // IPAD: Pung in the Pung app on an iPad (docs/PUNG-IOS.md). Its instruments are the app's own, built into it (App
   // Review 2.5.2: nothing native is installed afterwards): none is installed, updated or removed here; a new one, or a
   // new version, comes with an update of the app.
-  const IPAD = !PUBLIC && document.documentElement.dataset.kind === "ipad";
+  // The app on Android is the same in this (docs/PUNG-ANDROID.md).
+  const IPAD = !PUBLIC && ["ipad", "android"].includes(document.documentElement.dataset.kind);
   const schwungPage = (x) => `http://${location.hostname}:7700/modules/${encodeURIComponent(x.id)}`;
   // what Pung itself offers on a Move: an instrument of its own, built for the Move and named in the Move's catalog
   // (Vivace). Its row has Install or Update, and Pung Sync puts it among Schwung's instruments (movemodules.go);
   // every other instrument there is Schwung's to install. Once it is there and current, it is a row like any.
   const moveOffers = (x) => MOVE && x.in_catalog && (x.status === "available" || x.status === "update" || (x.job && x.job.state !== "done"));
   // what this deployment is called in a sentence ("on this Push"); the kind the page was served for (deployment.go)
-  const DEPLOY_WORD = { push: "Push", mac: "Mac", pc: "PC", linux: "computer", move: "Move", ipad: "iPad" }[document.documentElement.dataset.kind] || "Pung";
+  const DEPLOY_WORD = { push: "Push", mac: "Mac", pc: "PC", linux: "computer", move: "Move", ipad: "iPad", android: "device" }[document.documentElement.dataset.kind] || "Pung";
   const MOVE_RESTART = "A slot that plays it goes on with the one it loaded. It plays the new one after your Move's next start.";
   // where the catalog and the screens are. On a deployment they are Pung's
   // own, at the root; on pung.live they are beside the page, or - since this
@@ -271,7 +272,7 @@
     if (!d) { s.textContent = ""; return; }
     if (IPAD) {
       const n = (d.modules || []).filter((x) => x.installed).length;
-      s.textContent = `${n} instrument${n === 1 ? "" : "s"} in the Pung app on this iPad · new ones come with updates of the app`;
+      s.textContent = `${n} instrument${n === 1 ? "" : "s"} in the Pung app on this ${HERE} · new ones come with updates of the app`;
       s.title = ""; return;
     }
     if (MOVE) {
@@ -678,8 +679,8 @@
     if (PUBLIC && runsOf(x).length) facts.push(["Runs on", runsOf(x).map((k) => RUNS[k].says).join("; ")]);
     if (MOVE) facts.push(["On this Move", x.installed ? "Schwung plays it. Pung Sync keeps its files and your presets for it in step with your other Pungs."
       : "Not on this Move yet. It is one of Pung's own instruments, built for the Move: Install puts it among Schwung's instruments, and Schwung plays it in its slots."]);
-    if (IPAD) facts.push(["On this iPad", x.installed ? "It comes with the Pung app. A new version arrives with an update of the app, from the App Store."
-      : "Not in the Pung app on an iPad yet."]);
+    if (IPAD) facts.push([`On this ${HERE}`, x.installed ? "It comes with the Pung app. A new version arrives with an update of the app."
+      : `Not in the Pung app on this ${HERE} yet.`]);
     if (MOVE && x.restart) facts.push(["Updated", MOVE_RESTART]);
     else if (PUBLIC && runsOf(x).includes("move")) facts.push(["With a Move", "Presets you save for it on your Move and in Pung move between the two, with Pung Sync for Ableton Move."]);
     else if (!native(x)) facts.push(["Also runs on", "Ableton Move. Presets you save move between the two."]);

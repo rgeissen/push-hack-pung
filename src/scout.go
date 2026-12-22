@@ -67,7 +67,7 @@ var scoutSem = make(chan struct{}, 1) // (a survey runs its children itself)
 
 // scoutExe: the binary a walk runs (tests replace it).
 var scoutExe = func() (string, error) {
-	if onIOS { // (an iPad's process may not start another, and Pung's program there is the whole app: docs/PUNG-IOS.md)
+	if inApp() { // (an iPad's process may not start another, and Pung's program there is the whole app: docs/PUNG-IOS.md)
 		return "", errors.New("an iPad starts no other process")
 	}
 	return os.Executable()
@@ -141,7 +141,7 @@ func (lib *soundLib) scout(d *device, pl presetList, fv *factoryView, key string
 }
 
 func runScoutChild(modulesDir string, job scoutJob) (*scoutResult, error) {
-	if onIOS { // (in the process: an iPad's may not start another, and Pung's program there is the whole app)
+	if inApp() { // (in the process: an iPad's may not start another, and Pung's program there is the whole app)
 		hiddenSlot.Lock()
 		res := scoutInSlot(job, true)
 		hiddenSlot.Unlock()

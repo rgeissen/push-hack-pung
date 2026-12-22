@@ -44,7 +44,7 @@ func TestAnIPadTakesNoPackage(t *testing.T) {
 	onIOS = true
 	defer func() { onIOS = was }()
 	n := &network{}
-	if err := n.get(context.Background(), "00", 1); !errors.Is(err, errIPadTakesNoPackage) {
+	if err := n.get(context.Background(), "00", 1); !errors.Is(err, errAppTakesNoPackage) {
 		t.Fatalf("an iPad asked for a package: %v", err)
 	}
 }

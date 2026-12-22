@@ -4,6 +4,8 @@
 // Pung.app/modules/<kind>/<id>/<file>.so, where the chain host and Pung look. pung_ios_dlopen opens a path that is there
 // (the simulator's tests, a command line) and otherwise the framework that stands for it. Included, on iOS only, by
 // Pung's bridge (the chain host) and by the iOS copy of the chain host, which it gives this dlopen (ios/build-proof.sh).
+// An Android app (PUNG_APK, docs/PUNG-ANDROID.md) has the same rule for another reason: a library is executable only in the
+// app's own library folder, flat and named lib*.so.
 #ifndef PUNG_IOSDL_H
 #define PUNG_IOSDL_H
 #include <dlfcn.h>
@@ -67,10 +69,15 @@ static inline void *pung_ios_dlopen(const char *path_in, int mode) {
     // the app's Frameworks, where the Swift side names them (PUNG_FRAMEWORKS: the instruments run from a mirror in the
     // App Group, src/moduletree.go, whose folder has none); else beside the modules folder, as in the bundle
     const char *fws = getenv("PUNG_FRAMEWORKS");
+#ifdef PUNG_APK
+    // an Android app: its libraries lie flat in its native library folder, each named lib<name>.so (android/embed.py)
+    snprintf(fw, sizeof fw, "%s/lib%s.so", fws ? fws : "", name);
+#else
     if (fws && *fws)
         snprintf(fw, sizeof fw, "%s/%s.framework/%s", fws, name, name);
     else
         snprintf(fw, sizeof fw, "%.*s/Frameworks/%s.framework/%s", (int)(m - path), path, name, name);
+#endif
     return dlopen(fw, mode);
 }
 
