@@ -421,6 +421,11 @@ steps: the listing, the privacy answers, the age rating).
   plugin), and goes to the player's other deployments; never into a stack or a preset. Cost, measured in the simulator
   with a note held: the app 43 % of a core with one strip of Amino, 51 % with seven, its page's process 4 % and 13 %.
   Held by `testAPlayerChoosesTheStrips`.
+- **TestFlight build 13 uploaded (2026-12-21, 22:25 Mac time, 03a4af0)**: the strip in place of the panel's window (cards,
+  row, foot, a picture's points under the finger, Sounds searched from the iPad's keyboard), the list of chains that
+  folds, several strips of one instrument, the light with original or light faceplates, the notice of what is new, the
+  opening screen's line as wide as the logo. Before it: 20 of 20 UI tests in the simulator, the host test held.
+  Next is 14.
 - **The strips in the light (2026-12-22).** They follow System, Light, Dark at once; a faceplate as its maker drew it, or
   light too, in the Appearance menu ("Original faceplates" to begin with; the owner: "keep that
   optional ... with the mode itself"), kept with the mode for the app and every Pung Rack in a host
