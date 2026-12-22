@@ -283,15 +283,7 @@ var pageGateEvery = 15 * time.Second
 // homeAddrs: this machine's own addresses within the home networks it is on now
 var homeAddrs = func(ranges []*net.IPNet) []string {
 	var out []string
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return nil
-	}
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.IsLoopback() {
-			continue
-		}
+	for _, n := range machineNets() {
 		for _, r := range ranges {
 			if r.Contains(n.IP) {
 				out = append(out, n.IP.String())

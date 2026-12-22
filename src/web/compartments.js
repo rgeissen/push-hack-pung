@@ -80,7 +80,7 @@
 
   const root = document.getElementById("compartments"); // the page itself (compartments.html: an app's popover)
   if (!root) return;
-  if (location.protocol === "pung:") document.documentElement.classList.add("inapp");
+  if ((location.protocol === "pung:" || window.PungInApp)) document.documentElement.classList.add("inapp");
   (async () => {
     const dev = await window.PungWindow.find({ id: "", n: new URLSearchParams(location.search).get("n") });
     const app = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.strips;

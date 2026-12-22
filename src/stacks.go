@@ -611,7 +611,7 @@ func (h *Host) stackOfDevice(d *device, carry bool) (*stackDoc, error) {
 	if st.Name == "" {
 		st.Name = d.c.Name
 	}
-	host, _ := os.Hostname()
+	host, _ := hostName()
 	st.MadeOn = h.madeOnHere(host)
 	// what its sound was loaded from, where that was brought in: the stack stays with its player as the preset does
 	// (origin.go)

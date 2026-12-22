@@ -20,7 +20,6 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
@@ -166,7 +165,7 @@ func (h *Host) setStackOf(carry bool) (*setStack, error) {
 	if onMove { // (a Move's project is Schwung's Set: schwungslots.go)
 		return h.schwungSetStack(schwungHomeDir, carry)
 	}
-	host, _ := os.Hostname()
+	host, _ := hostName()
 	st := &setStack{Format: setStackFormat, Host: map[string]string{"kind": "live"},
 		MadeOn: h.madeOnHere(host),
 		Taken:  time.Now().UTC().Format(time.RFC3339), Entries: []stackEntry{}}

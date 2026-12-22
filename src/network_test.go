@@ -959,6 +959,9 @@ func (d *standInDirectory) serve() *httptest.Server {
 // A seeder, a member with an old pack and a member with none: the pack and
 // the packages find their way to both, in any order, with no https at all.
 func TestTheNetworkCarriesModulesEndToEnd(t *testing.T) {
+	if inApp() {
+		t.Skip("an app takes no package: its instruments come with it (errAppTakesNoPackage)")
+	}
 	netWorld(t)
 	dir := newStandInDirectory(t)
 	srv := dir.serve()

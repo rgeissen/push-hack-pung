@@ -1,4 +1,4 @@
-//go:build !darwin && !windows && !desktop
+//go:build !darwin && !windows && !desktop && !apk
 
 package main
 

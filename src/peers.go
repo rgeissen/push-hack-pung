@@ -434,7 +434,7 @@ func validFingerprint(id string) bool {
 // Push's: a Pung before 0.10.1 made a PC a Push, and one before the Move was a kind made a Move one; each
 // deployment puts its own entry right (ownKindLocked), and the others take that.
 // (a Pung older than a kind takes its entries for a Push's, in what it shows; the entry stays the deployment's own word)
-var knownKinds = map[string]string{"push": "Push", "mac": "Mac", "pc": "PC", "move": "Move", "linux": "Linux"}
+var knownKinds = map[string]string{"push": "Push", "mac": "Mac", "pc": "PC", "move": "Move", "linux": "Linux", "ipad": "iPad", "android": "Android"}
 
 // cleanPeer: a roster's entry, as far as Pung goes by it
 func cleanPeer(p peer) (peer, error) {
@@ -545,7 +545,7 @@ func loadPeerSet(dataDir string, port int) (*peerSet, error) {
 
 // machineName: this machine as its player would name it
 var machineName = func() string {
-	n, _ := os.Hostname()
+	n, _ := hostName()
 	n = strings.TrimSuffix(n, ".local")
 	if n == "" || n == "localhost" {
 		n = here.Name

@@ -71,7 +71,7 @@
     const base = `/api/devices/${dev.n}/window`;
     const stats = { drawn: 0, frames: 0, ms: 0, sent: 0, errors: 0, scale: 0 };
     if (page) window.pungWindow = stats;
-    if (app && R.look === "strip") document.documentElement.classList.add("strip", location.protocol === "pung:" ? "inapp" : "window");
+    if (app && R.look === "strip") document.documentElement.classList.add("strip", (location.protocol === "pung:" || window.PungInApp) ? "inapp" : "window");
     let dead = false;
 
     // ---- the picture: the latest frame, at the box's size times the display's density

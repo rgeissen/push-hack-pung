@@ -12,7 +12,7 @@
 (function () {
   "use strict";
   // MAC: this Pung runs on a computer, a Mac, a PC or a Linux computer (web.go says so in the page it serves): there is no Push to name or to turn
-  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc" || ON === "linux" || ON === "ipad";
+  const ON = document.documentElement.dataset.kind, MAC = ON === "mac" || ON === "pc" || ON === "linux" || ON === "ipad" || ON === "android";
   // the Pung app on an iPad shows this page as its sections (Live, Instruments, Presets, Stacks, Setup) beside its own
   // native Rack: the same page every Pung has, with no bar of its own there (the app's tabs are it), and joining an
   // account by the app's own sign-in (docs/PUNG-IOS.md, 5a). The app says so by the message handler it gives the page.
@@ -20,7 +20,7 @@
   const toApp = (m) => { try { window.webkit.messageHandlers.pungApp.postMessage(m); } catch (e) { /* not in the app */ } };
   if (APP) document.documentElement.classList.add("in-app");
   // HERE: the computer's name in a sentence ("this Mac", "this PC", "this Linux computer"), and in the page's .here-name
-  const HERE = ON === "pc" ? "PC" : ON === "linux" ? "Linux computer" : ON === "ipad" ? "iPad" : "Mac";
+  const HERE = ON === "pc" ? "PC" : ON === "linux" ? "Linux computer" : ON === "ipad" ? "iPad" : ON === "android" ? "device" : "Mac";
   document.querySelectorAll(".here-name").forEach((e) => (e.textContent = HERE));
   // WHAT: this deployment in a sentence ("this Push", "this Move", "this Mac")
   const WHAT = MAC ? HERE : ON === "move" ? "Move" : "Push";
@@ -238,7 +238,8 @@
     const load = e.budget_us ? Math.round((e.avg_us / e.budget_us) * 100) : 0;
     $("health").innerHTML =
       `<span class="row"><i class="led on"></i>${ON === "move" ? "Pung Sync running" : "Pung running"}</span>` +
-      (() => { const k = ON === "move" ? (window.PungLiveCount || 0) : n; // (a Move: Schwung's slots, movelive.js)
+      (() => { if (ON === "android") return ""; // (no Live there: the app is the Rack)
+        const k = ON === "move" ? (window.PungLiveCount || 0) : n; // (a Move: Schwung's slots, movelive.js)
         return `<span class="row"><i class="led ${k ? "on" : ""}"></i>${k ? k + " device" + (k > 1 ? "s" : "") + " in Live" : "No device in Live"}</span>`; })() +
       (load ? `<span class="row"><i class="led ${load > 80 ? "warn" : "on"}"></i>Engine ${load}%</span>` : "");
     // the section is called Live everywhere, and a green dot says something
@@ -330,7 +331,7 @@
       ? [["Version", st.version || "?"], ["Plays the instruments", "Schwung"], ["Web page", location.host]]
       : [
           ["Version", st.version || "?"],
-          ["Devices in Live", String(state.devices.length)],
+          [ON === "android" ? "Devices in the Rack" : "Devices in Live", String(state.devices.length)],
           ["Audio", e.rate ? `${e.rate} Hz, ${e.period} frames a block` : "?"],
           ["Web page", location.host],
         ];

@@ -1,8 +1,9 @@
-//go:build ios
+//go:build ios || apk
 
 package main
 
-// pungios.go: Pung as a library inside an iPad's process (docs/PUNG-IOS.md): the app and the Pung Rack's AUv3 extension
+// pungapp.go: Pung as a library inside an app's process: an Android app's (docs/PUNG-ANDROID.md; -buildmode=c-shared, called
+// through JNI) and an iPad's (docs/PUNG-IOS.md), where the app and the Pung Rack's AUv3 extension
 // link Pung (go build -buildmode=c-archive) and start it with PungRun, as a Mac's launch agent starts the program.
 // The Rack is then played by the host through pung_host_render and pung_host_midi (rackaudio_host.c).
 
@@ -30,10 +31,14 @@ var runOnce sync.Once
 func PungRun(args *C.char) {
 	a := C.GoString(args)
 	runOnce.Do(func() {
+		beforeMain()
 		os.Args = append([]string{"pung"}, strings.Split(a, "\x1f")...)
 		go main()
 	})
 }
+
+// beforeMain: what an app has to settle before Pung reads anything (place_apk.go)
+var beforeMain = func() {}
 
 // PungServeStart: a request from one of this process's web views (pung://, ios/shared/PungScheme.swift), answered by
 // Pung's own handlers with no socket (inproc.go). target is the path with its query; body may be NULL. Returns the

@@ -29,6 +29,8 @@
     lib: ["Every preset of yours, by instrument and bank.",
       "Every preset and collection players share. Bring in one, a whole bank or a collection."],
   };
+  // (the Pung app on Android: its instruments come with it, all of them)
+  if (document.documentElement.dataset.kind === "android") SAYS.mod[1] = "Every instrument in the network. Those in the app play here.";
   const KIND = { mod: "module", stk: "stack", lib: "preset" };
   const S = { mod: "global", stk: "local", lib: "local" };
 

@@ -1,8 +1,8 @@
-//go:build ios
+//go:build ios || apk
 
 package main
 
-// rack_audio_ios.go: on an iPad the Rack's audio device is its host (rackaudio_host.c): one device that is always
+// rack_audio_app.go: inside an app (on Android the app's AAudio stream calls it, android/app/src/main/cpp): on an iPad the Rack's audio device is its host (rackaudio_host.c): one device that is always
 // there, named after what it is, at the host's rate; the host's MIDI is one source, always on.
 
 /*

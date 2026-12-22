@@ -11,7 +11,6 @@ package main
 // request, and a first request measures for a third of a second.
 
 import (
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -180,16 +179,9 @@ func osRelease() (name, version string) {
 // addresses: where this device answers on its networks (IPv4, not itself)
 func addresses() []string {
 	var out []string
-	ifs, _ := net.Interfaces()
-	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		as, _ := i.Addrs()
-		for _, a := range as {
-			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
-				out = append(out, n.IP.String())
-			}
+	for _, n := range machineNets() {
+		if n.IP.To4() != nil {
+			out = append(out, n.IP.String())
 		}
 	}
 	return out

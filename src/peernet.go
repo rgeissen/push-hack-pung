@@ -235,20 +235,12 @@ const sweepEvery = 10 * time.Minute
 // enough to ask every machine (up to 1022 of them)
 var sweepNets = func() []*net.IPNet {
 	var out []*net.IPNet
-	ifs, _ := net.Interfaces()
-	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+	for _, n := range machineNets() {
+		if n.IP.To4() == nil || !n.IP.IsPrivate() {
 			continue
 		}
-		as, _ := i.Addrs()
-		for _, a := range as {
-			n, ok := a.(*net.IPNet)
-			if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
-				continue
-			}
-			if ones, bits := n.Mask.Size(); bits == 32 && ones >= 22 {
-				out = append(out, n)
-			}
+		if ones, bits := n.Mask.Size(); bits == 32 && ones >= 22 {
+			out = append(out, n)
 		}
 	}
 	return out

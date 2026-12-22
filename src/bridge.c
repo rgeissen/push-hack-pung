@@ -27,11 +27,11 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
-#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
-#define PUNG_ON_IOS 1
+#if (defined(TARGET_OS_IOS) && TARGET_OS_IOS) || defined(PUNG_APK)
+#define PUNG_IN_APP 1
 #include "iosdl.h"
 #else
-#define PUNG_ON_IOS 0
+#define PUNG_IN_APP 0
 #endif
 
 /* Move's SPI mailbox layout, as modules expect it (CLAUDE.md, SPI Protocol):
@@ -211,8 +211,8 @@ int sb_init(const char *chain_dir) {
     char path[1200];
     snprintf(g_chain_dir, sizeof g_chain_dir, "%s", chain_dir);
     snprintf(path, sizeof path, "%s/dsp.so", chain_dir);
-#if PUNG_ON_IOS
-    g_lib = pung_ios_dlopen(path, RTLD_NOW | RTLD_LOCAL); /* (the app's framework for it: iosdl.h) */
+#if PUNG_IN_APP
+    g_lib = pung_ios_dlopen(path, RTLD_NOW | RTLD_LOCAL); /* (the app's library for it: iosdl.h) */
 #else
     g_lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
 #endif

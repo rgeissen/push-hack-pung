@@ -1,8 +1,8 @@
-//go:build ios
+//go:build ios || apk
 
 package main
 
-// screen_ios.go: on an iPad a process may not start another (the app's and the AUv3's sandbox), so Pung probes its
+// screen_app.go: inside an app (an iPad's; an Android one, where Pung's own program is a library and cannot be run): on an iPad a process may not start another (the app's and the AUv3's sandbox), so Pung probes its
 // instruments in its own process, one at a time. The instruments are built into the app and checked when it is built
 // (docs/PUNG-IOS.md): what the separate process guards against elsewhere, a module that crashes Pung, is caught there.
 

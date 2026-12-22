@@ -262,17 +262,9 @@ func ownRanges() []*net.IPNet {
 		return ownRangesV
 	}
 	var out []*net.IPNet
-	if ifs, err := net.Interfaces(); err == nil {
-		for _, i := range ifs {
-			addrs, err := i.Addrs()
-			if err != nil {
-				continue
-			}
-			for _, a := range addrs {
-				if n, ok := a.(*net.IPNet); ok && n.IP.IsPrivate() {
-					out = append(out, n)
-				}
-			}
+	for _, n := range machineNets() {
+		if n.IP.IsPrivate() {
+			out = append(out, n)
 		}
 	}
 	ownRangesAt, ownRangesV = time.Now(), out
