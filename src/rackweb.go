@@ -64,6 +64,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 			CreditNote string   `json:"credit_note,omitempty"`
 			Version    string   `json:"version,omitempty"`
 			License    string   `json:"license,omitempty"`
+			Page       bool     `json:"page,omitempty"`
 		}
 		seen := map[string]bool{}
 		var out []mod
@@ -89,7 +90,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 		for i := range out {
 			if s, ok := makers[out[i].Module]; ok {
 				o := &out[i]
-				o.Maker, o.Credits, o.CreditNote, o.Version, o.License = s.madeBy(), s.Credits, s.CreditNote, s.Version, s.License
+				o.Maker, o.Credits, o.CreditNote, o.Version, o.License, o.Page = s.madeBy(), s.Credits, s.CreditNote, s.Version, s.License, s.Page
 			}
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

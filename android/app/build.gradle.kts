@@ -9,6 +9,9 @@ plugins {
 // what android/embed.py laid out: lib/ (Pung and every instrument's code) and assets/shipped.zip
 val embedded = rootProject.file("../build/android/embed")
 
+// Google Play's upload key: the owner's, in no repository (docs/PUNG-ANDROID.md, "Google Play"). Without it a release is not signed.
+val uploadKey = File(System.getenv("PUNG_UPLOAD_KEY") ?: (System.getProperty("user.home") + "/.config/pung/android"))
+
 android {
     namespace = "live.pung.android"
     compileSdk = 36
@@ -16,7 +19,7 @@ android {
         applicationId = "live.pung.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
+        versionCode = rootProject.file("BUILD_NUMBER").readText().trim().toInt()   // (raised for every upload)
         versionName = rootProject.file("../VERSION").readText().trim()
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -27,7 +30,10 @@ android {
     androidResources { noCompress += "zip" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    signingConfigs { if (uploadKey.resolve("upload.jks").exists()) create("upload") {
+        storeFile = uploadKey.resolve("upload.jks"); storePassword = uploadKey.resolve("upload.pass").readText(); keyAlias = "pung-upload"; keyPassword = storePassword
+    } }
+    buildTypes { release { signingConfig = signingConfigs.findByName("upload"); isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
     testOptions { unitTests { isIncludeAndroidResources = true; all { t ->
         t.maxHeapSize = "1536m"
         t.systemProperty("maven.repo.local", rootProject.file("../build/android/m2").path)   // (Robolectric's Android goes with the build, not into the home folder)

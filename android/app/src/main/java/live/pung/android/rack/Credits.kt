@@ -73,6 +73,7 @@ fun CreditLine(m: RackModule?, modifier: Modifier = Modifier) {
 fun CreditSheet(m: RackModule, close: () -> Unit) {
     val l = look; val ctx = LocalContext.current
     val rule: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(l.line)) }
+    val leave = { to: Uri -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; Unit }
     PungSheet(m.name, close, width = 460.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             for ((role, says) in listOf("created" to "Created by", "brought" to "Brought over by", "refined" to "Refined by", "interface" to "Screens by")) {
@@ -81,9 +82,7 @@ fun CreditSheet(m: RackModule, close: () -> Unit) {
                     who.forEachIndexed { i, c ->
                         if (i > 0) rule()
                         val at = Uri.parse("https://pung.live/maker.html").buildUpon().appendQueryParameter("m", c.name).build()
-                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).press("Opens their page on pung.live") {
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, at).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        }.semantics(mergeDescendants = true) { }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).press("Opens their page on pung.live") { leave(at) }.semantics(mergeDescendants = true) { }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Say(c.name, Type.headline, l.fg)
                                 if (role == "created" && !c.of.isNullOrEmpty()) Say(c.of, Type.footnote, l.muted)
@@ -102,6 +101,12 @@ fun CreditSheet(m: RackModule, close: () -> Unit) {
                 facts.forEachIndexed { i, (k, v) ->
                     if (i > 0) rule()
                     Row(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp)) { Say(k, modifier = Modifier.weight(1f)); Say(v ?: "", Type.body, l.muted) }
+                }
+                if (m.page) {
+                    rule()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).press("Opens its page on pung.live") { leave(Uri.parse("https://pung.live/instruments/${m.module}/")) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Say("Licence and source code", Type.body, l.fg, Modifier.weight(1f)); Sym(Icons.AutoMirrored.Outlined.KeyboardArrowRight, 20.dp, l.muted)
+                    }
                 }
             }
         }

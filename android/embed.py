@@ -17,7 +17,7 @@ With PUNG_BASE_LIB=<dir>, Pung's own libraries (android/build-engine.sh) go besi
 A module in a later folder replaces the same one of an earlier. Two names that fall together are refused. Files are
 hard-linked where they can be (the pack is 300 MB), so never write into <out>.
 """
-import json, os, re, shutil, sys, zipfile
+import json, os, re, shutil, subprocess, sys, zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -154,6 +154,7 @@ def main():
             shutil.copytree(os.path.join(sd, i), os.path.join(shipped, "screens", i))
         os.makedirs(os.path.join(shipped, "screens"), exist_ok=True)
         json.dump(idx, open(os.path.join(shipped, "screens", "index.json"), "w"), indent=1)
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "app-licences.py"), shipped], check=True)
     if os.environ.get("PUNG_BASE_LIB"):
         for f in sorted(os.listdir(os.environ["PUNG_BASE_LIB"])):
             if f.endswith(".so"):

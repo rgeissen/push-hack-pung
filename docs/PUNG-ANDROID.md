@@ -162,3 +162,21 @@ views are open to Chrome's tools (`adb forward tcp:9333 localabstract:webview_de
   window made anew; the bar of sections was gone after a change of appearance.
 - **Run in background** (Setup, off): a window that is left lets the Rack fall silent; switched on, `PlayingService` keeps it
   sounding with its notice. An app that plays the Rack over MIDI keeps it sounding either way.
+
+## Google Play (prepared 2026-12-22, on the owner's word; the account is not opened yet)
+
+- **The upload key** is the owner's: `~/.config/pung/android/upload.jks` with its password in `upload.pass` beside it, in no
+  repository. Google keeps the key the app itself is signed with (Play App Signing); this one only says who uploads, and Google
+  resets it if it is lost. Back it up with the pack's key all the same.
+- **`android/build.sh play engine`** makes `build/android/Pung-play.aab` (what Google Play takes) and `Pung-release.apk` (the same
+  app, to try first). **Raise `android/BUILD_NUMBER` for every upload.** What a phone downloads: 199 MB (the base may be 500;
+  above 200 Google tells players on a mobile connection).
+- **Tried as Google Play delivers it**: bundletool's pieces for a Pixel put on the emulator (Android 15): a start in 1.0 s, 143
+  instruments, a chord, the list of compartments, the sounds, saving, the pages, light and dark, the links out, the rack there
+  after a forced stop; no crash. A real phone has not had this build.
+- **The licences go with the app** (`scripts/app-licences.py`, the iPad's too): each instrument's texts and where its source is,
+  Pung's own under `licences/`; the credits sheet leads to the instrument's page on pung.live for the source code.
+- **The way**: the owner opens the account (25 US dollars, an identity check), makes the app `live.pung.android`, starts an
+  *internal test* (up to 100 people by mail address, no finished listing needed) and uploads the bundle. Public later: a personal
+  account must first run a closed test with 12 people for 14 days. The build from Google Play does not install over the test app
+  (another key): that one is removed first.

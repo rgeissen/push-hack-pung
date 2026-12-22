@@ -93,6 +93,13 @@ struct CreditSheet: View {
                 Section {
                     if let l = module.license, !l.isEmpty { LabeledContent("Licence", value: l) }
                     if let v = module.version, !v.isEmpty { LabeledContent("Version", value: v) }
+                    if module.page == true, let url = URL(string: "https://pung.live/instruments/\(module.module)/") {
+                        if Self.mayLeave {
+                            Button { openURL(url) } label: {
+                                HStack { Text("Licence and source code").foregroundStyle(RackLook.fg); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(RackLook.muted).accessibilityHidden(true) }.contentShape(Rectangle())
+                            }.accessibilityHint("Opens its page on pung.live.")
+                        } else { Text("Licence and source code: \(url.absoluteString)").font(.footnote).textSelection(.enabled) }
+                    }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let n = module.creditNote, !n.isEmpty { Text("It stands \(n).") }

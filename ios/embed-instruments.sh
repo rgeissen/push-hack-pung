@@ -104,4 +104,5 @@ print("screen files: %d, pictures: %d of %d instruments" % (ov, len(mine), len(i
 if len(mine) < len(ids):
     print("warning: no pictures for %s (make screens in core)" % ", ".join(sorted(ids - set(mine))))
 PY
+python3 "$PROJECT_DIR/../scripts/app-licences.py" "$APP" || exit 1
 echo "instruments embedded: $(ls "$F" | grep -c '^PM_') frameworks"

@@ -50,7 +50,8 @@ data class Played(val n: Long, val key: Int)
 
 /** credits: who did what for it (Credits.kt); maker: the same in a line, for one whose credits nobody knows */
 data class RackModule(val module: String, val name: String, val kind: String, val tags: String?, val maker: String?,
-                      val credits: List<RackCredit> = emptyList(), val creditNote: String? = null, val version: String? = null, val license: String? = null) {
+                      val credits: List<RackCredit> = emptyList(), val creditNote: String? = null, val version: String? = null, val license: String? = null,
+                      /** pung.live has a page of it, with its licence and its source code */ val page: Boolean = false) {
     val id: String get() = "$module/$kind"
 }
 
@@ -78,7 +79,7 @@ internal object RackJson {
 
     fun module(o: JSONObject) = RackModule(o.optString("module"), o.optString("name"), o.optString("kind"), o.str("tags"), o.str("maker"),
         o.optJSONArray("credits").each { c -> RackCredit(c.optString("name"), c.optJSONArray("roles")?.let { r -> List(r.length()) { r.optString(it) } } ?: emptyList(), c.str("of")) },
-        o.str("credit_note"), o.str("version"), o.str("license"))
+        o.str("credit_note"), o.str("version"), o.str("license"), o.optBoolean("page"))
 }
 
 @Stable

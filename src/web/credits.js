@@ -101,9 +101,12 @@
     const lic = x.license && x.license.spdx ? x.license.spdx : typeof x.license === "string" ? x.license : "";
     const d = box("cr-sheet" + (back ? " cr-back" : ""), "Who made " + (x.name || x.id)), t = thanks(x);
     d.innerHTML = `<header><div><h2>${esc(x.name || x.id)}</h2><p>${[lic, x.version ? "version " + String(x.version).replace(/^v/, "") : ""].filter(Boolean).map(esc).join(" · ")}</p></div>${X}</header>
-      ${roles(x)}${x.credit_note ? `<p class="cr-note">It stands ${esc(x.credit_note)}.</p>` : ""}${t ? `<p class="cr-note">${t}</p>` : ""}`;
+      ${roles(x)}${x.credit_note ? `<p class="cr-note">It stands ${esc(x.credit_note)}.</p>` : ""}${t ? `<p class="cr-note">${t}</p>` : ""}${pageOf(x)}`;
     show();
   }
+
+  // its page on pung.live: its licence and its source code (an app carries no catalog that would name them)
+  const pageOf = (x) => (x.page || data().creditsAt ? `<p class="cr-note"><a href="${esc((data().creditsAt || "https://pung.live/modules/catalog.json").replace(/modules\/catalog\.json$/, "instruments/") + encodeURIComponent(x.id))}/"${away()}>Licence and source code</a></p>` : "");
 
   // people: [{name, does: {created: [instrument]}}], by name
   function people(all) {

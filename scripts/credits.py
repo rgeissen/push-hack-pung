@@ -231,12 +231,14 @@ def carried(c, entries):
 
 def index_of(entries, c=None):
     """what Pung carries of the credits (src/credits.go): one line an instrument, so a change reads as one"""
-    rows = []
+    rows, public = [], {e["id"] for e in entries}
     for e in sorted(entries + carried(c or Credits(), entries), key=lambda e: e["id"]):
         row = {"id": e["id"], "name": e.get("name") or e["id"], "component_type": e.get("component_type", ""), "author": e.get("author") or "",
                "license": (e.get("license") or {}).get("spdx", ""), "credits": e["credits"]}
         if e.get("credit_note"):
             row["credit_note"] = e["credit_note"]
+        if e["id"] in public:
+            row["page"] = True  # (it has a page on pung.live, with its licence and its source code)
         rows.append("  " + json.dumps(row, ensure_ascii=False))
     return '{\n "about": "Written by scripts/credits.py --index from the catalog: never by hand.",\n "instruments": [\n' + ",\n".join(rows) + "\n ]\n}\n"
 

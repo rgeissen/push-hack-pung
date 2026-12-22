@@ -75,6 +75,7 @@ struct RackModule: Decodable, Identifiable, Hashable {
     let creditNote: String?
     let version: String?
     let license: String?
+    let page: Bool?             // pung.live has a page of it, with its licence and its source code
     var id: String { module + "/" + kind }
 }
 

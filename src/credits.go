@@ -104,6 +104,7 @@ type creditSheet struct {
 	Credits    []credit `json:"credits,omitempty"`
 	CreditNote string   `json:"credit_note,omitempty"`
 	Here       bool     `json:"here,omitempty"` // it is installed
+	Page       bool     `json:"page,omitempty"` // pung.live has a page of it, with its licence and its source code
 }
 
 //go:embed credits-index.json
@@ -149,7 +150,7 @@ func (mm *modMgr) creditsOf(m ModuleInfo) creditSheet {
 		known, ok = creditsBook()[m.ID]
 	}
 	if ok && len(known.Credits) > 0 {
-		s.Author, s.Credits, s.CreditNote = known.Author, known.Credits, known.CreditNote
+		s.Author, s.Credits, s.CreditNote, s.Page = known.Author, known.Credits, known.CreditNote, known.Page
 		if known.License != "" {
 			s.License = known.License
 		}
@@ -159,7 +160,7 @@ func (mm *modMgr) creditsOf(m ModuleInfo) creditSheet {
 
 func (e catalogEntry) sheet() creditSheet {
 	e = e.credited()
-	return creditSheet{ID: e.ID, Name: e.Name, Kind: e.ComponentType, License: e.License.SPDX, Author: e.Author, Credits: e.Credits, CreditNote: e.CreditNote}
+	return creditSheet{ID: e.ID, Name: e.Name, Kind: e.ComponentType, License: e.License.SPDX, Author: e.Author, Credits: e.Credits, CreditNote: e.CreditNote, Page: creditsBook()[e.ID].Page}
 }
 
 // credited: an entry of a catalog from before the credits says what the index built into Pung says of it
