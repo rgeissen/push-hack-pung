@@ -483,6 +483,13 @@
         <p><a class="btn" id="report-btn" href="/api/report" download>Save a report for help</a></p>
         <p class="note">A text file of how Pung, Live<span class="on-push"> and the Push</span> stand, with Pung's latest log lines, to send when you ask for help. Nothing private is in it: no keys, no account, no names, and addresses are shortened.</p>
       </section>
+      <!-- everybody whose work is in this Pung (credits.js): searchable, and there without a network -->
+      <section class="card" aria-labelledby="ack-title">
+        <p class="kicker">Thank you</p>
+        <h2 id="ack-title">Acknowledgments</h2>
+        <p class="note">Everyone whose work is in this Pung: who created an instrument, who brought it over, who refined it and who designed its screens.</p>
+        <p><button type="button" class="btn" data-cr-everybody>See everyone</button></p>
+      </section>
       <section class="card not-ipad not-move" aria-labelledby="how-title">
         <p class="kicker">How it fits together</p>
         <h2 id="how-title">Pung devices are Live devices</h2>
@@ -602,6 +609,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/visuals.js"></script>
 <script src="/files.js"></script>
+<script src="/credits.js"></script>
 <script src="/app.js"></script>
 <script src="/wait.js"></script>
 <script src="/player.js"></script>

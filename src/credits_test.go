@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -23,13 +25,13 @@ func TestAnInstrumentsMakersComeFromTheCatalogsCredits(t *testing.T) {
 		}
 	}
 	mm := &modMgr{cat: &catalogDoc{Modules: []catalogEntry{{ID: "a", Author: "line", Credits: []credit{{Name: "A", Roles: []string{roleCreated}}}}}}}
-	if got := mm.madeBy("a", "its own word"); got != "A" {
+	if got := mm.madeBy(ModuleInfo{ID: "a", Author: "its own word"}); got != "A" {
 		t.Errorf("an instrument of the catalog: %q", got)
 	}
-	if got := mm.madeBy("by-hand", "its own word"); got != "its own word" {
+	if got := mm.madeBy(ModuleInfo{ID: "by-hand", Author: "its own word"}); got != "its own word" {
 		t.Errorf("one the catalog does not know: %q", got)
 	}
-	if got := (*modMgr)(nil).madeBy("a", "its own word"); got != "its own word" {
+	if got := (*modMgr)(nil).madeBy(ModuleInfo{ID: "a", Author: "its own word"}); got != "its own word" {
 		t.Errorf("no catalog at all: %q", got)
 	}
 }
@@ -48,5 +50,70 @@ func TestAnInstrumentIsFoundByEachOfItsMakers(t *testing.T) {
 	all := d.h.netw.browse(browseWant{Kind: "module"})
 	if len(all.Makers) != 2 {
 		t.Errorf("the makers to choose from: %+v", all.Makers)
+	}
+}
+
+// With no catalog at all (an iPad, an Android device) an instrument Pung knows still names its makers: the index built
+// into Pung says who. One nobody knows says it itself, in its module.json, or keeps its author line.
+func TestTheMakersAreNamedWithoutACatalog(t *testing.T) {
+	var none *modMgr
+	if got := none.madeBy(ModuleInfo{ID: "braids", Author: "Emilie Gillet (port: charlesvestal)"}); got != "Emilie Gillet · brought over by Charles Vestal" {
+		t.Errorf("one the index knows: %q", got)
+	}
+	own := []credit{{Name: "Somebody", Roles: []string{roleCreated}}}
+	if got := none.madeBy(ModuleInfo{ID: "by-hand", Author: "a line", Credits: own}); got != "Somebody" {
+		t.Errorf("one that says it itself: %q", got)
+	}
+	for _, bad := range []string{`"thanks to all"`, `[{"name":"X"}]`, `{"name":"X"}`, ``} {
+		if got := creditsSaid(json.RawMessage(bad)); got != nil {
+			t.Errorf("%s is no credit: %+v", bad, got)
+		}
+	}
+	// a catalog from before the credits
+	mm := &modMgr{cat: &catalogDoc{Modules: []catalogEntry{{ID: "braids", Author: "Emilie Gillet (port: charlesvestal)"}}}}
+	if got := mm.creditsOf(ModuleInfo{ID: "braids"}); len(got.Credits) < 2 {
+		t.Errorf("a catalog from before: %+v", got)
+	}
+}
+
+// The index has every instrument a published Set may name, and a licence and somebody's name for each.
+func TestTheCreditsIndexIsWhole(t *testing.T) {
+	book := creditsBook()
+	if len(book) < 140 {
+		t.Fatalf("%d instruments in it", len(book))
+	}
+	var reg struct {
+		Modules map[string]json.RawMessage `json:"modules"`
+	}
+	if err := json.Unmarshal(registryRaw, &reg); err != nil {
+		t.Fatal(err)
+	}
+	for id := range reg.Modules {
+		s, ok := book[id]
+		if !ok {
+			t.Errorf("%s: not in src/credits-index.json (scripts/credits.py --index build/catalog)", id)
+			continue
+		}
+		if s.madeBy() == "" || s.Name == "" || s.License == "" {
+			t.Errorf("%s: made by %q, named %q, under %q", id, s.madeBy(), s.Name, s.License)
+		}
+	}
+}
+
+// Everybody whose work is in this Pung: what is installed and what its catalog offers, each once.
+func TestTheAcknowledgmentsNameEverybody(t *testing.T) {
+	dir := t.TempDir()
+	mod := filepath.Join(dir, "sound_generators", "braids")
+	if err := os.MkdirAll(mod, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mod, "module.json"), []byte(`{"id":"braids","name":"Braids","version":"1.2.3","author":"x","credits":"another shape"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := &Host{modulesDir: dir}
+	h.mods = &modMgr{h: h, cat: &catalogDoc{Modules: []catalogEntry{{ID: "braids", Name: "Braids"}, {ID: "surge", Name: "Surge XT"}}}}
+	got := h.credits()
+	if len(got) != 2 || got[0].ID != "braids" || !got[0].Here || got[0].Version != "1.2.3" || got[1].ID != "surge" || got[1].Here || len(got[1].Credits) == 0 {
+		t.Fatalf("%+v", got)
 	}
 }

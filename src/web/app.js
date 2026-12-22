@@ -491,7 +491,7 @@
       ? (own ? `<span class="origin pung" title="Written for Pung alone">Pung native</span>` : "") +
         (d.surface_app ? `<span class="surface-kind${d.surface_app_installed ? "" : " missing"}" title="${d.surface_app_installed ? "On the Push, opening this device hands the screen, pads and buttons to the " + esc(d.surface_app) + " app" : "Its surface on the Push is the " + esc(d.surface_app) + " app, which is not installed: Pung's own view opens"}">Takeover</span>` : "") +
         `<span>${esc(info.module)}${d.version ? " · v" + esc(String(d.version).replace(/^v/, "")) : ""}</span>` +
-        (d.author ? `<span>${esc(d.author)}</span>` : "")
+        (window.PungCredits ? PungCredits.of(info.module, "unit-by") : d.author ? `<span>${esc(d.author)}</span>` : "")
       : "";
     const body = $("panel-body");
     body.innerHTML = "";

@@ -453,28 +453,14 @@
   // the category's name, as the catalogues and Pung's site name it
   // Who made it, each in their roles, is the catalog's word (scripts/credits.py, "credits"): never read out of the
   // author line here. The line stands as it is where a catalog says no credits (one from before, a hand install).
-  const inRole = (x, role) => (x.credits || []).filter((c) => (c.roles || []).includes(role));
   // On pung.live every maker named is a link to their page there (the owner, 2026-12-17: "on all the assets in the
   // player pages for instruments, presets, stacks i must be able to link to the makers page"). A deployment's own page
   // has no makers' pages: the names alone.
   const MAKERS_AT = String((document.body && document.body.dataset.makers) || "");
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const maker = (n) => (MAKERS_AT ? `<a class="maker" href="${esc(MAKERS_AT + encodeURIComponent(n))}"><b>${esc(n)}</b></a>` : `<b>${esc(n)}</b>`);
-  // a card names who made it and who brought it over; its sheet (all) also who refined it and who designed its
-  // screens, and what of it is whose. The same reading as build.py's maker_links: change one, change both.
-  function whoMade(x, all) {
-    const made = inRole(x, "created"), port = inRole(x, "brought").filter((c) => !made.includes(c));
-    if (!made.length && !port.length) return x.author ? `<b>${esc(x.author)}</b>` : "";
-    const say = (cs) => cs.map((c) => maker(c.name) + (all && c.of ? ` (${esc(c.of)})` : "")).join(", ");
-    let s = say(made.length ? made : port) + (x.credit_note ? ", " + esc(x.credit_note) : "");
-    if (made.length && port.length) s += (native(x) ? " · a Pung instrument by " : " · brought over by ") + say(port);
-    if (all) [["refined", "refined by"], ["interface", "interface by"]].forEach(([r, w]) => {
-      const cs = inRole(x, r);
-      if (cs.length) s += ` · ${w} ${cs.map((c) => maker(c.name)).join(", ")}`;
-    });
-    return s;
-  }
-  const byLine = (x, all) => { const w = whoMade(x, all); return w ? "by " + w : ""; };
+  // a card names who made it and who brought it over (credits.js: the same line wherever an instrument is shown); its
+  // sheet says everybody, by what they did.
+  const byLine = (x) => (window.PungCredits ? PungCredits.line(x, !!MAKERS_AT) : x.author ? "By " + esc(x.author) : "");
 
   // ---- the makers' side of pung.live (site/makers.js, make.html) ----------------------------------------------------
   // The players' Instruments page seen from a maker's side, as the makers' Presets and Stacks are the players'
@@ -587,7 +573,7 @@
           <p class="kicker">Pung native · ${esc(t.label)}</p>
           <h2>${esc(x.name)}</h2>
           <p class="lede">${esc(first)}.</p>
-          <p class="mk">${whoMade(x)}</p>
+          <p class="mk">${byLine(x)}</p>
           <div class="lx-hero-act">${hearBtn(x, "btn primary")}<button type="button" class="btn on-stage" data-open="${esc(x.id)}">Open ${esc(x.name)}</button>
             <span class="has">${presetsOf(x) ? `${presetsOf(x)} presets in the network` : needsFiles(x) ? "its sounds are your own firmware's" : ""}</span></div>
         </div>
@@ -617,7 +603,7 @@
     return `<article class="mod ${t.cls}${native(x) ? " native" : ""}${pic ? " has-face" : ""}" data-id="${esc(x.id)}" tabindex="0" aria-label="${esc(x.name)}, ${esc(t.label)}${native(x) ? ", Pung native" : ""}${sh && sh.panel ? ", custom interface" : ""}">
       ${face}<div class="top"><h3>${PUBLIC ? `<a class="mod-link" href="${esc(INST_AT)}${encodeURIComponent(x.id)}/">${esc(x.name)}</a>` : esc(x.name)}</h3><span class="chips">${surfaceChip(x)}${originChip(x)}</span></div>
       <span class="badges"><span class="badge kind">${esc(t.label)}</span>${cat ? `<span class="badge cat">${esc(cat)}</span>` : ""}</span>
-      <p class="by"><span title="${esc(x.author || "")}">${byLine(x)}</span><span class="ver">v${esc(String(x.installed && x.status !== "update" ? x.installed : x.version).replace(/^v/, ""))}</span></p>
+      <p class="by"><span>${byLine(x)}</span><span class="ver">v${esc(String(x.installed && x.status !== "update" ? x.installed : x.version).replace(/^v/, ""))}</span></p>
       <p class="desc" title="${esc(x.description || "")}">${esc(x.description || "")}</p>
       ${tags.length ? `<div class="pills">${tags.map((g) => `<span class="pill">${esc(g)}</span>`).join("")}</div>` : ""}
       <div class="tags">${badges(x)}</div>${err}
@@ -693,7 +679,7 @@
       <header class="sheet-head ${t.cls}">
         <span class="kind">${esc(t.label)} ${originChip(x)} ${surfaceChip(x)}</span>
         <h2 id="mod-sheet-title">${esc(x.name)}</h2>
-        <p class="by">${byLine(x, true)}</p>
+        <p class="by">${byLine(x)}</p>
         ${hearBtn(x, "btn primary lx-sheet-hear")}
       </header>
       ${facesSection(x)}
@@ -702,6 +688,7 @@
         ? `<b>Takeover.</b> On the Push, opening this device hands the screen, the pads and the buttons to the <b>${esc(x.surface_app)}</b> app, which edits it. That app's own way back to Live ends it.`
         : `<b>Takeover, but its app is missing.</b> Its surface on the Push is the <b>${esc(x.surface_app)}</b> app, a Push Hack that is not installed on this Push. Until it is, opening the device shows Pung's own view.`}</p>` : ""}
       ${x.limits && (x.limits.one || x.limits.emulator) ? `<p class="note limit"><b>Limits.</b> ${[x.limits.one ? oneText(x.limits) : "", x.limits.emulator ? emuText(x.limits) : ""].filter(Boolean).map(esc).join(" ")}</p>` : ""}
+      <section class="cr-in" aria-label="Who made it">${window.PungCredits ? PungCredits.roles(x) + [x.credit_note ? `It stands ${esc(x.credit_note)}.` : "", PungCredits.thanks(x)].filter(Boolean).map((t) => `<p class="cr-note">${t}</p>`).join("") : ""}</section>
       <dl class="facts">${facts.filter(([, v]) => !(MOVE && v === "—")).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
       ${links.length ? `<p class="links">${links.join(" · ")}</p>` : ""}
       <section class="controls" id="mod-controls" hidden></section>

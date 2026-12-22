@@ -4,6 +4,8 @@
    scripts/credits.py <catalog dir>            write every instrument's credits into its catalog.json
    scripts/credits.py --check <catalog dir>    the same reading, nothing written: what cannot be read is said (exit 1)
    scripts/credits.py --report <catalog dir>   the index as a page to read: by maker, and what waits for a yes
+   scripts/credits.py --index <catalog dir>    write src/credits-index.json: the same credits, built into Pung, for one
+                                               that reads no catalog (an iPad, an Android device, no network)
    scripts/credits.py --confirm <id> [...]     a proposed credit (scripts/credits.json, "proposed") is taken
 
 A catalog names an instrument's makers in one line written by hand ("X (port: Y)", "X · port: Y", "X; after Z").
@@ -200,6 +202,45 @@ def report(c, entries):
     return "\n".join(out) + "\n"
 
 
+INDEX = os.path.join(ROOT, "src", "credits-index.json")
+
+
+def carried(c, entries):
+    """what a Pung may have beside its catalog: the three it always has, and an instrument of its own that no catalog
+    carries yet"""
+    have, out = {e["id"] for e in entries}, []
+    for mid, b in c.book.get("builtin", {}).items():
+        if mid not in have:
+            out.append({"id": mid, "name": b["name"], "component_type": b["component_type"], "license": {"spdx": b["license"]},
+                        "credits": [{"name": n, "roles": [r]} for n, r in b["credits"]]})
+    for mid in sorted(os.listdir(os.path.join(c.root, "native"))):
+        p = os.path.join(c.root, "native", mid, "module.json")
+        if mid in have or not os.path.exists(p):
+            continue
+        m = json.load(open(p))
+        e = {"id": mid, "name": m.get("name"), "component_type": (m.get("capabilities") or {}).get("component_type", ""),
+             "author": m.get("author"), "license": {"spdx": m.get("license", "")}}
+        if m.get("credits"):
+            e["credits_said"] = m["credits"]
+        lost = c.apply([e])
+        if lost:
+            raise Unread(lost[0])
+        out.append(e)
+    return out
+
+
+def index_of(entries, c=None):
+    """what Pung carries of the credits (src/credits.go): one line an instrument, so a change reads as one"""
+    rows = []
+    for e in sorted(entries + carried(c or Credits(), entries), key=lambda e: e["id"]):
+        row = {"id": e["id"], "name": e.get("name") or e["id"], "component_type": e.get("component_type", ""), "author": e.get("author") or "",
+               "license": (e.get("license") or {}).get("spdx", ""), "credits": e["credits"]}
+        if e.get("credit_note"):
+            row["credit_note"] = e["credit_note"]
+        rows.append("  " + json.dumps(row, ensure_ascii=False))
+    return '{\n "about": "Written by scripts/credits.py --index from the catalog: never by hand.",\n "instruments": [\n' + ",\n".join(rows) + "\n ]\n}\n"
+
+
 def confirm(ids):
     book = json.load(open(BOOK))
     for mid in ids:
@@ -216,7 +257,7 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["--confirm"] and len(args) > 1:
         return confirm(args[1:])
-    mode = args.pop(0) if args and args[0] in ("--check", "--report") else ""
+    mode = args.pop(0) if args and args[0] in ("--check", "--report", "--index") else ""
     if len(args) != 1 or args[0].startswith("-"):
         sys.exit(__doc__)
     path = os.path.join(args[0], "catalog.json")
@@ -226,12 +267,17 @@ def main():
         sys.exit("credits that cannot be read (scripts/credits.json: \"lines\" or \"instruments\"):\n  " + "\n  ".join(lost))
     if mode == "--report":
         return print(report(c, doc["modules"]), end="")
+    want = index_of(doc["modules"], c)
+    if mode == "--index":
+        open(INDEX, "w", encoding="utf-8").write(want)
+    elif mode == "--check" and (not os.path.exists(INDEX) or open(INDEX, encoding="utf-8").read() != want):
+        sys.exit("src/credits-index.json, the credits Pung carries itself, is not this catalog's: scripts/credits.py --index %s, and commit it" % args[0])
     n = len({k["name"] for e in doc["modules"] for k in e["credits"]})
     if not mode:
         tmp = path + ".new"
         json.dump(doc, open(tmp, "w"), indent=1)
         os.replace(tmp, path)
-    print("credits: %d instruments, %d makers%s" % (len(doc["modules"]), n, "" if mode else ", written to " + path))
+    print("credits: %d instruments, %d makers%s" % (len(doc["modules"]), n, {"": ", written to " + path, "--index": ", written to src/credits-index.json"}.get(mode, "")))
 
 
 if __name__ == "__main__":

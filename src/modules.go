@@ -40,6 +40,10 @@ type ModuleInfo struct {
 	// (capabilities.forks_processes: JE-8086). They take their scheduling
 	// from the thread that loads the module (engine.go: cSet)
 	Forks bool `json:"-"`
+	// License and Credits: its licence, and who made it, in its own words
+	// (credits.go: what Pung's catalog says of it comes first)
+	License string   `json:"-"`
+	Credits []credit `json:"-"`
 }
 
 var moduleCategories = map[string]string{
@@ -114,7 +118,10 @@ func scanModulesNow(root string) []ModuleInfo {
 					SurfaceApp string `json:"surface_app"`
 				} `json:"pung"`
 				ComponentType string `json:"component_type"`
-				Capabilities  struct {
+				// (read apart: another shape of either is no reason to lose the module)
+				License      json.RawMessage `json:"license"`
+				Credits      json.RawMessage `json:"credits"`
+				Capabilities struct {
 					Forks bool `json:"forks_processes"`
 				} `json:"capabilities"`
 			}
@@ -127,7 +134,9 @@ func scanModulesNow(root string) []ModuleInfo {
 				continue // internal (the midi-sink): never offered to the user
 			}
 			info := ModuleInfo{ID: m.ID, Name: m.Name, Abbrev: m.Abbrev, Type: typ, Version: m.Version,
-				Author: m.Author, Description: m.Description, Dir: dir, Forks: m.Capabilities.Forks}
+				Author: m.Author, Description: m.Description, Dir: dir, Forks: m.Capabilities.Forks,
+				Credits: creditsSaid(m.Credits)}
+			json.Unmarshal(m.License, &info.License) //nolint:errcheck
 			if info.Name == "" {
 				info.Name = m.ID
 			}

@@ -495,7 +495,10 @@
 
   // ---- the chain chosen: its name, how it is played, its way from left to right, the panel of the device chosen, its level
   const KINDNAME = { midi_fx: "MIDI FX", instrument: "Sound", audio_fx: "Audio FX" };
-  const makerOf = (d) => ((S.mods || []).find((m) => m.module === d.module) || {}).maker || "";
+  // who made it, in a line (credits.js); in the list it stands under the name, and a press on it under the device's own
+  // name opens everybody who worked on it
+  const madeBy = (m) => (window.PungCredits && m ? PungCredits.text({ credits: m.credits, author: m.maker }) : "");
+  const makerOf = (d) => madeBy((S.mods || []).find((m) => m.module === d.module));
 
   function detail(c) {
     const d = S.sel.dev >= 0 ? c.devices[S.sel.dev] : null, none = !c.master && !(S.r.chains || []).length;
@@ -512,7 +515,7 @@
 
   function path(c) {
     const card = (d, i) => `<button class="rk-seg ${CLS[d.kind]}${S.sel.dev === i ? " on" : ""}${d.bypass ? " by" : ""}" data-seg="${i}" data-k="d${d.id}"${d.kind === "instrument" ? "" : ` draggable="true"`} data-dev="${d.id}" data-kind="${d.kind}" data-at="${i}" aria-pressed="${S.sel.dev === i}">
-      <span class="k">${KINDNAME[d.kind]}${d.bypass ? " · off" : ""}</span><b>${esc(d.name)}</b><small>${d.n < 0 ? "not loaded" : makerOf(d) ? "Made by " + esc(makerOf(d)) : ""}</small></button>`;
+      <span class="k">${KINDNAME[d.kind]}${d.bypass ? " · off" : ""}</span><b>${esc(d.name)}</b><small>${d.n < 0 ? "not loaded" : esc(makerOf(d))}</small></button>`;
     const plus = (kind, cls, words) => `<button class="rk-plus ${cls}" data-plus="${kind}" data-k="p${kind}" aria-label="Add ${words}"><b>+</b>${KINDNAME[kind]}</button>`;
     const of = (k) => c.devices.map((d, i) => [d, i]).filter(([d]) => d.kind === k).map(([d, i]) => card(d, i));
     const ar = '<span class="rk-arrow" aria-hidden="true">→</span>';
@@ -608,7 +611,7 @@
     const box = $("rk-panel"), live = d && d.n >= 0 && S.r.on, out = d && S.out[d.n];
     box.hidden = !d;
     if (!d) { unmount(); return; }
-    put($("rk-phead"), `<h3>${esc(d.name)}</h3>
+    put($("rk-phead"), `<div class="rk-who"><h3>${esc(d.name)}</h3>${window.PungCredits ? PungCredits.of(d.module) : ""}</div>
       ${out ? `<button class="btn" data-back="${d.n}">Bring it back</button>` : `
       <button class="btn" data-dby="${d.id}" data-k="by" aria-pressed="${!!d.bypass}" title="Switch it off, keep it in the chain">Bypass</button>
       <button class="btn" data-dpull="${d.id}" data-k="pull">Take it out</button>
@@ -794,9 +797,9 @@
     const fill = (q) => {
       const t = q.trim().toLowerCase();
       // by what it is called, or by what it is called in the catalog ("obx" finds OB-Xd)
-      const list = all.filter((m) => !t || m.name.toLowerCase().includes(t) || m.module.toLowerCase().includes(t));
+      const list = all.filter((m) => !t || m.name.toLowerCase().includes(t) || m.module.toLowerCase().includes(t) || madeBy(m).toLowerCase().includes(t));
       box.querySelector("ul").innerHTML = list.length
-        ? list.map((m) => `<li data-mod="${esc(m.module)}" data-kind="${m.kind}">${esc(m.name)}<small>${esc(kind === "*" ? KINDNAME[m.kind] : tagOf(m))}</small></li>`).join("")
+        ? list.map((m) => `<li data-mod="${esc(m.module)}" data-kind="${m.kind}">${esc(m.name)}<small>${esc(kind === "*" ? KINDNAME[m.kind] : tagOf(m))}</small><span class="by">${esc(madeBy(m))}</span></li>`).join("")
         : `<li class="soft">nothing of that name is installed</li>`;
       box.querySelectorAll("[data-mod]").forEach((li) => (li.onclick = async () => {
         box.classList.remove("on");

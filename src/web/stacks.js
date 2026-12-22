@@ -52,6 +52,11 @@
       return `<div class="lx-line"><span class="lx-line-n" title="${esc(l.name)}">${esc(l.name)}</span>${chain(tiles)}</div>`;
     }).join("") + `</div>`;
   }
+  // who made what a project is built from: each instrument once, with its line (credits.js; a press says everybody)
+  function madeOf(mods) {
+    if (!window.PungCredits || !mods.length) return "";
+    return `<ul class="lx-made" aria-label="Who made its instruments">${mods.map((id) => `<li><b>${esc(nameOf(id))}</b>${PungCredits.of(id)}</li>`).join("")}</ul>`;
+  }
   const today = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `Set ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 
   async function read() {
@@ -358,7 +363,7 @@
           <div class="stk-spot-foot">${setFoot(x)}</div>
           <div class="lx-spot-act">${lines.length ? `<button type="button" class="btn on-stage" data-now>Your Set now</button>` : ""}
             <button type="button" class="btn on-stage" data-drop-set="${esc(x.name)}">Keep it no longer</button></div></div>
-        ${linesHTML(ls, lacks)}`;
+        ${linesHTML(ls, lacks)}${madeOf(r.mods)}`;
     } else if (r && r.kind === "one") {
       const x = r.x, lacks = new Set((x.unmet || []).map((u) => u.module));
       const says = x.asleep ? `<p class="sub"><b>Asleep.</b> It came from the open instrument network, which this deployment has left. Nothing was deleted: rejoin and it plays again.</p>`
@@ -368,7 +373,7 @@
           <p class="sub"><b>${plural(r.mods.length, "instrument")}.</b></p>${says}${shareSays(r)}
           <div class="lx-spot-act">${lines.length ? `<button type="button" class="btn on-stage" data-now>Your Set now</button>` : ""}
             <button type="button" class="btn on-stage" data-drop="${esc(x.name)}">Keep it no longer</button></div></div>
-        <div class="lx-lines"><div class="lx-line"><span class="lx-line-n">Device</span>${chain(r.mods.map((id) => tile(id, "", lacks.has(id) ? "missing" : "")))}</div></div>`;
+        <div class="lx-lines"><div class="lx-line"><span class="lx-line-n">Device</span>${chain(r.mods.map((id) => tile(id, "", lacks.has(id) ? "missing" : "")))}</div></div>${madeOf(r.mods)}`;
     } else if (lines.length) {
       const where = ON_MOVE ? "In Schwung right now" : S.set.host && S.set.host.kind === "rack" ? "In the Rack right now" : "In Live right now";
       const all2 = lines.flatMap((l) => l.devices || []), inst = all2.filter((d) => d.kind === "instrument").length, fx = all2.length - inst;
@@ -380,12 +385,12 @@
           <div class="lx-spot-act"><input type="text" id="stk-set-name" class="lx-name" maxlength="60" value="${esc(S.name || today())}" aria-label="The stack's name" spellcheck="false">
             <button type="button" class="btn primary" id="stk-keep-set">Keep the whole Set</button></div>
           ${playing.length ? `<div class="lx-ones"><span>Or one device alone:</span>${playing.map((d) => `<button type="button" class="btn on-stage" data-keep="${d.n}">${esc(d.sound || d.name || nameOf(d.module))}</button>`).join("")}</div>` : ""}</div>
-        ${linesHTML(lines)}`;
+        ${linesHTML(lines)}${madeOf(uniq(all2.flatMap((d) => [...(d.front || []), d.module])))}`;
     } else if (playing.length) {
       html = `<div class="lx-spot-copy"><p class="kicker">In Live right now</p><h2>Your Set</h2>
           <p class="sub"><b>${plural(playing.length, "Pung device")}.</b> Keep one and it is on your other Pungs within seconds.</p>
           <div class="lx-ones">${playing.map((d) => `<button type="button" class="btn primary" data-keep="${d.n}">Keep ${esc(d.sound || d.name || nameOf(d.module))}</button>`).join("")}</div></div>
-        <div class="lx-lines">${playing.map((d) => `<div class="lx-line"><span class="lx-line-n">${esc(d.name || nameOf(d.module))}</span>${chain([...(d.midi_fx ? [tile(d.midi_fx, "MIDI FX")] : []), tile(d.module, d.sound || "")])}</div>`).join("")}</div>`;
+        <div class="lx-lines">${playing.map((d) => `<div class="lx-line"><span class="lx-line-n">${esc(d.name || nameOf(d.module))}</span>${chain([...(d.midi_fx ? [tile(d.midi_fx, "MIDI FX")] : []), tile(d.module, d.sound || "")])}</div>`).join("")}</div>${madeOf(uniq(playing.flatMap((d) => [d.midi_fx, d.module])))}`;
     }
     el.hidden = !html;
     el.innerHTML = html;

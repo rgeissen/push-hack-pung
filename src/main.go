@@ -239,6 +239,7 @@ func main() {
 	h.layoutRoutes(mux)
 	h.setStackRoutes(mux)
 	h.mods.routes(mux)
+	h.creditRoutes(mux)
 	h.peerRoutes(mux)
 	h.networkRoutes(mux)
 	if onMove {

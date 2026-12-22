@@ -1,5 +1,5 @@
 {
- "_about": "What scripts/credits.py cannot read by itself, and nothing else: a maker with one spelling and an ordinary author line needs no entry. people: one spelling for each maker, with the others they go by. not_people: words that stand where a maker's name would. lines: author lines read by hand. instruments: an instrument read by hand; \"line\" is the author line it was read from, and a changed one stops the build. proposed: what an instrument's own README says and its author line does not; it is shown nowhere until the owner takes it (scripts/credits.py --confirm <id>). A credit is [name, role] or [name, role, what of it]. Roles: created, brought, refined, interface.",
+ "_about": "What scripts/credits.py cannot read by itself, and nothing else: a maker with one spelling and an ordinary author line needs no entry. people: one spelling for each maker, with the others they go by. not_people: words that stand where a maker's name would. lines: author lines read by hand. instruments: an instrument read by hand; \"line\" is the author line it was read from, and a changed one stops the build. builtin: the three every Pung has without a catalog (their module.json names nobody). proposed: what an instrument's own README says and its author line does not; it is shown nowhere until the owner takes it (scripts/credits.py --confirm <id>). A credit is [name, role] or [name, role, what of it]. Roles: created, brought, refined, interface.",
  "people": {
   "Charles Vestal": [
    "charlesvestal"
@@ -77,10 +77,15 @@
    "evidence": "The effects are Airwindows, by Chris Johnson; the module plays them (its description)."
   },
   "sextant": {
-    "line": "rgeissen (Pung instrument), on Google's Apache-licensed FM laws",
-    "credits": [["rgeissen", "created"]],
-    "note": "on Google's Apache-licensed FM laws",
-    "evidence": "native/sextant/licenses/NOTICE.txt: written for Pung; its envelope, scaling, LFO and pitch laws and the algorithm table follow music-synthesizer-for-android."
+   "line": "rgeissen (Pung instrument), on Google's Apache-licensed FM laws",
+   "credits": [
+    [
+     "rgeissen",
+     "created"
+    ]
+   ],
+   "note": "on Google's Apache-licensed FM laws",
+   "evidence": "native/sextant/licenses/NOTICE.txt: written for Pung; its envelope, scaling, LFO and pitch laws and the algorithm table follow music-synthesizer-for-android."
   },
   "vivace": {
    "line": "rgeissen (Pung module), on GPLv3 open-source synthesis code",
@@ -273,6 +278,48 @@
     ]
    ],
    "evidence": "README: \"Euclidean engine based on Eucalypso by handcraftedcc\""
+  }
+ },
+ "builtin": {
+  "arp": {
+   "name": "Arpeggiator",
+   "component_type": "midi_fx",
+   "license": "MIT",
+   "credits": [
+    [
+     "Charles Vestal",
+     "created"
+    ]
+   ],
+   "evidence": "Schwung's src/modules/midi_fx/arp: written by its author."
+  },
+  "chord": {
+   "name": "Chord",
+   "component_type": "midi_fx",
+   "license": "MIT",
+   "credits": [
+    [
+     "Charles Vestal",
+     "created"
+    ]
+   ],
+   "evidence": "Schwung's src/modules/midi_fx/chord: written by its author."
+  },
+  "freeverb": {
+   "name": "Freeverb",
+   "component_type": "audio_fx",
+   "license": "MIT",
+   "credits": [
+    [
+     "Jezar",
+     "created"
+    ],
+    [
+     "Charles Vestal",
+     "brought"
+    ]
+   ],
+   "evidence": "freeverb.c: \"Based on public domain Freeverb by Jezar at Dreampoint\"."
   }
  },
  "proposed": {}

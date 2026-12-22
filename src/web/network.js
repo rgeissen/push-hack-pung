@@ -1038,6 +1038,9 @@
     const holds = o.kind !== "stack" || !names.length ? ""
       : lines ? `<div class="nb-sheet-lines lx-stage">${lines.outerHTML}</div>`
       : `<div class="nb-sheet-devs lx-stage">${names.map((n) => `<span class="nb-sheet-dev"><b>${esc(n)}</b></span>`).join('<i></i>')}</div>`;
+    // who made what it is built from, or the instrument it is a sound of (credits.js; a press says everybody)
+    const C = window.PungCredits, made = !C || !mods.length ? "" : o.kind === "module" ? `<p class="cr-under">${C.of(mods[0])}</p>`
+      : `<ul class="lx-made" aria-label="Who made its instruments">${mods.map((id, i) => `<li><b>${esc(names[i])}</b>${C.of(id)}</li>`).join("")}</ul>`;
     body.innerHTML = `
       <header class="sheet-head ${cls}">
         <p class="kind"><span>${esc(KINDS[o.kind] || o.kind)}</span>${o.here ? '<span class="nb-here">here</span>' : ""}${o.flags ? `<span class="nb-flagged">⚑ ${o.flags} flagged</span>` : ""}</p>
@@ -1045,6 +1048,7 @@
         <p class="by">${[o.by ? "from " + makerLink(o.by) : "", o.kind === "preset" && names[0] ? "for " + esc(names[0]) : ""].filter(Boolean).join(" · ")}</p>
       </header>
       ${stage}${holds}
+      ${made}
       <div class="nb-sheet-facts">
         <div><dt>Certified</dt><dd>${o.certified
           ? `By pung.live${o.certified_at ? `<small>${esc(String(o.certified_at).slice(0, 10))}</small>` : ""}`

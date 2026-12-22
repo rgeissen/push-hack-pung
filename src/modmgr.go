@@ -1516,6 +1516,7 @@ func (mm *modMgr) view() map[string]any {
 	var rows []moduleRow
 	seen := map[string]bool{}
 	for _, e := range cat.Modules {
+		e = e.credited()
 		_, sup := installSubdirs[e.ComponentType]
 		r := moduleRow{catalogEntry: e, InCatalog: true, Supported: sup, Status: "available", InUse: inUse[e.ID], Job: jobs[e.ID], Limits: limitsHere(e.ID)}
 		r.Earned = mm.earned(e)
@@ -1569,7 +1570,8 @@ func (mm *modMgr) view() map[string]any {
 			r.Status = "installed"
 		}
 		r.ID, r.Name, r.Version, r.Description, r.Author = id, i.Name, i.Version, i.Description, i.Author
-		r.MadeBy = i.Author
+		who := mm.creditsOf(i.ModuleInfo)
+		r.Credits, r.CreditNote, r.MadeBy = who.Credits, who.CreditNote, who.madeBy()
 		r.ComponentType = i.Type
 		r.Origin = i.Origin
 		r.SurfaceApp = i.SurfaceApp

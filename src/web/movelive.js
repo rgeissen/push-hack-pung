@@ -73,11 +73,11 @@
     const s = (S.slots || []).find((x) => String(x.slot) === sn), c = s && (s.comps || []).find((x) => x.comp === comp);
     if (!c) { box.hidden = true; box.innerHTML = ""; return; }
     const m = S.cat[c.module] || {};
-    const meta = [c.module, m.version ? "v" + m.version : "", m.made_by || m.author || ""].filter(Boolean).map(esc).join(" · ");
+    const meta = [c.module, m.version ? "v" + m.version : ""].filter(Boolean).map(esc).join(" · ");
     box.hidden = false;
     box.innerHTML = `<header class="unit-head">
         <div class="unit-id"><p class="kicker">Slot ${s.slot} · ${esc(KIND[c.kind] || "")}${c.bypass ? " · bypassed" : ""}</p>
-          <h2>${esc(c.name || c.module)}</h2><p class="unit-meta">${meta}</p></div>
+          <h2>${esc(c.name || c.module)}</h2><p class="unit-meta"><span>${meta}</span>${window.PungCredits ? PungCredits.of(c.module, "unit-by") : ""}</p></div>
         <div class="unit-sound"><p class="kicker">Preset</p>
           <p class="sound-name${c.sound ? "" : " none"}">${esc(c.sound || "No preset named")}</p>
           <p class="sound-bank">${c.preset ? "Your preset" : c.sound ? "Its own sound" : ""}</p>

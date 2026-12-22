@@ -551,6 +551,10 @@ _lost = _credits.Credits().apply(published)
 if _lost:
     print("\nCredits that cannot be read (scripts/credits.json, \"lines\" or \"instruments\"):\n  " + "\n  ".join(_lost), file=sys.stderr)
     sys.exit(2)
+# the same credits built into Pung, for one that reads no catalog; commit it when it changed (release-check.py asks)
+if _credits.index_of(published) != (open(_credits.INDEX, encoding="utf-8").read() if os.path.exists(_credits.INDEX) else ""):
+    open(_credits.INDEX, "w", encoding="utf-8").write(_credits.index_of(published))
+    print("src/credits-index.json is written anew: commit it")
 catalog = {
     "catalog_version": 1,
     "registry": REGISTRY,

@@ -557,7 +557,7 @@ func (n *network) browse(w browseWant) browseResult {
 				continue
 			}
 			all = append(all, netObject{ID: e.ID, Kind: "module", Name: names[e.ID], Module: e.ID,
-				Size: e.Size, By: e.madeBy(), Credits: e.Credits, Here: installed[e.ID]})
+				Size: e.Size, By: e.madeBy(), Credits: e.credited().Credits, Here: installed[e.ID]})
 			have[k] = true
 		}
 	}

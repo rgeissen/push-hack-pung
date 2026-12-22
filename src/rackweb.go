@@ -58,7 +58,12 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 			Name   string `json:"name"`
 			Kind   string `json:"kind"`
 			Tags   string `json:"tags,omitempty"`
-			Maker  string `json:"maker,omitempty"` // who made it (and brought it over), credits.go
+			Maker  string `json:"maker,omitempty"` // who made it (and brought it over), in a line
+			// who did what for it (credits.go): the line under its name, and the sheet a press on it opens
+			Credits    []credit `json:"credits,omitempty"`
+			CreditNote string   `json:"credit_note,omitempty"`
+			Version    string   `json:"version,omitempty"`
+			License    string   `json:"license,omitempty"`
 		}
 		seen := map[string]bool{}
 		var out []mod
@@ -77,12 +82,15 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 			}
 			h.prov.mu.Unlock()
 		}
-		makers := map[string]string{}
+		makers := map[string]creditSheet{}
 		for _, m := range scanModules(h.modulesDir) {
-			makers[m.ID] = h.mods.madeBy(m.ID, m.Author)
+			makers[m.ID] = h.mods.creditsOf(m)
 		}
 		for i := range out {
-			out[i].Maker = makers[out[i].Module]
+			if s, ok := makers[out[i].Module]; ok {
+				o := &out[i]
+				o.Maker, o.Credits, o.CreditNote, o.Version, o.License = s.madeBy(), s.Credits, s.CreditNote, s.Version, s.License
+			}
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 		writeJSON(w, 200, map[string]any{"ok": true, "modules": out})
