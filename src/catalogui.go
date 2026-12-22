@@ -9,6 +9,10 @@ package main
 // Trance Gate that day; only the owner's Push, where the files had been put by
 // hand, showed them).
 //
+// (In the catalog they are "interface" since 0.20.0. "ui" is what a Pung
+// before that reads, and stays as it was then: a screen file may call what a
+// release added, and an older Pung draws no screen of it at all.)
+//
 // The signed catalog names each instrument's files by checksum. This keeps,
 // in <data>/catalog-ui/<id>/, exactly the ones that differ from what this
 // Pung's release shipped, each fetched from the catalog's address and taken
@@ -35,6 +39,8 @@ import (
 
 // catalogUI: an instrument's interface files in a catalog entry
 type catalogUI struct {
+	// MinPung: the oldest Pung these files are drawn by. An older one keeps what its release shipped
+	MinPung  string            `json:"min_pung,omitempty"`
 	Files    map[string]string `json:"files,omitempty"`    // file name -> sha256
 	Pictures *uiPictures       `json:"pictures,omitempty"` // as screens/index.json names them
 }
@@ -178,7 +184,7 @@ func (mm *modMgr) syncUI(fetch bool) {
 	pics := map[string]uiPictures{}
 	if doc != nil && source == "pung.live" {
 		for _, e := range doc.Modules {
-			if e.UI == nil || !safeID(e.ID) {
+			if e.UI == nil || !safeID(e.ID) || pungTooOld(catalogEntry{MinPung: e.UI.MinPung}) {
 				continue
 			}
 			need := map[string]string{}

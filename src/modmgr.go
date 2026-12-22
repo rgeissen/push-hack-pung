@@ -120,7 +120,7 @@ type catalogEntry struct {
 	Assets json.RawMessage `json:"assets,omitempty"`
 	// UI: its screen file and its pictures on the Instruments page, by
 	// checksum (scripts/catalog-ui.py, catalogui.go)
-	UI *catalogUI `json:"ui,omitempty"`
+	UI *catalogUI `json:"interface,omitempty"`
 	// Params: its parameter table, by checksum (scripts/catalog-params.py, paramtable.go)
 	Params      string   `json:"params,omitempty"`
 	Subcategory string   `json:"subcategory,omitempty"`

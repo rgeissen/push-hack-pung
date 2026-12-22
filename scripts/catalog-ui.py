@@ -9,12 +9,17 @@ Pung release, so an instrument added by a catalog update played with Pung's defa
 picture until the next release (2026-12-02: TinyPro5, Zikzik and the NI Trance Gate). This names
 them in each instrument's catalog entry by checksum, under the catalog's signature:
 
-    "ui": {"files": {"push_ui.js": "<sha256>", "panel.png": "<sha256>", ...},
-           "pictures": {"panel": "panel.png", "segments": ..., "pages": [...], "default": ...}}
+    "interface": {"min_pung": "0.20.0", "files": {"push_ui.js": "<sha256>", "panel.png": "<sha256>", ...},
+                  "pictures": {"panel": "panel.png", "pages": [...], "default": ..., "look": "strip"}}
 
 and puts each file at <catalog dir>/ui/<sha256>, which publish-catalog.sh sends beside the packages.
 A Pung (src/catalogui.go) fetches the files that differ from what its release shipped, checked by
 these checksums: a catalog update brings an instrument's interface with it.
+
+**A Pung before 0.20.0 never sees these.** A screen file may call what a Pung release added (g.grip, 0.20.0), and an older
+Pung then draws no screen at all of that instrument. Those Pungs read "ui", which stays what it was on 2026-12-22
+(scripts/catalog-ui-before-0.20.json; its files are on the server). MIN below is the oldest Pung today's screen files are
+drawn by: raise it with the release that adds a call they use.
 
 A Pung-native instrument's screen file is in its own package (its recipe puts it there), so only
 its pictures are named. It refuses to run on pictures older than a screen file (make screens first).
@@ -22,11 +27,15 @@ its pictures are named. It refuses to run on pictures older than a screen file (
 import hashlib
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, "build", "screens")
+MIN = "0.20.0"
+BEFORE = os.path.join(ROOT, "scripts", "catalog-ui-before-0.20.json")
 
 
 def sha(path):
@@ -35,6 +44,23 @@ def sha(path):
         for b in iter(lambda: f.read(1 << 16), b""):
             h.update(b)
     return h.hexdigest()
+
+
+def unknown_calls(path, version):
+    """the g.* a screen file calls that the Pung of that version does not have (read from its release's tag)"""
+    calls = set(re.findall(r"\bg\.([a-zA-Z]+)\s*\(", open(path, encoding="utf-8").read()))
+    if version == open(os.path.join(ROOT, "VERSION")).read().strip():
+        return []  # (this very Pung: its tests draw every shipped screen)
+    if version not in KNOWN:
+        git = lambda *a: subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True)
+        names = git("ls-tree", "--name-only", "v" + version, "src/")
+        if names.returncode:
+            sys.exit("no tag v%s here: the calls that Pung knows cannot be read (git fetch --tags)" % version)
+        KNOWN[version] = "".join(git("show", "v%s:%s" % (version, n)).stdout for n in names.stdout.split() if n.endswith(".go") and not n.endswith("_test.go"))
+    return sorted(c for c in calls if '"%s"' % c not in KNOWN[version])
+
+
+KNOWN = {}
 
 
 def main():
@@ -53,10 +79,20 @@ def main():
         shutil.rmtree(out)  # (exactly what this catalog names: nothing left from before)
     os.makedirs(out)
     stale, n_screens, n_pics = [], 0, 0
+    before = json.load(open(BEFORE))["ui"]
     for e in doc["modules"]:
         mid = e["id"]
-        files, ui = {}, {}
+        files, ui = {}, {"min_pung": MIN}
+        e.pop("ui", None)
+        if mid in before:
+            e["ui"] = before[mid]
+        own = os.path.join(ROOT, "native", mid, "push_ui.js")
+        if os.path.exists(own) and doc.get("platform") != "move-aarch64" and unknown_calls(own, e.get("min_pung") or "0.19.0"):
+            sys.exit("%s: its screen file calls %s, which Pung %s does not have: its min_pung (scripts/catalog-policy.json)"
+                     % (mid, ", ".join("g." + c for c in unknown_calls(own, e.get("min_pung") or "0.19.0")), e.get("min_pung") or "0.19.0"))
         screen = os.path.join(ROOT, "overrides", mid, "push_ui.js")
+        if os.path.exists(screen) and unknown_calls(screen, MIN):
+            sys.exit("%s: its screen file calls %s, which Pung %s does not have: raise MIN here" % (mid, ", ".join("g." + c for c in unknown_calls(screen, MIN)), MIN))
         if os.path.exists(screen):
             files["push_ui.js"] = screen
             if os.path.getmtime(screen) > shots_at:
@@ -78,14 +114,14 @@ def main():
             ui["pictures"] = pics
             n_pics += 1
         if not files:
-            e.pop("ui", None)
+            e.pop("interface", None)
             continue
         ui["files"] = {}
         for name, p in sorted(files.items()):
             s = sha(p)
             ui["files"][name] = s
             shutil.copyfile(p, os.path.join(out, s))
-        e["ui"] = ui
+        e["interface"] = ui
     if stale:
         sys.exit("pictures older than these screen files: %s (make screens, then run this again)" % ", ".join(stale))
     json.dump(doc, open(cpath, "w"), indent=1)

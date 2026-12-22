@@ -1726,6 +1726,12 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   module's declaration, so where a module answers no controls here its table's model stands in (`standIn`): the same
   class a host gets once the module answers. Seen 2026-12-21: Nodal Red, Vavra, JE-8086 and Mini-JV answer their
   controls without firmware today (JE-8086 lists no factory banks then, and the report says so). Never a probe's values.
+- **A screen file is only for a Pung that knows its calls** (found at 0.20.0, before it went out): 63 screen files called
+  `g.grip`, which 0.19.0 does not have, and the catalog hands screen files to every Pung from 0.8.3 on: nearly every front
+  panel of whoever had not updated would have been gone. Since then the catalog has two names: `interface` (with a `min_pung`;
+  only 0.20.0 and later read it) and `ui`, frozen as it was on 2026-12-22 (`scripts/catalog-ui-before-0.20.json`), for those
+  before. **`scripts/catalog-ui.py` refuses** a screen file that calls what its `MIN` (an own instrument's `min_pung`) does
+  not have, read from that release's tag: raise it with the release that adds the call.
 - **The pack key.** A served pack is taken only when signed with Pung's pack key: the public half is in
   `modpack.go`, the private one is the owner's (`~/.config/pung/pack-signing.key`, `scripts/packsign`), in no
   repository and no backup of this one. **Never make a new key**: every Pung in the world would refuse the

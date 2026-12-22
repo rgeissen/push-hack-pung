@@ -27,9 +27,11 @@ func sumHex(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(
 // as new as that catalog clears them at its start.
 func TestTheCatalogBringsAnInstrumentsInterface(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(nil)
-	oldKey, oldURL, oldCat, oldShip := packKey, packURL, bundledCatalog, shippedDir
-	defer func() { packKey, packURL, bundledCatalog, shippedDir = oldKey, oldURL, oldCat, oldShip }()
-	packKey = pub
+	oldKey, oldURL, oldCat, oldShip, oldVer := packKey, packURL, bundledCatalog, shippedDir, buildVersion
+	defer func() {
+		packKey, packURL, bundledCatalog, shippedDir, buildVersion = oldKey, oldURL, oldCat, oldShip, oldVer
+	}()
+	packKey, buildVersion = pub, "0.20.0"
 
 	// what the release shipped: x's screen file and its picture
 	ship := t.TempDir()
@@ -54,17 +56,21 @@ func TestTheCatalogBringsAnInstrumentsInterface(t *testing.T) {
 	}
 	ents := []map[string]any{
 		{"id": "x", "version": "1.0", "component_type": "sound_generator", "asset": "modules/x.tar.gz", "sha256": strings.Repeat("a", 64),
-			"ui": map[string]any{"files": map[string]string{"push_ui.js": sumHex(newScreen), "p-00.png": sumHex(shipPic)},
+			"interface": map[string]any{"files": map[string]string{"push_ui.js": sumHex(newScreen), "p-00.png": sumHex(shipPic)},
 				"pictures": map[string]any{"default": "p-00.png", "pages": []map[string]string{{"file": "p-00.png", "label": "Main"}}}}},
 		{"id": "y", "version": "1.0", "component_type": "audio_fx", "asset": "modules/y.tar.gz", "sha256": strings.Repeat("b", 64),
-			"ui": map[string]any{"files": map[string]string{"push_ui.js": sumHex(yScreen), "panel.png": sumHex(yPanel)},
+			"interface": map[string]any{"files": map[string]string{"push_ui.js": sumHex(yScreen), "panel.png": sumHex(yPanel)},
 				"pictures": map[string]any{"panel": "panel.png"}}},
 		// a file the catalog names that the server hands over changed: refused
 		{"id": "z", "version": "1.0", "component_type": "audio_fx", "asset": "modules/z.tar.gz", "sha256": strings.Repeat("c", 64),
-			"ui": map[string]any{"files": map[string]string{"panel.png": strings.Repeat("d", 64)}, "pictures": map[string]any{"panel": "panel.png"}}},
+			"interface": map[string]any{"files": map[string]string{"panel.png": strings.Repeat("d", 64)}, "pictures": map[string]any{"panel": "panel.png"}}},
 		// a name that is a path: never written anywhere
 		{"id": "w", "version": "1.0", "component_type": "audio_fx", "asset": "modules/w.tar.gz", "sha256": strings.Repeat("e", 64),
-			"ui": map[string]any{"files": map[string]string{"../../evil.png": sumHex(yPanel)}}},
+			"interface": map[string]any{"files": map[string]string{"../../evil.png": sumHex(yPanel)}}},
+		// drawn by a newer Pung alone (it calls what that release added), and what a Pung before 0.20.0 reads: neither is ours
+		{"id": "v", "version": "1.0", "component_type": "audio_fx", "asset": "modules/v.tar.gz", "sha256": strings.Repeat("f", 64),
+			"ui":        map[string]any{"files": map[string]string{"push_ui.js": sumHex(yScreen)}},
+			"interface": map[string]any{"min_pung": "9.0.0", "files": map[string]string{"push_ui.js": sumHex(newScreen)}}},
 	}
 	files["/catalog/ui/"+strings.Repeat("d", 64)] = []byte("not the file named")
 	const at = "2026-12-02T12:00:00Z"
@@ -106,6 +112,9 @@ func TestTheCatalogBringsAnInstrumentsInterface(t *testing.T) {
 	}
 	if exists(filepath.Join(root, "z", "panel.png")) {
 		t.Fatal("a file that is not the one named was taken")
+	}
+	if exists(filepath.Join(root, "v")) {
+		t.Fatal("a screen file for a newer Pung, or one for those before 0.20.0, was taken")
 	}
 	if _, err := os.Stat(filepath.Join(data, "evil.png")); err == nil || exists(filepath.Join(root, "w")) {
 		t.Fatal("a name that is a path was written")

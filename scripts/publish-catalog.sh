@@ -105,7 +105,8 @@ for e in d["modules"]:
 rsync -r --checksum -e "$SSH" "$SRC/ui/" "$HOST:$DEST/ui/"
 python3 -c 'import json,sys
 for e in json.load(open(sys.argv[1]))["modules"]:
-    for s in sorted(set(((e.get("ui") or {}).get("files") or {}).values())): print(s + "  ui/" + s)' "$SRC/catalog.json" \
+    for k in ("ui", "interface"):  # (what a Pung before 0.20.0 reads, and what the others do: catalog-ui.py)
+        for s in sorted(set(((e.get(k) or {}).get("files") or {}).values())): print(s + "  ui/" + s)' "$SRC/catalog.json" \
   | sort -u | $SSH "$HOST" "cd $DEST && sha256sum -c --quiet -" || { echo "the server's interfaces do not match the catalog: catalog.json NOT published" >&2; exit 1; }
 # the parameter tables, the same way
 rsync -r --checksum -e "$SSH" "$SRC/params/" "$HOST:$DEST/params/"
@@ -128,7 +129,8 @@ if [ "${1:-}" = "--prune" ]; then
 c=json.load(open(sys.argv[1]))
 for e in c["modules"]:
     print(e["asset"])
-    for s in set(((e.get("ui") or {}).get("files") or {}).values()): print("ui/" + s)
+    for k in ("ui", "interface"):
+        for s in set(((e.get(k) or {}).get("files") or {}).values()): print("ui/" + s)
     if e.get("params"): print("params/" + e["params"])
     if not e["source"]["archive"].startswith("http"): print(e["source"]["archive"])' "$SRC/catalog.json")
   printf '%s\n' "$keep" | $SSH "$HOST" "cd $DEST && sort > .keep && (ls modules/* source/* ui/* params/* 2>/dev/null | sort | comm -23 - .keep | while read -r f; do rm -f -- \"\$f\" && echo \"pruned \$f\"; done); rm -f .keep"
