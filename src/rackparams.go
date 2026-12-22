@@ -184,7 +184,5 @@ func (d *device) setNorm(idx int, norm float64) {
 		d.wantResync.Store(true)
 	}
 	d.followWrote(key)
-	if w := d.win.Load(); w != nil {
-		w.u.wake()
-	}
+	d.wakeWindows()
 }

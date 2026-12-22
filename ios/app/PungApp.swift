@@ -15,7 +15,7 @@ struct PungApp: App {
         SyncInBackground.register()   // (before the app finishes launching, as iOS wants it)
         // (a UI test's run plays in a folder of its own, made fresh: the player's rack is never touched by it)
         let testing = ProcessInfo.processInfo.arguments.contains("-pung-uitest")
-        if testing { try? FileManager.default.removeItem(at: PungEngine.group.appendingPathComponent("PungAppUITest")) }
+        if testing && !ProcessInfo.processInfo.arguments.contains("-pung-uitest-again") { try? FileManager.default.removeItem(at: PungEngine.group.appendingPathComponent("PungAppUITest")) }
         // (offline in a test, unless the test gives it a stage to join: ios/rack-uitests, testAnIPadJoinsItsPlayersAccount)
         let staged = ProcessInfo.processInfo.environment["PUNG_ACCOUNT_URL"] != nil
         // (the first start, or the first after an update, plays the ride: decided before Pung writes its rack)

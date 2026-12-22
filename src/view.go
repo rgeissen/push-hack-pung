@@ -21,6 +21,7 @@ func rgb(r, g, b uint8) color.NRGBA { return color.NRGBA{r, g, b, 255} }
 
 // drawChain: the upper row, the 8 parameter cells, the lower row.
 func (u *surface) drawChain(img *image.NRGBA, peak float64) {
+	u.stripHome()          // (a strip's view stays in its compartment: strips.go)
 	u.rowDrawn = [8]bool{} // (which columns show a switch, a list or a stepper this frame: rowelems.go)
 	sc := slotColor(u.slot)
 	p, cm, b := u.currentBank()
@@ -946,12 +947,12 @@ func (u *surface) drawTakeover(img *image.NRGBA, p position, cm *compMeta, b *ba
 	info := u.takeoverInfo(p, cm, b, comp)
 	u.applySegInfo(info, comp)
 	pl := placement{w: &ovWidget{keys: comp.screenKeys(), draw: comp.screen}, full: true, info: info,
-		live: u.liveSess(), liveOut: u.liveOut, liveKey: fmt.Sprintf("push/%s/%s/takeover", p.Module, b.Name), fx: p.Kind == "fx"}
+		live: u.liveSess(), liveOut: u.liveOut, liveKey: fmt.Sprintf("push/%s/%s/takeover", p.Module, b.Name), fx: p.Kind == "fx", said: &picSaid{}}
 	if !set.render(img, pl, u.ovValues(p, cm, comp.screenKeys()), touched, sc) {
 		u.say("INSTRUMENT UI OFF: " + set.failed)
 		return false
 	}
-	u.segAt = set.segRects() // where it put its segments this frame (segments.go)
+	u.segAt = pl.said.segs // where it put its segments this frame (segments.go)
 	return true
 }
 

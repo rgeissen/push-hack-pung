@@ -1,6 +1,6 @@
 // Pung inside an iPad's process (docs/PUNG-IOS.md): the Pung Rack's AUv3 extension and the Pung app each start Pung
 // once (libpung.a, PungRun) with a data folder of their own in the App Group's container, so two Pungs running at once
-// never write the same state; what a player keeps (presets, stacks, racks, samples) is one place for both.
+// never write the same state; what a player keeps (presets, stacks, racks, samples, collections, which strips an instrument shows) is one place for both.
 import Foundation
 
 enum PungEngine {
@@ -13,7 +13,7 @@ enum PungEngine {
     }
 
     /// what the player keeps, shared by every Pung of this iPad: <group>/Pung/<name>, linked into a Pung's own folder
-    static let shared = ["presets", "stacks", "racks", "samples"]
+    static let shared = ["presets", "stacks", "racks", "samples", "collections", "views"]
 
     /// starts Pung once in this process. data: its folder's name in the group (the extension's "Pung", the app's
     /// "PungApp"); appBundle: the Pung app's bundle (its modules and Frameworks); port: Pung's number, which opens no
@@ -33,6 +33,10 @@ enum PungEngine {
             if name != "Pung" {
                 let link = data.appendingPathComponent(s)
                 if (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil {
+                    // (what an earlier build kept in a folder of its own there: moved over, the shared one's own going first)
+                    for f in (try? fm.contentsOfDirectory(atPath: link.path)) ?? [] {
+                        try? fm.moveItem(at: link.appendingPathComponent(f), to: real.appendingPathComponent(f))
+                    }
                     try? fm.removeItem(at: link)
                     try? fm.createSymbolicLink(at: link, withDestinationURL: real)
                 }

@@ -234,7 +234,7 @@ for (var sc = 0; sc < 8; sc++) {
 // Pung's default pages in Sophie's black and chrome, its knobs, its pink
 push.theme({ ground: BLACK, panel: CHROME, ink: CHROME, dim: CHROME2, rule: CHROME3, faint: RULE, accent: PINK, knob: "pointer" });
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true,
+  id: "panel", group: "The panel", label: "Panel", front_panel: true,
   pages: [
     { label: "Tune 1-8", keys: pads(1, "tune") }, { label: "Tune 9-16", keys: pads(9, "tune") },
     { label: "Decay 1-8", keys: pads(1, "decay") }, { label: "Decay 9-16", keys: pads(9, "decay") },
@@ -329,7 +329,7 @@ function padScreen(i) {
 }
 for (var pn = 1; pn <= 16; pn++) {
   push.compartment({
-    id: "pad" + pn, label: pn + " " + NAMES[pn - 1].charAt(0) + NAMES[pn - 1].slice(1).toLowerCase(),
+    id: "pad" + pn, group: pn > 8 ? "Pads 9 to 16" : "Pads 1 to 8", label: pn + " " + NAMES[pn - 1].charAt(0) + NAMES[pn - 1].slice(1).toLowerCase(),
     pages: [
       { label: "Main", keys: [pk(pn, "model"), pk(pn, "tune"), pk(pn, "color"), pk(pn, "metal"), pk(pn, "feedback"), pk(pn, "sweep"), pk(pn, "decay"), pk(pn, "level")] },
       { label: "Shape", keys: [pk(pn, "drive"), pk(pn, "crush"), pk(pn, "cutoff"), pk(pn, "resonance"), pk(pn, "filter_type"), pk(pn, "metal_decay"), pk(pn, "feedback_mode"), pk(pn, "tail_mode")] },

@@ -250,6 +250,10 @@ func (s *syncer) ownFolders(out map[string]shareFolder) {
 	if s.h.dataDir != "" {
 		out[ownMoveSets+"/files"] = shareFolder{Module: ownMoveSets, Path: "files", Dir: filepath.Join(s.h.dataDir, moveSetsDir), Ext: []string{".json"}, Own: true}
 	}
+	// which compartments the player shows of each instrument (strips.go)
+	if s.h.dataDir != "" {
+		out[ownViews+"/files"] = shareFolder{Module: ownViews, Path: "files", Dir: filepath.Join(s.h.dataDir, stripViewsDir), Ext: []string{".json"}, Own: true}
+	}
 	if s.h.dataDir != "" {
 		out[ownCollections+"/files"] = shareFolder{Module: ownCollections, Path: "files", Dir: filepath.Join(s.h.dataDir, "collections"), Ext: []string{".json"}, Own: true}
 	}

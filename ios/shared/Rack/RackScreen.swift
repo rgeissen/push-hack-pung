@@ -356,6 +356,7 @@ struct ChainDetail: View {
     @Binding var settings: RackChain?
     @State private var shown: Int?          // the device whose strip shows (its id); the instrument first
     @State private var sounds = false
+    @State private var undo: StripUndo?     // the last choice of strips, while it can be taken back
 
     private var device: RackDevice? { chain.device(shown) }
 
@@ -364,12 +365,14 @@ struct ChainDetail: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 path
-                if let d = device { StripCard(device: d, sounds: $sounds) } else { empty }
+                if let d = device { StripCard(device: d, sounds: $sounds, undo: $undo) } else { empty }
                 level
             }
             .padding(18)
         }
         .background(RackLook.ground)
+        .overlay(alignment: .bottom) { UndoToast(undo: $undo) }
+        .onChange(of: device?.n) { _, _ in undo = nil }
         .navigationTitle(chain.name)
         .navigationBarTitleDisplayMode(.inline)
         // (a device pressed in the overview is the one shown: RackStore.wanted)
@@ -455,10 +458,11 @@ struct ChainDetail: View {
 }
 
 /// an instrument's strip in its chain (site/docs/PANEL-STRIP.md): its name, the sound it has (a press: its sounds),
-/// Panel | Sounds, and the strip itself, six to one
+/// Panel | Sounds, and its strips one under the other, with the bar that says which are shown
 struct StripCard: View {
     let device: RackDevice
     @Binding var sounds: Bool
+    @Binding var undo: StripUndo?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -486,8 +490,7 @@ struct StripCard: View {
                 .pickerStyle(.segmented).frame(width: 200)
             }
             if device.n >= 0 {
-                PanelView(device: device.n, sounds: sounds, name: device.name)
-                    .aspectRatio(6, contentMode: .fit)
+                PanelView(device: device.n, sounds: sounds, name: device.name) { undo = $0 }
                     .id(device.n)
             } else {
                 RoundedRectangle(cornerRadius: 12).fill(RackLook.screen).aspectRatio(6, contentMode: .fit)

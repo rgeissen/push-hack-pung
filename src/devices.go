@@ -719,7 +719,8 @@ type device struct {
 	cur atomic.Pointer[map[string]*paramMeta]
 	// win: the device's window, while one is open (winview.go): told when the host sets a value, so that
 	// the window shows it at once
-	win atomic.Pointer[winView]
+	win      atomic.Pointer[[]*winView]
+	stripTab sync.Map // a compartment's tab last shown, by its id (strips.go, stripHome)
 	// preview: a file the file browser plays through this device's output
 	// (filesession.go); read on the realtime thread
 	preview atomic.Pointer[previewVoice]
@@ -1129,9 +1130,7 @@ func (d *device) applyParam(idx int, norm float64) {
 		}
 		d.followWrote(key)
 	}
-	if w := d.win.Load(); w != nil {
-		w.u.wake() // the device's window shows it now (automation, a knob of the host's), not a quarter second on
-	}
+	d.wakeWindows() // the device's window shows it now (automation, a knob of the host's), not a quarter second on
 }
 
 // switchMidiFX loads another MIDI effect off the render thread: a module load

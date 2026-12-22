@@ -115,6 +115,10 @@ type ovCompartment struct {
 	// second filter, the LFOs' rates, the effects' mix), before the
 	// module's own pages
 	assignPages []assignPage
+	// group: what its maker puts it under where the compartments are chosen ("Effects"); shown: its maker has it on the
+	// screen when the instrument opens where several are (strips.go; none says so: the first one)
+	group string
+	shown bool
 	// cards: in a strip this front panel is shown as cards, one for each segment, in Pung's colours (strip.go): a
 	// dashboard of pictures. Without it, the panel is shown as it was drawn: an instrument's own faceplate
 	cards bool
@@ -211,7 +215,7 @@ type overrideSet struct {
 	compartments []*ovCompartment // in the order declared
 	unused       map[string]bool  // push.unused: keys the module declares that do nothing
 	failed       string           // why it is off; "" while it works
-	overruns     int              // frames in a row over ovBudget
+	overruns     map[string]int   // a picture's frames in a row over ovBudget
 	// slowAt, slowN: it was switched off for being slow, when, and how often.
 	// Slow is not broken: the clock is the wall's, and on a Push busy with an
 	// emulator one draw was stopped at 40 ms that takes 3 (Nodal Red's Slots
@@ -222,12 +226,12 @@ type overrideSet struct {
 	// kept: each screen's last picture and what it was drawn from (render)
 	kept map[string]*keptFrame
 	// layers: what a screen drew once and keeps (g.layer), by size, colour and key
-	layers     map[string]*image.NRGBA
-	layerOps   map[string]*opGroup // a layer's steps, where it was drawn while recorded (oprec.go)
-	lastDrawUS int64               // the last Push draw, in microseconds (/api/surface/state)
-	off        bool                // the user chose the native UI
-	envTimes   goja.Callable       // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
-	display    goja.Callable       // push.display: how the module's values read (nil: Pung's own)
+	layers     map[string]*keptLayer
+	picTick    uint64        // counts the uses of kept and layers: the one longest unused goes first (dropOld)
+	lastDrawUS int64         // the last Push draw, in microseconds (/api/surface/state)
+	off        bool          // the user chose the native UI
+	envTimes   goja.Callable // push.envelopeTimes: the module's engine's stage times (nil: from the knobs)
+	display    goja.Callable // push.display: how the module's values read (nil: Pung's own)
 	dispMu     sync.Mutex
 	dispMemo   map[string][2]string // key|raw[|the control's shape] -> value, unit ("\x00" in [0]: Pung's own)
 	short      goja.Callable        // push.short: the encoders' names under a screen (nil: the module's)
@@ -236,12 +240,8 @@ type overrideSet struct {
 	// themeSpec: push.theme's object; themes: it resolved, by slot colour
 	themeSpec map[string]any
 	themes    map[color.NRGBA]*palette
-	// segAt: where the last full-panel frame put its segments (g.segment),
-	// over their declared rects; nil: where they were declared
-	segAt   map[string][4]int
-	rowSig  uint64 // the row's controls as its maker last said them (rowSays)
-	rowSaid map[string][3]string
-	tag     string // what the card last drawn says of itself (g.tag)
+	rowSig    uint64 // the row's controls as its maker last said them (rowSays)
+	rowSaid   map[string][3]string
 }
 
 // slowWait: how long a script switched off for being slow stays off.
@@ -261,7 +261,7 @@ func (s *overrideSet) retrySlow() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed != "" && !s.slowAt.IsZero() && strings.Contains(s.failed, "draw took") && time.Since(s.slowAt) > s.slowWait() {
-		s.failed, s.overruns = "", 0
+		s.failed, s.overruns = "", nil
 		log.Printf("override %s: trying the screen again", s.source)
 	}
 }
@@ -408,6 +408,12 @@ func (o *overrides) get(modulesDir, id string) *overrideSet {
 		}
 		if v := spec.Get("draws_tabs"); v != nil && !goja.IsUndefined(v) && v.ToBoolean() {
 			c.drawsTabs = true
+		}
+		if v := spec.Get("group"); v != nil && !goja.IsUndefined(v) && !goja.IsNull(v) {
+			c.group = strings.TrimSpace(v.String())
+		}
+		if v := spec.Get("shown"); v != nil && !goja.IsUndefined(v) && v.ToBoolean() {
+			c.shown = true
 		}
 		if v := spec.Get("row"); v != nil && !goja.IsUndefined(v) {
 			fn, ok := goja.AssertFunction(v)
@@ -650,6 +656,14 @@ type placement struct {
 	at   *image.Point
 	card bool
 	rect image.Rectangle
+	said *picSaid // what the picture says of itself, beside itself (nil: nobody asks)
+}
+
+// picSaid: what a picture said while it was drawn. It is the answer to the one who had it drawn: an instrument's strips
+// (strips.go) are drawn through one set of screens, each by a view of its own.
+type picSaid struct {
+	segs map[string][4]int // where it put its segments (g.segment), over their declared rects; nil: where they were declared
+	tag  string            // what a card says at its head's right (g.tag)
 }
 
 // place finds the widgets whose keys a bank shows side by side, in order.
@@ -721,8 +735,10 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	sig := frameSig(w, h, sc, p, vals, touched)
 	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && s.failed == "" && (rec == nil || k.ops != nil) {
 		putFrameRec(dst, k.img, p, w, h, k.ops)
-		if p.full || p.card {
-			s.segAt, s.tag = k.segs, k.tag
+		s.picTick++
+		k.used = s.picTick
+		if p.said != nil {
+			*p.said = picSaid{k.segs, k.tag}
 		}
 		return true
 	}
@@ -778,7 +794,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		}
 		key := fmt.Sprintf("%dx%d|%v|%s", w, h, sc, call.Argument(0).String())
 		layer := s.layers[key]
-		if layer == nil || (rec != nil && s.layerOps[key] == nil) {
+		if layer == nil || (rec != nil && layer.ops == nil) {
 			keep := img
 			img = image.NewNRGBA(keep.Bounds())
 			if rec != nil {
@@ -789,24 +805,23 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 			if lr := recEnd(img); lr != nil {
 				lops = lr.seal()
 			}
-			layer, img = img, keep
+			drawn := img
+			img = keep
 			if err != nil {
 				panic(err)
 			}
-			if s.layers == nil || len(s.layers) >= 12 {
-				s.layers, s.layerOps = map[string]*image.NRGBA{}, map[string]*opGroup{}
+			if s.layers == nil {
+				s.layers = map[string]*keptLayer{}
 			}
+			layer = &keptLayer{img: drawn, ops: lops}
 			s.layers[key] = layer
-			if lops != nil {
-				if s.layerOps == nil {
-					s.layerOps = map[string]*opGroup{}
-				}
-				s.layerOps[key] = lops
-			}
 		}
-		copy(img.Pix, layer.Pix)
+		s.picTick++
+		layer.used = s.picTick
+		dropOld(s.layers, ovKeepLayers)
+		copy(img.Pix, layer.img.Pix)
 		if rc := recOf(img); rc != nil {
-			rc.layer(s.layerOps[key])
+			rc.layer(layer.ops)
 		}
 		return goja.Undefined()
 	})
@@ -1546,11 +1561,16 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		// stopped at ovHardBudget like any draw, but never switches the
 		// Push's picture off for being slow
 	} else if err == nil && took > budget {
-		if s.overruns++; s.overruns >= ovOverruns {
-			err = fmt.Errorf("draw took %v, %d frames in a row over %v", took.Round(time.Millisecond), s.overruns, budget)
+		if s.overruns == nil {
+			s.overruns = map[string]int{}
+		}
+		s.overruns[slot]++ // (each picture's own: the first frames of an instrument's strips are no slow screen's three)
+		if n := s.overruns[slot]; n >= ovOverruns {
+			delete(s.overruns, slot)
+			err = fmt.Errorf("draw took %v, %d frames in a row over %v", took.Round(time.Millisecond), n, budget)
 		}
 	} else if err == nil {
-		s.overruns = 0
+		delete(s.overruns, slot)
 	}
 	if err != nil {
 		s.failed = firstLine(err.Error())
@@ -1565,7 +1585,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	if s.slowN > 0 && time.Since(s.slowAt) > 2*time.Minute {
 		s.slowN = 0 // it has drawn in time for two minutes: the next slow frame starts from 3 s again
 	}
-	if s.kept == nil || len(s.kept) >= 16 {
+	if s.kept == nil {
 		s.kept = map[string]*keptFrame{}
 	}
 	if moving && !p.offline {
@@ -1575,9 +1595,11 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	if ir := recOf(img); ir != nil {
 		ops = ir.seal()
 	}
-	s.kept[slot] = &keptFrame{sig: sig, img: img, moving: moving, segs: segs, tag: tag, ops: ops}
-	if p.full || p.card {
-		s.segAt, s.tag = segs, tag
+	s.picTick++
+	s.kept[slot] = &keptFrame{sig: sig, img: img, moving: moving, segs: segs, tag: tag, ops: ops, used: s.picTick}
+	dropOld(s.kept, ovKeepFrames)
+	if p.said != nil {
+		*p.said = picSaid{segs, tag}
 	}
 	putFrameRec(dst, img, p, w, h, ops)
 	return true
@@ -1671,19 +1693,49 @@ func (s *overrideSet) theme(sc color.NRGBA) *palette {
 	return p
 }
 
-// cardTag: what the card last drawn says of itself (g.tag)
-func (s *overrideSet) cardTag() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.tag
+// ovKeepFrames, ovKeepLayers: how many bytes of pictures a set of screens keeps. An instrument can have a strip open for
+// each of its compartments, with a dozen cards in one (strips.go), and what is on the screen has to be kept, or each
+// frame throws away what the next one needs.
+const (
+	ovKeepFrames = 16 << 20
+	ovKeepLayers = 16 << 20
+)
+
+type keptPic interface {
+	pic() (img *image.NRGBA, used uint64)
 }
 
-// segRects: where the last full-panel frame put its segments (g.segment).
-func (s *overrideSet) segRects() map[string][4]int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.segAt
+// dropOld: of the pictures kept, the ones longest unused go until the rest fit
+func dropOld[K keptPic](m map[string]K, most int) {
+	sum := 0
+	for _, k := range m {
+		img, _ := k.pic()
+		sum += len(img.Pix)
+	}
+	for sum > most && len(m) > 1 {
+		var last string
+		at := uint64(math.MaxUint64)
+		for key, k := range m {
+			if _, used := k.pic(); used < at {
+				last, at = key, used
+			}
+		}
+		img, _ := m[last].pic()
+		sum -= len(img.Pix)
+		delete(m, last)
+	}
 }
+
+// keptLayer: what g.layer drew once, and its steps, where it was drawn while recorded (oprec.go)
+type keptLayer struct {
+	img  *image.NRGBA
+	ops  *opGroup
+	used uint64
+}
+
+func (k *keptLayer) pic() (*image.NRGBA, uint64) { return k.img, k.used }
+
+func (k *keptFrame) pic() (*image.NRGBA, uint64) { return k.img, k.used }
 
 // keptFrame: a screen's last picture, what it was drawn from, and whether it
 // moves by itself.
@@ -1694,6 +1746,7 @@ type keptFrame struct {
 	segs   map[string][4]int // g.segment's places in that picture
 	tag    string            // what a card says of itself (g.tag)
 	ops    *opGroup          // its steps, where it was drawn while recorded (oprec.go)
+	used   uint64
 }
 
 // ovMovedAt: when a screen on the Push last drew a picture that moves by

@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -295,6 +296,7 @@ func (u *surface) drawStripFoot(r *opRec) {
 	if n == 0 {
 		return
 	}
+	shown := u.shownStrips()
 	x := stripPad + 9.0
 	name := asciiOnly(s.comps[s.comp].label)
 	if n > 1 {
@@ -313,6 +315,8 @@ func (u *surface) drawStripFoot(r *opRec) {
 				c := csFaint
 				if i == s.comp {
 					r.disc(px, cy, 2.6, colInst)
+				} else if slices.Contains(shown, stripID(s.comps[i].id)) { // (shown in another strip)
+					r.disc(px, cy, 2.5, csDim)
 				} else {
 					r.arc(px, cy, 2.1, 0, 2*math.Pi, 1, c)
 				}
@@ -327,6 +331,8 @@ func (u *surface) drawStripFoot(r *opRec) {
 				px, h, c := x+float64(i)*5.4, 5.2, hexc(0x3a4047)
 				if i == s.comp {
 					h, c = 10, colInst
+				} else if slices.Contains(shown, stripID(s.comps[i].id)) {
+					h, c = 7.6, csInk2
 				}
 				r.plate(px, cy-h/2, 3.4, h, 1.2, c, c, csNone)
 			}

@@ -75,10 +75,13 @@ type winSub struct {
 // winView: one device's view for its windows (a host may open the same
 // device's window twice: they show the same view)
 type winView struct {
-	h    *Host
-	d    *device
-	u    *surface
-	done chan struct{}
+	h   *Host
+	d   *device
+	key winKey
+	u   *surface
+	// strips: what the pages at this view were last told of the instrument's strips (strips.go)
+	strips []byte
+	done   chan struct{}
 
 	mu   sync.Mutex
 	subs map[*winSub]bool
@@ -131,17 +134,63 @@ const (
 	panelKnobsY = 104
 )
 
-func (h *Host) winViewFor(d *device) *winView {
+// winKey: a device's view: its window (strip ""), or the strip of one of its compartments (strips.go)
+type winKey struct {
+	d     *device
+	strip string
+}
+
+func (h *Host) winViewFor(d *device) *winView { return h.winViewOf(d, "") }
+
+// wakeWindows: a value of the device changed: its windows show it now, not a quarter second on
+func (d *device) wakeWindows() {
+	if l := d.win.Load(); l != nil {
+		for _, w := range *l {
+			w.u.wake()
+		}
+	}
+}
+
+// winList: d's views as they are now, for wakeWindows. Caller holds h.winMu.
+func (h *Host) winList(d *device) {
+	var l []*winView
+	for k, w := range h.wins {
+		if k.d == d {
+			l = append(l, w)
+		}
+	}
+	if l == nil {
+		d.win.Store(nil)
+		return
+	}
+	d.win.Store(&l)
+}
+
+func (h *Host) winViewOf(d *device, strip string) *winView {
 	h.winMu.Lock()
 	defer h.winMu.Unlock()
 	if h.wins == nil {
-		h.wins = map[*device]*winView{}
+		h.wins = map[winKey]*winView{}
 	}
-	if w := h.wins[d]; w != nil {
+	key := winKey{d, strip}
+	if w := h.wins[key]; w != nil {
 		return w
 	}
+	w := &winView{h: h, d: d, key: key, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}, idle: time.Now()}
+	u := h.winSurface(d, strip)
+	u.sink, u.onWrite = w.publish, w.hostWrite
+	u.pushShows = w.face.active
+	w.u = u
+	h.wins[key] = w
+	h.winList(d)
+	go u.frames(w.done)
+	go w.watch()
+	return w
+}
+
+// winSurface: a view of one device as its windows have one, drawing nothing until it is asked to
+func (h *Host) winSurface(d *device, strip string) *surface {
 	initFaces()
-	w := &winView{h: h, d: d, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
 	base := h.ui
 	u := &surface{h: h, pm: pmclient.New(pmBase), view: "chain", touched: -1, peekEnc: -1, focus: -1, focusWake: make(chan struct{}, 1),
 		meta: map[string]*compMeta{}, vals: map[string]string{}, leds: map[uint16]uint8{}}
@@ -150,9 +199,11 @@ func (h *Host) winViewFor(d *device) *winView {
 	} else {
 		u.ov = newOverrides()
 	}
-	u.win, u.rec, u.sink, u.onWrite = d, true, w.publish, w.hostWrite
+	u.win, u.rec, u.only = d, true, strip
 	u.look = windowLook()
-	u.pushShows = w.face.active
+	if strip != "" {
+		u.look = lookStrip // (a strip is one wherever it is asked for)
+	}
 	u.kick = make(chan struct{}, 1)
 	// the one device, as the view knows a selection in Live: itself, on a track of its own
 	u.live = newLive(h)
@@ -169,13 +220,9 @@ func (h *Host) winViewFor(d *device) *winView {
 	u.mu.Lock()
 	u.refreshLive()
 	u.open = true
+	u.stripHome()
 	u.mu.Unlock()
-	w.u = u
-	h.wins[d] = w
-	d.win.Store(w) // (a value the host sets is shown at once: devices.go, applyParam)
-	go u.frames(w.done)
-	go w.watch()
-	return w
+	return u
 }
 
 // watch: the view ends when its device is gone, or nobody has watched for a while
@@ -186,6 +233,9 @@ func (w *winView) watch() {
 		w.mu.Lock()
 		n, idle := len(w.subs), w.idle
 		w.mu.Unlock()
+		if n > 0 { // (chosen elsewhere: another deployment of the player's, another window)
+			w.h.stripsLook(w)
+		}
 		gone := w.h.prov == nil || w.h.prov.device(w.d.s.Index) != w.d
 		faced := w.face.active()
 		if !faced && n == 0 && w.u.focused.Load() && !idle.IsZero() && time.Since(idle) > faceHold {
@@ -193,10 +243,10 @@ func (w *winView) watch() {
 		}
 		if gone || (n == 0 && !faced && time.Since(idle) > 20*time.Second) {
 			w.h.winMu.Lock()
-			if w.h.wins[w.d] == w {
-				delete(w.h.wins, w.d)
+			if w.h.wins[w.key] == w {
+				delete(w.h.wins, w.key)
 			}
-			w.d.win.CompareAndSwap(w, nil)
+			w.h.winList(w.d)
 			w.h.winMu.Unlock()
 			w.mu.Lock()
 			for s := range w.subs {
@@ -222,6 +272,9 @@ func (w *winView) join(host bool) *winSub {
 	w.mu.Lock()
 	if w.hit != nil {
 		s.ch <- winMsg{"hit", w.hit}
+	}
+	if w.strips != nil {
+		s.ch <- winMsg{"strips", w.strips}
 	}
 	w.mu.Unlock()
 	w.u.focused.Store(true)
@@ -749,7 +802,9 @@ func (w *winView) input(ev winEvent) {
 		} else {
 			w.jogAcc += ev.DY / winJogPx
 			var n int
-			if n, w.jogAcc = whole(w.jogAcc); n != 0 {
+			if n, w.jogAcc = whole(w.jogAcc); n != 0 && strip {
+				u.stripTab1(n)
+			} else if n != 0 {
 				w.turn(push3.CCJogWheel, n)
 			}
 		}
@@ -774,11 +829,15 @@ func (w *winView) input(ev winEvent) {
 				w.press(push3.CCJogClickLeft)
 			}
 		case "ArrowDown":
-			if ev.On {
+			if ev.On && strip {
+				u.stripTab1(1)
+			} else if ev.On {
 				w.turn(push3.CCJogWheel, 1)
 			}
 		case "ArrowUp":
-			if ev.On {
+			if ev.On && strip {
+				u.stripTab1(-1)
+			} else if ev.On {
 				w.turn(push3.CCJogWheel, -1)
 			}
 		}
@@ -796,6 +855,7 @@ func (w *winView) input(ev winEvent) {
 }
 
 func (h *Host) winRoutes(mux *http.ServeMux) {
+	h.stripRoutes(mux) // which compartments are shown (strips.go)
 	// which device a window is for: the one Live has, or one of the rack's
 	// (rackdev.go). A rack's device is not in /api/devices, which is what
 	// Live has and only that, so the window asks here first.
@@ -829,7 +889,8 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 			fail(w, 500, "streaming not supported")
 			return
 		}
-		wv := h.winViewFor(d)
+		wv := h.winViewOf(d, r.URL.Query().Get("strip"))
+		h.stripsLook(wv)
 		sub := wv.join(r.URL.Query().Get("host") == "1")
 		defer wv.leave(sub)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -858,7 +919,7 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 		if !ok {
 			return
 		}
-		wv := h.winViewFor(d)
+		wv := h.winViewOf(d, r.URL.Query().Get("strip"))
 		u := wv.u
 		u.mu.Lock()
 		_, cm, b := u.currentBank()
@@ -925,7 +986,7 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 			writeJSON(w, 400, map[string]any{"ok": false})
 			return
 		}
-		wv := h.winViewFor(d)
+		wv := h.winViewOf(d, r.URL.Query().Get("strip"))
 		wv.mu.Lock()
 		wv.page = b
 		wv.mu.Unlock()
@@ -946,7 +1007,7 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 			}
 			evs = []winEvent{one}
 		}
-		wv := h.winViewFor(d)
+		wv := h.winViewOf(d, r.URL.Query().Get("strip"))
 		for _, ev := range evs {
 			wv.input(ev)
 		}

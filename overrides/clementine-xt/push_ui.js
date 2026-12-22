@@ -615,7 +615,7 @@ function litSegment(g, v) {
 // Pung's own pages on the charcoal rail, the plate's orange as the accent
 push.theme({ ground: RAIL, panel: KNOB, ink: CREAM, dim: PALE, rule: "#5a5a66", faint: FAINT, accent: "#ff9a2e", knob: "pointer" });
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true, draws_segments: true, segments: SEGS,
+  id: "panel", group: "The panel", label: "Panel", front_panel: true, draws_segments: true, segments: SEGS,
   pages: [
     { label: "Play", keys: ["play_v1", "play_v2", "play_v3", "play_v4", "f1_cutoff", "f1_reso", "volume", "fx_p1"] },
     { label: "Waves", keys: ["wavetable", "w1_start", "w2_start", "w1_env", "w2_env", "mix_w1", "mix_w2", "f1_env"] },
@@ -686,7 +686,7 @@ function wavesScreen(g, v) {
   waveEnv(g, v, 740, 16, 204, 70, true, "#ff9a2e");
 }
 push.compartment({
-  id: "waves", label: "Waves",
+  id: "waves", group: "The sound", label: "Waves",
   pages: [
     { label: "Wave 1", keys: ["wavetable", "w1_start", "w1_phase", "w1_env", "w1_velo", "w1_keytrack", "w1_limit"] },
     { label: "Wave 2", keys: ["wavetable", "w2_start", "w2_phase", "w2_env", "w2_velo", "w2_keytrack", "w2_limit", "w2_link"] },
@@ -701,10 +701,10 @@ push.compartment({
 });
 
 // ---- OSCILLATORS, MIXER: Pung's own pages ---------------------------------------------------------------
-push.compartment({ id: "osc", label: "Oscillators", pages: [
+push.compartment({ id: "osc", group: "The sound", label: "Oscillators", pages: [
   { label: "Osc 1", keys: ["osc1_oct", "osc1_semi", "osc1_detune", "osc1_bend", "osc1_keytrack", "osc1_fm"] },
   { label: "Osc 2", keys: ["osc2_oct", "osc2_semi", "osc2_detune", "osc2_bend", "osc2_keytrack", "osc2_sync", "osc2_link"] }] });
-push.compartment({ id: "mixer", label: "Mixer", pages: [{ label: "Mixer", keys: ["mix_w1", "mix_w2", "mix_ring", "mix_noise", "clipping"] }] }); // the mix is clipped as Clipping says (core: clip(mix, P_CLIP))
+push.compartment({ id: "mixer", group: "The sound", label: "Mixer", pages: [{ label: "Mixer", keys: ["mix_w1", "mix_w2", "mix_ring", "mix_noise", "clipping"] }] }); // the mix is clipped as Clipping says (core: clip(mix, P_CLIP))
 // keys the engine never reads (engine.c: the core mixes waves, ring and noise and nothing from
 // outside; no quality switch but Clipping is applied; the amp's and the pan's keytrack are not used)
 push.unused(["mix_ext", "aliasing", "quantize", "accuracy", "amp_keytrack", "pan_keytrack"]);
@@ -735,7 +735,7 @@ function filtersScreen(g, v) {
   g.text(944, 24, (env > 0 ? "+" : "") + env + " TO CUTOFF", t === "f1_env" ? "slot" : env ? CREAM : DIMC, 1);
 }
 push.compartment({
-  id: "filters", label: "Filters",
+  id: "filters", group: "The sound", label: "Filters",
   pages: [
     { label: "Filter 1", keys: ["f1_cutoff", "f1_reso", "f1_type", "f1_keytrack", "f1_env", "f1_velo", "f1_special"] },
     { label: "Filter Env", keys: ["fenv_a", "fenv_d", "fenv_s", "fenv_r", "fenv_trig", "f2_cutoff", "f2_type", "f2_keytrack"] }
@@ -768,14 +768,14 @@ function ampScreen(g, v) {
   g.text(944, 62, Math.round(gr * 100) + "%", CREAM, 1);
 }
 push.compartment({
-  id: "amp", label: "Amplifier",
+  id: "amp", group: "The sound", label: "Amplifier",
   pages: [{ label: "Amp", keys: ["aenv_a", "aenv_d", "aenv_s", "aenv_r", "volume", "amp_velo", "pan", "chorus"] },
     { label: "Amp Trig", keys: ["aenv_trig"] }],
   screen: ampScreen
 });
 
 // ---- LFOS: Pung's LFOs at the engine's rates ------------------------------------------------------------
-push.compartment({ id: "lfo", label: "LFOs", pages: [
+push.compartment({ id: "lfo", group: "Movement", label: "LFOs", pages: [
   { label: "LFO 1", keys: ["lfo1_rate", "lfo1_shape", "lfo1_delay", "lfo1_sync", "lfo1_sym", "lfo1_human"] },
   { label: "LFO 2", keys: ["lfo2_rate", "lfo2_shape", "lfo2_delay", "lfo2_sync", "lfo2_sym", "lfo2_human", "lfo2_phase"] }] });
 
@@ -834,7 +834,7 @@ var MTX_PAGES = [], MTX_EXTRA = [];
   }
   for (var m = 1; m <= 16; m++) MTX_EXTRA.push("m" + m + "_src", "m" + m + "_amt", "m" + m + "_dst");
 })();
-push.compartment({ id: "matrix", label: "Matrix", pages: MTX_PAGES, extra_keys: MTX_EXTRA, screen: matrixScreen });
+push.compartment({ id: "matrix", group: "Movement", label: "Matrix", pages: MTX_PAGES, extra_keys: MTX_EXTRA, screen: matrixScreen });
 
 // ---- FREE ENVELOPE: matrix source 8, its own segments (xenv_step on d[149..156]: three
 // segments while the key is held, a hold at the third level, a release segment; bipolar levels,
@@ -860,7 +860,7 @@ function usedBy(g, v, src, x, y, t) {
 }
 var MTX_ALL = [];
 (function () { for (var m = 1; m <= 16; m++) MTX_ALL.push("m" + m + "_src", "m" + m + "_amt", "m" + m + "_dst"); })();
-push.compartment({ id: "free", label: "Free Env", pages: [
+push.compartment({ id: "free", group: "Movement", label: "Free Env", pages: [
   { label: "Free Env", keys: ["fre_t1", "fre_l1", "fre_t2", "fre_l2", "fre_t3", "fre_l3", "fre_rt", "fre_rl"] },
   { label: "Free Trig", keys: ["fre_trig"] }], extra_keys: MTX_ALL, screen: freeScreen });
 
@@ -915,7 +915,7 @@ function arpScreen(g, v) {
   }
   g.text(x0 + w / 2, 80, ex ? "C, E, G HELD (AN EXAMPLE)" : "THE KEYS HELD", DIMC, 0);
 }
-push.compartment({ id: "arp", label: "Arpeggiator", pages: [
+push.compartment({ id: "arp", group: "Movement", label: "Arpeggiator", pages: [
   { label: "Arp", keys: ["arp_on", "arp_tempo", "arp_clock", "arp_range", "arp_pattern", "arp_dir", "arp_order", "arp_velo"] },
   { label: "Arp Reset", keys: ["arp_reset"] }], screen: arpScreen });
 
@@ -965,7 +965,7 @@ function modScreen(g, v) {
   }
   if (!n) g.text(714, 26, "NO MATRIX SLOT TAKES THEM", DIMC, -1);
 }
-push.compartment({ id: "modifiers", label: "Modifiers", pages: [
+push.compartment({ id: "modifiers", group: "Movement", label: "Modifiers", pages: [
   { label: "Mod 1 + 2", keys: ["mod1_src1", "mod1_src2", "mod1_op", "mod1_par", "mod2_src1", "mod2_src2", "mod2_op", "mod2_par"] },
   { label: "Mod 3 + 4", keys: ["mod3_src1", "mod3_src2", "mod3_op", "mod3_par", "mod4_src1", "mod4_src2", "mod4_op", "mod4_par"] },
   { label: "Ctl Delay", keys: ["mdelay_src", "mdelay_time"] }], extra_keys: MTX_ALL, screen: modScreen });
@@ -999,7 +999,7 @@ push.short(function (key) {
 });
 
 // ---- the rest: Pung's own pages ----------------------------------------------------------------------------
-push.compartment({ id: "fx", label: "Effect", pages: [{ label: "Effect", keys: ["fx_type", "fx_p1", "fx_p2", "fx_p3", "chorus"] }] });
-push.compartment({ id: "voice", label: "Voice", pages: [
+push.compartment({ id: "fx", group: "Effect and play", label: "Effect", pages: [{ label: "Effect", keys: ["fx_type", "fx_p1", "fx_p2", "fx_p3", "chorus"] }] });
+push.compartment({ id: "voice", group: "Effect and play", label: "Voice", pages: [
   { label: "Voice", keys: ["alloc", "assign", "detune", "depan", "glide_on", "glide_type", "glide_mode", "glide_time"] }] });
-push.compartment({ id: "play", label: "Play Assign", pages: [{ label: "Play Assign", keys: ["play1", "play2", "play3", "play4", "play_v1", "play_v2", "play_v3", "play_v4"] }] });
+push.compartment({ id: "play", group: "Effect and play", label: "Play Assign", pages: [{ label: "Play Assign", keys: ["play1", "play2", "play3", "play4", "play_v1", "play_v2", "play_v3", "play_v4"] }] });

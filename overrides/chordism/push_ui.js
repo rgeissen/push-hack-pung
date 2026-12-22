@@ -390,7 +390,7 @@ var SEGMENTS = [
 // Pung's default pages in Chordism's night blue
 push.theme({ ground: GROUND, panel: PANEL, ink: INK, dim: INK_DIM, rule: RULE, accent: LEGEND, knob: "ring" });
 push.compartment({
-  id: "chord", label: "Chord", front_panel: true, segments: SEGMENTS, draws_segments: true,
+  id: "chord", group: "The panel", label: "Chord", front_panel: true, segments: SEGMENTS, draws_segments: true,
   pages: [
     { label: "Main", keys: ["chord_type", "width", "filter_cutoff", "filter_resonance", "drive", "shape", "reverb_mix", "volume"] },
     { label: "Voicing", keys: ["chord_type", "chord_spread", "chord_rotation", "detune", "scale_index", "scale_root", "tuning_mode", "glide_rate"] }
@@ -420,7 +420,7 @@ push.compartment({
 // partials), the degree it plays, and its part in the FM.
 
 push.compartment({
-  id: "osc", label: "Oscillators",
+  id: "osc", group: "The sound", label: "Oscillators",
   pages: [
     { label: "Voices", keys: ["wave_1", "shape_1", "wave_2", "shape_2", "wave_3", "shape_3", "wave_4", "shape_4"] },
     { label: "Voicing", keys: ["chord_type", "chord_spread", "chord_rotation", "detune", "width", "fm_modulator", "fm_amount", "shape"] }
@@ -456,7 +456,7 @@ push.compartment({
 });
 
 push.compartment({
-  id: "filter", label: "Filter",
+  id: "filter", group: "The sound", label: "Filter",
   pages: [
     { label: "Filter", keys: ["filter_cutoff", "filter_resonance", "filter_mode", "filter_slope", "filter_env_attack", "filter_env_decay", "filter_env_depth", "fenv_mode"] },
     { label: "Filter LFO", keys: ["filter_lfo_rate", "filter_lfo_depth", "filter_lfo_spread", "filter_lfo_shape", "filter_lfo_mode", "fenv_hard_reset", "drive"] }
@@ -464,7 +464,7 @@ push.compartment({
 });
 
 push.compartment({
-  id: "mod", label: "Modulation",
+  id: "mod", group: "The sound", label: "Modulation",
   pages: [
     { label: "LFO & Vibrato", keys: ["lfo_shape", "lfo_rate", "lfo_depth", "shape_lfo_mode", "vib_depth", "vib_speed", "vib_delay", "vib_stray"] },
     { label: "Sweep & Glide", keys: ["sweep_amount", "sweep_rate", "glide_rate", "glide_legato", "lfo_phase_1", "lfo_phase_2", "lfo_phase_3", "lfo_phase_4"] }
@@ -472,7 +472,7 @@ push.compartment({
 });
 
 push.compartment({
-  id: "env", label: "Envelope",
+  id: "env", group: "The sound", label: "Envelope",
   pages: [
     { label: "Amp", keys: ["attack", "release", "volume", "vca_mode", "amp_lfo_rate", "amp_lfo_depth", "vca_hard_reset", "vca_drone"] },
     { label: "Tremolo", keys: ["amp_lfo_shape"] }
@@ -480,7 +480,7 @@ push.compartment({
 });
 
 push.compartment({
-  id: "fx", label: "FX",
+  id: "fx", group: "Effects", label: "FX",
   pages: [
     { label: "Reverb", keys: ["reverb_mix", "reverb_decay", "reverb_damp", "reverb_shimmer", "reverb_lowcut", "reverb_size", "reverb_mod_rate", "reverb_mod_depth"] },
     { label: "Lo-Fi", keys: ["grind", "bit_shift", "decimator", "quality_position"] }
@@ -488,7 +488,7 @@ push.compartment({
 });
 
 push.compartment({
-  id: "delay", label: "Delay",
+  id: "delay", group: "Effects", label: "Delay",
   pages: [
     { label: "Delay", keys: ["delay_mix", "delay_time", "delay_feedback", "delay_tone_hi", "delay_tone_lo", "delay_mode", "delay_mod_rate", "delay_mod_depth"] },
     { label: "Tone", keys: ["delay_tone"] }
@@ -501,7 +501,7 @@ push.compartment({
 // the notes move by the interval, Count times before they return.
 
 push.compartment({
-  id: "arp", label: "Arp",
+  id: "arp", group: "Playing and movement", label: "Arp",
   pages: [
     { label: "Arp", keys: ["arp_enabled", "arp_tempo", "arp_direction", "arp_hold", "arp_euclid_steps", "arp_euclid_beats", "arp_clock_sync", "arp_clock_division"] },
     { label: "Variations", keys: ["arp_variation_interval", "arp_variations"] }
@@ -553,7 +553,7 @@ push.compartment({
 // morph's: where each voice sits across the stereo field.
 
 push.compartment({
-  id: "morph", label: "Morph",
+  id: "morph", group: "Playing and movement", label: "Morph",
   pages: [
     { label: "Morph", keys: ["morph_index", "morph_intensity", "lm_lfo_rate", "lm_lfo_depth", "pan_morph_index", "pan_morph_intensity", "pm_lfo_rate", "pm_lfo_depth"] },
     { label: "Morph LFOs", keys: ["lm_lfo_shape", "lm_lfo_mode", "pm_lfo_shape", "pm_lfo_mode"] }
@@ -604,7 +604,7 @@ push.compartment({
 // modulator is unused). Post-Morph: the morph's level scales what it sends.
 
 push.compartment({
-  id: "mixer", label: "Mixer",
+  id: "mixer", group: "Mix and setup", label: "Mixer",
   pages: [
     { label: "Mix & FM", keys: ["mix_1", "mix_2", "mix_3", "mix_4", "fm_amount_1", "fm_amount_2", "fm_amount_3", "fm_amount_4"] },
     { label: "FM", keys: ["fm_amount", "fm_modulator", "fm_position", "vib_osc_enable", "sweep_osc_enable"] }
@@ -640,7 +640,7 @@ push.compartment({
 // ---- Scale: the scale from its root, or the intervals --------------------------------------
 
 push.compartment({
-  id: "scale", label: "Scale",
+  id: "scale", group: "Mix and setup", label: "Scale",
   pages: [{ label: "Scale", keys: ["scale_index", "scale_root", "tuning_mode", "interval_1", "interval_2", "interval_3"] }],
   extra_keys: ["scale_index", "scale_root", "tuning_mode", "interval_1", "interval_2", "interval_3"],
   screen: function (g, v) {
@@ -689,13 +689,13 @@ function multiPage(label, pcs) {
   };
 }
 push.compartment({
-  id: "chordmulti", label: "ChordMulti",
+  id: "chordmulti", group: "Mix and setup", label: "ChordMulti",
   pages: [multiPage("C to G", [0, 1, 2, 3, 4, 5, 6, 7]), multiPage("G# to B", [8, 9, 10, 11])],
   extra_keys: ["tuning_mode", "chord_spread", "chord_rotation", "scale_index", "scale_root"]
 });
 
 push.compartment({
-  id: "ctrl", label: "Ctrl Src",
+  id: "ctrl", group: "Mix and setup", label: "Ctrl Src",
   pages: [{ label: "Ctrl Src", keys: ["ctrl_source", "ctrl_cc", "ctrl_to_cutoff", "ctrl_to_morph", "ctrl_to_vib", "ctrl_to_shape", "ctrl_to_fm"] }]
 });
 

@@ -106,6 +106,7 @@ type stripUI struct {
 	panel bool // a front panel: its row is its own
 	some  bool // only the pages with a card of their own stand in the line of cards
 	plus  [8]bool
+	shown []string       // the compartments the instrument's strips show now (strips.go)
 	mem   map[string]int // a compartment's tab last shown, for the way back to it
 }
 
@@ -362,6 +363,9 @@ func (u *surface) stripGo(i int) {
 		}
 	}
 	s.tab = i
+	if u.win != nil && u.only != "" && s.comp < len(s.comps) {
+		u.win.stripTab.Store(stripID(s.comps[s.comp].id), i) // (where this compartment is found again)
+	}
 	u.peekUntil = time.Time{}
 	u.refreshValues()
 	u.dirty.Store(true)
@@ -378,18 +382,39 @@ func (u *surface) stripToComp(i int) {
 		return
 	}
 	u.closePick()
+	if u.only != "" { // a strip's own place: the other compartment comes into it (strips.go)
+		u.stripSwap(0, stripID(s.comps[i].id))
+		return
+	}
 	c := s.comps[i]
 	tabs := u.stripTabs(p, cm, c)
-	at := min(s.mem[c.label], len(tabs)-1)
+	at := s.mem[c.label]
+	if _, been := s.mem[c.label]; !been && u.win != nil { // (where its strip was left)
+		if v, ok := u.win.stripTab.Load(stripID(c.id)); ok {
+			at = v.(int)
+		}
+	}
+	at = min(at, len(tabs)-1)
 	s.comp, s.tabs = i, tabs
 	u.stripGo(at)
 }
 
 // stripStep: the compartment before or after this one, round at the ends. Caller holds u.mu.
 func (u *surface) stripStep(d int) {
+	if u.only != "" {
+		u.stripSwap(d, "")
+		return
+	}
 	if n := len(u.strip.comps); n > 1 {
 		u.stripToComp(((u.strip.comp+d)%n + n) % n)
 	}
+}
+
+// stripTab1: stripTabStep for a key or the wheel
+func (u *surface) stripTab1(d int) {
+	u.mu.Lock()
+	u.stripTabStep(d)
+	u.mu.Unlock()
 }
 
 // stripTabStep: the next or previous tab; it stops at the ends. Caller holds u.mu.
@@ -715,16 +740,16 @@ func (u *surface) stripCardPicture(img *image.NRGBA, r *opRec, pic image.Rectang
 			info["$segment"], info["$tab"] = s.tabs[s.tab].seg, s.tabs[s.tab].label
 		}
 		pl := placement{w: &ovWidget{keys: keys, draw: card.draw}, card: true, rect: pic, info: info,
-			live: ls, liveOut: u.liveOut, liveKey: "push/" + p.Module + "/card/" + t.label + t.seg + card.label, fx: p.Kind == "fx", pal: cardPal(on)}
+			live: ls, liveOut: u.liveOut, liveKey: "push/" + p.Module + "/card/" + t.label + t.seg + card.label, fx: p.Kind == "fx", pal: cardPal(on), said: &picSaid{}}
 		if set.render(img, pl, u.ovValues(p, cm, keys), touched, colInst) {
-			for id, q := range set.segRects() { // a card that stands for several segments says where each is
+			for id, q := range pl.said.segs { // a card that stands for several segments says where each is
 				for i, o := range u.strip.tabs {
 					if o.seg == id {
 						u.strip.hit(float64(pic.Min.X+q[0]), float64(pic.Min.Y+q[1]), float64(q[2]), float64(q[3]), "tab", i)
 					}
 				}
 			}
-			return set.cardTag()
+			return pl.said.tag
 		}
 		u.say("INSTRUMENT UI OFF: " + set.failed)
 	}

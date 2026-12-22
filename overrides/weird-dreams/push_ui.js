@@ -252,7 +252,7 @@ for (var sv = 1; sv <= 8; sv++) {
 // Pung's default pages in Weird Dreams' night and lavender, its rings
 push.theme({ ground: NIGHT, panel: CARD, ink: MOON, dim: LAV2, rule: LAV2, faint: RULE, accent: LAV, knob: "ring" });
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true,
+  id: "panel", group: "The panel", label: "Panel", front_panel: true,
   pages: [
     { label: "Volume", keys: across("vol") },
     { label: "Pan", keys: across("pan") },
@@ -316,7 +316,7 @@ function voiceScreen(i) {
 for (var vi = 1; vi <= 8; vi++) {
   var p = "v" + vi + "_";
   push.compartment({
-    id: "voice" + vi, label: "Voice " + vi,
+    id: "voice" + vi, group: "Voices", label: "Voice " + vi,
     pages: [
       { label: "V" + vi + " Osc", keys: [p + "freq", p + "wave", p + "penv", p + "prate", p + "attack", p + "decay", p + "lamt", p + "lrate"] },
       { label: "V" + vi + " Noise", keys: [p + "mix", p + "ftype", p + "cutoff", p + "fres", p + "nattack", p + "ndecay", p + "dist", p + "level"] },
@@ -328,7 +328,7 @@ for (var vi = 1; vi <= 8; vi++) {
 
 // ---- SPACE: the sends, the delay, the reverb ---------------------------------------------------------------
 push.compartment({
-  id: "space", label: "Space",
+  id: "space", group: "The kit", label: "Space",
   pages: [
     { label: "Reverb", keys: ["rev_mix", "rev_type", "rev_size", "rev_decay"] },
     { label: "Delay", keys: ["dly_mix", "dly_rate", "dly_fdbk", "dly_tone"] },
@@ -377,7 +377,7 @@ function bandDB(f, fc, gain, q, kind) {
   return gain / (1 + Math.pow(r * q * 1.4, 2));
 }
 push.compartment({
-  id: "bus", label: "Bus",
+  id: "bus", group: "The kit", label: "Bus",
   pages: [
     { label: "EQ", keys: ["eq_lo", "lo_freq", "q_lo", "eq_mid", "mid_freq", "q_mid", "eq_hi", "hi_freq"] },
     { label: "Bus", keys: ["q_hi", "comp", "dj_filter", "master", "reset_eq"] }
@@ -426,12 +426,12 @@ push.compartment({
 
 // ---- KIT and the last pad: the default view -----------------------------------------------------------------------
 push.compartment({
-  id: "kit", label: "Kit",
+  id: "kit", group: "The kit", label: "Kit",
   pages: [{ label: "Kit", keys: ["kit", "rnd_kit", "rnd_voice", "rnd_pitch", "same_freq", "init_freq", "rnd_pan", "all_mono", "save_kit"] }]
 });
 // the cv_ keys edit the voice whose pad played last: the module's own Voice page
 push.compartment({
-  id: "lastpad", label: "Last Pad",
+  id: "lastpad", group: "The kit", label: "Last Pad",
   pages: [
     { label: "Last Pad", keys: ["cv_vol", "cv_pan", "cv_freq", "cv_decay", "cv_wave", "cv_mix", "cv_cutoff", "cv_preset"] },
     { label: "Last Pad 2", keys: ["cv_attack", "cv_penv", "cv_prate", "cv_lamt", "cv_lrate", "cv_ftype", "cv_fres", "cv_nattack"] },

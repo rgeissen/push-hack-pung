@@ -442,10 +442,10 @@ final class RackUITests: XCTestCase {
         waitForExpectations(timeout: 90)
         sleep(2)
         let win = app.windows.firstMatch.frame
-        XCTAssertLessThan(panel.frame.maxY, win.maxY - 40, "the strip is not on screen: \(panel.frame) in \(win)")
+        XCTAssertLessThan(panel.frame.maxY, win.maxY - 24, "the strip is not on screen: \(panel.frame) in \(win)")
         // then a drag on the panel, the way the view could still go (up): the instrument's, the view stays
         let before = panel.frame
-        let on = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+        let on = stripOf("Braids").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.76))   // (a control of the row)
         on.press(forDuration: 0.15, thenDragTo: on.withOffset(CGVector(dx: 0, dy: -260)))
         sleep(1)
         shot("drag on the panel")
@@ -473,12 +473,13 @@ final class RackUITests: XCTestCase {
         sleep(3)
         XCTAssertTrue(panel.isHittable, "the panel is not on screen: \(panel.frame)")
         // the panel is the Push's 960 x 160, six to one: a place on it is a place on that grid
-        let k = panel.frame.width / 960
+        let strip = stripOf("Braids")
+        let k = strip.frame.width / 960
         func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
-            panel.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
+            strip.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
         }
         func crop(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> [UInt8] {
-            let img = panel.screenshot().image
+            let img = strip.screenshot().image
             guard let cg = img.cgImage else { return [] }
             let s = CGFloat(cg.width) / 960
             guard let part = cg.cropping(to: CGRect(x: x * s, y: y * s, width: w * s, height: h * s)) else { return [] }
@@ -563,6 +564,149 @@ final class RackUITests: XCTestCase {
         XCTAssertEqual(fold.label, "Open the list of chains", "the list was left folded and came back open")
     }
 
+    /// an instrument's first strip on the page (or its sounds, where they stand in the strips' place)
+    func stripOf(_ name: String) -> XCUIElement {
+        let e = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
+        XCTAssertTrue(e.waitForExistence(timeout: 20), "no strip of \(name)")
+        return e
+    }
+
+    /// the shown instrument back to its maker's view (a choice is kept, from one test to the next too)
+    func makersView() {
+        let add = inPage("Add a compartment")
+        guard add.waitForExistence(timeout: 10) else { return }
+        add.tap()
+        let maker = inPage("The maker's view")
+        if maker.waitForExistence(timeout: 3) { maker.tap(); sleep(1) }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        sleep(1)
+        if app.buttons["Undo"].exists { sleep(6) }
+    }
+
+    /// something in Pung's pages by its spoken name
+    func inPage(_ label: String, begins: Bool = false) -> XCUIElement {
+        app.webViews.descendants(matching: .any).matching(NSPredicate(format: begins ? "label BEGINSWITH %@" : "label == %@", label)).firstMatch
+    }
+
+    /// which strips an instrument shows is its player's choice (site/docs/PANEL-STRIP.md, step 6): added in the list, which
+    /// stays open; hidden by a chip's cross, with Undo; moved by a drag of its chip; the strips together taller than the
+    /// screen, the chain scrolls from anywhere but a control; and all of it is there again at the next start
+    func testAPlayerChoosesTheStrips() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        app.buttons["New chain"].tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap(); search.typeText("Amino")
+        app.descendants(matching: .any)["rack.add.amino"].firstMatch.tap()
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 60), "no strip for the new chain")
+        openChains(false)   // (the bar has its map where the chain has the room)
+        _ = stripOf("Amino")
+        sleep(3)
+        func strips() -> [String] {
+            app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Amino, '")).allElementsBoundByIndex
+                .filter { $0.exists }.map { ($0.label, $0.frame.minY) }.reduce(into: [(String, CGFloat)]()) { a, e in if !a.contains(where: { $0.0 == e.0 }) { a.append(e) } }
+                .sorted { $0.1 < $1.1 }.map { String($0.0.dropFirst(7)).replacingOccurrences(of: ", strip", with: "").replacingOccurrences(of: ", web application", with: "") }
+        }
+        let add = inPage("Add a compartment")
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "no Add")
+        makersView()   // (another run's choice)
+        XCTAssertEqual(strips(), ["Panel"], "an instrument opens on its maker's view")
+        // found by what its pages are called; back to the maker's view from the list is undone below
+        add.tap()
+        let find = app.webViews.searchFields.firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 10), "the list has no search")
+        find.tap(); find.typeText("LFO")
+        sleep(1)
+        shot("strips 1b searched")
+        XCTAssertTrue(inPage("Modulation. Press to add").exists, "a page's name did not find its compartment")
+        XCTAssertFalse(inPage("Oscillators. Press to add").exists, "the search shows what it did not find")
+        inPage("Modulation. Press to add").tap()
+        sleep(1)
+        inPage("The maker's view").tap()
+        sleep(1)
+        shot("strips 1c back to the maker's view")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 3), "the maker's view from the list cannot be undone")
+        app.buttons["Undo"].firstMatch.tap()
+        sleep(2)
+        XCTAssertEqual(strips(), ["Panel", "Modulation"], "Undo did not bring the choice back")
+        inPage("Hide Modulation").tap()
+        sleep(1)
+        shot("strips 1 the maker's view")
+        let one = page.frame.height
+        add.tap()
+        sleep(2)
+        shot("strips 2 the list")
+        for name in ["Oscillators", "Filter & Amp", "Modulation"] {
+            let b = inPage("\(name). Press to add")
+            XCTAssertTrue(b.waitForExistence(timeout: 10), "\(name) is not in the list")
+            b.tap()
+            sleep(1)
+        }
+        shot("strips 3 three added, the list open")
+        XCTAssertTrue(inPage("Modulation, shown. Press to hide").exists, "the list closed with a choice, or does not say it")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        sleep(2)
+        XCTAssertEqual(strips(), ["Panel", "Oscillators", "Filter & Amp", "Modulation"])
+        XCTAssertGreaterThan(page.frame.height, one * 2.5, "the page did not get the height of its strips")
+        shot("strips 4 four of them")
+        // the chip's cross, and the way back
+        inPage("Hide Oscillators").tap()
+        sleep(1)
+        XCTAssertEqual(strips(), ["Panel", "Filter & Amp", "Modulation"])
+        shot("strips 5 one hidden, with Undo")
+        XCTAssertTrue(app.staticTexts["Oscillators hidden"].exists, "what was done is not said")
+        app.buttons["Undo"].firstMatch.tap()
+        sleep(2)
+        XCTAssertEqual(strips(), ["Panel", "Oscillators", "Filter & Amp", "Modulation"], "Undo did not bring it back")
+        XCTAssertFalse(app.buttons["Undo"].exists, "Undo stayed after it was pressed")
+        // a chip dragged before the first one
+        let chip = inPage("Oscillators, 2 of", begins: true)
+        let head = inPage("Panel, 1 of", begins: true)
+        chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.5, thenDragTo: head.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(2)
+        shot("strips 6 the oscillators first")
+        XCTAssertEqual(strips(), ["Oscillators", "Panel", "Filter & Amp", "Modulation"], "the chip did not move")
+        for name in ["Play", "Effects", "Layers"] { inPage("Add \(name)").tap(); sleep(1) }   // (a dot of the map adds too)
+        let all = ["Oscillators", "Panel", "Filter & Amp", "Modulation", "Play", "Effects", "Layers"]
+        XCTAssertEqual(strips(), all, "a dot of the map did not add its compartment")
+        shot("strips 6b seven")
+        // on its side the strips are taller than the screen: a drag from a picture's ground scrolls the chain, one from a knob turns it
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        let first = stripOf("Amino")
+        let k = first.frame.width / 960
+        let y0 = first.frame.minY
+        let win = app.windows.firstMatch.frame
+        shot("strips 7 on its side")
+        if page.frame.maxY > win.maxY {
+            first.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 180 * k, dy: 126 * k)).press(forDuration: 0.1, thenDragTo: first.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 180 * k, dy: 60 * k)))
+            sleep(1)
+            XCTAssertEqual(first.frame.minY, y0, accuracy: 1, "a drag on a knob scrolled the chain")
+            let ground = first.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 600 * k, dy: 20 * k))
+            ground.press(forDuration: 0.05, thenDragTo: ground.withOffset(CGVector(dx: 0, dy: -240)))
+            sleep(2)
+            shot("strips 8 scrolled")
+            XCTAssertLessThan(first.frame.minY, y0 - 60, "a drag on a picture's ground did not scroll the chain")
+        } else { XCTFail("four strips fit on their side: \(page.frame) in \(win)") }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        // the next start has them as they were left
+        app.terminate()
+        app.launchArguments += ["-pung-uitest-again"]   // (its folder as it was left)
+        app.launch()
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180))
+        app.segmentedControls.buttons["Chain"].firstMatch.tap()
+        openChains(false)
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'rack.tile.'"))
+        tiles.element(boundBy: tiles.count - 1).tap()
+        _ = stripOf("Amino")
+        sleep(4)
+        shot("strips 9 the next start")
+        XCTAssertEqual(strips(), all, "the choice was not kept")
+    }
+
     /// an instrument as a strip (site/docs/PANEL-STRIP.md): Amino's cards: a tap on a card gives the row its controls, a
     /// drag on the filter's point moves the curve, the arrow puts the next compartment here; its sounds are searched with
     /// the iPad's keyboard, which a tap on the search field opens
@@ -582,11 +726,13 @@ final class RackUITests: XCTestCase {
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Amino…"])
         waitForExpectations(timeout: 90)
         sleep(3)
-        let k = panel.frame.width / 960
+        makersView()
+        var strip = stripOf("Amino")
+        let k = strip.frame.width / 960
         func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
-            panel.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
+            strip.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
         }
-        func seen() -> [UInt8] { pixels(panel.screenshot().image) }
+        func seen() -> [UInt8] { pixels(strip.screenshot().image) }
         func addChain(_ name: String) {
             app.buttons["New chain"].tap()
             let f = app.searchFields.firstMatch
@@ -610,12 +756,14 @@ final class RackUITests: XCTestCase {
         XCTAssertGreaterThan(apart(filter, seen()), 0.002, "a drag on the filter's point did not move it")
         at(153, 151).tap()   // the way to the next compartment
         sleep(2)
+        strip = stripOf("Amino")
         shot("strip 4 the next compartment")
         XCTAssertGreaterThan(apart(filter, seen()), 0.01, "the arrow did not lead to the next compartment")
         // an instrument with a library of its own: its sounds, searched with the iPad's keyboard
         addChain("NuSaw")
         app.segmentedControls.containing(.button, identifier: "Panel").firstMatch.buttons["Sounds"].tap()
         sleep(4)
+        strip = stripOf("NuSaw")
         shot("strip 5 the sounds")
         let sounds = seen()
         at(400, 20).tap()

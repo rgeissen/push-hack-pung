@@ -169,6 +169,7 @@ type surface struct {
 	winGrips           []picGrip
 	ptrHeld            *picGrip // the point a window's pointer holds: its name and value beside it (picgrab.go)
 	pick               *rowPick // a list of a control's options open over the panel (rowelems.go)
+	only               string   // the one compartment a strip's view stays in (strips.go); "": every one
 	strip              stripUI  // the strip as the last frame drew it, and its places (strip.go)
 	rowDrawn           [8]bool  // the columns whose control is drawn as its element this frame: a tap is theirs
 	stepBusy           bool

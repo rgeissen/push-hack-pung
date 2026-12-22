@@ -635,7 +635,7 @@ function panelEnv(v) {
   return "amp";
 }
 push.compartment({
-  id: "panel", label: "TinyHouse", front_panel: true, draws_segments: true, segments: SEGMENTS,
+  id: "panel", group: "The panel", label: "TinyHouse", front_panel: true, draws_segments: true, segments: SEGMENTS,
   // the maker's own two performance pages (ui_hierarchy: Main, Tone)
   pages: [
     { label: "Main", keys: ["flt_freq", "flt_res", "flt_env", "decay", "sub_level", "fx_wide", "fx_space", "bank"] },
@@ -748,7 +748,7 @@ function oscComp(o) {
   var uni = o < 3 ? [p + "uni", p + "detune", p + "spread", p + "sync", p + "bend", p + "formant", p + "phs", p + "rph"]
                   : [p + "uni", p + "detune", p + "spread", p + "sync", p + "phs", p + "rph"];
   return {
-    id: "osc" + o, label: "Osc " + o,
+    id: "osc" + o, group: "Oscillators", label: "Osc " + o,
     pages: [
       { label: "Osc " + o, keys: [p + "select", p + "pos", p + "level", p + "tune", p + "pan", p + "bal", p + "fixed", p + "table"] },
       { label: "Unison " + o, keys: uni },
@@ -855,7 +855,7 @@ function sampleComp(si) {
   var p = si === 1 ? "smp" : "smp" + si;
   var k = function (s) { return p + "_" + s; };
   return {
-    id: "sample" + si, label: "Sample " + si,
+    id: "sample" + si, group: "Samples", label: "Sample " + si,
     pages: [
       { label: "Sample " + si, keys: [k("level"), k("kind"), k("tune"), k("fine"), k("fixed"), k("pan"), k("uni"), k("det")] },
       { label: "Grain " + si, keys: [k("gdens"), k("glen"), k("gscan"), k("gstart"), k("gend"), k("gman"), k("gpos"), k("spread")] },
@@ -876,7 +876,7 @@ push.compartment(sampleComp(3));
 
 // ---- MACROS: what each is called and what it moves ----------------------------------------------
 push.compartment({
-  id: "macros", label: "Macros",
+  id: "macros", group: "Shaping", label: "Macros",
   pages: [{ label: "Macros", keys: ["mac1", "mac2", "mac3", "mac4", "mac5", "mac6", "mac7", "mac8"] }],
   extra_keys: ["macro_names", "macro_routes"],
   screen: function (g, v) {
@@ -914,7 +914,7 @@ function filterHalf(g, v, n, x, w) {
   cutMark(g, v, p + "freq", x, 14, w, 70);
 }
 push.compartment({
-  id: "filter", label: "Filter",
+  id: "filter", group: "Shaping", label: "Filter",
   pages: [
     { label: "Filter 1", keys: ["flt_type", "flt_freq", "flt_res", "flt_drive", "flt_gain", "flt_env", "flt_key", "flt_vel"] },
     { label: "Filter 2", keys: ["flt2_type", "flt2_freq", "flt2_res", "flt2_drive", "flt2_gain", "flt2_env", "flt2_key"] },
@@ -962,7 +962,7 @@ function envPanel(g, v, set, x, w, title, foot, lit) {
   if (foot) g.text(x, 84, foot[0], foot[1] ? (lit ? TXT : DIM) : FAINT, -1, w);
 }
 push.compartment({
-  id: "envelopes", label: "Envelopes",
+  id: "envelopes", group: "Shaping", label: "Envelopes",
   pages: [
     { label: "Amp", keys: ["vca_a", "vca_d", "vca_s", "vca_r", "vca_vel", "vca_vlaw", "decay"] },
     { label: "Filter Env", keys: ["flt_a", "flt_d", "flt_s", "flt_r", "flt_env", "flt2_env"] },
@@ -1066,7 +1066,7 @@ var FX_EXTRA = ["fx_on", "fx_order", "fx_space", "hyd_wet", "hyd_uni", "dist_mix
   "dly_time", "dly_timer", "dly_fb", "dly_mode", "dly_sync", "dly2_time", "dly2_timer", "dly2_fb", "dly2_mode", "rev_decay", "rev_predelay",
   "eq_on", "eq1_type", "eq2_type", "eq3_type", "eq4_type"];
 push.compartment({
-  id: "fx", label: "FX",
+  id: "fx", group: "Effects", label: "FX",
   pages: [
     // the maker's own Effects page: the switches, the delay's time and the reverb's decay
     fxPage("Effects", "", ["eq_on", "wide_on", "dly_on", "rev_on", "comp_on", "fx_on", "dly_time", "rev_decay"]),
@@ -1084,7 +1084,7 @@ push.compartment({
   screen: fxBand
 });
 push.compartment({
-  id: "modfx", label: "Mod FX",
+  id: "modfx", group: "Effects", label: "Mod FX",
   pages: [
     // the maker's own Mod FX page
     fxPage("Mod FX", "cho fln pha", ["chor_on", "flan_on", "phas_on", "chor_rate", "chor_mix", "flan_mix", "phas_mix", "chor_depth"]),
@@ -1097,7 +1097,7 @@ push.compartment({
   screen: fxBand
 });
 push.compartment({
-  id: "space", label: "Delay & Reverb",
+  id: "space", group: "Effects", label: "Delay & Reverb",
   pages: [
     fxPage("Delay", "dly", ["dly_mix", "dly_time", "dly_timer", "dly_fb", "dly_mode", "dly_sync", "dly_lo", "dly_hi"]),
     fxPage("Delay 2", "dl2", ["dly2_mix", "dly2_time", "dly2_timer", "dly2_fb", "dly2_mode", "dly2_lo", "dly2_hi"]),
@@ -1109,7 +1109,7 @@ push.compartment({
 });
 function eqKeys(set, a, b) { var o = []; [a, b].forEach(function (n) { ["type", "freq", "gain", "q"].forEach(function (s) { o.push(set + n + "_" + s); }); }); return o; }
 push.compartment({
-  id: "eq", label: "EQ",
+  id: "eq", group: "Effects", label: "EQ",
   pages: [
     fxPage("EQ 1-2", "eq", eqKeys("eq", 1, 2)), fxPage("EQ 3-4", "eq", eqKeys("eq", 3, 4)),
     fxPage("Mid 1-2", "eq", eqKeys("eqm", 1, 2)), fxPage("Mid 3-4", "eq", eqKeys("eqm", 3, 4)),
@@ -1122,7 +1122,7 @@ push.compartment({
 // ---- MIX: every source, its level, and where it goes --------------------------------------------
 var SOURCES = [["wt1", "OSC 1"], ["wt2", "OSC 2"], ["wt3", "OSC 3"], ["sub", "SUB"], ["noise", "NOISE"], ["smp", "SMP 1"], ["smp2", "SMP 2"], ["smp3", "SMP 3"]];
 push.compartment({
-  id: "mix", label: "Mix",
+  id: "mix", group: "Mix and globals", label: "Mix",
   pages: [
     { label: "Sub", keys: ["sub_wave", "sub_tune", "sub_level", "sub_bal", "sub_post", "sub_bus1", "sub_bus2"] },
     { label: "Noise", keys: ["noise_type", "noise_level", "noise_hp", "noise_lp", "noise_bal", "noise_post", "noise_bus1", "noise_bus2"] }
@@ -1153,11 +1153,11 @@ push.compartment({
 
 // ---- the rest: the voice, the output, the library, the demo -------------------------------------
 push.compartment({
-  id: "globals", label: "Globals",
+  id: "globals", group: "Mix and globals", label: "Globals",
   pages: [
     { label: "Voice", keys: ["voice_mode", "voices", "uni_cap", "legato", "glide_mode", "glide", "pb_range", "xchain"] },
     { label: "Output", keys: ["volume", "decay", "drive", "lo_shelf", "hi_shelf", "mwidth", "monohz"] },
     { label: "Library", keys: ["bank", "preset", "wt_pack", "rescan"] }
   ]
 });
-push.compartment({ id: "demo", label: "Demo", pages: [{ label: "Demo", keys: ["demo_on", "demo_pack", "demo_part"] }] });
+push.compartment({ id: "demo", group: "Mix and globals", label: "Demo", pages: [{ label: "Demo", keys: ["demo_on", "demo_pack", "demo_part"] }] });

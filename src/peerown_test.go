@@ -92,6 +92,25 @@ func TestAPlayersOwnPresetsAndStacksAreTheirOtherDeployments(t *testing.T) {
 	ownFile(t, a, "racks/Live.json", `{"pung_stack":2,"name":"Live","host":{"kind":"rack"}}`, time.Minute)
 	eventually(t, "the rack reached the Mac", func() bool { return strings.Contains(readOwn(b, "racks/Live.json"), `"rack"`) })
 
+	// which compartments an instrument shows (strips.go): chosen on one, shown on the other
+	if err := a.h.setStripChoice("amino", []string{"osc", "fx"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the chosen strips reached the Mac", func() bool { return strings.Join(b.h.stripChoice("amino"), " ") == "osc fx" })
+	if err := b.h.setStripChoice("amino", nil); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "and the way back to the maker's view the Push", func() bool { return len(a.h.stripChoice("amino")) == 0 })
+	// (and no other player's: what is offered is presets, stacks and collections, never this)
+	a.h.netw.scanLibrary()
+	for _, kind := range []string{"preset", "stack", "collection"} {
+		for _, i := range a.h.netw.library().items(kind) {
+			if strings.Contains(i.Name, "amino") {
+				t.Fatalf("offered to other players: %+v", i)
+			}
+		}
+	}
+
 	// a file whose time is in the future (another machine's clock) is
 	// offered all the same: it is not "being written"
 	ownFile(t, a, "stacks/Ahead.json", `{"pung_stack":2,"name":"Ahead"}`, -time.Hour)

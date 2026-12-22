@@ -59,16 +59,19 @@
   // and the keys do. Returns a handle: fit() when the box around it changed,
   // tap() to press a key from outside, stop() when nobody is looking any more.
   function mount(opts) {
-    const canvas = opts.canvas, dev = opts.device, R = window.PungPanel.replayer(opts.faces);
+    const canvas = opts.canvas, dev = opts.device, R = window.PungPanel.replayer(opts.strip ? Object.assign({}, opts.faces, { look: "strip" }) : opts.faces);
     const ctx = canvas.getContext("2d");
     const say = opts.say || (() => {});
     const page = !!opts.page;                       // the window's own page, in a host
     const keysOn = opts.keysOn || (page ? window : canvas);
     const widthOf = opts.width || (() => (page ? window.innerWidth : canvas.parentElement.clientWidth));
+    // strip: this canvas is the strip of one of the instrument's compartments (src/strips.go), beside others in a page of
+    // strips (strips.js), which gives it its part of the page's one stream (source); app: in that page, the page's own keyboard and its app's
+    const strip = opts.strip || "", ask = strip ? "?strip=" + encodeURIComponent(strip) : "", app = page || !!opts.app;
     const base = `/api/devices/${dev.n}/window`;
     const stats = { drawn: 0, frames: 0, ms: 0, sent: 0, errors: 0, scale: 0 };
     if (page) window.pungWindow = stats;
-    if (page && R.look === "strip") document.documentElement.classList.add("strip", location.protocol === "pung:" ? "inapp" : "window");
+    if (app && R.look === "strip") document.documentElement.classList.add("strip", location.protocol === "pung:" ? "inapp" : "window");
     let dead = false;
 
     // ---- the picture: the latest frame, at the box's size times the display's density
@@ -114,7 +117,7 @@
         hidden: document.hidden, scale: stats.scale, in_host: !!host(), where: page ? "window" : "dock", errors: stats.errors };
       const idle = stats.frames === rep.frames && stats.sent === rep.sent;
       rep = { t: now, frames: stats.frames, drawn: stats.drawn, sent: stats.sent }; rafs = 0; lag = []; drawMs = [];
-      if (!idle) fetch(`${base}/stats`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) }).catch(() => {});
+      if (!idle) fetch(`${base}/stats${ask}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) }).catch(() => {});
     }, 3000);
     // the strip look's faces (panel.js, replayer): drawn as the system's until Pung's own have loaded, then
     // everything drawn so far again in them
@@ -135,7 +138,7 @@
       if (dead) return;
       if (es) es.close();
       R.forget(); // (a new stream hands everything over again)
-      es = new EventSource(`${base}/stream${page && host() ? "?host=1" : ""}`);
+      es = opts.source ? opts.source() : new EventSource(`${base}/stream${ask}${page && host() ? (ask ? "&" : "?") + "host=1" : ""}`);
       es.addEventListener("frame", (e) => {
         let msg;
         try { msg = JSON.parse(e.data); } catch (err) { stats.errors++; return; }
@@ -143,6 +146,7 @@
         ops = msg.ops;
         dirty = true;
         stats.frames++;
+        if (stats.frames === 1 && opts.first) opts.first();
         if (asked) { lag.push(performance.now() - asked); asked = 0; }
         // drawn now, not at the next animation frame: where those come slowly (a host's window that is
         // not in front, a computer saving energy) the picture would wait for them
@@ -150,7 +154,8 @@
         say("");
       });
       es.addEventListener("host", (e) => { if (page) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
-      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); } catch (err) { /* the shape stays */ } });
+      es.addEventListener("strips", (e) => { if (opts.strips) try { opts.strips(JSON.parse(e.data)); } catch (err) { /* asked for again */ } });
+      es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); if (opts.held) opts.held(); } catch (err) { /* the shape stays */ } });
       es.onerror = () => {
         if (dead || es.readyState !== 2) return;
         say("Pung does not answer. Waiting for it.");
@@ -166,7 +171,7 @@
       sending = true;
       while (queue.length) {
         const batch = queue.splice(0, queue.length);
-        try { await fetch(`${base}/input`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch), keepalive: true }); stats.sent += batch.length; } catch (e) { stats.errors++; }
+        try { await fetch(`${base}/input${ask}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch), keepalive: true }); stats.sent += batch.length; } catch (e) { stats.errors++; }
       }
       sending = false;
     }
@@ -191,7 +196,7 @@
     const native = () => (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.type) || null;
     function typing(on) {
       if (on === false && field && document.activeElement === field) canvas.focus({ preventScroll: true });
-      if (page && native()) { if (on || typingOn) native().postMessage(!!on); typingOn = !!on; return; }
+      if (app && native()) { if (on || typingOn) native().postMessage(!!on); typingOn = !!on; return; }
       if (!on) { if (field) field.blur(); return; }
       if (!field) {
         field = document.createElement("input");
@@ -235,6 +240,29 @@
     const on = []; // everything to take back at stop()
     const bind = (el, name, fn, o) => { el.addEventListener(name, fn, o); on.push([el, name, fn, o]); };
 
+    // In a page of strips a drag may be the page's own way down it: what starts on a control or on a picture's point is
+    // the instrument's, and so is all of it while a list lies over it; from anywhere else the page scrolls, and what is
+    // pressed there is pressed when the finger leaves it where it came down.
+    const mine = (p, rad) => !opts.strip || !hit || !hit.turn || nearGrip(p, rad)
+      || hit.turn.some((r) => p.x >= r[0] && p.x < r[0] + r[2] && p.y >= r[1] && p.y < r[1] + r[3]);
+    let tapped = null; // a finger down on what is the page's, its press not said yet
+    if (opts.strip) {
+      canvas.style.touchAction = "pan-y";
+      bind(canvas, "touchstart", (e) => {
+        const t = e.touches[0], r = canvas.getBoundingClientRect(), k = W / Math.max(1, r.width);
+        if (e.touches.length === 1 && mine({ x: (t.clientX - r.left) * k, y: (t.clientY - r.top) * k }, 22 * k)) e.preventDefault();
+      }, { passive: false });
+    }
+    // held: the places on this canvas a drag is the instrument's, in the page's points: [x, y, w, h] (what an app the page
+    // is in needs, to know whose a drag is: ios/shared/Rack/PanelView.swift)
+    function heldPlaces() {
+      const r = canvas.getBoundingClientRect(), k = r.width / W;
+      if (!r.width) return [];
+      if (!opts.strip || !hit || !hit.turn) return [[r.left, r.top, r.width, r.height]];
+      const q = (x, y, w, h) => [r.left + x * k, r.top + y * k, w * k, h * k];
+      return hit.turn.map((t) => q(...t)).concat((hit.grab || []).map((g) => (g.length === 2 ? q(g[0] - 22 / k, g[1] - 22 / k, 44 / k, 44 / k) : q(...g))));
+    }
+
     bind(canvas, "pointerdown", (e) => {
       // (while the iPad's keyboard is up it stays until the touch is over: gone at once, the panel would slide away under
       // the finger, and a tap on a sound found was read as a drag)
@@ -242,12 +270,18 @@
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that cannot be held */ }
       const where = at(e), rad = reach(e);
       shape(where, rad);
+      if (e.pointerType === "touch" && !mine(where, rad)) {
+        tapped = { x: e.clientX, y: e.clientY, say: Object.assign({ e: "down", b: 0, clicks: e.detail || 1, rad }, where, mods(e)) };
+        return;
+      }
+      tapped = null;
       held = true; lastX = e.clientX; lastY = e.clientY;
       if (e.button === 0 && canvas.style.cursor === "grab") canvas.style.cursor = "grabbing";
       put(Object.assign({ e: "down", b: e.button, clicks: e.detail || 1, rad }, where, mods(e)));
       e.preventDefault();
     });
     bind(canvas, "pointermove", (e) => {
+      if (tapped) { if (Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) > 10) tapped.x = 1e9; return; } // (it goes somewhere: no press)
       const dx = held ? e.clientX - lastX : 0, dy = held ? e.clientY - lastY : 0;
       lastX = e.clientX; lastY = e.clientY;
       if (!held && e.buttons) return;
@@ -257,6 +291,12 @@
       put(Object.assign({ e: "move", dx, dy, rad }, where, mods(e)));
     });
     const up = (e) => {
+      if (tapped) {
+        const t = tapped;
+        if (e.type === "pointerup" && Math.hypot(e.clientX - t.x, e.clientY - t.y) <= 10) { tapped = null; put(t.say); put(Object.assign({ e: "up" }, at(e), mods(e))); }
+        else if (e.type !== "pointerup") tapped = null;
+        return;
+      }
       if (!held) return;
       held = false;
       if (e.pointerType === "touch" && e.type === "pointerup") {
@@ -274,7 +314,15 @@
     // the pointer left the panel: said, so that what is shown only while it is there (the sound's tag) goes
     bind(canvas, "pointerleave", () => { if (!held) put({ e: "leave", x: -1, y: -1 }); });
     bind(canvas, "contextmenu", (e) => e.preventDefault()); // (the other button is the way deeper)
+    // (in a page of strips a turn of the wheel is a control's where it began on one, the page's where it began elsewhere:
+    // a knob that comes under the pointer while the page goes by is not turned)
+    let wheelAt = 0, wheelOurs = true;
     bind(canvas, "wheel", (e) => {
+      if (opts.strip) {
+        if (e.timeStamp - wheelAt > 250) wheelOurs = mine(at(e), 6);
+        wheelAt = e.timeStamp;
+        if (!wheelOurs) return;
+      }
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 160 : e.deltaY;
       put(Object.assign({ e: "wheel", dy }, at(e), mods(e)));
       e.preventDefault();
@@ -328,6 +376,7 @@
       device: dev,
       stats,
       fit,
+      held: heldPlaces,
       tap,
       sounds,
       typed: (k) => { if (k === "\n") { key1("Enter"); typing(false); } else key1(k); },

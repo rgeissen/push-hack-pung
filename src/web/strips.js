@@ -1,0 +1,345 @@
+// strips.js: an instrument as strips, one under the other: the compartments its player chose (src/strips.go).
+//
+// Over the strips a bar: a chip for each one shown, in order (its cross hides it, with Undo; a drag, or Alt and the
+// arrows, moves it), Add (the list of all of them: compartments.js), the map of the whole instrument, and the way back
+// to the maker's view. Each strip is a canvas of its own with its own stream (window.js): a press on its arrows or its
+// map is Pung's to answer, and what is shown comes back from there, whoever changed it: this page, a strip, another
+// window, another of the player's deployments. Nothing is decided here but what a hand did.
+//
+//   PungStrips.mount({root, device, faces, say, native}) -> {sounds, typed, undo, stop}
+//
+// native: what the page is in, where it is in an app (the iPad's: ios/shared/Rack/PanelView.swift): {height(h), add(rect),
+// undo(text), held(places, chips)}: the app gives the page its height, shows the list in a popover of its own, says what can
+// be undone, and scrolls with a drag that starts in none of the places (in the chips: with one that goes up or down).
+(() => {
+  "use strict";
+  const MANY = 12;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  function mount(o) {
+    const root = o.root, dev = o.device, native = o.native || null, url = `/api/devices/${dev.n}/strips`;
+    root.classList.add("pstrips");
+    root.innerHTML = '<div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div>';
+    const bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
+    let doc = null, dead = false, inSounds = false, soundsH = null, before = null, beforeT = 0, height = 0, laid = "";
+    const slots = new Map(); // id -> {el, handle}
+    // (where the focus is, is shown to who moves it with keys: a strip a hand has touched has it too)
+    root.addEventListener("pointerdown", () => root.classList.add("byhand"), true);
+    const keyed = (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) root.classList.remove("byhand"); };
+    window.addEventListener("keydown", keyed, true);
+
+    const label = (id) => (doc.comps.find((c) => c.id === id) || { label: id }).label;
+    const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+    // ---- what is shown: asked of Pung, said to it
+    async function put(view, undo) {
+      if (undo) before = { text: undo, view: doc.view.slice() };
+      const was = doc;
+      show(Object.assign({}, doc, { view: view.length ? view : doc.maker })); // (at once; Pung's word follows)
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "it was not kept");
+        show(d);
+        if (undo) offer();
+      } catch (e) { before = null; show(was); if (o.say) o.say("Not kept: " + ((e && e.message) || e)); }
+    }
+    const hide = (id) => { if (doc.view.length > 1) put(doc.view.filter((x) => x !== id), label(id) + " hidden"); };
+    const add = (id) => { if (!doc.view.includes(id)) put(doc.view.concat([id])); };
+    const maker = () => put([], "Back to the maker's view");
+    const makers = (was) => { before = { text: "Back to the maker's view", view: was }; offer(); }; // (pressed in the list)
+    function undo() { clearTimeout(beforeT); if (before) { const v = before.view; before = null; put(v); } drawToast(); }
+    function offer() {
+      clearTimeout(beforeT);
+      if (native) { native.undo(before.text); return; }
+      beforeT = setTimeout(() => { before = null; drawToast(); }, 6000);
+      drawToast();
+    }
+    function drawToast() {
+      let t = root.querySelector(".ptoast");
+      if (!before || native) { if (t) t.remove(); return; }
+      if (!t) { t = document.createElement("div"); t.className = "ptoast"; t.setAttribute("role", "status"); root.appendChild(t); }
+      t.innerHTML = `<span>${esc(before.text)}</span><button>Undo</button>`;
+      t.querySelector("button").onclick = undo;
+    }
+
+    // ---- the page's stream: every strip's frames over one connection (src/stripstream.go; a browser opens six to a
+    // host and no more). A strip has its part of it as a stream of its own: {addEventListener, close, onerror, readyState}.
+    const pageName = Math.random().toString(36).slice(2) + Date.now().toString(36), parts = new Map(); // key -> [[type, fn]]
+    let es = null, serial = 0, asking = 0, again = 0;
+    const hear = (key, type, fn) => es.addEventListener(key + "|" + type, (e) => { if (parts.has(key)) fn(e); });
+    function open() {
+      if (dead) return;
+      es = new EventSource(`${url}/stream?page=${pageName}`);
+      es.addEventListener("page", () => { ready = true; want(); });
+      parts.forEach((l, key) => l.forEach(([t, fn]) => hear(key, t, fn)));
+      es.onerror = () => {
+        ready = false; // (the browser comes back by itself; "page" says it is there again)
+        if (dead || es.readyState !== 2) return;
+        if (o.say) o.say("Pung does not answer. Waiting for it.");
+        clearTimeout(again);
+        again = setTimeout(open, 1000);
+      };
+    }
+    let ready = false;
+    function want() { // (all that is wanted, once for all that changed in this turn)
+      if (asking || !ready || dead) return;
+      asking = setTimeout(async () => {
+        asking = 0;
+        try {
+          const r = await fetch(url + "/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: pageName, strips: [...parts.keys()] }) });
+          if (!r.ok && r.status !== 409) throw new Error(String(r.status)); // (409: its stream is on its way back)
+        } catch (e) { if (!dead) setTimeout(want, 500); }
+      }, 0);
+    }
+    function part(id) {
+      const key = id + "~" + ++serial, l = [];
+      parts.set(key, l);
+      if (!es) open(); else want();
+      return { readyState: 1, addEventListener(t, fn) { l.push([t, fn]); hear(key, t, fn); }, close() { this.readyState = 2; if (parts.delete(key)) want(); } };
+    }
+
+    // ---- the strips
+    function strip(id, first) {
+      const el = document.createElement("div"), cv = document.createElement("canvas");
+      el.className = "pstrip"; el.dataset.id = id;
+      cv.tabIndex = 0; cv.setAttribute("aria-label", `${doc.name}, ${label(id)}`); cv.setAttribute("role", "application"); cv.setAttribute("aria-roledescription", "strip");
+      el.appendChild(cv);
+      const slot = { el, handle: null };
+      slots.set(id, slot);
+      queueMicrotask(() => { // (in the page by then: a canvas has no width before)
+        if (dead || slots.get(id) !== slot) return;
+        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, width: () => el.clientWidth, strips: show, first, say: o.say });
+      });
+      return slot;
+    }
+    function drop(id) {
+      const s = slots.get(id);
+      if (!s) return;
+      slots.delete(id);
+      if (s.handle) s.handle.stop();
+      s.el.remove();
+    }
+    function layStrips() {
+      const now = [...list.querySelectorAll(".pstrip:not(.gone)")].map((e) => e.dataset.id), next = doc.view;
+      const gone = now.filter((id) => !next.includes(id)), fresh = next.filter((id) => !slots.has(id));
+      // one for one in the same place (a strip's arrow): the old one stays in view until the new one has drawn itself
+      const swap = gone.length === 1 && fresh.length === 1 && now.indexOf(gone[0]) === next.indexOf(fresh[0]) ? gone[0] : null;
+      for (const id of gone) if (id !== swap) drop(id);
+      for (const id of fresh) {
+        const s = strip(id, swap ? () => { s.el.classList.remove("wait"); drop(swap); measure(); } : null);
+        if (swap) s.el.classList.add("wait"); else if (now.length) s.el.classList.add("new");
+      }
+      if (swap) { // over the old one, unseen
+        const old = slots.get(swap).el, s = slots.get(fresh[0]);
+        old.classList.add("gone");
+        old.after(s.el);
+      }
+      let at = null;
+      for (const id of next) { // in order; an element in its place is not touched (a stream goes on)
+        const el = slots.get(id).el, want = at ? at.nextElementSibling : list.firstElementChild;
+        const skip = want && want.classList.contains("gone") ? want.nextElementSibling : want;
+        if (el !== want && el !== skip) list.insertBefore(el, want);
+        at = el;
+      }
+    }
+
+    // ---- the bar
+    function drawBar() {
+      const c = doc.comps, w = root.clientWidth, many = c.length > MANY, one = doc.view.length < 2;
+      bar.hidden = c.length < 2;
+      if (bar.hidden) return;
+      const kept = bar.querySelector(".pchips"), sx = kept ? kept.scrollLeft : 0, foc = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+      const starts = c.map((x, i) => i > 0 && x.group !== c[i - 1].group);
+      bar.innerHTML = `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
+        `<button class="padd" data-f="add" aria-haspopup="dialog" aria-label="Add a compartment"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>${w > 470 ? "Add" : ""}</button>` +
+        (w > 520 ? `<span class="pmap${many ? " many" : ""}" role="group" aria-label="Every compartment">${c.map((x, i) => { const on = doc.view.includes(x.id); return `<button data-m="${esc(x.id)}" class="${on ? "on" : ""}${starts[i] ? " g" : ""}" title="${on ? esc(x.label) + ", shown" : "Add " + esc(x.label)}" aria-label="${on ? esc(x.label) + ", shown" : "Add " + esc(x.label)}"><i></i></button>`; }).join("")}</span>` : "") +
+        (w > 760 ? `<span class="pcnt">${doc.view.length} of ${c.length}</span>` : "") +
+        (w > 860 && !same(doc.view, doc.maker) ? '<button class="pmaker" data-f="maker">The maker\'s view</button>' : "");
+      const ch = bar.querySelector(".pchips");
+      ch.scrollLeft = sx;
+      ch.classList.toggle("more", ch.scrollWidth > ch.clientWidth + 2);
+      if (foc) { const f = [...bar.querySelectorAll("[data-f]")].find((e) => e.dataset.f === foc); if (f) f.focus({ preventScroll: true }); }
+    }
+    // a compartment just added, by the list, the map or a strip's arrow: its chip in sight
+    function reveal(id) {
+      const ch = bar.querySelector(".pchips"), c = id && ch && [...ch.children].find((x) => x.dataset.id === id);
+      if (!c) return;
+      const a = c.offsetLeft - ch.offsetLeft, over = a + c.offsetWidth + 24 - ch.clientWidth;
+      if (a < ch.scrollLeft || over > ch.scrollLeft) ch.scrollTo({ left: Math.max(0, a < ch.scrollLeft ? a - 24 : over), behavior: "smooth" });
+    }
+    bar.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || moved) return;
+      if (b.dataset.x) hide(b.dataset.x);
+      else if (b.dataset.m) add(b.dataset.m);
+      else if (b.classList.contains("pmaker")) maker();
+      else if (b.classList.contains("padd")) openList(b);
+      else if (b.classList.contains("n")) { const s = slots.get(b.closest(".pchip").dataset.id); if (s) s.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    });
+    bar.addEventListener("keydown", (e) => {
+      const chip = e.target.closest(".pchip"), id = chip && chip.dataset.id, i = id ? doc.view.indexOf(id) : -1;
+      if (i < 0) return;
+      const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+      if (e.altKey && d) { e.preventDefault(); const to = i + d; if (to >= 0 && to < doc.view.length) { const v = doc.view.slice(); v.splice(i, 1); v.splice(to, 0, id); put(v); } }
+      else if ((e.key === "Delete" || e.key === "Backspace") && doc.view.length > 1) { e.preventDefault(); hide(id); }
+    });
+    // a chip dragged along the bar: with a mouse at once; with a finger too, but where the chips are more than fit a
+    // finger's way scrolls them, and a chip is lifted by holding it
+    let drag = null, moved = false;
+    bar.addEventListener("pointerdown", (e) => {
+      const chip = e.target.closest(".pchip"), ch = bar.querySelector(".pchips");
+      moved = false;
+      if (!chip || e.target.closest(".x") || doc.view.length < 2 || e.button) return;
+      const scrolls = e.pointerType === "touch" && ch.scrollWidth > ch.clientWidth + 2;
+      drag = { id: chip.dataset.id, x: e.clientX, view: doc.view.slice(), lifted: !scrolls, sx: ch.scrollLeft, t: 0, pid: e.pointerId };
+      if (scrolls) drag.t = setTimeout(() => { if (drag) { drag.lifted = true; mark(true); } }, 260);
+    });
+    const mark = (on) => { const c = drag && [...bar.querySelectorAll(".pchip")].find((x) => x.dataset.id === drag.id); if (c) c.classList.toggle("lift", on); };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    function onMove(e) {
+      if (!drag || e.pointerId !== drag.pid) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.lifted) { if (Math.abs(dx) > 6) { clearTimeout(drag.t); moved = true; bar.querySelector(".pchips").scrollLeft = drag.sx - dx; } return; }
+      if (!moved && Math.abs(dx) < 6) return;
+      moved = true;
+      drag.at = e.clientX;
+      if (!drag.edge) drag.edge = setInterval(edge, 16);
+      order();
+    }
+    // held at an end of the row, where more chips are than fit: the row goes on under it
+    function edge() {
+      const ch = bar.querySelector(".pchips"), r = ch.getBoundingClientRect(), d = drag.at < r.left + 28 ? -7 : drag.at > r.right - 28 ? 7 : 0, was = ch.scrollLeft;
+      if (!d) return;
+      ch.scrollLeft += d;
+      if (ch.scrollLeft !== was) order();
+    }
+    function order() {
+      const e = { clientX: drag.at }, cs = [...bar.querySelectorAll(".pchip")];
+      let at = 0;
+      cs.forEach((c, k) => { const r = c.getBoundingClientRect(); if (e.clientX > r.left + r.width / 2) at = k; });
+      const v = drag.view.filter((x) => x !== drag.id);
+      v.splice(Math.min(at, v.length), 0, drag.id);
+      if (!same(v, drag.view)) { drag.view = v; doc = Object.assign({}, doc, { view: v }); drawBar(); }
+      mark(true);
+    }
+    function onUp(e) {
+      if (!drag || e.pointerId !== drag.pid) return;
+      clearTimeout(drag.t); clearInterval(drag.edge);
+      const v = drag.view, l = drag.lifted && moved;
+      mark(false);
+      drag = null;
+      if (l) put(v); // (the strips follow when the chip is let go)
+      setTimeout(() => { moved = false; }, 0);
+    }
+
+    // ---- the list of all of them
+    let pop = null;
+    function openList(b) {
+      if (native) { const r = b.getBoundingClientRect(); native.add({ x: r.left, y: r.top, w: r.width, h: r.height }); return; }
+      if (pop) { closeList(); return; }
+      pop = document.createElement("div");
+      pop.className = "ppop";
+      root.appendChild(pop);
+      const r = b.getBoundingClientRect(), R = root.getBoundingClientRect();
+      pop.style.left = Math.max(0, Math.min(R.width - 408, r.left - R.left - 150)) + "px";
+      pop.style.top = r.bottom - R.top + 8 + "px";
+      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers });
+      setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
+      document.addEventListener("keydown", esc1, true);
+    }
+    const away = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".padd")) closeList(); };
+    const esc1 = (e) => { if (e.key === "Escape") closeList(); };
+    function closeList() { if (pop) { pop.remove(); pop = null; } document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc1, true); }
+
+    // ---- the page
+    let saying = 0, saidLast = "";
+    function said() { // the places a drag is the instrument's: said to the app when they changed
+      if (!native || saying || dead) return;
+      saying = setTimeout(() => {
+        saying = 0;
+        if (dead) return;
+        const hs = inSounds ? [soundsH] : [...slots.values()].map((s) => s.handle), places = hs.filter(Boolean).flatMap((h) => h.held()).map((q) => q.map(Math.round));
+        const ch = !inSounds && bar.querySelector(".pchips"), r = ch && ch.getBoundingClientRect(), m = [places, r && r.width ? [r.left, r.top, r.width, r.height].map(Math.round) : []], j = JSON.stringify(m);
+        if (j !== saidLast) { saidLast = j; native.held(m[0], m[1]); }
+      }, 30);
+    }
+    function measure() {
+      said();
+      if (dead) return;
+      const h = Math.ceil(root.getBoundingClientRect().height);
+      if (h !== height) { height = h; if (native) native.height(h); }
+    }
+    function show(d) {
+      if (dead || !d || !d.comps || (drag && moved)) return;
+      const now = JSON.stringify([d.view, d.comps, d.maker]), was = doc;
+      doc = d;
+      if (now !== laid) { // (what the page has laid out: a chip dragged changed the bar alone)
+        laid = now;
+        layStrips(); drawBar();
+        if (was) reveal(d.view.filter((x) => !was.view.includes(x)).pop());
+      }
+      measure();
+    }
+    // sounds: the instrument's sounds in the strips' place (true), or the strips (false): the window's own view, which
+    // has the sound list (sounds_win.go)
+    function sounds(on) {
+      if (on === inSounds) return;
+      inSounds = on;
+      bar.classList.toggle("off", on); list.hidden = on; sbox.hidden = !on;
+      if (on) {
+        closeList();
+        const cv = document.createElement("canvas");
+        cv.tabIndex = 0; cv.setAttribute("aria-label", `${dev.name}, its sounds`); cv.setAttribute("role", "application"); cv.setAttribute("aria-roledescription", "list");
+        sbox.replaceChildren(cv);
+        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, width: () => sbox.clientWidth, sounds: true, held: said, say: o.say });
+      } else if (soundsH) {
+        const h = soundsH;
+        soundsH = null;
+        h.sounds(false); // (the sound heard is kept, as Panel says: winview.go)
+        setTimeout(() => { h.stop(); if (!inSounds) sbox.replaceChildren(); }, 400);
+        requestAnimationFrame(() => slots.forEach((s) => s.handle && s.handle.fit()));
+      }
+      measure();
+    }
+    const ro = new ResizeObserver(() => { if (doc && !(drag && moved)) drawBar(); slots.forEach((s) => s.handle && s.handle.fit()); if (soundsH) soundsH.fit(); measure(); });
+    ro.observe(root);
+    (async () => {
+      for (let i = 0; !dead; i++) { // (a device just made has its controls a moment later)
+        try { const d = await (await fetch(url, { cache: "no-store" })).json(); if (d.ok) { show(d); break; } } catch (e) { /* Pung is starting */ }
+        await new Promise((r) => setTimeout(r, i < 20 ? 200 : 1000));
+      }
+    })();
+    if (o.sounds) sounds(true);
+
+    return {
+      sounds, undo, makers,
+      typed: (k) => { if (soundsH) soundsH.typed(k); },
+      stop() {
+        window.removeEventListener("keydown", keyed, true);
+        dead = true; clearTimeout(again); if (es) es.close(); ro.disconnect(); closeList(); if (drag) { clearTimeout(drag.t); clearInterval(drag.edge); drag = null; }
+        window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp);
+        [...slots.keys()].forEach(drop);
+        if (soundsH) soundsH.stop();
+      },
+    };
+  }
+  window.PungStrips = { mount };
+
+  // ---- the page itself (strips.html)
+  const root = document.getElementById("strips");
+  if (!root) return;
+  const Q = new URLSearchParams(location.search), H = (window.webkit && window.webkit.messageHandlers) || {};
+  const post = (m) => H.strips.postMessage(m);
+  const native = H.strips ? { height: (h) => post({ op: "height", h }), add: (r) => post(Object.assign({ op: "add" }, r)), undo: (t) => post({ op: "undo", t }), held: (places, chips) => post({ op: "held", places, chips }) } : null;
+  if (location.protocol === "pung:") document.documentElement.classList.add("inapp");
+  const say = (t) => { const e = document.getElementById("say"); if (e) e.textContent = t || ""; };
+  (async () => {
+    const dev = await window.PungWindow.find({ id: Q.get("device") || "", n: Q.get("n") });
+    if (!dev) { say("This device is not known to Pung."); return; }
+    document.title = dev.name || "Pung";
+    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1" });
+  })().catch((e) => say("This instrument could not be shown: " + ((e && e.message) || e)));
+})();

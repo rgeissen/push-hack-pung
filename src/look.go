@@ -136,7 +136,8 @@ func withoutSection(name string, sections ...string) string {
 			continue
 		}
 		if strings.EqualFold(name[:len(sec)], sec) && name[len(sec)] == ' ' {
-			if rest := strings.TrimSpace(name[len(sec):]); len(rest) >= 2 {
+			// ("FX 1 Type" in "FX" is not "1 Type": the number is the name's)
+			if rest := strings.TrimSpace(name[len(sec):]); len(rest) >= 2 && (rest[0] < '0' || rest[0] > '9') {
 				return strings.ToUpper(rest[:1]) + rest[1:]
 			}
 		}

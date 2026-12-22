@@ -561,7 +561,7 @@ var PANEL_EXTRA = ["preset_name", "name", "v_mode", "v_unison", "anim1", "anim2"
   "dst_lvl", "cho_lvl", "dly_lvl", "rev_lvl"];
 [1, 2, 3].forEach(function (n) { PANEL_EXTRA = PANEL_EXTRA.concat(OSC_KEYS(n), ["o" + n + "_ddet", "o" + n + "_fixed"]); });
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true, draws_segments: true,
+  id: "panel", group: "The panel", label: "Panel", front_panel: true, draws_segments: true,
   pages: [
     { label: "Main", keys: ["flt_cut", "flt_res", "flt_env", "pre_od", "ae_a", "ae_d", "ae_s", "ae_r"] },
     { label: "Sources", keys: ["o1_shape", "o2_shape", "o3_shape", "mx_o1", "mx_o2", "mx_o3", "mx_ring", "mx_noise"] },
@@ -683,7 +683,7 @@ function oscScreen(n) {
 [1, 2, 3].forEach(function (n) {
   var ex = OSC_KEYS(n).concat(OSC_MOD(n));
   push.compartment({
-    id: "osc" + n, label: "Osc " + n, extra_keys: ex,
+    id: "osc" + n, group: "The sound", label: "Osc " + n, extra_keys: ex,
     pages: [{ label: "Osc " + n, keys: OSC_KEYS(n) }, { label: "Osc " + n + " Mod", keys: OSC_MOD(n) }],
     screen: oscScreen(n)
   });
@@ -760,7 +760,7 @@ function fmScreen(g, v) {
   g.text(x + 196, 74, "DIVERGE " + val(v, "flt_div"), t === "flt_div" ? "slot" : dv > 0.001 ? TEXT : DIM, -1, 92);
 }
 push.compartment({
-  id: "fm", label: "FM",
+  id: "fm", group: "The sound", label: "FM",
   pages: [{ label: "FM", keys: ["fm_12", "fm_23", "fm_31", "fm_n1", "flt_o3", "flt_ns", "flt_div", "flt_ae"] }],
   extra_keys: ["noise_col", "mx_o1", "mx_o2", "mx_o3"].concat(OSC_KEYS(1), OSC_KEYS(2), OSC_KEYS(3)),
   screen: fmScreen
@@ -807,7 +807,7 @@ function transfer(g, x, y, w, h, key, fn, hot, on) {
   g.poly(pts, 2, hot ? "slot" : on ? TRACE : TRACE_DIM);
 }
 push.compartment({
-  id: "mixer", label: "Mixer",
+  id: "mixer", group: "The sound", label: "Mixer",
   pages: [{ label: "Mixer", keys: ["mx_o1", "mx_o2", "mx_o3", "mx_ring", "mx_noise", "noise_col", "pre_od", "post_dist"] }],
   screen: mixerScreen
 });
@@ -867,7 +867,7 @@ function filterScreen(g, v) {
 }
 function sst(st) { return (st > 0.5 ? "+" : st < -0.5 ? "-" : "") + Math.round(Math.abs(st)) + " ST"; }
 push.compartment({
-  id: "filter", label: "Filter",
+  id: "filter", group: "The sound", label: "Filter",
   pages: [{ label: "Filter", keys: ["flt_type", "flt_cut", "flt_res", "flt_drive", "flt_key", "flt_env", "flt_lfo", "flt_vel"] }],
   extra_keys: ["flt_ae"],
   screen: filterScreen
@@ -945,7 +945,7 @@ function matrixFrom(v, src) {
   return slots(v).filter(function (s) { return (s.s1 === src || s.s1 === src + 14) && Math.abs(s.dep) > 0.004; })
     .map(function (s) { return up(MM_DST[s.d]); });
 }
-push.compartment({ id: "env", label: "Envelopes", pages: ENV_PAGES, extra_keys: ENV_EXTRA.concat(MM_KEYS), screen: envScreen });
+push.compartment({ id: "env", group: "Movement", label: "Envelopes", pages: ENV_PAGES, extra_keys: ENV_EXTRA.concat(MM_KEYS), screen: envScreen });
 
 // ---- LFOS: the four at once, where each one goes (lfo.c) -------------------------------------------------------------
 // LFO 1 and 2 run per voice (Low and High ranges), 3 and 4 are global. Each is Pung's LFO, given the
@@ -1027,7 +1027,7 @@ var LFO_PAGES = [
 ];
 var LFO_EXTRA = ["flt_lfo", "o1_shsrc", "o2_shsrc", "o3_shsrc", "o1_shamt", "o2_shamt", "o3_shamt", "o1_plfo", "o2_plfo", "o3_plfo", "l3_fmode", "l4_fmode"];
 LFO_PAGES.forEach(function (P) { LFO_EXTRA = LFO_EXTRA.concat(P.keys); });
-push.compartment({ id: "lfo", label: "LFOs", pages: LFO_PAGES, extra_keys: LFO_EXTRA.concat(MM_KEYS), screen: lfoScreen });
+push.compartment({ id: "lfo", group: "Movement", label: "LFOs", pages: LFO_PAGES, extra_keys: LFO_EXTRA.concat(MM_KEYS), screen: lfoScreen });
 
 // ---- EFFECTS: distortion, then chorus, delay and reverb in the routed order (fx.c) -------------------------------------
 var FXB_X = [0, 242, 484, 726], FXB_W = 226;
@@ -1140,11 +1140,11 @@ var FX_PAGES = [
 ];
 var FX_EXTRA = [];
 FX_PAGES.forEach(function (P) { FX_EXTRA = FX_EXTRA.concat(P.keys); });
-push.compartment({ id: "fx", label: "Effects", pages: FX_PAGES, extra_keys: FX_EXTRA, screen: fxScreen });
+push.compartment({ id: "fx", group: "Effects and voice", label: "Effects", pages: FX_PAGES, extra_keys: FX_EXTRA, screen: fxScreen });
 
 // ---- the voice, the arpeggiator, performance: the module's own pages -------------------------------------------------
 push.compartment({
-  id: "voice", label: "Voice",
+  id: "voice", group: "Effects and voice", label: "Voice",
   pages: [{ label: "Voice", keys: ["v_mode", "v_unison", "v_udet", "v_spread", "v_glide", "v_gmode", "v_bend", "v_oct"] },
     { label: "Character", keys: ["osc_reset", "v_div", "v_drift", "vca_gain", "patch_vol"] }]
 });
@@ -1183,7 +1183,7 @@ function arpScreen(g, v) {
   g.text(944, 77, "SCALE " + up(txt(v, "arp_scale")), DIM, 1);
 }
 push.compartment({
-  id: "arp", label: "Arp",
+  id: "arp", group: "Playing", label: "Arp",
   pages: [{ label: "Arpeggiator", keys: ["arp_mode", "arp_rate", "arp_rhy", "arp_oct", "arp_gate", "arp_swing", "arp_latch", "arp_ksync"] },
     { label: "Arp On", keys: ["arp_on", "arp_scale"] }],
   extra_keys: ["arp_on", "arp_scale"],
@@ -1212,7 +1212,7 @@ function macroScreen(g, v) {
   }
 }
 push.compartment({
-  id: "perform", label: "Perform",
+  id: "perform", group: "Playing", label: "Perform",
   pages: [{ label: "Macros", keys: ["mac1", "mac2", "mac3", "mac4", "mac5", "mac6", "mac7", "mac8"], screen: macroScreen },
     { label: "Animate", keys: ["anim1", "anim2", "anim1_mode", "anim2_mode", "patch_vol", "v_drift", "arp_on", "arp_scale"] },
     { label: "Macro Edit", keys: ["mac_sel", "mac_k", "mac_dst", "mac_amt"] },
@@ -1234,7 +1234,7 @@ function matrixScreen(g, v) {
   }
 }
 push.compartment({
-  id: "matrix", label: "Matrix",
+  id: "matrix", group: "Playing", label: "Matrix",
   pages: [{ label: "Matrix Slot", keys: ["mm_slot", "mm_s1", "mm_s2", "mm_dst", "mm_dep", "mm_clear"] }],
   extra_keys: MM_KEYS,
   screen: matrixScreen

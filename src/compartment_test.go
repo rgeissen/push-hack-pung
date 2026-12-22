@@ -329,7 +329,7 @@ func TestDexedAlgorithms(t *testing.T) {
 		if !set.render(img, pl, vals, "", slotColor(0)) {
 			t.Fatalf("algorithm %d: %s", a, set.failed)
 		}
-		set.overruns = 0
+		set.overruns = nil
 		if shots != "" {
 			f, _ := os.Create(filepath.Join(shots, fmt.Sprintf("dexed-alg%02d.png", a)))
 			png.Encode(f, img)
@@ -400,7 +400,7 @@ func TestDexedRealValues(t *testing.T) {
 			if !set.render(img, pl, vals, touched, slotColor(0)) {
 				t.Fatalf("%s/%d: %s", c.id, pi, set.failed)
 			}
-			set.overruns = 0
+			set.overruns = nil
 			f, _ := os.Create(filepath.Join(shots, fmt.Sprintf("real-dexed-%s-%d.png", c.id, pi)))
 			png.Encode(f, img)
 			f.Close()

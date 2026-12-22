@@ -157,7 +157,9 @@ measure it, stop at 4: a picture that lies is worse than knobs.
 - **In a strip** (an iPad's window today: overrides.md, *In a strip*) the same file is shown with Pung's own foot, and
   a page's own row under it: leave `y` above 142 free of your row's values whenever `v.$segmode` is set. A panel that
   is a dashboard of pictures, not an instrument's faceplate, can give each segment a `card` in Pung's colours: cyan for
-  the sound, orange (`"slot"`) for what the player set.
+  the sound, orange (`"slot"`) for what the player set. A player can have several compartments on the screen at once and
+  chooses them from a list: with more than about eight, give each a `group` (its heading there), and call pages what a
+  player would search for.
 
 ## Looking at a screen with no hardware
 

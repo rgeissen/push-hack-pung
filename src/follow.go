@@ -515,9 +515,7 @@ func (d *device) controlsChanged(comp string) {
 	if d.p != nil && d.p.h != nil && d.p.h.ui != nil {
 		d.p.h.ui.redraw()
 	}
-	if w := d.win.Load(); w != nil {
-		w.u.wake()
-	}
+	d.wakeWindows()
 }
 
 // rebuildCur: cur from the class's base and every component whose module has

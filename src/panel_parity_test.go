@@ -90,6 +90,7 @@ var parityUnsafe = strings.NewReplacer("/", "-", " ", "-", ":", "-", "|", "-")
 
 // shot draws one screen with Pung's renderer and writes its picture and its case.
 func (r *parityRig) shot(set *overrideSet, c parityCase, pl placement, vals map[string]ovValue, touched string, sc color.NRGBA) {
+	pl.said = &picSaid{}
 	r.t.Helper()
 	vm := set.vm
 	inner := pl.w.draw
@@ -121,7 +122,7 @@ func (r *parityRig) shot(set *overrideSet, c parityCase, pl placement, vals map[
 		img = image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
 		if !set.render(img, pl, vals, touched, sc) {
 			if strings.Contains(set.failed, "draw took") { // slow under emulation: not the screen's doing
-				set.failed, set.overruns = "", 0
+				set.failed, set.overruns = "", nil
 				continue
 			}
 			r.t.Errorf("%s: %s", c.Name, set.failed)
@@ -138,7 +139,7 @@ func (r *parityRig) shot(set *overrideSet, c parityCase, pl placement, vals map[
 	if pl.full {
 		c.W, c.H = scrW, scrH
 		frame = img.Bounds()
-		c.Segments = set.segRects()
+		c.Segments = pl.said.segs
 	}
 	r.n++
 	c.Name = fmt.Sprintf("%04d-%s", r.n, parityUnsafe.Replace(c.Name))
@@ -302,7 +303,7 @@ func (r *parityRig) screens(set *overrideSet, id, session string, vals func([]st
 				pl.liveOut, pc.Live = parityLive(ls, "t")
 				r.shot(set, pc, pl, vals(pl.w.keys), "", sc)
 			}
-			set.failed, set.overruns = "", 0
+			set.failed, set.overruns = "", nil
 		}
 	}
 	// a page's own screen, as the default view draws it (a band)

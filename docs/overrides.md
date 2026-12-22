@@ -250,6 +250,16 @@ mode (Mono Voice's eight change with its machine): one `{name, value, unit}` for
 name of `"-"` leaves the place empty. Names are written out in full there ("Wave position", not WPOS), and `keys`'
 values are in `v` with the compartment's. It runs when a value changes, not every frame.
 
+**`group` and `shown`** on a compartment: where there is room for several strips (an iPad's Rack), a player chooses which
+compartments stand one under the other, from a list. `group: "Effects"` is the heading a compartment stands under
+there; give one to every compartment once there are more than about eight, neighbours together, each heading once.
+`shown: true`: it is on the screen when the instrument is first opened (without it, the first compartment alone is). The
+player's own choice goes over it, and `segments`' and pages' names are searched too: name them as a player would.
+`GET /api/devices/<n>/strips` says what a list shows of an instrument (`src/strips.go`).
+
+- Every compartment can be on the screen at the same time, each drawn by its own `screen` through the one script:
+  keep nothing of one drawing in a variable for the next (a page, a mode, what was touched). What is shown is in `v`.
+
 ## The instrument's look on Pung's pages (`push.theme`)
 
 A custom screen is the instrument; Pung's default pages (every page without a screen of its own: its

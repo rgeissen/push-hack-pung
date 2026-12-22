@@ -491,7 +491,7 @@ var FLT_SEG = ["ftype", "cutoff", "res", "fenv", "dirt_type", "dirt", "drv_type"
 var AMP_SEG = ["e3_a", "e3_d", "e3_s", "e3_r", "vol", "amp_vel", "pan_mode", "pan"];
 var LAY_SEG = ["edit_layer", "layer_count", "layer_mode", "voices", "poly", "glide", "octave", "master_vol"];
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true, draws_segments: true, cards: true,
+  id: "panel", group: "The panel", label: "Panel", front_panel: true, draws_segments: true, cards: true,
   pages: [
     { label: "Main", keys: ["cutoff", "res", "osc1_wave", "osc2_wave", "fenv", "e3_a", "e3_r", "flavour"] },
     { label: "Waves", keys: ["osc1_table", "osc1_wave", "osc2_table", "osc2_wave", "osc1_semi", "osc2_semi", "osc1_level", "osc2_level"] }
@@ -614,7 +614,7 @@ function wenvScreen(g, v) {
   }
 }
 push.compartment({
-  id: "osc", label: "Oscillators",
+  id: "osc", group: "The sound", label: "Oscillators",
   pages: [
     { label: "Osc 1", keys: OSC1, screen: oscScreen(1), card: { weight: 340, draw: waveCard(1), keys: ["wave_view"] } },
     { label: "Osc 2", keys: OSC2, screen: oscScreen(2), card: { weight: 340, draw: waveCard(2), keys: ["wave_view2", "osc1_table"] } },
@@ -722,7 +722,7 @@ function auxScreen(g, v) {
   }
 }
 push.compartment({
-  id: "tone", label: "Filter & Amp",
+  id: "tone", group: "The sound", label: "Filter & Amp",
   pages: [
     { label: "Mixer", keys: ["osc1_level", "osc2_level", "dirt_type", "dirt", "drv_type", "drive", "drv_pos", "vol"], screen: mixerScreen, card: { weight: 210, draw: mixerCard } },
     { label: "Filter", keys: ["cutoff", "res", "fenv", "ftype", "e2_a", "e2_d", "e2_s", "e2_r"], screen: filterScreen, card: { weight: 250, draw: filterCard, keys: ["dirt", "drv_type", "drive"] } },
@@ -755,7 +755,7 @@ function playScreen(g, v) {
   }
 }
 push.compartment({
-  id: "play", label: "Play",
+  id: "play", group: "Playing and movement", label: "Play",
   pages: [
     { label: "Play", keys: ["osc1_vel", "osc2_vel", "fvel", "amp_vel", "fkbd", "at_wave", "at_cut", "at_vib"], screen: playScreen },
     { label: "Voice", keys: ["octave", "poly", "glide", "scale", "chord", "osc_mode", "osc1_kbd", "osc2_kbd"] }
@@ -830,7 +830,7 @@ function viaScreen(g, v) {
 var MOD_EXTRA = [];
 for (var ms = 1; ms <= 8; ms++) ["src", "dst", "amt", "via", "via_depth"].forEach(function (k) { MOD_EXTRA.push("m" + ms + "_" + k); });
 push.compartment({
-  id: "mod", label: "Modulation",
+  id: "mod", group: "Playing and movement", label: "Modulation",
   pages: [
     { label: "LFO 1", keys: ["lfo1_shape", "lfo1_rate", "lfo1_div", "lfo1_sync", "lfo1_phase", "lfo1_fade", "lfo1_mw", "lfo1_pitch"], screen: lfoScreen(1), card: { weight: 1 } },
     { label: "LFO 2", keys: ["lfo2_shape", "lfo2_rate", "lfo2_div", "lfo2_sync", "lfo2_phase", "lfo2_fade", "lfo2_mw", "lfo2_pitch"], screen: lfoScreen(2), card: { weight: 1 } },
@@ -911,7 +911,7 @@ function fxScreen(g, v) {
 var FX_P = [];
 for (var fn = 1; fn <= 2; fn++) for (var fp = 1; fp <= 6; fp++) FX_P.push("fx" + fn + "_p" + fp);
 push.compartment({
-  id: "fx", label: "Effects",
+  id: "fx", group: "Effects and layers", label: "Effects",
   pages: [
     { label: "FX", keys: ["fx1_type", "fx1_mix", "fx2_type", "fx2_mix", "fx_chain", "route", "send", "master_vol"], screen: fxScreen },
     { label: "FX 1", keys: ["fx1_type", "fx1_mix", "fx1_p1", "fx1_p2", "fx1_p3", "fx1_p4", "fx1_p5", "fx1_p6"], screen: fxSlotScreen(1) },
@@ -948,7 +948,7 @@ function layersScreen(g, v) {
   }
 }
 push.compartment({
-  id: "layers", label: "Layers",
+  id: "layers", group: "Effects and layers", label: "Layers",
   pages: [
     { label: "Layers", keys: ["layer_count", "layer_mode", "edit_layer", "voices", "master_vol", "bend_range", "mpe", "flavour_global"] },
     { label: "Edit Layer", keys: ["edit_layer", "on", "vol", "route", "send", "key_lo", "key_hi", "midi_ch"] }
@@ -959,7 +959,7 @@ push.compartment({
 });
 
 push.compartment({
-  id: "tools", label: "Tools",
+  id: "tools", group: "Tools", label: "Tools",
   pages: [{ label: "Tools", keys: ["preset", "pb_index", "init_layer", "randomize", "rand_amt", "patch_gain", "preset_count", "pb_count"] }]
 });
 

@@ -863,7 +863,7 @@ function grips(g, v, T) {
 }
 
 push.compartment({
-  id: "panel", label: "Panel", front_panel: true, draws_segments: true, segments: SEGS,
+  id: "panel", group: "The panel", label: "Panel", front_panel: true, draws_segments: true, segments: SEGS,
   pages: [
     { label: "Atmos", keys: ["tx_type", "tx_var", "tx_anim", "ens_amt", "flt_cut", "flt_res", "tx_a", "tx_r"] },
     { label: "Melody", keys: ["ln_shape", "ln_var", "ln_cut", "ln_res", "ln_fenv", "ln_a", "ln_d", "ln_glide"] },
@@ -1564,27 +1564,27 @@ function keymapBig(g, v, x0, y, ww, kh, Z, hotz) {
 }
 
 // ---- the compartments: Quark's own pages ---------------------------------------------------------------
-push.compartment({ id: "atmos", label: "Atmos", pages: [{ label: "Atmos Voice", keys: ["tx_type", "tx_var", "tx_anim", "tx_depth", "tx_a", "tx_d", "tx_s", "tx_r"] }],
+push.compartment({ id: "atmos", group: "Atmos", label: "Atmos", pages: [{ label: "Atmos Voice", keys: ["tx_type", "tx_var", "tx_anim", "tx_depth", "tx_a", "tx_d", "tx_s", "tx_r"] }],
   extra_keys: ["an_dest", "pl_wave", "pl_b"], screen: atmosScreen });
-push.compartment({ id: "aflt", label: "Atmos Filter", pages: [{ label: "Atmos Filter", keys: ["flt_cut", "flt_res", "flt_type", "flt_env", "me_a", "me_d", "me_s", "me_r"] }],
+push.compartment({ id: "aflt", group: "Atmos", label: "Atmos Filter", pages: [{ label: "Atmos Filter", keys: ["flt_cut", "flt_res", "flt_type", "flt_env", "me_a", "me_d", "me_s", "me_r"] }],
   extra_keys: ["tx_depth", "tx_type", "tx_var"], screen: filterScreen });
-push.compartment({ id: "adrv", label: "Atmos Drive", pages: [{ label: "Drive", keys: ["tx_drive", "tx_drvpos", "tx_dtone", "tx_spread", "tx_detune", "tx_bloom", "tx_latch", "flt_key"] }],
+push.compartment({ id: "adrv", group: "Atmos", label: "Atmos Drive", pages: [{ label: "Drive", keys: ["tx_drive", "tx_drvpos", "tx_dtone", "tx_spread", "tx_detune", "tx_bloom", "tx_latch", "flt_key"] }],
   screen: driveScreen });
-push.compartment({ id: "amot", label: "Atmos Motion", pages: [{ label: "Motion", keys: ["an_shape", "an_rate", "tx_anim", "an_dest", "an_lfo2", "an_mode", "ens_amt", "ens_type"] }],
+push.compartment({ id: "amot", group: "Atmos", label: "Atmos Motion", pages: [{ label: "Motion", keys: ["an_shape", "an_rate", "tx_anim", "an_dest", "an_lfo2", "an_mode", "ens_amt", "ens_type"] }],
   screen: motionScreen });
-push.compartment({ id: "alay", label: "Atmos Layer", pages: [{ label: "Layer", keys: ["pl_wave", "pl_b", "pl_blend", "pl_lvl", "pl_tune", "pl_start", "pl_mode", "pl_era"] }],
+push.compartment({ id: "alay", group: "Atmos", label: "Atmos Layer", pages: [{ label: "Layer", keys: ["pl_wave", "pl_b", "pl_blend", "pl_lvl", "pl_tune", "pl_start", "pl_mode", "pl_era"] }],
   screen: layerScreen });
-push.compartment({ id: "mel", label: "Melody", pages: [{ label: "Melody Voice", keys: ["ln_shape", "ln_var", "ln_tune", "ln_mode", "ln_a", "ln_d", "ln_sus", "ln_vol"] }],
+push.compartment({ id: "mel", group: "Melody", label: "Melody", pages: [{ label: "Melody Voice", keys: ["ln_shape", "ln_var", "ln_tune", "ln_mode", "ln_a", "ln_d", "ln_sus", "ln_vol"] }],
   screen: melodyScreen });
-push.compartment({ id: "mflt", label: "Melody Filter", pages: [{ label: "Melody Filter", keys: ["ln_cut", "ln_res", "ln_wenv", "ln_fenv", "ln_glide", "ln_spread", "ln_dly", "ln_dtime"] }],
+push.compartment({ id: "mflt", group: "Melody", label: "Melody Filter", pages: [{ label: "Melody Filter", keys: ["ln_cut", "ln_res", "ln_wenv", "ln_fenv", "ln_glide", "ln_spread", "ln_dly", "ln_dtime"] }],
   screen: melFilterScreen });
-push.compartment({ id: "arp", label: "Melody Arp", pages: [
+push.compartment({ id: "arp", group: "Melody", label: "Melody Arp", pages: [
   { label: "Arp", keys: ["arp_mode", "arp_src", "arp_rate", "arp_oct", "arp_gate", "arp_swing", "arp_hold", "arp_rhy"] },
   { label: "Variation", keys: ["arp_pat", "arp_drop", "arp_vel", "arp_vrnd", "arp_grnd", "arp_ornd", "arp_nrnd", "arp_loop"] }],
   screen: arpScreen });
-push.compartment({ id: "mix", label: "Mix & Effect", pages: [
+push.compartment({ id: "mix", group: "Mix and play", label: "Mix & Effect", pages: [
   { label: "Mix & Effect", keys: ["tx_vol", "ln_vol", "tx_fx", "ln_fx", "fx_type", "fx_ctrl", "fx_tone", "fx_amt"], screen: mixScreen },
   { label: "Reverb", keys: ["rv_decay", "rv_size", "rv_tone", "rv_amt", "sh_pitch", "sh_amt", "vintage", "vol"], screen: reverbScreen }],
   extra_keys: ["rv_amt", "sh_amt", "tx_vol", "ln_vol"] });
-push.compartment({ id: "play", label: "Play", pages: [{ label: "Play", keys: ["tx_tr", "ln_tr", "key_mode", "split", "vel", "wheel", "vib", "vib_rate"] }],
+push.compartment({ id: "play", group: "Mix and play", label: "Play", pages: [{ label: "Play", keys: ["tx_tr", "ln_tr", "key_mode", "split", "vel", "wheel", "vib", "vib_rate"] }],
   extra_keys: ["tx_vol", "ln_vol"], screen: playScreen });

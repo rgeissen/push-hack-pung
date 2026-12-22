@@ -410,6 +410,17 @@ steps: the listing, the privacy answers, the age rating).
   `/api/rack/modules`, a chain moved with `to` (`TestAChainMovesToItsNewPlace`). **Seen in the simulator** with four
   chains (screenshots). Not yet: duplicating a chain, the pictures in the add sheet (asked of `/screens`, not seen),
   Stage's pages stacked under the panel (the panel shows one page at a time, with its own tabs), VoiceOver walked by ear.
+- **Several strips of one instrument (2026-12-22; the owner's yes to the mockup `panel-strip/rack-strips.html`).** The
+  panel's page is `strips.html` (`src/web/strips.js`): a bar (a chip for each compartment shown, Add, a map of all) and a
+  strip for each, each a view of its own on the device (`src/strips.go`), all over one stream (`src/stripstream.go`). The
+  page says how tall it is (`PanelView`, the "strips" handler); Add opens the list (`compartments.html`) in a popover;
+  Undo is the app's own, over the chain's view (`UndoToast`). **A drag on a control is the instrument's, anywhere else it
+  scrolls the chain**: the page says where its controls are ("held"), and `holder` begins only there; a tap on what is
+  not a control counts when the finger leaves it. The choice is a file, `views/<module>.json`, one for the app and its
+  plugin (`PungEngine.shared`, collections with it since the same day: favourites made in the app were not in the
+  plugin), and goes to the player's other deployments; never into a stack or a preset. Cost, measured in the simulator
+  with a note held: the app 43 % of a core with one strip of Amino, 51 % with seven, its page's process 4 % and 13 %.
+  Held by `testAPlayerChoosesTheStrips`.
 - **The strip in its chain, and a list of chains that folds (2026-12-21; the owner's choice, from a mockup).** An
   instrument's panel is a strip (`docs/overrides.md`, "In a strip") in the chain's own column (`StripCard`). Beside the
   open list it is 380 points wide on an upright iPad, too small for a finger, so the list folds to a narrow one
