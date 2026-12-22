@@ -75,5 +75,9 @@
  "structor": {
   "rev": 2,
   "why": "2026-12-19: its FFT wrote past the end of its buffer after every spectral estimate (four lost pairs of brackets in its copy of pffft), damaging memory beside it on every platform; Pung ended when an older device outlived a newer (seen on Windows and Linux). The brackets are put back in Pung's recipe; AddressSanitizer is clean."
+ },
+ "setbfree-organ": {
+  "rev": 2,
+  "why": "2026-12-22: the package named its licence as LGPL; it is GPL-2.0-or-later, as setBfree is. The instrument itself is unchanged."
  }
 }

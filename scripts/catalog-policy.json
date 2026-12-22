@@ -4,6 +4,10 @@
   "jp8000": {
    "spdx": "GPL-3.0-or-later",
    "note": "The repository names no licence of its own; the emulator it is built on (gearmulator, libs/gearmulator) is GPL-3.0, so the whole is distributed under the GPL-3.0."
+  },
+  "setbfree-organ": {
+   "spdx": "GPL-2.0-or-later",
+   "note": "Its README and THIRD_PARTY_LICENSES.md say GPL-2.0-or-later, as setBfree, whose code it is; the licence file alone does not say \"or later\"."
   }
  },
  "publish": {},

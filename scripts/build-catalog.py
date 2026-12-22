@@ -104,7 +104,10 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__"}
 
 def spdx_of_text(t):
     """A licence's SPDX id from its text, as far as the text says it."""
-    u = t.upper()
+    # the GPL-2.0 names the Lesser GPL twice, in its preamble ("covered by the GNU Lesser General Public License
+    # instead") and in its last lines ("use the ... instead of this License"): not this code's licence. Without this
+    # every GPL-2.0 file read as LGPL (setbfree-organ until 2026-12-22)
+    u = re.sub(r"THE\s+GNU\s+(LESSER|LIBRARY)\s+GENERAL\s+PUBLIC\s+LICENSE\s+INSTEAD", "", t.upper())
     if "AFFERO GENERAL PUBLIC LICENSE" in u:
         return "AGPL-3.0"
     if "LESSER GENERAL PUBLIC LICENSE" in u or "LIBRARY GENERAL PUBLIC" in u:
