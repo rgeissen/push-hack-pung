@@ -17,9 +17,6 @@
   "hatchet-player",
   "plank-player"
  ],
- "unpublished": [
-  "sextant"
- ],
  "modules": {
   "303": {
    "instrument": [
