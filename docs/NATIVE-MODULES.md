@@ -1017,3 +1017,36 @@ hand-off 0.1 ms on average, 0.85 ms at worst in a block of 2.9.
   modulation curves stay. `mod_map` is about 7 KB: it answers its full length when the buffer is short.
 - **Its class is full** (255 of 256 entries, 23 placeholders): the six new parameters took placeholder
   slots (`stablelayout.go`: when appending would pass 256), so nothing else moved.
+
+## Sextant (six-operator FM)
+
+Pung's own FM instrument (`native/sextant`, Apache-2.0): six operators, 32 algorithms, one file, no library. It is
+no emulator: it needs nothing from its player and reads their `.syx` banks (32 packed voices or single ones; each
+file in `banks/` is a bank).
+
+- **Where it comes from.** The laws of `dsp/sx_core.h` (envelopes, scaling, frequencies, LFO, pitch envelope, the
+  algorithm table) are from Google's music-synthesizer-for-android (Apache 2.0, f67d41d), named in
+  `licenses/NOTICE.txt`. Nothing of Dexed, of its Schwung port or of any GPL synth is in it, and nothing may enter:
+  it is meant for stores the GPL cannot go to. No sound of a cartridge ships; its own are in `dsp/sx_factory.h`.
+- **What is its own**: floating point, four times oversampled; eight operator waves; a filter with envelope in every
+  voice; unison; chorus, delay, reverb; Brightness, Attack, Decay and Release over any sound.
+- **Held against the original** (32 random voices, one per algorithm, the original run at the 49096 Hz it was made
+  for): level within 0.10 dB in the middle case, spectra alike to 0.9999. At 44.1 kHz the original's envelopes run
+  a tenth slow; Sextant's do not.
+- **Measured on a Mac**: aliases 98 to 111 dB down (notes 84 to 103), tuning within a cent, 3 to 11 % of one core with eight
+  notes held.
+- **Its sounds are voiced by measurement**: `tools/voice_sounds.py <built dsp> [--write] [--volumes]` levels them to
+  one loudness and moves the modulators to a brightness; `tools/sounds.py` plays each and says what it did. After a
+  change to the controls: `tools/probe.py <built dsp>` writes the record its screens are drawn from.
+- **Its screen**: an operator is as large as it is set and lights as far as it sounds; the lower buttons are the six
+  operators, and one in focus has its eight controls on the encoders and its wave, its share of the harmonics and its
+  envelope in place. `partials` is what the harmonics are drawn from: the reader's thread (never the audio's) plays
+  eight cycles seven times over, once whole and once without each operator, with the newest voice's levels and phases,
+  at most twenty times a second. Held against the rendered sound of all 38 (`preset` by `preset`, effects off): 1.1 dB
+  in the middle case; what a fast random LFO moves is further off. The filter is in it, Drive and the effects are not.
+- A tap on one of the 32 algorithms picks it: `g.grip`'s `pick`, which a Pung up to 0.19.0 does not know (there a tap only
+  selects). Give the module its `min_pung` in `scripts/catalog-policy.json` when it is released.
+- `op_live` (six levels, operator 1 first, as their knobs count) and `scope` (96 points of the output) are what the
+  screen moves by; `live_mod` says cutoff and brightness where the sound has them.
+- `push_ui.js` keeps a copy of the algorithm table and of the level, rate and scaling laws: a change in `sx_core.h`
+  is made there too.

@@ -1,0 +1,9 @@
+Sextant
+Copyright 2026 the Pung project. Licensed under the Apache License, Version 2.0 (Apache-2.0.txt).
+
+The envelope, keyboard and velocity scaling, operator frequency, LFO and pitch envelope laws and the algorithm
+table in dsp/sx_core.h are derived from music-synthesizer-for-android
+(https://github.com/google/music-synthesizer-for-android, commit f67d41d),
+Copyright 2012-2013 Google Inc., Apache License, Version 2.0, and were changed: sx_core.h says how.
+
+Sextant's sounds are its own. It holds no voice of any other instrument.

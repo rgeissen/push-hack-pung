@@ -1,0 +1,32 @@
+{
+    "id": "sextant",
+    "name": "Sextant",
+    "abbrev": "SX",
+    "version": "0.1.0",
+    "description": "Six-operator FM synthesizer: 32 algorithms with feedback, computed at four times the sample rate; eight operator waves, a filter in every voice, stereo unison, chorus, delay and reverb. Brightness, attack, decay and release work on any sound. Reads .syx banks of six-operator voices. Its envelope, scaling and LFO laws come from Google's music-synthesizer-for-android (Apache 2.0)",
+    "author": "rgeissen (Pung instrument), on Google's Apache-licensed FM laws",
+    "license": "Apache-2.0",
+    "origin": "pung",
+    "dsp": "dsp.so",
+    "api_version": 2,
+    "assets": [
+        {
+            "path": "banks",
+            "label": "Banks",
+            "extensions": [
+                ".syx"
+            ],
+            "description": "Your own banks of six-operator voices (.syx: 32 packed voices, or single ones). Each file becomes a bank in SOUNDS, named after it.",
+            "optional": true,
+            "allowFolders": true
+        }
+    ],
+    "capabilities": {
+        "audio_out": true,
+        "audio_in": false,
+        "midi_in": true,
+        "midi_out": false,
+        "chainable": true,
+        "component_type": "sound_generator"
+    }
+}

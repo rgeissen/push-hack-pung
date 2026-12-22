@@ -427,6 +427,10 @@
 "Kind": "sound_generator",
 "Name": "setBfree Tonewheel Organ"
 },
+"sextant": {
+"Kind": "sound_generator",
+"Name": "Sextant"
+},
 "sf2": {
 "Kind": "sound_generator",
 "Name": "SF2 Player"

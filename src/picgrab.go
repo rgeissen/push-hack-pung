@@ -36,6 +36,7 @@ type picGrip struct {
 	KX, KY string          // the keys its way across and its way up move ("": that way moves nothing)
 	SX, SY float64         // how far each moves for a pixel, in parts of its range (a rate's across is negative)
 	Tap    bool            // a tap turns a switch over (a maker's g.grip; a picture's point is only taken hold of)
+	Pick   *float64        // a tap sets the control to this value (one of a choice's pictures standing side by side)
 }
 
 // grip: img holds g, if img is being recorded and g moves a key of the module's
@@ -319,6 +320,12 @@ func (u *surface) gripTap(g picGrip) {
 		return
 	}
 	m := cm.Params[k]
+	if g.Pick != nil {
+		if m.Max > m.Min {
+			u.gripWrite(p, cm, k, math.Max(0, math.Min(1, (*g.Pick-m.Min)/(m.Max-m.Min))))
+		}
+		return
+	}
 	two := (m.Type == "enum" && len(m.Options) == 2) || m.Type == "bool" || (m.Type == "int" && m.Max-m.Min == 1)
 	if !two {
 		return

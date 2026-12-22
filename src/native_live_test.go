@@ -37,6 +37,7 @@ func TestNativeScreensMove(t *testing.T) {
 		{"vivace", "filter", "Filter 1", map[string]string{"filter_1_on": "On", "filter_1_type": "Analog 24dB"}, want{filter: true}},
 		{"vivace", "env", "Env 1", nil, want{env: true}},
 		{"vivace", "lfo", "LFO 1", map[string]string{"lfo_1_sync": "Seconds", "lfo_1_sync_type": "Trigger"}, want{lfo: true}},
+		{"sextant", "panel", "", map[string]string{"filter_type": "LP 24 dB", "lfo_wave": "Triangle", "lfo_sync": "On"}, want{filter: true, lfo: true}},
 		{"nodalred", "filter", "", map[string]string{"filter_type": "LP 24"}, want{env: true, filter: true}},
 		{"nodalred", "mod", "", map[string]string{"lfo1_wave": "Triangle", "lfo1_sync": "Off", "lfo2_sync": "Off"}, want{env: true}},
 	}

@@ -813,3 +813,48 @@ func TestAnLFOsCycleEndIsItsPoint(t *testing.T) {
 		t.Fatalf("three pixels' worth of rate moved the point %v", d)
 	}
 }
+
+// g.grip's pick: of a choice's pictures standing side by side, a tap takes the one it is on (Sextant's 32 algorithms), and
+// a value beyond the control's range is held to it.
+func TestATapPicksTheOneItIsOn(t *testing.T) {
+	u := segView(t, `
+push.compartment({ id: "panel", label: "Panel", front_panel: true,
+  pages: [ { label: "Main", keys: ["cut", "res", "env", "vol"] } ],
+  segments: [ { id: "a", label: "A", rect: [10, 30, 450, 70], keys: ["cut", "res"] } ],
+  screen: function (g, v) {
+    g.grip(100, 40, 60, 40, { across: "res", travel: 400, pick: 7 });
+    g.grip(200, 40, 60, 40, { across: "res", travel: 400, pick: 400 });
+    g.knobs({});
+  } });
+`)
+	u.focused.Store(true)
+	u.rec = true
+	u.mu.Lock()
+	cm := u.meta["live|seg"]
+	cm.Params["res"].Type, cm.Params["res"].Min, cm.Params["res"].Max = "int", 1, 32
+	p, _, _ := u.currentBank()
+	u.vals[u.valKey(p, "res")] = "20"
+	u.mu.Unlock()
+	w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	u.sink = w.publish
+	draw := func() {
+		u.mu.Lock()
+		u.dirty.Store(true)
+		u.render(0)
+		ops := u.lastOps
+		u.mu.Unlock()
+		w.publish(nil, ops) //nolint:errcheck
+	}
+	str := func() string { u.mu.Lock(); defer u.mu.Unlock(); return u.vals[u.valKey(p, "res")] }
+	for _, c := range []struct {
+		x    float64
+		want string
+	}{{130, "7"}, {230, "32"}, {130, "7"}} {
+		draw()
+		w.input(winEvent{E: "down", X: c.x, Y: 60, Clicks: 1, Rad: 8})
+		w.input(winEvent{E: "up", X: c.x, Y: 60})
+		if got := str(); got != c.want {
+			t.Fatalf("a tap at %v: %q, want %s", c.x, got, c.want)
+		}
+	}
+}

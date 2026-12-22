@@ -1117,6 +1117,13 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		if k := keyOf(o, "across"); k != "" {
 			gp.KX, gp.SX = k, per(r.Dx())
 		}
+		switch t := o["pick"].(type) {
+		case float64:
+			gp.Pick = &t
+		case int64:
+			f := float64(t)
+			gp.Pick = &f
+		}
 		grip(img, gp)
 		return goja.Undefined()
 	})
