@@ -223,3 +223,32 @@ fun UndoToast(undo: StripUndo?, over: () -> Unit, modifier: Modifier = Modifier)
         }
     }
 }
+
+/** what Save did and the buttons that follow, both in Pung's words (the page's are src/web/save.js), for nine seconds, or three and a half where none follow (longer where TalkBack asks) */
+@Composable
+fun SavedToast(store: RackStore, modifier: Modifier = Modifier) {
+    val a11y = androidx.compose.ui.platform.LocalAccessibilityManager.current
+    var naming by remember { mutableStateOf<SavedSound?>(null) }
+    val now = store.saved
+    var last by remember { mutableStateOf<SavedSound?>(null) }
+    if (now != null) last = now
+    LaunchedEffect(now?.at) { if (now != null) { val ms = if (now.next.isEmpty()) 3500L else 9000L; delay(a11y?.calculateRecommendedTimeoutMillis(ms, containsControls = now.next.isNotEmpty(), containsText = true) ?: ms); store.saved = null } }
+    AnimatedVisibility(now != null, modifier, fadeIn(), fadeOut()) {
+        val s = last ?: return@AnimatedVisibility
+        Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 18.dp).shadow(14.dp, RoundedCornerShape(24.dp)).background(Color(0xFF17181A), RoundedCornerShape(24.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+            .padding(start = 18.dp, end = 7.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            // (a press on the words sends them away: on a phone they stand over the panel)
+            Say(s.says, Type.subheadline, Color.White, Modifier.weight(1f, false).press("Closes this") { store.saved = null }.padding(vertical = 12.dp).padding(end = if (s.next.isEmpty()) 11.dp else 0.dp))
+            for ((what, words) in s.next) {
+                val undo = what == "undo"
+                PressButton(words, kind = if (undo) Look3.Strong else Look3.Plain, tint = Color.White, height = 34.dp, fill = Color(0xFFFF8A1F)) { when (what) {
+                    "rename" -> { naming = s; store.saved = null }
+                    "copy" -> store.saveSound(s.n, again = true)
+                    "both" -> store.unsave(s.n, both = true)
+                    "undo" -> store.unsave(s.n)
+                } }
+            }
+        }
+    }
+    naming?.let { NameSheet(it.name, { naming = null }) { to -> store.renameSound(it.n, it.name, to) } }
+}

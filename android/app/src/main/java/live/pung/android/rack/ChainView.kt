@@ -128,7 +128,7 @@ fun ChainDetail(store: RackStore, chain: RackChain, adding: (AddTarget) -> Unit,
             // (a phone upright: one line that scrolls, the maker named under the instrument, so its panel is in view)
             if (phone) PathScroller(content = path)
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) { path() }
-            if (device != null) StripCard(device, store.module(device.module), if (phone) ({ store.large = device }) else null, sounds, { sounds = it }) { undo = it }
+            if (device != null) StripCard(store, device, store.module(device.module), if (phone) ({ store.large = device }) else null, sounds, { sounds = it }) { undo = it }
             else Column(Modifier.fillMaxWidth().heightIn(min = 180.dp).dashed(l.line2, 14.dp).press { adding(AddTarget(chain.id, RackKind.Sound)) }.padding(16.dp),
                 Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Sym(Icons.Outlined.Piano, 36.dp); Say("Choose an instrument for ${chain.name}", Type.headline); Say("Its controls show here.", Type.subheadline, l.muted)
@@ -136,6 +136,7 @@ fun ChainDetail(store: RackStore, chain: RackChain, adding: (AddTarget) -> Unit,
             Box(Modifier.card(l).padding(horizontal = 16.dp, vertical = 8.dp)) { ChainStrip(store, chain) }
         }
         UndoToast(undo, { undo = null }, Modifier.align(Alignment.BottomCenter))
+        if (store.large == null) SavedToast(store, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -173,7 +174,7 @@ private fun DeviceCard(store: RackStore, chain: RackChain, d: RackDevice, i: Int
 
 /** an instrument's strips in its chain: its name, the sound it has (a press: its sounds), Panel | Sounds, the strips */
 @Composable
-private fun StripCard(d: RackDevice, module: RackModule?, enlarge: (() -> Unit)?, sounds: Boolean, setSounds: (Boolean) -> Unit, undo: (StripUndo) -> Unit) {
+private fun StripCard(store: RackStore, d: RackDevice, module: RackModule?, enlarge: (() -> Unit)?, sounds: Boolean, setSounds: (Boolean) -> Unit, undo: (StripUndo) -> Unit) {
     val l = look
     Column(Modifier.fillMaxWidth().card(l).padding(12.dp), Arrangement.spacedBy(10.dp)) {
         BoxWithConstraints {
@@ -185,6 +186,7 @@ private fun StripCard(d: RackDevice, module: RackModule?, enlarge: (() -> Unit)?
                     Box(Modifier.size(7.dp).background(l.live, CircleShape)); Say(d.sound, Type.subheadline.weight(600), modifier = Modifier.weight(1f, false), lines = 1); Sym(Icons.AutoMirrored.Outlined.KeyboardArrowRight, 16.dp, l.muted)
                 }
             }
+            val keep: @Composable () -> Unit = { SaveSound(store, d) { setSounds(false) } }
             val pick: @Composable (Modifier) -> Unit = { Segmented(listOf(false, true), sounds, { if (it) "Sounds" else "Panel" }, it, setSounds) }
             if (phone) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,11 +194,11 @@ private fun StripCard(d: RackDevice, module: RackModule?, enlarge: (() -> Unit)?
                     if (enlarge != null) PressButton(null, Icons.Outlined.OpenInFull, height = 36.dp, said = "Show ${d.name} large", on = enlarge)
                 }
                 CreditLine(module)
-                pick(Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { pick(Modifier.weight(1f)); keep() }
             }
             else Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, head); pick(Modifier.width(200.dp))
+                    Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, head); keep(); pick(Modifier.width(200.dp))
                 }
                 CreditLine(module)
             }
@@ -206,12 +208,22 @@ private fun StripCard(d: RackDevice, module: RackModule?, enlarge: (() -> Unit)?
     }
 }
 
+/** Save, in one press, whatever stands there now, the panel or a sound tried in the list (which is then the sound it has) */
+@Composable
+private fun SaveSound(store: RackStore, d: RackDevice, panel: () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    PressButton("Save sound", height = 36.dp, enabled = d.n >= 0) {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        store.saveSound(d.n, done = panel)
+    }
+}
+
 /**
  * an instrument over the whole screen, turned on its side: at a phone's width a panel is as wide as a thumb is long, on
  * its side its controls are a finger wide. Its own web view, of the same device: what is turned here is turned there.
  */
 @Composable
-fun LargePanel(d: RackDevice, close: () -> Unit) {
+fun LargePanel(store: RackStore, d: RackDevice, close: () -> Unit) {
     val l = look; val act = LocalContext.current as? android.app.Activity
     var sounds by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf<StripUndo?>(null) }
@@ -225,12 +237,14 @@ fun LargePanel(d: RackDevice, close: () -> Unit) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Say(d.name, Type.headline.weight(800), modifier = Modifier.weight(1f).semantics { heading() }, lines = 1)
+                    SaveSound(store, d) { sounds = false }
                     Segmented(listOf(false, true), sounds, { if (it) "Sounds" else "Panel" }, Modifier.width(220.dp)) { sounds = it }
                     PressButton(null, Icons.Outlined.CloseFullscreen, height = 36.dp, said = "Back to the chain", on = close)
                 }
                 Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp)) { if (d.n >= 0) PanelView(d.n, sounds, d.name, d.module) { undo = it } }
             }
             UndoToast(undo, { undo = null }, Modifier.align(Alignment.BottomCenter))
+            SavedToast(store, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

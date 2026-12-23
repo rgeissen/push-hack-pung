@@ -278,7 +278,7 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
   the options in the palette's near-black, and they looked dead.
 - **Pung's own additions**, where Push has nothing: in an open device, upper button 8 (`SOUNDS`) and the
   jog press open the sounds (Push puts a device's own actions on those upper buttons); Save saves the
-  sound; Page < > step the pages (Push leaves them unused in its device view).
+  sound in one press (`docs/SAVING.md`); Page < > step the pages (Push leaves them unused in its device view).
 - **Add and Swap are never Pung's.** Swap is Push's Hot-Swap, which can replace the device itself: a view
   that took it for its sounds would take away the way to swap one Pung device for another.
 - **`+` after the last device**, as on Push: it hands the screen to Push and presses Add there (adding a
@@ -427,8 +427,9 @@ follows:
   a jog press. Every other way out puts back the sound from before, exactly.
 - **Looking is not hearing.** Switching a source, a tab or a page of the list changes nothing you hear;
   only the cursor does.
-- **Nothing can be overwritten by accident.** Save is off while another sound is auditioned, Save As never
-  overwrites, Delete asks twice.
+- **Nothing can be overwritten by accident.** Save writes over the player's own preset only, and Undo and Keep both
+  follow it (`docs/SAVING.md`); in the list it is off while another sound is auditioned, Save As never overwrites, Delete
+  asks twice.
 - **Never a guessed name.** A sound not heard yet is its number and a dash.
 - **A button with nothing to do is dim** and says why when pressed.
 

@@ -1363,6 +1363,47 @@ final class RackUITests: XCTestCase {
         XCTAssertTrue(app.textFields["rack.keep.name"].waitForExistence(timeout: 10), "⌘S did not open the Save")
     }
 
+    /// Save sound: one press, no question; then its name, a copy, saved over and taken back (src/quicksave.go)
+    func testASoundIsSavedInOnePress() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        sleep(4)
+        let bee = "Glass Bee \(Int(Date().timeIntervalSince1970) % 100_000)"   // (the test's library keeps what earlier runs saved)
+        let said = app.descendants(matching: .any)["sound.saved"].firstMatch
+        let save = app.buttons["sound.save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "no Save sound beside the panel")
+        // one press: kept, under a name of Pung's own finding
+        save.tap()
+        XCTAssertTrue(said.waitForExistence(timeout: 10), "nothing said")
+        XCTAssertTrue(said.label.hasPrefix("Saved as “"), said.label)
+        shot("save sound: kept")
+        // (looked at once the word has gone: the audit takes longer than it stands, and measures it as it fades)
+        XCTAssertTrue(until(15) { !said.exists }, "it stands for good")
+        try audit("save sound: kept")
+        // nothing changed since: nothing written, and that is said
+        save.tap()
+        XCTAssertTrue(until { said.exists && said.label.hasSuffix("has not changed") }, said.exists ? said.label : "nothing said")
+        sleep(1); app.buttons["Save a copy"].tap()   // (it slides in)
+        XCTAssertTrue(until { said.exists && said.label.hasPrefix("Saved as “") }, "no copy")
+        // its name, after
+        sleep(1); app.buttons["Rename"].tap()
+        let field = app.textFields["sound.name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "no name asked")
+        sleep(1); shot("save sound: its name")
+        if let v = field.value as? String { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count)) }
+        field.typeText(bee)
+        app.buttons["sound.name.done"].tap()
+        XCTAssertTrue(app.buttons["\(bee), the sound it has"].waitForExistence(timeout: 10), "the instrument does not say its new name")
+        // a control turned: saved over, and taken back
+        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)))
+        sleep(1)
+        save.tap()
+        XCTAssertTrue(until { said.exists && said.label == "Saved over “\(bee)”" }, said.exists ? said.label : "nothing said")
+        shot("save sound: saved over")
+        sleep(1); app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(until { said.exists && said.label == "“\(bee)” is as it was" }, said.exists ? said.label : "nothing said")
+    }
+
     /// a chain longer than its place in the Rack scrolls sideways, its name and its level, M, S and way in staying in
     /// view (the owner, 2026-12-20, with a picture of a path cut at the window's edge)
     func testALongChainScrollsSideways() throws {

@@ -71,6 +71,8 @@ type devSounds struct {
 	loading  *soundRef          // the sound being loaded now (the Push's screen says so)
 	stopLoad context.CancelFunc // ends a network sound's fetch in flight (Cancel)
 	stand    soundStand         // the factory sound it has, and of which bank (sounds_banks.go)
+	undo     *soundUndo         // the last save, while it can be taken back (quicksave.go)
+	saveMu   sync.Mutex         // one save at a time
 	bankMu   sync.Mutex         // a bank and the sound of it are one thing: nobody chooses another in between
 }
 
@@ -666,6 +668,13 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 
 // Keep ends browsing on the sound auditioned (or loads r and keeps it).
 func (lib *soundLib) Keep(d *device, r *soundRef) error {
+	d.snd.saveMu.Lock() // (a Save meanwhile would name the sound after the one before it: quicksave.go)
+	defer d.snd.saveMu.Unlock()
+	return lib.keep(d, r)
+}
+
+// keep: Keep, for who holds saveMu
+func (lib *soundLib) keep(d *device, r *soundRef) error {
 	if r != nil {
 		lib.Try(d, *r)
 	}
@@ -807,14 +816,23 @@ func savedState(get func(string) (string, bool), comp string) (string, error) {
 	return v, nil
 }
 
+// presetState: what a preset of this device keeps (savedState)
+func (lib *soundLib) presetState(d *device) (string, error) {
+	if lib.stub != nil {
+		return savedState(func(k string) (string, bool) { return lib.stub.get(strings.TrimPrefix(k, d.c.component()+":")) }, d.c.component())
+	}
+	return savedState(d.s.Get, d.c.component())
+}
+
 // SaveAs keeps the device's sound as a new user sound.
 func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
-	st, err := savedState(d.s.Get, d.c.component())
+	st, err := lib.presetState(d)
 	if err != nil {
 		return "", err
 	}
 	d.snd.mu.Lock()
-	from := d.snd.current
+	from, known := d.snd.current, d.snd.hash != ""
+	tried := d.snd.browsing && d.snd.applied != nil
 	d.snd.mu.Unlock()
 	if strings.TrimSpace(name) == "" {
 		name = lib.suggestName(d, from)
@@ -827,6 +845,11 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 	// saved here, by its player: and whether what it was saved from was brought in or came from the network (origin.go)
 	meta.Made = lib.h.madeHere()
 	meta.Brought, meta.OnNet = lib.h.deviceLineage(d)
+	// (nothing changed: a copy, which other players are not offered while it is one - origin.go. A sound being tried is
+	// as it was loaded)
+	if tried || from != nil && known && !lib.Edited(d) {
+		meta.Same = stateHash(st)
+	}
 	// a sound saved from one its player keeps for their own Pungs is kept the same way: what is made of a thing
 	// that was held back is not given to everybody by being saved under another name (keepfor.go)
 	if from != nil && from.Source == "user" {
@@ -863,7 +886,7 @@ func (lib *soundLib) Save(d *device) error {
 	if cur == nil || cur.Source != "user" {
 		return errors.New("only a preset of yours can be saved over; use Save As")
 	}
-	st, err := savedState(d.s.Get, d.c.component())
+	st, err := lib.presetState(d)
 	if err != nil {
 		return err
 	}
@@ -907,6 +930,9 @@ func (lib *soundLib) Rename(d *device, name, to string) (string, error) {
 	d.snd.mu.Lock()
 	if c := d.snd.current; c != nil && c.Source == "user" && c.Name == name {
 		c.Name = got
+	}
+	if d.snd.undo != nil && d.snd.undo.name == name {
+		d.snd.undo = nil // (named by its player: it is meant to stay)
 	}
 	d.snd.mu.Unlock()
 	return got, nil
@@ -1305,6 +1331,38 @@ func (lib *soundLib) routes(mux *http.ServeMux) {
 		}
 		done(w, d, lib.Save(d))
 	})
+	// Save in one press, and the way back (quicksave.go): {"again":true} keeps a copy though nothing changed;
+	// unsave {"both":true} keeps what was saved over and the sound beside it
+	quick := func(w http.ResponseWriter, d *device, q quickSaved, err error) {
+		if err != nil {
+			fail(w, 400, "%v", err)
+			return
+		}
+		if q.Next == nil {
+			q.Next = []saveNext{}
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "name": q.Name, "how": q.How, "says": q.Says, "next": q.Next, "sounds": lib.View(d)})
+	}
+	mux.HandleFunc("POST /api/devices/{n}/sounds/quicksave", func(w http.ResponseWriter, r *http.Request) {
+		if d, ok := dev(w, r); ok {
+			var b struct {
+				Again bool `json:"again"`
+			}
+			body(r, &b) //nolint:errcheck // (an empty body: a plain Save)
+			q, err := lib.QuickSave(d, b.Again)
+			quick(w, d, q, err)
+		}
+	})
+	mux.HandleFunc("POST /api/devices/{n}/sounds/unsave", func(w http.ResponseWriter, r *http.Request) {
+		if d, ok := dev(w, r); ok {
+			var b struct {
+				Both bool `json:"both"`
+			}
+			body(r, &b) //nolint:errcheck
+			q, err := lib.Unsave(d, b.Both)
+			quick(w, d, q, err)
+		}
+	})
 	mux.HandleFunc("POST /api/devices/{n}/sounds/fav", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := dev(w, r)
 		if !ok {
@@ -1327,8 +1385,8 @@ func (lib *soundLib) routes(mux *http.ServeMux) {
 			fail(w, 400, `body must be {"name":...,"to":...}`)
 			return
 		}
-		_, err := lib.Rename(d, b.Name, b.To)
-		done(w, d, err)
+		got, err := lib.Rename(d, b.Name, b.To)
+		quick(w, d, quickSaved{Name: got, How: "named", Says: "It is “" + got + "” now"}, err)
 	})
 	mux.HandleFunc("POST /api/devices/{n}/sounds/bank", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := dev(w, r)

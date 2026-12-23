@@ -1121,6 +1121,7 @@
     const box = $("unit-sound");
     if (!v || (!v.factory && !v.has_state)) { box.hidden = true; closeDrawer(); return; }
     box.hidden = false;
+    $("snd-quick").hidden = !v.has_state;
     const f = v.factory, nm = $("unit-sound-name");
     // nothing loaded from a list yet (or its entry was deleted): the device still
     // plays the module's own preset at this place in the bank, and that has a name
@@ -1442,6 +1443,7 @@
   async function boot() {
     $("follow-live").onchange = (e) => { state.follow = e.target.checked; if (state.follow) refreshStatus(); };
     $("snd-open").onclick = openDrawer;
+    $("snd-quick").onclick = () => window.PungSounds && PungSounds.save();
     $("snd-close").onclick = closeDrawer;
     $("drawer-back").onclick = closeDrawer;
     $("snd-prev").onclick = () => window.PungSounds && PungSounds.step(-1);

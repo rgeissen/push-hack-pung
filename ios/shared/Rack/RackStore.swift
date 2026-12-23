@@ -162,13 +162,13 @@ final class RackStore {
 
     /// one change of the rack: said while it runs if it is a long one, its refusal said after, the rack read again
     @discardableResult
-    private func change(_ say: String?, _ method: String, _ path: String, _ body: [String: Any] = [:]) async -> [String: Any]? {
+    private func change(_ say: String?, _ method: String, _ path: String, _ body: [String: Any] = [:], at: String? = nil) async -> [String: Any]? {
         if let say {
             if doing != nil { return nil }   // (one long change at a time: a second would queue behind it)
             doing = say
         }
         defer { if say != nil { doing = nil } }
-        let (code, reply) = await Self.send(method, base + path, body)
+        let (code, reply) = await Self.send(method, (at ?? base) + path, body)
         if code != 200 {
             problem = (reply["error"] as? String) ?? (code == 0 ? "Pung is still starting." : "That did not work (\(code)).")
             return nil
@@ -257,6 +257,30 @@ final class RackStore {
         return kept
     }
 
+    // ---- an instrument's sound kept, in one press (src/quicksave.go): Pung names it; its name and the way back come after
+
+    /// the last save, while something can be done about it
+    var saved: SavedSound?
+    @ObservationIgnored private var saving = false
+
+    /// Save; again: a copy, though nothing changed. True when it is done.
+    @discardableResult
+    func saveSound(_ n: Int, again: Bool = false) async -> Bool { await sound(n, "quicksave", ["again": again]) }
+    /// the save taken back; both: what was saved over is as it was, and this sound stands beside it
+    @discardableResult
+    func unsave(_ n: Int, both: Bool = false) async -> Bool { await sound(n, "unsave", ["both": both]) }
+    private func sound(_ n: Int, _ what: String, _ body: [String: Any]) async -> Bool {
+        guard !saving else { return false }   // (a double tap is one save)
+        saving = true
+        defer { saving = false }
+        guard let r = await change(nil, "POST", "/\(n)/sounds/\(what)", body, at: "/api/devices") else { return false }
+        saved = SavedSound(n: n, name: r["name"] as? String ?? "", how: r["how"] as? String ?? "", says: r["says"] as? String ?? "",
+                           next: (r["next"] as? [[String: String]] ?? []).map { .init(does: $0["do"] ?? "", says: $0["says"] ?? "") })
+        return true
+    }
+    @discardableResult
+    func renameSound(_ n: Int, _ name: String, to: String) async -> Bool { await sound(n, "rename", ["name": name, "to": to]) }
+
     /// whether this iPad is in a player's account (what the app's sync monitor last wrote into the App Group)
     nonisolated static func inAccount() -> Bool {
         struct Doc: Decodable { let registered: Bool }
@@ -292,6 +316,16 @@ final class RackStore {
             return (code, ((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]) ?? [:])
         }.value
     }
+}
+
+/// what a press on Save did (src/quicksave.go), in Pung's own words, and the buttons that follow, as Pung says them:
+/// rename, copy, both or undo
+struct SavedSound: Identifiable, Equatable {
+    let id = UUID()
+    let n: Int
+    let name: String, how: String, says: String
+    let next: [Next]
+    struct Next: Equatable { let does: String, says: String }
 }
 
 // ---- how the rack's facts read --------------------------------------------------------------------------------

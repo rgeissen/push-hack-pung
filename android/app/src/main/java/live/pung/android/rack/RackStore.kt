@@ -43,6 +43,9 @@ data class RackChain(
     fun device(shown: Int?): RackDevice? = devices.firstOrNull { it.id == shown } ?: instrument ?: devices.firstOrNull()
 }
 
+/** what a press on Save did (src/quicksave.go), in Pung's own words, and the buttons that follow, as Pung says them: rename, copy, both or undo, and its words */
+data class SavedSound(val n: Int, val name: String, val how: String, val says: String, val next: List<Pair<String, String>>) { val at: Long = System.nanoTime() }
+
 data class RackDoc(val name: String?, val tempo: Double?, val chains: List<RackChain>, val master: RackChain?)
 
 /** a key struck into the rack, whatever the zones (src/rack.go, playedKey): a zone is set by playing (RackKeys) */
@@ -157,10 +160,10 @@ class RackStore(val base: String = "/api/rack", private val scope: CoroutineScop
     // ---- changing ----
 
     /** one change of the rack: said while it runs if it is a long one, its refusal said after, the rack read again */
-    private suspend fun change(say: String?, method: String, path: String, fields: Map<String, Any?> = emptyMap()): JSONObject? {
+    private suspend fun change(say: String?, method: String, path: String, fields: Map<String, Any?> = emptyMap(), at: String = base): JSONObject? {
         if (say != null) { if (doing != null) return null; doing = say }   // (one long change at a time)
         try {
-            val r = ask(method, base + path, JSONObject(fields).toString().toByteArray())
+            val r = ask(method, at + path, JSONObject(fields).toString().toByteArray())
             if (!r.ok) {
                 problem = r.json.optString("error").ifEmpty { if (r.code == 0) "Pung is still starting." else "That did not work (${r.code})." }
                 return null
@@ -209,6 +212,26 @@ class RackStore(val base: String = "/api/rack", private val scope: CoroutineScop
         val kept = r.optString("name").ifEmpty { name }
         say(if (inAccount()) "“$kept” is saved, here and on your other Pungs" else "“$kept” is saved")
     }
+
+    // ---- an instrument's sound kept, in one press (src/quicksave.go): Pung names it; its name and the way back come after ----
+
+    /** the last save, while something can be done about it */
+    var saved by mutableStateOf<SavedSound?>(null)
+    private var saving = false
+
+    fun saveSound(n: Int, again: Boolean = false, done: () -> Unit = {}) = sound(n, "quicksave", mapOf("again" to again), done)
+    /** the save taken back; both: what was saved over is as it was, and this sound stands beside it */
+    fun unsave(n: Int, both: Boolean = false) = sound(n, "unsave", mapOf("both" to both))
+    private fun sound(n: Int, what: String, fields: Map<String, Any?>, done: () -> Unit = {}) = go {
+        if (saving) return@go   // (a double tap is one save)
+        saving = true
+        try {
+            val r = change(null, "POST", "/$n/sounds/$what", fields, "/api/devices") ?: return@go
+            saved = SavedSound(n, r.optString("name"), r.optString("how"), r.optString("says"), r.optJSONArray("next").each { it.optString("do") to it.optString("says") })
+            done()
+        } finally { saving = false }
+    }
+    fun renameSound(n: Int, name: String, to: String) = sound(n, "rename", mapOf("name" to name, "to" to to))
 
     private var saying = 0
     fun say(s: String) {

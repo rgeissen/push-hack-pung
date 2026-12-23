@@ -615,6 +615,7 @@
       <button class="btn" data-dby="${d.id}" data-k="by" aria-pressed="${!!d.bypass}" title="Switch it off, keep it in the chain">Bypass</button>
       <button class="btn" data-dpull="${d.id}" data-k="pull">Take it out</button>
       ${live ? `<button class="btn" data-dout="${d.n}" data-k="out" title="These panels in a window of their own">Own window</button>
+      <button class="btn" data-dsave="${d.n}" data-k="save" title="Keep the sound as it is now, with your presets">Save sound</button>
       <span class="rk-views" role="group" aria-label="Panel or sounds"><button data-snd="0" data-k="snd0" aria-pressed="${!S.sounds}">Panel</button><button data-snd="1" data-k="snd1" aria-pressed="${!!S.sounds}">Sounds</button></span>` : ""}`}`);
     const say = (h) => { if (stripsOf !== h) { unmount(); stripsOf = h; $("rk-strips").innerHTML = `<p class="rk-dnote">${h}</p>`; } };
     if (out) { say(`<b>${esc(d.name)} is open in a window of its own.</b> Everything still reaches it: the keyboard, your MIDI, the rack's audio.`); return; }
@@ -680,6 +681,7 @@
       if ("zone" in D) { S.zone = !S.zone; render(); return; }
       if (D.seg) { if (!drag) pick(S.sel.chain, +D.seg); return; }
       if (D.plus) { picker(b, S.sel.chain, D.plus); return; }
+      if (D.dsave) { await PungSave(+D.dsave); if (S.sounds) { S.sounds = false; render(); } readAll(); return; } // (Pung closes the list itself, and keeps the sound tried)
       if (D.snd) { S.sounds = D.snd === "1"; render(); if (strips) strips.focus(); return; }
       if (D.dby) {
         const c = chainOf(S.sel.chain), d = c && c.devices.find((x) => x.id === +D.dby), yes = b.getAttribute("aria-pressed") !== "true";

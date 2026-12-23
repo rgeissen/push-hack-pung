@@ -56,7 +56,7 @@ class ScreensTest {
     }
     private fun until(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 15_000
-        while (!ok()) { if (System.currentTimeMillis() > end) fail("not within 15 s: $what (problem: ${store.problem})"); looper(); ui.mainClock.advanceTimeByFrame(); Thread.sleep(15) }
+        while (!ok()) { if (System.currentTimeMillis() > end) fail("not within 15 s: $what (problem: ${store.problem}, saved: ${store.saved})"); looper(); ui.mainClock.advanceTimeByFrame(); Thread.sleep(15) }
     }
     /** the main thread's own clock stands still in Robolectric: what waits on it (the store's look at the levels) needs it moved */
     private fun looper() = org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -138,6 +138,38 @@ class ScreensTest {
         k.performTouchInput { click(percentOffset(0.6f, 0.95f)) }
         until("the zone in Pung") { Door.chains().first { it.getString("name") == "Pad" }.let { it.getInt("key_lo") > 21 && it.getInt("key_hi") < 108 && it.getInt("key_lo") < it.getInt("key_hi") } }
     }
+
+    /** a sound changed and kept with one press, named by Pung, renamed after; then changed again: saved over, taken back, both kept */
+    private fun aSoundIsSaved(name: String) {
+        Door.clear(); Door.chain("Keys", "braids" to "instrument"); Door.ask("POST", "/api/rack/on", "on" to true); show()
+        val c = store.chains.first(); store.selection = c.id; press("Chain", which = 0)
+        until("its device") { store.chains.first().instrument!!.n >= 0 }
+        val n = store.chains.first().instrument!!.n
+        fun sounds() = Door.ask("GET", "/api/devices/$n/sounds").getJSONObject("sounds")
+        fun mine() = sounds().getJSONArray("user").each { it.getString("name") }
+        mine().forEach { Door.ask("POST", "/api/devices/$n/sounds/delete", "name" to it) }
+        fun turn(v: String) { Door.ask("POST", "/api/devices/$n/param", "key" to "synth:timbre", "value" to v); settle(300) }
+        turn("0.61")
+        if (ui.onAllNodesWithText("Save sound").fetchSemanticsNodes().isEmpty()) press("Keys, ", sub = true)   // (a phone's list leads into the chain)
+        press("Save sound")
+        until("kept") { mine().size == 1 && store.saved?.how == "new" }
+        shot("saved-$name")
+        press("Rename"); shot("saved-name-$name")
+        ui.onNode(hasSetTextAction()).performTextReplacement("Glass Bee"); settle()
+        ui.onAllNodesWithText("Rename").onLast().performTouchInput { click() }
+        until("renamed") { store.saved?.how == "named" && mine() == listOf("Glass Bee") }
+        press("Save sound"); until("nothing changed") { store.saved?.how == "same" }
+        turn("0.32"); press("Save sound"); until("saved over") { store.saved?.how == "over" }
+        assert(mine() == listOf("Glass Bee"))
+        press("Undo"); until("taken back") { store.saved?.how == "undone" }
+        press("Save sound"); until("over again") { store.saved?.how == "over" }
+        shot("saved-over-$name"); press("Keep both"); until("both") { mine().size == 2 }
+        assert(mine().toSet() == setOf("Glass Bee", "Glass Bee 2")) { "${mine()}" }
+        press("Both are kept", sub = true); assert(store.saved == null) { "a press on the words leaves them standing" }
+        mine().forEach { Door.ask("POST", "/api/devices/$n/sounds/delete", "name" to it) }
+    }
+    @Test fun a6_aSoundIsSavedInOnePress() = aSoundIsSaved("pad")
+    @Test @Config(qualifiers = PHONE) fun a7_aSoundIsSavedOnAPhone() = aSoundIsSaved("phone")
 
     // ---- drawn ----
 

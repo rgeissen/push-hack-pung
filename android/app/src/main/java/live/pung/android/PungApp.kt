@@ -215,6 +215,6 @@ fun AppRoot(store: RackStore, page: PageHost, moment: LaunchMoment, scope: Corou
         }
         if (launch != LaunchMoment.Ordinary) LaunchRide(launch, store) { launch = LaunchMoment.Ordinary; rode() }
     }
-    store.large?.let { d -> LargePanel(d) { store.large = null } }
+    store.large?.let { d -> LargePanel(store, d) { store.large = null } }
     SyncSheets(scope)
 }

@@ -160,7 +160,7 @@
       const c = doc.comps, w = bar.clientWidth || root.clientWidth, many = c.length > MANY, one = doc.view.length < 2;
       bar.hidden = c.length < 2 && !o.switcher;
       if (bar.hidden) return;
-      const sw = o.switcher ? `<span class="psw" role="group" aria-label="Panel or sounds"><button data-f="sw0" data-s="0" aria-pressed="${!inSounds}">Panel</button><button data-f="sw1" data-s="1" aria-pressed="${inSounds}">Sounds</button></span>` : "";
+      const sw = o.switcher ? `<button class="pmaker psave" data-f="save" data-save title="Keep the sound as it is now, with your presets">Save sound</button><span class="psw" role="group" aria-label="Panel or sounds"><button data-f="sw0" data-s="0" aria-pressed="${!inSounds}">Panel</button><button data-f="sw1" data-s="1" aria-pressed="${inSounds}">Sounds</button></span>` : "";
       const kept = bar.querySelector(".pchips"), sx = kept ? kept.scrollLeft : 0, foc = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.dataset.f : null;
       const starts = c.map((x, i) => i > 0 && x.group !== c[i - 1].group);
       const html = inSounds || c.length < 2 ? `<span class="pchips"><b class="pname">${esc(doc.name)}</b></span>${sw}` : `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
@@ -184,7 +184,8 @@
     bar.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b || moved) return;
-      if (b.dataset.s) sounds(b.dataset.s === "1");
+      if ("save" in b.dataset) PungSave(dev.n).then(() => { if (inSounds) sounds(false); }); // (a sound tried in the list is the one saved: Pung closes the list)
+      else if (b.dataset.s) sounds(b.dataset.s === "1");
       else if (b.dataset.x) hide(b.dataset.x);
       else if (b.dataset.m) { // a dot of the map shows its compartment, and hides one shown (the owner on his iPad, 2026-12-22)
         // (of an instrument with many they are strokes no finger finds: there the map opens the list)

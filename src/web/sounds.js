@@ -272,7 +272,8 @@
     stepping = false;
     setTimeout(() => load(true), 600); // its name, learned as it loads
   }
-  window.PungSounds = { step };
+  window.PungSounds = { step, save: () => { if (dev >= 0) PungSave(dev); } };
+  window.addEventListener("pung:saved", (e) => { if (e.detail.n === dev) load(false); });
 
   async function cancel() {
     clearTimeout(timer);

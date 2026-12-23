@@ -365,13 +365,14 @@ struct ChainDetail: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 path
-                if let d = device { StripCard(device: d, module: store.module(d.module), sounds: $sounds, undo: $undo) } else { empty }
+                if let d = device { StripCard(store: store, device: d, module: store.module(d.module), sounds: $sounds, undo: $undo) } else { empty }
                 level
             }
             .padding(18)
         }
         .background(RackLook.ground)
         .overlay(alignment: .bottom) { UndoToast(undo: $undo) }
+        .overlay(alignment: .bottom) { SavedToast(store: store) }
         .onChange(of: device?.n) { _, _ in undo = nil }
         .navigationTitle(chain.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -459,36 +460,67 @@ struct ChainDetail: View {
 /// an instrument's strip in its chain (site/docs/PANEL-STRIP.md): its name, the sound it has (a press: its sounds),
 /// Panel | Sounds, and its strips one under the other, with the bar that says which are shown
 struct StripCard: View {
+    let store: RackStore
     let device: RackDevice
     let module: RackModule?
     @Binding var sounds: Bool
     @Binding var undo: StripUndo?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var width: CGFloat = 1000
+
+    /// lines: how many a text may take (nil: as many as it needs)
+    @ViewBuilder private func name(_ lines: Int?) -> some View {
+        Text(device.name).font(.title2.weight(.heavy)).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+        if let s = device.sound, !s.isEmpty {
+            Button { sounds.toggle() } label: {
+                HStack(spacing: 7) {
+                    Circle().fill(RackLook.live).frame(width: 7, height: 7)
+                    Text(s).font(.subheadline.weight(.semibold)).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(RackLook.muted)
+                }
+                .foregroundStyle(RackLook.fg)
+                .padding(.horizontal, 13).frame(minHeight: 36)
+                .background(RackLook.raise, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(s), the sound it has").accessibilityHint("Shows its sounds")
+        }
+    }
+
+    @ViewBuilder private func hands(_ lines: Int?) -> some View {
+        // Save, in one press, whatever stands there now: the panel, or a sound tried in the list (which is then
+        // the sound it has: Pung closes the list itself)
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Task { if await store.saveSound(device.n) { sounds = false } }
+        } label: {
+            Text("Save sound").font(.subheadline.weight(.semibold)).lineLimit(lines).fixedSize(horizontal: lines != nil, vertical: true)
+                .foregroundStyle(RackLook.fg)
+                .padding(.horizontal, 14).frame(minHeight: 36)
+                .background(RackLook.raise2, in: Capsule())
+                .contentShape(Rectangle().inset(by: -4))
+        }
+        .buttonStyle(.plain).disabled(device.n < 0)
+        .accessibilityIdentifier("sound.save")
+        Picker("Show", selection: $sounds) {
+            Text("Panel").tag(false)
+            Text("Sounds").tag(true)
+        }
+        .pickerStyle(.segmented).frame(width: 200)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text(device.name).font(.title2.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                if let s = device.sound, !s.isEmpty {
-                    Button { sounds.toggle() } label: {
-                        HStack(spacing: 7) {
-                            Circle().fill(RackLook.live).frame(width: 7, height: 7)
-                            Text(s).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(RackLook.muted)
-                        }
-                        .foregroundStyle(RackLook.fg)
-                        .padding(.horizontal, 13).frame(minHeight: 36)
-                        .background(RackLook.raise, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(s), the sound it has").accessibilityHint("Shows its sounds")
-                }
-                Spacer(minLength: 8)
-                Picker("Show", selection: $sounds) {
-                    Text("Panel").tag(false)
-                    Text("Sounds").tag(true)
-                }
-                .pickerStyle(.segmented).frame(width: 200)
+            // (in one line; at a larger text size, or in a plug-in's small window, wrapped as words are. The same views either
+            // way: AnyLayout, not two of each)
+            let wraps = typeSize > .xLarge || width < 560, lines: Int? = wraps ? nil : 1
+            (wraps ? AnyLayout(RackFlow(spacing: 12, lineSpacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
+                name(lines)
+                if !wraps { Spacer(minLength: 8) }
+                hands(lines)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             CreditLine(module: module).padding(.top, -8)
             if device.n >= 0 {
                 PanelView(device: device.n, sounds: sounds, name: device.name) { undo = $0 }
@@ -873,6 +905,45 @@ struct RackKeepSheet: View {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         dismiss()
         Task { await store.keep(as: n) }
+    }
+}
+
+/// another name for a sound that is saved already: nothing is lost by leaving
+struct NameSheet: View {
+    let was: String
+    let named: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name).focused($typing).submitLabel(.done).onSubmit(done)
+                        .accessibilityIdentifier("sound.name")
+                        .listRowBackground(RackLook.panel)
+                }
+                Section {
+                    Button(action: done) { Text("Rename").font(.headline).frame(maxWidth: .infinity, minHeight: 44) }
+                        .buttonStyle(.borderedProminent).tint(RackLook.sound).foregroundStyle(RackLook.onSound)
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                        .accessibilityIdentifier("sound.name.done")
+                }
+            }
+            .scrollContentBackground(.hidden).background(RackLook.ground)
+            .navigationTitle("Name the sound").navigationBarTitleDisplayMode(.inline)
+            .tint(RackLook.sound)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCancel { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear { name = was; typing = true }
+    }
+
+    private func done() {
+        let to = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        dismiss()
+        if !to.isEmpty, to != was { named(to) }
     }
 }
 

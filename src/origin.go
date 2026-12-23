@@ -16,7 +16,11 @@ package main
 //  2. it was not saved from what was brought in (Brought: a preset that came as a file, one saved from such a
 //     preset, one saved from a bank the instrument does not ship itself);
 //  3. its sound does not lean on a file of its player's (a sample, a soundfont, a bank file: stateLeans);
-//  4. its instrument is on the network at all (an emulator's is not: netlib.go, excluded).
+//  4. its instrument is on the network at all (an emulator's is not: netlib.go, excluded);
+//  5. something was changed since the sound it was saved from (Same): a copy is nobody's work.
+//
+// Confirmed by the owner on 2026-12-23, with Save in one press (quicksave.go): a preset saved with a change travels
+// whatever it was made of, except imported files and emulators.
 //
 // What is built on something taken from the network is the network's all along (OnNet), with its maker's credit.
 // What a Pung saved before it knew this rule counts as made (originSince); on a Move, which has no record of its
@@ -56,6 +60,7 @@ const (
 	homeOlder   = "older"   // it was saved by a Pung of before this rule, after this one learned it
 	homeMixed   = "mixed"   // saved on a Move, in an instrument that holds files of its player's there (originmove.go)
 	homeUnknown = "unknown" // Pung does not know what it was loaded from, and files of its player's are at hand
+	homeCopy    = "copy"    // it was saved with nothing changed: a copy of another sound, while it is as it was (pungMeta.Same)
 	homePoint   = "point"   // it names its sound by a file on one machine, and does not carry it (a Vivace preset saved in Schwung before the witness)
 )
 
@@ -69,6 +74,7 @@ var homeWords = map[string]string{
 	homeOlder:   "It was saved on one of your Pungs that needs its update.",
 	homeMixed:   "Its instrument holds files of yours on your Move, and Pung cannot tell their sounds from its own there.",
 	homeUnknown: "Pung does not know what it was loaded from.",
+	homeCopy:    "It is a copy, with nothing changed. Change it and it travels.",
 	homePoint:   "Its sound is a file on the machine it was saved on. Save it again and it travels.",
 }
 
@@ -163,6 +169,9 @@ func factsOfPreset(module string, specs []assetSpec, meta *pungMeta, state []byt
 		if pt := vivacePointerOf(state); pt.root == "carried" && !pt.whole {
 			f.Home = homePoint // (no other Pung has that file: originmove.go)
 		}
+	}
+	if f.Home == "" && meta != nil && meta.Same != "" && meta.Same == stateHash(stateFromFile(state)) {
+		f.Home = homeCopy
 	}
 	return f
 }
@@ -509,7 +518,7 @@ func (h *Host) lineage(module string, from *soundRef) (brought string, onNet boo
 		// Pungs: that is a choice, not an origin - keepfor.go. One saved on a Pung that is not this player's is:
 		// another player's file, dropped into the folder, went out as this player's once it was saved under
 		// another name, 2026-12-22)
-		if why := h.staysHome(f, mod); why != "" && why != homePoint && why != homeMine {
+		if why := h.staysHome(f, mod); why != "" && why != homePoint && why != homeMine && why != homeCopy {
 			return homeFrom, false
 		}
 	case "factory":

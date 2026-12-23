@@ -40,6 +40,7 @@ package main
 //   over the panel
 //   the tag's name, Enter, a double click on a front panel's picture     the list
 //   the tag's arrows                      the sound before, the next one: kept at once
+//   the tag's SAVE                        the sound saved in one press (quicksave.go); it says UNDO for a while
 //
 // A panel without a picture of its own (Pung's pages) has no place for the
 // double click: there every column is its control, and a double click is
@@ -1412,6 +1413,7 @@ const (
 	swTagY = topH + 3
 	swTagH = 15
 	swTagA = 16 // an arrow's cell
+	swTagS = 38 // SAVE's
 )
 
 // soundTag: what the tag says of the device's preset ("PRESETS" while it has
@@ -1439,11 +1441,16 @@ func (u *surface) drawSoundTag(img *image.NRGBA) {
 	t := u.soundTag()
 	nw := textWidth(t, nil) + 14
 	x := scrW - 5 - swTagA - nw - swTagA
-	u.tagR = [3]image.Rectangle{
+	u.tagR = [4]image.Rectangle{
 		image.Rect(x, swTagY, x+swTagA, swTagY+swTagH),
 		image.Rect(x+swTagA, swTagY, x+swTagA+nw, swTagY+swTagH),
 		image.Rect(x+swTagA+nw, swTagY, scrW-5, swTagY+swTagH),
+		image.Rect(x-4-swTagS, swTagY, x-4, swTagY+swTagH),
 	}
+	sv := u.tagR[3]
+	rect(img, sv.Min.X, sv.Min.Y, sv.Dx(), sv.Dy(), color.NRGBA{18, 17, 16, 255})
+	frameRect(img, sv.Min.X, sv.Min.Y, sv.Dx(), sv.Dy(), color.NRGBA{58, 55, 51, 255})
+	label(img, sv.Min.X+sv.Dx()/2, swTagY+11, strings.ToUpper(u.saveSays()), cFg, 0)
 	rect(img, x, swTagY, scrW-5-x, swTagH, color.NRGBA{18, 17, 16, 255})
 	frameRect(img, x, swTagY, scrW-5-x, swTagH, color.NRGBA{58, 55, 51, 255})
 	rect(img, x+swTagA, swTagY+1, 1, swTagH-2, color.NRGBA{58, 55, 51, 255})
@@ -1463,7 +1470,7 @@ func (u *surface) tagShown() bool {
 }
 
 // soundTagAt: which part of the tag is at a place: -1 the sound before, 0
-// the name, 1 the next one; ok false: none. Caller holds u.mu.
+// the name, 1 the next one, 2 Save; ok false: none. Caller holds u.mu.
 func (u *surface) soundTagAt(x, y int) (int, bool) {
 	if !u.tagShown() {
 		return 0, false

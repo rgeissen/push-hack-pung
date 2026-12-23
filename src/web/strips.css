@@ -58,3 +58,4 @@ html.phost { --z: calc(.7 * var(--s, 1.5)); height: 100%; } html.phost body { bo
 .phost .pcomps header { display: flex; align-items: center; gap: 14px; padding: 10px 14px 8px; } .phost .pcomps header div { order: 2; flex: 1; margin: 0; } .phost .pcomps header input { order: 1; width: 260px; height: 34px; font-size: 14px; }
 .phost .pcomps main { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 2px 10px; align-content: start; } .phost .pcomps h2 { grid-column: 1 / -1; }
 .pcomps .pdone { height: 32px; border-radius: 16px; background: var(--p-sound); color: var(--p-onsound); padding: 0 15px; font-size: 13px; font-weight: 650; flex: none; }
+.pstrips .psave { margin-left: auto; } .pstrips .psave + .psw { margin-left: 4px; } .phost .psaved { bottom: 8px; }

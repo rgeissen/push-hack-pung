@@ -722,6 +722,8 @@ func (w *winView) input(ev winEvent) {
 			u.mu.Lock()
 			if tag == 0 {
 				u.openSounds()
+			} else if tag == 2 {
+				u.saveOrBack()
 			} else {
 				u.soundStep(tag)
 			}

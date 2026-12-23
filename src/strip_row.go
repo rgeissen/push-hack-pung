@@ -364,7 +364,7 @@ func (u *surface) drawStripFoot(r *opRec) {
 // Where Panel | Sounds stands beside the window (an iPad, a page of strips) it is said there. Returns where it begins.
 func (u *surface) stripSound(r *opRec, cy float64) float64 {
 	right := scrW - stripPad
-	u.tagR = [3]image.Rectangle{}
+	u.tagR = [4]image.Rectangle{}
 	if u.win == nil || u.only != "" || ssTouch() || !u.hasSounds() {
 		return right
 	}
@@ -382,8 +382,14 @@ func (u *surface) stripSound(r *opRec, cy float64) float64 {
 	r.sans(x+28, cy+1.9, name, csInk, 10.4, 600, -1)
 	r.chevron(right-9.5, cy-1.7, 1, csInk2)
 	const y, h = 140, scrH - 140
-	u.tagR = [3]image.Rectangle{image.Rect(int(x)-2, y, int(x)+17, y+h), image.Rect(int(x)+17, y, int(right)-17, y+h), image.Rect(int(right)-17, y, scrW, y+h)}
-	return x - 6
+	say := u.saveSays()
+	sw := sansW("Save", 10.4) + 16 // (as wide whatever it says: UNDO stands where SAVE was)
+	sx := x - 6 - sw
+	r.plate(sx, stripFootY+0.6, sw, 16.2, 8.1, csPlate, csPlate, csNone)
+	r.sans(sx+sw/2, cy+1.9, say, csInk, 10.4, 600, 0)
+	u.tagR = [4]image.Rectangle{image.Rect(int(x)-2, y, int(x)+17, y+h), image.Rect(int(x)+17, y, int(right)-17, y+h), image.Rect(int(right)-17, y, scrW, y+h),
+		image.Rect(int(sx)-2, y, int(x)-3, y+h)}
+	return sx - 6
 }
 
 // stripTabRow: the compartment's segments and pages between x and x1; where there are more than fit, the part that

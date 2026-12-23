@@ -89,6 +89,65 @@ struct UndoToast: View {
     }
 }
 
+/// what Save did and the buttons that follow, both in Pung's words (the page's are src/web/save.js), for nine seconds,
+/// or three and a half where none follow (longer with VoiceOver)
+struct SavedToast: View {
+    let store: RackStore
+    @State private var naming: SavedSound?
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        ZStack {
+            if let s = store.saved {
+                HStack(spacing: 6) {
+                    Text(s.says).font(.subheadline).foregroundStyle(.white).padding(.trailing, s.next.isEmpty ? 11 : 6)
+                        .onTapGesture { store.saved = nil }   // (a press on the words sends them away)
+                        .accessibilityIdentifier("sound.saved")
+                    ForEach(s.next, id: \.does) { b in
+                        if b.does == "undo" {
+                            Button(b.says) { act(b.does, s) }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color(red: 0.10, green: 0.06, blue: 0.015))
+                                .padding(.horizontal, 15).frame(minHeight: 34)
+                                .background(Color(red: 1, green: 0.541, blue: 0.122), in: Capsule())
+                                .contentShape(Rectangle().inset(by: -6))
+                                .buttonStyle(.plain)
+                        } else {
+                            Button(b.says) { act(b.does, s) }.font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 10).frame(minHeight: 34).contentShape(Rectangle().inset(by: -6)).buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.leading, 18).padding(.trailing, 7).padding(.vertical, 6).frame(minHeight: 46)
+                .background(Color(red: 0.09, green: 0.094, blue: 0.102), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.14)))
+                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                .padding(.bottom, 18)
+                .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                .accessibilityElement(children: .contain)
+                .task(id: s.id) {
+                    AccessibilityNotification.Announcement(s.says).post()
+                    try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 30 : s.next.isEmpty ? 3.5 : 9))
+                    if !Task.isCancelled, store.saved?.id == s.id { store.saved = nil }
+                }
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: store.saved?.id)
+        .sheet(item: $naming) { s in NameSheet(was: s.name) { to in Task { await store.renameSound(s.n, s.name, to: to) } } }
+    }
+
+    private func act(_ what: String, _ s: SavedSound) {
+        if what == "rename" { naming = s; store.saved = nil; return }
+        Task {
+            switch what {
+            case "copy": await store.saveSound(s.n, again: true)
+            case "both": await store.unsave(s.n, both: true)
+            case "undo": await store.unsave(s.n)
+            default: break
+            }
+        }
+    }
+}
+
 /// from the list of compartments to the page of strips: back to the maker's view, which is said there, with Undo
 @MainActor
 private final class PanelList {

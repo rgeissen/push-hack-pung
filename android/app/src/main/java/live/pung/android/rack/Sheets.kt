@@ -161,3 +161,18 @@ fun RackKeepSheet(store: RackStore, close: () -> Unit) {
         }
     }
 }
+
+/** another name for a sound that is saved already: nothing is lost by leaving */
+@Composable
+fun NameSheet(was: String, close: () -> Unit, named: (String) -> Unit) {
+    var name by remember { mutableStateOf(TextFieldValue(was, TextRange(0, was.length))) }   // (all of it chosen: the first letter typed replaces it)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); runCatching { focus.requestFocus() } }
+    fun done() { val to = name.text.trim(); close(); if (to.isNotEmpty() && to != was) named(to) }
+    PungSheet("Name the sound", close) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            FormGroup { Field(name, { name = it }, "Name", Modifier.fillMaxWidth().padding(14.dp), ::done, focus = focus) }
+            PressButton("Rename", kind = Look3.Strong, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), style = Type.headline, height = 48.dp, on = ::done)
+        }
+    }
+}

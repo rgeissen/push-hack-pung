@@ -76,6 +76,9 @@ type pungMeta struct {
 	// For: who may have it, where its player chose: "mine", only their own Pungs ("" everybody: keepfor.go)
 	For   string `json:"for,omitempty"`
 	OnNet bool   `json:"on_network,omitempty"`
+	// Same: it was saved from another sound with nothing changed: that sound's hash (stateHash). While it still hashes
+	// to it, it is a copy and not offered to other players; changed, it is (origin.go)
+	Same string `json:"same,omitempty"`
 }
 
 type soundStore struct {

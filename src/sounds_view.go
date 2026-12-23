@@ -1224,12 +1224,37 @@ func (u *surface) sbButton(n byte, press bool) bool {
 	return true
 }
 
-// saveButton: Push's Save in the Pung view saves the device's sound: the
-// name editor at once, the sound and its rack in Push's browser on Done,
-// back to the Pung view on Done or Cancel. (The Set is saved in Push's own
-// view: Push's Save dialog would be under the Pung view.) Caller holds u.mu.
+// saveButton: Push's Save in the Pung view saves the device's sound, in one
+// press (quicksave.go), with its rack in Push's browser. Pressed again soon
+// after, it names what was saved; with Shift it takes the save back, or keeps
+// both where one of the player's own was saved over. In the sounds' list, and
+// with Shift where nothing was just saved, it asks for a name first (Save As).
+// (The Set is saved in Push's own view: Push's Save dialog would be under the
+// Pung view.) Caller holds u.mu.
 func (u *surface) saveButton() {
 	if u.view == "name" || u.h.sounds == nil {
+		return
+	}
+	d, _ := u.pungDevice()
+	last := u.saved
+	soon := last.of != nil && last.of == d && time.Since(last.at) < saveSoon
+	switch {
+	case d == nil || u.sb != nil:
+	case u.shift && soon && last.how != "same":
+		u.savedBack(false)
+		return
+	case soon && last.how != "same" && !u.shift:
+		u.saved = savedPress{}
+		u.openSounds()
+		if u.sb != nil {
+			u.sb.fromSave = true
+			u.sb.ed = &nameEd{action: "rename", of: last.name, r: []rune(last.name), suggest: last.name}
+			u.sb.ed.cur, u.sb.ed.win = max(0, len(u.sb.ed.r)-1), max(0, len(u.sb.ed.r)-7)
+			u.view = "name"
+		}
+		return
+	case !u.shift:
+		u.saveNow(d)
 		return
 	}
 	if u.sb == nil {
@@ -1239,7 +1264,7 @@ func (u *surface) saveButton() {
 		}
 		u.sb.fromSave = true
 	}
-	d := u.sb.dev
+	d = u.sb.dev
 	d.snd.mu.Lock()
 	var cur *soundRef
 	if d.snd.current != nil {

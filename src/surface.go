@@ -163,7 +163,8 @@ type surface struct {
 	// is on the frame), where the tag's three parts were last drawn, and the
 	// steps to the sound before or after that wait for the one loading
 	winPtr bool
-	tagR   [3]image.Rectangle
+	tagR   [4]image.Rectangle // the sound before, its name, the next one, Save (or Undo)
+	saved  savedPress         // the last press on Save (quicksave.go)
 	// where the pointer is (and how near a point it reaches), and the points the frame last drawn holds
 	// (picgrab.go): a point under the pointer comes before the tag over it
 	ptrX, ptrY, ptrRad float64
