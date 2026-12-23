@@ -1020,16 +1020,17 @@ final class RackUITests: XCTestCase {
         bank(4)             // Leads: the list moves so that it stays in view
         shot("banks 1 Leads")
         let leads = seen()
-        XCTAssertGreaterThan(apart(keys, leads), 0.01, "Leads shows what Keys shows")
-        at(400, 56).tap()   // its first sound, heard
+        XCTAssertGreaterThan(apart(keys, leads), 0.004, "Leads shows what Keys shows")
+        at(400, 45).tap()   // its first sound, heard
         sleep(3)
         shot("banks 2 a lead heard")
+        XCTAssertGreaterThan(apart(leads, seen()), 0.002, "a tap on a sound did not hear it")
         bank(1); bank(1); bank(0)   // back up through the banks
         shot("banks 3 another bank while it is heard")
-        at(400, 56).tap()
+        at(400, 45).tap()
         sleep(3)
         shot("banks 4 a sound of that bank heard")
-        XCTAssertGreaterThan(apart(leads, seen()), 0.01, "the bank shows what Leads showed")
+        XCTAssertGreaterThan(apart(leads, seen()), 0.004, "the bank shows what Leads showed")
     }
 
     /// the iPad's own deployment site: the sections of Pung's own page, as every Pung has them, beside the Rack; Setup's

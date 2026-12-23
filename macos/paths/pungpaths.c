@@ -214,10 +214,18 @@ static int p_posix_spawnp(pid_t *pid, const char *p, const posix_spawn_file_acti
 // thread keeps a large table on its stack runs on a Push and faults on a Mac the moment the thread starts
 // (Forge, 2026-11-29: "Thread stack size exceeded"). A thread made without a word about its stack (C's
 // pthread_create with no attributes, which is also what C++'s std::thread does) gets Linux's size here. One
-// that names its attributes keeps them: Pung's own threads do.
+// that names a size keeps it.
+// Go makes its threads with attributes and leaves the size as it found it, or as the thread's before: on a Mac the main
+// thread's 8 MB, in an iPad's app 512 KB for all of them, and an instrument is loaded and removed on one of those. Forge
+// puts 854 KB on it both times: on an iPad it wrote over the thread beside it, or ended the app (found 2026-12-23 in the
+// simulator). So attributes that hold only the system's own 512 KB get Linux's size too.
 #include <pthread.h>
 static int p_pthread_create(pthread_t *t, const pthread_attr_t *attr, void *(*fn)(void *), void *arg) {
-  if (attr) return pthread_create(t, attr, fn, arg);
+  size_t has = 0;
+  if (attr) {
+    if (pthread_attr_getstacksize(attr, &has) == 0 && has == 512u << 10) pthread_attr_setstacksize((pthread_attr_t *)attr, 8u << 20);
+    return pthread_create(t, attr, fn, arg);
+  }
   pthread_attr_t a;
   if (pthread_attr_init(&a) != 0) return pthread_create(t, attr, fn, arg);
   pthread_attr_setstacksize(&a, 8u << 20);
