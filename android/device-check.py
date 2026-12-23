@@ -13,7 +13,8 @@ import json, os, subprocess, sys, time, urllib.error, urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ADB = os.path.join(ROOT, "build/tools/android-sdk/platform-tools/adb")
-OUT = os.path.join(ROOT, "build/android/device-check.json")
+OUT = os.environ.get("PUNG_CHECK_OUT") or os.path.join(ROOT, "build/android/device-check.json")
+PORT = os.environ.get("PUNG_CHECK_PORT", "7871")  # (another Pung on this computer may have it)
 os.environ.setdefault("ADB_LIBUSB", "1")  # (a Mac's own way to USB does not see every device)
 APP = "live.pung.android"
 
@@ -23,7 +24,7 @@ def adb(*a):
 
 
 def ask(method, path, body=None, timeout=20):
-    r = urllib.request.Request("http://127.0.0.1:7871" + path, method=method, data=json.dumps(body).encode() if body is not None else None)
+    r = urllib.request.Request("http://127.0.0.1:%s" % PORT + path, method=method, data=json.dumps(body).encode() if body is not None else None)
     try:
         with urllib.request.urlopen(r, timeout=timeout) as f:
             return json.load(f)
@@ -41,7 +42,7 @@ def pid():
 def up():
     if not pid():
         adb("shell", "am", "start", "-n", APP + "/.MainActivity")
-    adb("forward", "tcp:7871", "localabstract:pung-debug")
+    adb("forward", "tcp:" + PORT, "localabstract:pung-debug")
     for _ in range(60):
         try:
             if ask("GET", "/api/rack", timeout=3).get("playing"):

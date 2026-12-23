@@ -48,7 +48,7 @@ class ScreensTest {
     @After fun close() { store.stop(); scope.cancel() }
 
     private fun show(section: Section = Section.Rack, moment: LaunchMoment = LaunchMoment.Ordinary) {
-        page = PageHost(ui.activity, { _, _ -> false }) {}
+        page = PageHost(ui.activity, { _, _ -> false }, {}) {}
         ui.setContent { CompositionLocalProvider(LocalInspectionMode provides true) { PungTheme { AppRoot(store, page, moment, scope, mutableStateOf(null), {}, section) {} } } }
         store.start()
         until("the Rack and its instruments") { store.ready && store.modules.isNotEmpty() }

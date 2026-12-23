@@ -62,8 +62,17 @@ class PungApp : Application() {
 
     @Volatile private var wanted = false
     /** the Rack sounds from now on (asked while Pung still wakes: as soon as it is up) */
-    fun play() { wanted = true; scope.launch(Dispatchers.IO) { Pung.soundOn() } }
-    fun silence() { wanted = false; scope.launch(Dispatchers.IO) { Pung.call("POST", "/api/rack/panic"); Pung.soundOff() } }
+    fun play() { wanted = true; sound() }
+    fun silence() { wanted = false; sound() }
+    /** the output as it is wanted by now, one at a time: left and opened again at once, on and off came in either order */
+    private val sounding = kotlinx.coroutines.sync.Mutex()
+    private fun sound() { scope.launch(Dispatchers.IO) {
+        sounding.lock()
+        try {
+            if (!wanted) Pung.call("POST", "/api/rack/panic")
+            if (wanted) Pung.soundOn() else Pung.soundOff()
+        } finally { sounding.unlock() }
+    } }
 
     /**
      * "Run in background", in Setup (off unless the player says so; the owner, 2026-12-22). Pung's settings hold it; kept here
@@ -162,16 +171,18 @@ class MainActivity : ComponentActivity() {
         when (u.host) { "joined" -> SyncJoin.cameBack(this, u); "setup" -> openAt.value = Section.Setup }
     }
 
-    override fun onStart() { super.onStart(); shown = true; app.store.start(); SyncMonitor.start(); app.shown() }
+    override fun onStart() { super.onStart(); front.came(this); app.store.start(); SyncMonitor.start(); app.shown() }
     override fun onResume() { super.onResume(); SyncJoin.resumed() }
     override fun onStop() {
-        shown = false; app.store.stop(); SyncMonitor.stop()
-        if (!isChangingConfigurations) app.left()   // (a change of appearance makes the window anew: it is not left)
+        if (front.went(this)) {   // (not a window whose place another one took: Front)
+            app.store.stop(); SyncMonitor.stop()
+            if (!isChangingConfigurations) app.left()   // (a change of appearance makes the window anew: it is not left)
+        }
         super.onStop()
     }
     override fun onDestroy() { page.drop(); super.onDestroy() }
 
-    companion object { @Volatile var shown = false; private set }
+    companion object { private val front = Front(); val shown: Boolean get() = front.there }
 }
 
 @Composable

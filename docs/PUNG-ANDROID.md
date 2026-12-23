@@ -160,6 +160,10 @@ views are open to Chrome's tools (`adb forward tcp:9333 localabstract:webview_de
   `height: 100%` with nothing. What asks for it was laid out, read by a screen reader, and 0 high.
 - **The keyboard is there when it has a height** (`PungApp.kt`): `WindowInsets.isImeVisible` begins with yes and stays so in a
   window made anew; the bar of sections was gone after a change of appearance.
+- **Only the window in front may end anything** (`Front.kt`, 2026-12-22): Android can put a second window in the place of the
+  first (seen on a Pixel right after an update): the new one starts, half a second later the old one stops, and what it ended
+  was the new one's. In 0.20.0 the Rack was silent then and stood at "Pung is waking its instruments" until the app was left and
+  opened again. Made to happen with `am start -f 0x10008000 -n live.pung.android/.MainActivity` while the app is open.
 - **Run in background** (Setup, off): a window that is left lets the Rack fall silent; switched on, `PlayingService` keeps it
   sounding with its notice. An app that plays the Rack over MIDI keeps it sounding either way.
 
