@@ -721,3 +721,9 @@ steps: the listing, the privacy answers, the age rating).
   goes through the banks as the owner did.
   Nine UI tests of the simulator, `macos/webkit-check.sh` 16 of 16 (Sextant and Surge). The archive that was tested is the one
   that went up. Not seen on a real iPad. The next upload is 19.
+- **TestFlight build 19 uploaded (2026-12-23, 12:20 Mac time, 0.20.1, from 56e6b7b)**: the released Pung 0.20.1; imported presets stay
+  home; **MrHyde without its engine's workshop files, sixteen DX7 cartridges among them, which builds up to 18 carried**. 85 probe
+  records anew, none left out; eight of nine UI tests, `macos/webkit-check.sh` 16 of 16 and `rack-check.sh` 6 of 6 on the same source.
+  **Open**: `testAPlayerBuildsAChain` goes through but for Apple's audit of the add sheet: "Dynamic Type font sizes are unsupported",
+  three times out of three, for an element it cannot name (no label, no frame). The sheet's Swift is build 18's, where it passed; the
+  sheet itself is right to look at. Find which element it is at a larger text size before silencing it. The next upload is 20.
