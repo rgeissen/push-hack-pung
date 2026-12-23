@@ -169,11 +169,10 @@ func (u *surface) ssFootBtns() []ssBtnAt {
 	return out
 }
 
-// ssHeard: a sound is heard that is not the one the device has
+// ssHeard: a sound is heard that is not the one the device has, whichever bank or source is looked at meanwhile
 func (u *surface) ssHeard() bool {
 	applied, cr := u.ssHearing()
-	row, ok := u.sbRow(u.sb)
-	return ok && applied != nil && applied.same(row.ref) && (cr == nil || !cr.same(row.ref))
+	return u.sb.m != nil && applied != nil && (cr == nil || !cr.same(*applied))
 }
 
 // ssListRow: row r of a list on a card at x, w wide
@@ -410,7 +409,7 @@ func (u *surface) ssBanks(r *opRec) {
 			r.plate(float64(q.Min.X)+8.5, float64(q.Min.Y+q.Max.Y)/2-3.5, 7, 7, 2, cc, cc, csNone)
 			continue
 		}
-		r.ssItem(q, ssBankName(banks[first+i].Name), -1, on, ssInk(on, false), float64(q.Min.X)+8.5)
+		r.ssItem(q, ssBankName(banks[first+i].Name), banks[first+i].Count, on, ssInk(on, false), float64(q.Min.X)+8.5)
 	}
 	r.more(ssBankX+ssBankW-3.4, first, ssRows, len(banks))
 }
@@ -599,8 +598,7 @@ func (u *surface) ssSounds(r *opRec) {
 		say(natural(emptyText(sb)))
 		return
 	}
-	_, cr := u.ssHearing()
-	heard := u.ssHeard()
+	applied, cr := u.ssHearing()
 	var under image.Rectangle // (a sound's menu open over the list: what it covers is not drawn)
 	if sb.menu != nil {
 		under = ssMenuBox(sb.menu)
@@ -620,10 +618,10 @@ func (u *surface) ssSounds(r *opRec) {
 			base := float64(q.Min.Y+q.Max.Y)/2 + 3.9
 			right := float64(q.Max.X) - 8
 			switch {
-			case i == cur && !have:
+			case !have && (i == cur && !sb.fresh || applied != nil && applied.same(row.ref)):
 				r.ssRowAt(q, true, cMod)
 				ink = csInk
-				if heard { // it is heard: its level, moving
+				if applied != nil && applied.same(row.ref) { // it is heard: its level, moving
 					l := u.ssLevel()
 					for k, f := range []float64{0.55, 1, 0.75} {
 						h := 2.2 + 7.8*f*math.Max(0.22, l)
@@ -711,6 +709,9 @@ func (u *surface) ssFoot(r *opRec) {
 		row, ok := u.sbRow(sb)
 		switch {
 		case u.ssHeard():
+			if a := sb.tried(); a != nil { // (the cursor may be on its way to another)
+				row, _ = sb.rowOf(*a)
+			}
 			caps("Hearing", cMod)
 			name(u.ssSoundName(row))
 			if words, _ := tagWords(row); len(words) > 0 {

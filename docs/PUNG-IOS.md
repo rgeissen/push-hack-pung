@@ -713,3 +713,11 @@ steps: the listing, the privacy answers, the age rating).
   published, so its presets may be shared), the Rack keeping every turned knob at a restart, the licences' texts in the app.
   Its probe records were made anew (`ios/probe-pack.sh`: 85 recorded, none left out; the upload refuses records of another
   Pung). Six UI tests rerun on it, the 23 of build 16 before. Not seen on a real iPad. The next upload is 18.
+- **TestFlight build 18 uploaded (2026-12-23, 08:32 Mac time, 0.20.0, from c0364e3 on `sounds-banks`)**: the sound browser knows every bank
+  (`docs/PRESETS.md`, "Every bank, whole": the owner's six pictures of Sextant from build 17), Sextant 0.1.1; and **threads with
+  room**: Go's threads in the app had iOS's 512 KB, and Forge puts 854 KB on the stack as it is loaded and removed, so it wrote
+  over the thread beside it and now and then ended the app (found as the probe records were made: `hosttest` ended in
+  `create_instance_with_dir`). `macos/paths/pungpaths.c` gives them 8 MB (seen with `vmmap`). `testEachBankShowsItsOwnSounds`
+  goes through the banks as the owner did.
+  Nine UI tests of the simulator, `macos/webkit-check.sh` 16 of 16 (Sextant and Surge). The archive that was tested is the one
+  that went up. Not seen on a real iPad. The next upload is 19.

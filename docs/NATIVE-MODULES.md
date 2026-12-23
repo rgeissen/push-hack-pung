@@ -57,7 +57,8 @@ It is not a new plugin format. Only where the source lives and what it may assum
    Set whose automated device has a parameter at another position, whatever its id. Taking a parameter
    out of `chain_params` before this (Nodal Red's bank knob) made the device vanish from an open Set.
 7. **Sounds by the contract:** a bank chooser is a level with `items_param` and `select_param`, and the
-   list answers `preset_names` (every name of the bank) and `preset_name_<n>`. Then SOUNDS shows banks and
+   list answers `preset_names` (every name of the bank) and `preset_name_<n>`. `bank_sounds_<row>` answers any bank's
+   names, open or not (`docs/PRESETS.md`, "Every bank, whole"), and a bank chosen loads its first sound. Then SOUNDS shows banks and
    names without loading a sound. A bank as a plain knob gives a list of one bank.
 8. **Envelopes, filters and LFOs through Pung's pictures**, `g.envelope`, `g.filter` and `g.lfo`, in the
    instrument's colours (`color`) inside its own panel: they then move with the sound (a note's dot on

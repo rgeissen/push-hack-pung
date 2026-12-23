@@ -299,7 +299,8 @@ void set_param(void *p, const char *k, const char *val) {
     if (!strcmp(k, "bank_select") || !strcmp(k, "bank_index") || !strcmp(k, "bank")) {
         char *e; int n = int(strtol(val, &e, 10)); const int all = in->bank_count();
         if (e == val || *e) { n = -1; for (int b = 0; b < all && n < 0; b++) if (in->with_bank(b, [&](const Bank &q) { return q.name == val; })) n = b; }
-        if (n >= 0 && n < all) in->bank = n;
+        // a bank's first sound comes with it, as with every instrument in banks: the list and the sound agree
+        if (n >= 0 && n < all && n != in->bank) in->bank = n, in->with_bank(n, [&](const Bank &q) { if (!q.sounds.empty()) in->preset = 0, in->load(q.sounds[0]); return 0; });
         return;
     }
     if (!strcmp(k, "rescan")) { std::lock_guard<std::mutex> l(in->mu); in->look = true; in->cv.notify_all(); return; }
@@ -351,6 +352,10 @@ int get_param(void *p, const char *k, char *b, int n) {
     if (!strcmp(k, "bank_list")) { std::string s = "["; const int all = in->bank_count(); for (int j = 0; j < all; j++) s += (j ? ",\"" : "\"") + esc(in->with_bank(j, [](const Bank &q) { return q.name; })) + "\""; return say(b, n, s + "]"); }
     if (!strcmp(k, "preset_names")) return say(b, n, in->with_bank(in->bank, [](const Bank &q) { std::string s = "["; for (const Sound &x : q.sounds) s += (s.size() > 1 ? ",\"" : "\"") + esc(x.name) + "\""; return s + "]"; }));
     if (!strncmp(k, "preset_name_", 12)) { const int j = atoi(k + 12); return say(b, n, in->with_bank(in->bank, [&](const Bank &q) { return j >= 0 && j < int(q.sounds.size()) ? q.sounds[size_t(j)].name : std::string(); })); }
+    if (!strncmp(k, "bank_sounds_", 12)) { // any bank's sounds, chosen or not: how many, and their names (Pung's browser)
+        const int j = atoi(k + 12); if (j < 0 || j >= in->bank_count()) return -1;
+        return say(b, n, in->with_bank(j, [](const Bank &q) { std::string s = "["; for (const Sound &x : q.sounds) s += (s.size() > 1 ? ",\"" : "\"") + esc(x.name) + "\""; return s + "]"; }));
+    }
     if (!strcmp(k, "is_loading")) return say(b, n, "%d", in->busy.load() ? 1 : 0);
     if (!strcmp(k, "status")) return say(b, n, "Ready");
     if (!strcmp(k, "load_error")) { b[0] = 0; return 0; }

@@ -136,7 +136,7 @@ func (sb *sbState) collRows() []sbRow {
 func (sb *sbState) collBankRows() []bankRow {
 	var out []bankRow
 	for i, c := range sb.collList() {
-		out = append(out, bankRow{Index: i, Name: fmt.Sprintf("%s  (%d)", strings.ToUpper(c.Name), sb.collHere(c))})
+		out = append(out, bankRow{Index: i, Name: strings.ToUpper(c.Name), Count: sb.collHere(c)})
 	}
 	return out
 }

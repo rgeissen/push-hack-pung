@@ -101,7 +101,7 @@ func (sb *sbState) swCount(src int) int {
 		if v.Factory == nil {
 			return 0
 		}
-		return v.Factory.Count
+		return v.Factory.total() // (all its banks', not the open one's; -1 until each is known)
 	case srcUser:
 		return len(v.User)
 	case srcFavs:
@@ -563,7 +563,12 @@ func (u *surface) swDrawBanks(img *image.NRGBA) {
 			label(img, x+12, y+12, fitLabel(strings.ToUpper(c.Name), swGridX-10-textWidth(ns, nil)-6-(x+12)), col, -1)
 			continue
 		}
-		label(img, x, y+12, fitLabel(swBank(banks[first+i].Name), swGridX-10-x), col, -1)
+		room := swGridX - 10 - x
+		if n := banks[first+i].Count; n >= 0 { // how many it holds
+			label(img, swGridX-10, y+12, fmt.Sprint(n), swQuiet, 1)
+			room -= textWidth(fmt.Sprint(n), nil) + 6
+		}
+		label(img, x, y+12, fitLabel(swBank(banks[first+i].Name), room), col, -1)
 	}
 }
 
@@ -789,7 +794,7 @@ func (u *surface) swDrawSounds(img *image.NRGBA) {
 			cx, cy := x0+c*swColW, swTop+r*swRowH
 			num, name, star, tags, people := swQuiet, swText, swChosen, sc, swQuiet
 			switch {
-			case i == cur:
+			case i == cur && !sb.fresh:
 				rect(img, cx, cy, swColW-2, swRowH, swChosen)
 				num, name, star, tags, people = swInkDim, swInk, swInkDim, swInkDim, swInkDim
 			case cr != nil && cr.same(row.ref): // the one from before, where Escape leads back to
@@ -836,7 +841,7 @@ func (u *surface) swDrawSounds(img *image.NRGBA) {
 					right -= textWidth(t, nil) + 7
 				}
 			}
-			if row.name == "" && i != cur {
+			if row.name == "" && (i != cur || sb.fresh) {
 				name = swQuiet // not heard yet: the number says which, and no name is guessed
 			}
 			label(img, cx+44, cy+12, fitLabel(n, right-(cx+44)), name, -1)
@@ -916,7 +921,7 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 		return
 	}
 	to := func(i int) { // the cursor on a sound: it is heard where the cursor rests
-		if i == sb.cursor[sb.source] {
+		if i == sb.cursor[sb.source] && !sb.fresh {
 			return
 		}
 		sb.cursor[sb.source], sb.confirm = i, ""
@@ -962,7 +967,7 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 				sb.winCol = 0
 				break
 			}
-			sb.source, sb.level, sb.confirm, sb.winCol = i, lvSound, "", 0
+			sb.source, sb.level, sb.confirm, sb.winCol, sb.fresh = i, lvSound, "", 0, i != sb.source || sb.fresh
 			sb.swShow()
 			u.sbSourceOpened()
 		case "bank":
@@ -982,7 +987,7 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 			}
 			if sb.strip {
 				u.swSearchDone(false) // (a sound pressed: the search is done, its letters stand)
-				if _, cr := u.ssHearing(); i == sb.cursor[sb.source] && !u.ssHeard() {
+				if _, cr := u.ssHearing(); !sb.fresh && i == sb.cursor[sb.source] && !u.ssHeard() {
 					if row, ok := u.sbRow(sb); ok && (cr == nil || !cr.same(row.ref)) {
 						u.sbAudition() // the one the list opened on, or a search left: a press hears it too
 					}
@@ -1096,6 +1101,9 @@ func (u *surface) winSounds(w *winView, ev winEvent, x, y int) {
 		}
 		move := func(d int) {
 			i := sb.cursor[sb.source] + d
+			if sb.fresh { // (none is marked yet: the first step marks the first)
+				i = sb.cursor[sb.source]
+			}
 			if n := len(sb.rows()); n > 0 {
 				to(max(0, min(n-1, i)))
 				sb.swShow()

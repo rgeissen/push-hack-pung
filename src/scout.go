@@ -52,6 +52,8 @@ type scoutJob struct {
 	// be the same before it walks
 	Bank    string `json:"bank,omitempty"`
 	BankKey string `json:"bank_key,omitempty"`
+	// Banks: every one of these is to be read, its count and its names, and not one list (sounds_banks.go)
+	Banks []bankRow `json:"banks,omitempty"`
 }
 
 type scoutResult struct {
@@ -60,6 +62,8 @@ type scoutResult struct {
 	// a survey's answers (soundsSurvey): which way the module names its list
 	Bulk   bool `json:"bulk,omitempty"`
 	NameAt bool `json:"name_at,omitempty"`
+	// the banks' (scoutJob.Banks)
+	Shelves []bankShelf `json:"shelves,omitempty"`
 }
 
 // scoutSem: one walk at a time.
@@ -132,10 +136,15 @@ func (lib *soundLib) scout(d *device, pl presetList, fv *factoryView, key string
 		return false
 	}
 	if fv.Index >= 0 && fv.Index < len(res.Names) && fv.Name != "" && strings.TrimSpace(res.Names[fv.Index]) != fv.Name {
+		// (the first look at a device whose bank was turned before: its sound is of another, and this list is right)
+		if job.Bank != "" && lib.elsewhere(d, fv.Bank) {
+			lib.storeList(d.c.module, key, res.Names)
+			return true
+		}
 		log.Printf("sounds: %s: the walk named sound %d %q, the device %q: not kept", d.c.module, fv.Index+1, res.Names[fv.Index], fv.Name)
 		return false
 	}
-	lib.storeNames(d.c.module, key, 0, res.Names)
+	lib.storeList(d.c.module, key, res.Names)
 	log.Printf("sounds: %s: %d names read from a hidden instance in %.1f s (%s)", d.c.module, len(res.Names), time.Since(start).Seconds(), key)
 	return true
 }
@@ -310,6 +319,14 @@ func scoutInSlot(job scoutJob, free bool) scoutResult {
 	}
 	waitModuleReady(c.get)
 	var res scoutResult
+	if len(job.Banks) > 0 {
+		var err error
+		if res.Shelves, err = surveyWalk(c, job); err != nil {
+			res.Why = err.Error()
+		}
+		cSet(probe, job.Prefix+":module", "") // unload: its own processes end with it
+		return res
+	}
 	if job.Count < 0 { // a survey: can the module name its list itself?
 		if raw, ok := c.get(job.List.Bulk); ok && job.List.Bulk != "" {
 			var all []string
@@ -341,9 +358,10 @@ func (lib *soundLib) warm(d *device) {
 			return
 		}
 		if !d.loading.Load() {
-			fv, _, ok := lib.factory(d)
+			fv, pl, ok := lib.factory(d)
 			if ok && fv.Count > 0 {
-				return // factory asked for its names (fillNames)
+				lib.surveySoon(d, pl, fv, false) // and its banks are read, each one's count and names (sounds_banks.go)
+				return                           // factory asked for its names (fillNames)
 			}
 			if !ok {
 				if misses++; misses >= 3 {

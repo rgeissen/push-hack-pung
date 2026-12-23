@@ -72,7 +72,12 @@ type sbState struct {
 	key       string // the selection it was opened for (liveKey)
 	source    int
 	cursor    [5]int
-	ubank     int      // which of the player's own banks is shown (ubankAll, or a row of bankRows)
+	ubank     int       // which of the player's own banks is shown (ubankAll, or a row of bankRows)
+	fbank     string    // the instrument's bank shown ("": the one its sound is in): looked into, never chosen on it (sounds_banks.go)
+	fresh     bool      // a pointer's list: the bank or source was just opened and no sound of it touched yet: none is marked
+	had       *soundRef // the sound the device had before one was tried (current)
+	ofM       *sbModel  // rowOf's last
+	ofRow     sbRow
 	level     int      // lvSource, lvBank or lvSound: where turning moves
 	bankCur   int      // the bank level's highlighted row (a bank is applied going down)
 	bankMoved bool     // the hands turned to another bank: going down applies it
@@ -207,6 +212,9 @@ func (u *surface) openSounds() {
 		}
 		u.mu.Unlock()
 		u.readSounds(true)
+		if fv, pl, ok := lib.factory(d); ok { // (a bank of the player's own may hold other sounds by now)
+			lib.surveySoon(d, pl, fv, true)
+		}
 	}()
 }
 
@@ -274,14 +282,19 @@ func (u *surface) readSounds(first bool) {
 			net, why = u.h.netw.netSoundsFor(d.c.module), u.h.netw.soundsWhy(d.c.module)
 		}
 		m := &sbModel{v: v, fvOK: v.Factory != nil, net: net}
+		sb.showBank(m, first)
 		if u.h.colls != nil {
 			m.colls, m.member = u.h.colls.all(), u.h.colls.membership()
 		}
 		sb.netWhy = why
+		if first {
+			sb.had = nil
+		}
 		if v.Factory != nil {
 			m.banksN = len(v.Factory.Banks)
 		}
 		sb.m = m
+		sb.had = sb.current()
 		if first {
 			first = false
 			sb.source = srcUser
@@ -292,8 +305,10 @@ func (u *surface) readSounds(first bool) {
 				sb.source = srcUser
 			}
 			// the cursor on the device's sound
-			if m.fvOK && v.Factory.Index >= 0 {
-				sb.cursor[srcFactory] = v.Factory.Index
+			if m.fvOK {
+				at := m.v.Factory.row(m.v.Factory.Index)
+				sb.cursor[srcFactory] = max(0, at)
+				sb.fresh = u.win != nil && at < 0 && sb.source == srcFactory
 			}
 			if c := v.Current; c != nil && c.Source == "user" {
 				for i, r := range v.User {
@@ -356,8 +371,14 @@ func (sb *sbState) buildRows() []sbRow {
 	switch sb.source {
 	case srcFactory:
 		if f := v.Factory; f != nil {
-			for i := 0; i < f.Count; i++ {
-				r := sbRow{ref: soundRef{Source: "factory", Bank: f.Bank, Index: i}, num: i + 1, name: f.Names[fmt.Sprint(i)]}
+			bank := func(i int) string { // (a long list's sound is of the category it stands in)
+				if c := f.category(i); c != "" {
+					return c
+				}
+				return f.Bank
+			}
+			for i, to := f.span(); i < to; i++ {
+				r := sbRow{ref: soundRef{Source: "factory", Bank: bank(i), Index: i}, num: i + 1, name: f.Names[fmt.Sprint(i)]}
 				if f.Bank != "" && i == f.Index {
 					r.tag = bankLabel(f.Bank)
 				}
@@ -447,13 +468,79 @@ func favSet(list []soundRef) map[string]bool {
 	return m
 }
 
+// sbRow: the sound the buttons are about: the cursor's; in a list just opened, where none is marked yet, the one heard, or
+// the one the device has.
 func (u *surface) sbRow(sb *sbState) (sbRow, bool) {
+	if sb.fresh {
+		if a := sb.tried(); a != nil {
+			return sb.rowOf(*a)
+		}
+		if c := sb.current(); c != nil {
+			return sb.rowOf(*c)
+		}
+		return sbRow{}, false
+	}
 	rows := sb.rows()
 	c := sb.cursor[sb.source]
 	if c < 0 || c >= len(rows) {
 		return sbRow{}, false
 	}
 	return rows[c], true
+}
+
+// tried: the sound being tried now (nil: none)
+func (sb *sbState) tried() *soundRef {
+	if sb.dev == nil {
+		return nil
+	}
+	sb.dev.snd.mu.Lock()
+	defer sb.dev.snd.mu.Unlock()
+	if sb.dev.snd.applied == nil {
+		return nil
+	}
+	a := *sb.dev.snd.applied
+	return &a
+}
+
+// rowOf: that sound's row, whichever source and bank are open. Caller holds u.mu.
+func (sb *sbState) rowOf(r soundRef) (sbRow, bool) {
+	if sb.m == nil {
+		return sbRow{}, false
+	}
+	if sb.ofM == sb.m && sb.ofRow.ref.same(r) {
+		return sb.ofRow, true
+	}
+	m, source, ubank := sb.m, sb.source, sb.ubank
+	defer func() { sb.m, sb.source, sb.ubank = m, source, ubank }()
+	c := *m
+	sb.m, sb.ubank = &c, ubankAll
+	switch r.Source {
+	case "factory":
+		sb.source = srcFactory
+		if f := c.v.Factory; f != nil && r.Bank != f.Bank {
+			if o := f.at(r.Bank); o != nil {
+				c.v.Factory = o
+			}
+		}
+	case "user":
+		sb.source = srcUser
+	case "network":
+		sb.source = srcNetwork
+	}
+	out := sbRow{ref: r, name: r.Name}
+	if r.Source == "network" {
+		out.name = r.Label
+	}
+	for _, x := range sb.buildRows() {
+		if x.ref.same(r) {
+			one := []sbRow{x}
+			sb.tagRows(one)
+			out = one[0]
+			break
+		}
+	}
+	sb.ofM, sb.ofRow = m, out
+	return out, true
 }
 
 // sbMove moves the cursor and auditions where it rests. Caller holds u.mu.
@@ -473,8 +560,53 @@ func (u *surface) sbMove(delta int) {
 	u.sbAudition()
 }
 
+// showBank: the factory list of the bank the browser looks into, in place of the one the device is in (sounds_banks.go).
+// A long list's category, once known, takes the place of the whole list, and the cursor stays on its sound. Caller holds
+// u.mu.
+func (sb *sbState) showBank(m *sbModel, first bool) {
+	f := m.v.Factory
+	if f == nil || len(f.Banks) == 0 {
+		return
+	}
+	if first {
+		sb.fbank = ""
+	}
+	if sb.fbank == "" && f.jump {
+		at := f.Index
+		if !first && sb.m != nil && sb.m.v.Factory != nil && sb.m.v.Factory.shown == 0 {
+			at = sb.cursor[srcFactory] // (the whole list was shown until now)
+		}
+		if c := f.category(at); c != "" {
+			if o := f.at(c); o != nil {
+				sb.fbank, m.v.Factory = c, o
+				sb.cursor[srcFactory] = max(0, o.row(at))
+			}
+		}
+		return
+	}
+	if sb.fbank == "" {
+		if first {
+			sb.fbank = f.Bank
+			if f.Index < 0 && f.home != "" { // (the device stands in a bank its sound is not of)
+				if o := f.at(f.home); o != nil {
+					sb.fbank, m.v.Factory = f.home, o
+				}
+			}
+		}
+		return
+	}
+	if sb.fbank != f.Bank || f.jump { // (a category's is a part of the list the instrument answers, always)
+		if o := f.at(sb.fbank); o != nil {
+			m.v.Factory = o
+			return
+		}
+		sb.fbank = f.Bank
+	}
+}
+
 func (u *surface) sbAudition() {
 	sb := u.sb
+	sb.fresh = false
 	row, ok := u.sbRow(sb)
 	if !ok {
 		return
@@ -546,21 +678,29 @@ func (u *surface) sbBank(delta int) {
 		return
 	}
 	row := f.Banks[n]
-	sb.m.v.Factory.Bank, sb.m.v.Factory.BankAt = row.Name, row.Index // shown at once
-	sb.cache, sb.all = nil, nil
+	sb.cache, sb.all, sb.winSeen, sb.fresh = nil, nil, false, u.win != nil
+	if o := f.at(row.Name); o != nil { // known: nobody is asked, and nothing you hear changes
+		m := *sb.m
+		m.v.Factory = o
+		sb.m, sb.fbank = &m, row.Name
+		sb.cursor[srcFactory] = max(0, o.row(o.Index))
+		u.dirty.Store(true)
+		return
+	}
+	fv := *f
+	fv.Bank, fv.BankAt = row.Name, row.Index // shown at once
+	m := *sb.m
+	m.v.Factory = &fv
+	sb.m, sb.fbank = &m, row.Name
 	d, lib := sb.dev, u.h.sounds
 	go func() {
-		cm := lib.meta(d)
-		pl, ok := lib.activeList(d, cm)
-		if !ok || pl.BankSelect == "" {
+		if lib.SetBank(d, row.Index) != nil {
 			return
 		}
-		d.SetOutside(d.c.component()+":"+pl.BankSelect, fmt.Sprint(row.Index))
-		time.Sleep(100 * time.Millisecond)
 		u.readSounds(false)
 		u.mu.Lock()
-		if u.sb == sb && sb.m != nil && sb.m.fvOK && sb.m.v.Factory.Index >= 0 {
-			sb.cursor[srcFactory] = sb.m.v.Factory.Index // where the bank (or category) starts
+		if u.sb == sb && sb.m != nil && sb.m.fvOK && sb.fbank == row.Name {
+			sb.cursor[srcFactory] = max(0, sb.m.v.Factory.row(sb.m.v.Factory.Index)) // where the bank (or category) starts
 		}
 		u.dirty.Store(true)
 		u.mu.Unlock()
@@ -656,11 +796,22 @@ func (u *surface) sbAction(a int, press bool) {
 	}
 }
 
+// current: the sound the device has: the one last kept, or the one the instrument says it started with
 func (sb *sbState) current() *soundRef {
 	if sb.m == nil {
 		return nil
 	}
-	return sb.m.v.Current
+	if c := sb.m.v.Current; c != nil {
+		return c
+	}
+	if f := sb.m.v.Factory; f != nil && f.homeAt >= 0 && f.homeName != "" {
+		bank := f.home
+		if c := f.category(f.homeAt); c != "" {
+			bank = c
+		}
+		return &soundRef{Source: "factory", Bank: bank, Index: f.homeAt, Name: f.homeName}
+	}
+	return sb.had // (another is tried now: the one it leads back to)
 }
 
 // A module's FACTORY presets come in the module's own banks; a player's own
@@ -704,12 +855,12 @@ func (sb *sbState) bankRows() []bankRow {
 	if sb.source != srcUser || len(sb.m.v.Banks) == 0 {
 		return nil
 	}
-	out := []bankRow{{Index: 0, Name: "ALL"}}
+	out := []bankRow{{Index: 0, Name: "ALL", Count: len(sb.m.v.User)}}
 	for i, b := range sb.m.v.Banks {
-		out = append(out, bankRow{Index: i + 1, Name: fmt.Sprintf("%s  (%d)", b.Name, b.Count)})
+		out = append(out, bankRow{Index: i + 1, Name: b.Name, Count: b.Count})
 	}
 	if sb.m.v.Unfiled > 0 {
-		out = append(out, bankRow{Index: len(out), Name: fmt.Sprintf("UNFILED  (%d)", sb.m.v.Unfiled)})
+		out = append(out, bankRow{Index: len(out), Name: "UNFILED", Count: sb.m.v.Unfiled})
 	}
 	return out
 }
@@ -1740,7 +1891,13 @@ func (u *surface) drawBankPanel(img *image.NRGBA, sc color.NRGBA) {
 		if first+i == at {
 			col = cFg
 		}
-		label(img, 18, y+14, fitLabel(bankLabel(b.Name), 2*colW-36), col, -1)
+		room := 2*colW - 36
+		if b.Count >= 0 { // how many it holds
+			n := fmt.Sprint(b.Count)
+			label(img, 2*colW-14, y+14, n, cDim, 1)
+			room -= textWidth(n, nil) + 8
+		}
+		label(img, 18, y+14, fitLabel(bankLabel(b.Name), room), col, -1)
 	}
 }
 
