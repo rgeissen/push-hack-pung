@@ -13,10 +13,13 @@ So a module is the same module everywhere: its version, its presets, its licence
 differs.
 
   out: build/linux/<arch>/catalog/catalog.json   ("platform": linux-aarch64 or linux-x86_64)
-       build/linux/<arch>/catalog/modules/<id>-<version>-<platform>.tar.gz
+       build/linux/<arch>/catalog/modules/<id>-<version>[-r<revision>]-<platform>[-<sum>].tar.gz
        build/linux/<arch>/catalog/REPORT.md      what is in it, and what is not and why
 """
 import datetime, gzip, hashlib, io, json, os, shutil, subprocess, sys, tarfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+from published import Published  # noqa: E402 (a package that is out keeps its bytes and its name)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SRC = os.path.join(ROOT, os.environ.get("CATALOG_DIR", "build/catalog"))
@@ -51,6 +54,7 @@ def main():
     shutil.rmtree(os.path.join(out, "modules"), ignore_errors=True)
     os.makedirs(os.path.join(out, "modules"))
     made, left = [], []
+    published = Published(platform)
     for m in cat["modules"]:
         mid = m["id"]
         # (both processors: only what was built here and loaded in Pung here)
@@ -96,7 +100,7 @@ def main():
             left.append((mid, m["name"], why))
             continue
         data = buf.getvalue()
-        asset = "modules/%s-%s-%s.tar.gz" % (mid, m["version"], platform)
+        asset, data = published.settle(m, data)
         open(os.path.join(out, asset), "wb").write(data)
         e = dict(m)
         e.pop("content", None)

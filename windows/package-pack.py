@@ -10,7 +10,7 @@ notes on how it was built; only the machine code differs. A note beside the Push
 (PUNG-BUILD-WINDOWS).
 
   out: build/windows/catalog/catalog.json   the pack ("platform": "windows-x86_64"; modpack.go takes no other on a PC)
-       build/windows/catalog/modules/<id>-<version>-windows-x86_64.tar.gz
+       build/windows/catalog/modules/<id>-<version>[-r<revision>]-windows-x86_64[-<sum>].tar.gz
        build/windows/catalog/REPORT.md      what is in it, and what is not and why
 
 A compiled file that names a folder of the machine it was built on (the builder's user name is in it) is
@@ -19,6 +19,9 @@ the repository (compat/ccwrap.c, -ffile-prefix-map) and to strip what they need 
 them to it.
 """
 import datetime, gzip, hashlib, io, json, os, re, subprocess, sys, tarfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+from published import Published  # noqa: E402 (a package that is out keeps its bytes and its name)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SRC = os.path.join(ROOT, os.environ.get("CATALOG_DIR", "build/catalog"))
@@ -71,6 +74,7 @@ def main():
     here = this_machine()
     os.makedirs(os.path.join(OUT, "modules"), exist_ok=True)
     made, left = [], []
+    published = Published(PLATFORM)
     for m in cat["modules"]:
         mid = m["id"]
         r = summary.get(mid) or {}
@@ -123,7 +127,7 @@ def main():
             left.append((mid, m["name"], why))
             continue
         data = buf.getvalue()
-        asset = "modules/%s-%s-%s.tar.gz" % (mid, m["version"], PLATFORM)
+        asset, data = published.settle(m, data)
         open(os.path.join(OUT, asset), "wb").write(data)
         e = dict(m)
         e.pop("content", None)

@@ -11,7 +11,7 @@ licences, its notes on how it was built; only the machine code differs. A note
 beside the Push's says how the Mac's was made (PUNG-BUILD-MACOS).
 
   out: build/macos/catalog/catalog.json   the pack ("platform": "macos-arm64"; modpack.go takes no other on a Mac)
-       build/macos/catalog/modules/<id>-<version>-macos-arm64.tar.gz
+       build/macos/catalog/modules/<id>-<version>[-r<revision>]-macos-arm64[-<sum>].tar.gz
        build/macos/catalog/REPORT.md      what is in it, and what is not and why
 
 A module's source is the Push's (the same commit, the same archive): the
@@ -19,6 +19,9 @@ catalog names it at pung.live/sources/, where a release puts it. What a Mac
 build adds is in this repository (macos/build-pack.py, macos/compat).
 """
 import datetime, gzip, hashlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+from published import Published  # noqa: E402 (a package that is out keeps its bytes and its name)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import forothers  # noqa: E402
@@ -69,6 +72,7 @@ def main():
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     os.makedirs(os.path.join(OUT, "modules"), exist_ok=True)
     made, left = [], []
+    published = Published(PLATFORM)
     tmp = tempfile.mkdtemp(prefix="pung-pack-")
     for m in cat["modules"]:
         mid = m["id"]
@@ -118,7 +122,7 @@ def main():
             left.append((mid, m["name"], why))
             continue
         data = buf.getvalue()
-        asset = "modules/%s-%s-%s.tar.gz" % (mid, m["version"], PLATFORM)
+        asset, data = published.settle(m, data)
         open(os.path.join(OUT, asset), "wb").write(data)
         e = dict(m)
         e.pop("content", None)

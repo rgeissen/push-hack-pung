@@ -128,6 +128,12 @@ for f in $FILES; do
   $SSH "$HOST" "mv -f $DEST/.$f.new $DEST/$f"
 done
 
+# what is out now, kept beside: the next packaging gives an unchanged package these bytes and this name (scripts/published.py)
+KEPT="build/published/${PLATFORM:-push}"
+rm -rf "$KEPT.new"; mkdir -p "$KEPT.new"
+cp "$SRC/catalog.json" "$KEPT.new/"; cp -Rc "$SRC/modules" "$KEPT.new/" 2>/dev/null || cp -R "$SRC/modules" "$KEPT.new/"
+rm -rf "$KEPT"; mv "$KEPT.new" "$KEPT"
+
 if [ "${1:-}" = "--prune" ]; then
   keep=$(python3 -c 'import json,sys
 c=json.load(open(sys.argv[1]))
