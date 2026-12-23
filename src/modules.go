@@ -97,7 +97,7 @@ func scanModulesNow(root string) []ModuleInfo {
 		for _, e := range entries {
 			dir := filepath.Join(root, cat, e.Name())
 			// a module from the catalog is a link into Pung's data (modmgr.go)
-			if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || strings.HasPrefix(e.Name(), ".") || setAside(e.Name()) {
 				continue
 			}
 			if info, ok, hit := moduleCached(dir); hit {

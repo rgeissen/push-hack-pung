@@ -378,6 +378,7 @@ func (mm *modMgr) installed() map[string]installed {
 // Pung ships. The newer version stays; the other goes to the trash, its
 // assets moved to the one that stays.
 func (mm *modMgr) linkModules() {
+	mm.finishInterrupted()
 	for _, sub := range installSubdirs {
 		ents, _ := os.ReadDir(mm.path("modules", sub))
 		for _, e := range ents {
@@ -410,6 +411,58 @@ func (mm *modMgr) linkModules() {
 			}
 		}
 	}
+}
+
+// The names a module's earlier copy has while the new one is tested (install): beside it in Pung's data, and Pung's
+// own copy in its module folder. No module is ever called so.
+const (
+	asidePrevious = ".previous"
+	asideBundled  = ".bundled"
+)
+
+func setAside(name string) bool {
+	return strings.HasSuffix(name, asidePrevious) || strings.HasSuffix(name, asideBundled)
+}
+
+// finishInterrupted: an update that Pung did not live to finish (a power cut, a restart while the new copy was being
+// tested) leaves the earlier copy set aside. Until 0.20.1 the next start linked it as a module of its own: the update
+// was offered again, the earlier copy was taken for the installed one, and that second update threw away the copy that
+// held the player's files by then (an emulator's firmware, banks they added). Found 2026-12-23 by ending a Pung five
+// seconds into "Update all". Where the new copy is in place it stays (the start probes it like every other module) and
+// has whatever is still with the earlier one; where it is not, the earlier one comes back.
+func (mm *modMgr) finishInterrupted() {
+	for _, sub := range installSubdirs {
+		for _, at := range []struct{ dir, aside string }{
+			{mm.path("modules", sub), asidePrevious},
+			{filepath.Join(mm.h.modulesDir, sub), asideBundled},
+		} {
+			ents, _ := os.ReadDir(at.dir)
+			for _, e := range ents {
+				id, ok := strings.CutSuffix(e.Name(), at.aside)
+				if !ok || id == "" {
+					continue
+				}
+				old, now := filepath.Join(at.dir, e.Name()), filepath.Join(at.dir, id)
+				os.Remove(mm.linkPath(sub, id+asidePrevious)) // (the link an earlier Pung made of it; never a folder with files)
+				var err error
+				if exists(filepath.Join(now, "module.json")) {
+					moveAssets(old, now)
+					err = mm.toTrash(old)
+				} else {
+					os.RemoveAll(now) // (a link to a copy that is not there, an empty folder)
+					err = os.Rename(old, now)
+				}
+				log.Printf("modules: %s: an update was interrupted; %s stays (%v)", id, moduleVersion(now), errWord(err))
+			}
+		}
+	}
+}
+
+func errWord(err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	return "in order"
 }
 
 func moduleVersion(dir string) string {
@@ -1134,7 +1187,7 @@ func (mm *modMgr) install(id string) error {
 	}
 	var backup string // the copy this one replaces, until the probe says yes
 	if exists(final) {
-		backup = final + ".previous"
+		backup = final + asidePrevious
 		os.RemoveAll(backup)
 		if err := os.Rename(final, backup); err != nil {
 			return err
@@ -1149,7 +1202,7 @@ func (mm *modMgr) install(id string) error {
 		if isDirLink(link) {
 			os.Remove(link)
 		} else {
-			bundled = link + ".bundled"
+			bundled = link + asideBundled
 			os.RemoveAll(bundled)
 			if err := os.Rename(link, bundled); err != nil {
 				return err

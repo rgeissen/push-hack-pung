@@ -176,6 +176,69 @@ func TestAnUpdateKeepsWhatTheInstrumentFiled(t *testing.T) {
 	}
 }
 
+// An update that was cut off while the new copy was tested: the next start has one copy of the instrument, the new one,
+// with the player's files; one cut off before the new copy was in place has the earlier one back. Until 0.20.1 the copy
+// set aside came up as the installed one, and the update after that lost the player's files.
+func TestAnInterruptedUpdateIsFinishedAtTheNextStart(t *testing.T) {
+	root, data := t.TempDir(), t.TempDir()
+	mm := &modMgr{h: &Host{modulesDir: root, dataDir: data, settings: loadSettings(data)}, jobs: map[string]*modJob{}}
+	mk := func(dir, id, version string, files ...string) {
+		os.MkdirAll(dir, 0o755) //nolint:errcheck
+		os.WriteFile(filepath.Join(dir, "module.json"), []byte(`{"id":"`+id+`","name":"`+id+`","version":"`+version+`","component_type":"sound_generator","api_version":2,"assets":[{"path":"roms"}]}`), 0o644)
+		os.WriteFile(filepath.Join(dir, "dsp.so"), []byte("elf"), 0o644)
+		for _, f := range files {
+			os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755) //nolint:errcheck
+			os.WriteFile(filepath.Join(dir, f), []byte("mine"), 0o644)
+		}
+	}
+	in := func(id string) string { return mm.managedDir("sound_generators", id) }
+	at := func(id string) string { return mm.linkPath("sound_generators", id) }
+	// a: cut off while tested, the firmware with the new copy already, one bank still with the earlier one; and that
+	// earlier one linked by a Pung before this
+	mk(in("a"), "a", "2.0", "roms/fw.bin")
+	mk(in("a")+asidePrevious, "a", "1.0", "roms/late.bin")
+	os.MkdirAll(filepath.Join(root, "sound_generators"), 0o755) //nolint:errcheck
+	if err := makeDirLink(in("a")+asidePrevious, at("a")+asidePrevious); err != nil {
+		t.Skip(err)
+	}
+	// b: cut off between the two renames
+	mk(in("b")+asidePrevious, "b", "1.0", "roms/fw.bin")
+	// c: Pung's own copy set aside for a first install, the link there; d: the same, the link not made yet
+	mk(in("c"), "c", "2.0")
+	mk(at("c")+asideBundled, "c", "1.0")
+	if err := makeDirLink(in("c"), at("c")); err != nil {
+		t.Fatal(err)
+	}
+	mk(at("d")+asideBundled, "d", "1.0")
+
+	mm.linkModules()
+	scanMu.Lock()
+	scanCache = nil
+	scanMu.Unlock()
+	got := mm.installed()
+	for id, v := range map[string]string{"a": "2.0", "b": "1.0", "c": "2.0", "d": "1.0"} {
+		if got[id].Version != v {
+			t.Errorf("%s: %q is installed, not %s", id, got[id].Version, v)
+		}
+	}
+	if len(got) != 4 {
+		t.Errorf("installed: %d, not four", len(got))
+	}
+	for _, f := range []string{in("a") + "/roms/fw.bin", in("a") + "/roms/late.bin", in("b") + "/roms/fw.bin"} {
+		if !exists(f) {
+			t.Errorf("the player's %s is gone", f)
+		}
+	}
+	for _, sub := range []string{filepath.Join(root, "sound_generators"), mm.path("modules", "sound_generators")} {
+		ents, _ := os.ReadDir(sub)
+		for _, e := range ents {
+			if setAside(e.Name()) {
+				t.Errorf("%s is still there", e.Name())
+			}
+		}
+	}
+}
+
 // A removed module's class stays in the class file.
 func TestWithRetired(t *testing.T) {
 	data := t.TempDir()
