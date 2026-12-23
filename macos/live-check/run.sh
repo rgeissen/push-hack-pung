@@ -6,7 +6,8 @@
 #
 # What it holds: Live's computer MIDI keyboard. A click in a panel, a sound changed on it, a sound chosen in the list:
 # the next letter is a note in Live all the same (before 2026-12-22 a panel in Live's device chain kept every key). A
-# letter written into the search is not; a note held as the search opens is let go.
+# letter written into the search is not; a note held as the search opens is let go. And saving a sound in one press
+# (docs/SAVING.md): in the device chain, and in a plug-in's own window, where the name written after plays nothing.
 #
 # It comes to the front while it runs (about two minutes). Needs Max for Live, the computer keyboard switched on in Live
 # (the piano at its top), and OB-Xd in the Pung named. The licence is Live's own on this same machine; delete the folder after.
@@ -43,7 +44,7 @@ P
 done; cp "$root/src/livewrap/pungwrap.js" "$H/lib/User Library/Pung/"
 ln -sfn "$(dirname "$SOCK")" "/tmp/pung-live-check"; S=/tmp/pung-live-check/$(basename "$SOCK")   # (a socket's path is short)
 printf '{"vendor":"Pung","url":"https://pung.live","socket":"%s","page":"%s/","classes":"%s"}' "$S" "$PUNG" "$HOME/Library/Audio/Plug-Ins/VST3/Pung.classes.json" > "$D/livedevice.json"
-clang -w -fobjc-arc -dynamiclib -framework Cocoa -DDIR="\"$D\"" -o "$D/hook.so" "$here/hook.m"; codesign -s - -f "$D/hook.so" 2>/dev/null
+clang -w -fobjc-arc -dynamiclib -framework Cocoa -framework WebKit -DDIR="\"$D\"" -o "$D/hook.so" "$here/hook.m"; codesign -s - -f "$D/hook.so" 2>/dev/null
 cat > "$H/lib/User Library/Remote Scripts/Pung/__init__.py" <<P
 import contextlib, importlib.machinery, importlib.util, io, os, traceback
 import Live

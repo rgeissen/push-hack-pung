@@ -1,5 +1,5 @@
 """keys.py (run by run.sh): the letters of the computer's keyboard in Live, with Pung's panel in the device chain."""
-import json, os, sys, time, urllib.request
+import json, os, re, sys, time, urllib.request
 D, PUNG, LIB = os.environ["LIVE_CHECK_DIR"], os.environ["PUNG_AT"], os.environ["LIVE_LIB"]
 bad = 0
 import subprocess
@@ -33,10 +33,14 @@ def until(f, s=20):
 
 
 W = int(next(l for l in hand("wins").splitlines() if "'Untitled'" in l).split()[0]) if "'Untitled'" in hand("wins") else sys.exit("FAIL no Set is open:\n" + hand("wins"))
-was = set(devices()); live("song.view.selected_track = song.tracks[0]"); hand(f"open {LIB}/OB-Xd.amxd")
-n = until(lambda: next(iter(set(devices()) - was), None), 40)
+was = set(devices()); live("song.view.selected_track = song.tracks[0]"); n = None
+for _ in range(4):  # (a Live that has just come up may let a file go by)
+    hand(f"activate {W}", f"open {LIB}/OB-Xd.amxd"); n = until(lambda: next(iter(set(devices()) - was), None), 15)
+    if n is not None: break
 ok("OB-Xd stands in Live, and is this Pung's", n is not None and devices()[n]["module"] == "obxd")
 if not n: sys.exit(1)
+# (Live comes up as its player left it: a wide browser would leave no room for the whole panel in the device chain)
+live("app.view.hide_view('Browser'); app.view.show_view('Detail/DeviceChain')"); time.sleep(1)
 
 
 def web():  # where the panel is, in the window: Chromium's view in the device chain
@@ -97,6 +101,62 @@ key("g", up=False); click(420, 19); key("g", down=False); ok("a note held as the
 quiet("the letters written play nothing", "p", "i"); ok("and are the search's", snd().get("search") == "pi", str(snd())); key("ret"); plays("after Enter they play again")
 click(420, 19); key("esc"); ok("Escape leaves it", not snd().get("searching") and not snd().get("search"), str(snd())); plays("and they play")
 key("space"); ok("the space bar starts Live", "True" in live("print(song.is_playing); song.stop_playing()"))
+
+# ---- Save in one press, in the device chain: the panel's Save, then Undo in its place, and the letters stay Live's
+def current(m=None): return (get(f"/api/devices/{m or n}/sounds")["sounds"] or {}).get("current") or {}
+def tag(i): t = get(f"/api/devices/{n}/window/state")["tag"][i]; click(t[0] + t[2] / 2, t[1] + t[3] / 2)
+
+
+key("esc"); ok("Escape closes the list", until(lambda: not snd(), 5), str(snd())); time.sleep(1.5)  # (the sound from before is on its way back)
+live("[setattr(p, 'value', p.min + 0.37 * (p.max - p.min)) for p in song.tracks[0].devices[0].parameters if p.name == 'Cutoff']")
+until(lambda: get(f"/api/devices/{n}/sounds")["sounds"].get("edited"), 5)
+had = current(); tag(3); ok("Save in the chain keeps the sound", until(lambda: current().get("source") == "user", 5), f"{had} -> {current()}"); mine = current().get("name")
+plays("and the next letter plays"); tag(3); ok("a press in its place takes it back", until(lambda: current() == had, 5), str(current()))
+
+# ---- a plug-in's own window: Save sound, Rename, a name written with Live's own letters, and not a note of it
+def js(w, code):
+    o = f"{D}/j.out"
+    if os.path.exists(o): os.remove(o)
+    hand(f"js {w} " + code.replace("\n", " ")); until(lambda: os.path.exists(o), 5); return open(o).read() if os.path.exists(o) else ""
+def wins(): return {int(l.split()[0]): l for l in hand("wins").splitlines() if l[:1].isdigit()}
+
+
+# (while more plug-ins are loaded a block may come late: counted before, and said after)
 ok("no block came late", devices()[n]["late"] == 0, str(devices()[n]["late"]))
+# (the VST3 just built, and the Audio Unit where this Mac has one: the one installed)
+for kind, name in (("VST3", "sad fig"), ("AUv2", "fad gas")):
+    was, before = set(devices()), set(wins())
+    print(live("""
+song.create_midi_track(-1); song.view.selected_track = song.tracks[-1]
+def find(i, d=0):
+    if i.is_loadable and i.name.startswith('OB-Xd') and 'old' not in i.name: return i
+    if d < 5:
+        for c in i.children:
+            r = find(c, d + 1)
+            if r: return r
+hit = next((find(c) for c in app.browser.plugins.children if c.name == 'KIND'), None); print('' if hit else 'no OB-Xd among these')
+if hit: app.browser.load_item(hit)
+""".replace("KIND", kind)).strip(), end="")
+    m = until(lambda: next(iter(set(devices()) - was), None), 30); ok(f"OB-Xd as a plug-in ({kind}), on a track of its own", m is not None)
+    P = m is not None and until(lambda: next((w for w, l in wins().items() if w not in before and "no page" not in js(w, "1")), None), 15)
+    ok("its window opens", P, "\n".join(wins().values()))
+    if P:
+        until(lambda: js(P, "!!document.querySelector('[data-save]')") == "1", 15); time.sleep(1)
+        def press(sel):  # a real press where the thing stands in the page
+            r = json.loads(js(P, f"JSON.stringify((e => {{ const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, innerHeight]; }})({sel}))"))
+            hand(f"activate {P}"); time.sleep(0.3); hand(f"move {P} {r[0]} {r[2] - r[1]}", f"down {P} {r[0]} {r[2] - r[1]}"); time.sleep(0.12); hand(f"up {P} {r[0]} {r[2] - r[1]}"); time.sleep(0.8)
+        def pkey(k):
+            hand(f"keydown {P} {k} {CODE.get(k, 0)}"); time.sleep(0.12); hand(f"keyup {P} {k} {CODE.get(k, 0)}"); time.sleep(0.12)
+        live("[setattr(t, 'arm', t == song.tracks[-1]) for t in song.tracks if t.can_be_armed]"); get(f"/api/devices/{m}/sounds")
+        urllib.request.urlopen(urllib.request.Request(PUNG + f"/api/devices/{m}/param", data=b'{"key":"synth:cutoff","value":"41"}', headers={"Content-Type": "application/json"}), timeout=10); time.sleep(1)
+        press("document.querySelector('[data-save]')"); ok("Save sound keeps it", until(lambda: current(m).get("source") == "user", 5), str(current(m)))
+        press("[...document.querySelectorAll('.psaved button')].find(b => b.textContent === 'Rename')")
+        ok("a name is asked", js(P, "document.activeElement.tagName + ' ' + document.activeElement.value").startswith("INPUT"))
+        b, on = devices()[m]["notes_in"], live("print(song.is_playing)")
+        [pkey("space" if k == " " else k) for k in name]; time.sleep(0.3)
+        ok("the letters go into the name", js(P, "document.activeElement.value") == name, js(P, "document.activeElement.value"))
+        ok("and play nothing in Live, nor does the space bar start it", devices()[m]["notes_in"] == b and live("print(song.is_playing)") == on, f"{b} -> {devices()[m]['notes_in']}, {live('print(song.is_playing)')}")
+        pkey("ret"); ok("Return names it", until(lambda: re.fullmatch(name + r"( \d+)?", current(m).get("name", "")), 5), str(current(m)))
+print(f"     {devices()[n]['late']} late by the end")
 if os.environ.get("LIVE_CHECK_SHOT"): subprocess.run(["screencapture", "-x", "-o", f"-l{W}", os.environ["LIVE_CHECK_SHOT"]])
 print("all ok" if not bad else f"{bad} failed"); sys.exit(bad > 0)

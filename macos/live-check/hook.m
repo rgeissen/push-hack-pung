@@ -4,10 +4,13 @@
 //   wins | tree <window> | first <window> | activate <window> | open <file>
 //   move | down | drag | up <window> <x> <y>          in the window's points, from its lower left corner
 //   keydown | keyup <window> <what it writes> <key code> [modifier flags]
+//   js <window> <script>                             in the page of a plug-in's own window; its answer in j.out
 #import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
 static NSString *D; static NSMutableString *out;
 static void P(NSString *f, ...) { va_list a; va_start(a, f); [out appendString:[[NSString alloc] initWithFormat:f arguments:a]]; [out appendString:@"\n"]; va_end(a); }
 static void tree(NSView *v, int d, int mx) { NSRect r = [v convertRect:v.bounds toView:nil]; P(@"%*s%@ %d,%d %dx%d%@", d * 2, "", NSStringFromClass(v.class), (int)r.origin.x, (int)r.origin.y, (int)r.size.width, (int)r.size.height, v.hidden ? @" hidden" : @""); if (d < mx) for (NSView *s in v.subviews) tree(s, d + 1, mx); }
+static WKWebView *page(NSView *v) { if ([v isKindOfClass:WKWebView.class]) return (WKWebView *)v; for (NSView *s in v.subviews) { WKWebView *w = page(s); if (w) return w; } return nil; }
 static NSWindow *win(int n) { for (NSWindow *w in NSApp.windows) if (w.windowNumber == n) return w; return nil; }
 static void give(NSEvent *e, NSWindow *w) { [NSApp postEvent:e atStart:NO]; }
 static void run(NSString *line) {
@@ -23,6 +26,9 @@ static void run(NSString *line) {
         give([NSEvent mouseEventWithType:ty location:NSMakePoint(x, y) modifierFlags:0 timestamp:t windowNumber:n context:nil eventNumber:++no clickCount:ty == NSEventTypeMouseMoved ? 0 : 1 pressure:ty == NSEventTypeLeftMouseDown ? 1 : 0], w); }
     else if ([c isEqual:@"keydown"] || [c isEqual:@"keyup"]) { NSString *s = a[2]; int code = (int)y; if ([s isEqual:@"space"]) s = @" "; if ([s isEqual:@"esc"]) s = @"\x1b"; if ([s isEqual:@"ret"]) s = @"\r"; unsigned long f = a.count > 4 ? strtoul([a[4] UTF8String], 0, 0) : 0;
         give([NSEvent keyEventWithType:[c isEqual:@"keydown"] ? NSEventTypeKeyDown : NSEventTypeKeyUp location:NSZeroPoint modifierFlags:f timestamp:t windowNumber:n context:nil characters:s charactersIgnoringModifiers:s isARepeat:NO keyCode:code], w); }
+    else if ([c isEqual:@"js"]) { WKWebView *v = page(w.contentView.superview ?: w.contentView); NSString *to = [D stringByAppendingString:@"/j.out"]; unlink(to.UTF8String);
+        if (!v) { [@"no page" writeToFile:to atomically:YES encoding:NSUTF8StringEncoding error:nil]; return; }
+        [v evaluateJavaScript:[line substringFromIndex:[line rangeOfString:a[1]].location + [a[1] length] + 1] completionHandler:^(id r, NSError *e) { [[NSString stringWithFormat:@"%@", e ? e.description : r] writeToFile:to atomically:YES encoding:NSUTF8StringEncoding error:nil]; }]; }
     else if ([c isEqual:@"open"]) [(id)NSApp.delegate application:NSApp openFiles:@[[line substringFromIndex:5]]];
     else P(@"? %@", line);
 }
