@@ -180,10 +180,11 @@ private fun StripCard(store: RackStore, d: RackDevice, module: RackModule?, enla
         BoxWithConstraints {
             val phone = maxWidth < 520.dp
             val head: @Composable RowScope.() -> Unit = {
-                Say(d.name, Type.title2, lines = 1, modifier = Modifier.weight(1f, false))
+                // (both names whole, in as many lines as they need, as on an iPad: a sound is known by its name)
+                Say(d.name, Type.title2, lines = 3, modifier = Modifier.weight(1f, false))
                 if (!d.sound.isNullOrEmpty()) Row(Modifier.weight(1f, false).heightIn(min = 44.dp).press("Shows its sounds") { setSounds(!sounds) }.clearAndSetSemantics { contentDescription = "${d.sound}, the sound it has"; role = Role.Button; onClick { setSounds(!sounds); true } }
-                    .padding(vertical = 4.dp).background(l.raise, RoundedCornerShape(50)).heightIn(min = 36.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(l.live, CircleShape)); Say(d.sound, Type.subheadline.weight(600), modifier = Modifier.weight(1f, false), lines = 1); Sym(Icons.AutoMirrored.Outlined.KeyboardArrowRight, 16.dp, l.muted)
+                    .padding(vertical = 4.dp).background(l.raise, RoundedCornerShape(18.dp)).heightIn(min = 36.dp).padding(horizontal = 13.dp, vertical = 5.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(l.live, CircleShape)); Say(d.sound, Type.subheadline.weight(600), modifier = Modifier.weight(1f, false), lines = 3); Sym(Icons.AutoMirrored.Outlined.KeyboardArrowRight, 16.dp, l.muted)
                 }
             }
             val keep: @Composable () -> Unit = { SaveSound(store, d) { setSounds(false) } }
