@@ -295,6 +295,8 @@ func stackState(c *sclass, st *stackDoc) (string, error) {
 	if st.Name != "" { // (a part of a project that had no named sound has none here: partState)
 		doc["sound"] = soundRef{Source: stackSoundKind, Name: st.Name}
 	}
+	// a sound saved from it is judged by where the stack came from (origin.go)
+	doc["sound_origin"] = soundLineage{Brought: st.Brought, Net: st.FromNet != "", Stack: true, By: st.MadeOn["by"]}
 	if len(st.Mod) > 0 && string(st.Mod) != "null" {
 		doc["pung_mod"] = st.Mod
 	}
@@ -616,10 +618,7 @@ func (h *Host) stackOfDevice(d *device, carry bool) (*stackDoc, error) {
 	// what its sound was loaded from, where that was brought in: the stack stays with its player as the preset does
 	// (origin.go)
 	if h.sounds != nil {
-		d.snd.mu.Lock()
-		cur := d.snd.current
-		d.snd.mu.Unlock()
-		st.Brought, _ = h.lineage(d.c.module, cur)
+		st.Brought, _ = h.deviceLineage(d)
 	}
 	st.Taken = time.Now().UTC().Format(time.RFC3339)
 	// the instrument's sound itself, where its state only names it

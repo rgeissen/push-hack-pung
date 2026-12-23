@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
 
 // A sound leans on a file of its player's where it names one among those its instrument takes: under the
@@ -52,7 +56,12 @@ func TestASoundThatUsesAFileOfItsPlayers(t *testing.T) {
 // saved, as it was.
 func TestOnlyWhatWasCreatedWithTheNetworkIsOffered(t *testing.T) {
 	h := &Host{dataDir: t.TempDir()}
+	h.sounds = newSoundLib(h, filepath.Join(h.dataDir, "presets"))
 	since := h.originSince()
+	if _, err := h.sounds.store.SaveAs("free", "Old", `{"a":1}`, &pungMeta{Created: since.Add(-48 * time.Hour).Format(time.RFC3339)}); err != nil {
+		t.Fatal(err)
+	}
+	old := heldSound("free", stateHash(`{"a":1}`))
 	if again := h.originSince(); !again.Equal(since) {
 		t.Fatalf("the day the rule was learned moved: %v then %v", since, again)
 	}
@@ -73,7 +82,8 @@ func TestOnlyWhatWasCreatedWithTheNetworkIsOffered(t *testing.T) {
 		{"saved here", originFacts{MadeBy: me, Created: after}, ""},
 		{"saved on a Pung that is not this player's (another's file, brought in)", originFacts{MadeBy: "somebody-else", Created: after}, homeOther},
 		{"a file with no word at all", originFacts{}, homeFile},
-		{"saved by a Pung before the rule", originFacts{Created: before}, ""},
+		{"saved by a Pung before the rule, and here since", originFacts{Created: before, Sum: old}, ""},
+		{"saved by a Pung before the rule, and copied in later", originFacts{Created: before, Sum: heldSound("free", "another")}, homeFile},
 		{"saved by an older Pung after this one learned the rule", originFacts{Created: after}, homeOlder},
 		{"brought in, whatever else it says", originFacts{MadeBy: me, Home: homeFile}, homeFile},
 		{"saved here from a bank of the player's files", originFacts{MadeBy: me, Home: homeBank}, homeBank},
@@ -351,5 +361,298 @@ func TestAStackDoesNotSayItsMachinesName(t *testing.T) {
 	host0, _ := os.Hostname()
 	if old := map[string]string{"kind": here.Kind, "name": host0}; host0 != "" && !d.h.stackMadeHere(old) {
 		t.Fatal("a stack kept by an older Pung on this machine is no longer made here")
+	}
+}
+
+// ---- the gaps of 2026-12-22 (the owner: "we must not allow imported presets to enter the global network") --------
+
+// ownBankWorld: a player with Sextant and Dexed-like instruments that take files of their player's, and one that takes
+// none, and a device of each. at: where the device's instrument says it stands.
+func ownBankWorld(t *testing.T) (h *Host, dir string, dev func(module string) *device, at func(bank string, n int)) {
+	t.Helper()
+	h = &Host{dataDir: t.TempDir(), modulesDir: t.TempDir()}
+	h.sounds = newSoundLib(h, filepath.Join(h.dataDir, "presets"))
+	h.mods = &modMgr{h: h}
+	for id, assets := range map[string]string{"sextant": `,"assets":[{"path":"banks","extensions":[".syx"],"optional":true}]`, "braids": ""} {
+		d := filepath.Join(h.modulesDir, "sound_generators", id)
+		os.MkdirAll(filepath.Join(d, "banks"), 0o755) //nolint:errcheck
+		doc := `{"id":"` + id + `","name":"` + id + `","version":"1.0.0","capabilities":{"component_type":"sound_generator"}` + assets + `}`
+		if err := os.WriteFile(filepath.Join(d, "module.json"), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(d, "dsp.so"), nil, 0o755) //nolint:errcheck
+	}
+	dir = filepath.Join(h.modulesDir, "sound_generators", "sextant")
+	if h.moduleDir("sextant") == "" || !takesFiles(h.playerSpecs("sextant")) {
+		t.Fatalf("the test's instrument is not seen: %q %v", h.moduleDir("sextant"), h.playerSpecs("sextant"))
+	}
+	bank, place := "", ""
+	was := soundPlace
+	soundPlace = func(*soundLib, *device) (string, string) { return bank, place }
+	t.Cleanup(func() { soundPlace = was })
+	at = func(b string, n int) {
+		if bank, place = b, ""; b != "" {
+			place = b + "|" + string(rune('0'+n))
+		}
+	}
+	dev = func(module string) *device {
+		return &device{c: &sclass{Class: &livedevice.Class{Name: module}, module: module}, s: &Slot{}}
+	}
+	return
+}
+
+// loaded: Pung's list loaded that sound into the device (soundLib.becomes, without an instrument to read)
+func loaded(h *Host, d *device, r soundRef) {
+	l := &soundLineage{}
+	l.Brought, l.Net = h.lineage(d.c.module, &r)
+	_, l.At = soundPlace(h.sounds, d)
+	d.snd.current, d.snd.lineage = &r, l
+}
+
+func wantLineage(t *testing.T, h *Host, d *device, what, want string, net bool) {
+	t.Helper()
+	if got, onNet := h.deviceLineage(d); got != want || onNet != net {
+		t.Errorf("%s: stays home for %q, on the network %v; want %q, %v", what, got, onNet, want, net)
+	}
+}
+
+// A sound Pung did not load itself is not taken for the player's own: an instrument's own controls reach the files
+// of its player's too. One made from nothing still is, and so is everything on an instrument with no such file.
+func TestASoundOfUnknownOriginStaysHome(t *testing.T) {
+	h, dir, dev, at := ownBankWorld(t)
+	d := dev("sextant")
+	at("Keys", 0)
+	wantLineage(t, h, d, "a new device, no file of the player's in the instrument", "", false)
+	at("", 0)
+	wantLineage(t, h, d, "the same, and it does not say where it stands", "", false)
+
+	if err := os.WriteFile(filepath.Join(dir, "banks", "Bought.syx"), []byte("bought"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	at("Keys", 0)
+	wantLineage(t, h, d, "a new device beside a file of the player's: its own bank", "", false)
+	at("Bought", 3)
+	wantLineage(t, h, d, "the player's bank, picked with the instrument's own control", homeBank, false)
+	at("", 0)
+	wantLineage(t, h, d, "nobody can say", homeUnknown, false)
+	wantLineage(t, h, dev("braids"), "an instrument that takes no files", "", false)
+
+	// Pung loaded one of the instrument's own, and the instrument's own control went on to the player's bank
+	at("Keys", 1)
+	loaded(h, d, soundRef{Source: "factory", Bank: "Keys", Index: 1})
+	wantLineage(t, h, d, "one of its own, where Pung left it", "", false)
+	at("Bought", 1)
+	wantLineage(t, h, d, "gone on to the player's bank", homeBank, false)
+	d.snd.lineage = nil // (a Set from a Pung that noted no place)
+	wantLineage(t, h, d, "the same, from an older Set", homeBank, false)
+
+	// saved while a brought-in sound is being tried
+	if _, err := h.sounds.store.SaveAs("sextant", "Import", `{"p":1}`, h.broughtIn(nil)); err != nil {
+		t.Fatal(err)
+	}
+	at("Keys", 1)
+	loaded(h, d, soundRef{Source: "factory", Bank: "Keys", Index: 1})
+	d.snd.browsing, d.snd.applied = true, &soundRef{Source: "user", Name: "Import"}
+	wantLineage(t, h, d, "saved while an import is tried", homeFrom, false)
+}
+
+// What a sound was is not forgotten with its preset: deleted while it is loaded, and through the state Live keeps.
+func TestADeletedPresetsOriginIsKept(t *testing.T) {
+	h, _, dev, at := ownBankWorld(t)
+	at("Keys", 0)
+	for _, c := range []struct {
+		name string
+		meta *pungMeta
+		want string
+		net  bool
+	}{
+		{"Import", h.broughtIn(nil), homeFrom, false},
+		{"Taken", &pungMeta{From: &soundRef{Source: "network", Name: "x"}, TakenID: "0000"}, "", true},
+		{"Mine", &pungMeta{Made: h.madeHere()}, "", false},
+	} {
+		if _, err := h.sounds.store.SaveAs("braids", c.name, `{"name":"`+c.name+`"}`, c.meta); err != nil {
+			t.Fatal(err)
+		}
+		d := dev("braids")
+		loaded(h, d, soundRef{Source: "user", Name: c.name})
+		wantLineage(t, h, d, c.name+", loaded", c.want, c.net)
+		if err := h.sounds.Delete(d, c.name); err != nil {
+			t.Fatal(err)
+		}
+		if d.snd.current != nil {
+			t.Fatal("the deleted preset is still the device's")
+		}
+		wantLineage(t, h, d, c.name+", deleted while loaded", c.want, c.net)
+
+		// Live keeps the state, and gives it to a new device
+		raw, _ := json.Marshal(d.stateDoc(json.RawMessage(`{"synth":{"module":"braids"}}`)))
+		var doc struct {
+			Origin *soundLineage `json:"sound_origin"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		again := dev("braids")
+		again.snd.lineage = doc.Origin
+		wantLineage(t, h, again, c.name+", in a Set opened again", c.want, c.net)
+	}
+	// named by a Set, and on this Pung no preset of that name
+	d := dev("braids")
+	d.snd.current = &soundRef{Source: "user", Name: "Elsewhere"}
+	wantLineage(t, h, d, "a preset this Pung never had", homeUnknown, false)
+	d.snd.lineage = &soundLineage{At: "x"}
+	wantLineage(t, h, d, "the same, its origin noted in the Set", "", false)
+}
+
+// An old preset counts as its player's where it was here when Pung took stock, and not where it is copied in later;
+// and another player's, dropped into the folder, is not this player's for being saved under another name.
+func TestAnOldPresetCopiedInLaterStaysHome(t *testing.T) {
+	h, _, _, _ := ownBankWorld(t)
+	st := h.sounds.store
+	old := func() *pungMeta { return &pungMeta{Created: h.originSince().Add(-time.Hour * 24).Format(time.RFC3339)} }
+	save := func(name, state string, m *pungMeta) {
+		t.Helper()
+		if _, err := st.SaveAs("braids", name, state, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	why := func(name string) string {
+		t.Helper()
+		state, meta, err := st.Read("braids", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.staysHome(factsOfPreset("braids", nil, meta, []byte(state)), time.Now())
+	}
+	save("Here Before", `{"a":1}`, old())
+	stacks := filepath.Join(h.dataDir, "stacks")
+	os.MkdirAll(stacks, 0o755) //nolint:errcheck
+	stack := func(name, id string) []byte {
+		return []byte(`{"pung_stack":1,"name":"` + name + `","made_on":{"kind":"push"},"taken":"2026-11-01T10:00:00Z","modules":[{"role":"synth","id":"` + id + `"}]}`)
+	}
+	os.WriteFile(filepath.Join(stacks, "a.json"), stack("a", "braids"), 0o644) //nolint:errcheck
+	h.originHeld("")                                                           // Pung starts
+	save("Dropped Later", `{"a":2}`, old())
+	for name, want := range map[string]string{"Here Before": "", "Dropped Later": homeFile} {
+		if got := why(name); got != want {
+			t.Errorf("%s: stays home for %q, want %q", name, got, want)
+		}
+	}
+	none := func(string) []assetSpec { return nil }
+	if got := h.staysHome(factsOfStack(stack("b", "braids"), none), time.Now()); got != "" {
+		t.Errorf("a stack that was here, renamed since: %q", got)
+	}
+	if got := h.staysHome(factsOfStack(stack("c", "plaits"), none), time.Now()); got != homeFile {
+		t.Errorf("an old stack copied in later: %q", got)
+	}
+	// renamed and tagged, it is the same sound; and the next start does not take stock again
+	if _, err := st.Rename("braids", "Here Before", "Another Name"); err != nil {
+		t.Fatal(err)
+	}
+	originMu.Lock()
+	delete(originHolds, h.dataDir)
+	originMu.Unlock()
+	if got := why("Another Name"); got != "" {
+		t.Errorf("renamed, after a restart: %q", got)
+	}
+	if got := why("Dropped Later"); got != homeFile {
+		t.Errorf("copied in, after a restart: %q", got)
+	}
+	save("A Friend's", `{"a":3}`, &pungMeta{Created: time.Now().UTC().Format(time.RFC3339), Made: &soundMade{By: "somebody-else"}})
+	for _, name := range []string{"Dropped Later", "A Friend's"} {
+		if got, _ := h.lineage("braids", &soundRef{Source: "user", Name: name}); got != homeFrom {
+			t.Errorf("saved again from %q: brought %q, want %q", name, got, homeFrom)
+		}
+	}
+}
+
+// A shipped bank is known by what is in its file: a player's file that has its name is the player's.
+func TestAPlayersFileNamedLikeAShippedBank(t *testing.T) {
+	h, dir, _, _ := ownBankWorld(t)
+	ask := func(bank string) string {
+		b, _ := h.lineage("sextant", &soundRef{Source: "factory", Bank: bank})
+		return b
+	}
+	for _, b := range []string{"Keys", "Mallets", "Bass", "Pads", "Leads", "Plucks", "Motion"} {
+		if got := ask(b); got != "" {
+			t.Errorf("Sextant's own bank %s: brought %q", b, got)
+		}
+	}
+	if got := ask("Bought"); got != homeBank {
+		t.Errorf("a bank of the player's: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "banks", "bass.syx"), []byte("a player's"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask("Bass"); got != homeBank {
+		t.Errorf("a bank that may be the player's bass.syx: %q", got)
+	}
+	if got := ask("Keys"); got != "" {
+		t.Errorf("the banks beside it: %q", got)
+	}
+	// a bank the package ships as a file: Dexed's
+	specs := []assetSpec{{Path: "banks", Extensions: []string{".syx"}, Optional: true}}
+	d := t.TempDir()
+	os.MkdirAll(filepath.Join(d, "banks"), 0o755) //nolint:errcheck
+	file := filepath.Join(d, "banks", "Dexed_01.syx")
+	os.WriteFile(file, []byte("shipped"), 0o644) //nolint:errcheck
+	shipIt(t, "dexed", "Dexed_01", "shipped")
+	if !ownBank(d, specs, "dexed", "Dexed_01") {
+		t.Error("the shipped file is not known as the instrument's own")
+	}
+	os.WriteFile(file, []byte("a player's, put in its place"), 0o644) //nolint:errcheck
+	if ownBank(d, specs, "dexed", "Dexed_01") {
+		t.Error("a player's file in the shipped one's place counts as the instrument's own")
+	}
+	for id, banks := range ownBanks {
+		for b, sums := range banks {
+			for _, s := range sums {
+				if len(s) != 64 {
+					t.Errorf("%s, %s: %q is no checksum", id, b, s)
+				}
+			}
+		}
+	}
+}
+
+// shipIt: for this test, that instrument ships that bank with this in it
+func shipIt(t *testing.T, module, bank, what string) {
+	was := ownBanks[module][bank]
+	sum := sha256.Sum256([]byte(what))
+	ownBanks[module][bank] = append(append([]string{}, was...), hex.EncodeToString(sum[:]))
+	t.Cleanup(func() { ownBanks[module][bank] = was })
+}
+
+// A sound saved from a device that plays a stack is judged by where the stack came from.
+func TestASoundSavedFromAStack(t *testing.T) {
+	h, _, dev, _ := ownBankWorld(t)
+	c := dev("braids").c
+	c.Kind = livedevice.Instrument
+	for _, x := range []struct {
+		what, more, want string
+		net              bool
+	}{
+		{"kept here", `"made_on":{"by":"` + h.originID() + `"}`, "", false},
+		{"another player's, as a file", `"made_on":{"by":"somebody-else"}`, homeOther, false},
+		{"with no word of who kept it", `"made_on":{"kind":"push"}`, homeUnknown, false},
+		{"kept here, with a brought-in sound", `"brought":"from","made_on":{"by":"` + h.originID() + `"}`, homeFrom, false},
+		{"taken from the network", `"from_network":"` + strings.Repeat("a", 64) + `"`, "", true},
+	} {
+		var st stackDoc
+		if err := json.Unmarshal([]byte(`{"pung_stack":1,"name":"S",`+x.more+`,"modules":[{"role":"synth","id":"braids"}]}`), &st); err != nil {
+			t.Fatal(err)
+		}
+		state, err := stackState(c, &st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct {
+			Sound  *soundRef     `json:"sound"`
+			Origin *soundLineage `json:"sound_origin"`
+		}
+		json.Unmarshal([]byte(state), &doc) //nolint:errcheck
+		d := dev("braids")
+		d.snd.current, d.snd.lineage = doc.Sound, doc.Origin
+		wantLineage(t, h, d, "a stack "+x.what, x.want, x.net)
 	}
 }

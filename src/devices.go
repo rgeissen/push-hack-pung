@@ -1394,6 +1394,9 @@ func (d *device) stateDoc(chain any) map[string]any {
 	if d.snd.current != nil {
 		doc["sound"], doc["sound_hash"] = *d.snd.current, d.snd.hash
 	}
+	if l := d.snd.lineage; l != nil && *l != (soundLineage{}) {
+		doc["sound_origin"] = *l // (origin.go)
+	}
 	d.snd.mu.Unlock()
 	return doc
 }
@@ -1415,6 +1418,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 		Chain     json.RawMessage `json:"chain"`
 		Sound     *soundRef       `json:"sound"`
 		SoundHash string          `json:"sound_hash"`
+		Origin    *soundLineage   `json:"sound_origin"`
 		PungMod   json.RawMessage `json:"pung_mod"`
 	}
 	if json.Unmarshal([]byte(state), &st) != nil || len(st.Chain) == 0 {
@@ -1475,7 +1479,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 	}
 	if ok {
 		prev := st
-		st.Chain, st.Sound, st.SoundHash, st.PungMod = nil, nil, "", nil
+		st.Chain, st.Sound, st.SoundHash, st.Origin, st.PungMod = nil, nil, "", nil, nil
 		if json.Unmarshal([]byte(kept), &st) != nil || len(st.Chain) == 0 || patchModule(st.Chain, d.c.Kind) != d.c.module {
 			st = prev
 		} else {
@@ -1500,7 +1504,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 		d.s.pmod().adopt(st.PungMod) // its own modulation, with the state (pungmod.go)
 	}
 	d.snd.mu.Lock()
-	d.snd.current, d.snd.hash = st.Sound, st.SoundHash
+	d.snd.current, d.snd.hash, d.snd.lineage = st.Sound, st.SoundHash, st.Origin
 	d.snd.mu.Unlock()
 	seq := d.stateSeq.Add(1)
 	d.loading.Store(true)

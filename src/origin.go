@@ -48,36 +48,39 @@ type soundMade struct {
 
 // why a sound stays with its player (pungMeta.Brought, and what staysHome answers)
 const (
-	homeFile  = "file"  // it came as a file from outside Pung
-	homeFrom  = "from"  // it was saved from a sound that was brought in
-	homeBank  = "bank"  // it was saved from a bank its instrument does not ship
-	homeLeans = "leans" // its sound uses a file of its player's
-	homeOther = "other" // it was saved on a Pung that is not this player's
-	homeOlder = "older" // it was saved by a Pung of before this rule, after this one learned it
-	homeMixed = "mixed" // saved on a Move, in an instrument that holds files of its player's there (originmove.go)
-	homePoint = "point" // it names its sound by a file on one machine, and does not carry it (a Vivace preset saved in Schwung before the witness)
+	homeFile    = "file"    // it came as a file from outside Pung
+	homeFrom    = "from"    // it was saved from a sound that was brought in
+	homeBank    = "bank"    // it was saved from a bank its instrument does not ship
+	homeLeans   = "leans"   // its sound uses a file of its player's
+	homeOther   = "other"   // it was saved on a Pung that is not this player's
+	homeOlder   = "older"   // it was saved by a Pung of before this rule, after this one learned it
+	homeMixed   = "mixed"   // saved on a Move, in an instrument that holds files of its player's there (originmove.go)
+	homeUnknown = "unknown" // Pung does not know what it was loaded from, and files of its player's are at hand
+	homePoint   = "point"   // it names its sound by a file on one machine, and does not carry it (a Vivace preset saved in Schwung before the witness)
 )
 
 // homeWords: the same, as the library says it
 var homeWords = map[string]string{
-	homeFile:  "Pung did not see it being made: it came as a file, or was saved in Schwung while Pung Sync was not watching.",
-	homeFrom:  "It was saved from a sound that was brought in.",
-	homeBank:  "It was saved from a bank of your own files.",
-	homeLeans: "Its sound uses a file of yours.",
-	homeOther: "It was saved on a Pung that is not one of yours.",
-	homeOlder: "It was saved on one of your Pungs that needs its update.",
-	homeMixed: "Its instrument holds files of yours on your Move, and Pung cannot tell their sounds from its own there.",
-	homePoint: "Its sound is a file on the machine it was saved on. Save it again and it travels.",
+	homeFile:    "Pung did not see it being made: it came as a file, or was saved in Schwung while Pung Sync was not watching.",
+	homeFrom:    "It was saved from a sound that was brought in.",
+	homeBank:    "It was saved from a bank of your own files.",
+	homeLeans:   "Its sound uses a file of yours.",
+	homeOther:   "It was saved on a Pung that is not one of yours.",
+	homeOlder:   "It was saved on one of your Pungs that needs its update.",
+	homeMixed:   "Its instrument holds files of yours on your Move, and Pung cannot tell their sounds from its own there.",
+	homeUnknown: "Pung does not know what it was loaded from.",
+	homePoint:   "Its sound is a file on the machine it was saved on. Save it again and it travels.",
 }
 
 // stackHomeWords: the same for a stack, where it reads otherwise
 var stackHomeWords = map[string]string{
-	homeFile:  "It came as a file from outside Pung.",
-	homeFrom:  "A sound in it was loaded from one that was brought in.",
-	homeBank:  "A sound in it was loaded from a bank of your own files.",
-	homeLeans: "A device in it uses a file of yours.",
-	homeOther: "It was kept on a Pung that is not one of yours.",
-	homeOlder: "It was kept on one of your Pungs that needs its update.",
+	homeFile:    "It came as a file from outside Pung.",
+	homeFrom:    "A sound in it was loaded from one that was brought in.",
+	homeBank:    "A sound in it was loaded from a bank of your own files.",
+	homeLeans:   "A device in it uses a file of yours.",
+	homeOther:   "It was kept on a Pung that is not one of yours.",
+	homeOlder:   "It was kept on one of your Pungs that needs its update.",
+	homeUnknown: "Pung does not know what a sound in it was loaded from.",
 }
 
 // stackShare: the Stacks list's "Network" for a stack kept here, and why where it says no (as a preset's:
@@ -136,11 +139,12 @@ type originFacts struct {
 	MadeBy  string // the deployment it was saved on
 	Created string // when a Pung saved it (a Pung of before the rule wrote this and no more)
 	Net     bool   // it is built on something taken from the network
+	Sum     string // what it holds, whatever its file is called (heldSound, heldStack): originHeld goes by it
 }
 
 // factsOfPreset: a preset's origin as its file has it. specs: what its instrument takes of its player's files.
 func factsOfPreset(module string, specs []assetSpec, meta *pungMeta, state []byte) originFacts {
-	var f originFacts
+	f := originFacts{Sum: heldSound(module, stateHash(stateFromFile(state)))}
 	if meta != nil {
 		f.Created = meta.Created
 		if meta.Made != nil {
@@ -179,13 +183,17 @@ func (h *Host) staysHome(f originFacts, mod time.Time) string {
 	}
 	since := h.originSince()
 	if f.Created != "" {
-		// a Pung of before the rule saved it: made, where that was before this Pung learned the rule
+		// a Pung of before the rule saved it: made, where it was here when this Pung took stock (originHeld). A
+		// file of that age that came later was copied in, whoever saved it
 		if t, err := time.Parse(time.RFC3339, f.Created); err == nil && t.Before(since) {
-			return ""
+			if h.originHeld(f.Sum) {
+				return ""
+			}
+			return homeFile
 		}
 		return homeOlder
 	}
-	if onMove && mod.Before(since) {
+	if onMove && mod.Before(since) && h.originHeld(f.Sum) {
 		return "" // (a Move kept no record of its own: what it held before the rule goes on as it did)
 	}
 	return homeFile
@@ -411,6 +419,7 @@ func factsOfStack(raw []byte, specs func(module string) []assetSpec) originFacts
 		return f
 	}
 	f.MadeBy, f.Created, f.Home = doc.MadeOn["by"], doc.Taken, doc.Brought
+	f.Sum = heldStack(raw)
 	if f.Home == "" && stackFor(raw) == forMine {
 		f.Home = homeMine // (its player keeps it for their own Pungs: keepfor.go)
 	}
@@ -481,7 +490,7 @@ func (h *Host) lineage(module string, from *soundRef) (brought string, onNet boo
 		}
 		state, meta, err := h.sounds.store.Read(module, from.Name)
 		if err != nil {
-			return "", false
+			return homeUnknown, false // (deleted, or never on this Pung: nothing says what it was)
 		}
 		if meta == nil && h.moduleOwnPreset(module, from.Name) {
 			return "", false // (a preset its module wrote into the folder: the instrument's own, as a factory sound is)
@@ -496,17 +505,215 @@ func (h *Host) lineage(module string, from *soundRef) (brought string, onNet boo
 				mod = fi.ModTime()
 			}
 		}
-		// (what stays home for where it was saved or how it is kept is not thereby brought in)
-		// (nor is one its player keeps for their own Pungs: that is a choice, not an origin - keepfor.go)
-		if why := h.staysHome(f, mod); why != "" && why != homeOlder && why != homeOther && why != homePoint && why != homeMine {
+		// (what stays home for how it is kept is not thereby brought in, nor is one its player keeps for their own
+		// Pungs: that is a choice, not an origin - keepfor.go. One saved on a Pung that is not this player's is:
+		// another player's file, dropped into the folder, went out as this player's once it was saved under
+		// another name, 2026-12-22)
+		if why := h.staysHome(f, mod); why != "" && why != homePoint && why != homeMine {
 			return homeFrom, false
 		}
 	case "factory":
-		if specs := h.playerSpecs(module); takesFiles(specs) && !ownBank(module, from.Bank) {
+		if specs := h.playerSpecs(module); takesFiles(specs) && !ownBank(h.moduleDir(module), specs, module, from.Bank) {
 			return homeBank, false
 		}
 	}
 	return "", false
+}
+
+// soundLineage: what a device's sound descends from, noted as it became that sound and kept with the device's state:
+// a preset may be deleted while it is loaded, or be on another Pung than the Set is opened on, and what it was must
+// not be forgotten with it.
+type soundLineage struct {
+	Brought string `json:"brought,omitempty"`
+	Net     bool   `json:"net,omitempty"`
+	Stack   bool   `json:"stack,omitempty"` // it came inside a stack
+	By      string `json:"by,omitempty"`    // the deployment that kept that stack
+	At      string `json:"at,omitempty"`    // the instrument's own place then: its bank and the sound's number (soundPlace)
+}
+
+func (h *Host) judged(l *soundLineage) (string, bool) {
+	switch {
+	case l.Brought != "" || l.Net:
+		return l.Brought, l.Net
+	case l.Stack && l.By == "":
+		return homeUnknown, false
+	case l.Stack && !h.ownDeployment(l.By):
+		return homeOther, false
+	}
+	return "", false
+}
+
+// soundPlace: where a device's instrument stands in its own banks now (a test has no instrument to ask)
+var soundPlace = (*soundLib).place
+
+// deviceLineage: lineage for what a device holds now. `from` is what Pung last loaded into it, and an instrument has
+// controls of its own that load a sound past Pung's list (its bank and preset, a program change). So an instrument
+// that holds files of its player's is asked where it stands: where Pung loaded nothing, or it stands elsewhere than
+// where Pung left it, its sound is judged by the bank it stands in, and one it cannot name stays home. An
+// instrument with no file of its player's in it can only have a sound of its own, or one made on it from nothing.
+func (h *Host) deviceLineage(d *device) (brought string, onNet bool) {
+	module := d.c.module
+	d.snd.mu.Lock()
+	from, lin := d.snd.current, d.snd.lineage
+	if d.snd.browsing && d.snd.applied != nil {
+		from, lin = d.snd.applied, nil // (saved while a sound is being tried: it is that one)
+	}
+	d.snd.mu.Unlock()
+	if from != nil && from.Source != stackSoundKind {
+		brought, onNet = h.lineage(module, from)
+	}
+	if lin != nil {
+		b, net := h.judged(lin)
+		if brought == "" || brought == homeUnknown {
+			brought = b
+		}
+		onNet = onNet || (net && brought == "")
+	} else if from != nil && from.Source == stackSoundKind {
+		brought = homeUnknown // (a stack loaded by a Pung that did not note where it came from)
+	}
+	if brought != "" || h.sounds == nil {
+		return brought, onNet
+	}
+	specs, dir := h.playerSpecs(module), h.moduleDir(module)
+	if !takesFiles(specs) || !holdsPlayersFiles(dir, module) {
+		return "", onNet
+	}
+	bank, at := soundPlace(h.sounds, d)
+	if from != nil || lin != nil {
+		if at == "" {
+			return "", onNet
+		}
+		if lin != nil && lin.At != "" {
+			if lin.At == at {
+				return "", onNet
+			}
+		} else if from == nil || from.Source != "factory" || strings.EqualFold(from.Bank, bank) {
+			return "", onNet // (from a state that did not note the place)
+		}
+	}
+	if bank == "" {
+		return homeUnknown, false
+	}
+	if !ownBank(dir, specs, module, bank) {
+		return homeBank, false
+	}
+	return "", onNet
+}
+
+// moduleDir: where that instrument is installed here ("": it is not)
+func (h *Host) moduleDir(module string) string {
+	if h == nil {
+		return ""
+	}
+	if h.mods != nil {
+		if in, ok := h.mods.installed()[module]; ok {
+			return in.Dir
+		}
+	}
+	if h.modulesDir != "" {
+		if m, ok := findModule(h.modulesDir, module); ok {
+			return m.Dir
+		}
+	}
+	return ""
+}
+
+// ---- what was here before the rule -------------------------------------------------------------------------
+
+// heldSound, heldStack: a preset and a stack by what they hold, so that another name or tag is no other thing
+func heldSound(module, hash string) string { return module + "|" + hash }
+func heldStack(raw []byte) string          { return "stack|" + stackContentSum(raw) }
+
+var originHolds = map[string]map[string]bool{}
+
+// originHeld: that sound or stack was here, without a word of who made it, when this Pung took stock: once, the
+// first time it is asked or started, into <data>/origin-held.json. What a Pung saved before it knew the rule counts
+// as made, and until 2026-12-22 its age alone said so: an old preset of anybody's, copied into the folder at any
+// later day, went out as this player's.
+func (h *Host) originHeld(sum string) bool {
+	since := h.originSince()
+	originMu.Lock()
+	defer originMu.Unlock()
+	if held, ok := originHolds[h.dataDir]; ok {
+		return held[sum]
+	}
+	if h.sounds == nil || h.sounds.store == nil {
+		return false // (no library yet: nothing is decided)
+	}
+	p := filepath.Join(h.dataDir, "origin-held.json")
+	held := map[string]bool{}
+	var list []string
+	raw, err := os.ReadFile(p)
+	if h.dataDir != "" && err == nil && json.Unmarshal(raw, &list) == nil {
+		for _, s := range list {
+			held[s] = true
+		}
+		originHolds[h.dataDir] = held
+		return held[sum]
+	}
+	if h.dataDir != "" && err != nil && !os.IsNotExist(err) {
+		return false // (there and not readable now: it is not taken anew)
+	}
+	old := func(created string, mod time.Time) bool {
+		if created == "" {
+			return onMove && mod.Before(since)
+		}
+		t, err := time.Parse(time.RFC3339, created)
+		return err == nil && t.Before(since)
+	}
+	add := func(s string) {
+		if !held[s] {
+			held[s] = true
+			list = append(list, s)
+		}
+	}
+	list = []string{}
+	mods, _ := os.ReadDir(h.sounds.store.root)
+	for _, m := range mods {
+		if !m.IsDir() || strings.HasPrefix(m.Name(), ".") {
+			continue
+		}
+		sounds, _ := h.sounds.store.List(m.Name())
+		for _, s := range sounds {
+			state, meta, err := h.sounds.store.Read(m.Name(), s.Name)
+			if err != nil || (meta != nil && meta.Made != nil) {
+				continue
+			}
+			created, mod := "", time.Time{}
+			if meta != nil {
+				created = meta.Created
+			}
+			if _, at, err := h.sounds.store.find(m.Name(), s.Name); err == nil {
+				if fi, err := os.Stat(at); err == nil {
+					mod = fi.ModTime()
+				}
+			}
+			if old(created, mod) {
+				add(heldSound(m.Name(), stateHash(state)))
+			}
+		}
+	}
+	if h.dataDir != "" {
+		files, _ := filepath.Glob(filepath.Join(h.dataDir, "stacks", "*.json"))
+		for _, f := range files {
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				continue
+			}
+			var doc struct {
+				MadeOn map[string]string `json:"made_on"`
+				Taken  string            `json:"taken"`
+			}
+			if json.Unmarshal(raw, &doc) == nil && doc.MadeOn["by"] == "" && doc.Taken != "" && old(doc.Taken, time.Time{}) {
+				add(heldStack(raw))
+			}
+		}
+		if b, err := json.Marshal(list); err == nil {
+			writeFileAtomic(p, b) //nolint:errcheck
+		}
+	}
+	originHolds[h.dataDir] = held
+	return held[sum]
 }
 
 // moduleOwnPreset: that preset in the player's folder is one its module wrote there itself (modpresets.go)
@@ -529,13 +736,13 @@ func (h *Host) moduleOwnPreset(module, name string) bool {
 
 // savedOver: the notes of a preset of the player's that is saved over in Pung: saved here now, and what it was
 // before stays said (a file that was brought in is not made by being saved over)
-func (h *Host) savedOver(module string, cur *soundRef, meta *pungMeta) *pungMeta {
+func (h *Host) savedOver(d *device, meta *pungMeta) *pungMeta {
 	if meta == nil {
 		meta = &pungMeta{}
 	}
 	// (asked of every save: a sound that leaned on a file of its player's still descends from it when the state
 	// saved now names that file no more - Vivace files a carried sound under another name on the next Pung)
-	brought, onNet := h.lineage(module, cur)
+	brought, onNet := h.deviceLineage(d)
 	if meta.Brought == "" {
 		meta.Brought = brought
 	}
@@ -568,19 +775,61 @@ func (h *Host) broughtIn(meta *pungMeta) *pungMeta {
 //go:embed own-banks.json
 var ownBanksJSON []byte
 
-// ownBanks: for each instrument that takes files of its player's, the banks it ships itself (scripts/own-banks.py)
-var ownBanks = func() map[string][]string {
-	m := map[string][]string{}
+// ownBanks: for each instrument that takes files of its player's, the banks it ships itself, and the checksums of
+// the file each has been (none: the bank is in the program). scripts/own-banks.py
+var ownBanks = func() map[string]map[string][]string {
+	m := map[string]map[string][]string{}
 	json.Unmarshal(ownBanksJSON, &m) //nolint:errcheck
 	return m
 }()
 
-// ownBank: that bank of that instrument is the instrument's own. An instrument the list does not know, where it
-// takes files of its player's, has no bank known as its own.
-func ownBank(module, bank string) bool {
-	for _, b := range ownBanks[module] {
-		if strings.EqualFold(strings.TrimSpace(b), strings.TrimSpace(bank)) {
-			return true
+// ownBank: that bank of that instrument is the instrument's own: it has the name of one, and no file of its player's
+// here has that name too (a bank is called after its file: a player's Bass.syx is a bank "Bass" beside Sextant's own).
+// An instrument the list does not know, where it takes files of its player's, has no bank known as its own.
+// dir: where it is installed ("": not here).
+func ownBank(dir string, specs []assetSpec, module, bank string) bool {
+	known := false
+	for b := range ownBanks[module] {
+		known = known || strings.EqualFold(b, strings.TrimSpace(bank))
+	}
+	if !known || dir == "" {
+		return known
+	}
+	for _, a := range specs {
+		p := strings.Trim(filepath.ToSlash(a.Path), "/")
+		if codeFolder(a) || p == "" || p == "." {
+			continue
+		}
+		files, _ := os.ReadDir(filepath.Join(dir, filepath.FromSlash(p)))
+		for _, f := range files {
+			stem := f.Name()
+			if !f.IsDir() {
+				stem = strings.TrimSuffix(stem, filepath.Ext(stem))
+			}
+			if strings.EqualFold(strings.TrimSpace(stem), strings.TrimSpace(bank)) && !ownBankFile(module, filepath.Join(dir, filepath.FromSlash(p), f.Name())) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// ownBankFile: that file is a bank the instrument ships, by what is in it
+func ownBankFile(module, path string) bool {
+	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	for b, sums := range ownBanks[module] {
+		if !strings.EqualFold(b, stem) || len(sums) == 0 {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return false
+		}
+		have := sha256.Sum256(raw)
+		for _, s := range sums {
+			if s == hex.EncodeToString(have[:]) {
+				return true
+			}
 		}
 	}
 	return false

@@ -31,6 +31,7 @@ func newMoveForTest(t *testing.T) *moveForTest {
 		"assets":[{"path":"presets","extensions":[".vital"],"optional":true}]}`)
 	m.write("modules/sound_generators/dexed/module.json", `{"id":"dexed","name":"Dexed","assets":[{"path":"banks","extensions":[".syx"],"optional":true}]}`)
 	m.write("modules/sound_generators/dexed/banks/Dexed_01.syx", "its own")
+	shipIt(t, "dexed", "Dexed_01", "its own")
 	h.originSince()
 	m.w = h.moveWitnessFor(home)
 	return m

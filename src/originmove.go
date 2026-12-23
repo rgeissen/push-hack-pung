@@ -107,7 +107,7 @@ func (h *Host) witnessSaves(home string, stop <-chan struct{}) {
 	if w == nil {
 		return
 	}
-	h.originSince() // (the rule is known from the first moment, whatever is saved after)
+	h.originHeld("") // (the rule is known from the first moment, and what was here before it)
 	t := time.NewTicker(witnessEvery)
 	defer t.Stop()
 	for {
@@ -616,7 +616,7 @@ func holdsPlayersFiles(dir, module string) bool {
 				continue
 			}
 			if f.IsDir() {
-				if inside, _ := os.ReadDir(filepath.Join(dir, filepath.FromSlash(p), n)); len(inside) > 0 && !ownBank(module, n) {
+				if inside, _ := os.ReadDir(filepath.Join(dir, filepath.FromSlash(p), n)); len(inside) > 0 {
 					return true // (a folder of the player's: a bank)
 				}
 				continue
@@ -625,7 +625,7 @@ func holdsPlayersFiles(dir, module string) bool {
 			for _, e := range a.Extensions {
 				fits = fits || strings.HasSuffix(strings.ToLower(n), strings.ToLower(e))
 			}
-			if fits && !ownBank(module, strings.TrimSuffix(n, filepath.Ext(n))) {
+			if fits && !ownBankFile(module, filepath.Join(dir, filepath.FromSlash(p), n)) {
 				return true
 			}
 		}

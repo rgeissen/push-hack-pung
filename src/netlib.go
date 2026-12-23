@@ -158,6 +158,7 @@ type libFact struct {
 	Created    string `json:"created,omitempty"`
 	Net        bool   `json:"net,omitempty"`
 	TakenSound string `json:"taken_sound,omitempty"`
+	Sum        string `json:"sum,omitempty"` // what it holds, as originHeld knows it
 }
 
 type sumCache struct {
@@ -185,7 +186,7 @@ func newSumCache(path string) *sumCache {
 // reading decides (2: a copy taken from the network is not an item, on any
 // of its player's Pungs) changes it, or a file read before keeps the old
 // verdict for as long as it does not move.
-const sumsVersion = "v4|" // (4: where a preset came from, origin.go)
+const sumsVersion = "v5|" // (4: where a preset came from, origin.go; 5: what was here before the rule, by what it holds)
 
 func sumKey(path string, size int64, mod time.Time) string {
 	return fmt.Sprintf("%s%s|%d|%d", sumsVersion, path, size, mod.UnixNano())
@@ -600,7 +601,7 @@ func (n *network) readPresetAs(path, module, sharer string, held bool) (netItem,
 		}
 		of := factsOfPreset(module, n.h.playerSpecs(module), s.Pung, s.State)
 		return libFact{Name: s.Name, Tags: cleanTags(mine), By: by, Copy: copyOf, Sound: sound, TakenSound: taken,
-			Home: of.Home, MadeBy: of.MadeBy, Created: of.Created, Net: of.Net}, nil
+			Home: of.Home, MadeBy: of.MadeBy, Created: of.Created, Net: of.Net, Sum: of.Sum}, nil
 	})
 	if err != nil {
 		return netItem{copyOf: f.Copy, takenSound: f.TakenSound}, err
@@ -609,7 +610,7 @@ func (n *network) readPresetAs(path, module, sharer string, held bool) (netItem,
 	// or leans on a file of its player's, stays with them and their own deployments. pung.live's seeder offers what
 	// it holds: that was brought in for its maker, with their word.
 	if !held && !n.seeder() {
-		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path)}, fi.ModTime()); why != "" {
+		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path), Sum: f.Sum}, fi.ModTime()); why != "" {
 			return netItem{copyOf: f.Copy, takenSound: f.TakenSound}, errStaysHome
 		}
 	}
@@ -659,7 +660,7 @@ func (n *network) readStackAs(path string, held bool) (netItem, error) {
 			name = strings.TrimSuffix(filepath.Base(path), ".json")
 		}
 		of := factsOfStack(raw, n.h.playerSpecs)
-		return libFact{Name: name, Mods: mods, Home: of.Home, MadeBy: of.MadeBy, Created: of.Created}, nil
+		return libFact{Name: name, Mods: mods, Home: of.Home, MadeBy: of.MadeBy, Created: of.Created, Sum: of.Sum}, nil
 	})
 	if err != nil {
 		return netItem{copyOf: f.Copy}, err
@@ -669,7 +670,7 @@ func (n *network) readStackAs(path string, held bool) (netItem, error) {
 	if !held && !n.seeder() {
 		// (a copy taken before copies said so themselves is known by the list of what was taken here: changed
 		// since, it is built on the network as any other)
-		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path)}, fi.ModTime()); why != "" {
+		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path), Sum: f.Sum}, fi.ModTime()); why != "" {
 			return netItem{copyOf: f.Copy}, errStaysHome
 		}
 	}

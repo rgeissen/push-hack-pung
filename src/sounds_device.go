@@ -51,8 +51,9 @@ func newSoundLib(h *Host, presetsDir string, quirkDirs ...string) *soundLib {
 // devSounds: one device's sound, and the browser's audition.
 type devSounds struct {
 	mu       sync.Mutex
-	current  *soundRef // the sound it is, as last kept or saved
-	hash     string    // the state's hash when it became that sound ("" unknown)
+	current  *soundRef     // the sound it is, as last kept or saved
+	hash     string        // the state's hash when it became that sound ("" unknown)
+	lineage  *soundLineage // what that sound descends from, as it was then (origin.go); outlives current
 	browsing bool
 	snapshot string    // the state when the browser opened: what Cancel restores
 	target   *soundRef // the latest audition asked for
@@ -509,9 +510,54 @@ func (lib *soundLib) becomes(d *device, r soundRef) {
 	if st, err := lib.state(d); err == nil {
 		h = stateHash(st)
 	}
+	lin := &soundLineage{}
+	if lib.h != nil {
+		lin.Brought, lin.Net = lib.h.lineage(d.c.module, &r)
+		if takesFiles(lib.h.playerSpecs(d.c.module)) {
+			_, lin.At = soundPlace(lib, d)
+		}
+	}
 	d.snd.mu.Lock()
-	d.snd.current, d.snd.hash = &r, h
+	d.snd.current, d.snd.hash, d.snd.lineage = &r, h, lin
 	d.snd.mu.Unlock()
+}
+
+// place: the bank the device's instrument stands in, and that with the sound's number ("": it does not say)
+func (lib *soundLib) place(d *device) (bank, at string) {
+	pl, ok := lib.activeList(d, lib.meta(d))
+	if !ok {
+		return "", ""
+	}
+	get, index := lib.getter(d), -1
+	if v, ok := get(pl.List); ok {
+		if i, ok := pl.currentIndex(v); ok {
+			index = i
+		}
+	}
+	if pl.BankItems != "" && !pl.Jump {
+		rows, _ := get(pl.BankItems)
+		v, _ := get(pl.BankSelect)
+		if i, ok := (presetList{}).currentIndex(v); ok {
+			for _, r := range parseBankRows(rows) {
+				if r.Index == i {
+					bank = r.Name
+				}
+			}
+		}
+	}
+	if bank == "" {
+		key := pl.BankName
+		if key == "" {
+			key = "bank_name" // (as in factory)
+		}
+		if v, ok := get(key); ok && !isSentinelName(v) {
+			bank = strings.TrimSpace(v)
+		}
+	}
+	if bank == "" && index < 0 {
+		return "", ""
+	}
+	return bank, fmt.Sprintf("%s|%d", bank, index)
 }
 
 // Cancel ends browsing and puts back the sound from before it.
@@ -571,7 +617,7 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 	}
 	// saved here, by its player: and whether what it was saved from was brought in or came from the network (origin.go)
 	meta.Made = lib.h.madeHere()
-	meta.Brought, meta.OnNet = lib.h.lineage(d.c.module, from)
+	meta.Brought, meta.OnNet = lib.h.deviceLineage(d)
 	// a sound saved from one its player keeps for their own Pungs is kept the same way: what is made of a thing
 	// that was held back is not given to everybody by being saved under another name (keepfor.go)
 	if from != nil && from.Source == "user" {
@@ -613,7 +659,7 @@ func (lib *soundLib) Save(d *device) error {
 		return err
 	}
 	_, meta, _ := lib.store.Read(d.c.module, cur.Name)
-	meta = lib.h.savedOver(d.c.module, cur, meta) // (origin.go)
+	meta = lib.h.savedOver(d, meta) // (origin.go)
 	if err := lib.store.Save(d.c.module, cur.Name, st, meta); err != nil {
 		lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 		return err
