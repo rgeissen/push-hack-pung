@@ -1732,6 +1732,11 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
   only 0.20.0 and later read it) and `ui`, frozen as it was on 2026-12-22 (`scripts/catalog-ui-before-0.20.json`), for those
   before. **`scripts/catalog-ui.py` refuses** a screen file that calls what its `MIN` (an own instrument's `min_pung`) does
   not have, read from that release's tag: raise it with the release that adds the call.
+- **A package that is out keeps its bytes and its name** (`scripts/published.py`, from 0.20.1): Cloudflare hands out a name's bytes for
+  four hours, and every Mac, PC and Arm package names the commit it was packed from, so each release gave every package new
+  bytes under an old name. `scripts/publish-catalog.sh` keeps what it published in `build/published/<platform>/`, and packaging
+  gives an unchanged instrument exactly that file; changed bytes get a name of their own. After a catalog published from another
+  tree, bring that folder up to what pung.live serves before packaging. `python3 scripts/published_test.py`.
 - **The pack key.** A served pack is taken only when signed with Pung's pack key: the public half is in
   `modpack.go`, the private one is the owner's (`~/.config/pung/pack-signing.key`, `scripts/packsign`), in no
   repository and no backup of this one. **Never make a new key**: every Pung in the world would refuse the
