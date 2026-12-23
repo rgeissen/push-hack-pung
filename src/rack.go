@@ -49,6 +49,8 @@ type rackDevice struct {
 	// Carried: the sound a stack brought for it (stacks.go, stackModule):
 	// given once, behind the state, when the device is made
 	Carried json.RawMessage `json:"carried,omitempty"`
+	// adopting: it is still taking the state it had (makeLocked): what it holds meanwhile is no one's
+	adopting atomic.Bool
 }
 
 type rackChain struct {
@@ -166,6 +168,7 @@ func (r *rack) watchAudio() {
 		time.Sleep(time.Second)
 		r.mu.Lock()
 		r.restTick(time.Now())
+		r.keepTick(time.Now())
 		if r.on && !r.trying && !audioRunning() && audioLost() && !audioOpening.Load() {
 			audioStop() // (its thread ended by itself: joined, so the next start is clean)
 			r.err = "the audio device went away: the rack plays again when it is back, or choose another device"
@@ -375,9 +378,56 @@ func (r *rack) writeLocked() {
 	}
 }
 
+// keepTick: a sound changed on a device of the rack (a knob, a switch, another sound; not the rack's own shape, which
+// saves by itself) is in the file once it has been quiet for keepQuiet, as a Live device's is (keptstate.go). Until
+// 0.20.0 it was not: a knob turned in the Rack was back where it had been at the next start, unless something else of the
+// rack was changed after it (found 2026-12-22 by updating a Pung with a rack). Caller holds the lock.
+func (r *rack) keepTick(now time.Time) {
+	due := false
+	look := func(rd *rackDevice) {
+		if rd.d == nil || rd.adopting.Load() {
+			return
+		}
+		if rd.d.s != nil && rd.d.s.dirty.Swap(false) { // written through Slot.Set
+			rd.d.changedAt.Store(now.UnixNano())
+		}
+		if at := rd.d.changedAt.Load(); at != 0 && now.Sub(time.Unix(0, at)) >= keepQuiet {
+			due = rd.d.changedAt.CompareAndSwap(at, 0) || due
+		}
+	}
+	for _, c := range r.chains {
+		for _, rd := range c.Devices {
+			look(rd)
+		}
+	}
+	for _, rd := range r.master {
+		look(rd)
+	}
+	if due {
+		r.saveSoon()
+	}
+}
+
+// keepNow: Pung is ending: the rack as it sounds, whatever was changed a moment ago
+func (r *rack) keepNow() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range append([]*rackChain{{Devices: r.master}}, r.chains...) {
+		for _, rd := range c.Devices {
+			if rd.d != nil {
+				r.writeLocked()
+				return
+			}
+		}
+	}
+}
+
 // keep: what a device holds now, for the file (and for the next start).
 func (rd *rackDevice) keep() {
-	if rd.d == nil {
+	if rd.d == nil || rd.adopting.Load() { // (still taking the state it had: that one is the one to keep)
 		return
 	}
 	if st, err := rd.d.State(); err == nil && st != "" {
@@ -619,10 +669,12 @@ func (r *rack) makeLocked(rd *rackDevice) error {
 	if len(rd.State) > 0 {
 		st, carried := string(rd.State), string(rd.Carried)
 		rd.Carried = nil
+		rd.adopting.Store(true)
 		go func() { // a state is a module load: never on the caller's way
 			// adopt, not SetState: no host gave this state, so the values a
 			// host would send a moment later are not held off and the states
 			// kept for Live's devices are not looked in (devices.go, adopt)
+			defer rd.adopting.Store(false)
 			if err := d.adopt(st, false); err != nil {
 				log.Printf("rack: %s did not take its state: %v", rd.Module, err)
 				return

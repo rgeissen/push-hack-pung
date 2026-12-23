@@ -438,3 +438,38 @@ func TestRackKeepsTheKeysStruckWhateverTheZones(t *testing.T) {
 	rtMidi(0, off(96))
 	blockRT()
 }
+
+// A knob turned on a device of the rack is in the rack's file once it has been quiet for a moment, with nothing else of the
+// rack changed (0.19.0 lost it at the next start); not while it is still turned, and not while the device is still taking
+// the state it had.
+func TestATurnedKnobIsKeptWithTheRack(t *testing.T) {
+	rd := &rackDevice{ID: 2, Module: "braids", Kind: "instrument", d: &device{}}
+	r := &rack{dir: t.TempDir(), chains: []*rackChain{{ID: 1, Devices: []*rackDevice{rd}}}}
+	r.saving = true // (a write is under way already: saveSoon then only says when)
+	due := func(at time.Time) bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.saveAt = time.Time{}
+		r.keepTick(at)
+		return !r.saveAt.IsZero()
+	}
+	now := time.Now()
+	if due(now) {
+		t.Fatal("nothing was turned, and the rack is written")
+	}
+	rd.d.touch()
+	if due(now.Add(keepQuiet / 2)) {
+		t.Fatal("written while the knob is still turned")
+	}
+	rd.adopting.Store(true)
+	if due(now.Add(2 * keepQuiet)) {
+		t.Fatal("written while the device is still taking its state")
+	}
+	rd.adopting.Store(false)
+	if !due(now.Add(2 * keepQuiet)) {
+		t.Fatal("a turned knob is not kept")
+	}
+	if due(now.Add(3 * keepQuiet)) {
+		t.Fatal("written again with nothing turned since")
+	}
+}
