@@ -194,3 +194,8 @@ before the owner's Google Play account is open**, and the page says that the tes
   record belongs to the Pung that made it, and old ones make a first start probe for minutes). On the emulator: ready with 143
   instruments seconds after the first start, Braids chosen and a key held, Setup, twice stopped by force and back in 0.7 s with
   its rack; no crash.
+- **Built again for 0.21.0** (2026-12-23): `Pung-play.aab`, build number 1 (none was ever uploaded), with Save in one press, the second-window
+  fix (8602ffa) and no DX7 file in it. In the emulator (Android 15), the debug build: a start in 1.6 s, 143 instruments, eleven played by
+  the meter (Nodal Red and OsTIrus silent, without firmware), **Forge added, played and removed ten times** in one process, a sound
+  saved by a tap; the signed one (sha256 d337f34a748d8c43e14539aadea9ca6ac704f18ea2e58fa364fe463a61fe083c after the names stood whole): a start in 4.2 s, a second window put in its place, no crash. 19 screen tests. Not on a phone.
+  The files of 2026-12-22 and of 2026-12-23, 08:25, are not to be uploaded.

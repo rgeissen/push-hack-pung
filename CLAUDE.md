@@ -77,6 +77,12 @@ What a fresh clone does not bring, and how it is put in place. `docs/PUNG-WINDOW
 - **Claude's working notes** (decisions, lessons, who decided what, what is owed) are copied into the
   private repository, `site/docs/claude-memory/`; a session on a new machine copies them into its own
   memory folder first. They were the Mac's as of 2026-12-04.
+- **On the owner's Mac the two large trees are on the external drive** (since 2026-12-23): `pung-release` and `pung-common` are
+  `/Volumes/Lexar/Pung/<tree>`, with links at their old places and links to their neighbours beside them. Start a build from the
+  real path: Docker gets `$PWD`, and neither a linked tree nor a linked `build/` is there in its machine. The drive is not
+  encrypted: no key and no firmware goes there.
+- **Look at `uptime` before believing a timed check** (2026-12-23): with a load of 500 from another session's run, Apple's
+  accessibility audit gave up, the simulator did not start and blocks came late; each passed on a quiet machine.
 - **Scratch is gone**: a note here that names "the scratch X" means a file in a temporary folder on the Mac;
   the method is in the note, the file is not kept. What is said about this Mac (LuLu, Live's folders under
   `~/Library`, the Air's User Library in SynologyDrive) is the Mac's, not Windows'.
