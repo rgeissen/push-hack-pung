@@ -23,7 +23,7 @@ func testBrowser() (*surface, *sbState) {
 	names["5"] = "Pop Piano 3"
 	var banks []bankRow
 	for i := 0; i < 14; i++ {
-		banks = append(banks, bankRow{Index: i, Name: fmt.Sprintf("%02d Orchestral Expansion Card Number %d", i, i)})
+		banks = append(banks, bankRow{Index: i, Name: fmt.Sprintf("%02d Orchestral Expansion Card Number %d", i, i), Count: 100 + i})
 	}
 	f := &factoryView{Mode: "patch", Count: 4133, Index: 5, Name: "Pop Piano 3", Bank: banks[3].Name, Banks: banks, BankAt: 3, Names: names}
 	v := soundsView{Module: "minijv", Factory: f, HasState: true, Edited: true,
@@ -179,7 +179,7 @@ func TestNameEditor(t *testing.T) {
 // Push's own browser: press goes down (on a sound: loads), nudge left goes
 // back up, turning moves within the level; a source without banks has none
 func TestBankIndexByContainedName(t *testing.T) {
-	f := &factoryView{Bank: "Preset A", BankAt: -1, Banks: []bankRow{{0, "Factory (Preset A)"}, {1, "01 Pop"}}}
+	f := &factoryView{Bank: "Preset A", BankAt: -1, Banks: []bankRow{{Index: 0, Name: "Factory (Preset A)"}, {Index: 1, Name: "01 Pop"}}}
 	if bankIndex(f) != 0 {
 		t.Fatal("Mini-JV names its bank Preset A and lists it as Factory (Preset A)")
 	}

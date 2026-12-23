@@ -988,6 +988,50 @@ final class RackUITests: XCTestCase {
         XCTAssertGreaterThan(apart(found, seen()), 0.004, "a tap on the sound the list stood on did not hear it")
     }
 
+    /// Sextant's sounds, bank by bank, as the owner went through them on 2026-12-22 ("the sound browser is still
+    /// inconsistent"): each bank shows its own sounds whatever was open before it, and a sound heard stays the one the foot
+    /// speaks of while another bank is looked into (src/sounds_banks.go; the pictures are for the eye)
+    func testEachBankShowsItsOwnSounds() throws {
+        let newChain = app.buttons["New chain"]
+        XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        newChain.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+        search.tap()
+        search.typeText("Sextant")
+        let one = app.descendants(matching: .any)["rack.add.sextant"].firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 20), "Sextant is not offered")
+        one.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 60), "no panel for the new chain")
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Waking Sextant…"])
+        waitForExpectations(timeout: 90)
+        sleep(8) // (its banks are read a few seconds after it is there)
+        app.segmentedControls.containing(.button, identifier: "Panel").firstMatch.buttons["Sounds"].tap()
+        sleep(4)
+        let strip = stripOf("Sextant")
+        let k = strip.frame.width / 960
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            strip.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x * k, dy: y * k))
+        }
+        func seen() -> [UInt8] { pixels(strip.screenshot().image) }
+        func bank(_ row: Int) { at(210, 26 + 21.8 * CGFloat(row) + 10).tap(); sleep(2) }
+        shot("banks 0 opened on Keys")
+        let keys = seen()
+        bank(4)             // Leads: the list moves so that it stays in view
+        shot("banks 1 Leads")
+        let leads = seen()
+        XCTAssertGreaterThan(apart(keys, leads), 0.01, "Leads shows what Keys shows")
+        at(400, 56).tap()   // its first sound, heard
+        sleep(3)
+        shot("banks 2 a lead heard")
+        bank(1); bank(1); bank(0)   // back up through the banks
+        shot("banks 3 another bank while it is heard")
+        at(400, 56).tap()
+        sleep(3)
+        shot("banks 4 a sound of that bank heard")
+        XCTAssertGreaterThan(apart(leads, seen()), 0.01, "the bank shows what Leads showed")
+    }
+
     /// the iPad's own deployment site: the sections of Pung's own page, as every Pung has them, beside the Rack; Setup's
     /// Sharing offers the app's own sign-in (docs/PUNG-IOS.md, 5a)
     func testTheIPadsOwnSite() throws {

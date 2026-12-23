@@ -232,6 +232,8 @@ func bankChooser(levels map[string]map[string]any, name string, lv map[string]an
 type bankRow struct {
 	Index int    `json:"index"`
 	Name  string `json:"name"`
+	Count int    `json:"count"`           // how many it holds (-1: not known yet)
+	Known bool   `json:"known,omitempty"` // its sounds can be shown without asking the instrument (sounds_banks.go)
 }
 
 // parseBankRows reads an items_param answer: rows {index,label|name} or
@@ -245,9 +247,9 @@ func parseBankRows(raw string) []bankRow {
 	for i, x := range list {
 		switch t := x.(type) {
 		case string:
-			out = append(out, bankRow{Index: i, Name: t})
+			out = append(out, bankRow{Index: i, Name: t, Count: -1})
 		case map[string]any:
-			r := bankRow{Index: i, Name: str(t["label"])}
+			r := bankRow{Index: i, Name: str(t["label"]), Count: -1}
 			if r.Name == "" {
 				r.Name = str(t["name"])
 			}

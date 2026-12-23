@@ -541,6 +541,9 @@ type soundIndex struct {
 	Tags       map[string][]string          `json:"tags,omitempty"`     // "factory:<bank>:<index>" -> the player's tags ("user:<name>": an older Pung's, read once)
 	NotTags    map[string][]string          `json:"not_tags,omitempty"` // "factory:<bank>:<index>" -> suggestions the player took off
 	Names      map[string]map[string]string `json:"names,omitempty"`    // "factory/<bank>" -> index -> name
+	// how many sounds a bank of the instrument's holds, and where a category of one long list begins: the same keys (sounds_banks.go)
+	Counts map[string]int `json:"counts,omitempty"`
+	Starts map[string]int `json:"starts,omitempty"`
 }
 
 // ---- the player's own banks ------------------------------------------------

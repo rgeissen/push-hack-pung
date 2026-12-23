@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,12 @@ type soundLib struct {
 	// scouted: a list a hidden instance walks or walked (scout.go): when it
 	// was last tried, and how often
 	scouted map[string]scoutTry
+	// trusted: a list whose names, as the module says them, were right for the sound it had (module|mode); surveyed: a
+	// list's banks a hidden instance read, or reads (sounds_banks.go)
+	trusted  map[string]bool
+	surveyed map[string]surveyTry
+	// stub: an instrument of the tests', in place of a device's own (sounds_banks_test.go)
+	stub *soundStub
 	// onNames: a list's names arrived (read in the background)
 	onNames func(d *device)
 	// racks: user sounds as racks in Push's browser (sounds_racks.go); nil: none
@@ -62,12 +69,17 @@ type devSounds struct {
 	lastErr  string
 	loading  *soundRef          // the sound being loaded now (the Push's screen says so)
 	stopLoad context.CancelFunc // ends a network sound's fetch in flight (Cancel)
+	stand    soundStand         // the factory sound it has, and of which bank (sounds_banks.go)
+	bankMu   sync.Mutex         // a bank and the sound of it are one thing: nobody chooses another in between
 }
 
 // errNotLoaded: a load for a browse that ended (Cancel, another browse) before it landed
 var errNotLoaded = errors.New("the browse it was for has ended")
 
 func (lib *soundLib) meta(d *device) *compMeta {
+	if lib.stub != nil {
+		return nil
+	}
 	m, ok := findModule(lib.h.modulesDir, d.c.module)
 	if !ok {
 		return nil
@@ -79,6 +91,9 @@ func (lib *soundLib) meta(d *device) *compMeta {
 // activeList: the factory list the device shows now (its mode's, for a
 // module with modes), or none.
 func (lib *soundLib) activeList(d *device, cm *compMeta) (presetList, bool) {
+	if lib.stub != nil {
+		return lib.stub.pl, true
+	}
 	lists := factoryLists(cm, lib.quirks[d.c.module])
 	if len(lists) == 0 {
 		return presetList{}, false
@@ -104,7 +119,26 @@ func (lib *soundLib) activeList(d *device, cm *compMeta) (presetList, bool) {
 	return lists[0], true
 }
 
+// soundStub: what a test gives in place of a module: its list, and its keys
+type soundStub struct {
+	pl  presetList
+	get func(string) (string, bool)
+	set func(key, val string)
+}
+
+// put writes one of the module's keys, as chosen on Pung's side
+func (lib *soundLib) put(d *device, key, val string) {
+	if lib.stub != nil {
+		lib.stub.set(key, val)
+		return
+	}
+	d.SetOutside(d.c.component()+":"+key, val)
+}
+
 func (lib *soundLib) getter(d *device) func(string) (string, bool) {
+	if lib.stub != nil {
+		return lib.stub.get
+	}
 	prefix := d.c.component()
 	return func(k string) (string, bool) { return d.s.Get(prefix + ":" + k) }
 }
@@ -120,51 +154,33 @@ type factoryView struct {
 	BankAt   int               `json:"bank_index"` // the chooser's row, -1 none
 	Names    map[string]string `json:"names,omitempty"`
 	AllNamed bool              `json:"all_named,omitempty"` // every name is known up front
+	Total    int               `json:"total"`               // how many sounds in all its banks (-1: not known yet)
+
+	// what is known of every bank, the bank the device's sound is of and its number there, and the part of a long list
+	// that is shown (sounds_banks.go)
+	shelves     map[string]bankShelf
+	jump        bool
+	home        string
+	homeAt      int
+	homeName    string
+	from, shown int
 }
 
 func (lib *soundLib) factory(d *device) (*factoryView, presetList, bool) {
+	d.snd.bankMu.Lock() // (a sound on its way in from another bank: first there, then looked at)
+	defer d.snd.bankMu.Unlock()
+	return lib.factoryNow(d)
+}
+
+// factoryNow: factory, for who holds bankMu
+func (lib *soundLib) factoryNow(d *device) (*factoryView, presetList, bool) {
 	cm := lib.meta(d)
 	pl, ok := lib.activeList(d, cm)
 	if !ok {
 		return nil, pl, false
 	}
-	get := lib.getter(d)
-	fv := &factoryView{Mode: pl.Mode, Count: -1, Index: -1, BankAt: -1}
-	if n, ok := pl.count(get); ok {
-		fv.Count = n
-	}
-	if v, ok := get(pl.List); ok {
-		if i, ok := pl.currentIndex(v); ok {
-			fv.Index = i
-		}
-	}
-	if pl.Name != "" {
-		if v, ok := get(pl.Name); ok && !isSentinelName(v) {
-			fv.Name = strings.TrimSpace(v)
-		}
-	}
-	if pl.BankItems != "" {
-		if raw, ok := get(pl.BankItems); ok {
-			fv.Banks = parseBankRows(raw)
-		}
-		if v, ok := get(pl.BankSelect); ok && !pl.Jump {
-			if i, ok := (presetList{}).currentIndex(v); ok {
-				fv.BankAt = i
-				for _, r := range fv.Banks {
-					if r.Index == i {
-						fv.Bank = r.Name
-					}
-				}
-			}
-		}
-	}
-	bn := pl.BankName
-	if bn == "" {
-		bn = "bank_name" // Schwung's "unified" bank keys (sf2, dexed, obxd, minijv, ...)
-	}
-	if v, ok := get(bn); ok && fv.Bank == "" && !isSentinelName(v) {
-		fv.Bank = strings.TrimSpace(v)
-	}
+	fv := readList(pl, lib.getter(d))
+	fv.homeAt = -1
 	// names: what the module can say, else what Pung has heard
 	if len(pl.Options) > 0 {
 		fv.AllNamed = true
@@ -172,19 +188,138 @@ func (lib *soundLib) factory(d *device) (*factoryView, presetList, bool) {
 		for i, o := range pl.Options {
 			fv.Names[fmt.Sprint(i)] = o
 		}
-	} else {
-		key := lib.listBank(pl, fv)
-		ix := lib.store.Index(d.c.module)
-		if fv.Count > 0 && len(ix.Names[namesKey(key)]) < fv.Count && lib.fillNames(d, pl, fv, key) {
-			ix = lib.store.Index(d.c.module)
-		}
-		fv.Names = ix.Names[namesKey(key)]
-		fv.AllNamed = fv.Count > 0 && len(fv.Names) >= fv.Count
-		if fv.Index >= 0 && fv.Name != "" {
-			lib.learn(d.c.module, key, fv.Index, fv.Name)
+		fv.Total = fv.Count
+		return fv, pl, true
+	}
+	key := lib.listBank(pl, fv)
+	ix := lib.store.Index(d.c.module)
+	at := fv.Index // (the number is of the list the sound is in, which a bank chosen since is not)
+	if pl.banked() {
+		if in, sure := lib.stands(d, fv); !in {
+			fv.Index = -1
+		} else if !sure && len(ix.Names[namesKey(key)]) > 0 && fv.Index >= 0 && fv.Name != "" &&
+			lib.said(d.c.module, key, fv.Count) && ix.nameOf(key, fv.Index) != fv.Name && lib.elsewhere(d, fv.Bank) {
+			fv.Index = -1 // (the first look, at a device whose bank had been turned: the bank's own list says so)
 		}
 	}
+	// (a list in banks is asked of the module once even where every name is known: what an older Pung filed in the wrong
+	// bank goes)
+	if fv.Count > 0 && (len(ix.Names[namesKey(key)]) < fv.Count || pl.banked() && !lib.said(d.c.module, key, fv.Count)) && lib.fillNames(d, pl, fv, key) {
+		ix = lib.store.Index(d.c.module)
+	}
+	fv.Names = ix.Names[namesKey(key)]
+	fv.AllNamed = fv.Count > 0 && len(fv.Names) >= fv.Count
+	if at >= 0 && fv.Index < 0 && fv.Name != "" && fv.Names[fmt.Sprint(at)] == fv.Name {
+		fv.Index = at // (a sound of that number and name is in this bank too: nobody can tell them apart)
+	}
+	if fv.Index >= 0 && fv.Name != "" && !lib.said(d.c.module, key, fv.Count) {
+		lib.learn(d.c.module, key, fv.Index, fv.Name)
+	}
+	if pl.chooser() && fv.Count >= 0 && fv.BankAt >= 0 && fv.Bank != "" {
+		if k := shelfKey(pl.Mode, fv.Bank); ix.setShelf(k, fv.Count, 0) {
+			lib.store.Update(d.c.module, func(ix *soundIndex) { ix.setShelf(k, fv.Count, 0) }) //nolint:errcheck
+		}
+	}
+	fv.shelve(pl, ix)
+	fv.Total = fv.total()
+	d.snd.mu.Lock()
+	trying := d.snd.applied != nil // (what is heard then is not what it has)
+	st := d.snd.stand
+	d.snd.mu.Unlock()
+	if fv.Index >= 0 {
+		fv.home, fv.homeAt = fv.Bank, fv.Index
+	} else if at >= 0 {
+		fv.home, fv.homeAt = st.bank, st.index
+	}
+	if !trying {
+		fv.homeName = fv.Name
+	}
 	return fv, pl, true
+}
+
+// readList: what the module says of its list now. The answers are of one bank: where it went to another meanwhile, they
+// are read again.
+func readList(pl presetList, get func(string) (string, bool)) *factoryView {
+	bankNow := func() string {
+		v := ""
+		if pl.chooser() {
+			v, _ = get(pl.BankSelect)
+		}
+		return v
+	}
+	var fv *factoryView
+	for try := 0; try < 3; try++ {
+		before := bankNow()
+		fv = &factoryView{Mode: pl.Mode, Count: -1, Index: -1, BankAt: -1}
+		if n, ok := pl.count(get); ok {
+			fv.Count = n
+		}
+		if v, ok := get(pl.List); ok {
+			if i, ok := pl.currentIndex(v); ok {
+				fv.Index = i
+			}
+		}
+		if pl.Name != "" {
+			if v, ok := get(pl.Name); ok && !isSentinelName(v) {
+				fv.Name = strings.TrimSpace(v)
+			}
+		}
+		if pl.BankItems != "" {
+			if raw, ok := get(pl.BankItems); ok {
+				fv.Banks = parseBankRows(raw)
+			}
+			if v, ok := get(pl.BankSelect); ok && !pl.Jump {
+				if i, ok := (presetList{}).currentIndex(v); ok {
+					fv.BankAt = i
+					for _, r := range fv.Banks {
+						if r.Index == i {
+							fv.Bank = r.Name
+						}
+					}
+				}
+			}
+		}
+		bn := pl.BankName
+		if bn == "" {
+			bn = "bank_name" // Schwung's "unified" bank keys (sf2, dexed, obxd, minijv, ...)
+		}
+		if v, ok := get(bn); ok && fv.Bank == "" && !isSentinelName(v) {
+			fv.Bank = strings.TrimSpace(v)
+		}
+		if bankNow() == before {
+			break
+		}
+	}
+	return fv
+}
+
+// stands: whether the sound the device has is of the bank it is in now (sounds_banks.go)
+func (lib *soundLib) stands(d *device, fv *factoryView) (in, sure bool) {
+	d.snd.mu.Lock()
+	defer d.snd.mu.Unlock()
+	return d.snd.stand.follow(fv.Bank, fv.Index, fv.Name)
+}
+
+// elsewhere: the bank's own list has another sound where the device's is said to be. What was only taken as given (the
+// first look) is taken back: the sound is of a bank nobody can name. false: it is known to be of this one.
+func (lib *soundLib) elsewhere(d *device, bank string) bool {
+	d.snd.mu.Lock()
+	defer d.snd.mu.Unlock()
+	st := &d.snd.stand
+	if st.set && st.bank == bank && !st.guess {
+		return false
+	}
+	if st.bank == bank {
+		st.bank, st.guess = "", false
+	}
+	return true
+}
+
+// said: the module itself named that list, whole, since Pung started: nothing heard is filed over it
+func (lib *soundLib) said(module, key string, count int) bool {
+	lib.namesMu.Lock()
+	defer lib.namesMu.Unlock()
+	return lib.named[fmt.Sprintf("%s|%s|%d", module, key, count)]
 }
 
 // fillNames asks the module for a list's names without playing a sound,
@@ -192,6 +327,8 @@ func (lib *soundLib) factory(d *device) (*factoryView, presetList, bool) {
 // index), else one read per sound in the background (onNames when done). A
 // module's answer is used only where it names the current sound as the
 // module itself does: a key it does not mean as a name is never trusted.
+// Where the current sound is of another bank there is nothing to compare:
+// then the module must have been right before, or say the same in two ways.
 func (lib *soundLib) fillNames(d *device, pl presetList, fv *factoryView, key string) bool {
 	tag := fmt.Sprintf("%s|%s|%d", d.c.module, key, fv.Count)
 	lib.namesMu.Lock()
@@ -214,24 +351,65 @@ func (lib *soundLib) fillNames(d *device, pl presetList, fv *factoryView, key st
 	agrees := func(name string) bool {
 		return fv.Index < 0 || fv.Name == "" || strings.TrimSpace(name) == fv.Name
 	}
+	list := d.c.module + "|" + pl.Mode
+	lib.namesMu.Lock()
+	trusted := lib.trusted[list]
+	lib.namesMu.Unlock()
+	trust := func() {
+		lib.namesMu.Lock()
+		if lib.trusted == nil {
+			lib.trusted = map[string]bool{}
+		}
+		lib.trusted[list] = true
+		lib.namesMu.Unlock()
+	}
+	// twice: the module names the first and the last sound the same way by their numbers
+	twice := func(names []string) bool {
+		a, ok1 := pl.nameAt(0, get)
+		b, ok2 := pl.nameAt(len(names)-1, get)
+		return ok1 && ok2 && a == strings.TrimSpace(names[0]) && b == strings.TrimSpace(names[len(names)-1])
+	}
 	if pl.Bulk != "" {
 		if raw, ok := get(pl.Bulk); ok {
 			var names []string
-			if json.Unmarshal([]byte(raw), &names) == nil && len(names) == fv.Count &&
-				(fv.Index < 0 || fv.Index >= len(names) || agrees(names[fv.Index])) {
-				lib.storeNames(d.c.module, key, 0, names)
-				mark()
-				return true
+			if json.Unmarshal([]byte(raw), &names) == nil && len(names) == fv.Count && len(names) > 0 {
+				right := fv.Index >= 0 && fv.Index < len(names) && fv.Name != "" && agrees(names[fv.Index])
+				switch {
+				case right:
+					trust()
+				case !pl.banked():
+					right = fv.Index < 0 || fv.Index >= len(names) || agrees(names[fv.Index])
+				case fv.Index < 0 || fv.Name == "": // the sound is of another bank
+					right = trusted || pl.NameAt == "" || twice(names)
+				case trusted || twice(names):
+					right = lib.elsewhere(d, fv.Bank)
+					if right {
+						fv.Index = -1
+					}
+				}
+				if right {
+					lib.storeList(d.c.module, key, names)
+					mark()
+					return true
+				}
 			}
 		}
 	}
-	if pl.NameAt == "" || fv.Index < 0 || fv.Name == "" {
+	known := fv.Index >= 0 && fv.Name != ""
+	if pl.NameAt == "" || (!known && !(pl.banked() && trusted)) {
 		lib.scoutSoon(d, pl, fv, key, tag)
 		return false
 	}
-	if n, ok := pl.nameAt(fv.Index, get); !ok || !agrees(n) {
-		lib.scoutSoon(d, pl, fv, key, tag)
-		return false
+	if known {
+		if n, ok := pl.nameAt(fv.Index, get); !ok || !agrees(n) {
+			if !(ok && trusted && pl.banked() && lib.elsewhere(d, fv.Bank)) {
+				lib.scoutSoon(d, pl, fv, key, tag)
+				return false
+			}
+			fv.Index = -1
+		} else {
+			trust()
+		}
 	}
 	mark()
 	go func() {
@@ -262,8 +440,14 @@ type scoutTry struct {
 // whose current sound is known is walked: that is what the walk is checked
 // against.
 func (lib *soundLib) scoutSoon(d *device, pl presetList, fv *factoryView, key, tag string) {
-	if pl.Name == "" || fv.Count <= 0 || fv.Count > scoutMaxCount || fv.Index < 0 || fv.Name == "" {
+	if pl.Name == "" || fv.Count <= 0 || fv.Count > scoutMaxCount || fv.Name == "" || (fv.Index < 0 && !pl.banked()) {
 		return
+	}
+	if len(lib.store.Index(d.c.module).Names[namesKey(key)]) >= fv.Count {
+		return // (every name is known: a walk has read them)
+	}
+	if lib.readsBanks(d.c.module, pl, fv.Banks) {
+		return // (all its banks are read in one go: surveySoon)
 	}
 	lib.namesMu.Lock()
 	if lib.scouted == nil {
@@ -302,6 +486,13 @@ func (lib *soundLib) storeNames(module, key string, first int, names []string) {
 	})
 }
 
+// storeList: a whole list's names as the module says them, in place of what was kept
+func (lib *soundLib) storeList(module, key string, names []string) {
+	if lib.store.Index(module).setNames(key, names) {
+		lib.store.Update(module, func(ix *soundIndex) { ix.setNames(key, names) }) //nolint:errcheck
+	}
+}
+
 // listBank: the bank a list's names are kept under. A bank chooser's bank
 // changes the list; a bank that is only a name for part of one list (Mini-JV:
 // one list of 4,133 across Preset A, B, ...) does not, and is not part of it.
@@ -323,7 +514,7 @@ func (lib *soundLib) learn(module, bank string, index int, name string) {
 
 // state reads the device's state, refusing a read that did not answer.
 func (lib *soundLib) state(d *device) (string, error) {
-	v, ok := d.s.Get(d.c.component() + ":state")
+	v, ok := lib.getter(d)("state")
 	if !ok {
 		return "", errors.New("the instrument did not give its state")
 	}
@@ -385,7 +576,7 @@ func (lib *soundLib) loadLoop(d *device, gen int) {
 // current one (gen): Cancel, or another browse, after it began and before it landed left it to land all the same, over
 // the sound Cancel had just put back (a network sound takes up to 20 s: the review of 2026-12-09)
 func (lib *soundLib) load(d *device, r soundRef, gen int) error {
-	prefix := d.c.component()
+	get := lib.getter(d)
 	// set: the state put in, under the browse's lock, only while this browse is still the one
 	set := func(key, val string) error {
 		d.snd.mu.Lock()
@@ -393,8 +584,10 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 		if d.snd.gen != gen {
 			return errNotLoaded
 		}
-		d.SetOutside(key, val)
-		d.s.follow.Load().selected(prefix) // a sound may be other controls (follow.go), whatever its list is called
+		lib.put(d, key, val)
+		if d.s != nil {
+			d.s.follow.Load().selected(d.c.component()) // a sound may be other controls (follow.go), whatever its list is called
+		}
 		return nil
 	}
 	switch r.Source {
@@ -406,7 +599,7 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 		if _, path, e := lib.store.find(d.c.module, r.Name); e == nil && lib.h.sleepingFile(path) {
 			return errors.New(whySleeping)
 		}
-		return set(prefix+":state", st)
+		return set("state", st)
 	case "network":
 		// a sound of the open instrument network, played before anything is
 		// decided about it (netsounds.go). Nothing is written to the
@@ -423,30 +616,46 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 		if err != nil {
 			return err
 		}
-		return set(prefix+":state", st)
+		return set("state", st)
 	case "factory":
 		cm := lib.meta(d)
 		pl, ok := lib.activeList(d, cm)
 		if !ok {
 			return errors.New("this module has no factory presets")
 		}
+		d.snd.bankMu.Lock()
+		defer d.snd.bankMu.Unlock()
+		was := ""
+		if v, ok := get(pl.Name); ok {
+			was = strings.TrimSpace(v)
+		}
 		if pl.BankItems != "" && !pl.Jump && r.Bank != "" {
-			fv, _, _ := lib.factory(d)
+			fv, _, _ := lib.factoryNow(d)
 			if fv != nil && fv.Bank != r.Bank {
 				for _, row := range fv.Banks {
 					if row.Name == r.Bank {
-						d.SetOutside(prefix+":"+pl.BankSelect, fmt.Sprint(row.Index))
+						if err := set(pl.BankSelect, fmt.Sprint(row.Index)); err != nil {
+							return err
+						}
 					}
 				}
 			}
 		}
-		if err := set(prefix+":"+pl.List, pl.value(r.Index)); err != nil {
+		if err := set(pl.List, pl.value(r.Index)); err != nil {
 			return err
 		}
 		if pl.Name != "" {
-			if v, ok := d.s.Get(prefix + ":" + pl.Name); ok && !isSentinelName(v) {
-				fv := &factoryView{Bank: r.Bank}
-				lib.learn(d.c.module, lib.listBank(pl, fv), r.Index, v)
+			if v, ok := get(pl.Name); ok && !isSentinelName(v) {
+				v = strings.TrimSpace(v)
+				if pl.banked() {
+					d.snd.mu.Lock()
+					d.snd.stand = soundStand{set: true, bank: r.Bank, index: r.Index, name: v}
+					d.snd.mu.Unlock()
+				}
+				// (still the name of the sound before: it may not be in yet, and is not this one's)
+				if fv := (&factoryView{Bank: r.Bank}); v != was || !pl.banked() {
+					lib.learn(d.c.module, lib.listBank(pl, fv), r.Index, v)
+				}
 			}
 		}
 		return nil
@@ -529,7 +738,7 @@ func (lib *soundLib) Cancel(d *device) {
 	}
 	d.snd.mu.Unlock()
 	if was && tried && snap != "" {
-		d.SetOutside(d.c.component()+":state", snap)
+		lib.put(d, "state", snap)
 	}
 }
 
@@ -624,12 +833,17 @@ func (lib *soundLib) Save(d *device) error {
 }
 
 // Edited: the device's state is no longer the sound it became.
+// While another is tried, what counts is the state it is left in, which leaving brings back.
 func (lib *soundLib) Edited(d *device) bool {
 	d.snd.mu.Lock()
 	h, cur := d.snd.hash, d.snd.current
+	snap, tried := d.snd.snapshot, d.snd.browsing && (d.snd.applied != nil || d.snd.loading != nil)
 	d.snd.mu.Unlock()
 	if cur == nil || h == "" {
 		return false
+	}
+	if tried && snap != "" {
+		return stateHash(snap) != h
 	}
 	st, err := lib.state(d)
 	return err == nil && stateHash(st) != h
@@ -701,7 +915,37 @@ func (lib *soundLib) SetBank(d *device, index int) error {
 	if !ok || pl.BankSelect == "" {
 		return errors.New("this module's presets have no banks")
 	}
-	d.SetOutside(d.c.component()+":"+pl.BankSelect, fmt.Sprint(index))
+	d.snd.bankMu.Lock()
+	defer d.snd.bankMu.Unlock()
+	get := lib.getter(d)
+	same := func(a, b *factoryView) bool { return a.Index == b.Index && a.Name == b.Name }
+	was, wasEdited := readList(pl, get), lib.Edited(d)
+	lib.put(d, pl.BankSelect, fmt.Sprint(index))
+	now := readList(pl, get)
+	for i := 0; i < 10 && same(was, now); i++ {
+		time.Sleep(20 * time.Millisecond)
+		now = readList(pl, get)
+	}
+	switch {
+	case !same(was, now) && now.Index >= 0:
+		// the module loads the bank's first sound with it: that is heard now, and leaving the browser brings back the one
+		// from before, as with any sound tried
+		d.snd.mu.Lock()
+		if d.snd.browsing {
+			r := soundRef{Source: "factory", Bank: now.Bank, Index: now.Index, Name: now.Name}
+			d.snd.target, d.snd.applied = &r, &r
+		}
+		d.snd.mu.Unlock()
+	case same(was, now) && !wasEdited:
+		// the sound stayed: a state that says which bank is open is not a sound that was edited
+		if st, err := lib.state(d); err == nil {
+			d.snd.mu.Lock()
+			if d.snd.hash != "" {
+				d.snd.hash = stateHash(st)
+			}
+			d.snd.mu.Unlock()
+		}
+	}
 	return nil
 }
 
@@ -855,7 +1099,11 @@ type userBankRow struct {
 
 func (lib *soundLib) View(d *device) soundsView {
 	v := soundsView{Module: d.c.module, User: []userRow{}}
-	v.Factory, _, _ = lib.factory(d)
+	fv, pl, ok := lib.factory(d)
+	if ok {
+		v.Factory = fv
+		lib.surveySoon(d, pl, fv, false)
+	}
 	_, err := lib.state(d)
 	v.HasState = err == nil
 	ix := lib.store.Index(d.c.module)
@@ -921,10 +1169,30 @@ func (lib *soundLib) routes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "sounds": lib.View(d)})
 	}
+	// ?bank=<index>: with it the list of a bank the device is not in ("shelf"; none where it is not known: then the bank
+	// must be chosen on the instrument, .../sounds/bank below)
 	mux.HandleFunc("GET /api/devices/{n}/sounds", func(w http.ResponseWriter, r *http.Request) {
-		if d, ok := dev(w, r); ok {
-			done(w, d, nil)
+		d, ok := dev(w, r)
+		if !ok {
+			return
 		}
+		v := lib.View(d)
+		out := map[string]any{"ok": true, "sounds": v}
+		if f := v.Factory; f != nil {
+			i, err := strconv.Atoi(r.URL.Query().Get("bank"))
+			here := f.category(f.Index) // (a long list's category, where none is asked for: the one its sound is in)
+			for _, b := range f.Banks {
+				if err == nil && b.Index == i || err != nil && here != "" && b.Name == here {
+					if o := v.Factory.at(b.Name); o != nil {
+						if o.shown > 0 {
+							out["from"], out["shown"] = o.from, o.shown
+						}
+						out["shelf"] = o
+					}
+				}
+			}
+		}
+		writeJSON(w, 200, out)
 	})
 	mux.HandleFunc("POST /api/devices/{n}/sounds/browse", func(w http.ResponseWriter, r *http.Request) {
 		if d, ok := dev(w, r); ok {

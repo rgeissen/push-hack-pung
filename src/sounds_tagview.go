@@ -253,7 +253,11 @@ func (sb *sbState) combinedRows() []sbRow {
 	var out []sbRow
 	for _, s := range []int{srcFactory, srcUser, srcNetwork} {
 		sb.source = s
-		for _, r := range sb.buildRows() {
+		rows := sb.buildRows()
+		if s == srcFactory {
+			rows = sb.everyBank(rows)
+		}
+		for _, r := range rows {
 			if r.ref.Source == "network" && r.tag == "HERE" {
 				continue // (the player's own, or taken in: it is in the list as theirs already)
 			}
@@ -262,6 +266,32 @@ func (sb *sbState) combinedRows() []sbRow {
 				r.recent = recent[refKey(r.ref)]
 			}
 			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// everyBank: a search and a filter go through all of the instrument's sounds, whichever bank is open: every bank that is
+// known, or the rows of the open one
+func (sb *sbState) everyBank(rows []sbRow) []sbRow {
+	f := sb.m.v.Factory
+	if f == nil || len(f.shelves) == 0 {
+		return rows
+	}
+	defer func() { sb.m.v.Factory = f }()
+	if f.jump {
+		o := *f
+		o.from, o.shown = 0, 0
+		sb.m.v.Factory = &o
+		return sb.buildRows()
+	}
+	var out []sbRow
+	for _, b := range f.Banks {
+		if b.Name == f.Bank {
+			out = append(out, rows...)
+		} else if o := f.at(b.Name); o != nil {
+			sb.m.v.Factory = o
+			out = append(out, sb.buildRows()...)
 		}
 	}
 	return out

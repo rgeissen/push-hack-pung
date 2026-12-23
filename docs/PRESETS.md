@@ -112,6 +112,9 @@ Save As from such a sound keeps the choice.
 A list with a name key of its own (JE-8086: `patch_name`, `performance_name`) names any row with
 `<name key>:<index>`, and Pung reads every row that way, so its browser shows all names at once.
 
+`counts` and `starts` (`"factory/<mode>|<bank>": 6`) say how many sounds each bank of the instrument's holds, and where a
+category of one long list begins (since 2026-12-23: "Every bank, whole", below).
+
 `names` is what makes the factory list readable: almost no module can name a sound without loading it,
 so Pung **learns names as they are heard** (every browse, jog step and Live automation of the preset knob
 that reports a name) and keeps them. A module that can name any index (`patch_name:N`, `preset_name_N`,
@@ -329,3 +332,27 @@ A **Sounds** section for the selected device, and a **Library** page for all mod
 - Does Live keep a VST3's `ProcessorState` in an `.adg` the way it does in a Set, and does Push load such a
   rack with its state? (Phase 4; measured first.)
 - Program changes: should MIDI program change pick from Favourites? (After phase 3.)
+
+## Every bank, whole (2026-12-23)
+
+The owner, on an iPad with Sextant: "the sound browser is still inconsistent", "I would expect to always see the number of
+sounds in a folder". An instrument tells of one bank at a time, and Pung's browser went by that alone. Since:
+
+- **Looking changes nothing.** A bank opened in the browser is not chosen on the instrument, which hears of a bank with the
+  first sound loaded from it. (Most instruments load a bank's first sound as it is chosen: looking changed what was heard, and
+  leaving did not bring the sound back.)
+- **Every bank says how many sounds it holds**, a player's own banks and the collections too, and Factory how many there are in
+  all. On the Push, in a window, a strip and on Pung's page.
+- **A category of one long list** (Surge, Helm) is a folder like a bank: its own sounds, its own count.
+- **A search and a filter go through every bank**, not the open one.
+- **A name is filed only in the bank its sound is of** (`soundStand`): an instrument that keeps its sound while its bank is
+  changed answers the new bank with the old sound's number and name.
+- **What is heard is said while it is heard**, whichever bank or source is open meanwhile, and the sound one has is "edited"
+  only where it was.
+
+How the banks are read (`src/sounds_banks.go`): the instrument itself, where it answers **`bank_sounds_<row>`** with that bank's
+names as a JSON array, chosen or not (Pung's own instruments in banks do); else a hidden instance walks them once (`scout.go`:
+Dexed's 33 banks in 1 s, Surge's 27 categories in 1.2 s); an emulator is not started a second time for it, so one that does not
+answer the key is asked as before, and a bank's count is known once it was open. **A maker's instrument in banks does well to
+answer `bank_sounds_<row>`**, and must load a bank's first sound when the bank is chosen, as every other does: the list and the
+sound then agree in every host.

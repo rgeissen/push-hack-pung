@@ -2976,6 +2976,17 @@ int get_param_timed(void *instance, const char *key, char *buf, int len) {
         AP("]");
         return off < len ? off : -1;
     }
+    // any bank's sounds, chosen or not: how many, and their names (Pung's browser: src/sounds_banks.go)
+    if (!strncmp(key, "bank_sounds_", 12)) {
+        const int j = atoi(key + 12);
+        if (j < 0 || j >= nb) return -1;
+        const auto &names = in->banks[size_t(j)].names;
+        int off = 0;
+        AP("[");
+        for (size_t k = 0; k < names.size(); k++) AP("%s\"%s\"", k ? "," : "", jesc(names[k]).c_str());
+        AP("]");
+        return off < len ? off : -1;
+    }
     if (!strncmp(key, "preset_name_", 12)) {
         const int k = atoi(key + 12);
         return snprintf(buf, size_t(len), "%s", k >= 0 && k < int(b.names.size()) ? jesc(b.names[size_t(k)]).c_str() : "");

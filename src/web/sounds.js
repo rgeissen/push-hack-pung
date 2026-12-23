@@ -21,6 +21,12 @@
   const refKey = (r) => (r.source === "user" ? "u:" + r.name : `f:${r.bank || ""}:${r.index}`);
   const same = (a, b) => a && b && a.source === b.source && (a.source === "user" ? a.name === b.name : (a.bank || "") === (b.bank || "") && a.index === b.index);
 
+  // lookAt: the instrument's bank that is looked into (its index), and shelf its list, where that is not the one the device
+  // is in (sounds_banks.go: a bank is chosen on the instrument only with a sound of it). null: the device's own. A long
+  // list's category is always a shelf: the list's part that is it.
+  let lookAt = null, shelf = null, part = null;
+  const fac = () => (v ? (shelf || v.factory) : null);
+
   // ubank: which of the player's own banks the User source shows -
   // "" everything, a bank's name, or UNFILED (sounds_store.go)
   let ubank = "";
@@ -33,8 +39,9 @@
     const favs = new Set((v.favourites || []).map(refKey));
     let out = [];
     if (source === "factory" && v.factory) {
-      const f = v.factory, names = f.names || {};
-      for (let i = 0; i < Math.max(0, f.count); i++) {
+      const f = fac(), names = f.names || {};
+      const from = part ? part.from : 0, to = part ? Math.min(f.count, from + part.shown) : f.count;
+      for (let i = from; i < Math.max(0, to); i++) {
         const ref = { source: "factory", bank: f.bank || "", index: i, name: names[i] || "" };
         out.push({ ref, num: i + 1, name: names[i] || "", fav: favs.has(refKey(ref)) });
       }
@@ -59,11 +66,17 @@
   async function load(keepCursor) {
     if (dev < 0) return;
     let r;
-    try { r = await api(`/api/devices/${dev}/sounds`); } catch (e) { return; }
+    const at = dev, look = lookAt;
+    try { r = await api(`/api/devices/${dev}/sounds${look !== null ? "?bank=" + look : ""}`); } catch (e) { return; }
+    if (at !== dev || look !== lookAt) return; // (another device or bank since: its own answer is on its way)
     if (!r.ok) { hide(); return; }
     const first = !v || v.module !== r.sounds.module;
     v = r.sounds;
+    shelf = r.shelf || null;
+    part = shelf && r.shown ? { from: r.from, shown: r.shown } : null;
+    if (!shelf) lookAt = null;
     if (first) {
+      lookAt = null; shelf = null; part = null;
       source = v.factory ? "factory" : "user";
       if (v.current && v.current.source === "user") source = "user";
       filter = ""; $("snd-search").value = "";
@@ -99,14 +112,15 @@
     // the bank. A FACTORY bank is the module's own and is chosen through
     // the module; a USER bank is the player's, made here (sounds_store.go).
     const sel = $("snd-bank");
-    const f = v.factory;
+    const f = fac();
+    const holds = (b) => (b.count >= 0 ? ` (${b.count})` : "");
     const banks = source === "factory" && f && f.banks && f.banks.length ? f.banks : null;
     const mine = source === "user" && (v.banks || []).length ? v.banks : null;
     sel.hidden = !(banks || mine);
     sel.dataset.mine = mine ? "1" : "";
     if (banks) {
       const at = bankIndex(f);
-      sel.innerHTML = banks.map((b, i) => `<option value="${b.index}"${i === at ? " selected" : ""}>${esc(b.name)}</option>`).join("") +
+      sel.innerHTML = banks.map((b, i) => `<option value="${b.index}"${i === at ? " selected" : ""}>${esc(b.name)}${holds(b)}</option>`).join("") +
         (at < 0 ? `<option value="" selected disabled>${esc(f.bank || "Bank")}</option>` : "");
     } else if (mine) {
       sel.innerHTML = `<option value=""${ubank === "" ? " selected" : ""}>All my presets</option>` +
@@ -141,13 +155,13 @@
 
   function status() {
     if (!v) return "";
-    const f = v.factory;
+    const f = fac();
     if (source === "factory" && f) {
       if (f.count < 0) return "The instrument is still loading its presets.";
       const named = Object.keys(f.names || {}).length;
       const tail = f.all_named || named >= f.count ? "" : ` · reading the names (${named} of ${f.count})`;
-      const match = filter.trim() ? `${rows.length} of ` : "";
-      return `${match}${f.count} presets${f.mode ? " · " + f.mode + " mode" : ""}${tail}`;
+      const match = filter.trim() ? `${rows.length} of ` : "", n = part ? part.shown : f.count;
+      return `${match}${n} presets${f.mode ? " · " + f.mode + " mode" : ""}${tail}`;
     }
     if (source === "user" && v.asleep) return `${v.asleep} of these came from the network and are asleep while you are out of it \u00b7 rejoin and they play again`;
     if (source === "user") return v.user.length ? `${v.user.length} preset${v.user.length === 1 ? "" : "s"} of yours · kept in the instrument's own format: an Ableton Move opens them too` : "";
@@ -405,6 +419,14 @@
         return;
       }
       if (e.target.value === "") return;
+      const b = (v.factory.banks || []).find((x) => x.index === +e.target.value);
+      if (b && b.known) { // its list is known: the instrument is not asked, and what you hear stays
+        lookAt = b.index;
+        await load(false);
+        if (source === "factory" && !rows.some((r) => v.current && same(r.ref, v.current))) { cursor = 0; drawList(true); }
+        return;
+      }
+      lookAt = null; shelf = null; part = null;
       await act("bank", { index: +e.target.value });
       setTimeout(() => load(false), 500); // the list follows the bank
     });
