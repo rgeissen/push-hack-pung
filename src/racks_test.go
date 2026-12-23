@@ -59,7 +59,7 @@ func TestAnInstanceRackKeepsItsStateInItsHost(t *testing.T) {
 	id2, r2 := h.newInstanceRack()
 	defer h.freeInstanceRack(id1)
 	defer h.freeInstanceRack(id2)
-	if id1 == id2 || r1 == r2 || r1.rt.p == r2.rt.p {
+	if id1 == id2 || r1 == r2 || r1.rt == r2.rt {
 		t.Fatal("two instances share a rack")
 	}
 	if _, err := r1.addChain(""); err != nil {
