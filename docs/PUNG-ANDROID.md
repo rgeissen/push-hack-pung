@@ -185,3 +185,8 @@ before the owner's Google Play account is open**, and the page says that the tes
   *internal test* (up to 100 people by mail address, no finished listing needed) and uploads the bundle. Public later: a personal
   account must first run a closed test with 12 people for 14 days. The build from Google Play does not install over the test app
   (another key): that one is removed first.
+- **Built at 0.20.0 (2026-12-23), build number 1, from d53d019 in a worktree of its own** (somebody else's open work lay in the
+  tree: an app is never built from that). The instruments' records were made anew first (`android/standin.sh build`, `probes`: a
+  record belongs to the Pung that made it, and old ones make a first start probe for minutes). On the emulator: ready with 143
+  instruments seconds after the first start, Braids chosen and a key held, Setup, twice stopped by force and back in 0.7 s with
+  its rack; no crash.
