@@ -468,25 +468,28 @@ struct StripCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var width: CGFloat = 1000
 
-    /// lines: how many a text may take (nil: as many as it needs)
-    @ViewBuilder private func name(_ lines: Int?) -> some View {
-        Text(device.name).font(.title2.weight(.heavy)).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+    /// the instrument's name and its sound's: as many lines as they need, at every text size. A long name goes on in a second
+    /// line where the first is full; it is never cut (Apple's audit: "Text clipped", 2026-12-23, of a name held to one)
+    @ViewBuilder private var names: some View {
+        Text(device.name).font(.title2.weight(.heavy)).fixedSize(horizontal: false, vertical: true).layoutPriority(2)
         if let s = device.sound, !s.isEmpty {
             Button { sounds.toggle() } label: {
                 HStack(spacing: 7) {
                     Circle().fill(RackLook.live).frame(width: 7, height: 7)
-                    Text(s).font(.subheadline.weight(.semibold)).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
+                    Text(s).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(RackLook.muted)
                 }
                 .foregroundStyle(RackLook.fg)
-                .padding(.horizontal, 13).frame(minHeight: 36)
-                .background(RackLook.raise, in: Capsule())
+                .padding(.horizontal, 13).padding(.vertical, 6).frame(minHeight: 36)
+                .background(RackLook.raise, in: RoundedRectangle(cornerRadius: 18))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(s), the sound it has").accessibilityHint("Shows its sounds")
+            .layoutPriority(1)   // (before the empty space beside it)
         }
     }
 
+    /// lines: how many "Save sound" may take (nil: as many as it needs)
     @ViewBuilder private func hands(_ lines: Int?) -> some View {
         // Save, in one press, whatever stands there now: the panel, or a sound tried in the list (which is then
         // the sound it has: Pung closes the list itself)
@@ -515,7 +518,7 @@ struct StripCard: View {
             // way: AnyLayout, not two of each)
             let wraps = typeSize > .xLarge || width < 560, lines: Int? = wraps ? nil : 1
             (wraps ? AnyLayout(RackFlow(spacing: 12, lineSpacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
-                name(lines)
+                names
                 if !wraps { Spacer(minLength: 8) }
                 hands(lines)
             }
