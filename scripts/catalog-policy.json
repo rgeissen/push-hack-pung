@@ -20,6 +20,24 @@
   "strut": "its licence is PolyForm Strict 1.0.0 (no distribution, no changes): Pung may not ship it",
   "quilt": "its licence is PolyForm Strict 1.0.0 (no distribution, no changes): Pung may not ship it"
  },
+ "leave_out": {
+  "_doc": "module id -> what of it Pung does not hand out (scripts/left_out.py). \"paths\": files and folders of the built module; \"source\": the same in its repository, kept out of the source archive too; \"module_json\", \"help\": what the module says of itself put right. A change here is a new revision (module-revisions.json).",
+  "dexed": {
+   "why": "2026-12-22: its 33 DX7 banks name no maker who gave leave to pass them on, and nine voices are Yamaha's factory ones to the byte. A player brings their own banks.",
+   "paths": ["banks"],
+   "source": ["banks"],
+   "module_json": {"assets": {"description": "Your own banks of DX7 voices (.syx, 32 voices each). Each file becomes a bank. Without one, Dexed starts on a plain voice to build on.", "hint": null, "hint_url": null, "hint_url_label": null}},
+   "help": {
+    "Loading Patches": ["Dexed comes without", "banks: it starts on", "a plain voice to", "build on.", "", "Add your own .syx", "files on its card on", "Pung's page. Each", "becomes a bank.", "", "Pick one with", "Choose Bank.", "", "Standard VMEM", "format only (not", "TX81Z or others)."],
+    "Finding Patches": ["Your DX7's own", "cartridges, sent as", ".syx files, and any", "bank its maker lets", "you use."]
+   }
+  },
+  "freak": {
+   "why": "2026-12-22: files of the Plaits module's own workshop (circuit boards, linker scripts, and 18 DX7 banks with Yamaha's eight factory ones) came along with the source it is built from; nothing reads them.",
+   "paths": ["third_party"],
+   "source": ["src/third_party/eurorack/plaits/resources/syx"]
+  }
+ },
  "_earned": "the sources (the catalog's \"origin\": \"pung\", \"schwung\") whose modules a player earns by sharing both their stacks and their presets (src/network.go, \"earned by sharing\"): their packages go into no tarball and no open download (scripts/release.sh, publish-catalog.sh) and reach a deployment through the network alone, from a seeder (scripts/seed-store.py). The list travels in the signed pack, so a publish turns it on or off for every Pung with no release. The owner, 2026-11-30: empty at this time, everything open; [\"pung\"] turns it on.",
  "earned": [],
  "min_pung": {

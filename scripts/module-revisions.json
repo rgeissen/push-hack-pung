@@ -9,8 +9,12 @@
   "why": "2026-11-17: its 274 factory presets were left out; it had one sound"
  },
  "dexed": {
+  "rev": 3,
+  "why": "2026-12-22: it comes without DX7 banks. Nobody gave leave to pass those on; banks you have stay, and your sounds are unchanged. (2, 2026-11-17: the banks added, and the MSFA licence text)"
+ },
+ "freak": {
   "rev": 2,
-  "why": "2026-11-17: its 33 banks were left out (one sound), and the MSFA licence text"
+  "why": "2026-12-22: files of its engine's workshop that nothing reads were taken out, DX7 banks among them. The instrument itself is unchanged."
  },
  "breakbeat": {
   "rev": 2,

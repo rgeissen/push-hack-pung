@@ -72,6 +72,10 @@ docker run --rm --platform linux/amd64 -v "$PWD/scripts/packsign":/w -v "$(dirna
 if find "$SRC/modules" -name '*.tar.gz' -print0 | xargs -0 -n1 tar tzf | grep -Ei '(^|/)roms?/.+'; then
   echo "a package holds a ROM folder: not published" >&2; exit 1
 fi
+# nor a synth's banks (scripts/catalog-policy.json, leave_out)
+if find "$SRC/modules" -name '*.tar.gz' -print0 | xargs -0 -n1 tar tzf | grep -Ei '\.syx$'; then
+  echo "a package holds .syx banks: not published" >&2; exit 1
+fi
 
 $SSH "$HOST" "mkdir -p $DEST/modules $DEST/ui"
 [ $MAC = 1 ] || $SSH "$HOST" "mkdir -p $DEST/source"

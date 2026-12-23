@@ -21,6 +21,9 @@ import re
 import shlex
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import left_out  # noqa: E402
+
 catalog, modsrc, outdir = sys.argv[1:4]
 here = os.path.dirname(os.path.abspath(__file__))
 hand = os.path.join(here, "recipes")
@@ -576,6 +579,16 @@ def gen(m):
                     L.append('mkdir -p "$D"/%s; cp -R "$R"/%s/. "$D"/%s/' % (q(rest), q(p_), q(rest)))
                 else:
                     L.append('mkdir -p "$D"/%s; cp -R "$R"/%s "$D"/%s 2>/dev/null || true' % (q(rest or "."), q(p_), q(rest or ".")))
+    out_ = left_out.rules(mid)
+    if out_:  # what Pung does not hand out (left_out.py): here, so that every platform's build has it
+        L.append("# left out by Pung (scripts/catalog-policy.json, leave_out): %s" % out_["why"])
+        for p in out_.get("paths", []):
+            L.append('rm -rf "$D"/%s' % q(p))
+        for name in ("module.json", "help.json"):
+            src_ = os.path.join(repo, "src", name)
+            if out_.get("module_json" if name == "module.json" else "help"):
+                doc_ = (left_out.module_json if name == "module.json" else left_out.help_json)(mid, json.load(open(src_, encoding="utf-8")))
+                L.append("cat > \"$D\"/%s <<'PUNG_LEFT_OUT'\n%s\nPUNG_LEFT_OUT" % (name, json.dumps(doc_, ensure_ascii=False, indent=2)))
     L.append('rm -rf "$T"')
     open(os.path.join(outdir, mid + ".sh"), "w").write("\n".join(L) + "\n")
     return {"id": mid, "status": "recipe", "native": bool(dsp_name), "cmake": bool(cmake), "sources": len(srcs), "subdir": sub,

@@ -93,6 +93,8 @@ except Exception as e:  # noqa: BLE001 - dates are a nicety
     print(f"  (release dates unavailable: {e})")
 MODSRC = os.path.join(WORK, "modsrc")
 index = json.load(open(os.path.join(BUILD, "index.json")))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import left_out  # noqa: E402
 policy = json.load(open(os.path.join(ROOT, "scripts", "catalog-policy.json")))
 out = args.out
 for d in ("modules", "source"):
@@ -403,7 +405,10 @@ for m in mods:
     ver = safe(m["version"])
     rev = int(REVS.get(mid, {}).get("rev", 1))
     asset_name = f"{mid}-{ver}-push-x86_64.tar.gz" if rev == 1 else f"{mid}-{ver}-r{rev}-push-x86_64.tar.gz"
-    src_name = f"{mid}-{ver}-{commit}-src.tar.gz"
+    # (an archive that something was left out of is another one than the archive of that commit from before, and a
+    # published archive is never replaced: the revision is in its name)
+    left = left_out.rules(mid) or {}
+    src_name = f"{mid}-{ver}-{commit}-r{rev}-src.tar.gz" if left.get("source") else f"{mid}-{ver}-{commit}-src.tar.gz"
     m["_source_url"] = f"source/{src_name}"
     mj = module_json(src)
     assets = asset_dirs(mid, mj)
@@ -418,9 +423,12 @@ for m in mods:
         with reproducible(tmp, 6) as tf:
             base = f"{mid}-{ver}-src/"
             for f in sorted(set(files)):
-                if is_asset(f, assets) or os.path.islink(os.path.join(src, f)):
+                if is_asset(f, assets) or left_out.is_out(mid, f) or os.path.islink(os.path.join(src, f)):
                     continue
                 tf.add(os.path.join(src, f), base + f, recursive=False)
+            if left.get("source"):
+                add_bytes(tf, base + "pung-build/LEFT-OUT", (left["why"] + "\nNot in this archive, and not needed to build: "
+                                                             + ", ".join(left["source"]) + "\n").encode())
             pkg_build_dir(tf, base + "pung-build/", m, spdx, how)
             for hdir in ("src", "src/host"):
                 for h in sorted(glob.glob(os.path.join(SCHWUNG, hdir, "*.h"))):
@@ -463,6 +471,11 @@ for m in mods:
             before = content_id(pkg_path)
         if before and before != content:
             unrevised.append(mid)
+    held = left_out.banks_in(names)
+    if held:
+        os.remove(tmp)
+        sys.exit(f"{mid}: its package holds {len(held)} bank files ({held[0]} ...): a synth's banks are their player's to bring\n"
+                 "(scripts/catalog-policy.json, leave_out; then build the module again)")
     os.replace(tmp, pkg_path)
 
     entry = {k: m[k] for k in ("id", "name", "version", "component_type", "install_subdir", "description", "author", "requires", "requires_modules")}
@@ -497,7 +510,7 @@ for m in mods:
         "license": {"spdx": spdx, "noncommercial": nc, "from": how},
         "source": {"repo": "https://github.com/" + repo if repo else "", "commit": m["source"].get("commit", ""),
                    "archive": "source/" + src_name, "archive_size": os.path.getsize(src_path)},
-        "assets": mj.get("assets") or None,
+        "assets": left_out.module_json(mid, mj).get("assets") or None,
     })
     # the oldest Pung that runs this version (modpack.go): the module's own
     # word (module.json "min_pung"), or the policy's; an older Pung keeps

@@ -69,6 +69,13 @@ third-party scripts was ruled out from the start.
      sounds, Dexed without its banks, Breakbeat without its loops, and many
      modules without their licence texts. A compiled file in a repo is never
      copied: those are ARM builds.
+   - **What Pung does not hand out** is taken out again as the last step
+     (`scripts/catalog-policy.json`, `leave_out`; `scripts/left_out.py`), on
+     every platform, in the source archive and in the instruments inside Pung
+     alike: a synth's banks nobody gave leave to pass on (Dexed's 33, the
+     Yamaha cartridges that came along with Freak's source: 2026-12-22). A
+     package that holds a `.syx` file stops the catalog build, the publish and
+     the release.
    - **CMake projects:** configured for this machine with no ARM toolchain
      file, built from a writable copy, with the targets the script names.
    - **Host headers:** the module format's `src` and `src/host` (`plugin_api_v1.h`, ...)

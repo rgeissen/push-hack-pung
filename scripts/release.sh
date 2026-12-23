@@ -111,6 +111,10 @@ PY
 for need in pung/pung pung/hack.json pung/livedevice.so pung/modules/chain/dsp.so pung/catalog/catalog.json; do
   tar tzf dist/pung.tar.gz "$need" >/dev/null 2>&1 || { echo "dist/pung.tar.gz has no $need: not a package a Push can run" >&2; exit 1; }
 done
+# the instruments that come inside Pung bring no banks either (scripts/catalog-policy.json, leave_out)
+if tar tzf dist/pung.tar.gz | grep -Ei '\.syx$'; then
+  echo "dist/pung.tar.gz holds .syx banks: build the instruments inside Pung again (make catalog-modules)" >&2; exit 1
+fi
 SIZE=$(wc -c < dist/pung.tar.gz | tr -d ' ')
 [ "$SIZE" -gt 1000000 ] || { echo "dist/pung.tar.gz is $SIZE bytes: packaging failed" >&2; exit 1; }
 echo "dist/pung.tar.gz: $((SIZE / 1048576)) MB, Pung $VERSION"

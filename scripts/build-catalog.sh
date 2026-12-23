@@ -37,6 +37,7 @@ build() { # id category repo
     echo "== $id"
     if "recipe_${id//-/_}" "$repo" "$dest" "$tmp" >"$tmp/log" 2>&1; then
         copy_data "$dest" "$repo"
+        python3 /w/scripts/left_out.py "$id" "$dest" # (what Pung does not hand out: catalog-policy.json)
         echo "   -> $cat/$id"
     else
         echo "   FAILED"; tail -12 "$tmp/log" | sed 's/^/   /'
