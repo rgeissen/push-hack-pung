@@ -165,6 +165,11 @@ views are open to Chrome's tools (`adb forward tcp:9333 localabstract:webview_de
 
 ## Google Play (prepared 2026-12-22, on the owner's word; the account is not opened yet)
 
+**Announced as a beta by invitation on 2026-12-23** (the owner's word): pung.live/android.html says what is in it, what we do not
+know yet and how to ask (Discord, #android-beta; the Google account's address to rgeissen by direct message); the front page,
+Get Pung, the manual, the FAQ, the vision, Deployments and its dialog name Android beside the iPad. **Nobody can be let in
+before the owner's Google Play account is open**, and the page says that the test is being set up.
+
 - **The upload key** is the owner's: `~/.config/pung/android/upload.jks` with its password in `upload.pass` beside it, in no
   repository. Google keeps the key the app itself is signed with (Play App Signing); this one only says who uploads, and Google
   resets it if it is lost. Back it up with the pack's key all the same.

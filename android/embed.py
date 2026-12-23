@@ -101,6 +101,11 @@ def main():
                 for mid in sorted(os.listdir(kd)):
                     if mid not in LEFT_OUT and os.path.isfile(os.path.join(kd, mid, "module.json")):
                         mods[(kind, mid)] = os.path.join(kd, mid)
+    # what the catalog does not offer (a pack's leftover without a licence, as linein) is not carried, and is said
+    known = {e["id"] for e in json.load(open(os.path.join(ROOT, "build", "catalog", "catalog.json")))["modules"]} | {"chain", "midi-sink", "arp", "chord", "freeverb"}
+    for k in [k for k in mods if k[1] not in known]:
+        print("not in the catalog, left out: " + k[1])
+        del mods[k]
     names, carried = {}, []
     for (kind, mid), d in sorted(mods.items()):
         base = os.path.join(shipped, "modules", *( ["chain"] if kind == "chain" else [kind, mid]))

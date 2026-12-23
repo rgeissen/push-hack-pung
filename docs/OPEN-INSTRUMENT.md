@@ -148,6 +148,7 @@ interfaces may come in future"), each a hardware interface of its own:
 | A computer in a host: a window | the device's window in any VST3 host on a Mac or a PC (Live, Reaper, Bitwig) or a Linux computer (REAPER), and in an Audio Unit host on a Mac (GarageBand) | 0.6.6 (Mac), 0.10.0 (PC), 0.17.0 (Audio Units), 0.19.0 (Linux) |
 | A computer without a host: the Pung Rack | the panel in a chain of the Rack, or in a window of its own (`docs/PUNG-RACK.md`) | 0.8.0 (Mac), 0.10.0 (PC), 0.19.0 (Linux) |
 | An iPad | the panel in a chain of the Pung Rack, the app's or the Audio Unit's (AUv3) inside another app (`docs/PUNG-IOS.md`) | a beta by invitation, 2026-12-21 |
+| An Android phone or tablet | the panel in a chain of the Pung Rack, in Pung's app (`docs/PUNG-ANDROID.md`) | a beta by invitation, 2026-12-23 |
 | A computer in a host: Live's device chain | inline in the chain, through Pung's Max for Live device (`docs/PUNG-LIVE-WRAPPER.md`) | 0.9.0 |
 | A Push 3 in Control mode | the Push's display beside a Mac or a PC, through the same Max for Live device (Live 13) | 0.9.0 |
 | An Ableton Move | under Schwung (built on Schwung, MIT), the platform where the module format began: Schwung draws the instrument there, with the module's own Move interface (`ui.js`, in Schwung's format) or Schwung's default. Pung draws nothing on a Move | before Pung |
@@ -158,14 +159,14 @@ Move players through Schwung. Schwung is the platform on the Move, not one of Pu
 how a module is built and installed there, are Schwung's (its own documents), and a problem with Pung on a Move is
 Pung's to hear of.
 
-**One compartment, one strip.** A Push shows one compartment at a time on its display. An iPad, the Rack and a device's
+**One compartment, one strip.** A Push shows one compartment at a time on its display. An iPad, an Android device, the Rack and a device's
 window on a computer show a compartment as a **strip**: the same 960 x 160 in the same proportions, drawn as vectors and
 real type, with the compartment's name, the way to its neighbours and its pages and segments as tabs at its foot. Several
 compartments are several strips, one under the other: the player adds, hides and reorders them, an instrument opens with
 the ones its maker named (`shown`) or its first, and the choice is kept per instrument and carried to the player's other
 deployments. Every element is taken where it is drawn. A strip needs nothing from a maker; what a screen file can say
-about it is in `docs/overrides.md`, "In a strip". (On an iPad today; on a Mac, a PC and a Linux computer built, and
-released with the Pung after 0.19.0. A Push and a Max for Live device's face keep the Push's own look.)
+about it is in `docs/overrides.md`, "In a strip". (On an iPad and an Android device in their betas; on a Mac and a Linux computer from 0.20.0, on
+a PC with its next release. A Push and a Max for Live device's face keep the Push's own look.)
 
 **One screen, shown by every kind Pung draws.** What a maker designs is **the instrument's screen**: written once, in a
 screen file (`push_ui.js`, `docs/overrides.md`; the name is the first hardware's, which drew it first, and is kept),
@@ -319,7 +320,7 @@ not change that interface and does not call it its own.
 | State | Holds for most modules; nothing checks the round trip for every module of the instrument catalog. A device from before the Set contract still names its MIDI generator by its place in one machine's list. |
 | Structure | Pages come from the engine. **Compartments are declared in the instrument's screen file**, not in the engine: the format puts them in the engine, and moving them is not done. |
 | Live signals | Many modules answer `live_mod`; fewer answer `mod_map`. |
-| Hardware interface | Seven kinds ("The hardware interface"): six that Pung draws, a Push 3, a device's window in a host on a Mac (`docs/PUNG-MACOS.md`, "The device's window"), a PC (`docs/PUNG-WINDOWS.md`) or a Linux computer (`docs/PUNG-LINUX.md`), the Pung Rack, an iPad (a beta), Live's device chain and a Push 3 in Control mode (`docs/PUNG-LIVE-WRAPPER.md`), and an Ableton Move under Schwung, which draws there itself. On Pung's six: default for every module, designed for some: one screen, the same on every kind, with the pointer and the keys where there are no encoders. Segments, and modulation by segment, where a front panel declares them (63 screen files, 2026-12-22). |
+| Hardware interface | Eight kinds ("The hardware interface"): seven that Pung draws, a Push 3, a device's window in a host on a Mac (`docs/PUNG-MACOS.md`, "The device's window"), a PC (`docs/PUNG-WINDOWS.md`) or a Linux computer (`docs/PUNG-LINUX.md`), the Pung Rack, an iPad (a beta), an Android device (a beta), Live's device chain and a Push 3 in Control mode (`docs/PUNG-LIVE-WRAPPER.md`), and an Ableton Move under Schwung, which draws there itself. On Pung's seven: default for every module, designed for some: one screen, the same on every kind, with the pointer and the keys where there are no encoders. Segments, and modulation by segment, where a front panel declares them (63 screen files, 2026-12-22). |
 | Web interface | A module's own page keeps rule 1 (it talks to the remote interface its source defines, which Pung serves unchanged). **Pung's default page does not**: it talks to Pung's own interface. |
 | What stands around | The governor knows which instruments rest, which run one at a time and what each costs from **a list of its own, by module** (`src/limits.go`), not from what the instrument says. |
 | Describing a module | No tool yet says how far a module goes. `scripts/dev-module.sh` and `scripts/render-check.sh` build one, play it and round-trip its state. |

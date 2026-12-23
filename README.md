@@ -21,11 +21,13 @@ mode, on the Push. And beside Schwung on an **Ableton Move**, as **Pung Sync for
 itself (Schwung does), keeps the instruments' files and the player's presets in step with their other Pungs, and
 opens a Move Set in Live with its Schwung slots. Pung Sync is Pung's own project, built on Schwung (MIT): it is not part
 of Schwung, and not endorsed or supported by Schwung or its author. On an **iPad** the Pung Rack is in beta, by
-invitation, as an app and as an Audio Unit (AUv3) inside other music apps ([pung.live/ipad.html](https://pung.live/ipad.html)).
+invitation, as an app and as an Audio Unit (AUv3) inside other music apps ([pung.live/ipad.html](https://pung.live/ipad.html)),
+and on an **Android** phone or tablet as an app with nearly the whole instrument catalog
+([pung.live/android.html](https://pung.live/android.html)).
 
 Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
 ([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
-problem that shows on a Push, a Mac, a PC, a Linux computer or an iPad, or with Pung Sync on a Move, is Pung's to hear of, whoever made the
+problem that shows on a Push, a Mac, a PC, a Linux computer, an iPad or an Android device, or with Pung Sync on a Move, is Pung's to hear of, whoever made the
 module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues), never Schwung's repositories or Discord.
 
 **[pung.live](https://pung.live)** has the pictures, every module, the manual and the installer.
@@ -41,7 +43,7 @@ module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues), never Sc
   is a front panel in the instrument's own design language, where an instrument deserves one.
 - **Compartments: an instrument in its own sections.** Every instrument is divided into compartments (its oscillators,
   its filter, its effects), the same ones under the same names everywhere. A Push shows one at a time under its
-  encoders; on an iPad and in a computer's windows each is a strip, and the player chooses which strips stand one under
+  encoders; on an iPad, on an Android device and in a computer's windows each is a strip, and the player chooses which strips stand one under
   the other, and takes every control where it is drawn.
 - **Modulation you can see.** Every synth shows its modulation moving, and Pung adds its own on any control:
   two LFOs, the mod wheel and pressure.
@@ -85,7 +87,7 @@ In this repository: [docs/UX-GUIDELINES.md](docs/UX-GUIDELINES.md) (the rules be
 [docs/PUNG-WINDOWS.md](docs/PUNG-WINDOWS.md) (Pung on a PC: the port, its pack and how it is built),
 [docs/PUNG-LINUX.md](docs/PUNG-LINUX.md) (Pung on a Linux computer),
 [docs/PUNG-RACK.md](docs/PUNG-RACK.md) (playing without a DAW),
-[docs/PUNG-IOS.md](docs/PUNG-IOS.md) (the iPad),
+[docs/PUNG-IOS.md](docs/PUNG-IOS.md) (the iPad), [docs/PUNG-ANDROID.md](docs/PUNG-ANDROID.md) (Android),
 [docs/OPEN-NETWORK.md](docs/OPEN-NETWORK.md) (what players share, and how it travels) and
 [docs/DESIGN-v2.md](docs/DESIGN-v2.md) (how Pung is built).
 
@@ -127,7 +129,7 @@ make deploy HOST=<push-ip>    # copies it to the Push and restarts Pung, not Liv
 
 `make modules` builds the host that plays a device's modules (`SCHWUNG=<a checkout of its source>`).
 On the Push, Pung is a hack for Push Hack and needs its push-manager and push-display. `macos/` builds Pung
-and its instrument catalog for a Mac, `windows/` for a PC, `linux/` for a Linux computer, `ios/` the iPad's app. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
+and its instrument catalog for a Mac, `windows/` for a PC, `linux/` for a Linux computer, `ios/` the iPad's app, `android/` Android's. [CLAUDE.md](CLAUDE.md) is the working memory of the project: the commands that work
 and the mistakes not to repeat.
 
 ## How it is built

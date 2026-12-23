@@ -709,3 +709,7 @@ steps: the listing, the privacy answers, the age rating).
   faceplates the choice beside it); who made each instrument, in a line that opens everybody, and the Acknowledgments in
   Setup; Run in background (Setup, off); the Rack's tall unit keeps its head clear. All 23 UI tests of the simulator hold
   (the account's own needs the stage and was not run), `macos/webkit-check.sh` 8 of 8. Not seen on a real iPad.
+- **TestFlight build 17 uploaded (2026-12-23, 0.20.0, from 0db6408)**: the released Pung 0.20.0 with 85 instruments (Sextant
+  published, so its presets may be shared), the Rack keeping every turned knob at a restart, the licences' texts in the app.
+  Its probe records were made anew (`ios/probe-pack.sh`: 85 recorded, none left out; the upload refuses records of another
+  Pung). Six UI tests rerun on it, the 23 of build 16 before. Not seen on a real iPad. The next upload is 18.
