@@ -302,16 +302,9 @@ A preset is offered when all of this holds:
    names a deployment that is not theirs. On a Move, where the player saves on the Move itself, the save is **seen** (below).
 2. **It was not saved from what was brought in** (`pungMeta.Brought`): a preset that came as a file, one saved
    from such a preset, one saved from a bank the instrument does not ship (`src/own-banks.json`,
-   `scripts/own-banks.py`: only the instruments that take files of their player's can have such a bank, 12 today).
-   A shipped bank is known by the checksum of its file, not by its name (`ownBank`): a player's `Bass.syx` beside
-   Sextant's own bank "Bass" keeps both home. The mark is written at the save (`deviceLineage`), and at a save over a
-   preset (`savedOver`), and it is inherited: a preset saved from one that stays home stays home.
-   **What Pung does not know stays home** (2026-12-22, the owner: "we must not allow imported presets to enter the
-   global network"). What a device's sound descends from is noted as it is loaded and kept in the device's state
-   (`sound_origin`), so it is not forgotten with a deleted preset or on another Pung; a sound out of a stack is judged
-   by who kept the stack. An instrument that holds files of its player's is asked where it stands as the sound is
-   saved, for its own bank control loads a sound past Pung's list: a player's bank, or one it cannot name, stays home.
-   A sound made from nothing on an instrument with no such file is its player's, as before.
+   `scripts/own-banks.py`: only the instruments that take files of their player's can have such a bank, 11 today).
+   The mark is written at the save (`lineage`), and at a save over a preset (`savedOver`), and it is inherited: a
+   preset saved from one that stays home stays home.
 3. **Its sound does not lean on a file of its player's** (`stateLeans`): a sample, a soundfont, a bank file named
    by the state, under one of the folders the instrument takes its player's files in.
 4. Its instrument is on the network at all (rule 1 of "What never travels").
@@ -319,9 +312,7 @@ A preset is offered when all of this holds:
 What is built on something taken from the network is the network's all along (`OnNet`), with its maker's credit;
 a copy as it came is its maker's, as before. **What a Pung saved before it learned the rule counts as made**
 (`<data>/origin-since`, written the first time a Pung with the rule runs; a preset says when it was saved,
-`pungMeta.Created`) **where it was here when Pung took stock** (`<data>/origin-held.json`, by what each sound and stack
-holds, once: `originHeld`). One as old that comes later was copied in and stays home, on another Pung of the same
-player too: there the Pung that held it goes on offering it. A file with no word of Pung's at all is one that was brought in, on a Push and a computer; on
+`pungMeta.Created`). A file with no word of Pung's at all is one that was brought in, on a Push and a computer; on
 a Move, which kept no record, what it held before that day goes on as it did. pung.live's seeder is the one door
 for work made elsewhere: what it holds was brought in for its maker with their word, and it offers all of it.
 
