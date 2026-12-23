@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
@@ -282,4 +283,104 @@ func TestAChangedPresetTravelsWhateverItWasMadeOf(t *testing.T) {
 	dv = on("emu", soundRef{Source: "factory", Bank: "Motion", Index: 0})
 	change()
 	travels("an emulator's, changed", "emu", save(dv, false), false)
+}
+
+// The Push's Save, press by press (sounds_view.go, saveButton): once saves, again soon after asks for the name, Shift takes
+// it back; where nothing changed nothing is written, and the next press saves again rather than asking for a name. And the
+// Save in a device's panel (saveOrBack), which is Undo for as long.
+func TestTheSaveButtonPressByPress(t *testing.T) {
+	f := sextantLike()
+	lib, d := bankRig(t, f)
+	lib.h.sounds = lib
+	view := func() *surface {
+		return &surface{h: lib.h, win: d, view: "chain", touched: -1, peekEnc: -1, liveReady: true, liveWritable: true,
+			meta: map[string]*compMeta{}, vals: map[string]string{}}
+	}
+	presets := func() string {
+		var out []string
+		list, _ := lib.store.List("sextant")
+		for _, s := range list {
+			out = append(out, s.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	u := view()
+	press := func(shift bool, want func() bool, what string) {
+		t.Helper()
+		u.mu.Lock()
+		u.shift, u.toast = shift, ""
+		u.saveButton()
+		u.mu.Unlock()
+		for i := 0; i < 400; i++ {
+			u.mu.Lock()
+			ok := want()
+			u.mu.Unlock()
+			if ok {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("%s: toast %q, view %q, kept %s", what, u.toast, u.view, presets())
+	}
+	said := func(s string) func() bool { return func() bool { return strings.Contains(u.toast, s) } }
+
+	press(false, said("SAVED AS TIDAL ENGINE"), "Save")
+	if presets() != "Tidal Engine" {
+		t.Fatalf("kept: %s", presets())
+	}
+	// Shift + Save, soon: taken back
+	press(true, said("IS NOT KEPT"), "Shift + Save")
+	if presets() != "" {
+		t.Fatalf("after Undo: %s", presets())
+	}
+	// Save, and Save again: its name
+	press(false, said("SAVED AS TIDAL ENGINE"), "Save")
+	press(false, func() bool {
+		return u.view == "name" && u.sb != nil && u.sb.ed != nil && u.sb.ed.action == "rename" && u.sb.ed.of == "Tidal Engine"
+	}, "Save again")
+
+	// nothing changed: said, nothing written, and a press after it does not ask for a name
+	u = view()
+	press(false, said("HAS NOT CHANGED"), "Save, unchanged")
+	press(false, said("HAS NOT CHANGED"), "and again")
+	if presets() != "Tidal Engine" || u.view != "chain" {
+		t.Fatalf("kept %s, view %s", presets(), u.view)
+	}
+	// later than that, Save saves: no name is asked, and nothing is taken back
+	f.at = 41
+	press(false, said("SAVED OVER TIDAL ENGINE"), "Save, changed")
+	u.mu.Lock()
+	u.saved.at = time.Now().Add(-saveSoon - time.Second)
+	u.mu.Unlock()
+	press(false, said("HAS NOT CHANGED"), "Save, much later")
+
+	// the panel's button: Save, then Undo while the way back stands
+	u = view()
+	f.at = 42
+	tag := func(want, says string) {
+		t.Helper()
+		u.mu.Lock()
+		if got := u.saveSays(); got != want {
+			t.Fatalf("the button says %s, not %s", got, want)
+		}
+		u.toast = ""
+		u.saveOrBack()
+		u.mu.Unlock()
+		for i := 0; i < 400; i++ {
+			u.mu.Lock()
+			ok := strings.Contains(u.toast, says)
+			u.mu.Unlock()
+			if ok {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("%s: %q", want, u.toast)
+	}
+	tag("Save", "SAVED OVER TIDAL ENGINE")
+	tag("Undo", "IS AS IT WAS")
+	if u.mu.Lock(); u.saveSays() != "Save" {
+		t.Fatal("still Undo after it was undone")
+	}
+	u.mu.Unlock()
 }
