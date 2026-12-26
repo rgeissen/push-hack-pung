@@ -69,7 +69,7 @@ def git_usr_bin():
         subprocess.run(["cmd", "/c", "mklink", "/J", j, git], capture_output=True)
     return os.path.join(j, "usr", "bin") if os.path.isdir(os.path.join(j, "usr", "bin")) else os.path.join(git, "usr", "bin")
 # Pung's own instruments (native/catalog.json) that are built for a PC
-OWN = ("vivace", "nodalred", "ostirus", "vavra", "xenia")
+OWN = ("vivace", "nodalred", "ostirus", "vavra", "xenia", "sextant")
 # modules that reach for the network as soon as they exist: built, but not loaded here
 NETWORK = {"airplay", "radiogarden", "webstream", "streamrtsp"}
 
@@ -164,7 +164,8 @@ def fetch_one(repo, commit, archive):
         return name, "there"
     if os.path.isfile(os.path.join(d, "PUNG-SOURCE")) and open(os.path.join(d, "PUNG-SOURCE")).read().strip() == commit:
         return name, "there"
-    shutil.rmtree(d, ignore_errors=True)
+    if os.path.isdir(d):  # (git writes its objects read-only, which Windows does not delete: the first update of a source failed here, 2026-12-26)
+        shutil.rmtree(d, onerror=lambda f, p, e: (os.chmod(p, stat.S_IWRITE), f(p)))
     os.makedirs(d)
     if git("init", "-q", cwd=d).returncode == 0 and git("remote", "add", "origin", repo, cwd=d).returncode == 0:
         r = git("fetch", "-q", "--depth", "1", "origin", commit, cwd=d)
@@ -250,13 +251,19 @@ def own_sources():
     return bad
 
 
+def native(m):
+    """whether an instrument is Pung's own, from native/ in this repository. One that came straight from its maker
+    (Orbit Rooms) is Pung's by origin too, and has a repository of its own: it is built as any other source is."""
+    return m.get("origin") == "pung" and (m.get("source") or {}).get("repo", "").rstrip("/").endswith("/push-hack-pung")
+
+
 def fetch(cat):
     os.makedirs(MODSRC, exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
     want = {}
     for m in cat["modules"]:
         s = m.get("source") or {}
-        if m.get("origin") == "pung" or not s.get("repo"):
+        if native(m) or not s.get("repo"):
             continue
         want.setdefault(s["repo"], (s["commit"], s.get("archive", "")))
     print("%d repositories" % len(want), flush=True)
@@ -276,7 +283,7 @@ def recipes(cat):
     mods = []
     for m in cat["modules"]:
         s = m.get("source") or {}
-        if m.get("origin") == "pung" or not s.get("repo"):
+        if native(m) or not s.get("repo"):
             continue
         owner, name = s["repo"].rstrip("/").split("/")[-2:]
         mods.append({"id": m["id"], "github_repo": owner + "/" + name, "component_type": m["component_type"]})
@@ -302,7 +309,16 @@ def for_this_pc(text):
     """the recipe with its Linux folders pointed at this checkout"""
     where = {"modsrc": MODSRC, "out": OUT, "schwung": SCHWUNG, "deps": os.path.join(ROOT, "build/deps"), "hand": os.path.join(ROOT, "scripts/recipes")}
     text = re.sub(r"(^|(?<=[\s=\"'I:(]))/(modsrc|out|schwung|deps|hand)(?=/|\b)", lambda m: posix(where[m.group(2)]), text, flags=re.M)
-    return text.replace("/tmp/b-", posix(TMP) + "/b-")
+    # a hand recipe that runs the generated one (/recipes/<id>.sh: structor, which changes the source first) is given it
+    # pointed at this checkout too, as macos/build-pack.py does
+    for gen in sorted(set(re.findall(r"/recipes/([A-Za-z0-9_.-]+)\.sh", text))):
+        g = os.path.join(RECIPES, gen + ".sh")
+        if os.path.exists(g):
+            to = os.path.join(TMP, gen + ".generated.sh")
+            with open(to, "w", newline="\n", encoding="utf-8") as f:
+                f.write(for_this_pc(open(g, encoding="utf-8").read()))
+            text = text.replace("/recipes/%s.sh" % gen, posix(to))
+    return re.sub(r"/tmp/([bw])-", lambda m: posix(TMP) + "/" + m.group(1) + "-", text)
 
 
 def is_pe(p):
@@ -322,6 +338,9 @@ def build(mid):
     src = open(path, encoding="utf-8").read()
     r["how"] = "+".join(k for k, hit in (("cmake", "cmake " in src), ("rust", "cargo" in src), ("make", re.search(r"(^|\s)make\s", src) is not None and "cmake" not in src), ("deps", "/deps/" in src)) if hit) or "compiler"
     m = re.search(r"D=/out/([a-z_]+)/([A-Za-z0-9_.-]+)", src)
+    for gen in [] if m else re.findall(r"/recipes/([A-Za-z0-9_.-]+)\.sh", src):  # (where the generated recipe says it: structor)
+        g = os.path.join(RECIPES, gen + ".sh")
+        m = re.search(r"D=/out/([a-z_]+)/([A-Za-z0-9_.-]+)", open(g, encoding="utf-8").read()) if os.path.exists(g) else None
     r["type"] = m.group(1) if m else "?"
     run = os.path.join(TMP, mid + ".recipe.sh")
     with open(run, "w", newline="\n", encoding="utf-8") as f:
@@ -412,7 +431,7 @@ def main():
     if do_fetch:
         fetch(cat)
     recipes(cat)
-    pack = [m["id"] for m in cat["modules"] if m.get("origin") != "pung" or m["id"] in OWN]
+    pack = [m["id"] for m in cat["modules"] if not native(m) or m["id"] in OWN]
     if not do_fetch and any(i in OWN for i in (ids or pack)):
         own_sources()  # (Pung's own instruments are built from this checkout as it stands: no network where their deps are there)
     ids = ids or pack
