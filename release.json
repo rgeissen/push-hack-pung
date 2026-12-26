@@ -11,10 +11,10 @@
     "arch": "arm64"
   },
   "windows": {
-    "version": "0.15.0",
-    "download_url": "https://pung.live/releases/v0.15.0/pung-windows-x86_64.tar.gz",
-    "sha256": "1392c79df5cd3144c5f799c09a24984446cf65e4a6c0c0a2f37891e0e380940e",
-    "size": 120608743,
+    "version": "0.21.0",
+    "download_url": "https://pung.live/releases/v0.21.0/pung-windows-x86_64.tar.gz",
+    "sha256": "b12e168ee0344d8adf599c4da96e10bcf7aa63f56824631734975bd77e679d87",
+    "size": 137280809,
     "min_os": "10.0.17763",
     "arch": "x86_64"
   },
