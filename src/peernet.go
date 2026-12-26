@@ -156,7 +156,7 @@ func (pn *peerNet) call(ctx context.Context, p peer, method, path string, hdr ht
 	if !p.listens() {
 		return nil, errors.New("it accepts no connections")
 	}
-	var last error = errPeerSilent
+	var first error // (told: the first address is the one it most likely has now, not the last one tried)
 	for _, a := range p.Addrs {
 		req, err := http.NewRequestWithContext(ctx, method, "https://"+net.JoinHostPort(a, strconv.Itoa(p.Port))+path, nil)
 		if err != nil {
@@ -179,7 +179,9 @@ func (pn *peerNet) call(ctx context.Context, p peer, method, path string, hdr ht
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			last = err
+			if first == nil {
+				first = err
+			}
 			continue
 		}
 		pn.ps.heard(p.ID, a, nil)
@@ -199,7 +201,10 @@ func (pn *peerNet) call(ctx context.Context, p peer, method, path string, hdr ht
 		}
 		return res, nil
 	}
-	return nil, last
+	if first == nil {
+		first = errPeerSilent
+	}
+	return nil, first
 }
 
 // callJSON: a request with a JSON body and a JSON answer

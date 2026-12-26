@@ -633,15 +633,44 @@ func (ps *peerSet) called() string {
 	return ""
 }
 
-// selfAddrs: where this Pung answers on the home network
-var selfAddrs = func() []string {
-	var out []string
-	for _, a := range addresses() {
-		if homeHost(a) {
-			out = append(out, a)
+// selfAddrs: where this Pung answers on the home network: its addresses in the range that holds the router (a cable
+// and a Wi-Fi of one home are both in it). A computer has others that no peer reaches: WSL's and Docker's
+// networks, a virtual machine's, an interface that got no address and gave itself one (169.254.x.x); the Push called
+// a PC at 172.27.128.1 and a Mac at 169.254.95.132 and waited out both (2026-12-26). Where the router is not
+// known, every home address is named, and one an interface gave itself only where there is no other.
+var selfAddrs = homeSelfAddrs
+
+func homeSelfAddrs() []string {
+	var all, own, routed []string
+	var ranges []*net.IPNet
+	for _, id := range netIDs() {
+		if n := rangeOf(id); n != nil {
+			ranges = append(ranges, n)
 		}
 	}
-	return out
+	for _, a := range addresses() {
+		if !homeHost(a) {
+			continue
+		}
+		ip := net.ParseIP(a)
+		all = append(all, a)
+		if ip.IsPrivate() {
+			own = append(own, a)
+		}
+		for _, n := range ranges {
+			if n.Contains(ip) {
+				routed = append(routed, a)
+				break
+			}
+		}
+	}
+	switch {
+	case len(routed) > 0:
+		return routed
+	case len(own) > 0:
+		return own
+	}
+	return all
 }
 
 // keepSelf: this deployment's own entry says where it answers now. Nobody
