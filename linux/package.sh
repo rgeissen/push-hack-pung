@@ -52,6 +52,9 @@ for kind in sorted(os.listdir(src)):
             shutil.copytree(os.path.join(p, mod), os.path.join(out, kind, mod))
 PY
 [ -f "$D/pung/modules/chain/dsp.so" ] || { echo "no chain host in the package" >&2; exit 1; }
+# each instrument's parameter table, named in the catalog and carried beside it, as scripts/release.sh does for the Push: a
+# computer's package had none until 2026-12-26 (make params; build/params)
+python3 scripts/catalog-params.py "$CAT" || { echo "the parameter tables could not be named (make params)" >&2; exit 1; }
 python3 - "$CAT" "$D/pung/catalog" "linux-$MACH" <<'PY'
 import hashlib, json, os, shutil, sys
 src, out, plat = sys.argv[1:4]
@@ -63,6 +66,7 @@ for m in doc["modules"]:
     if len(data) != m["size"] or hashlib.sha256(data).hexdigest() != m["sha256"]:
         sys.exit("%s does not match the catalog" % m["asset"])
     shutil.copy2(os.path.join(src, m["asset"]), os.path.join(out, "modules", os.path.basename(m["asset"])))
+shutil.copytree(os.path.join(src, "params"), os.path.join(out, "params"))
 json.dump(doc, open(os.path.join(out, "catalog.json"), "w"), indent=1)
 print("catalog: %d instruments" % len(doc["modules"]))
 PY
