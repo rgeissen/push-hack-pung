@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -416,8 +417,8 @@ func TestAnInstrumentBesideIsAPlaceToo(t *testing.T) {
 //	PUNG_REAL_MODULE=<the instrument's folder, its library built for this system> PUNG_REAL_PLACES="Name=<folder>[:...]"
 //	PUNG_REAL_OUT=<an empty folder: what the second deployment got> go test -run TestARealProgramsFolder -v .
 //
-// It says how many files went, how large they are and how long it took (PUNG_REAL_DELAY=<ms>: a wait before every answer
-// of the one that has them, for a slower network than this machine's own).
+// It says how many files went, how large they are and how long it took (PUNG_REAL_DELAY=<ms>: the way there and back on
+// a home's Wi-Fi, which this machine has not).
 func TestARealProgramsFolder(t *testing.T) {
 	mod := os.Getenv("PUNG_REAL_MODULE")
 	if mod == "" {
@@ -433,6 +434,10 @@ func TestARealProgramsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := doc["id"].(string)
+	if ms, err := strconv.Atoi(os.Getenv("PUNG_REAL_DELAY")); err == nil {
+		netFar = time.Duration(ms) * time.Millisecond
+		t.Cleanup(func() { netFar = 0 })
+	}
 	mac, other := newDep(t, "Has It", true), newDep(t, "Has It Not", false)
 	set := func(d *dep, places map[string]string) (path string) {
 		for _, a := range doc["assets"].([]any) {
@@ -499,5 +504,38 @@ func TestARealProgramsFolder(t *testing.T) {
 		if err := os.CopyFS(out, os.DirFS(other.path(id, path, ""))); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// On an iPad and in the Android app the instruments lie in the app, which nothing may be written to: what comes goes into
+// the player's library (moduletree.go), subfolders and all, the app's own folder is as it was, and the instrument beside
+// is read where the app has it.
+func TestAnAppTakesThemIntoThePlayersLibrary(t *testing.T) {
+	peerWorld(t)
+	leansOnLines(t)
+	phone, mac := newDep(t, "Phone", false), newDep(t, "Mac", true)
+	bundle := filepath.Join(t.TempDir(), "App", "modules")
+	doc := `{"id":"opens","name":"Opens","assets":[{"path":"presets","label":"Presets","optional":true,"extensions":[".xyz"],"also":[{"as":"Xyz","presets":"Presets","leans":true},{"as":"Beside","beside":"beside/banks"}]}]}`
+	progFile(t, bundle, "sound_generators/opens/module.json", doc)
+	progFile(t, bundle, "sound_generators/beside/module.json", `{"id":"beside","name":"Beside"}`)
+	progFile(t, bundle, "sound_generators/beside/banks/One.xyz", "shipped with the app")
+	was := treeOf(t, bundle)
+	mirrorModuleTree(bundle, phone.root)
+	mac.install("opens", strings.Replace(opensJSON(program(t, map[string]string{"Presets/User/A/B/One.xyz": "one\nuses Tables/t.wav", "Tables/t.wav": "RIFF"})), `"also":[`, `"also":[{"as":"Beside","beside":"beside/banks"},`, 1))
+	mac.install("beside", `{"id":"beside","name":"Beside"}`)
+	mac.put("beside", "banks", "One.xyz", "shipped with the app")
+	register(t, []*dep{phone, mac})
+	eventually(t, "the phone has them in its library", func() bool {
+		return phone.has("Xyz/Presets/User/A/B/One.xyz", "one\nuses Tables/t.wav") && phone.has("Xyz/Tables/t.wav", "RIFF")
+	})
+	never(t, 300*time.Millisecond, "the bank of the instrument beside was copied", func() bool {
+		return exists(phone.path("opens", "presets", "Beside"))
+	})
+	if treeOf(t, bundle) != was {
+		t.Fatal("something was written into the app")
+	}
+	mirrorModuleTree(bundle, phone.root) // (the app started again, or updated)
+	if !phone.has("Xyz/Presets/User/A/B/One.xyz", "one\nuses Tables/t.wav") {
+		t.Fatal("what came is gone with the app's next start")
 	}
 }

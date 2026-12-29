@@ -79,6 +79,24 @@ type dep struct {
 	root string
 }
 
+// netFar: how far away the deployments of a test are: what comes in is read that much later (0: on this machine)
+var netFar time.Duration
+
+type farListener struct{ net.Listener }
+
+func (l farListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	return farConn{c}, err
+}
+
+type farConn struct{ net.Conn }
+
+func (c farConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	time.Sleep(netFar)
+	return n, err
+}
+
 const emuJSON = `{"id":"emu","name":"Emu","assets":[
  {"path":"roms","label":"Firmware","extensions":[".bin"],"files":[{"filename":"os.bin","label":"Operating system","required":true}]},
  {"path":"sounds","label":"Sounds","optional":true,"extensions":[".syx"]}]}`
@@ -110,6 +128,9 @@ func newDep(t *testing.T, name string, listens bool) *dep {
 			t.Fatal(err)
 		}
 		port = ln.Addr().(*net.TCPAddr).Port
+		if netFar > 0 {
+			ln = farListener{ln}
+		}
 	}
 	if err := h.startPeersOn(ctx, ln, port); err != nil {
 		t.Fatal(err)
