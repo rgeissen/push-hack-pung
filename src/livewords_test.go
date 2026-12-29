@@ -115,3 +115,27 @@ func TestWhatIsWorkedOutIsASuggestion(t *testing.T) {
 		t.Fatal(path)
 	}
 }
+
+// An instrument that answers both: what the makers of a bank's sounds wrote, and what it worked out beside that.
+func TestABanksSuggestionsAreReadApart(t *testing.T) {
+	d := &device{c: &sclass{module: "opener"}}
+	lib := &soundLib{stub: &soundStub{get: func(k string) (string, bool) {
+		v, ok := map[string]string{"bank_tags_1": `[["Sounds|Pad"],[]]`, "bank_suggests_1": `[["Character|Soft"],["Sounds|Strings"]]`, "bank_tags_2": `[["Sounds|Lead"]]`}[k]
+		return v, ok
+	}}}
+	if !lib.askTold(d, []bankRow{{Name: "Both", Index: 1}, {Name: "Older", Index: 2}}, 0) {
+		t.Fatal("nothing was read")
+	}
+	rows := func(bank string, i int) string {
+		return tagKinds(soundTags("Zorro", "opener", nil, lib.toldTagsOf("opener", bank, i), nil, lib.workedTagsOf("opener", bank, i)...))
+	}
+	if got := rows("Both", 0); !strings.Contains(got, "Sounds|Pad=maker") || !strings.Contains(got, "Character|Soft=sound") {
+		t.Fatal(got)
+	}
+	if got := rows("Both", 1); got != "Sounds|Strings=sound" {
+		t.Fatal(got)
+	}
+	if got := rows("Older", 0); got != "Sounds|Lead=maker" { // (an instrument from before answers no suggestions)
+		t.Fatal(got)
+	}
+}

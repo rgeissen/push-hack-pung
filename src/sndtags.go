@@ -118,17 +118,18 @@ var soundGroups = map[string]bool{"Sounds": true, "Drums": true, "Character": tr
 // is: never a mood, a style, a product or a person ("Acid Meltdown" says
 // nothing, and nothing is what it gets).
 var soundWords = map[string]string{
-	// what it is: Live's kinds of sound, the finer word where the name has it
+	// what it is: Live's kinds of sound, the finer word where the name has it. Which kind a word is, is how Live tags its
+	// own library: a harpsichord is Piano & Keys, a celesta Mallets, a drone Atmosphere
 	"bass": "Sounds|Bass", "basses": "Sounds|Bass", "bassline": "Sounds|Bass", "sub": "Sounds|Bass",
 	"808":   "Sounds|Bass|808 Bass",
 	"reese": "Sounds|Bass|Synth Bass",
 	"lead":  "Sounds|Lead", "leads": "Sounds|Lead",
-	"pad": "Sounds|Pad", "pads": "Sounds|Pad", "drone": "Sounds|Pad",
+	"pad": "Sounds|Pad", "pads": "Sounds|Pad",
 	"key": "Sounds|Piano & Keys", "keys": "Sounds|Piano & Keys", "keyboard": "Sounds|Piano & Keys", "keyboards": "Sounds|Piano & Keys",
 	"piano": "Sounds|Piano & Keys|Piano", "pianos": "Sounds|Piano & Keys|Piano", "pianoforte": "Sounds|Piano & Keys|Piano",
 	"organ": "Sounds|Piano & Keys|Organ", "organs": "Sounds|Piano & Keys|Organ", "hammond": "Sounds|Piano & Keys|Organ", "harmonium": "Sounds|Piano & Keys|Organ",
 	"clav": "Sounds|Piano & Keys|Clav", "clavi": "Sounds|Piano & Keys|Clav", "clavinet": "Sounds|Piano & Keys|Clav",
-	"harpsichord": "Sounds|Piano & Keys|Misc Keys", "celesta": "Sounds|Piano & Keys|Misc Keys", "celeste": "Sounds|Piano & Keys|Misc Keys", "accordion": "Sounds|Piano & Keys|Misc Keys",
+	"harpsichord": "Sounds|Piano & Keys", "accordion": "Sounds|Piano & Keys", "celesta": "Sounds|Mallets", "celeste": "Sounds|Mallets",
 	"rhodes": "Sounds|Piano & Keys|Electric Piano", "wurli": "Sounds|Piano & Keys|Electric Piano", "wurlitzer": "Sounds|Piano & Keys|Electric Piano", "epiano": "Sounds|Piano & Keys|Electric Piano",
 	"voice": "Sounds|Voice", "voices": "Sounds|Voice", "vocal": "Sounds|Voice", "vocals": "Sounds|Voice", "vox": "Sounds|Voice", "formant": "Sounds|Voice", "vowel": "Sounds|Voice",
 	"choir": "Sounds|Voice|Choir", "choirs": "Sounds|Voice|Choir", "chorale": "Sounds|Voice|Choir",
@@ -158,7 +159,7 @@ var soundWords = map[string]string{
 	"vibraphone": "Sounds|Mallets|Vibraphone", "vibes": "Sounds|Mallets|Vibraphone",
 	"xylophone": "Sounds|Mallets|Xylophone",
 	"kalimba":   "Sounds|Mallets|Misc Mallets", "mbira": "Sounds|Mallets|Misc Mallets",
-	"atmosphere": "Sounds|Ambience & FX|Atmosphere", "atmo": "Sounds|Ambience & FX|Atmosphere", "atmos": "Sounds|Ambience & FX|Atmosphere", "soundscape": "Sounds|Ambience & FX|Atmosphere",
+	"atmosphere": "Sounds|Ambience & FX|Atmosphere", "atmo": "Sounds|Ambience & FX|Atmosphere", "atmos": "Sounds|Ambience & FX|Atmosphere", "drone": "Sounds|Ambience & FX|Atmosphere", "soundscape": "Sounds|Ambience & FX|Atmosphere",
 	"sfx": "Sounds|Ambience & FX|Sound FX", "fx": "Sounds|Ambience & FX|Sound FX", "riser": "Sounds|Ambience & FX|Sound FX",
 	"impact": "Sounds|Ambience & FX|Impact",
 	"kick":   "Drums|Kick", "kicks": "Drums|Kick",

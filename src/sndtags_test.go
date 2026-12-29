@@ -56,7 +56,7 @@ func TestANameThatSaysWhatItIs(t *testing.T) {
 		{"Deep Bass", "braids", "Sounds|Bass"},
 		{"Synth Bass 1", "braids", "Sounds|Bass|Synth Bass"},
 		{"Rhodes Mk I", "braids", "Sounds|Piano & Keys|Electric Piano"},
-		{"Choir Aahs", "braids", "Sounds|Voice"},
+		{"Choir Aahs", "braids", "Sounds|Voice|Choir"},
 		{"Screaming Lead", "braids", "Sounds|Lead"},
 		// the LAST sound word is what it is: a string bass is a bass
 		{"String Bass", "braids", "Sounds|Bass"},
