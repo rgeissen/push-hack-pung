@@ -44,11 +44,12 @@ enum PungVersion {
 
 /// what this Pung brings, said once after an update (in the player's words; the release note's first lines)
 enum WhatsNew {
+    static let of = "0.22" // the Pung these lines are about: a release asks (scripts/release-check.py)
     static let lines: [(String, String)] = [
-        ("Sextant, a new instrument", "Six-operator FM with 32 algorithms and 38 sounds of its own."),
-        ("Who made it", "Every instrument names its makers. Press the line to see everyone who worked on it."),
-        ("In the light", "Instruments turn light with your mode. Appearance has the original faceplates too."),
-        ("Run in background", "Switch it on in Setup and Pung plays on when you leave it."),
+        ("The keys are an instrument", "Pull them to any height. Scales, chords that hold, bend and mod, and they feel how hard you strike."),
+        ("Undo", "Two arrows in the Rack and on every instrument take back what you did, one step at a time."),
+        ("Your fingers count", "Slide and pressure on a key are heard with every sound, each finger by itself where the instrument can."),
+        ("Your files under User", "What you bring in stands under User. The makers' sounds stay under Factory."),
     ]
 }
 

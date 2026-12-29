@@ -213,6 +213,11 @@ if AFTER:
     built_after("livedevice.so", "src/go.mod", "src/go.sum")
     built_after("build/screens/index.json", "src", "overrides", "native", "scripts/screens")
 
+# what an iPad says after an update is about this release (0.21.0's app told the news of 0.20.0)
+news = re.search(r'static let of = "([^"]+)"', open(os.path.join(ROOT, "ios/app/LaunchRide.swift"), encoding="utf-8").read())
+if not news or not (version + ".").startswith(news.group(1) + "."):
+    problems.append("ios/app/LaunchRide.swift, WhatsNew: its lines are about %s, this is %s" % (news.group(1) if news else "no release", version))
+
 # the device layer's patches fit on each other for every computer (a change of the Mac's left Linux' behind, 2026-12-29)
 fit = subprocess.run([os.path.join(ROOT, "scripts/patches-fit.sh")], capture_output=True, text=True)
 if fit.returncode != 0:
