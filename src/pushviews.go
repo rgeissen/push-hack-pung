@@ -503,10 +503,10 @@ func (u *surface) hwFilter(r *opRec) {
 		n, gone := count(vals[i])
 		return sb.pickLabel(vals[i]), n, gone, false
 	})
-	if p := sb.picks[g]; p == "" || len(groupKids(broadOf(p))) == 0 {
+	if p := sb.picks[g]; p == "" || len(sb.groupKidsFor(broadOf(p))) == 0 {
 		r.pvCard(3*colW+2, colW-4) // (nothing narrower: encoder 4 rests)
 	} else {
-		if kids := groupKids(broadOf(p)); len(kids) > 0 {
+		if kids := sb.groupKidsFor(broadOf(p)); len(kids) > 0 {
 			col := append([]string{broadOf(p)}, kids...)
 			list(3, len(col), max(0, indexOf(col, p)), func(i int) (string, string, bool, bool) {
 				n, gone := count(col[i])

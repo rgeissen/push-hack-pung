@@ -213,11 +213,11 @@ The shape and the rules are **abletonSync's**, the owner's other project, which 
 library; they were learned there and are not re-learned here:
 
 - **One vocabulary, never free text.** A tag is one of Live's own (`src/ableton-tags.json`,
-  `vocabulary`, read from what Live 12/13 ships on a Push 3: nine `Sounds|…` classes, 26
-  `Character|…`) or it is not a tag. So a tag means the same in Pung, in Live's browser and on the
+  `vocabulary`: all of Live's words for `Sounds`, `Drums` and `Character`, letter for letter;
+  `scripts/live-words.py` holds the list to a Live on the computer) or it is not a tag. So a tag means the same in Pung, in Live's browser and on the
   Push, and **a stranger cannot invent one** (`cleanTags`; `TestOnlyLivesOwnTagsAreEverTags`).
-- **Best evidence first**, each rule only near a group no better rule has spoken for: the maker's own
-  word, then the preset's name, then the instrument it is for. Where a name names several preset classes
+- **Best evidence first**, each rule only near a question no better rule has spoken for (what a sound is, Live says in two groups: `Sounds` and
+  `Drums`): the maker's own word, what the instrument worked out of the sound (on its own deployment), then the preset's name, then the instrument it is for. Where a name names several preset classes
   the **last** one is what it is ("String Bass" is a bass, "Bass Strings" strings).
 - **A wrong tag is worse than none.** "Acid Meltdown" is a mood, "Preset 3" is a number: both get
   nothing (`TestANameThatSaysNothingGetsNothing`). Nothing is guessed to fill a row.
@@ -237,16 +237,13 @@ the vendor's classification of what is in it, while here a preset's folder is th
 an instrument is not a classification of its presets - that rule would tag every preset of one synth
 alike.
 
-**What is owed, and why it is not claimed yet.** The strongest rule of all is the sound's own shape -
-the attack, the release, the cutoff, the glide, the voice count - which decides pad against lead
-against keys. Pung is better placed for it than abletonSync, which only ever sees files: here a preset
-is a state for a module whose parameters Pung knows. But abletonSync only uses that rule where it
-**measured** that it works (per instrument and per pair of tags, against Ableton's own tagged presets:
-recall at least 0.6, wrong at most 0.15 of the time, else the ambiguity stands), and there is no
-tagged corpus of Pung presets to measure against. So `tagsFromShape` is one empty function with the
-measurement written beside it, rather than a guess sprinkled through the derivation. A player editing
-a preset's tags on the page is owed too (the field is in the preset's own file already,
-`pungMeta.Tags`).
+**The sound's own shape** - its attack, its release, what it is made of - is the instrument's to read, not Pung's: an
+instrument that measured that it can tell answers what it worked out apart from what its maker said (`sound_suggests`,
+`bank_suggests_<row>`, `src/soundmaker.go`). It is a suggestion until the player confirms it, and goes to other players only then.
+
+**A word a Pung does not know** (a later Pung's, another program's) is not shown, offered or counted, and stays in the
+file. Pung 0.21 and before drop it: they show the tags they know, and write only those back when the player tags the
+preset there (`TestAWordPungDoesNotKnowStaysInTheFile` holds what later ones do).
 
 ## What never travels
 

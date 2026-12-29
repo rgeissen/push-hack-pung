@@ -479,7 +479,7 @@ func TestWindowSoundTags(t *testing.T) {
 	if !sb.tv.add {
 		t.Fatal("ADD TAG opens no picker")
 	}
-	pressAt(t, w, "addgroup", 1) // CHARACTER
+	pressAt(t, w, "addgroup", 2) // CHARACTER
 	list := addable(sb.tv)
 	want := indexOr(list, "Character|Bright")
 	for i := 0; i < 40 && sb.tv.addCur != want; i++ {

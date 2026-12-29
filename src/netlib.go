@@ -1164,7 +1164,7 @@ func (n *network) adopt(kind, id string) (string, error) {
 		// never as this player's word
 		var maker []string
 		if s.Pung != nil {
-			maker = cleanTags(s.Pung.Tags)
+			maker = append(cleanTags(s.Pung.Tags), foreignTags(s.Pung.Tags)...) // (a word this Pung does not know is kept, not shown)
 		}
 		if n.excluded(s.Module) {
 			return "", fmt.Errorf("%s needs files of its player's", s.Module)

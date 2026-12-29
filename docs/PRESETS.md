@@ -262,7 +262,7 @@ Ableton is doing on the push". `src/soundtags.go`, `src/sounds_tagview.go`, the 
   and Rename are typed (the suggestion stands chosen until the first letter). `TestWindowSoundsFilter`,
   `TestWindowSoundTags`, `TestWindowSoundsSearch`, `TestWindowCollect`; frame parity has these frames
   (`window-sounds-*`).
-- **Not yet**: tags from the sound itself (`tagsFromShape`); pung.live learning that rule from confirmed tags on
+- **Not yet**: pung.live learning a rule from confirmed tags on
   what players share.
 
 ### No sound without a tag (2026-12-28)
@@ -270,7 +270,8 @@ Ableton is doing on the push". `src/soundtags.go`, `src/sounds_tagview.go`, the 
 The owner's rule: no preset stands in a list without a tag. Two things make it so (`src/soundmaker.go`):
 
 - **A maker tags the instrument's factory sounds** in its `module.json`, in Live's own words (the `vocabulary` of
-  `src/ableton-tags.json`; anything else is dropped):
+  `src/ableton-tags.json`: all of Live's for `Sounds`, `Drums` and `Character`, held to a Live by `scripts/live-words.py`;
+  anything else is not shown):
   `"sound_tags": {"Night Ferry": ["Sounds|Pad", "Character|Evolving"]}`. They are shown as the maker's word, and a player
   may still take one away. An instrument the tag list does not name says its own tags the same way:
   `"ableton_tags": ["Devices|Synthesizer|Wavetable"]`.
@@ -381,7 +382,9 @@ they are banks like any other: such a sound is still `{source: "factory", bank, 
 - Which banks are the instrument's own: `src/own-banks.json`, or `"own_banks": ["Factory"]` in its `module.json`. Where neither names one,
   all stay under Factory.
 - `bank_sounds_<row>` answers a bank's names, `bank_tags_<row>` what their makers say they are, in Live's tags (a list for each sound;
-  `wait` while files are read). Neither loads anything. `load_error` says why a file was not taken.
+  `wait` while files are read). What the instrument **worked out itself**, from a sound's name or its numbers, is no maker's word and is
+  answered apart, in the same shape: `bank_suggests_<row>`, and `sound_suggests` beside `sound_tags` for the sound that is in it. Pung
+  shows it as a suggestion, for the player to confirm or take away. Neither loads anything. `load_error` says why a file was not taken.
 - `sound_loading`: 1 while the instrument makes a sound ready beside the one that plays. Pung calls the sound loaded when it answers 0.
   Asked meanwhile for its `state`, the instrument waits and answers with the new sound's.
 - `sound_opened` names the file the present sound came from. **An instrument that opens files by itself must answer it**: without it

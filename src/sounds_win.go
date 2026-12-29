@@ -51,6 +51,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -187,7 +188,14 @@ func (sb *sbState) swKids() []string {
 	if p == "" {
 		return nil
 	}
-	kids := groupKids(broadOf(p))
+	kids := sb.groupKidsFor(broadOf(p))
+	// (its column has no wheel: where a kind has more finer ones than rows, those with the most sounds; the Push has all)
+	if most := sb.nRows() - 1; len(kids) > most {
+		by := slices.Clone(kids)
+		slices.SortStableFunc(by, func(a, b string) int { return sb.countWith(tagGroup(b), b) - sb.countWith(tagGroup(a), a) })
+		by = by[:most]
+		kids = slices.DeleteFunc(kids, func(t string) bool { return !slices.Contains(by, t) && t != p })
+	}
 	if len(kids) == 0 {
 		return nil
 	}

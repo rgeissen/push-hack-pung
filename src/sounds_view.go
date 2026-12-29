@@ -1912,7 +1912,7 @@ func (u *surface) drawSoundList(img *image.NRGBA, rows []sbRow, cur, x0 int, sc 
 func tagWords(r sbRow) (words []string, people bool) {
 	for _, kind := range []bool{true, false} {
 		for _, t := range r.tagged {
-			if (tagGroup(t.Tag) == "Sounds") == kind && len(words) < 2 {
+			if saysKind(t.Tag) == kind && len(words) < 2 {
 				words = append(words, strings.ToUpper(tagLeaf(t.Tag)))
 				people = people || !t.suggested()
 			}
@@ -2084,7 +2084,7 @@ func (u *surface) paintSoundLEDs() {
 				v = ledChosen
 			}
 		}
-		if u.view == "sounds" && sb.tv != nil && sb.tv.add && i < 3 { // the groups a tag is added from
+		if u.view == "sounds" && sb.tv != nil && sb.tv.add && i < len(tagGroupsLive) { // the groups a tag is added from
 			v = dimw
 			if i == sb.tv.addGroup {
 				v = ledChosen

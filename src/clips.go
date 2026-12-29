@@ -61,6 +61,10 @@ func clipPhrase(tags []string) []phraseNote {
 	for _, t := range tags {
 		l := strings.ToLower(t)
 		switch {
+		case strings.HasPrefix(l, "drums|"), strings.Contains(l, "sound fx"), strings.Contains(l, "impact"):
+			kind = "hits"
+		case strings.HasPrefix(l, "sounds|strings"), strings.Contains(l, "woodwind"), strings.Contains(l, "|voice"), strings.Contains(l, "atmosphere"):
+			kind = "pad"
 		case strings.Contains(l, "bass"):
 			kind = "bass"
 		case strings.Contains(l, "lead"):

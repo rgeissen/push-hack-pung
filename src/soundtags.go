@@ -10,6 +10,9 @@ package main
 //	            argued with
 //	maker       a tag the sound's maker gave it, when it came from the
 //	            network: a person's word too, kept apart from the player's
+//	sound       a tag its instrument worked out of the sound and of what is
+//	            written on its file (soundmaker.go, suggestedTags): a
+//	            suggestion like the next, and shown as one
 //	name,       a tag Pung works out here (sndtags.go: the sound's name,
 //	instrument  then its instrument), offline, nothing sent anywhere. Shown
 //	            as a suggestion until the player confirms it.
@@ -40,17 +43,18 @@ const (
 // soundTagRow: one tag of a sound, as a page or the Push shows it
 type soundTagRow struct {
 	Tag  string `json:"tag"`
-	Kind string `json:"kind"`          // you | maker | name | instrument
+	Kind string `json:"kind"`          // you | maker | sound | name | instrument
 	Why  string `json:"why,omitempty"` // where it came from, in words
 }
 
 // suggested: a tag Pung worked out, waiting for the player's word
-func (r soundTagRow) suggested() bool { return r.Kind == tagByName || r.Kind == tagByInstrument }
+func (r soundTagRow) suggested() bool { return r.Kind != tagByYou && r.Kind != tagByMaker }
 
 // soundTags: a sound's tags. yours and maker are people's words; not are the
 // suggestions the player removed. Yours first, then the maker's, then what
-// Pung suggests where no person has spoken for that question already.
-func soundTags(name, module string, yours, maker, not []string) []soundTagRow {
+// Pung suggests where no person has spoken for that question already. worked:
+// what its instrument worked out, a suggestion too.
+func soundTags(name, module string, yours, maker, not []string, worked ...string) []soundTagRow {
 	yours, maker = cleanTags(yours), cleanTags(append(append([]string{}, maker...), makerSoundTags(module, name)...)) // (a factory sound's maker is its instrument's: soundmaker.go)
 	have := map[string]bool{}
 	var out []soundTagRow
@@ -60,7 +64,7 @@ func soundTags(name, module string, yours, maker, not []string) []soundTagRow {
 	}
 	gone := map[string]bool{}
 	for _, t := range not {
-		gone[t] = true
+		gone[liveTag(t)] = true
 	}
 	for _, t := range maker {
 		if !have[t] && !gone[t] {
@@ -75,11 +79,11 @@ func soundTags(name, module string, yours, maker, not []string) []soundTagRow {
 	// silence the Dark its name suggests (found by the test, 2026-12-06).
 	var kind []string
 	for _, t := range append(append([]string{}, yours...), maker...) {
-		if tagGroup(t) == "Sounds" {
+		if saysKind(t) {
 			kind = append(kind, t)
 		}
 	}
-	for _, d := range deriveSoundTags(name, module, kind) {
+	for _, d := range deriveSoundTags(name, module, kind, worked...) {
 		if d.Rule == tagByMaker || have[d.Tag] || gone[d.Tag] {
 			continue
 		}
@@ -114,7 +118,7 @@ func (e tagEdit) empty() bool { return len(e.Confirm)+len(e.Remove)+len(e.Add) =
 // quietly: the player pressed for it.
 func (e tagEdit) apply(rows []soundTagRow, yours, not []string) ([]string, []string, error) {
 	for _, t := range append(append([]string{}, e.Confirm...), e.Add...) {
-		if !soundVocabulary[t] || !soundGroups[tagGroup(t)] {
+		if t = liveTag(t); !soundVocabulary[t] || !soundGroups[tagGroup(t)] {
 			return nil, nil, fmt.Errorf("%q is not one of Live's sound tags", t)
 		}
 	}
@@ -155,7 +159,8 @@ func (e tagEdit) apply(rows []soundTagRow, yours, not []string) ([]string, []str
 	if len(y) > maxSoundTags {
 		return nil, nil, fmt.Errorf("a sound takes at most %d tags", maxSoundTags)
 	}
-	return cleanTags(y), sortedTags(n), nil
+	// (a word this Pung does not know stays in the file: another Pung may know it)
+	return append(cleanTags(y), foreignTags(yours)...), sortedTags(n), nil
 }
 
 func sortedTags(in []string) []string {
@@ -181,6 +186,7 @@ type fileTags struct {
 	size              int64
 	mod               time.Time
 	yours, maker, not []string
+	worked            []string // what its instrument worked out when it was saved: suggestions
 	// taken from the network with its sound as it came: the object's id and its maker, where the file says them
 	net          bool
 	netID, netBy string
@@ -220,7 +226,7 @@ func (lib *soundLib) metaOf(module, name string) fileTags {
 		c.origin = factsOfPreset(module, lib.h.playerSpecs(module), meta, []byte(state))
 		c.modules = meta == nil && lib.h != nil && lib.h.moduleOwnPreset(module, name)
 		if meta != nil {
-			c.yours, c.maker, c.not = meta.Tags, meta.MakerTags, meta.NotTags
+			c.yours, c.maker, c.not, c.worked = meta.Tags, meta.MakerTags, meta.NotTags, meta.Suggested
 			// taken from the network, and its sound as it came: its maker's still (netlib.go, readPresetBy)
 			if meta.From != nil && meta.From.Source == "network" && (meta.TakenState == "" || meta.TakenState == c.sound) {
 				c.net, c.netID, c.netBy = true, meta.TakenID, meta.TakenMaker
@@ -317,7 +323,7 @@ func (lib *soundLib) userTags(module, name string, ix *soundIndex) []soundTagRow
 	if ix != nil {
 		yours = append(append([]string{}, yours...), ix.Tags["user:"+name]...)
 	}
-	return soundTags(name, module, yours, maker, not)
+	return soundTags(name, module, yours, maker, not, lib.metaOf(module, name).worked...)
 }
 
 // tagUser: the player's word on one of their presets, into its file
@@ -332,7 +338,7 @@ func (lib *soundLib) tagUser(module, name string, e tagEdit) ([]soundTagRow, err
 			return err
 		}
 		m.Tags, m.NotTags = y, n
-		out = soundTags(name, module, m.Tags, m.MakerTags, m.NotTags)
+		out = soundTags(name, module, m.Tags, m.MakerTags, m.NotTags, m.Suggested...)
 		return nil
 	})
 	if err != nil {
@@ -355,7 +361,7 @@ func factoryTagKey(bank string, index int) string {
 
 func (lib *soundLib) factoryTags(module, bank string, index int, name string, ix *soundIndex) []soundTagRow {
 	k := factoryTagKey(bank, index)
-	return soundTags(name, module, ix.Tags[k], lib.toldTagsOf(module, bank, index), ix.NotTags[k])
+	return soundTags(name, module, ix.Tags[k], lib.toldTagsOf(module, bank, index), ix.NotTags[k], lib.workedTagsOf(module, bank, index)...)
 }
 
 func (lib *soundLib) tagFactory(module, bank string, index int, e tagEdit) ([]soundTagRow, error) {
@@ -364,11 +370,11 @@ func (lib *soundLib) tagFactory(module, bank string, index int, e tagEdit) ([]so
 	}
 	var out []soundTagRow
 	var ferr error
-	told := lib.toldTagsOf(module, bank, index)
+	told, worked := lib.toldTagsOf(module, bank, index), lib.workedTagsOf(module, bank, index)
 	err := lib.store.Update(module, func(ix *soundIndex) {
 		name := ix.nameOf(bank, index)
 		k := factoryTagKey(bank, index)
-		rows := soundTags(name, module, ix.Tags[k], told, ix.NotTags[k])
+		rows := soundTags(name, module, ix.Tags[k], told, ix.NotTags[k], worked...)
 		y, n, err := e.apply(rows, ix.Tags[k], ix.NotTags[k])
 		if err != nil {
 			ferr = err
@@ -379,7 +385,7 @@ func (lib *soundLib) tagFactory(module, bank string, index int, e tagEdit) ([]so
 		}
 		setOrDrop(ix.Tags, k, y)
 		setOrDrop(ix.NotTags, k, n)
-		out = soundTags(name, module, y, told, n)
+		out = soundTags(name, module, y, told, n, worked...)
 	})
 	if ferr != nil {
 		return nil, ferr
@@ -417,7 +423,7 @@ func (lib *soundLib) tagSound(module string, ref soundRef, e tagEdit) ([]soundTa
 // tagGroups: Live's sound tags, by group, as a picker offers them
 func tagGroups() []map[string]any {
 	var out []map[string]any
-	for _, g := range []string{"Sounds", "Character", "Type"} {
+	for _, g := range tagGroupsLive {
 		var tags []string
 		for _, t := range abletonTagsTable.Vocabulary {
 			if tagGroup(t) == g {

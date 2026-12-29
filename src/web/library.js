@@ -84,11 +84,11 @@
         `<button type="button" class="btn" data-chosen="clear">Clear</button>`);
   }
   const mark = (c) => c.id === "favourites" ? `<span class="cmark star" title="Favourites" aria-label="In Favourites"></span>` : `<span class="cmark" style="background:${COLOUR[c.colour] || COLOUR.grey}" title="${esc(c.name)}" aria-label="In ${esc(c.name)}"></span>`;
-  const GROUPS = ["Sounds", "Character", "Type"];
+  const GROUPS = ["Sounds", "Drums", "Character", "Type"];
   const groupOf = (t) => t.split("|")[0];
   const tagLabel = (t) => t.split("|").slice(1).join(" › ");
   const leaf = (t) => t.split("|").pop();
-  const SUGG = { name: true, instrument: true };
+  const SUGG = { sound: true, name: true, instrument: true };
   const MOVE_LIB = document.documentElement.dataset.kind === "move"; // (a Move: Schwung's My Presets are these)
   let rowsByKey = {}; // what each row's buttons act on
 

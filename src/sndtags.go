@@ -36,18 +36,12 @@ package main
 // not a classification of its sounds - that rule would tag every sound of
 // one synth alike.
 //
-// What is not done yet, and would be the strongest rule of all: a sound's
-// own shape. Pung, unlike a program that only sees files, has the engine -
-// a sound is a state for a module whose parameters it knows - so the
-// attack, the release, the cutoff, the glide and the voice count could
-// decide pad against lead against keys. abletonSync does that, but only
-// where it MEASURED that it works (per instrument and per pair of tags,
-// against Ableton's own tagged presets: recall at least 0.6, wrong at most
-// 0.15 of the time, else the ambiguity stands). There is no tagged corpus
-// of Pung sounds to measure against, so the rule is left out rather than
-// claimed. tagsFromShape is where it goes.
+// A sound's own shape - its attack, its release, what it is made of - is read by the instrument, which knows its own
+// numbers, and answered to Pung as suggestions beside what the maker said (soundmaker.go, "sound_suggests"). Pung itself
+// reads none: abletonSync does that only where it MEASURED that it works, and so must an instrument that answers it.
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -56,11 +50,12 @@ import (
 type soundTag struct {
 	Tag  string `json:"tag"`
 	Why  string `json:"why,omitempty"`  // the evidence, in words a player can check
-	Rule string `json:"rule,omitempty"` // maker | name | instrument
+	Rule string `json:"rule,omitempty"` // maker | sound | name | instrument
 }
 
 const (
 	tagByMaker      = "maker"      // the player whose sound it is said so
+	tagBySound      = "sound"      // its instrument worked it out from the sound and what is written on its file
 	tagByName       = "name"       // its name says so
 	tagByInstrument = "instrument" // the instrument it is for is tagged so
 	maxSoundTags    = 8
@@ -85,6 +80,26 @@ func tagGroup(t string) string {
 	return t
 }
 
+// tagQuestion: which question a tag answers. What a sound is, Live says in two groups: a snare is no kind of "Sounds",
+// it is "Drums|Snare".
+func tagQuestion(t string) string {
+	if g := tagGroup(t); g != "Drums" {
+		return g
+	}
+	return "Sounds"
+}
+
+// saysKind: the tag says what kind of sound it is (not what it is like)
+func saysKind(t string) bool { return tagQuestion(t) == "Sounds" }
+
+// liveTag: a tag as Live writes it: its other spelling of the same word is read as the one it uses most
+func liveTag(t string) string {
+	if to, ok := abletonTagsTable.Spellings[t]; ok {
+		return to
+	}
+	return t
+}
+
 // tagFamily: how specific two tags are of the same thing ("Sounds|Bass" and
 // "Sounds|Bass|Synth Bass" are one family; the more specific one wins)
 func tagFamily(t string) string {
@@ -97,24 +112,74 @@ func tagFamily(t string) string {
 
 // soundGroups: the groups that describe a SOUND. "Devices|..." describes the
 // instrument, not what it is playing, so it is never a sound's tag.
-var soundGroups = map[string]bool{"Sounds": true, "Character": true, "Type": true}
+var soundGroups = map[string]bool{"Sounds": true, "Drums": true, "Character": true, "Type": true}
 
 // what a word in a sound's name says. Only words that state what the sound
 // is: never a mood, a style, a product or a person ("Acid Meltdown" says
 // nothing, and nothing is what it gets).
 var soundWords = map[string]string{
-	// the nine sound classes Live offers
-	"bass": "Sounds|Bass", "basses": "Sounds|Bass", "bassline": "Sounds|Bass",
-	"808": "Sounds|Bass", "sub": "Sounds|Bass",
-	"lead": "Sounds|Lead", "leads": "Sounds|Lead",
+	// what it is: Live's kinds of sound, the finer word where the name has it
+	"bass": "Sounds|Bass", "basses": "Sounds|Bass", "bassline": "Sounds|Bass", "sub": "Sounds|Bass",
+	"808":   "Sounds|Bass|808 Bass",
+	"reese": "Sounds|Bass|Synth Bass",
+	"lead":  "Sounds|Lead", "leads": "Sounds|Lead",
 	"pad": "Sounds|Pad", "pads": "Sounds|Pad", "drone": "Sounds|Pad",
-	"key": "Sounds|Piano & Keys", "keys": "Sounds|Piano & Keys", "piano": "Sounds|Piano & Keys",
-	"keyboard": "Sounds|Piano & Keys", "clav": "Sounds|Piano & Keys", "clavinet": "Sounds|Piano & Keys",
-	"harpsichord": "Sounds|Piano & Keys", "organ": "Sounds|Piano & Keys",
-	"rhodes": "Sounds|Piano & Keys|Electric Piano", "wurli": "Sounds|Piano & Keys|Electric Piano",
-	"wurlitzer": "Sounds|Piano & Keys|Electric Piano", "epiano": "Sounds|Piano & Keys|Electric Piano",
-	"voice": "Sounds|Voice", "vocal": "Sounds|Voice", "vocals": "Sounds|Voice", "vox": "Sounds|Voice",
-	"choir": "Sounds|Voice", "formant": "Sounds|Voice", "vowel": "Sounds|Voice",
+	"key": "Sounds|Piano & Keys", "keys": "Sounds|Piano & Keys", "keyboard": "Sounds|Piano & Keys", "keyboards": "Sounds|Piano & Keys",
+	"piano": "Sounds|Piano & Keys|Piano", "pianos": "Sounds|Piano & Keys|Piano", "pianoforte": "Sounds|Piano & Keys|Piano",
+	"organ": "Sounds|Piano & Keys|Organ", "organs": "Sounds|Piano & Keys|Organ", "hammond": "Sounds|Piano & Keys|Organ", "harmonium": "Sounds|Piano & Keys|Organ",
+	"clav": "Sounds|Piano & Keys|Clav", "clavi": "Sounds|Piano & Keys|Clav", "clavinet": "Sounds|Piano & Keys|Clav",
+	"harpsichord": "Sounds|Piano & Keys|Misc Keys", "celesta": "Sounds|Piano & Keys|Misc Keys", "celeste": "Sounds|Piano & Keys|Misc Keys", "accordion": "Sounds|Piano & Keys|Misc Keys",
+	"rhodes": "Sounds|Piano & Keys|Electric Piano", "wurli": "Sounds|Piano & Keys|Electric Piano", "wurlitzer": "Sounds|Piano & Keys|Electric Piano", "epiano": "Sounds|Piano & Keys|Electric Piano",
+	"voice": "Sounds|Voice", "voices": "Sounds|Voice", "vocal": "Sounds|Voice", "vocals": "Sounds|Voice", "vox": "Sounds|Voice", "formant": "Sounds|Voice", "vowel": "Sounds|Voice",
+	"choir": "Sounds|Voice|Choir", "choirs": "Sounds|Voice|Choir", "chorale": "Sounds|Voice|Choir",
+	"strings": "Sounds|Strings", "string": "Sounds|Strings",
+	"violin": "Sounds|Strings|Violin", "violins": "Sounds|Strings|Violin",
+	"viola": "Sounds|Strings|Viola", "violas": "Sounds|Strings|Viola",
+	"cello": "Sounds|Strings|Cello", "cellos": "Sounds|Strings|Cello", "celli": "Sounds|Strings|Cello",
+	"contrabass": "Sounds|Strings|Double Bass",
+	"brass":      "Sounds|Brass", "horn": "Sounds|Brass", "horns": "Sounds|Brass",
+	"trumpet": "Sounds|Brass|Trumpet", "trumpets": "Sounds|Brass|Trumpet",
+	"trombone": "Sounds|Brass|Trombone", "trombones": "Sounds|Brass|Trombone",
+	"tuba":     "Sounds|Brass|Tuba",
+	"woodwind": "Sounds|Woodwind", "woodwinds": "Sounds|Woodwind",
+	"flute": "Sounds|Woodwind|Flute", "flutes": "Sounds|Woodwind|Flute", "piccolo": "Sounds|Woodwind|Flute",
+	"oboe":     "Sounds|Woodwind|Oboe",
+	"clarinet": "Sounds|Woodwind|Clarinet",
+	"bassoon":  "Sounds|Woodwind|Bassoon",
+	"sax":      "Sounds|Woodwind|Sax", "saxophone": "Sounds|Woodwind|Sax",
+	"guitar": "Sounds|Guitar & Plucked", "guitars": "Sounds|Guitar & Plucked", "pluck": "Sounds|Guitar & Plucked", "plucks": "Sounds|Guitar & Plucked", "plucked": "Sounds|Guitar & Plucked",
+	"harp": "Sounds|Guitar & Plucked|Harp", "harps": "Sounds|Guitar & Plucked|Harp",
+	"sitar": "Sounds|Guitar & Plucked|Sitar",
+	"koto":  "Sounds|Guitar & Plucked|Misc Plucked", "banjo": "Sounds|Guitar & Plucked|Misc Plucked", "mandolin": "Sounds|Guitar & Plucked|Misc Plucked", "lute": "Sounds|Guitar & Plucked|Misc Plucked", "ukulele": "Sounds|Guitar & Plucked|Misc Plucked", "zither": "Sounds|Guitar & Plucked|Misc Plucked", "dulcimer": "Sounds|Guitar & Plucked|Misc Plucked", "shamisen": "Sounds|Guitar & Plucked|Misc Plucked",
+	"mallet": "Sounds|Mallets", "mallets": "Sounds|Mallets",
+	"bell": "Sounds|Mallets|Bell Chromatic", "bells": "Sounds|Mallets|Bell Chromatic",
+	"glockenspiel": "Sounds|Mallets|Glockenspiel", "glock": "Sounds|Mallets|Glockenspiel",
+	"marimba":    "Sounds|Mallets|Marimba",
+	"vibraphone": "Sounds|Mallets|Vibraphone", "vibes": "Sounds|Mallets|Vibraphone",
+	"xylophone": "Sounds|Mallets|Xylophone",
+	"kalimba":   "Sounds|Mallets|Misc Mallets", "mbira": "Sounds|Mallets|Misc Mallets",
+	"atmosphere": "Sounds|Ambience & FX|Atmosphere", "atmo": "Sounds|Ambience & FX|Atmosphere", "atmos": "Sounds|Ambience & FX|Atmosphere", "soundscape": "Sounds|Ambience & FX|Atmosphere",
+	"sfx": "Sounds|Ambience & FX|Sound FX", "fx": "Sounds|Ambience & FX|Sound FX", "riser": "Sounds|Ambience & FX|Sound FX",
+	"impact": "Sounds|Ambience & FX|Impact",
+	"kick":   "Drums|Kick", "kicks": "Drums|Kick",
+	"snare": "Drums|Snare", "snares": "Drums|Snare",
+	"rimshot": "Drums|Snare|Rim",
+	"clap":    "Drums|Clap", "claps": "Drums|Clap",
+	"hihat": "Drums|Hihat", "hihats": "Drums|Hihat", "hat": "Drums|Hihat", "hats": "Drums|Hihat",
+	"cymbal": "Drums|Cymbal", "cymbals": "Drums|Cymbal",
+	"tom": "Drums|Tom", "toms": "Drums|Tom",
+	"percussion": "Drums|Percussion",
+	"bongo":      "Drums|Percussion|Bongo", "bongos": "Drums|Percussion|Bongo",
+	"conga": "Drums|Percussion|Conga", "congas": "Drums|Percussion|Conga",
+	"cowbell": "Drums|Percussion|Cowbell",
+	"djembe":  "Drums|Percussion|Djembe",
+	"gong":    "Drums|Percussion|Gong",
+	"shaker":  "Drums|Percussion|Shaker", "maracas": "Drums|Percussion|Shaker",
+	"tabla":      "Drums|Percussion|Tabla",
+	"tambourine": "Drums|Percussion|Tambourine",
+	"timbale":    "Drums|Percussion|Timbale", "timbales": "Drums|Percussion|Timbale",
+	"timpani":   "Drums|Percussion|Timpani",
+	"woodblock": "Drums|Percussion|Wood", "claves": "Drums|Percussion|Wood",
 	// what it is like
 	"acoustic": "Character|Acoustic", "analog": "Character|Analog", "analogue": "Character|Analog",
 	"arp": "Character|Arpeggiated", "arpeggio": "Character|Arpeggiated", "arpeggiated": "Character|Arpeggiated",
@@ -130,14 +195,57 @@ var soundWords = map[string]string{
 	"synthetic": "Character|Synthetic", "textural": "Character|Textural", "texture": "Character|Textural",
 }
 
-// two words that say more than either alone, read before single words
-var soundPhrases = [][2]string{
-	{"synth bass", "Sounds|Bass|Synth Bass"},
-	{"synth keys", "Sounds|Piano & Keys|Synth Keys"},
-	{"synth voice", "Sounds|Voice|Synth Voice"},
-	{"electric piano", "Sounds|Piano & Keys|Electric Piano"},
-	{"lo-fi", "Character|Lofi & Vinyl"},
-	{"lo fi", "Character|Lofi & Vinyl"},
+// two words that say more than either alone, read before single words. As the words of a name are taken apart (soundTagWords):
+// "E.Piano", "E-Piano" and "E Piano" are all "e piano", and "The Piano" is none
+var soundPhrases = map[string]string{
+	"synth bass":       "Sounds|Bass|Synth Bass",
+	"electric bass":    "Sounds|Bass|Electric Bass",
+	"e bass":           "Sounds|Bass|Electric Bass",
+	"fretless bass":    "Sounds|Bass|Electric Bass",
+	"slap bass":        "Sounds|Bass|Electric Bass",
+	"upright bass":     "Sounds|Bass|Upright Bass",
+	"acoustic bass":    "Sounds|Bass|Upright Bass",
+	"double bass":      "Sounds|Strings|Double Bass",
+	"synth keys":       "Sounds|Piano & Keys|Synth Keys",
+	"electric piano":   "Sounds|Piano & Keys|Electric Piano",
+	"e piano":          "Sounds|Piano & Keys|Electric Piano",
+	"synth voice":      "Sounds|Voice|Synth Voice",
+	"synth choir":      "Sounds|Voice|Synth Voice",
+	"synth strings":    "Sounds|Strings|Synth Strings",
+	"string ensemble":  "Sounds|Strings|String Ensemble",
+	"synth brass":      "Sounds|Brass|Synth Brass",
+	"brass ensemble":   "Sounds|Brass|Brass Ensemble",
+	"french horn":      "Sounds|Brass|French Horn",
+	"french horns":     "Sounds|Brass|French Horn",
+	"english horn":     "Sounds|Woodwind|English Horn",
+	"electric guitar":  "Sounds|Guitar & Plucked|Electric Guitar",
+	"acoustic guitar":  "Sounds|Guitar & Plucked|Acoustic Guitar",
+	"classical guitar": "Sounds|Guitar & Plucked|Classical Guitar",
+	"nylon guitar":     "Sounds|Guitar & Plucked|Classical Guitar",
+	"synth pluck":      "Sounds|Guitar & Plucked|Synth Plucked",
+	"tubular bells":    "Sounds|Mallets|Bell Chromatic",
+	"music box":        "Sounds|Mallets|Misc Mallets",
+	"steel drum":       "Sounds|Mallets|Misc Mallets",
+	"steel drums":      "Sounds|Mallets|Misc Mallets",
+	"sound fx":         "Sounds|Ambience & FX|Sound FX",
+	"bass drum":        "Drums|Kick",
+	"kick drum":        "Drums|Kick",
+	"snare drum":       "Drums|Snare",
+	"rim shot":         "Drums|Snare|Rim",
+	"hi hat":           "Drums|Hihat",
+	"hi hats":          "Drums|Hihat",
+	"closed hihat":     "Drums|Hihat|Closed Hihat",
+	"closed hat":       "Drums|Hihat|Closed Hihat",
+	"open hihat":       "Drums|Hihat|Open Hihat",
+	"open hat":         "Drums|Hihat|Open Hihat",
+	"low tom":          "Drums|Tom|Low Tom",
+	"mid tom":          "Drums|Tom|Mid Tom",
+	"high tom":         "Drums|Tom|High Tom",
+	"crash cymbal":     "Drums|Cymbal|Crash",
+	"ride cymbal":      "Drums|Cymbal|Ride",
+	"cow bell":         "Drums|Percussion|Cowbell",
+	"wood block":       "Drums|Percussion|Wood",
+	"lo fi":            "Character|Lofi & Vinyl",
 }
 
 // soundTagWords: a name, in words, lower case
@@ -149,18 +257,21 @@ func soundTagWords(s string) []string {
 
 // deriveSoundTags: what this sound is, best evidence first. mine are the
 // tags its player gave it (or that came with it from its maker), which are
-// never worked out again and never argued with.
-func deriveSoundTags(name, module string, mine []string) []soundTag {
+// never worked out again and never argued with. worked is what the instrument
+// worked out of the sound itself (soundmaker.go, suggestedTags): a suggestion,
+// which knows more than the name alone.
+func deriveSoundTags(name, module string, mine []string, worked ...string) []soundTag {
 	var out []soundTag
-	spoken := map[string]string{}   // group -> the rule that spoke for it
+	spoken := map[string]string{}   // question -> the rule that spoke for it
 	families := map[string]string{} // family -> the tag held, so the specific one wins
 
 	add := func(tag, why, rule string) {
+		tag = liveTag(tag)
 		if !soundVocabulary[tag] || !soundGroups[tagGroup(tag)] {
 			return // not a tag at all, or one that describes the instrument
 		}
-		g, f := tagGroup(tag), tagFamily(tag)
-		if was, ok := spoken[g]; ok && was != rule {
+		g, f := tagQuestion(tag), tagFamily(tag)
+		if was, ok := spoken[g]; ok && was != rule && !(was == tagBySound && g != "Sounds") { // (what it is like: its name may add to it)
 			return // a better rule has answered this question already
 		}
 		if held, ok := families[f]; ok {
@@ -183,32 +294,36 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 	for _, t := range mine {
 		add(t, "its maker tagged it so", tagByMaker)
 	}
-	// 2. its name. Two words first ("Synth Bass"), then single words; where
-	// the name names several sound classes, the LAST one is what it is
-	// ("String Bass" is a bass, "Bass Strings" strings), as abletonSync
+	// 2. what its instrument worked out of the sound
+	for _, t := range worked {
+		add(t, "its instrument worked it out from the sound", tagBySound)
+	}
+	// 3. its name. Two words that belong together first ("Synth Bass", "Bass Drum"); where
+	// the name names several kinds of sound, the LAST one is what it is
+	// ("Bass Lead" is a lead, "Bass Strings" strings), as abletonSync
 	// reads a preset's name.
-	low := " " + strings.ToLower(name) + " "
-	// "E Piano", "E-Piano": whole words only ("The Piano" is no electric one)
-	for _, p := range []string{" e piano ", " e-piano ", " e.piano ", " e. piano "} {
-		if strings.Contains(low, p) {
-			add("Sounds|Piano & Keys|Electric Piano", "its name says \""+strings.TrimSpace(p)+"\"", tagByName)
-		}
-	}
-	for _, p := range soundPhrases {
-		if strings.Contains(low, " "+p[0]+" ") || strings.Contains(low, p[0]) {
-			add(p[1], "its name says \""+p[0]+"\"", tagByName)
-		}
-	}
 	words := soundTagWords(name)
-	var head string
-	var headWord string
-	for _, w := range words {
-		t := soundWords[w]
+	var head, headWord string
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		t := ""
+		if i+1 < len(words) {
+			if t = soundPhrases[w+" "+words[i+1]]; t != "" {
+				w += " " + words[i+1]
+				i++
+			}
+		}
+		if t == "" {
+			t = soundWords[w]
+		}
 		if t == "" {
 			continue
 		}
-		if tagGroup(t) == "Sounds" {
-			head, headWord = t, w // the last one wins
+		if saysKind(t) {
+			// (a finer word is not given up for the plain one of its own kind after it: "Violin Strings")
+			if !(tagFamily(head) == tagFamily(t) && strings.Count(head, "|") > strings.Count(t, "|")) {
+				head, headWord = t, w
+			}
 			continue
 		}
 		add(t, "its name says \""+w+"\"", tagByName)
@@ -216,7 +331,7 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 	if head != "" {
 		add(head, "its name says \""+headWord+"\"", tagByName)
 	}
-	// 3. the instrument it is for: where its own tags name what kind of
+	// 4. the instrument it is for: where its own tags name what kind of
 	// sound it makes (a 303 is a synth bass, Quark a pad), and only where
 	// the name has not said.
 	if module != "" {
@@ -226,8 +341,6 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 			}
 		}
 	}
-	// 4. its shape, which is not read yet (see the head of this file)
-	out = append(out, tagsFromShape(module, name)...)
 	// 5. nothing has spoken: it is at least a sound of its instrument, and carries the instrument's own tags (no sound
 	// without a tag: soundmaker.go). The maker's word given in `mine` counts as having spoken.
 	if len(out) == 0 && len(mine) == 0 && module != "" {
@@ -245,14 +358,6 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 	return out
 }
 
-// tagsFromShape: what the sound itself says - the envelope, the filter, the
-// glide, the voices. Not read: it is only worth reading where it has been
-// measured to decide better than nothing, and there is no tagged corpus of
-// Pung sounds to measure against yet (see the head of this file). This is
-// where that rule goes, so that it is one function and one measurement, not
-// a guess sprinkled through the derivation.
-func tagsFromShape(module, name string) []soundTag { return nil }
-
 // tagList: the tags alone, for what travels and what is filtered on
 func tagList(tags []soundTag) []string {
 	out := make([]string, 0, len(tags))
@@ -268,7 +373,7 @@ func cleanTags(in []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, t := range in {
-		t = strings.TrimSpace(t)
+		t = liveTag(strings.TrimSpace(t))
 		if !soundVocabulary[t] || !soundGroups[tagGroup(t)] || seen[t] {
 			continue
 		}
@@ -279,6 +384,21 @@ func cleanTags(in []string) []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// foreignTags: the ones in a file that are none of Live's as this Pung knows them (a later Pung's word, another
+// program's): never shown, offered or counted, and left where they are when the file is written again
+func foreignTags(in []string) []string {
+	var out []string
+	for _, t := range in {
+		if u := liveTag(strings.TrimSpace(t)); soundVocabulary[u] && soundGroups[tagGroup(u)] || u == "" || len(t) > 80 || slices.Contains(out, t) {
+			continue
+		}
+		if out = append(out, t); len(out) >= 2*maxSoundTags {
+			break
+		}
+	}
 	return out
 }
 

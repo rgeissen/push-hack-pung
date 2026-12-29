@@ -35,7 +35,7 @@ ID1, ID2 = "11" * 32, "22" * 32
 WAVE = "0123456789abcdefghijklmnopqrstuvwxyz" * 3 + "000000000000"
 ROWS = [{"id": ID1, "kind": "preset", "name": "Glass Bells", "module": "braids", "tags": ["Sounds|Piano & Keys"], "offers": 2, "ratings": 3, "stars": 4.3,
          "rank": 3, "certified": True, "by": "Lucy Blake", "clip": True, "wave": WAVE},
-        {"id": ID2, "kind": "preset", "name": "Brass For Another", "module": "nothere", "tags": ["Sounds|Brass"], "offers": 1, "ratings": 0, "rank": 2,
+        {"id": ID2, "kind": "preset", "name": "Brass For Another", "module": "nothere", "tags": ["Sounds|Brass|Trumpet"], "offers": 1, "ratings": 0, "rank": 2,
          "certified": True, "by": "Lucy Blake", "clip": True, "wave": WAVE}]
 STACKS = {"ok": True, "playing": [{"n": 7, "module": "braids", "name": "Braids", "kind": "instrument", "sound": "Demo Swarm Pad"}],
           "kept": [{"id": "", "name": "Night Drive", "modules": ["braids", "nothere"], "ready": False, "unmet": [{"module": "nothere", "name": "Not Here", "why": "install"}]}]}

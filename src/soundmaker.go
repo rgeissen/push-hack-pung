@@ -15,6 +15,9 @@ package main
 // "Bass:Analogue", "Bright"): it answers "sound_tags" with those words in Live's own, as a list. They are kept with
 // the preset when it is saved, as its maker's word (toldTags).
 //
+// What an instrument WORKED OUT of a sound (its name, its numbers) is not its maker's word, and is answered apart: "sound_suggests"
+// for the sound that is in it, "bank_suggests_<row>" for those of a bank. Shown as Pung's own suggestions are.
+//
 // "A wrong tag is worse than none" (sndtags.go) still holds: none of the three guesses anything.
 
 import (
@@ -67,12 +70,18 @@ func makerWordOf(module string) *makerWord {
 }
 
 // toldTags: what the instrument says of the sound that is in it now ("sound_tags": a list, as text). Most say nothing.
-func (lib *soundLib) toldTags(d *device) []string {
+func (lib *soundLib) toldTags(d *device) []string { return lib.answeredTags(d, "sound_tags") }
+
+// suggestedTags: what the instrument worked out of the sound that is in it now, where its maker did not say
+// ("sound_suggests"): a suggestion, shown as one, for the player to confirm or take away
+func (lib *soundLib) suggestedTags(d *device) []string { return lib.answeredTags(d, "sound_suggests") }
+
+func (lib *soundLib) answeredTags(d *device, key string) []string {
 	get := d.s.Get
 	if lib.stub != nil {
 		get = func(k string) (string, bool) { return lib.stub.get(strings.TrimPrefix(k, d.c.component()+":")) }
 	}
-	v, ok := get(d.c.component() + ":sound_tags")
+	v, ok := get(d.c.component() + ":" + key)
 	if !ok || len(v) > 4096 {
 		return nil
 	}
@@ -96,7 +105,7 @@ func makerSoundTags(module, name string) []string {
 	}
 	var out []string
 	for _, t := range w.Sounds[name] {
-		if soundVocabulary[t] {
+		if t = liveTag(t); soundVocabulary[t] {
 			out = append(out, t)
 		}
 	}

@@ -36,6 +36,7 @@ type abletonTagTable struct {
 	Traits     map[string][]string `json:"traits"`
 	Kinds      map[string][]string `json:"kinds"`
 	Vocabulary []string            `json:"vocabulary"`
+	Spellings  map[string]string   `json:"spellings"` // Live's own second spelling of a word -> the one it uses most
 }
 
 var abletonTagsTable = func() abletonTagTable {

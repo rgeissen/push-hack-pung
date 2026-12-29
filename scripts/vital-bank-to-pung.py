@@ -19,7 +19,7 @@ share"). A bank goes onto the network only where its maker allows sharing: say w
 import argparse, datetime, json, os, re, secrets, sys, zipfile
 
 STYLE = {"Bass": "Sounds|Bass", "Keys": "Sounds|Piano & Keys", "Pad": "Sounds|Pad", "Lead": "Sounds|Lead",
-         "Percussion": "Character|Percussive", "Sequence": "Character|Rhythmic"}
+         "Percussion": "Drums|Percussion", "SFX": "Sounds|Ambience & FX|Sound FX", "Sequence": "Character|Rhythmic"}
 COLOURS = ("red", "orange", "yellow", "green", "cyan", "violet", "pink", "grey")
 NOT_IN_A_NAME = re.compile(r'[/\\\x00-\x1f]')
 

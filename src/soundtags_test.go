@@ -148,7 +148,7 @@ func TestTheTagCalls(t *testing.T) {
 		out["status"] = float64(w.Code)
 		return out
 	}
-	if g := call("GET", "/api/library/tags", ""); g["status"] != float64(200) || len(g["groups"].([]any)) != 3 {
+	if g := call("GET", "/api/library/tags", ""); g["status"] != float64(200) || len(g["groups"].([]any)) != len(tagGroupsLive) {
 		t.Fatalf("the vocabulary: %v", g)
 	}
 	got := call("GET", "/api/library/vivace/tags?source=user&name=Glass+Keys", "")

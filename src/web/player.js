@@ -37,6 +37,8 @@
   function hueVar(tags) {
     for (const t of tags || []) {
       const l = String(t).toLowerCase();
+      if (l.startsWith("drums|") || /sound fx|impact/.test(l)) return "--t-perc";
+      if (/^sounds\|(strings|woodwind|voice)|atmosphere/.test(l)) return "--t-pad";
       if (l.includes("bass")) return "--t-bass";
       if (l.includes("lead")) return "--t-lead";
       if (/pad|strings|brass|winds|voices|texture|ambient/.test(l)) return "--t-pad";
@@ -48,7 +50,7 @@
   }
   // the one word for what it is: the leaf of its most specific Sounds tag
   function leaf(tags) {
-    const t = (tags || []).filter((x) => String(x).indexOf("Sounds|") === 0).sort((a, b) => b.length - a.length)[0] || (tags || [])[0];
+    const t = (tags || []).filter((x) => /^(Sounds|Drums)\|/.test(String(x))).sort((a, b) => b.length - a.length)[0] || (tags || [])[0];
     return t ? String(t).slice(String(t).lastIndexOf("|") + 1) : "";
   }
 

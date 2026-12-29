@@ -56,6 +56,9 @@ type pungMeta struct {
 	From *soundRef `json:"from,omitempty"` // the sound it was saved from
 	// MakerTags: what its maker tagged it, for a sound taken from the network
 	MakerTags []string `json:"maker_tags,omitempty"`
+	// Suggested: what its instrument worked out of the sound when it was saved: a suggestion until its player says
+	// yes, never offered to other players as anybody's word
+	Suggested []string `json:"suggested_tags,omitempty"`
 	// Maker: who made the sound, where its file says so (a bank brought over for its maker: pung.live's seeder
 	// names Lucy Blake on the banks it seeds). It is its sharer's word, and travels as the sound's "by" (netlib.go, readPreset)
 	Maker string `json:"maker,omitempty"`

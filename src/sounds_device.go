@@ -41,6 +41,7 @@ type soundLib struct {
 	trusted  map[string]bool
 	surveyed map[string]surveyTry
 	told     map[string][][]string // the tags the makers of a bank's sounds gave them (module|bank), as the instrument reads them
+	worked   map[string][][]string // and what the instrument worked out of them itself: suggestions (soundmaker.go)
 	// stub: an instrument of the tests', in place of a device's own (sounds_banks_test.go)
 	stub *soundStub
 	// onNames: a list's names arrived (read in the background)
@@ -1015,7 +1016,8 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 	// saved here, by its player: and whether what it was saved from was brought in or came from the network (origin.go)
 	meta.Made = lib.h.madeHere()
 	meta.Brought, meta.OnNet = lib.h.deviceLineage(d)
-	meta.MakerTags = lib.toldTags(d) // (what the sound's maker calls it, where the instrument knows: soundmaker.go)
+	// what the sound's maker calls it, and what its instrument worked out beside that: soundmaker.go
+	meta.MakerTags, meta.Suggested = lib.toldTags(d), lib.suggestedTags(d)
 	// (nothing changed: a copy, which other players are not offered while it is one - origin.go. A sound being tried is
 	// as it was loaded)
 	if tried || from != nil && known && !lib.Edited(d) {
@@ -1071,8 +1073,8 @@ func (lib *soundLib) Save(d *device) error {
 	}
 	_, meta, _ := lib.store.Read(d.c.module, cur.Name)
 	meta = lib.h.savedOver(d, meta) // (origin.go)
-	if t := lib.toldTags(d); len(t) > 0 && meta != nil {
-		meta.MakerTags = t // (another sound may stand here now; what its player tagged and took away stays theirs)
+	if t, w := lib.toldTags(d), lib.suggestedTags(d); len(t)+len(w) > 0 && meta != nil {
+		meta.MakerTags, meta.Suggested = t, w // (another sound may stand here now; what its player tagged and took away stays theirs)
 	}
 	if err := lib.store.Save(d.c.module, cur.Name, st, meta); err != nil {
 		lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
@@ -1317,7 +1319,8 @@ type soundsView struct {
 	FactoryTags map[string][]string `json:"-"`
 	FactoryNot  map[string][]string `json:"-"`
 	// told: what the maker of a sound in a bank says it is (sounds_banks.go)
-	told func(bank string, index int) []string
+	// worked: what its instrument worked out: a suggestion
+	told, worked func(bank string, index int) []string
 }
 
 type userRow struct {
@@ -1399,6 +1402,7 @@ func (lib *soundLib) View(d *device) soundsView {
 	v.Favourites, v.Recent = ix.Favourites, ix.Recent
 	v.FactoryTags, v.FactoryNot = ix.Tags, ix.NotTags
 	v.told = func(bank string, index int) []string { return lib.toldTagsOf(d.c.module, bank, index) }
+	v.worked = func(bank string, index int) []string { return lib.workedTagsOf(d.c.module, bank, index) }
 	if v.Favourites == nil {
 		v.Favourites = []soundRef{}
 	}

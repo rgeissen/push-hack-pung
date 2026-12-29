@@ -135,6 +135,7 @@ func TestTheFilterOnThePushIsAbletons(t *testing.T) {
 	if got := shownNames(sb); got != "Dark Evolving Pad,Dust Pad" {
 		t.Fatalf("Pad: %s", got)
 	}
+	turn(1, 1) // past Drums
 	turn(1, 1) // to Character
 	for i := 0; i < 40 && sb.picks["Character"] != "Character|Dark"; i++ {
 		turn(2, 1)
@@ -211,7 +212,7 @@ func TestASoundsTagsOnThePush(t *testing.T) {
 		t.Fatal("ADD TAG opens no picker")
 	}
 	drawChecked(t, u, "adding a tag", "sounds-tags-add")
-	u.sbButton(103, true) // Character
+	u.sbButton(104, true) // Character
 	for i := 0; i < 40 && addable(sb.tv)[sb.tv.addCur] != "Character|Bright"; i++ {
 		u.sbTagTurn(-1, 1)
 	}

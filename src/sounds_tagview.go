@@ -23,17 +23,18 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"sort"
 	"strings"
 )
 
 // the filter's groups: "Source" first (the owner, 2026-12-06: the filter and
 // the search look at every source, and the source is one more thing to filter
-// on), then Live's three, then "From", Pung's ("Tags from")
-var tagFilterGroups = []string{"Source", "Collection", "Sounds", "Character", "Type", "From"}
+// on), then Live's own, as its browser has them, then "From", Pung's ("Tags from")
+var tagFilterGroups = []string{"Source", "Collection", "Sounds", "Drums", "Character", "Type", "From"}
 
 // tagGroupsLive: the groups that are Live's own sound tags
-var tagGroupsLive = []string{"Sounds", "Character", "Type"}
+var tagGroupsLive = []string{"Sounds", "Drums", "Character", "Type"}
 
 // sourceTags: the Source group's values, in the upper row's order
 var sourceTags = []string{"Source|Factory", "Source|User", "Source|Collections", "Source|Recent", "Source|Network"}
@@ -62,8 +63,9 @@ func groupValues(g string) []string {
 	}
 	var out []string
 	for _, t := range abletonTagsTable.Vocabulary {
-		if tagGroup(t) == g && strings.Count(t, "|") == 1 {
-			out = append(out, t)
+		// (a broad one Live gives by itself, or the one its finer ones stand under: it tags no kit plain "Drum Kit")
+		if b := broadOf(t); tagGroup(t) == g && !slices.Contains(out, b) {
+			out = append(out, b)
 		}
 	}
 	sort.Strings(out)
@@ -98,7 +100,7 @@ type tagScreen struct {
 	cur      int
 	err      string
 	add      bool // the picker of a tag to add is open
-	addGroup int  // its group (Sounds, Character, Type)
+	addGroup int  // its group (Sounds, Drums, Character, Type)
 	addCur   int
 }
 
@@ -144,11 +146,11 @@ func (sb *sbState) tagRows(rows []sbRow) {
 			r.tagged = user[r.ref.Name]
 		case "factory":
 			k := factoryTagKey(r.ref.Bank, r.ref.Index)
-			var told []string
+			var told, worked []string
 			if v.told != nil {
-				told = v.told(r.ref.Bank, r.ref.Index)
+				told, worked = v.told(r.ref.Bank, r.ref.Index), v.worked(r.ref.Bank, r.ref.Index)
 			}
-			r.tagged = soundTags(r.name, module, v.FactoryTags[k], told, v.FactoryNot[k])
+			r.tagged = soundTags(r.name, module, v.FactoryTags[k], told, v.FactoryNot[k], worked...)
 		case "network":
 			r.tagged = soundTags(r.name, module, nil, net[r.ref.Name], nil)
 		}
@@ -385,7 +387,7 @@ func (u *surface) sbFilterTurn(enc, delta int) bool {
 		if cur == "" {
 			return true
 		}
-		kids := groupKids(broadOf(cur))
+		kids := sb.groupKidsFor(broadOf(cur))
 		if len(kids) == 0 {
 			return true
 		}
@@ -503,7 +505,7 @@ func (u *surface) tagScreenButton(n byte) bool {
 	tv := sb.tv
 	if tv.add {
 		switch {
-		case n >= 102 && n < 105: // the group to add from
+		case n >= 102 && int(n-102) < len(tagGroupsLive): // the group to add from
 			tv.addGroup, tv.addCur = int(n-102), 0
 		case n == 27 || n == 93 || n == 44: // DONE, or back
 			tv.add = false
@@ -539,7 +541,7 @@ func (u *surface) tagScreenButton(n byte) bool {
 			u.tagScreenEdit(tagEdit{Confirm: all})
 		}
 	case 23: // ADD TAG
-		tv.add, tv.addGroup, tv.addCur = true, 1, 0
+		tv.add, tv.addGroup, tv.addCur = true, slices.Index(tagGroupsLive, "Character"), 0
 	case 27, 93, 44: // DONE, or back
 		sb.tv = nil
 	}
@@ -734,7 +736,7 @@ func (u *surface) drawFilterBand(img *image.NRGBA, rows []sbRow, cur int) {
 		return strings.ToUpper(sb.pickLabel(t)), sb.countWith(g, t) == 0
 	})
 	if p := sb.picks[g]; p != "" {
-		if kids := groupKids(broadOf(p)); len(kids) > 0 {
+		if kids := sb.groupKidsFor(broadOf(p)); len(kids) > 0 {
 			col := append([]string{broadOf(p)}, kids...)
 			wheel(3, col, indexOf(col, p), true, func(t string, i int) (string, bool) {
 				if i == 0 {
@@ -936,7 +938,34 @@ func (sb *sbState) groupValuesFor(g string) []string {
 		}
 		return out
 	}
-	return groupValues(g)
+	if !slices.Contains(tagGroupsLive, g) {
+		return groupValues(g)
+	}
+	// Live has some forty kinds of sound and of drum: those a sound here is of, whatever else is picked (what the other
+	// picks leave none of stands greyed), and the one that is picked
+	used := sb.usedTags(g)
+	return slices.DeleteFunc(groupValues(g), func(t string) bool { return !used[t] && t != broadOf(sb.picks[g]) })
+}
+
+// groupKidsFor: the narrower tags under a broad one that a sound here has, and the one that is picked
+func (sb *sbState) groupKidsFor(broad string) []string {
+	g := tagGroup(broad)
+	used := sb.usedTags(g)
+	return slices.DeleteFunc(groupKids(broad), func(t string) bool { return !used[t] && t != sb.picks[g] })
+}
+
+// usedTags: a group's tags the instrument's sounds have, with the broad ones they stand under
+func (sb *sbState) usedTags(g string) map[string]bool {
+	sb.rows() // (the source's rows, read once per model)
+	used := map[string]bool{}
+	for _, r := range sb.all {
+		for _, t := range r.tagged {
+			if tagGroup(t.Tag) == g {
+				used[t.Tag], used[broadOf(t.Tag)] = true, true
+			}
+		}
+	}
+	return used
 }
 
 // pickLabel: what a pick is called (a collection by its name)

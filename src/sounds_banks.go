@@ -429,9 +429,13 @@ func (lib *soundLib) askTold(d *device, banks []bankRow, wait time.Duration) boo
 			time.Sleep(150 * time.Millisecond)
 			raw, ok = get(fmt.Sprintf("bank_tags_%d", b.Index))
 		}
-		var tags [][]string
+		var tags, worked [][]string
 		if !ok || json.Unmarshal([]byte(raw), &tags) != nil {
 			return any
+		}
+		// and what the instrument worked out where they say nothing: answered apart, for it is a suggestion
+		if raw, ok := get(fmt.Sprintf("bank_suggests_%d", b.Index)); !ok || json.Unmarshal([]byte(raw), &worked) != nil {
+			worked = nil
 		}
 		k := d.c.module + "|" + b.Name
 		lib.namesMu.Lock()
@@ -440,6 +444,12 @@ func (lib *soundLib) askTold(d *device, banks []bankRow, wait time.Duration) boo
 		}
 		if !reflect.DeepEqual(lib.told[k], tags) {
 			lib.told[k], any = tags, true
+		}
+		if lib.worked == nil {
+			lib.worked = map[string][][]string{}
+		}
+		if !reflect.DeepEqual(lib.worked[k], worked) {
+			lib.worked[k], any = worked, true
 		}
 		lib.namesMu.Unlock()
 	}
@@ -451,6 +461,16 @@ func (lib *soundLib) toldTagsOf(module, bank string, index int) []string {
 	lib.namesMu.Lock()
 	defer lib.namesMu.Unlock()
 	if l := lib.told[module+"|"+bank]; index >= 0 && index < len(l) {
+		return l[index]
+	}
+	return nil
+}
+
+// workedTagsOf: what the instrument worked out of a sound in a bank: suggestions
+func (lib *soundLib) workedTagsOf(module, bank string, index int) []string {
+	lib.namesMu.Lock()
+	defer lib.namesMu.Unlock()
+	if l := lib.worked[module+"|"+bank]; index >= 0 && index < len(l) {
 		return l[index]
 	}
 	return nil

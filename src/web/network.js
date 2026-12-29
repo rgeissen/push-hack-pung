@@ -692,7 +692,7 @@
   // chip: what a thing is, in one word - the leaf of its most specific
   // Sounds tag, which is what a player looks for first (sndtags.go)
   function chip(o) {
-    const t = (o.tags || []).filter((x) => x.indexOf("Sounds|") === 0).sort((a, b) => b.length - a.length)[0]
+    const t = (o.tags || []).filter((x) => /^(Sounds|Drums)\|/.test(x)).sort((a, b) => b.length - a.length)[0]
       || (o.tags || [])[0];
     if (!t) return "";
     const leaf = t.slice(t.lastIndexOf("|") + 1);
