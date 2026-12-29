@@ -714,6 +714,11 @@ final class RackUITests: XCTestCase {
         app.webViews.descendants(matching: .any).matching(NSPredicate(format: begins ? "label BEGINSWITH %@" : "label == %@", label)).firstMatch
     }
 
+    /// the Undo that can be pressed: beside the word of what was done, the Rack has one of its own, which may lie under the panel
+    private func tapUndo() {
+        (app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first(where: { $0.isHittable }) ?? app.buttons["Undo"].firstMatch).tap()
+    }
+
     /// which strips an instrument shows is its player's choice (site/docs/PANEL-STRIP.md, step 6): added in the list, which
     /// stays open; hidden by a chip's cross, with Undo; moved by a drag of its chip; the strips together taller than the
     /// screen, the chain scrolls from anywhere but a control; and all of it is there again at the next start
@@ -754,7 +759,7 @@ final class RackUITests: XCTestCase {
         shot("strips 1c back to the maker's view")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 3), "the maker's view from the list cannot be undone")
-        app.buttons["Undo"].firstMatch.tap()
+        tapUndo()
         sleep(2)
         XCTAssertEqual(strips(), ["Panel", "Modulation"], "Undo did not bring the choice back")
         inPage("Hide Modulation").tap()
@@ -783,10 +788,10 @@ final class RackUITests: XCTestCase {
         XCTAssertEqual(strips(), ["Panel", "Filter & Amp", "Modulation"])
         shot("strips 5 one hidden, with Undo")
         XCTAssertTrue(app.staticTexts["Oscillators hidden"].exists, "what was done is not said")
-        app.buttons["Undo"].firstMatch.tap()
+        tapUndo()
         sleep(2)
         XCTAssertEqual(strips(), ["Panel", "Oscillators", "Filter & Amp", "Modulation"], "Undo did not bring it back")
-        XCTAssertFalse(app.buttons["Undo"].exists, "Undo stayed after it was pressed")
+        XCTAssertFalse(app.staticTexts["Oscillators hidden"].exists, "the word of what was done, with its Undo, stayed after it was pressed") // (the Rack has an Undo of its own)
         // a chip dragged before the first one
         let chip = inPage("Oscillators, 2 of", begins: true)
         let head = inPage("Panel, 1 of", begins: true)
@@ -1452,7 +1457,7 @@ final class RackUITests: XCTestCase {
         save.tap()
         XCTAssertTrue(until { said.exists && said.label == "Saved over “\(bee)”" }, said.exists ? said.label : "nothing said")
         shot("save sound: saved over")
-        sleep(1); app.buttons["Undo"].firstMatch.tap()
+        sleep(1); tapUndo()
         XCTAssertTrue(until { said.exists && said.label == "“\(bee)” is as it was" }, said.exists ? said.label : "nothing said")
     }
 
