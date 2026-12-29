@@ -16,7 +16,7 @@ instrument that makes sound played through core's render check (build/ios/sim/re
   out:     build/ios/<sim|device>/pack/modules/<type>/<id>/
   result:  build/ios/<sim|device>/pack/summary.json, a table on the terminal
 """
-import concurrent.futures, importlib.util, json, os, subprocess, sys
+import concurrent.futures, importlib.util, json, os, re, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 spec = importlib.util.spec_from_file_location("macpack", os.path.join(ROOT, "macos/build-pack.py"))
@@ -92,8 +92,9 @@ def licence_ok(m):
 def sim_device():
     out = subprocess.run(["xcrun", "simctl", "list", "devices", "booted"], capture_output=True, text=True).stdout
     for line in out.splitlines():
-        if "Booted" in line and "(" in line:
-            return line.split("(")[1].split(")")[0]
+        m = re.search(r"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}", line)  # (a name may hold brackets too: "iPad Pro 13-inch (M5)")
+        if "Booted" in line and m:
+            return m[0]
     return ""
 
 

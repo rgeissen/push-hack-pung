@@ -276,12 +276,20 @@ func TestARoundThatSentAllItWasAskedForAsksForMore(t *testing.T) {
 	joinNetwork(t, a, "Alex", netShares{Presets: true})
 	// clips made elsewhere and put here, as the seeder's are
 	os.MkdirAll(a.h.netw.clipsDir(), 0o755) //nolint:errcheck
-	var want []string
 	for i := 0; i < clipMoreAfter; i++ {
-		id := fmt.Sprintf("%064x", i+1)
-		os.WriteFile(a.h.netw.clipPath(id), []byte("a clip"), 0o644) //nolint:errcheck
-		want = append(want, id)
+		givePreset(t, a, "gone", fmt.Sprintf("Sound %d", i+1)) // (its instrument is not here: none could be made here)
 	}
+	var want []string
+	for _, it := range a.h.netw.library().items("preset") {
+		os.WriteFile(a.h.netw.clipPath(it.ID), []byte("a clip"), 0o644) //nolint:errcheck
+		want = append(want, it.ID)
+	}
+	if len(want) != clipMoreAfter {
+		t.Fatalf("%d sounds offered, %d given", len(want), clipMoreAfter)
+	}
+	mu.Lock()
+	announces, clips = 0, 0
+	mu.Unlock()
 	a.h.netw.reg.sendClips(want)
 	eventually(t, "it asks the index for more", func() bool {
 		mu.Lock()
