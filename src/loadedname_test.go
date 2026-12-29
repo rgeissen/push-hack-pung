@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// rackAsked: how often a Remote Script was asked what is in the track's second rack (rackScript)
+var rackAsked atomic.Int32
 
 // rackScript: a Remote Script that knows one track's devices and what is in each rack
 func rackScript(t *testing.T, top string, inside map[int]string) {
@@ -34,6 +38,9 @@ func rackScript(t *testing.T, top string, inside map[int]string) {
 					Path []int  `json:"path"`
 				}
 				json.Unmarshal(line, &q) //nolint:errcheck
+				if q.Cmd == "list" && len(q.Path) == 1 && q.Path[0] == 1 {
+					rackAsked.Add(1)
+				}
 				data := `{"params":[{"i":0,"name":"Device On","v":1,"min":0,"max":1}]}`
 				if q.Cmd == "list" {
 					data = `{"devices":[]}`
@@ -59,6 +66,8 @@ func plugIn(i int, name string) string {
 // A rack swapped to another instrument is named after the one in it, selected or not; a name of the player's own, a rack that still
 // holds its own instrument, and Live's devices keep theirs.
 func TestARowNamesTheInstrumentInTheRack(t *testing.T) {
+	defer func(was time.Duration) { loadedQuiet = was }(loadedQuiet)
+	loadedQuiet = 30 * time.Millisecond
 	for _, n := range []string{"Zeno", "Obelisk"} {
 		deviceNames[n] = strings.ToLower(n)
 		defer delete(deviceNames, n)
@@ -91,7 +100,42 @@ func TestARowNamesTheInstrumentInTheRack(t *testing.T) {
 	// swapped back: its name is right again
 	rackScript(t, rackOf(0, "Zeno", 1)+","+rackOf(1, "Zeno", 1), map[int]string{0: plugIn(0, "Zeno"), 1: plugIn(0, "Zeno")})
 	s.resolve(json.RawMessage("0"), "Zeno", 0)
-	if got := names(s); got != "Zeno,Zeno" {
-		t.Fatalf("swapped back, the row says %q", got)
+	for end := time.Now().Add(5 * time.Second); names(s) != "Zeno,Zeno"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("swapped back, the row says %q", names(s))
+		}
+	}
+}
+
+// What is in the other racks is asked once the track was left alone, and once: not while devices come and go.
+func TestTheOtherRacksAreAskedForOnceTheTrackIsQuiet(t *testing.T) {
+	defer func(was time.Duration) { loadedQuiet = was }(loadedQuiet)
+	loadedQuiet = 700 * time.Millisecond
+	deviceNames["Zeno"] = "zeno"
+	defer delete(deviceNames, "Zeno")
+	rackScript(t, rackOf(0, "Zeno", 1)+","+rackOf(1, "Zeno", 1), map[int]string{0: plugIn(0, "Zeno"), 1: plugIn(0, "Zeno")})
+	s := &liveState{pending: map[string]paramWrite{}, kick: make(chan struct{}, 1)}
+	s.setDevice(json.RawMessage(`{"track":0,"device":0,"name":"Zeno"}`))
+	rackAsked.Store(0)
+	last := time.Now()
+	for i := 0; i < 5; i++ { // a device added, and the four changes of the list that come with it
+		s.resolve(json.RawMessage("0"), "Zeno", 0)
+		last = time.Now()
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := rackAsked.Load(); n != 0 && time.Since(last) < loadedQuiet {
+		t.Fatalf("asked %d times while the track was changing", n)
+	}
+	for end := time.Now().Add(10 * time.Second); rackAsked.Load() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("never asked")
+		}
+	}
+	if d := time.Since(last); d < loadedQuiet {
+		t.Fatalf("asked after %v of quiet, not %v", d, loadedQuiet)
+	}
+	time.Sleep(loadedQuiet)
+	if n := rackAsked.Load(); n != 1 {
+		t.Fatalf("asked %d times, not once", n)
 	}
 }
