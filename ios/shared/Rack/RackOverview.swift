@@ -524,7 +524,7 @@ struct RackUnit: View {
             .onTapGesture { store.selection = chain.id }
             .contextMenu { menu }
             .onAppear { gain = chain.gainDb }
-            .onChange(of: chain.gainDb) { _, v in gain = v }
+            .onChange(of: chain.gainDb) { _, v in if store.sliding != chain.id { gain = v } }
     }
 
     @ViewBuilder private var sized: some View {
@@ -860,7 +860,7 @@ struct RackUnit: View {
                 openButton
             }
             if full {
-                DetentSlider(value: $gain, range: -60...12, detent: 0, label: "\(chain.name) level", text: RackText.db) { v in
+                DetentSlider(value: $gain, range: -60...12, detent: 0, label: "\(chain.name) level", text: RackText.db, onSlide: { store.slide(chain.id, "gain_db", $0) }) { v in
                     Task { await store.set(chain.id, ["gain_db": v]) }
                 }
                 .frame(minWidth: 200)

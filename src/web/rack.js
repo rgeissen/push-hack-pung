@@ -117,6 +117,7 @@
 
   // ======================= the whole view ==================================
   function render() {
+    if (S.fading) return; // (a hand is on a fader: what is drawn anew would take it out of the hand; letting go draws it)
     const r = S.r;
     if (!r || !r.possible) return;
     $("rk-on").checked = !!r.on;
@@ -709,12 +710,20 @@
       if (el.dataset.f) { await say(post(`/api/rack/chains/${S.sel.chain}`, { [el.dataset.f]: el.type === "text" ? el.value : +el.value })); readAll(); return; }
       if (el.dataset.fader) {
         const f = el.dataset.fader, val = f === "pan" ? el.value / 50 : +el.value, c = S.sel.chain === 0 ? S.r.master : chainOf(S.sel.chain);
+        slid = null; S.fading = false; // (this is the last word)
         if (c) c[f] = val;
-        await say(post(`/api/rack/chains/${S.sel.chain}`, { [f]: val })); render(); return;
+        try { await posting; } catch (err) { /* said below */ } // (what is still on its way must not come after the last word)
+        await say(post(`/api/rack/chains/${S.sel.chain}`, { [f]: val, drag: S.drag || 0 })); S.drag = 0; render(); return;
       }
       if (el.id === "f-lim") { S.r.master.limiter = el.checked; await say(post("/api/rack/chains/0", { limiter: el.checked })); render(); }
     });
-    root.addEventListener("input", (e) => { const f = e.target.dataset.fader; if (f) e.target.nextElementSibling.textContent = f === "pan" ? panText(e.target.value / 50) : dbText(+e.target.value); });
+    // a fader under the hand: its words, and what is heard, move with it (the newest value only, thirty times a second at most; it was
+    // heard only once it was let go until 2026-12-29)
+    let slid = null, sending = false, posting = null;
+    const slide = async () => { if (sending) return; sending = true; while (slid) { const [c, f, v] = slid; slid = null; try { posting = post(`/api/rack/chains/${c}`, { [f]: v, drag: S.drag || 0 }); await posting; } catch (err) { /* the change after it says so */ } await new Promise((r) => setTimeout(r, 33)); } sending = false; };
+    root.addEventListener("pointerdown", (e) => { if (e.target.dataset.fader) { S.fading = true; S.drag = 1 + Math.floor(Math.random() * 1e9); } });
+    for (const up of ["pointerup", "pointercancel"]) addEventListener(up, () => { if (S.fading) setTimeout(() => { if (S.fading) { S.fading = false; render(); } }, 60); });
+    root.addEventListener("input", (e) => { const f = e.target.dataset.fader; if (!f) return; const v = f === "pan" ? e.target.value / 50 : +e.target.value; e.target.nextElementSibling.textContent = f === "pan" ? panText(v) : dbText(v); slid = [S.sel.chain, f, v]; slide(); });
     // an effect dragged among those of its kind
     const segs = () => root.querySelectorAll("#rk-path .rk-seg");
     root.addEventListener("dragstart", (e) => { const s = e.target.closest && e.target.closest(".rk-seg[draggable]"); if (!s) return; drag = { id: +s.dataset.dev, kind: s.dataset.kind }; s.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; });

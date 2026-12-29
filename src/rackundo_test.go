@@ -131,3 +131,32 @@ func TestTheLastThingDoneWherever(t *testing.T) {
 		t.Fatalf("again: %q %q, cut %s", a, b, vals["cut"])
 	}
 }
+
+// One move of the hand is one step back, however long the finger rested on the way; the next move is another, however soon.
+func TestADragIsOneStep(t *testing.T) {
+	r := testRack(t)
+	one, _ := r.addChain("")
+	r.hist = rackHist{}
+	c := one.ID
+	level := func() float64 { return r.chainByID(c).GainDB }
+	set := func(id, drag int, db float64) { r.setChain(id, rackChainSet{GainDB: &db, Drag: drag}) } //nolint:errcheck
+	for _, db := range []float64{-3, -9, -20} {
+		set(c, 7, db)
+	}
+	r.hist.undo[len(r.hist.undo)-1].made = time.Now().Add(-time.Hour) // the finger rests, then lets go a little lower
+	set(c, 7, -21)
+	set(c, 8, -5) // and at once another move
+	set(c, 8, -6)
+	if r.step(false); level() != -21 {
+		t.Errorf("the second move taken back: %v dB, wanted -21", level())
+	}
+	if r.step(false); level() != 0 {
+		t.Errorf("the first move taken back: %v dB, wanted 0", level())
+	}
+	set(0, 9, -10)
+	r.hist.undo[len(r.hist.undo)-1].made = time.Now().Add(-time.Hour)
+	set(0, 9, -12)
+	if r.step(false); r.masterGain != 0 {
+		t.Errorf("the master's move taken back: %v dB", r.masterGain)
+	}
+}

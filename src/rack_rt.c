@@ -101,7 +101,11 @@ struct rack_rt {
     int8_t held_tr[RACK_MAX_CHAINS][128];
     unsigned gen, seen_gen;             /* the plan last committed; the one the keys below stand by */
     int seen_n, seen_id[RACK_MAX_CHAINS];
-    struct { uint32_t held[RACK_MAX_CHAINS][128]; int16_t src[RACK_MAX_CHAINS][128]; int8_t tr[RACK_MAX_CHAINS][128]; uint32_t quiet[RACK_MAX_CHAINS]; } was;
+    /* the level each chain is heard at now, left, right and through its mute, on its way to what the plan says (glide_to): a
+     * fader under a finger moves the sound, and a step would be heard as a crackle. lev_on: it has begun */
+    float lev[RACK_MAX_CHAINS + 1][3];
+    uint8_t lev_on[RACK_MAX_CHAINS + 1]; /* [RACK_MAX_CHAINS]: the master */
+    struct { uint32_t held[RACK_MAX_CHAINS][128]; int16_t src[RACK_MAX_CHAINS][128]; int8_t tr[RACK_MAX_CHAINS][128]; uint32_t quiet[RACK_MAX_CHAINS]; float lev[RACK_MAX_CHAINS][3]; uint8_t lev_on[RACK_MAX_CHAINS]; } was;
     uint32_t quiet[RACK_MAX_CHAINS]; /* a panic a device has not heard yet: a bit each (one may be locked in that block) */
     /* a device that is silent is not asked for sound (the host rest of rtloop.c, here for the rack's own loop): the
      * silence after which, per slot (0: never), its count, and what Go did to it when last looked */
@@ -406,15 +410,19 @@ static void follow_chains(rack_rt *r, const rplan *p) {
     memcpy(r->was.src, r->held_src, sizeof r->held_src);
     memcpy(r->was.tr, r->held_tr, sizeof r->held_tr);
     memcpy(r->was.quiet, r->quiet, sizeof r->quiet);
+    memcpy(r->was.lev, r->lev, sizeof r->was.lev);
+    memcpy(r->was.lev_on, r->lev_on, sizeof r->was.lev_on);
     for (int ci = 0; ci < RACK_MAX_CHAINS; ci++) {
         int from = -1, id = ci < p->n ? p->ch[ci].id : 0;
         if (ci < p->n && id == 0) from = ci < r->seen_n && r->seen_id[ci] == 0 ? ci : -1;
         for (int k = 0; id != 0 && k < r->seen_n && from < 0; k++) if (r->seen_id[k] == id) from = k;
-        if (from < 0) { memset(r->held[ci], 0, sizeof r->held[ci]); r->quiet[ci] = 0; continue; }
+        if (from < 0) { memset(r->held[ci], 0, sizeof r->held[ci]); r->quiet[ci] = 0; r->lev_on[ci] = 0; continue; }
         memcpy(r->held[ci], r->was.held[from], sizeof r->held[ci]);
         memcpy(r->held_src[ci], r->was.src[from], sizeof r->held_src[ci]);
         memcpy(r->held_tr[ci], r->was.tr[from], sizeof r->held_tr[ci]);
         r->quiet[ci] = r->was.quiet[from];
+        memcpy(r->lev[ci], r->was.lev[from], sizeof r->lev[ci]);
+        r->lev_on[ci] = r->was.lev_on[from];
     }
     r->seen_n = p->n;
     for (int ci = 0; ci < p->n; ci++) r->seen_id[ci] = p->ch[ci].id;
@@ -516,6 +524,13 @@ static int fx_at_rest(rack_rt *r, int slot, const float *in, int nev, int frames
 }
 
 /* one chain: its devices in order, MIDI through them, audio out of them */
+/* one step of a level towards where it is to be: there in some 20 ms, and then exactly there */
+#define LEVEL_STEP 0.0045f
+static inline float glide_to(float at, float to) {
+    float d = to - at;
+    return fabsf(d) < 1e-5f ? to : at + d * LEVEL_STEP;
+}
+
 /* a panic, for one device: every key up, the pedals up, the wheels and the pressure at rest, and MIDI's own two words for
  * silence, on every channel */
 static void hush(int slot) {
@@ -594,16 +609,20 @@ static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev,
         have_audio = 1;
     }
     if (!have_audio) return;
-    float peak = 0, gl = c->gain * c->panL, gr = c->gain * c->panR;
+    float peak = 0, toL = c->gain * c->panL, toR = c->gain * c->panR, toH = heard ? 1.0f : 0.0f, *lev = r->lev[ci];
+    if (!r->lev_on[ci]) { lev[0] = toL; lev[1] = toR; lev[2] = toH; r->lev_on[ci] = 1; } /* a chain begins at its level */
+    float gl = lev[0], gr = lev[1], hm = lev[2];
     for (int i = 0; i < frames; i++) {
+        gl = glide_to(gl, toL); gr = glide_to(gr, toR); hm = glide_to(hm, toH);
         float lv = r->bus[i * 2] * gl, rv = r->bus[i * 2 + 1] * gr;
         float a = fabsf(lv) > fabsf(rv) ? fabsf(lv) : fabsf(rv);
         if (a > peak) peak = a;
-        if (heard) {
-            r->mix[i * 2] += lv;
-            r->mix[i * 2 + 1] += rv;
+        if (hm > 0) {
+            r->mix[i * 2] += lv * hm;
+            r->mix[i * 2 + 1] += rv * hm;
         }
     }
+    lev[0] = gl; lev[1] = gr; lev[2] = hm;
     /* the meter shows what a chain makes, muted or not: the hand knows what
        it is about to let through */
     keep_meter(r, ci, peak);
@@ -730,13 +749,16 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
     }
 
     /* the master's gain, and a limiter that only ever holds a peak back */
-    float peak = 0;
+    float peak = 0, mg = r->lev_on[RACK_MAX_CHAINS] ? r->lev[RACK_MAX_CHAINS][0] : p->mgain;
+    r->lev_on[RACK_MAX_CHAINS] = 1;
     for (int i = 0; i < need; i++) {
-        r->mix[i * 2] *= p->mgain;
-        r->mix[i * 2 + 1] *= p->mgain;
+        mg = glide_to(mg, p->mgain);
+        r->mix[i * 2] *= mg;
+        r->mix[i * 2 + 1] *= mg;
         float a = fabsf(r->mix[i * 2]) > fabsf(r->mix[i * 2 + 1]) ? fabsf(r->mix[i * 2]) : fabsf(r->mix[i * 2 + 1]);
         if (a > peak) peak = a;
     }
+    r->lev[RACK_MAX_CHAINS][0] = mg;
     if (p->limiter) {
         float want = peak > 0.98f ? 0.98f / peak : 1.0f;
         for (int i = 0; i < need; i++) {

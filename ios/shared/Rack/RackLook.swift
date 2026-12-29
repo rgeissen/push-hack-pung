@@ -88,6 +88,8 @@ struct DetentSlider: View {
     let detent: Double
     let label: String
     let text: (Double) -> String
+    /// every value under the finger, as it moves (the owner, 2026-12-29: the level changed only once the slider was let go)
+    var onSlide: (Double) -> Void = { _ in }
     var onCommit: (Double) -> Void
 
     @State private var dragging = false
@@ -99,9 +101,10 @@ struct DetentSlider: View {
             let v = near ? detent : nv
             if (value - detent).sign != (v - detent).sign || (v == detent && value != detent) { tick.selectionChanged() }
             value = v
+            if dragging { onSlide(v) }
         }), in: range, onEditingChanged: { editing in
             dragging = editing
-            if !editing { onCommit(value) }
+            if editing { onSlide(value) } else { onCommit(value) }
         })
         .tint(RackLook.sound)
         .onTapGesture(count: 2) { value = detent; tick.selectionChanged(); onCommit(detent) }

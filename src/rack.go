@@ -1043,6 +1043,7 @@ type rackChainSet struct {
 	Mute      *bool    `json:"mute"`
 	Solo      *bool    `json:"solo"`
 	Limiter   *bool    `json:"limiter"` // the master's
+	Drag      int      `json:"drag"`    // the hand's one move this is part of, a number of its own (0: not said): one step of undo, however long it rests
 	To        *int     `json:"to"`      // its new place among the chains (0: the first), as a list is reordered by hand
 }
 
@@ -1070,7 +1071,7 @@ func (r *rack) setChain(id int, s rackChainSet) error {
 		r.publishLocked()
 		r.saveSoon()
 		label, key := s.setLabel("the master")
-		r.did(was, label, key)
+		r.did(was, label, s.oneDrag(key))
 		return nil
 	}
 	c := r.chainByID(id)
@@ -1079,7 +1080,7 @@ func (r *rack) setChain(id int, s rackChainSet) error {
 	}
 	label, key := s.setLabel(c.Name)
 	if key != "" {
-		key = fmt.Sprint(key, " ", id)
+		key = s.oneDrag(fmt.Sprint(key, " ", id))
 	}
 	if s.Name != nil {
 		n := strings.TrimSpace(*s.Name)

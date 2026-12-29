@@ -10,10 +10,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -92,7 +94,7 @@ func (r *rack) did(was *rackShape, label, key string) {
 	}
 	now := time.Now()
 	if n := len(r.hist.undo); n > 0 && key != "" {
-		if last := r.hist.undo[n-1]; last.key == key && now.Sub(last.made) < histGesture {
+		if last := r.hist.undo[n-1]; last.key == key && (now.Sub(last.made) < histGesture || strings.Contains(key, dragMark)) {
 			last.made = now // (the same hand, still drawing)
 			r.hist.redo = nil
 			return
@@ -221,6 +223,16 @@ func (h *history) lastMade(forward bool) time.Time {
 }
 
 // setLabel: what a chain's new settings are called, and the key under which drawing on is one step
+// dragMark: a step made by one move of the hand, named by its number: whatever comes with the same one belongs to it
+const dragMark = " drag "
+
+func (s rackChainSet) oneDrag(key string) string {
+	if key == "" || s.Drag == 0 {
+		return key
+	}
+	return fmt.Sprint(key, dragMark, s.Drag)
+}
+
 func (s rackChainSet) setLabel(name string) (label, key string) {
 	switch {
 	case s.To != nil:

@@ -20,6 +20,7 @@ final class RackUITests: XCTestCase {
         if name.contains("FirstStart") { app.launchArguments += ["-pung-ride-first"] }
         if name.contains("OpensTheWelcome") { app.launchArguments += ["-pung-ride-hold"] }   // (its last picture stands long enough to be asked about on a busy Mac)
         if name.contains("AnUpdate") { app.launchArguments += ["-pung-ride-update", "-pung-ride-hold"] }
+        if name.contains("ThePicturesCome") { app.launchArguments += ["-pung-uitest-late-pictures"] }
         if name.contains("LearnATouch") { app.launchArguments += ["-pung-uitest-strike"] }
         if name.contains("Dark") { app.launchArguments += ["-pung-look", "dark"] }
         if name.contains("Light") { app.launchArguments += ["-pung-look", "light"] }
@@ -1906,6 +1907,87 @@ final class RackUITests: XCTestCase {
         ctx.interpolationQuality = .medium
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         return out
+    }
+
+    /// A chain's level is heard while the finger is still on its slider (the owner, 2026-12-29: "the volume rockers in the rack only
+    /// change volume when you release them"): the finger moves it and stays, and Pung has the new level before it lifts; then it is
+    /// where it was let go, and Undo brings the old one back in one step
+    func testALevelMovesUnderTheFinger() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Chain"].tap()
+        let slider = app.sliders.matching(NSPredicate(format: "label ENDSWITH ' level' AND NOT label BEGINSWITH 'Master'")).firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 10), "no level on the chain")
+        var stood = CGRect.zero   // (the instrument's panel above it comes in and moves it: until it stands)
+        XCTAssertTrue(until(20) { let f = slider.frame; defer { stood = f }; if f != stood { usleep(1_200_000) }; return f == stood && f.width > 0 }, "the slider never stood still")
+        let data = NSHomeDirectory().components(separatedBy: "/data/Containers/").first! + "/data/Containers/Shared/AppGroup"
+        func level() -> Double? {   // (what Pung holds: it writes its rack down a moment after a change)
+            for g in (try? FileManager.default.contentsOfDirectory(atPath: data)) ?? [] {
+                guard let d = FileManager.default.contents(atPath: "\(data)/\(g)/PungAppUITest/rack.json"),
+                      let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let c = (j["chains"] as? [[String: Any]])?.last else { continue }
+                return c["gain_db"] as? Double ?? 0
+            }
+            return nil
+        }
+        XCTAssertTrue(until(10) { level() == 0 }, "the rack is not there: \(String(describing: level()))")
+        let lock = NSLock(); var said: [(Date, Double)] = [], on = true
+        let watch = DispatchQueue(label: "watch")
+        watch.async { while lock.withLock({ on }) { if let v = level() { lock.withLock { if said.last?.1 != v { said.append((Date(), v)) } } }; usleep(50_000) } }
+        let from = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)), to = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        let began = Date()
+        from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 4)
+        let lifted = Date()
+        shot("a level under the finger")
+        lock.withLock { on = false }; watch.sync {}
+        let under = said.filter { $0.0 > began && $0.0 < lifted.addingTimeInterval(-1.5) && $0.1 < -3 }
+        XCTAssertFalse(under.isEmpty, "the level did not move while the finger was on it: \(said.map { (Int($0.0.timeIntervalSince(began) * 1000), $0.1) }), lifted after \(Int(lifted.timeIntervalSince(began) * 1000)) ms")
+        XCTAssertTrue(until(10) { (level() ?? 0) < -20 && (level() ?? 0) > -45 }, "not where it was let go: \(String(describing: level()))")
+        app.buttons["rack.undo"].firstMatch.tap()
+        XCTAssertTrue(until(10) { level() == 0 }, "one step back does not bring the level back: \(String(describing: level()))")
+    }
+
+    /// Every instrument in the list shows its picture, also after a search is typed and cleared while pictures are still being read
+    /// (the owner in AUM, 2026-12-29: "sometimes the device pictures don't show up in the instrument browser"): in the app, and in a
+    /// host's window, where little time is left for it
+    func testThePicturesCome() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        picturesCome(app, "the app")
+        let host = XCUIApplication(bundleIdentifier: "live.pung.ios.hosttest")
+        host.terminate(); host.launchArguments = ["-hold", "-window", "1000", "900"]; host.launch()
+        guard host.buttons["New chain"].waitForExistence(timeout: 200) else { XCTFail("no Rack in the host's window"); return }
+        picturesCome(host, "a host")
+        host.terminate()
+    }
+
+    private func picturesCome(_ a: XCUIApplication, _ what: String) {
+        for (round, word) in ["", "am", "s", "re", "o", "b"].enumerated() {
+            a.buttons["New chain"].firstMatch.tap()
+            let f = a.searchFields.firstMatch
+            guard f.waitForExistence(timeout: 20) else { XCTFail("\(what): no add sheet"); return }
+            if !word.isEmpty {
+                f.tap(); f.typeText(word)
+                f.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: word.count))
+            }
+            var dark: [String] = [], seen = 0
+            _ = until(8) {
+                dark = []; seen = 0
+                let win = a.windows.firstMatch.frame, keys = a.keyboards.firstMatch
+                let foot = keys.exists ? keys.frame.minY : win.maxY
+                for e in a.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'rack.add.'")).allElementsBoundByIndex.prefix(5) where e.exists && e.isHittable && e.frame.maxY < foot {
+                    guard let cg = e.screenshot().image.cgImage, let top = cg.cropping(to: CGRect(x: cg.width / 20, y: cg.height / 10, width: cg.width / 2, height: cg.height / 2)) else { continue }
+                    let p = self.pixels(UIImage(cgImage: top)); seen += 1
+                    if Int(p.max() ?? 0) - Int(p.min() ?? 0) < 12 { dark.append(e.identifier) }
+                }
+                return seen > 0 && dark.isEmpty
+            }
+            if !dark.isEmpty || round == 1 { shot("pictures in \(what), round \(round)") }
+            XCTAssertTrue(seen > 0 && dark.isEmpty, "\(what), round \(round) (\"\(word)\"): \(seen) in sight, without a picture: \(dark)")
+            for _ in 0..<3 where a.searchFields.firstMatch.exists {   // (while the keyboard is up the first press puts it away)
+                let x = a.buttons["sheet.cancel"].firstMatch
+                if x.exists && x.isHittable { x.tap() }
+                _ = until(3) { !a.searchFields.firstMatch.exists }
+            }
+        }
     }
 
     /// the picture's pixels at a finer grain (grey, 320 x 80): for a thin meter in a large view

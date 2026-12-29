@@ -393,17 +393,36 @@ final class RackPictures {
     enum Light: String { case dark = "", page = " page", all = " all" }
     private var index: [String: Any]?
     private let images = { let c = NSCache<NSString, UIImage>(); c.totalCostLimit = 48 << 20; return c }()
-    private var asking = Set<String>()
+    /// who waits for which picture. Everyone who asks is told: a row made anew while its picture was still being read (a search typed
+    /// and cleared) stayed dark for good, for only the first one that asked heard of it (the owner in AUM, 2026-12-29)
+    private var waiting: [String: [(UIImage) -> Void]] = [:]
+    /// pictures are read one after another on a thread of their own: Pung's answer is waited for there, and the pool of Swift's
+    /// tasks, which a busy host leaves little of, is not
+    /// (a test: an index that names nothing at first, as Pung's while it starts)
+    nonisolated private static let testedLate = ProcessInfo.processInfo.arguments.contains("-pung-uitest-late-pictures")
+    private let reader = DispatchQueue(label: "live.pung.pictures", qos: .userInitiated)
 
     private func key(_ module: String, _ light: Light) -> String { module + light.rawValue }
     func image(_ module: String, _ light: Light) -> UIImage? { images.object(forKey: key(module, light) as NSString) }
 
-    func want(_ module: String, _ light: Light, then: @escaping () -> Void) {
+    func want(_ module: String, _ light: Light, then: @escaping (UIImage) -> Void) {
         let key = key(module, light)
-        if images.object(forKey: key as NSString) != nil || asking.contains(key) { return }
-        asking.insert(key)
-        Task.detached(priority: .utility) {
-            let idx = await self.readIndex()
+        if let i = images.object(forKey: key as NSString) { then(i); return }
+        if waiting[key] != nil { waiting[key]?.append(then); return }
+        waiting[key] = [then]
+        read(module, light, key, again: 0)
+    }
+
+    /// reads a picture; one that could not be had (Pung still starting, or busy) is asked for again, a little later each time
+    private func read(_ module: String, _ light: Light, _ key: String, again: Int) {
+        let known = index
+        reader.async {
+            var idx = known
+            if idx == nil {
+                let (code, data) = PungScheme.call("GET", "/screens/index.json")
+                if code == 200 { idx = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
+            }
+            if Self.testedLate && again < 2 { idx = [:] }
             let e = idx?[module] as? [String: Any]
             let file = (e?["panel"] as? String) ?? ((e?["pages"] as? [[String: Any]])?.first?["file"] as? String)
             var img: UIImage?
@@ -411,22 +430,27 @@ final class RackPictures {
                 let path = light == .dark ? file : file.replacingOccurrences(of: ".png", with: light == .all ? "-light.png" : "-original.png")
                 let (code, data) = PungScheme.call("GET", "/screens/\(module)/\(path)")
                 if code == 200, let whole = UIImage(data: data) {
-                    img = whole.size.width > 1440 ? whole.preparingThumbnail(of: CGSize(width: 1440, height: 240)) : whole.preparingForDisplay()
+                    // (made ready beforehand where that can be had; where not, short of memory in a plugin, the picture as it is)
+                    img = (whole.size.width > 1440 ? whole.preparingThumbnail(of: CGSize(width: 1440, height: 240)) : whole.preparingForDisplay()) ?? whole
                 }
+                if img == nil { PageLog.log.error("pictures: \(module, privacy: .public)/\(path, privacy: .public): \(code), \(data.count) bytes, try \(again)") }
+            } else {
+                PageLog.log.error("pictures: no picture named for \(module, privacy: .public) in an index of \(idx?.count ?? -1), try \(again)")
             }
-            await MainActor.run {
-                self.asking.remove(key)   // (let go for want of room, it is asked for again)
-                if let img { self.images.setObject(img, forKey: key as NSString, cost: Int(img.size.width * img.size.height * 4)); then() }
-            }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                if file != nil { self.index = idx }   // (kept only once it named one: asked for while Pung starts it is empty, and that was kept for good)
+                if let img {
+                    self.images.setObject(img, forKey: key as NSString, cost: Int(img.size.width * img.size.height * 4))
+                    self.waiting.removeValue(forKey: key)?.forEach { $0(img) }   // (handed over: the store may have let it go again already, where room is short)
+                } else if again < 20 {
+                    // (an instrument Pung draws the picture of itself is in the index only then: it is read anew)
+                    if file == nil { self.index = nil }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + min(20, 0.4 * Double(1 << min(again, 10)))) { MainActor.assumeIsolated { self.read(module, light, key, again: again + 1) } }
+                } else {
+                    self.waiting.removeValue(forKey: key)   // (given up for now: the next row that shows it asks afresh)
+                }
+            } }
         }
-    }
-
-    private func readIndex() async -> [String: Any]? {
-        if let index { return index }
-        let (code, data) = await Task.detached { PungScheme.call("GET", "/screens/index.json") }.value
-        guard code == 200, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
-        index = j
-        return j
     }
 }
 
@@ -440,7 +464,7 @@ struct RackPicture: View {
     private func show() {
         let light = light
         if let i = RackPictures.shared.image(module, light) { image = i }
-        RackPictures.shared.want(module, light) { if light == self.light { image = RackPictures.shared.image(module, light) } }
+        else { RackPictures.shared.want(module, light) { i in if light == self.light { image = i } } }
     }
     var body: some View {
         ZStack {

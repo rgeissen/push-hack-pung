@@ -620,7 +620,7 @@ struct ChainStrip: View {
             Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
         })
         .onAppear { gain = chain.gainDb; pan = chain.pan }
-        .onChange(of: chain) { _, c in gain = c.gainDb; pan = c.pan }
+        .onChange(of: chain) { _, c in if store.sliding != c.id { gain = c.gainDb; pan = c.pan } }
     }
 
     @ViewBuilder private var name: some View {
@@ -636,7 +636,7 @@ struct ChainStrip: View {
 
     private var levelControl: some View {
         HStack(spacing: 10) {
-            DetentSlider(value: $gain, range: -60...12, detent: 0, label: "\(chain.name) level", text: RackText.db) { v in
+            DetentSlider(value: $gain, range: -60...12, detent: 0, label: "\(chain.name) level", text: RackText.db, onSlide: { store.slide(chain.id, "gain_db", $0) }) { v in
                 Task { await store.set(chain.id, ["gain_db": v]) }
             }
             .layoutPriority(1)
@@ -647,7 +647,7 @@ struct ChainStrip: View {
     private var panControl: some View {
         HStack(spacing: 10) {
             Text("Pan").font(.subheadline).foregroundStyle(RackLook.muted).fixedSize()
-            DetentSlider(value: $pan, range: -1...1, detent: 0, label: "\(chain.name) pan", text: RackText.pan) { v in
+            DetentSlider(value: $pan, range: -1...1, detent: 0, label: "\(chain.name) pan", text: RackText.pan, onSlide: { store.slide(chain.id, "pan", $0) }) { v in
                 Task { await store.set(chain.id, ["pan": v]) }
             }
             .frame(minWidth: 120, maxWidth: wide ? 120 : .infinity)
@@ -675,7 +675,7 @@ struct MasterRow: View {
                 Text(master.limiter == true ? "limiter on" : "limiter off").font(.caption.monospaced()).foregroundStyle(RackLook.muted)
             }
             .frame(minWidth: 140, alignment: .leading)
-            DetentSlider(value: $gain, range: -60...12, detent: 0, label: "Master level", text: RackText.db) { v in
+            DetentSlider(value: $gain, range: -60...12, detent: 0, label: "Master level", text: RackText.db, onSlide: { store.slide(0, "gain_db", $0) }) { v in
                 Task { await store.setMaster(["gain_db": v]) }
             }
             .frame(minWidth: 180).layoutPriority(1)
@@ -685,7 +685,7 @@ struct MasterRow: View {
         }
         .padding(.vertical, 8)
         .onAppear { gain = master.gainDb }
-        .onChange(of: master) { _, m in gain = m.gainDb }
+        .onChange(of: master) { _, m in if store.sliding != 0 { gain = m.gainDb } }
     }
 }
 

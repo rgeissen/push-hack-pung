@@ -198,6 +198,9 @@ on the home network, on a phone.
   own, so on an iPad every chain heard every channel (the owner, in AUM; `TestAHostsNotesKeepTheirChannel`, and the test host).
 - **A key ends as it was struck**, whatever its chain's channel, source or transpose were set to meanwhile (`TestAKeyEndsAsItWasStruck`). The keys that are down go with their chain when
   chains are taken out or moved (`follow_chains`, `TestHeldKeysGoWithTheirChain`): they were kept by its place in the rack.
+- **A fader is heard while it moves**, on the page and on an iPad: the newest value thirty times a second at most, each move of the hand
+  with a number of its own (`drag`), so it is one step of undo however long the hand rests. The engine lets every level, pan, mute and
+  the master glide to where they are put (`glide_to`, 5 ms; `TestALevelMovesWithoutAStep`).
 
 ## Audio
 

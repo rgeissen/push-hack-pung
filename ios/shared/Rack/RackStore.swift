@@ -180,8 +180,44 @@ final class RackStore {
         return reply
     }
 
-    func set(_ chain: Int, _ fields: [String: Any]) async { await change(nil, "POST", "/chains/\(chain)", fields) }
-    func setMaster(_ fields: [String: Any]) async { await change(nil, "POST", "/chains/0", fields) }
+    func set(_ chain: Int, _ fields: [String: Any]) async {
+        var f = fields
+        if sliding == chain, f["gain_db"] != nil || f["pan"] != nil { f["drag"] = drag }   // (the end of the move the finger made)
+        slid = nil
+        while posting { try? await Task.sleep(for: .milliseconds(4)) }   // (what is still on its way must not come after the last word)
+        sliding = nil
+        await change(nil, "POST", "/chains/\(chain)", f)
+    }
+
+    /// a level or a pan under the finger (0: the master's): what it says now goes to Pung at once and the newest only, thirty times a
+    /// second at most; the rack is not read again until the finger is up (set), and what is read meanwhile does not move the
+    /// slider it is on
+    func slide(_ chain: Int, _ field: String, _ v: Double) {
+        if sliding != chain { drag = Int.random(in: 1...0x3fff_ffff) }
+        sliding = chain
+        slid = (chain, field, v)
+        if sending { return }
+        sending = true
+        let base = base
+        Task { [weak self] in
+            while let self, let (c, f, v) = self.slid {
+                self.slid = nil
+                self.posting = true
+                _ = await Self.send("POST", base + "/chains/\(c)", [f: v, "drag": self.drag])
+                self.posting = false
+                try? await Task.sleep(for: .milliseconds(33))
+            }
+            self?.sending = false
+        }
+    }
+    /// the chain whose slider a finger is on
+    @ObservationIgnored private(set) var sliding: Int?
+    @ObservationIgnored private var slid: (Int, String, Double)?
+    @ObservationIgnored private var sending = false
+    @ObservationIgnored private var posting = false
+    /// one move of the finger is one step of undo, however long it rests on the way: its number (rackundo.go)
+    @ObservationIgnored private var drag = 0
+    func setMaster(_ fields: [String: Any]) async { await set(0, fields) }
 
     /// a chain just made with its Sound, for the Rack to go into it (its panel is what the player chose it for)
     var arrived: Int?
