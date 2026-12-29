@@ -36,6 +36,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PACK = os.path.join(ROOT, "build/macos/pack")
 DIST = os.path.join(ROOT, "build/macos/dist")
 RUN = os.path.join(ROOT, "build/macos/check")
+# macOS lets no launch agent at a tree on another drive unasked ("the check's Pung does not answer", without a log, 2026-12-29):
+# from there the check's Pung and a copy of the modules stand on the internal disk while it runs
+OUTSIDE = os.stat(ROOT).st_dev != os.stat(os.path.expanduser("~")).st_dev
+if OUTSIDE:
+    RUN = os.path.expanduser("~/Library/Application Support/PungCheckRun")
 DATA = os.path.expanduser("~/Library/Application Support/PungCheck")
 PLAYTEST = os.path.join(ROOT, "build/macos/playtest")
 PORT = 7742
@@ -116,10 +121,9 @@ def main():
     os.makedirs(DATA)
     for f in ("pung", "libpungpaths.dylib", "livedevice.so"):
         shutil.copy2(os.path.join(DIST, f), RUN + "/app/" + f)
-    os.symlink(os.path.join(ROOT, "overrides"), RUN + "/app/overrides")
+    shutil.copytree(os.path.join(ROOT, "overrides"), RUN + "/app/overrides")
     # the module tree where an installed Pung has it, beside the program: a module that names its own folder
     # the Push's way (/data/UserData/schwung/modules/…, which is Pung's folder: userdata.go) must find it there
-    os.symlink(os.path.join(PACK, "modules"), RUN + "/app/modules")
     hj = json.load(open(os.path.join(ROOT, "hack.json")))
     hj["port"] = PORT
     json.dump(hj, open(RUN + "/app/hack.json", "w"))
@@ -154,6 +158,11 @@ def main():
                 if os.path.isdir(src) and os.path.isdir(os.path.dirname(dst)) and not os.path.lexists(dst):
                     os.symlink(src, dst)
                     linked.append(dst)
+    # the module tree beside the program (above: a module that names its own folder finds it there)
+    if OUTSIDE:
+        shutil.copytree(os.path.join(PACK, "modules"), RUN + "/app/modules", symlinks=True)
+    else:
+        os.symlink(os.path.join(PACK, "modules"), RUN + "/app/modules")
     stop()  # (an agent a check left behind)
     start()
     try:
@@ -233,6 +242,10 @@ def main():
         shutil.rmtree(DATA, ignore_errors=True)
         for l in linked:
             os.remove(l)
+        if OUTSIDE:  # (its log stays where one looks for it)
+            if os.path.exists(RUN + "/pung.log"):
+                shutil.copy2(RUN + "/pung.log", os.path.join(ROOT, "build/macos/check.log"))
+            shutil.rmtree(RUN, ignore_errors=True)
     ok = sum(1 for r in todo if checked[r["id"]]["ok"])
     print("\n%d of %d passed" % (ok, len(todo)))
 
