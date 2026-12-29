@@ -16,14 +16,17 @@ APP=$ROOT/build/ios/dd/Build/Products/Debug-iphonesimulator/Pung.app
 UD=$(xcrun simctl list devices booted | grep -oE "[0-9A-F-]{36}" | head -1)
 [ -n "$UD" ] || { echo "no booted simulator" >&2; exit 1; }
 D=/tmp/pung-probe-pack; rm -rf $D; mkdir -p $D/data
+# the simulator starts no program from a tree on another drive ("Invalid or missing Program", 2026-12-29): the test host and the
+# app's modules and libraries are copied to the internal disk for the run
+cp build/ios/sim/hosttest $D/hosttest; mkdir -p $D/app; cp -R "$APP/modules" "$APP/Frameworks" $D/app/
 # every instrument probed afresh: the records the app carries now are set aside while this runs (Pung on an iPad takes
 # them as they are and probes nothing they name: src/screen.go), and put back after
 [ -f "$APP/probes.json" ] && mv "$APP/probes.json" $D/shipped.json
 trap '[ -f $D/shipped.json ] && mv $D/shipped.json "$APP/probes.json"' EXIT
 python3 -c "import json;d=json.load(open('hack.json'));d['port']=7821;json.dump(d,open('$D/hack.json','w'))"
 want=$(find "$APP/Frameworks" -maxdepth 1 -name 'PM_*.framework' | grep -vc PM_chain_ || true)
-SIMCTL_CHILD_PUNG_NO_SUPERVISOR=1 SIMCTL_CHILD_PUNG_FRAMEWORKS="$APP/Frameworks" SIMCTL_CHILD_PUNG_PACK_URL=none SIMCTL_CHILD_PUNG_RELEASE_URL=none \
-  xcrun simctl spawn "$UD" "$ROOT/build/ios/sim/hosttest" $D/hack.json "$APP/modules" $D/data $D/take probes > $D/out.txt 2>&1 &
+SIMCTL_CHILD_PUNG_NO_SUPERVISOR=1 SIMCTL_CHILD_PUNG_FRAMEWORKS=$D/app/Frameworks SIMCTL_CHILD_PUNG_PACK_URL=none SIMCTL_CHILD_PUNG_RELEASE_URL=none \
+  xcrun simctl spawn "$UD" $D/hosttest $D/hack.json $D/app/modules $D/data $D/take probes > $D/out.txt 2>&1 &
 PID=$!
 echo "probing in the simulator ($want libraries; an instrument that never says ready takes two minutes)"
 last=-1

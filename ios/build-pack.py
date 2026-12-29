@@ -97,11 +97,28 @@ def sim_device():
     return ""
 
 
+def near(path):
+    """path, or a copy of it on the internal disk: the simulator starts no program from a tree on another drive ("Invalid or missing
+    Program", 2026-12-29), and without this check no instrument goes into the app"""
+    if os.stat(ROOT).st_dev == os.stat(os.path.expanduser("~")).st_dev:
+        return path
+    import shutil
+    to = os.path.join("/tmp/pung-ios-check", os.path.basename(path))
+    if os.path.isdir(path):
+        shutil.rmtree(to, ignore_errors=True)
+        shutil.copytree(path, to)
+    else:
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        shutil.copy2(path, to)
+    return to
+
+
 def check_sim(r, dev):
     """the module's library opened in the simulator, and an instrument played through the render check"""
     d = os.path.join(mp.OUT, r["type"], r["id"])
     libs = [f for f in os.listdir(d) if f.endswith(".so")] if os.path.isdir(d) else []
-    dl = os.path.join(ROOT, "build/ios/sim/dlcheck")
+    dl = near(os.path.join(ROOT, "build/ios/sim/dlcheck"))
+    d = near(d) if libs else d
     for f in libs:
         p = subprocess.run(["xcrun", "simctl", "spawn", dev, dl, os.path.join(d, f)], capture_output=True, text=True, timeout=120)
         if p.returncode != 0:
@@ -110,7 +127,7 @@ def check_sim(r, dev):
     r["loads"] = bool(libs)
     if r["type"] == "sound_generators" and r["id"] not in mp.NETWORK and os.path.exists(os.path.join(d, "dsp.so")):
         try:
-            p = subprocess.run(["xcrun", "simctl", "spawn", dev, os.path.join(ROOT, "build/ios/sim/render-check"), d, "2"],
+            p = subprocess.run(["xcrun", "simctl", "spawn", dev, near(os.path.join(ROOT, "build/ios/sim/render-check")), d, "2"],
                                capture_output=True, text=True, timeout=240)
             said = [l for l in (p.stdout + p.stderr).splitlines() if l.startswith("chord:")]
             r["sounds"] = p.returncode == 0
