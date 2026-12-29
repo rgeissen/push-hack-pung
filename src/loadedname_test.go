@@ -139,3 +139,44 @@ func TestTheOtherRacksAreAskedForOnceTheTrackIsQuiet(t *testing.T) {
 		t.Fatalf("asked %d times, not once", n)
 	}
 }
+
+// The row over the screen is the selected track's. Until 2026-12-29 an empty track showed the devices of the one before, and a
+// track whose last device was taken off went on showing it.
+func TestAnEmptyTracksRowIsEmpty(t *testing.T) {
+	defer func(was, row time.Duration) { loadedQuiet, rowQuiet = was, row }(loadedQuiet, rowQuiet)
+	loadedQuiet, rowQuiet = time.Minute, 20*time.Millisecond
+	rackScript(t, rackOf(0, "Braids", 1), map[int]string{0: plugIn(0, "Braids")})
+	s := &liveState{pending: map[string]paramWrite{}, kick: make(chan struct{}, 1)}
+	row := func() string {
+		d, sel := s.deviceRow()
+		var n []string
+		for _, x := range d {
+			n = append(n, x.Name)
+		}
+		return fmt.Sprint(n, sel)
+	}
+	s.setDevice(json.RawMessage(`{"track":1,"device":0,"name":"Braids"}`))
+	eventually(t, "Braids is in the row", func() bool { return row() == "[Braids] 0" })
+
+	rackScript(t, "", nil) // the last device is taken off
+	s.setDevice(json.RawMessage(`{"track":1,"device":-1,"name":""}`))
+	if got := row(); got != "[] -1" {
+		t.Errorf("the last device was taken off: the row says %s", got)
+	}
+	s.setDevice(json.RawMessage(`{"track":2,"device":-1,"name":""}`)) // and another empty track
+	time.Sleep(5 * rowQuiet)
+	if got := row(); got != "[] -1" {
+		t.Errorf("an empty track: the row says %s", got)
+	}
+	// a track that has devices, none of them selected: they are in the row, none marked
+	rackScript(t, rackOf(0, "Dexed", 1)+","+rackOf(1, "Freeverb", 1), nil)
+	s.setDevice(json.RawMessage(`{"track":3,"device":-1,"name":""}`))
+	eventually(t, "the track's devices, none selected", func() bool { return row() == "[Dexed Freeverb] -1" })
+	// what was read for a track the player has left is not taken
+	s.setDevice(json.RawMessage(`{"track":4,"device":-1,"name":""}`))
+	rackScript(t, "", nil)
+	time.Sleep(5 * rowQuiet)
+	if got := row(); got != "[] -1" {
+		t.Errorf("a track left behind filled the row: %s", got)
+	}
+}

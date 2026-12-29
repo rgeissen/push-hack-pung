@@ -352,6 +352,10 @@ func (s *liveState) setDevice(raw json.RawMessage) {
 		s.remember()
 		s.path, s.cont, s.chain, s.devs, s.devsKey = nil, nil, 0, nil, ""
 		s.wrote, s.resolved, s.paramsKey, s.cached = nil, "", "", ""
+		if d.Name == "" { // nothing is selected: an empty track, or its last device is gone. The row is not the last track's
+			s.trackDevs, s.selTop = nil, -1
+			go s.readRow(d.Track)
+		}
 	}
 	if d.Device < 0 && same {
 		d.Params = s.dev.Params // nested: the topic has none, keep the ones read directly
@@ -382,6 +386,34 @@ func (s *liveState) setDevice(raw json.RawMessage) {
 		go s.resolve(d.Track, d.Name, d.Device)
 	}
 	if news || resolve {
+		s.changed()
+	}
+}
+
+// rowQuiet: how long after nothing was selected any more Live is asked for the track's devices (not in the moment one goes:
+// loadedQuiet says why; a variable: the tests do not wait)
+var rowQuiet = 300 * time.Millisecond
+
+// readRow: the devices of a track on which none is selected (Live selects one where there is one, but need not have yet)
+func (s *liveState) readRow(track json.RawMessage) {
+	still := func() bool { return s.dev.Name == "" && string(s.dev.Track) == string(track) }
+	time.Sleep(rowQuiet)
+	s.mu.Lock()
+	ok := still()
+	s.mu.Unlock()
+	if !ok {
+		return
+	}
+	devs, err := listDevices(track, nil, 0)
+	if err != nil || len(devs) == 0 {
+		return
+	}
+	s.mu.Lock()
+	if ok = still(); ok {
+		s.trackDevs, s.selTop = devs, -1
+	}
+	s.mu.Unlock()
+	if ok {
 		s.changed()
 	}
 }
