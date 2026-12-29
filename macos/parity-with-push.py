@@ -124,6 +124,14 @@ def main():
         # Push for the second time, 2026-11-29)
         installed = {m["id"] for m in api(host, "GET", "/api/catalog").get("modules", []) if m.get("installed")}
         have = {i: n for i, n in push_classes(host).items() if i in installed}
+    # the test program: put there from linux/build.sh amd64 plugin (or PUNG_PLAYTEST_LINUX), else the one a run before left. Without one
+    # every module "was not as on the Push" (2026-12-29)
+    prog = os.environ.get("PUNG_PLAYTEST_LINUX") or os.path.join(ROOT, "build/linux/amd64/playtest")
+    if os.path.exists(prog):
+        with open(prog, "rb") as f:
+            subprocess.run(["ssh", "-o", "HostKeyAlias=push.local", "root@" + host, "cat > /tmp/playtest.new && chmod 755 /tmp/playtest.new && mv /tmp/playtest.new /tmp/playtest"], stdin=f, check=True)
+    if ssh(host, "test -x /tmp/playtest").returncode != 0:
+        sys.exit("no /tmp/playtest on the Push and none here to put there (linux/build.sh amd64 plugin; PUNG_PLAYTEST_LINUX)")
     # (as long as the Mac's check listened: 4000 blocks where the first 600 gave nothing there)
     script = "".join('echo "@@%s"; /lib/ld-linux-x86-64.so.2 /tmp/playtest /data/.vst3/Pung.vst3 "%s" %d 2>&1 | grep -v "^param:" | tail -1\n'
                      % (i, have[i], 4000 if checked[i].get("long") else 600) for i in todo if i in have)
