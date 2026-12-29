@@ -201,6 +201,12 @@ and a MIDI effect here (a device on a track). Its `module.json` says so itself:
 from their repositories like every other. One whose repository is private is kept out of the catalog by a
 `withhold` line in `catalog-policy.json`: Pung publishes the source of everything it ships.
 
+## An instrument's manual
+
+An instrument can name a manual on the web: `"pung": {"manual": "https://…"}` in its `module.json`, an https
+address. Its card on the Instruments page, its page on pung.live and the head of its device in Pung then show
+**Manual**. Pung 0.22.0 and newer read it; an older one shows the card without it.
+
 ## Takeover modules
 
 A module's surface on the Push can be an app of its own, a Push Hack that has the screen, the pads and the

@@ -680,7 +680,7 @@
         <span class="kind">${esc(t.label)} ${originChip(x)} ${surfaceChip(x)}</span>
         <h2 id="mod-sheet-title">${esc(x.name)}</h2>
         <p class="by">${byLine(x)}</p>
-        ${hearBtn(x, "btn primary lx-sheet-hear")}
+        <div class="sheet-do">${hearBtn(x, "btn primary lx-sheet-hear")}${/^https:\/\//.test(x.manual || "") ? `<a class="btn lx-sheet-hear" href="${esc(x.manual)}" target="_blank" rel="noopener">Manual</a>` : ""}</div>
       </header>
       ${facesSection(x)}
       <p class="desc">${esc(x.description || "")}</p>

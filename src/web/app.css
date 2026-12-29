@@ -1697,6 +1697,7 @@ a.rk-sq { display: inline-flex; align-items: center; justify-content: center; te
 .lx-hear:hover { border-color: var(--amber); color: var(--amber); }
 .lx-hear svg { width: 10px; height: 10px; fill: currentColor; }
 .lx-sheet-hear { margin-top: 10px; gap: 8px; }
+.sheet-do { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .lx-sheet-hear svg { width: 11px; height: 11px; fill: currentColor; }
 .mod-sheet { border-radius: 18px; }
 /* a preset's, a stack's or a collection's own page (network.js, sheet). It had no padding of its own: its head, which

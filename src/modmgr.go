@@ -101,7 +101,9 @@ type catalogEntry struct {
 	Origin string `json:"origin,omitempty"`
 	// SurfaceApp: a takeover module: the Push Hack app that is its whole
 	// surface on Push while the device is open (handover.go)
-	SurfaceApp      string   `json:"surface_app,omitempty"`
+	SurfaceApp string `json:"surface_app,omitempty"`
+	// Manual: the address of its manual (modules.go)
+	Manual          string   `json:"manual,omitempty"`
 	RequiresModules []string `json:"requires_modules"`
 	Asset           string   `json:"asset"`
 	Size            int64    `json:"size"`
@@ -1594,7 +1596,11 @@ func (mm *modMgr) view() map[string]any {
 			if r.SurfaceApp == "" {
 				r.SurfaceApp = i.SurfaceApp
 			}
+			if r.Manual == "" {
+				r.Manual = i.Manual
+			}
 		}
+		r.Manual = webManual(r.Manual)
 		if pungTooOld(e) {
 			r.NeedsPung = e.MinPung
 			if r.Status == "available" {
@@ -1628,7 +1634,7 @@ func (mm *modMgr) view() map[string]any {
 		r.Credits, r.CreditNote, r.MadeBy = who.Credits, who.CreditNote, who.madeBy()
 		r.ComponentType = i.Type
 		r.Origin = i.Origin
-		r.SurfaceApp = i.SurfaceApp
+		r.SurfaceApp, r.Manual = i.SurfaceApp, i.Manual
 		rows = append(rows, r)
 	}
 	for i := range rows {

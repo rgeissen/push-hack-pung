@@ -25,6 +25,10 @@ type settings struct {
 	// what a Push shows unless its player says so here (the owner, 2026-12-26: "also make the new ux look the default"); it acts with
 	// the next frame.
 	OldPushLook bool `json:"old_push_look,omitempty"`
+	// EncoderAcceleration: a Push's encoder turned fast covers more of a value, and leaves out entries of a long list (encfeel.go). Off
+	// unless its player says so (the owner, 2026-12-29: "make the recent encoder acceleration optional and turn it off by default"); it
+	// acts with the next turn.
+	EncoderAcceleration bool `json:"encoder_acceleration,omitempty"`
 	// RunInBackground: the Pung app on an iPad or an Android device plays on while another app is in front or the screen is
 	// off (the owner, 2026-12-22: a switch in Setup, off unless asked for). Off, it falls silent as its player leaves it and
 	// spends nothing. The app reads it as it is left (ios/app/PungApp.swift, android's PungApp.kt); a rack in a host is the

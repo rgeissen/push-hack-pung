@@ -25,7 +25,7 @@ invitation, as an app and as an Audio Unit (AUv3) inside other music apps ([pung
 and on an **Android** phone or tablet as an app with nearly the whole instrument catalog
 ([pung.live/android.html](https://pung.live/android.html)).
 
-Instruments reach Pung from **sources**. Most of today's come from **Schwung**, five from Pung itself
+Instruments reach Pung from **sources**. Most of today's come from **Schwung**, six from Pung itself
 ([Standing on](#standing-on) has the credit), and each is the work of its maker, who is named with it. A
 problem that shows on a Push, a Mac, a PC, a Linux computer, an iPad or an Android device, or with Pung Sync on a Move, is Pung's to hear of, whoever made the
 module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues), never Schwung's repositories or Discord.
@@ -50,10 +50,10 @@ module: [tell Pung](https://github.com/rgeissen/push-hack-pung/issues), never Sc
 - **A governor.** It measures what every device costs and lets an emulator rest while nothing sounds, so the
   Push's processor and battery go to what plays.
 - **An instrument catalog.** Every release carries all its instruments, and a Pung takes newer ones from
-  [the catalog on pung.live](https://pung.live/instruments/), signed. Installing one is a press on the Modules page.
+  [the catalog on pung.live](https://pung.live/instruments/), signed. Installing one is a press on the Instruments page.
 - **Pung's own instruments**, written for what the Push's processor can do: Nodal Red 2X (Clavia Nord
-  Lead 2X), OsTIrus (Access Virus TI), Vavra (Waldorf microQ), Xenia (Waldorf Microwave II/XT) and Vivace, a
-  wavetable synth. The emulators need their synth's firmware, which you bring yourself.
+  Lead 2X), OsTIrus (Access Virus TI), Vavra (Waldorf microQ), Xenia (Waldorf Microwave II/XT), Vivace, a
+  wavetable synth, and Sextant, an FM synth. The emulators need their synth's firmware, which you bring yourself.
 
 ## Get it
 

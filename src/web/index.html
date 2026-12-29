@@ -428,15 +428,25 @@
         <p class="note">On: larger type, full names and the new pictures. The bar at the bottom shows an instrument's compartments: turn the jog wheel or press a name to change. Press the wheel to go through the pages inside one, nudge it to the left to come back. Presets are on the <b>Sounds</b> button or <b>Shift</b> and a press of the wheel, modulation on the one two to its left. Off: the display, the wheel and the buttons as they were before. It changes at once, and Live keeps playing.</p>
         <p class="note" id="look-msg" role="status"></p>
       </section>
-      <section class="card not-move" aria-labelledby="prefs-title">
-        <p class="kicker"><span class="on-push">Push display</span><span class="on-computer">Device window</span></p>
+      <section class="card not-ipad not-move" aria-labelledby="accel-title">
+        <p class="kicker">Push encoders</p>
+        <h2 id="accel-title">Encoder acceleration</h2>
+        <label class="switch wide">
+          <input type="checkbox" role="switch" id="pref-encoder-accel">
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">A fast turn covers more</span>
+        </label>
+        <p class="note">Off: every step of an encoder counts the same, however fast you turn. On: a turn begins slowly and speeds up while you keep turning, and long lists jump several entries at a time. <b>Shift</b> is fine either way.<span class="on-computer"> For a Push that plays Pung's instruments in Control mode.</span></p>
+      </section>
+      <section class="card on-push" aria-labelledby="prefs-title">
+        <p class="kicker">Push display</p>
         <h2 id="prefs-title">Detail card on touch</h2>
         <label class="switch wide">
           <input type="checkbox" role="switch" id="pref-touch-card">
           <span class="track" aria-hidden="true"></span>
           <span class="lb">Show a large card while an encoder is touched</span>
         </label>
-        <p class="note">On: a card over three columns shows the touched parameter. Off: the touched column shows its range, the neighbouring options and fine adjustment in place.<span class="on-push"> The Push's columns are wide enough for off.</span></p>
+        <p class="note">For the earlier display: it acts while <b>New look</b> is off. On: a card over three columns shows the touched parameter. Off: the touched column shows its range, the neighbouring options and fine adjustment in place.</p>
         <p class="note" id="pref-msg" role="status"></p>
       </section>
       <section class="card not-ipad not-move" aria-labelledby="pack-title">

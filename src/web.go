@@ -301,6 +301,9 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 				}
 				if m, ok := findModule(h.modulesDir, d.c.module); ok {
 					e["origin"], e["version"], e["author"] = m.Origin, m.Version, h.mods.madeBy(m)
+					if m.Manual != "" {
+						e["manual"] = m.Manual
+					}
 					if m.SurfaceApp != "" {
 						e["surface_app"], e["surface_app_installed"] = m.SurfaceApp, surfaceAppPort(m.SurfaceApp) != 0
 					}

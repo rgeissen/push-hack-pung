@@ -1669,7 +1669,9 @@ func (u *surface) turn(enc, delta int) {
 	now, pointer := time.Now(), u.byPointer.Load()
 	hand, gain := &u.hands[enc&7], 1.0
 	if !pointer {
-		gain = hand.turned(p.Module+"|"+key, delta, now)
+		if gain = hand.turned(p.Module+"|"+key, delta, now); !u.accelerates() {
+			gain = 1 // (the hand is followed all the same: it knows where a rounded value really stands)
+		}
 	}
 	entries := 1 // of a list
 	if m.Type == "enum" {
@@ -1679,7 +1681,7 @@ func (u *surface) turn(enc, delta int) {
 			return
 		}
 		u.lastEnum[enc] = now
-		if !pointer && !u.shift {
+		if !pointer && !u.shift && u.accelerates() {
 			entries = hand.entries(len(m.Options), gain, now)
 		}
 	}

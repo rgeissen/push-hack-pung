@@ -491,6 +491,11 @@ for m in mods:
     # a takeover module: its surface on Push is a Push Hack app (module.json "pung": {"surface_app"})
     if (mj.get("pung") or {}).get("surface_app"):
         entry["surface_app"] = mj["pung"]["surface_app"]
+    # where its manual stands on the web (module.json "pung": {"manual": "https://…"}): its card links to it
+    if (mj.get("pung") or {}).get("manual"):
+        if not re.match(r"https://[^/\s]+/", mj["pung"]["manual"]):
+            sys.exit(f"{mid}: its manual is not an https address: {mj['pung']['manual']}")
+        entry["manual"] = mj["pung"]["manual"]
     sc = SCHWUNG_CAT.get(mid, {})
     rel = RELEASES.get(mid, {})
     try:

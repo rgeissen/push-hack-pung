@@ -278,11 +278,55 @@ func TestAnEncoderFeelsItsOwnWayAndAPointerAsBefore(t *testing.T) {
 	if val("res") != "W1" {
 		t.Errorf("one step in a long list goes to %s", val("res"))
 	}
-	for i := 0; i < 1100; i++ { // about 1.1 s, fast
-		u.cc(push3.CCEncoder1+1, 1)
-		time.Sleep(time.Millisecond)
+	fast := func(enc byte, n int) { // a step about every millisecond
+		for i := 0; i < n; i++ {
+			u.cc(push3.CCEncoder1+enc, 1)
+			time.Sleep(time.Millisecond)
+		}
 	}
-	if i, _ := long.enumIndex(val("res")); i < 12 {
-		t.Errorf("a fast turn of 1.1 s in a list of 100 reaches %d", i)
+	level := &paramMeta{Key: "level", Name: "Level", Type: "float", Min: 0, Max: 12800}
+	turned := func(n int) (steps float64) { // what n quick steps come to, taken back to 0 on the way so that no end is met
+		cm.Params["cut"] = level
+		u.hands[0] = encHand{}
+		for ; n > 0; n -= 20 {
+			u.vals[u.valKey(p, "cut")] = "0"
+			fast(0, 20)
+			f, _ := strconv.ParseFloat(val("cut"), 64)
+			steps += f / (level.Max / 128)
+		}
+		return steps
+	}
+	// off, as a Pung comes: every step counts once, however quick, and a list goes entry by entry
+	if u.accelerates() {
+		t.Fatal("the encoders accelerate without anybody having asked for it")
+	}
+	if got := turned(800); got != 800 {
+		t.Errorf("off: 800 quick steps count as %.2f", got)
+	}
+	u.vals[u.valKey(p, "res")] = "W0"
+	at := time.Now()
+	fast(1, 1100)
+	if i, _ := long.enumIndex(val("res")); i > int(time.Since(at)/listEvery)+1 {
+		t.Errorf("off: a list of 100 leaves out entries: %d after %s", i, time.Since(at))
+	}
+	// on: more, and it acts with the next turn
+	if _, err := u.h.settings.update([]byte(`{"encoder_acceleration":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := turned(800); got < 1100 {
+		t.Errorf("on: 800 quick steps count as %.2f", got)
+	}
+	u.vals[u.valKey(p, "res")] = "W0"
+	at = time.Now()
+	fast(1, 1100)
+	if i, _ := long.enumIndex(val("res")); i <= int(time.Since(at)/listEvery)+1 {
+		t.Errorf("on: a fast turn of 1.1 s in a list of 100 reaches %d", i)
+	}
+	// and off again
+	if _, err := u.h.settings.update([]byte(`{"encoder_acceleration":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := turned(800); got != 800 {
+		t.Errorf("off again: 800 quick steps count as %.2f", got)
 	}
 }

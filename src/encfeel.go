@@ -14,6 +14,8 @@ import (
 //     evenly, the first step of a cutoff from 20 Hz to 18 kHz went to 160 Hz, three octaves. A slow step is never
 //     more than ratioStep: 128 steps for Bizar's Attack (1 ms to 50 s) were 9 % each, 700 ms a step at 8 s, and to
 //     the hand that was an encoder that never slowed down (the owner, 2026-12-28).
+//   - Acceleration, only where the player switched it on (settings.go, EncoderAcceleration; off by default, the owner, 2026-12-29). The
+//     three below are all of it: without it every step counts once, however quick the turn.
 //   - A list of more than listLong entries moves several at a time while a fast turn lasts; a slow one, a short
 //     list and Shift go one entry at a time.
 //   - A fast turn covers up to gainMax times as much. A slow one is what it was, and Shift is never faster.
@@ -90,6 +92,11 @@ func (e *encHand) turned(key string, delta int, now time.Time) float64 {
 		e.fast = now
 	}
 	return 1 + f*(gainMax-1)
+}
+
+// accelerates: the player wants a fast turn to cover more.
+func (u *surface) accelerates() bool {
+	return u.h != nil && u.h.settings != nil && u.h.settings.get().EncoderAcceleration
 }
 
 // entries: how many entries of a list of n one move takes at this gain.

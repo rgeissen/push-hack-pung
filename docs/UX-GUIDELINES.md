@@ -225,7 +225,7 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
 | | Upper display buttons | Lower display buttons |
 |---|---|---|
 | **Chain level** | the track's devices, the selected one filled, then `+` | Live's tracks |
-| **Device open** | button 1: `< NAME`, back; button 7: `SEGMENTS` / `EXIT` (a front panel with segments); button 8: `SOUNDS` | the device's pages, the shown one filled; in segment mode the panel's segments |
+| **Device open** (the earlier look) | button 1: `< NAME`, back; button 7: `SEGMENTS` / `EXIT` (a front panel with segments); button 8: `SOUNDS` | the device's pages, the shown one filled; in segment mode the panel's segments |
 
 - **A device's button selects it; the selected one's opens and closes it.** Another device or track
   selected: back at chain level.
@@ -260,7 +260,7 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
   for the segments then. While the mode is on, the bottom 18 pixels (the segments' names) are Pung's.
 - **Rows scroll as Push's do**: an arrow on the last button while more follow, on the first once
   scrolled, one step a press (`rowSlots`).
-- **The jog wheel**: at chain level a focus along the devices (framed), its press opens the focused one;
+- **The jog wheel** (the earlier look; what it does in the new one, which a Push shows by itself: *The new look*, below): at chain level a focus along the devices (framed), its press opens the focused one;
   in an open device it steps the pages, and past the last page goes on to the next device in the chain
   (before the first page, the one before), as Push's own jog moves through devices and their banks in
   Live 13; a nudge left goes back. In a device's window, which is the one device, the jog stops at its ends
@@ -277,9 +277,10 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
 - **How a turn feels** (the owner, 2026-12-28; `src/encfeel.go`), for a hand on an encoder only: a pointer's drag in a window is
   what it was. A **frequency or a time** (a unit of Hz, kHz, ms or s, from 0 or a hundredfold range) is walked by ratio, so
   a step is as far to the ear at the bottom as at the top, at most 2.5 % for a slow one; Pung goes by the unit the module declares. A **list of more than 16
-  entries** moves several at a time once a fast turn lasts half a second; slow turns, short lists and Shift go one by one.
-  A **fast turn** covers up to four times as much of a range; a slow one is as before, and Shift is never faster.
-  **Every turn starts slow**: letting go of the encoder, a pause or turning back ends it, and the next builds up again. From
+  entries** goes one by one. That is all, unless the player switched on **Encoder acceleration** (`encoder_acceleration` in
+  `settings.json`, off by default: the owner, 2026-12-29). With it, a long list moves several at a time once a fast turn lasts a
+  quarter of a second, and a **fast turn** covers up to four times as much of a range; a slow one is as before, and Shift is never faster.
+  **Every such turn starts slow**: letting go of the encoder, a pause or turning back ends it, and the next builds up again. From
   which speed on a turn is fast (`gainFrom`, `gainFull`) is a guess until it is measured with a hand on a Push.
 - **Push's verbs**: Shift fine; Delete + touch resets a parameter to its default (the module's own, else
   Live's); Mute + a device's button switches it off and on, and its parameters grey out; Delete + a
@@ -292,7 +293,7 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
   of its track's colour, the arrows too. Never a colour so dark it reads as off: Pung's first version lit
   the options in the palette's near-black, and they looked dead.
 - **Pung's own additions**, where Push has nothing: in an open device, upper button 8 (`SOUNDS`) and the
-  jog press open the sounds (Push puts a device's own actions on those upper buttons); Save saves the
+  jog press (in the new look Shift + the press) open the sounds (Push puts a device's own actions on those upper buttons); Save saves the
   sound in one press (`docs/SAVING.md`); Page < > step the pages (Push leaves them unused in its device view).
 - **Add and Swap are never Pung's.** Swap is Push's Hot-Swap, which can replace the device itself: a view
   that took it for its sounds would take away the way to swap one Pung device for another.
@@ -444,7 +445,7 @@ neighbouring knobs. The touched cell instead shows:
 - **fine adjustment** where Shift changes the step: `FINE` beside the dial, lit in slot colour while
   Shift is held.
 
-The card stays available as a setting (web page, **Push display > Detail card on touch**; `touch_card` in
+With the earlier look the card stays available as a setting (web page, **Push display > Detail card on touch**; `touch_card` in
 `settings.json`), off by default, and never opens over a picture. Turning a page shows no notice either:
 the header names the page (a front panel draws its own indicator), and a box over the knobs hid two of them
 for 2.5 s on every page turn. Notices are for what the screen does not already say.
@@ -470,7 +471,7 @@ What the user sees must always be one device, whole:
 ### Sounds
 
 Every module's sounds are browsed the same way (`docs/PRESETS.md`): in the open device, `SOUNDS` (upper
-button 8) or a jog press opens the sound browser. Its rules, which any screen that changes a device's sound
+button 8) or a jog press (in the new look Shift + the press) opens the sound browser. Its rules, which any screen that changes a device's sound
 follows:
 
 - **The jog is Push's.** Turn moves, press selects, a nudge left goes back (at the top, out of the browser
@@ -695,7 +696,7 @@ screen whose modulated controls stand still is not finished.
 
 **Every module reaches modulation the same way** (the owner, 2026-11-28: Pung's modulation layer is for
 all modules, "as option, but always consistent"): **a jog nudge right, one level below the eight controls
-on the encoders, opens ASSIGN for those eight.** On a front panel with segments that is a segment (the
+on the encoders, opens ASSIGN for those eight.** (The earlier look; in the new one ASSIGN has a button of its own.) On a front panel with segments that is a segment (the
 nudge goes into a segment first, the next one opens ASSIGN on it). On every other page (Pung's default
 pages, a band screen's page, a front panel without segments) it is the page shown, after the page's own
 wheel level where it has one. It is the same screen in both: the first view over upper 2 carries the

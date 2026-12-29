@@ -504,7 +504,8 @@
       ? (own ? `<span class="origin pung" title="Written for Pung alone">Pung native</span>` : "") +
         (d.surface_app ? `<span class="surface-kind${d.surface_app_installed ? "" : " missing"}" title="${d.surface_app_installed ? "On the Push, opening this device hands the screen, pads and buttons to the " + esc(d.surface_app) + " app" : "Its surface on the Push is the " + esc(d.surface_app) + " app, which is not installed: Pung's own view opens"}">Takeover</span>` : "") +
         `<span>${esc(info.module)}${d.version ? " · v" + esc(String(d.version).replace(/^v/, "")) : ""}</span>` +
-        (window.PungCredits ? PungCredits.of(info.module, "unit-by") : d.author ? `<span>${esc(d.author)}</span>` : "")
+        (window.PungCredits ? PungCredits.of(info.module, "unit-by") : d.author ? `<span>${esc(d.author)}</span>` : "") +
+        (/^https:\/\//.test(d.manual || "") ? `<a href="${esc(d.manual)}" target="_blank" rel="noopener">Manual</a>` : "")
       : "";
     const body = $("panel-body");
     body.innerHTML = "";
@@ -1227,6 +1228,16 @@
         try { r = await post("/api/settings", { old_push_look: !look.checked }); } catch (e) { /* said below */ }
         if (!r.ok) { look.checked = !look.checked; toast(r.error || "The setting could not be saved.", true); }
         else toast(look.checked ? "The Push draws the new look." : "The Push draws its earlier look.");
+      };
+    }
+    const accel = $("pref-encoder-accel");
+    if (accel) {
+      try { accel.checked = !!(await api("/api/settings")).settings.encoder_acceleration; } catch (e) { /* off, as drawn */ }
+      accel.onchange = async () => {
+        let r = { ok: false };
+        try { r = await post("/api/settings", { encoder_acceleration: accel.checked }); } catch (e) { /* said below */ }
+        if (!r.ok) { accel.checked = !accel.checked; toast(r.error || "The setting could not be saved.", true); }
+        else toast(accel.checked ? "A fast turn covers more now." : "Every step of an encoder counts the same now.");
       };
     }
     const box = $("pref-touch-card");

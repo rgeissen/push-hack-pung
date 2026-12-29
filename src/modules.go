@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -36,6 +37,9 @@ type ModuleInfo struct {
 	// pads and buttons. Opening the device hands the Push to it, and it edits
 	// this device (handover.go). Not installed: Pung's own view of the device.
 	SurfaceApp string `json:"surface_app,omitempty"`
+	// Manual: where its manual stands on the web (module.json "pung": {"manual": "https://…"}); its card and its device's head
+	// link to it (the owner, 2026-12-29: a manual for an instrument "should be exposed on the synth card")
+	Manual string `json:"manual,omitempty"`
 	// Forks: its sound is computed in processes of its own
 	// (capabilities.forks_processes: JE-8086). They take their scheduling
 	// from the thread that loads the module (engine.go: cSet)
@@ -50,6 +54,14 @@ var moduleCategories = map[string]string{
 	"sound_generators": "sound_generator",
 	"audio_fx":         "audio_fx",
 	"midi_fx":          "midi_fx",
+}
+
+// webManual: the address of an instrument's manual, or nothing: a page on the web, over https.
+func webManual(s string) string {
+	if u, err := url.Parse(s); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return ""
+	}
+	return s
 }
 
 // scanModules: the modules under root. The view asks for a module many times
@@ -116,6 +128,7 @@ func scanModulesNow(root string) []ModuleInfo {
 				Origin                                         string `json:"origin"`
 				Pung                                           struct {
 					SurfaceApp string `json:"surface_app"`
+					Manual     string `json:"manual"`
 				} `json:"pung"`
 				ComponentType string `json:"component_type"`
 				// (read apart: another shape of either is no reason to lose the module)
@@ -144,7 +157,7 @@ func scanModulesNow(root string) []ModuleInfo {
 			if m.Origin == "pung" {
 				info.Origin = "pung"
 			}
-			info.SurfaceApp = m.Pung.SurfaceApp
+			info.SurfaceApp, info.Manual = m.Pung.SurfaceApp, webManual(m.Pung.Manual)
 			info.WebUI = exists(filepath.Join(dir, "web_ui.html"))
 			info.Help = exists(filepath.Join(dir, "help.json"))
 			// the chain host loads audio_fx/<id>/<id>.so and dsp.so for the rest
