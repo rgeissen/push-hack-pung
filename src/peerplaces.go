@@ -30,6 +30,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -154,6 +156,32 @@ func (fo shareFolder) besideHere(name string) bool {
 		}
 	}
 	return false
+}
+
+// inLog: a file as the log says it. One of another program's folder is not named: the log goes into the report a player sends
+// for help, and those are other makers' presets.
+func (fo shareFolder) inLog(name string) string {
+	if !fo.ofPlace(name) {
+		return name
+	}
+	top, _, _ := strings.Cut(name, "/")
+	return "a file of " + top + "'s folder"
+}
+
+// whyInLog: why it did not go, without the path a system's error has in it
+func (fo shareFolder) whyInLog(name string, err error) error {
+	if !fo.ofPlace(name) {
+		return err
+	}
+	var pe *os.PathError
+	var le *os.LinkError
+	switch {
+	case errors.As(err, &pe):
+		return fmt.Errorf("%s: %w", pe.Op, pe.Err)
+	case errors.As(err, &le):
+		return fmt.Errorf("%s: %w", le.Op, le.Err)
+	}
+	return err
 }
 
 // aPreset: a file of the kinds the folder is for (what its presets lean on is of another kind)

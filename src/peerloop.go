@@ -308,7 +308,10 @@ func (s *syncer) round(ctx context.Context, p peer) (v int64, left int, err erro
 			left++
 			last = err
 			if !errors.Is(err, errPeerBusy) { // (two deployments sending the same file at once: one of them waits)
-				log.Printf("peers: %s: %s %s/%s: %v", p.Name, what, f.Module, f.Name, err)
+				s.mu.Lock()
+				fo, _ := s.folderOf(f)
+				s.mu.Unlock()
+				log.Printf("peers: %s: %s %s/%s: %v", p.Name, what, f.Module, fo.inLog(f.Name), fo.whyInLog(f.Name, err))
 			}
 		} else {
 			gone++

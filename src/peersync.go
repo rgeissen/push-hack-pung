@@ -1229,7 +1229,7 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 			}
 			s.failed[f.key()] = time.Now()
 			s.mu.Unlock()
-			log.Printf("peers: %s: %s could not be written here (%v): asked for again in %s", f.Module, f.Name, err, takeAgainAfter)
+			log.Printf("peers: %s: %s could not be written here (%v): asked for again in %s", f.Module, fo.inLog(f.Name), fo.whyInLog(f.Name, err), takeAgainAfter)
 		}
 		return name, ok, err
 	}

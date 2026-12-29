@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -64,6 +66,25 @@ func TestNothingOfAnotherProgramsPresetsReachesAnotherPlayer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// a whole Set: kept as a project's stack with every device of it, and as a Move Set's companion
+	whole, _ := json.Marshal(map[string]any{"pung_stack": 2, "name": "Zebrano Set", "host": map[string]any{"kind": "live"}, "made_on": a.h.madeOnHere("a"), "taken": time.Now().UTC().Format(time.RFC3339),
+		"live": map[string]any{"tempo": 120}, "modules": []any{
+			map[string]any{"module": "opens", "patch": map[string]any{"modules": []any{map[string]any{"id": "opens", "state": map[string]any{"cutoff": 1}}}}},
+			map[string]any{"module": "opens", "patch": map[string]any{"modules": []any{map[string]any{"role": "synth", "id": "opens", "state": `{"synth":{"state":"{\"opened\":\"Zebrano.xyz\"}"}}`}}}}}})
+	for _, dir := range []string{"stacks", moveSetsDir} {
+		os.MkdirAll(filepath.Join(a.h.dataDir, dir), 0o755) //nolint:errcheck
+		if err := os.WriteFile(filepath.Join(a.h.dataDir, dir, "Zebrano Set.json"), whole, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// (and one of the player's own, so that it is the sound that keeps it back)
+	mine := strings.ReplaceAll(strings.ReplaceAll(string(whole), "Zebrano Set", "My Set"), `\\\"opened\\\":\\\"Zebrano.xyz\\\"`, `\\\"cutoff\\\":2`)
+	if strings.Contains(mine, "Zebrano") {
+		t.Fatal(mine)
+	}
+	if err := os.WriteFile(filepath.Join(a.h.dataDir, "stacks", "My Set.json"), []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	col, err := a.h.colls.create("Both", "")
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +121,7 @@ func TestNothingOfAnotherProgramsPresetsReachesAnotherPlayer(t *testing.T) {
 		if strings.Contains(said, "Zebrano") {
 			t.Fatalf("%s: what is offered names it: %s", who, said)
 		}
-		if !strings.Contains(said, `"Mine"`) || !strings.Contains(said, "Both") {
+		if !strings.Contains(said, `"Mine"`) || !strings.Contains(said, "Both") || !strings.Contains(said, "My Set") {
 			t.Fatalf("%s: the player's own work is not offered: %s", who, said)
 		}
 	}
@@ -168,10 +189,155 @@ func TestNothingOfAnotherProgramsPresetsReachesAnotherPlayer(t *testing.T) {
 	}
 	for _, k := range []string{"preset", "stack", kindCollection} {
 		o, _ := json.Marshal(a.h.netw.offer(k))
-		for _, n := range []string{"Zebrano Plain", "Zebrano Packed", "Zebrano Over", "Zebrano Renamed", "Zebrano Stack", "Zebrano Rack"} {
+		for _, n := range []string{"Zebrano Plain", "Zebrano Packed", "Zebrano Over", "Zebrano Renamed", "Zebrano Stack", "Zebrano Rack", "Zebrano Set"} {
 			if strings.Contains(string(o), n) {
 				t.Fatalf("the seeder offers %s: %s", n, o)
 			}
 		}
 	}
 }
+
+// On another of the player's own Pungs the sound is there, and is still one made of an opened file: that Pung offers it to
+// nobody either, nor what is saved from it there. With the network off nothing at all is answered.
+func TestACopyOnAnotherOwnPungStaysHome(t *testing.T) {
+	netWorld(t)
+	leansOnLines(t)
+	was := alwaysOut
+	t.Cleanup(func() { alwaysOut = was })
+	alwaysOut = map[string]bool{"opens": true}
+	maps.Copy(alwaysOut, was)
+	mac, push, b := newDep(t, "Mac", true), newDep(t, "Push", true), newDep(t, "B", true)
+	joinNetwork(t, b, "Bo", bothKinds())
+	mac.install("opens", opensJSON(program(t, map[string]string{"Presets/User/Zebrano.xyz": "a sound"})))
+	push.install("opens", opensJSON(""))
+	register(t, []*dep{mac, push})
+	switchedOn(t, push)
+	if _, err := push.h.netw.takeGrant(signNetGrant(t, push.h.netw.id.Fingerprint, "Alex", 24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	made := madeMeta(mac)
+	made.Maker = "Somebody Else"
+	for n, st := range map[string]string{"Mine": `{"cutoff":0.5}`, "Zebrano": `{"cutoff":0.1,"opened":"Zebrano.xyz"}`} {
+		m := madeMeta(mac)
+		if n == "Zebrano" {
+			m = made
+		}
+		if _, err := mac.h.sounds.store.SaveAs("opens", n, st, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-time.Minute)
+	for _, n := range []string{"Mine", "Zebrano"} {
+		_, p, err := mac.h.sounds.store.find("opens", n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(p, old, old) //nolint:errcheck
+	}
+	mac.pl.sync.kick()
+	eventually(t, "both presets are on the Push, and the file it was made of", func() bool {
+		_, _, e1 := push.h.sounds.store.find("opens", "Mine")
+		_, _, e2 := push.h.sounds.store.find("opens", "Zebrano")
+		return e1 == nil && e2 == nil && push.has("Xyz/Presets/User/Zebrano.xyz", "a sound")
+	})
+	st, meta, err := push.h.sounds.store.Read("opens", "Zebrano")
+	if err != nil || !statesOpened([]byte(st)) || meta == nil || meta.Maker != "Somebody Else" {
+		t.Fatalf("the copy lost its mark or its maker: %s %+v %v", st, meta, err)
+	}
+	if _, err := push.h.sounds.store.SaveAs("opens", "Child", `{"cutoff":0.2}`, savedMeta(push, "opens", &soundRef{Source: "user", Name: "Zebrano"})); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(dirSettled + 50*time.Millisecond)
+	push.h.netw.scanLibrary()
+	var got []string
+	for _, it := range push.h.netw.offer("preset").Items {
+		got = append(got, it.Name)
+	}
+	if strings.Join(got, "|") != "Mine" {
+		t.Fatalf("the Push offers %v", got)
+	}
+	// the network off, the files and the presets still there: no door of it answers, not for the player's own work either
+	mineID := push.h.netw.offer("preset").Items[0].ID
+	meet(t, b, push)
+	raw, _ := json.Marshal(sharingRule(push.h.settings.get(), map[string]any{"share_presets": false, "share_stacks": false}))
+	if _, err := push.h.settings.update(raw); err != nil {
+		t.Fatal(err)
+	}
+	if push.h.netw.on() || !push.has("Xyz/Presets/User/Zebrano.xyz", "a sound") {
+		t.Fatal("the network is on, or the file is gone")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	sg, _ := b.h.netw.heldGrant()
+	for _, q := range []string{"/item?kind=preset&id=" + mineID, "/have", "/says", "/pack"} {
+		res, err := netRawCall(ctx, b.h.netw, b.h.netw.memberByID(push.h.netw.id.Fingerprint), "GET", netProtocol+q, sg)
+		if err != nil {
+			continue // (no answer at all)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode == 200 || strings.Contains(string(body), "Zebrano") {
+			t.Fatalf("%s: %d %s", q, res.StatusCode, body)
+		}
+	}
+	push.h.netw.scanLibrary()
+	if n := len(push.h.netw.offer("preset").Items); n != 0 {
+		t.Fatalf("%d presets offered with the network off", n)
+	}
+	// and the player's own deployments go on
+	mac.put("emu", "sounds", "later.syx", "after it")
+	eventually(t, "the inner circle goes on", func() bool { return push.read("emu", "sounds", "later.syx") == "after it" })
+}
+
+// The log, and so the report a player sends for help, name none of these files: not one that came, not one that could not be
+// written, not one taken away.
+func TestTheLogNamesNoFileOfAnotherProgram(t *testing.T) {
+	peerWorld(t)
+	leansOnLines(t)
+	var mu sync.Mutex
+	var buf strings.Builder
+	out := log.Writer()
+	log.SetOutput(writerFunc(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return buf.Write(p) }))
+	t.Cleanup(func() { log.SetOutput(out) })
+	mac, push := newDep(t, "Mac", false), newDep(t, "Push", true)
+	p := program(t, map[string]string{"Presets/User/Zebrano One.xyz": "one\nuses Tables/Zebrano.wav", "Tables/Zebrano.wav": "RIFF", "Presets/Barred/Zebrano Two.xyz": "two"})
+	mac.install("opens", opensJSON(p))
+	push.install("opens", opensJSON(""))
+	// (a file stands where a folder of theirs would be, so one cannot be written)
+	progFile(t, push.path("opens", "presets", ""), "Xyz/Presets/User/keep.xyz", "here")
+	progFile(t, push.path("opens", "presets", ""), "Xyz/Presets/Barred/here.xyz", "here")
+	os.Chmod(push.path("opens", "presets", "Xyz/Presets/Barred"), 0o555)                       //nolint:errcheck
+	t.Cleanup(func() { os.Chmod(push.path("opens", "presets", "Xyz/Presets/Barred"), 0o755) }) //nolint:errcheck
+	register(t, []*dep{mac, push})
+	eventually(t, "what can come came", func() bool { return push.has("Xyz/Presets/User/Zebrano One.xyz", "one\nuses Tables/Zebrano.wav") })
+	os.Remove(filepath.Join(p, "Presets/User/Zebrano One.xyz")) //nolint:errcheck
+	mac.pl.sync.scan()
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	said := buf.String()
+	mu.Unlock()
+	if strings.Contains(said, "Zebrano") || !strings.Contains(said, "of Xyz's folder") {
+		t.Fatalf("the log:\n%s", said)
+	}
+	// what stands in the way of a file is said without its path
+	fo := shareFolder{as: map[string]bool{"Xyz": true}, Ext: []string{".xyz"}}
+	err := &os.PathError{Op: "open", Path: "/x/Xyz/Zebrano.xyz", Err: os.ErrPermission}
+	if s := fo.inLog("Xyz/Zebrano.xyz") + fo.whyInLog("Xyz/Zebrano.xyz", err).Error(); strings.Contains(s, "Zebrano") || !strings.Contains(s, "permission") {
+		t.Fatalf("said: %s", s)
+	}
+	// the report itself: a log with such lines in it, and a data folder full of them
+	data := t.TempDir()
+	progFile(t, data, "modules/sound_generators/opens/presets/Xyz/Presets/Zebrano.xyz", "a sound")
+	progFile(t, data, "peer/known.json", `{"x":{"m":"opens","p":"presets","n":"Xyz/Presets/Zebrano.xyz"}}`)
+	progFile(t, data, "peer/leans.json", `{"/x/Zebrano.xyz":{"n":["/x/Zebrano.wav"]}}`)
+	progFile(t, data, "pung.log", said)
+	var f reportFacts
+	gatherReport(localReader{}, reportPlaces{PungData: data, PungLog: filepath.Join(data, "pung.log")}, &f)
+	if text := f.text(); strings.Contains(text, "Zebrano") || !strings.Contains(text, "of Xyz's folder") {
+		t.Fatalf("the report:\n%s", text)
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(p []byte) (int, error) { return w(p) }
