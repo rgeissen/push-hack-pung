@@ -59,6 +59,17 @@ func (t rackRT) editChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, 
 		C.int(vlo), C.int(vhi), C.int(transpose), C.float(gain), C.float(pan), cbool(mute), cbool(solo))
 }
 
+// setRest: the silence after which a slot's instrument is not asked for sound, in frames (0: never)
+func (t rackRT) setRest(slot, frames int) { C.rack_rt_set_rest_in(t.c(), C.int(slot), C.int(frames)) }
+
+// tone: a finger's slide (-1 to 1) and pressure (0 to 1) shaped behind a slot's instrument (racktone.h)
+func (t rackRT) tone(slot int, slide, press float64) {
+	C.rack_rt_tone_in(t.c(), C.int(slot), C.float(slide), C.float(press))
+}
+
+// rested: the blocks an instrument was not asked for, in all
+func (t rackRT) rested() uint32 { return uint32(C.rack_rt_rested_in(t.c())) }
+
 func (t rackRT) editMaster(slots, bypass []int32, gain float64, limiter bool) {
 	n := len(slots)
 	var ps, pb *C.int
@@ -135,6 +146,8 @@ func (t rackRT) notes(chain int) int     { return int(C.rack_rt_notes_in(t.c(), 
 func (t rackRT) blocks() uint64          { return uint64(C.rack_rt_blocks_in(t.c())) }
 func (t rackRT) late() uint64            { return uint64(C.rack_rt_late_in(t.c())) }
 func (t rackRT) skipped() uint64         { return uint64(C.rack_rt_skipped_in(t.c())) }
+func (t rackRT) over() uint64            { return uint64(C.rack_rt_over_in(t.c())) }
+func (t rackRT) top() float64            { return float64(C.rack_rt_top_in(t.c())) }
 func (t rackRT) load() float64           { return float64(C.rack_rt_load_in(t.c())) }
 func (t rackRT) worstUs() int64          { return int64(C.rack_rt_worst_us_in(t.c())) }
 func (t rackRT) voices() int             { return int(C.rack_rt_voices_in(t.c())) }

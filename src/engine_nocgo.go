@@ -22,23 +22,24 @@ import (
 
 var errNoEngine = errors.New("this Pung has no engine: it synchronizes and plays nothing")
 
-func engineInit(chainDir string) error         { return nil }
-func cSlotCreate(i int) error                  { return errNoEngine }
-func cSlotDestroy(i int)                       {}
-func cCloseInChildren(fd int)                  {}
-func cLockDir(dir string)                      {}
-func cWarm(i, blocks int)                      {}
-func cSetRealtime(prio int) int                { return 1 }
-func cSet(i int, key, val string)              {}
-func cGet(i int, key string) (string, bool)    { return "", false }
-func cMidi(i int, msg []byte, source int)      {}
-func cRender(i int, out, in []float32) float32 { return 0 }
-func cSlotBusy(i int, on bool)                 {}
-func cChainMaxNs(i int) int64                  { return 0 }
-func cTakeMidiOut(i int, buf []byte) int       { return 0 }
-func setTempo(bpm float64)                     {}
-func setClock(status int, beat float64)        {}
-func cCallSince(slot int) slotCall             { return slotCall{} }
+func engineInit(chainDir string) error            { return nil }
+func cSlotCreate(i int) error                     { return errNoEngine }
+func cSlotDestroy(i int)                          {}
+func cCloseInChildren(fd int)                     {}
+func cLockDir(dir string)                         {}
+func cWarm(i, blocks int)                         {}
+func cSetRealtime(prio int) int                   { return 1 }
+func cSet(i int, key, val string)                 {}
+func cGet(i int, key string) (string, bool)       { return "", false }
+func cGetBeside(i int, key string) (string, bool) { return "", false }
+func cMidi(i int, msg []byte, source int)         {}
+func cRender(i int, out, in []float32) float32    { return 0 }
+func cSlotBusy(i int, on bool)                    {}
+func cChainMaxNs(i int) int64                     { return 0 }
+func cTakeMidiOut(i int, buf []byte) int          { return 0 }
+func setTempo(bpm float64)                        {}
+func setClock(status int, beat float64)           {}
+func cCallSince(slot int) slotCall                { return slotCall{} }
 
 func cGetAround(i int, key string, keys, before, after []string) (string, bool) { return "", false }
 
@@ -70,6 +71,7 @@ func (d *device) loopUsage() (cpu, render time.Duration, blocks uint64, peak flo
 }
 func (d *device) setHostRest(ms int64)        {}
 func (d *device) hostResting() (bool, uint32) { return false, 0 }
+func (d *device) wakePump()                   {}
 func touchSlot(i int)                         {}
 
 // ---- rack_rt.go: the rack's realtime half -----------------------------------
@@ -78,10 +80,13 @@ type rackRT struct{}
 
 var defaultRT rackRT
 
-func newRackRT() rackRT            { return rackRT{} }
-func (rackRT) free()               {}
-func (rackRT) ptr() unsafe.Pointer { return nil }
-func (rackRT) editBegin()          {}
+func newRackRT() rackRT                   { return rackRT{} }
+func (rackRT) free()                      {}
+func (rackRT) ptr() unsafe.Pointer        { return nil }
+func (rackRT) editBegin()                 {}
+func (rackRT) setRest(int, int)           {}
+func (rackRT) tone(int, float64, float64) {}
+func (rackRT) rested() uint32             { return 0 }
 func (rackRT) editChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vlo, vhi, transpose int,
 	gain, pan float64, mute, solo bool) {
 }
@@ -105,6 +110,8 @@ func (rackRT) notes(chain int) int                                          { re
 func (rackRT) blocks() uint64                                               { return 0 }
 func (rackRT) late() uint64                                                 { return 0 }
 func (rackRT) skipped() uint64                                              { return 0 }
+func (rackRT) over() uint64                                                 { return 0 }
+func (rackRT) top() float64                                                 { return 0 }
 func (rackRT) load() float64                                                { return 0 }
 func (rackRT) worstUs() int64                                               { return 0 }
 func (rackRT) voices() int                                                  { return 0 }

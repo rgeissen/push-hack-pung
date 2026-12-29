@@ -1761,6 +1761,16 @@
       hitList.push({ type: "filter", rect: rectOf(r), keys, known: f.Known, kind: f.Kind,
         axis: { x0: L.x0, x1: L.x1, top: L.top, base: L.base }, handle: L.yc === null ? null : { x: L.xc, y: L.yc } });
     };
+    // g.spectrum(x, y, w, h): what the sound has now, over g.filter's axis, for a maker's own picture that stands on it
+    g.spectrum = function (x, y, ww, hh) {
+      wants.set("filter/spectrum", { key: "filter/spectrum", kind: "filter", keys: {} });
+      const cols = (live && live.spec) || null;
+      if (!cols || cols.length < 2) return false;
+      if (live.active) moving = true;
+      const r = irect(num(x), num(y), num(ww), num(hh));
+      drawSpectrum(T, pal || DEFAULT_PAL, cols, r.x0, r.x1 - 1, r.y0, r.y1);
+      return true;
+    };
     g.lfo = function (x, y, ww, hh, spec) {
       const l = { Wave: "", WaveName: "", Rate: 0, Known: true, Touched: "", Live: null, Pal: pal, Table: null };
       const o = obj(spec), touch = { role: "" };
@@ -2038,6 +2048,60 @@
     return best;
   }
 
+  // ---- the colours of an instrument's place (push.theme({place}), docs/overrides.md): its neutral tones, from the ground to the ink, stand where
+  // Pung's own do, in the dark and in the light. What means something keeps its colour on every instrument: orange (chosen), cyan (what sounds),
+  // magenta (Pung's modulation), and whatever else is more of a colour than a tone.
+  const TONES = { dark: ["0d0f12", "1a1d22", "2b3037", "9aa3ad", "eef1f4"], light: ["17181a", "595d63", "dcd9d2", "efeee9", "ffffff"] }; // (both from dark to light)
+  const hexOf = (s) => parseInt(String(s).replace("#", ""), 16);
+  function placeOf(p) {
+    const good = (r) => Array.isArray(r) && r.length === 5 && r.every((c) => /^#[0-9a-f]{6}$/i.test(c));
+    if (!p || !good(p.dark) || !good(p.light)) return null;
+    const ramp = (from, to) => ({ l: from.map((c) => labOf(hexOf(c))[0]), to: to.map((c) => labOf(hexOf(c))) });
+    return { name: String(p.name || ""), dark: ramp(TONES.dark, p.dark), light: ramp(TONES.light, [...p.light].reverse()), kept: [new Map(), new Map()], accents: accentsOf(p.accents), worn: new Map() };
+  }
+  // the place's own for what means something: Pung's orange, cyan and so on, each with the colour that stands for it there (place.accents). A shade of one
+  // (a ring at rest, a glow, a dim word) goes the same way: as much lighter or darker, as much paler. Magenta is Pung's own modulation and stays, whatever is said.
+  function accentsOf(a) {
+    if (!Array.isArray(a)) return [];
+    const good = (c) => /^#[0-9a-f]{6}$/i.test(c), polar = (c) => { const [L, A, B] = labOf(hexOf(c)); return { L, C: Math.hypot(A, B), h: Math.atan2(B, A) }; };
+    return a.filter((q) => Array.isArray(q) && good(q[0]) && good(q[1])).slice(0, 8).map((q) => ({ hex: hexOf(q[0]), to: hexOf(q[1]), a: polar(q[0]), b: polar(q[1]) })).filter((q) => q.a.C > 0.05 && !(q.a.h < 0 && q.a.h > -1.2));
+  }
+  function accented(n, place) {
+    const key = n >>> 8;
+    let v = place.worn.get(key);
+    if (v === undefined) {
+      v = key;
+      const same = place.accents.find((q) => q.hex === key);
+      if (same) v = same.to;
+      else {
+        const [L, A, B] = labOf(key), C = Math.hypot(A, B), h = Math.atan2(B, A);
+        let best = null, far = 0.16; // (nine degrees)
+        if (C > 0.03) for (const q of place.accents) { const d = Math.abs(Math.atan2(Math.sin(h - q.a.h), Math.cos(h - q.a.h))); if (d < far) { far = d; best = q; } }
+        if (best) { const r = h - best.a.h + best.b.h, c = C * best.b.C / best.a.C, l = L <= best.a.L ? L * best.b.L / best.a.L : best.b.L + (L - best.a.L) * (1 - best.b.L) / (1 - best.a.L); v = ofLab(l, c * Math.cos(r), c * Math.sin(r)); }
+      }
+      if (place.worn.size > 4000) place.worn.clear();
+      place.worn.set(key, v);
+    }
+    return (v * 256 + (n & 255)) >>> 0;
+  }
+  function placed(n, place, light) {
+    const kept = place.kept[light ? 1 : 0], key = n >>> 8;
+    let v = kept.get(key);
+    if (v === undefined) {
+      const [L, A, B] = labOf(key), w = Math.max(0, Math.min(1, (0.05 - Math.hypot(A, B)) / 0.02)), r = light ? place.light : place.dark;
+      v = key;
+      if (w > 0) {
+        let i = 0;
+        while (i < 3 && L > r.l[i + 1]) i++;
+        const u = (L - r.l[i]) / (r.l[i + 1] - r.l[i]), a = r.to[i], b = r.to[i + 1], at = (k) => (u < 0 ? a[k] * (k ? 1 : Math.max(0, L / r.l[0])) : u > 1 ? b[k] + (k ? 0 : (1 - b[0]) * Math.min(1, u - 1)) : a[k] + (b[k] - a[k]) * u);
+        v = ofLab(L + (at(0) - L) * w, A + (at(1) - A) * w, B + (at(2) - B) * w);
+      }
+      if (kept.size > 4000) kept.clear();
+      kept.set(key, v);
+    }
+    return (v * 256 + (n & 255)) >>> 0;
+  }
+
   function replayer(faces) {
     const groups = new Map();    // id -> its steps (Pung says which to keep: "defs" and "drop")
     const pictures = new Map();  // id@scale@size -> its canvas (the last few)
@@ -2049,7 +2113,8 @@
     // a light ground (LIT: how light it is in the dark, how light here), so a maker's green stays that green. Between
     // ["O", 1] and ["O", 0] stands what keeps its colours always (a screen on a ground of its own), between ["O", 2] and
     // ["O", 0] a faceplate, turned where the player has them light too.
-    let light = false, plates = false, own = false, words = false;
+    let light = false, plates = false, own = false, words = false, place = null;
+    const worn = (n) => (place && place.accents.length && !own && n & 255 ? accented(n, place) : n);
     const lit = new Map();
     function turned(n) {
       if (!(n & 255)) return n;
@@ -2068,8 +2133,9 @@
     // where it is laid in; a word's colour is turned as its ground asks (readable).
     let plated = [], fixed = false;
     const beneath = new Map(), inks = new Map();
-    const plateAt = (x, y, w, h, c) => { if (light && !own && w >= 6 && h >= 6 && (c & 255) > 200) plated.push([x, y, w, h, c >>> 8]); };
+    const plateAt = (x, y, w, h, c) => { if (light && !own && w >= 6 && h >= 6 && (c & 255) > 200) plated.push([x, y, w, h, worn(c) >>> 8]); };
     function ink(n, x, y) {
+      n = worn(n);
       if (!light || own || !(n & 255)) return n;
       let g = 0x121416; // (nothing said: a card's ground)
       for (let i = plated.length - 1; i >= 0; i--) { const p = plated[i]; if (x >= p[0] && x < p[0] + p[2] && y >= p[1] && y < p[1] + p[3]) { g = p[4]; break; } }
@@ -2085,7 +2151,7 @@
       }
       return (v * 256 + (n & 255)) >>> 0;
     }
-    const rgba = (n) => { if (light && !own && !fixed) n = turned(n); return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; };
+    const rgba = (n) => { if (!fixed) n = worn(n); if (light && !own && !fixed) n = turned(n); if (place && !own && n & 255) n = placed(n, place, light); return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; };
     const glyph = (font, code) => {
       const f = glyphs[font] || (glyphs[font] = {});
       let p = f[code];
@@ -2179,7 +2245,7 @@
     // edge there is mixed with black and stands solid (draw.go, blend): on a coloured page its
     // curves have a dark rim. The same here, pixel by pixel, where the canvas left an edge half clear.
     function picture(id, w, h, S, solid) {
-      const key = id + "@" + S + "@" + w + "x" + h + (solid ? "s" : "") + (light && !own ? "l" : "");
+      const key = id + "@" + S + "@" + w + "x" + h + (solid ? "s" : "") + (light && !own ? "l" : "") + (place && !own ? "p" : "");
       let cv = pictures.get(key);
       if (cv) { touch(pictures, key, cv, KEEP_PICS); return cv; }
       const steps = groups.get(id);
@@ -2386,6 +2452,7 @@
       known: () => groups.size,
       // light: the page is light (true) or dark, and there the faceplates too (faces) or as their makers drew them: what
       // is drawn from now on. true: it changed
+      place(p) { const q = placeOf(p); if ((q && q.name) === (place && place.name)) return false; place = q; return true; },
       light(on, faces) { on = !!on && STRIP; faces = !!faces; if (on === light && faces === plates) return false; light = on; plates = faces; return true; },
       look: STRIP ? "strip" : "push",
     };

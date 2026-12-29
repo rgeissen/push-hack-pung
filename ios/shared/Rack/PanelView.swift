@@ -21,7 +21,7 @@ struct PanelView: View {
 
     var body: some View {
         ZStack {
-            PanelWeb(device: device, sounds: sounds, plates: look.faceplates == .light, drawn: $drawn, height: $height, adding: $adding, list: list, undo: undo)
+            PanelWeb(device: device, sounds: sounds, plates: look.faceplates == .light, places: look.places == .own, drawn: $drawn, height: $height, adding: $adding, list: list, undo: undo)
                 .popover(isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } }),
                          attachmentAnchor: .rect(.rect(adding ?? .zero)), arrowEdge: .top) {
                     CompartmentsWeb(device: device, plates: look.faceplates == .light) { list.maker($0) }
@@ -194,6 +194,8 @@ private struct PanelWeb: UIViewRepresentable {
     var sounds = false
     /// the faceplates light too on a light page (Appearance.swift)
     var plates = false
+    /// the instruments in the colours of their places, or in Pung's
+    var places = true
     @Binding var drawn: Bool
     @Binding var height: CGFloat?
     @Binding var adding: CGRect?
@@ -238,6 +240,10 @@ private struct PanelWeb: UIViewRepresentable {
             context.coordinator.plates = plates
             w.evaluateJavaScript("window.pungWindow && window.pungWindow.faceplates(\(plates))")
         }
+        if context.coordinator.places != places {
+            context.coordinator.places = places
+            w.evaluateJavaScript("window.pungWindow && window.pungWindow.places(\(places))")
+        }
         if context.coordinator.sounds != sounds {
             context.coordinator.sounds = sounds
             w.evaluateJavaScript("window.pungWindow && window.pungWindow.sounds(\(sounds))")
@@ -249,6 +255,7 @@ private struct PanelWeb: UIViewRepresentable {
         var shown = ""
         var sounds = false
         var plates = false
+        var places = true
         var of: PanelWeb
         weak var web: WKWebView?
         /// a drag that starts on a control is the instrument's: the scroll views around it wait for this one, which
@@ -339,8 +346,9 @@ private struct PanelWeb: UIViewRepresentable {
         c.forget()
         c.sounds = sounds
         c.plates = plates
+        c.places = places
         DispatchQueue.main.async { c.of.drawn = false }
-        w.load(URLRequest(url: URL(string: "pung://pung/strips.html?n=\(device)\(sounds ? "&sounds=1" : "")\(plates ? "&plates=1" : "")")!))
+        w.load(URLRequest(url: URL(string: "pung://pung/strips.html?n=\(device)\(sounds ? "&sounds=1" : "")\(plates ? "&plates=1" : "")\(places ? "" : "&places=0")")!))
     }
 }
 

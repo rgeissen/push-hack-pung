@@ -67,7 +67,7 @@ func rowKindOf(m *paramMeta) int {
 			return rowSwitch
 		case len(m.Labels) > 0 && span+1 <= rowListMost:
 			return rowList
-		case len(m.Labels) == 0 && span+1 <= rowStepperMost && m.Step <= 1:
+		case len(m.Labels) == 0 && (m.Stepper || span+1 <= rowStepperMost) && m.Step <= 1:
 			return rowStepper
 		}
 		return rowKnob
@@ -280,9 +280,15 @@ func (u *surface) cellTap(col, x, y int) bool {
 		return false
 	}
 	key := keys[col]
+	if cellKey(key) {
+		return u.cellGo(key)
+	}
 	m := cm.Params[key]
 	if m == nil || m.ReadOnly {
 		return false
+	}
+	if h := u.handOf(); h != nil && u.handReaches(h, cm, key) {
+		return false // (a source in the hand: turned, not tapped)
 	}
 	v, ok := u.vals[u.valKey(p, key)]
 	panel := u.strip.panel // a front panel draws its own row: no minus and plus to find there

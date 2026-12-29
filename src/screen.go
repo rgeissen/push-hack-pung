@@ -400,7 +400,7 @@ func probeInSlot(m ModuleInfo, free bool) (probeRecord, int, error) {
 	cSet(probe, prefix+":module", m.ID)
 	get := func(k string) (string, bool) { return cGet(probe, prefix+":"+k) }
 
-	waited, status := waitModuleReady(get)
+	waited, status := waitModuleReady(orWhy(probe, prefix, get))
 	rec := probeRecord{Meta: map[string]string{}, Initial: map[string]string{},
 		Waited: waited, Status: status}
 	cm := buildMeta(m.ID, func(k string) (string, bool) {
@@ -427,6 +427,17 @@ func probeInSlot(m ModuleInfo, free bool) (probeRecord, int, error) {
 
 // waitModuleReady waits until a module in a hidden instance has finished
 // loading, and says how long that took and its last loading status.
+// orWhy: a module's answers, and for "load_error" the chain host's: why an instrument was not loaded (it says so
+// for the chain as a whole, and of its instrument only).
+func orWhy(slot int, prefix string, get func(string) (string, bool)) func(string) (string, bool) {
+	return func(k string) (string, bool) {
+		if k == "load_error" && prefix == "synth" {
+			return cGet(slot, k)
+		}
+		return get(k)
+	}
+}
+
 func waitModuleReady(get func(string) (string, bool)) (float64, string) {
 	// Ready: Schwung's own signal first, is_loading "1" while a module loads
 	// (the shadow UI's component gate waits on it; JV-880 and JP-8000 answer
@@ -439,6 +450,11 @@ func waitModuleReady(get func(string) (string, bool)) (float64, string) {
 	for time.Since(start) < probeReadyWait {
 		time.Sleep(500 * time.Millisecond)
 		cur, curOK := get("chain_params")
+		// one the chain host would not take has no list, now or later: its reason, instead of two minutes' wait
+		// (an emulator without its firmware says an error too, but answers its list)
+		if e, ok := get("load_error"); ok && !curOK && strings.TrimSpace(e) != "" {
+			return time.Since(start).Seconds(), "not loaded: " + strings.TrimSpace(e)
+		}
 		settled := true
 		if il, ok := get("is_loading"); ok && strings.TrimSpace(il) == "1" {
 			settled = false

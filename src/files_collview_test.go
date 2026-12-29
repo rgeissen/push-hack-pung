@@ -31,6 +31,9 @@ func TestCollectingSamplesOnThePush(t *testing.T) {
 		for _, b := range boxes {
 			said += b.s + "|"
 		}
+		if hwTests { // (the new look says it in sentences, and draws the plus)
+			said = strings.ReplaceAll(strings.ToUpper(said), "|NEW COLLECTION", "|+ NEW COLLECTION")
+		}
 		return said
 	}
 	press := func(n byte) {
@@ -174,7 +177,7 @@ func TestCollectingSamplesOnThePush(t *testing.T) {
 	if r, _ := fb.row(); r.Path != fb.before || r.Missing {
 		t.Fatalf("Tuesday Kicks holds %+v", fb.rows)
 	}
-	if said := drawn("collections-tuesday"); !strings.Contains(said, "TUESDAY KICKS") || !strings.Contains(said, "Kick 2") {
+	if said := drawn("collections-tuesday"); !strings.Contains(said, "TUESDAY KICKS") || !strings.Contains(strings.ToUpper(said), "KICK 2") {
 		t.Fatalf("COLLECTIONS: %s", said)
 	}
 	// emptied: the list says what would fill it

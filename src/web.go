@@ -419,6 +419,7 @@ func (h *Host) webRoutes(mux *http.ServeMux) {
 			buf := make([]float32, sec*44100*2)
 			d.capPos.Store(0)
 			d.capBuf.Store(&buf)
+			d.wakePump()
 			writeJSON(w, 200, map[string]any{"ok": true, "seconds": sec})
 			return
 		}

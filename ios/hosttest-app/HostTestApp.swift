@@ -19,7 +19,9 @@
 //     D while this host says it is stopped, and plays once it says it moves, at its tempo.
 // Each instance renders offline at 48 kHz in an engine of its own. xcrun simctl launch --console; it ends 0 when all held.
 import AVFoundation
+import CoreAudioKit
 import SwiftUI
+import UIKit
 
 @main
 struct HostTestApp: App {
@@ -29,7 +31,30 @@ struct HostTestApp: App {
         if ProcessInfo.processInfo.arguments.contains("-hold") { Task.detached { await HostTest.hold() }; return }
         Task.detached { await HostTest.run() }
     }
-    var body: some Scene { WindowGroup { Text("Pung Rack host test") } }
+    // -window W H (with -hold): the held Rack's own window as a host shows it, at that size (ios/rack-uitests,
+    // testTheKeysInAHost)
+    var body: some Scene {
+        WindowGroup {
+            let a = ProcessInfo.processInfo.arguments
+            if let i = a.firstIndex(of: "-window"), i + 2 < a.count, let w = Double(a[i + 1]), let h = Double(a[i + 2]) {
+                VStack { HeldWindow().frame(width: w, height: h).border(.gray); Spacer() }
+            } else { Text("Pung Rack host test") }
+        }
+    }
+}
+
+struct HeldWindow: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        let box = UIViewController()
+        Task { @MainActor in
+            while HostTest.held == nil { try? await Task.sleep(nanoseconds: 200_000_000) }
+            guard let vc = await HostTest.held?.0.auAudioUnit.requestViewController() else { return }
+            box.addChild(vc); vc.view.frame = box.view.bounds; vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            box.view.addSubview(vc.view); vc.didMove(toParent: box)
+        }
+        return box
+    }
+    func updateUIViewController(_ v: UIViewController, context: Context) {}
 }
 
 final class Instance {

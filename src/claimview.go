@@ -111,7 +111,7 @@ func (u *surface) claimButton(n byte, press bool) bool {
 	switch n {
 	case claimYes:
 		if a, ok := u.h.peers.claims.allowAccount(u.claimShown); ok {
-			u.say("THIS PUSH IS IN THAT ACCOUNT NOW (" + strings.ToUpper(a[:min(8, len(a))]) + ")")
+			u.say("THIS PUSH IS IN THAT ACCOUNT NOW (" + u.asIs(a[:min(8, len(a))]) + ")")
 			u.h.peers.sync.kick()
 		}
 		u.claimOver(claimRead)
@@ -185,6 +185,10 @@ func pungMark(img *image.NRGBA, x, y int, h int, ink, dot, ground color.NRGBA) {
 
 // drawClaim: the question, over everything
 func (u *surface) drawClaim(img *image.NRGBA, c *claim) {
+	if u.hw.on && recOf(img) != nil {
+		u.hwClaim(img, c)
+		return
+	}
 	u.claimShown = c.Account // (a Yes answers this one, not a claim that lands after the drawing)
 	rect(img, 0, 0, scrW, scrH, cBlack)
 	rect(img, 0, 0, scrW, 2, cBrand)

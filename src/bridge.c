@@ -478,14 +478,21 @@ void sb_slot_destroy(int slot) {
     slot_unlock(slot);
 }
 
-void sb_set_param(int slot, const char *key, const char *val) {
+/* the same by who holds the slot's lock already (a block: rtloop.c) */
+void sb_set_param_nolock(int slot, const char *key, const char *val) {
     if (!sb_slot_alive(slot)) return;
-    slot_lock(slot);
+    int was = t_slot;
     t_slot = slot;
     call_in(slot, SB_CALL_SET, key);
     g_api->set_param(g_slots[slot].inst, key, val);
     call_out(slot);
-    t_slot = -1;
+    t_slot = was;
+}
+
+void sb_set_param(int slot, const char *key, const char *val) {
+    if (!sb_slot_alive(slot)) return;
+    slot_lock(slot);
+    sb_set_param_nolock(slot, key, val);
     slot_unlock(slot);
 }
 
@@ -515,6 +522,20 @@ int sb_get_param_around(int slot, int n, const char **keys, const char **before,
     if (r >= buf_len) r = buf_len - 1;
     if (r >= 0) buf[r] = 0;
     return r;
+}
+
+/* sb_get_param_beside: sb_get_param without the lock, beside a block being rendered: for an instrument that said its
+ * reads are safe so (slots.go, beside). Never while its chain is changed: Go's own lock of the slot is held. */
+int sb_get_param_beside(int slot, const char *key, char *buf, int buf_len) {
+    if (!sb_slot_alive(slot) || buf_len <= 0) return -1;
+    buf[0] = 0;
+    int was = t_slot;
+    t_slot = slot;
+    int n = g_api->get_param(g_slots[slot].inst, key, buf, buf_len);
+    t_slot = was;
+    if (n >= buf_len) n = buf_len - 1;
+    if (n >= 0) buf[n] = 0;
+    return n;
 }
 
 int sb_get_param(int slot, const char *key, char *buf, int buf_len) {

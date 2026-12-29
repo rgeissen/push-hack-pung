@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 const stripsAtOnce = 64 // (more strips than any instrument has compartments is not a page)
@@ -30,7 +31,8 @@ type stripPage struct {
 	// host: the page is a plug-in's window in a host (?host=1): what a strip sets goes to the host as its own gesture
 	host bool
 
-	out *events // its page (evstream.go)
+	out   *events                // its page (evstream.go)
+	moves atomic.Pointer[string] // the control whose card is open on it ("": none; modhand.go)
 
 	mu   sync.Mutex
 	over bool
@@ -113,6 +115,8 @@ type stripPages struct {
 }
 
 func (h *Host) stripStreamRoutes(mux *http.ServeMux) {
+	h.modHandRoutes(mux)
+	h.undoRoutes(mux)
 	mux.HandleFunc("GET /api/devices/{n}/strips/stream", func(w http.ResponseWriter, r *http.Request) {
 		d, ok := h.deviceFromPath(w, r)
 		if !ok {
@@ -143,6 +147,16 @@ func (h *Host) stripStreamRoutes(mux *http.ServeMux) {
 			p.end()
 		}()
 		p.out.say("page", []byte("{}"))
+		headDone := make(chan struct{})
+		go func() {
+			defer close(headDone)
+			var hd *stripsHead
+			if doc := h.stripsDoc(d); doc != nil {
+				hd = doc.Head
+			}
+			p.headRuns(hd)
+		}()
+		defer func() { <-headDone }() // (nothing writes to an answer that is over)
 		select {
 		case <-p.out.done:
 		case <-p.gone:
@@ -156,6 +170,7 @@ func (h *Host) stripStreamRoutes(mux *http.ServeMux) {
 		var in struct {
 			Page   string   `json:"page"`
 			Strips []string `json:"strips"`
+			Moves  *string  `json:"moves"` // a control's card opened on the page, or "" closed: only this is said then
 		}
 		if json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in) != nil || in.Page == "" || len(in.Strips) > stripsAtOnce {
 			fail(w, 400, "body must be {\"page\": name, \"strips\": [names]}")
@@ -172,6 +187,11 @@ func (h *Host) stripStreamRoutes(mux *http.ServeMux) {
 		h.stripPages.mu.Unlock()
 		if p == nil || p.d != d {
 			fail(w, 409, "that page has no stream open")
+			return
+		}
+		if in.Moves != nil {
+			p.moves.Store(in.Moves)
+			writeJSON(w, 200, map[string]any{"ok": true})
 			return
 		}
 		p.want(in.Strips)

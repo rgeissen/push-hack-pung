@@ -56,7 +56,9 @@ It is not a new plugin format. Only where the source lives and what it may assum
    `wip/param-ids`) were tried and dropped: Live 13.0b25 asserts (`flip/src/Float.cpp:114`) opening a
    Set whose automated device has a parameter at another position, whatever its id. Taking a parameter
    out of `chain_params` before this (Nodal Red's bank knob) made the device vanish from an open Set.
-7. **Sounds by the contract:** a bank chooser is a level with `items_param` and `select_param`, and the
+7. **Sounds by the contract:** a bank chooser is a level with `items_param` (rows of a number and a label,
+   `[{"index":0,"label":"Factory"}]`: with plain names a host shows "Item 1"; `scripts/bank-rows.py` asks
+   the builds) and `select_param`, and the
    list answers `preset_names` (every name of the bank) and `preset_name_<n>`. `bank_sounds_<row>` answers any bank's
    names, open or not (`docs/PRESETS.md`, "Every bank, whole"), and a bank chosen loads its first sound. Then SOUNDS shows banks and
    names without loading a sound. A bank as a plain knob gives a list of one bank.
@@ -1059,3 +1061,18 @@ file in `banks/` is a bank).
   screen moves by; `live_mod` says cutoff and brightness where the sound has them.
 - `push_ui.js` keeps a copy of the algorithm table and of the level, rate and scaling laws: a change in `sx_core.h`
   is made there too.
+
+## Channels, and MPE (2026-12-27)
+
+A host sends what MPE says of one note (its bend, pressure and slide, CC 74) on a channel of that note's own; the plug-in passes all
+sixteen channels on. **An instrument that reads channels says `"default_forward_channel": -2` in its `capabilities`** and gets them as they
+come. It must then treat channel 1 as speaking for every note, because a wheel arrives there while notes may be on any channel, also without
+MPE. One with an MPE switch of its own makes the channels one while the switch is off, by the rule of `src/mpefold.h` (Vivace holds a copy;
+`TestTheFoldIsTheSameEverywhere`).
+
+Every other instrument hears one channel, on which **the newest finger still down leads** (`mpefold.h`, used by `rtloop.c`): its bend is added to
+channel 1's, and a new note never takes over another's bend. Values pass as they came: a controller set to 48 semitones bends such an
+instrument by its own range, often 2.
+
+Until then nothing of this arrived, and no pitch bend at all: `getMidiControllerAssignment` compared the host's controller with this file's own
+`kPitchBend` (1000) in place of the SDK's (129). Upstream's proxy has the same line.

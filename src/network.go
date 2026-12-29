@@ -39,6 +39,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -289,6 +290,7 @@ type netSelf struct {
 
 type network struct {
 	h     *Host
+	asOf  atomic.Pointer[string] // the version it says it is (nil: this Pung's own; a test makes an older one of it)
 	id    *peerIdentity
 	dir   *netDirectory
 	certs *certStore // pung.live's certifications, as heard (netcert.go)

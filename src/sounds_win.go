@@ -102,8 +102,11 @@ func (sb *sbState) swCount(src int) int {
 		if v.Factory == nil {
 			return 0
 		}
-		return v.Factory.total() // (all its banks', not the open one's; -1 until each is known)
+		return totalOf(v.Factory, false) // (all its banks', not the open one's; -1 until each is known)
 	case srcUser:
+		if n := totalOf(v.Factory, true); n > 0 {
+			return len(v.User) + n
+		}
 		return len(v.User)
 	case srcFavs:
 		if l := sb.collList(); len(l) > 0 {
@@ -730,6 +733,8 @@ func (u *surface) swDrawNow(img *image.NRGBA, x, right int) {
 	}
 	if row.tag != "" && (sb.source != srcFactory || sb.combined()) {
 		now = row.tag + "  " + now
+	} else if row.yours {
+		now = bankLabel(row.ref.Bank) + "  " + now
 	} else if sb.source == srcFactory && sb.m.v.Factory != nil && sb.m.v.Factory.Bank != "" {
 		now = bankLabel(sb.m.v.Factory.Bank) + "  " + now
 	}
@@ -765,7 +770,7 @@ func (u *surface) swDrawSounds(img *image.NRGBA) {
 	sb := u.sb
 	rows := sb.rows()
 	cur := sb.cursor[sb.source]
-	if !sb.winSeen { // (opened: the cursor's column is among those shown)
+	if !sb.winSeen && len(rows) > 0 { // (opened: the cursor's column is among those shown)
 		sb.winSeen = true
 		sb.swShow()
 	}

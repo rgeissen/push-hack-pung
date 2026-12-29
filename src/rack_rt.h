@@ -27,6 +27,7 @@
 #include <stdint.h>
 
 #define RACK_MAX_CHAINS 64
+#define RACK_REST_SLOTS 256 /* slots that may rest (rack_rt_set_rest_in) */
 #define RACK_MAX_DEV 17   /* 8 MIDI effects, an instrument, 8 audio effects */
 #define RACK_MAX_FRAMES 4096
 
@@ -113,6 +114,9 @@ float rack_rt_peak_for_in(rack_rt *r, int slot);
 void rack_rt_edit_begin_in(rack_rt *r);
 void rack_rt_edit_chain_in(rack_rt *r, int i, int ndev, const int *slot, const int *kind, const int *bypass, int src, int ch, int lo, int hi, int vlo, int vhi, int transpose, float gain, float pan, int mute, int solo);
 void rack_rt_edit_master_in(rack_rt *r, int ndev, const int *slot, const int *bypass, float gain, int limiter);
+void rack_rt_tone_in(rack_rt *r, int slot, float slide, float press); /* a finger's, behind an instrument (racktone.h) */
+void rack_rt_set_rest_in(rack_rt *r, int slot, int frames); /* an instrument's rest: frames of silence, 0 never */
+uint32_t rack_rt_rested_in(rack_rt *r);                    /* blocks an instrument was not asked for, in all */
 void rack_rt_edit_count_in(rack_rt *r, int n);
 void rack_rt_commit_in(rack_rt *r);
 void rack_rt_midi_in(rack_rt *r, int src, const uint8_t *msg, int len);
@@ -130,6 +134,8 @@ void rack_rt_played_in(rack_rt *r, uint64_t *out16);
 uint64_t rack_rt_blocks_in(rack_rt *r);
 uint64_t rack_rt_late_in(rack_rt *r);
 uint64_t rack_rt_skipped_in(rack_rt *r);
+uint64_t rack_rt_over_in(rack_rt *r);
+double rack_rt_top_in(rack_rt *r);
 double rack_rt_load_in(rack_rt *r);
 long long rack_rt_worst_us_in(rack_rt *r);
 int rack_rt_voices_in(rack_rt *r);

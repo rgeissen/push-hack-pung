@@ -25,7 +25,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -92,9 +94,61 @@ func (ix *soundIndex) setNames(key string, names []string) bool {
 		same = same && ok && o == n
 	}
 	if !same {
+		ix.goWith(key, old, m)
 		ix.Names[namesKey(key)] = m
 	}
 	return !same
+}
+
+// goWith: a bank's list is another one now (a file came or went in a folder of the player's): what the player keeps of
+// its sounds goes with the sound, by its name. One that is not in the new list, or whose name is there twice, stays
+// where it was: nothing of the player's is thrown away for a list that changed.
+func (ix *soundIndex) goWith(key string, old, now map[string]string) {
+	at := func(m map[string]string) map[string]int {
+		o := map[string]int{}
+		for k, n := range m {
+			i, err := strconv.Atoi(k)
+			if err != nil || n == "" {
+				continue
+			}
+			if _, twice := o[n]; twice {
+				i = -1
+			}
+			o[n] = i
+		}
+		return o
+	}
+	from, to, move := at(old), at(now), map[int]int{}
+	for n, i := range from {
+		if j, ok := to[n]; ok && i >= 0 && j >= 0 && i != j {
+			move[i] = j
+		}
+	}
+	if len(move) == 0 {
+		return
+	}
+	_, bank, _ := strings.Cut(key, "|")
+	for _, list := range [][]soundRef{ix.Favourites, ix.Recent} {
+		for k := range list {
+			r := &list[k]
+			if j, ok := move[r.Index]; ok && r.Source == "factory" && r.Bank == bank && (r.Name == "" || r.Name == now[strconv.Itoa(j)]) {
+				r.Index = j
+			}
+		}
+	}
+	for _, m := range []map[string][]string{ix.Tags, ix.NotTags} {
+		put := map[string][]string{}
+		for i, j := range move {
+			k := factoryTagKey(bank, i)
+			if v, ok := m[k]; ok {
+				put[factoryTagKey(bank, j)] = v
+				delete(m, k)
+			}
+		}
+		for k, v := range put {
+			m[k] = v
+		}
+	}
 }
 
 // setShelf: a bank's count and where it begins. false: nothing was new.
@@ -283,6 +337,9 @@ func (lib *soundLib) surveySoon(d *device, pl presetList, fv *factoryView, fresh
 		if lib.onNames != nil {
 			lib.onNames(d)
 		}
+		if itself && lib.askTold(d, banks, toldWait) && lib.onNames != nil {
+			lib.onNames(d)
+		}
 	}()
 }
 
@@ -357,6 +414,46 @@ func askBanks(get func(string) (string, bool), pl presetList, banks []bankRow) (
 		out = append(out, bankShelf{Name: b.Name, Count: len(names), Names: names})
 	}
 	return out, true
+}
+
+// toldWait: how long an instrument may take to read what the files say
+const toldWait = 30 * time.Second
+
+// askTold: bank_tags_<row>, where an instrument has it: what the makers of that bank's sounds say they are, a list of tags
+// for each sound, in order; "wait" while it still reads. Nothing is loaded for it. true: something is new.
+func (lib *soundLib) askTold(d *device, banks []bankRow, wait time.Duration) bool {
+	get, end, any := lib.getter(d), time.Now().Add(wait), false
+	for _, b := range banks {
+		raw, ok := get(fmt.Sprintf("bank_tags_%d", b.Index))
+		for ok && strings.TrimSpace(raw) == "wait" && time.Now().Before(end) {
+			time.Sleep(150 * time.Millisecond)
+			raw, ok = get(fmt.Sprintf("bank_tags_%d", b.Index))
+		}
+		var tags [][]string
+		if !ok || json.Unmarshal([]byte(raw), &tags) != nil {
+			return any
+		}
+		k := d.c.module + "|" + b.Name
+		lib.namesMu.Lock()
+		if lib.told == nil {
+			lib.told = map[string][][]string{}
+		}
+		if !reflect.DeepEqual(lib.told[k], tags) {
+			lib.told[k], any = tags, true
+		}
+		lib.namesMu.Unlock()
+	}
+	return any
+}
+
+// toldTagsOf: what the maker of a sound in a bank says it is
+func (lib *soundLib) toldTagsOf(module, bank string, index int) []string {
+	lib.namesMu.Lock()
+	defer lib.namesMu.Unlock()
+	if l := lib.told[module+"|"+bank]; index >= 0 && index < len(l) {
+		return l[index]
+	}
+	return nil
 }
 
 func (lib *soundLib) keepShelves(module string, pl presetList, shelves []bankShelf) {

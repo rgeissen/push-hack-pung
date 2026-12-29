@@ -34,18 +34,34 @@
   // "*" out of a name, so this can never collide with one
   const UNFILED = "*unfiled*";
 
+  // What the player brought in is theirs (sounds_yours.go): a folder of theirs that the instrument lists as a bank stands under
+  // User. folder: the one User is open on (its index in the instrument's list), null: their saved presets.
+  let folder = null;
+  const FOLDER = "*folder*";
+  const allBanks = () => ((v && v.factory && v.factory.banks) || []);
+  const yours = () => allBanks().filter((b) => b.yours), owns = () => allBanks().filter((b) => !b.yours);
+  const listed = () => source === "factory" || (source === "user" && folder !== null); // the rows are of the instrument's list
+  // asked: the bank whose list is wanted: the folder open, or the instrument's own bank looked into. The device may stand in a
+  // folder of the player's: Factory then opens on the first of the instrument's own.
+  function asked() {
+    if (source === "user" && folder !== null) return folder;
+    if (lookAt !== null || source !== "factory" || !yours().length) return lookAt;
+    const f = v.factory, here = allBanks().find((b) => b.name === f.bank);
+    return here && here.yours && owns().length ? owns()[0].index : null;
+  }
+
   function buildRows() {
     if (!v) return [];
     const favs = new Set((v.favourites || []).map(refKey));
     let out = [];
-    if (source === "factory" && v.factory) {
+    if (listed() && v.factory && !(asked() !== null && !shelf)) {
       const f = fac(), names = f.names || {};
       const from = part ? part.from : 0, to = part ? Math.min(f.count, from + part.shown) : f.count;
       for (let i = from; i < Math.max(0, to); i++) {
         const ref = { source: "factory", bank: f.bank || "", index: i, name: names[i] || "" };
         out.push({ ref, num: i + 1, name: names[i] || "", fav: favs.has(refKey(ref)) });
       }
-    } else if (source === "user") {
+    } else if (source === "user" && folder === null) {
       let list = v.user || [];
       if (ubank === UNFILED) list = list.filter((u) => !u.bank);
       else if (ubank) list = list.filter((u) => u.bank === ubank);
@@ -66,20 +82,24 @@
   async function load(keepCursor) {
     if (dev < 0) return;
     let r;
-    const at = dev, look = lookAt;
+    const at = dev, look = asked();
     try { r = await api(`/api/devices/${dev}/sounds${look !== null ? "?bank=" + look : ""}`); } catch (e) { return; }
-    if (at !== dev || look !== lookAt) return; // (another device or bank since: its own answer is on its way)
+    if (at !== dev || look !== asked()) return; // (another device or bank since: its own answer is on its way)
     if (!r.ok) { hide(); return; }
     const first = !v || v.module !== r.sounds.module;
     v = r.sounds;
     shelf = r.shelf || null;
     part = shelf && r.shown ? { from: r.from, shown: r.shown } : null;
-    if (!shelf) lookAt = null;
+    if (!shelf) { lookAt = null; folder = null; }
     if (first) {
-      lookAt = null; shelf = null; part = null;
+      lookAt = null; shelf = null; part = null; folder = null;
       source = v.factory ? "factory" : "user";
       if (v.current && v.current.source === "user") source = "user";
       filter = ""; $("snd-search").value = "";
+      const c = v.current || (v.factory && v.factory.index >= 0 ? { source: "factory", bank: v.factory.bank } : null);
+      const own = c && c.source === "factory" && yours().find((b) => b.name === c.bank); // the sound it has is of a folder of theirs
+      if (own) { source = "user"; folder = own.index; }
+      if (asked() !== null) { await load(false); return; }
     }
     render(first || !keepCursor);
   }
@@ -106,7 +126,12 @@
       b.type = "button";
       b.textContent = label;
       b.setAttribute("aria-pressed", id === source ? "true" : "false");
-      b.onclick = () => { source = id; cursor = 0; render(true); $("snd-list").focus(); };
+      b.onclick = async () => {
+        const was = asked();
+        source = id; cursor = 0;
+        if (asked() !== was) { shelf = null; part = null; render(true); await load(false); } else render(true);
+        $("snd-list").focus();
+      };
       seg.appendChild(b);
     });
     // the bank. A FACTORY bank is the module's own and is chosen through
@@ -114,18 +139,20 @@
     const sel = $("snd-bank");
     const f = fac();
     const holds = (b) => (b.count >= 0 ? ` (${b.count})` : "");
-    const banks = source === "factory" && f && f.banks && f.banks.length ? f.banks : null;
-    const mine = source === "user" && (v.banks || []).length ? v.banks : null;
+    const banks = source === "factory" && f && owns().length ? owns() : null;
+    const mine = source === "user" && ((v.banks || []).length || yours().length) ? v.banks || [] : null;
     sel.hidden = !(banks || mine);
     sel.dataset.mine = mine ? "1" : "";
     if (banks) {
-      const at = bankIndex(f);
+      const at = bankIndex(f, banks);
       sel.innerHTML = banks.map((b, i) => `<option value="${b.index}"${i === at ? " selected" : ""}>${esc(b.name)}${holds(b)}</option>`).join("") +
         (at < 0 ? `<option value="" selected disabled>${esc(f.bank || "Bank")}</option>` : "");
     } else if (mine) {
-      sel.innerHTML = `<option value=""${ubank === "" ? " selected" : ""}>All my presets</option>` +
-        mine.map((b) => `<option value="${esc(b.name)}"${ubank === b.name ? " selected" : ""}>${esc(b.name)} (${b.count})</option>`).join("") +
-        (v.unfiled ? `<option value="${UNFILED}"${ubank === UNFILED ? " selected" : ""}>In no bank (${v.unfiled})</option>` : "");
+      const theirs = yours();
+      sel.innerHTML = `<option value=""${ubank === "" && folder === null ? " selected" : ""}>${theirs.length ? "Saved" : "All my presets"}${theirs.length ? ` (${v.user.length})` : ""}</option>` +
+        mine.map((b) => `<option value="${esc(b.name)}"${folder === null && ubank === b.name ? " selected" : ""}>${esc(b.name)} (${b.count})</option>`).join("") +
+        (v.unfiled && mine.length ? `<option value="${UNFILED}"${folder === null && ubank === UNFILED ? " selected" : ""}>In no bank (${v.unfiled})</option>` : "") +
+        (theirs.length ? `<optgroup label="Brought in">${theirs.map((b) => `<option value="${FOLDER}${b.index}"${folder === b.index ? " selected" : ""}>${esc(b.name)}${holds(b)}</option>`).join("")}</optgroup>` : "");
     }
     $("snd-newbank").hidden = source !== "user" || !v.has_state;
     // the actions that need a preset of the player's
@@ -138,7 +165,7 @@
     rows = buildRows();
     if (placeCursor) {
       cursor = 0;
-      const want = source === "factory" && f ? f.index : -1;
+      const want = listed() && f ? f.index : -1;
       const i = rows.findIndex((r) => (want >= 0 ? r.ref.index === want : cur && same(r.ref, cur)));
       if (i >= 0) cursor = i;
     }
@@ -147,16 +174,17 @@
     $("snd-status").textContent = status();
   }
 
-  function bankIndex(f) {
-    let at = f.banks.findIndex((b) => b.name === f.bank || (f.bank_index >= 0 && b.index === f.bank_index));
-    if (at < 0 && f.bank) at = f.banks.findIndex((b) => b.name.toLowerCase().includes(f.bank.toLowerCase()));
+  function bankIndex(f, banks) {
+    let at = banks.findIndex((b) => b.name === f.bank || (f.bank_index >= 0 && b.index === f.bank_index));
+    if (at < 0 && f.bank) at = banks.findIndex((b) => b.name.toLowerCase().includes(f.bank.toLowerCase()));
     return at;
   }
 
   function status() {
     if (!v) return "";
     const f = fac();
-    if (source === "factory" && f) {
+    if (listed() && f) {
+      if (asked() !== null && !shelf) return "Reading\u2026";
       if (f.count < 0) return "The instrument is still loading its presets.";
       const named = Object.keys(f.names || {}).length;
       const tail = f.all_named || named >= f.count ? "" : ` · reading the names (${named} of ${f.count})`;
@@ -266,7 +294,12 @@
     try {
       await post(`/api/devices/${dev}/sounds/try`, ref);
       const r = await post(`/api/devices/${dev}/sounds/keep`, ref);
-      if (r.ok && r.sounds) { v = r.sounds; source = "factory"; render(true); }
+      if (r.ok && r.sounds) { // (shown where it stands: a folder of the player's is under User)
+        v = r.sounds; lookAt = null;
+        const own = yours().find((b) => b.name === ref.bank);
+        source = own ? "user" : "factory"; folder = own ? own.index : null;
+        await load(false);
+      }
       else if (!r.ok && window.PungToast) PungToast(r.error || "That sound could not be loaded.", true);
     } catch (e) { if (window.PungToast) PungToast("Pung did not answer.", true); }
     stepping = false;
@@ -302,7 +335,7 @@
     askName("Save the device's sound as", suggest, "Save", async (name) => {
       const r = await act("save", { as: true, name });
       if (r.ok && r.sounds) {
-        source = "user";
+        source = "user"; folder = null;
         filter = ""; $("snd-search").value = ""; // the sound saved, never hidden by a search
         v = r.sounds;
         render(true);
@@ -372,7 +405,7 @@
         const left = (r.skipped || []).length;
         return { ok: true, note: `${(r.added || []).length} sound${(r.added || []).length === 1 ? "" : "s"}${left ? `, ${left} left out` : ""}` };
       }, { added: () => `${added} sound${added === 1 ? "" : "s"} added` });
-      source = "user";
+      source = "user"; folder = null;
       await load(false);
       return;
     }
@@ -383,7 +416,7 @@
       added += res.added.length;
       skipped = skipped.concat(res.skipped || []);
     }
-    source = "user";
+    source = "user"; folder = null;
     await load(false);
     say(`${added} sound${added === 1 ? "" : "s"} added` + (skipped.length ? ` · left out: ${skipped.join("; ")}` : ""));
   }
@@ -412,8 +445,14 @@
     $("snd-search").addEventListener("input", (e) => { filter = e.target.value; cursor = 0; rows = buildRows(); drawList(true); $("snd-status").textContent = status(); });
     $("snd-bank").addEventListener("change", async (e) => {
       if (e.target.dataset.mine) { // the player's own banks: nobody is asked
-        ubank = e.target.value;
         cursor = 0;
+        if (e.target.value.startsWith(FOLDER)) { // a folder of theirs: the instrument is not asked, and what you hear stays
+          folder = +e.target.value.slice(FOLDER.length); shelf = null; part = null;
+          await load(false);
+          return;
+        }
+        ubank = e.target.value;
+        folder = null; shelf = null; part = null;
         rows = buildRows();
         drawList(true);
         $("snd-status").textContent = status();

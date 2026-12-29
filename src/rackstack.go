@@ -251,6 +251,14 @@ func (r *rack) takeStack(st *setStack) (*rackTaken, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
+	defer func() {
+		name := r.name
+		if name == "" {
+			name = "a rack"
+		}
+		r.did(was, "Open "+name, "")
+	}()
 
 	for _, c := range r.chains {
 		for _, rd := range c.Devices {
@@ -465,6 +473,7 @@ func (r *rack) stateForLocked(module, kind string, patch *stackDoc) (string, err
 func (r *rack) clear() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	for _, c := range r.chains {
 		for _, rd := range c.Devices {
 			r.dropLocked(rd)
@@ -477,6 +486,7 @@ func (r *rack) clear() {
 	r.masterGain, r.limiter = 0, true
 	r.publishLocked()
 	r.writeLocked()
+	r.did(was, "Empty the rack", "")
 }
 
 // ---- the racks kept here ------------------------------------------------

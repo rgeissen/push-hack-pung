@@ -220,7 +220,7 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 	// sound it makes (a 303 is a synth bass, Quark a pad), and only where
 	// the name has not said.
 	if module != "" {
-		for _, t := range abletonTagsTable.Modules[module] {
+		for _, t := range instrumentOwnTags(module) {
 			if soundGroups[tagGroup(t)] {
 				add(t, module+" is tagged so in Live", tagByInstrument)
 			}
@@ -228,6 +228,15 @@ func deriveSoundTags(name, module string, mine []string) []soundTag {
 	}
 	// 4. its shape, which is not read yet (see the head of this file)
 	out = append(out, tagsFromShape(module, name)...)
+	// 5. nothing has spoken: it is at least a sound of its instrument, and carries the instrument's own tags (no sound
+	// without a tag: soundmaker.go). The maker's word given in `mine` counts as having spoken.
+	if len(out) == 0 && len(mine) == 0 && module != "" {
+		for _, t := range instrumentOwnTags(module) {
+			if soundVocabulary[t] {
+				out = append(out, soundTag{Tag: t, Why: "a sound of " + module, Rule: tagByInstrument})
+			}
+		}
+	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Tag < out[j].Tag })
 	if len(out) > maxSoundTags {

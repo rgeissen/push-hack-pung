@@ -281,6 +281,9 @@ func (u *surface) stripTabs(p position, cm *compMeta, c stripComp) []stripTab {
 			}
 		}
 		if oc != nil && b.Page >= 0 && b.Page < len(oc.pages) {
+			if oc.pages[b.Page].noTab || !u.whenHolds(p, cm, oc.pages[b.Page].when) {
+				continue
+			}
 			t.cards = oc.pages[b.Page].cards
 		}
 		if oc != nil && oc.takeover && len(t.cards) == 0 && pageSeg(oc.segments, t, i == c.banks[0]) != "" {
@@ -303,6 +306,33 @@ func (u *surface) stripTabs(p position, cm *compMeta, c stripComp) []stripTab {
 		}
 	}
 	return out
+}
+
+// whenHolds: a page that is there only while a control says so (`when`, overrides.md) is there now. The value is the
+// option's name or its number; while the value is not read yet, the control's own first state stands for it.
+func (u *surface) whenHolds(p position, cm *compMeta, w *ovWhen) bool {
+	if w == nil {
+		return true
+	}
+	v, ok := u.vals[u.valKey(p, w.key)]
+	if !ok {
+		m := cm.Params[w.key]
+		if m == nil {
+			return false
+		}
+		at := m.Min
+		if m.Default != nil {
+			at = *m.Default
+		}
+		v = strconv.FormatFloat(at, 'f', -1, 64)
+	}
+	is := strings.EqualFold(strings.TrimSpace(v), w.val)
+	if m := cm.Params[w.key]; m != nil && !is {
+		if i := optionOf(m, v, true); i >= 0 && i < len(m.Options) {
+			is = strings.EqualFold(m.Options[i], w.val) || strconv.Itoa(i) == w.val
+		}
+	}
+	return is != w.not && u.whenHolds(p, cm, w.and)
 }
 
 // pageSeg: the segment that says all a page says, so that one tab does ("": none; first: the compartment's first page).
@@ -372,6 +402,33 @@ func (u *surface) stripSync(p position, cm *compMeta) {
 		}
 	}
 	s.tabs = u.stripTabs(p, cm, s.comps[s.comp])
+	// the page played is one that is there only while a control says so, and it no longer does (another effect in the
+	// open place): the first of the pages that are there in its stead
+	if oc := u.ov.get(u.h.modulesDir, p.Module).compartment(s.comps[s.comp].id); oc != nil && u.bank < len(cm.Banks) {
+		if pg := cm.Banks[u.bank].Page; pg >= 0 && pg < len(oc.pages) && oc.pages[pg].when != nil && !u.whenHolds(p, cm, oc.pages[pg].when) {
+			to := -1
+			for _, t := range s.tabs {
+				if q := cm.Banks[t.bank].Page; t.seg == "" && q >= 0 && q < len(oc.pages) && (oc.pages[q].when != nil || to < 0) {
+					to = t.bank
+					if oc.pages[q].when != nil {
+						break
+					}
+				}
+			}
+			// (the same page of another one of a row of like things, "Op 2 Keys" for "Op 5 Keys": there, where there is one)
+			if k := numbered(cm.Banks[u.bank].Name); k != cm.Banks[u.bank].Name {
+				for _, t := range s.tabs {
+					if q := cm.Banks[t.bank].Page; t.seg == "" && q >= 0 && q < len(oc.pages) && oc.pages[q].when != nil && oc.pages[q].when.key == oc.pages[pg].when.key && numbered(cm.Banks[t.bank].Name) == k {
+						to = t.bank
+						break
+					}
+				}
+			}
+			if to >= 0 {
+				u.setBank(to)
+			}
+		}
+	}
 	_, seg := u.segSync()
 	// a page that has no tab of its own is its segment's (pageSeg), and that is what the hands get
 	if seg == nil && u.bank < len(cm.Banks) && !slices.ContainsFunc(s.tabs, func(t stripTab) bool { return t.seg == "" && t.bank == u.bank }) {
@@ -394,6 +451,16 @@ func (u *surface) stripSync(p position, cm *compMeta) {
 	if s.tab < len(s.tabs) {
 		s.mem[s.comps[s.comp].label] = s.tab
 	}
+}
+
+// numbered: a page's name with its figures taken out
+func numbered(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return '#'
+		}
+		return r
+	}, name)
 }
 
 // stripGo: tab i of the compartment shown. Caller holds u.mu.
@@ -484,7 +551,13 @@ func (u *surface) drawStrip(img *image.NRGBA, p position, cm *compMeta, b *bank,
 	if r == nil || cm == nil || b == nil || p.Kind == "other" || p.Kind == "add" {
 		return false
 	}
+	was := u.bank
 	u.stripSync(p, cm)
+	if u.bank != was { // (the page played is no longer there: the one in its stead is drawn at once, not a frame later)
+		if _, _, now := u.currentBank(); now != nil {
+			b = now
+		}
+	}
 	s := &u.strip
 	s.on, s.hits, s.plus = true, s.hits[:0], [8]bool{}
 	set := u.ov.get(u.h.modulesDir, p.Module)
@@ -659,11 +732,19 @@ func (s *stripUI) stripCardLine(panel bool) []stripCard {
 		if s.some && len(t.cards) == 0 {
 			continue
 		}
+		if len(t.cards) > 0 && t.cards[0].with == "*" { // the card before it stands for it too, whichever page's that is now (a page that is every effect's)
+			for j := len(all) - 1; j >= 0; j-- {
+				if all[j].card == nil || !all[j].card.quiet {
+					all[j].tabs = append(all[j].tabs, i)
+					break
+				}
+			}
+			continue
+		}
 		if len(t.cards) > 0 && t.cards[0].with != "" { // another's card stands for it too
 			for j := range all {
 				if o := s.tabs[all[j].tab]; o.seg != "" && o.seg == t.cards[0].with || o.label == t.cards[0].with {
-					all[j].tabs = append(all[j].tabs, i)
-					break
+					all[j].tabs = append(all[j].tabs, i) // (every picture of that page)
 				}
 			}
 			continue
@@ -674,6 +755,30 @@ func (s *stripUI) stripCardLine(panel bool) []stripCard {
 		for _, c := range t.cards {
 			all = append(all, stripCard{tab: i, card: c, tabs: []int{i}, cols: cardCols(t, c)})
 		}
+	}
+	// a page whose pictures stand by themselves (card.own: a map, an LFO and what it moves) has the line alone while it is
+	// the one played; the others share theirs without it
+	owns := false
+	for _, c := range all {
+		owns = owns || c.card != nil && c.card.own
+	}
+	if owns {
+		var mine, rest []stripCard
+		alone := false
+		for _, c := range all {
+			has := slices.Contains(c.tabs, s.tab)
+			if has {
+				mine = append(mine, c)
+				alone = alone || c.card != nil && c.card.own
+			}
+			if has || c.card == nil || !c.card.own {
+				rest = append(rest, c)
+			}
+		}
+		if alone {
+			return mine
+		}
+		all = rest
 	}
 	weighed := len(all) > 0
 	for _, c := range all {
@@ -751,7 +856,7 @@ func (u *surface) stripCards(img *image.NRGBA, r *opRec, p position, cm *compMet
 		t := s.tabs[c.tab]
 		on := false
 		for _, i := range c.tabs {
-			on = on || i == s.tab && !lit // (of several cards of one page, the first)
+			on = on || i == s.tab && !lit && !(c.card != nil && c.card.quiet) // (of several cards of one page, the first that is not a quiet one)
 		}
 		lit = lit || on
 		bg, ring, ink := csCard, csNone, csLabel
@@ -764,18 +869,35 @@ func (u *surface) stripCards(img *image.NRGBA, r *opRec, p position, cm *compMet
 			r.stripBar(x+stripPicX, stripPad, w-2*stripPicX)
 		}
 		// its picture, and what the picture says of itself at the head's right
-		pic := image.Rect(int(math.Round(x+stripPicX)), int(math.Round(stripPicY)), int(math.Round(x+w-stripPicX)), int(math.Round(stripPicB)))
-		tag := u.stripCardPicture(img, r, pic, p, cm, set, t, c.card, touched, on, ls)
+		top, bare := stripPicY, c.card != nil && c.card.bare
+		if bare {
+			top = stripPad + 4.5
+		}
+		pic := image.Rect(int(math.Round(x+stripPicX)), int(math.Round(top)), int(math.Round(x+w-stripPicX)), int(math.Round(stripPicB)))
+		tag, tagKey := u.stripCardPicture(img, r, pic, p, cm, set, t, c.card, touched, on, ls)
 		lab := t.label
 		if c.card != nil && c.card.label != "" {
 			lab = c.card.label
+		}
+		if bare {
+			lab = ""
+			if !c.card.tagged {
+				tag = ""
+			}
 		}
 		const size = 8.86
 		room := w - 2*stripPicX
 		lab = cutTo(strings.ToUpper(asciiOnly(lab)), room, func(s string) float64 { return capsW(s, size) })
 		lw := r.caps(x+stripPicX, 20, lab, ink, size, -1)
 		if tag = strings.ToUpper(plain(tag)); tag != "" && capsW(tag, size) <= room-lw-12 {
-			r.caps(x+w-stripPicX, 20, tag, csDim, size, 1)
+			tx := x + w - stripPicX
+			if m := cm.Params[tagKey]; tagKey != "" && m != nil && len(m.Options) > 1 { // the word is a button: its list opens over the panel
+				r.curve([]float64{tx - 7, 15.6, tx - 4, 18.4, tx - 1, 15.6}, 1.3, csDim, 0, 0)
+				tw := capsW(tag, size) + 12
+				grip(img, picGrip{X: tx - tw/2, Y: 17, Zone: image.Rect(int(tx-tw-6), 5, int(tx+4), 27), KY: tagKey, SY: 1e-9, Tap: true, Open: true})
+				tx -= 12
+			}
+			r.caps(tx, 20, tag, csDim, size, 1)
 		}
 		if !on && anyOn { // the others step back a little
 			r.plate(x, stripPad, w, stripCardH, stripCardR, alpha(csBot, 0.26), alpha(csBot, 0.26), csNone)
@@ -786,10 +908,16 @@ func (u *surface) stripCards(img *image.NRGBA, r *opRec, p position, cm *compMet
 
 // stripCardPicture: what a card shows: its maker's drawing; else what Pung knows in its controls (an envelope, a
 // filter, an LFO, a mix), and the rest as bars. What it returns stands at the card's right ("LP24").
-func (u *surface) stripCardPicture(img *image.NRGBA, r *opRec, pic image.Rectangle, p position, cm *compMeta, set *overrideSet, t stripTab, card *ovCard, touched string, on bool, ls *liveSession) string {
+func (u *surface) stripCardPicture(img *image.NRGBA, r *opRec, pic image.Rectangle, p position, cm *compMeta, set *overrideSet, t stripTab, card *ovCard, touched string, on bool, ls *liveSession) (string, string) {
 	if card != nil && card.draw != nil && set != nil && set.failed == "" && !set.off {
 		keys := append(append([]string{}, t.keys...), card.keys...)
-		info := map[string]any{"$live": u.liveInfo(), "$on": on, "$segment": "", "$tab": ""}
+		info := map[string]any{"$live": u.liveInfo(), "$on": on, "$segment": "", "$tab": "", "$pung": u.pungInfo(), "$hand": ""}
+		if hand := u.handOf(); hand != nil {
+			info["$hand"] = hand.Src
+		}
+		if u.held != nil {
+			info["$held"] = u.held
+		}
 		if s := &u.strip; s.tab < len(s.tabs) {
 			info["$segment"], info["$tab"] = s.tabs[s.tab].seg, s.tabs[s.tab].label
 		}
@@ -803,7 +931,7 @@ func (u *surface) stripCardPicture(img *image.NRGBA, r *opRec, pic image.Rectang
 					}
 				}
 			}
-			return pl.said.tag
+			return pl.said.tag, pl.said.tagKey
 		}
 		u.say("INSTRUMENT UI OFF: " + set.failed)
 	}
@@ -837,7 +965,7 @@ func (u *surface) stripCardPicture(img *image.NRGBA, r *opRec, pic image.Rectang
 		bars++
 	}
 	if len(parts) == 0 {
-		return ""
+		return "", ""
 	}
 	width := float64(pic.Dx())
 	unit := width / math.Max(1, bars+pics)
@@ -901,7 +1029,7 @@ func (u *surface) stripCardPicture(img *image.NRGBA, r *opRec, pic image.Rectang
 		}
 		x += w
 	}
-	return tag
+	return tag, ""
 }
 
 // stripValueBar: one control in a card: its name, its value, and where it stands in its range as a bar that is
@@ -927,7 +1055,7 @@ func (u *surface) stripValueBar(img *image.NRGBA, r *opRec, x, w float64, key st
 	if !e.Known {
 		text = "--"
 	}
-	if m.Type == "file" && text == "" {
+	if m.Type == "file" && (text == "" || text == "NONE") {
 		text = "No file"
 	}
 	r.mono(x0, 52.5+dy, cutTo(unPM(asciiOnly(text)), bw, func(s string) float64 { return monoW(s, vsz, 0) }), ink, vsz, 500, -1)
@@ -976,7 +1104,13 @@ func (u *surface) stripValueBar(img *image.NRGBA, r *opRec, x, w float64, key st
 	if e.HasRange && e.RangeHi-e.RangeLo >= 0.004 {
 		r.plate(x0+e.RangeLo*bw, y+bh+2, math.Max(2, (e.RangeHi-e.RangeLo)*bw), 1.7, 0.85, cPMod, cPMod, csNone)
 	}
-	if e.HasNow && math.Abs(e.Now-e.Frac) > 0.003 {
+	if e.HasMod {
+		r.plate(x0+e.ModLo*bw, y-3.4, math.Max(2, (e.ModHi-e.ModLo)*bw), 1.4, 0.7, alpha(cMod, 0.85), alpha(cMod, 0.85), csNone)
+		for _, f := range e.Voices {
+			r.plate(x0+f*bw-0.6, y-4.4, 1.2, bh+6, 0.6, csInk, csInk, csNone)
+		}
+	}
+	if e.HasNow && math.Abs(e.Now-e.Frac) > 0.003 && len(e.Voices) == 0 {
 		nx := x0 + math.Max(0, math.Min(1, e.Now))*bw
 		r.plate(nx-1.2, y-3, 2.4, bh+6, 1.2, cMod, cMod, csNone)
 	}
@@ -1091,7 +1225,9 @@ func (u *surface) stripPlaces(press [][4]int, grips []picGrip) map[string]any {
 		}
 	}
 	for _, g := range grips {
-		if g.Zone.Empty() {
+		if len(g.Path) > 0 {
+			grab = append(grab, pathRects(g.Path)...)
+		} else if g.Zone.Empty() {
 			grab = append(grab, []int{int(math.Round(g.X)), int(math.Round(g.Y))})
 		} else {
 			grab = append(grab, []int{g.Zone.Min.X, g.Zone.Min.Y, g.Zone.Dx(), g.Zone.Dy()})

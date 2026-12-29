@@ -89,7 +89,7 @@ func spyText(x, baseline, w int, face font.Face, s string) {
 	textSpy(image.Rect(x, baseline-asc, x+w, baseline+desc), s)
 }
 
-func newFrame() *image.NRGBA {
+var newFrame = func() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
 	rect(img, 0, 0, scrW, scrH, cBlack)
 	return img

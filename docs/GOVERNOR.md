@@ -174,12 +174,51 @@ fixed, each by measurement (`frame_why` counts a frame's reasons):
   drawn at the next 16 ms tick.
 - **Closed, its loop still ticked 60 times a second.** It now sleeps until the view is opened.
 
-### 5. A silent device's pump slows down (`rtloop.go`, `pumpWait`)
+### 5. A device's pump rests (`rtloop.go`, `rtloop.c`: `rt_pump_sleep`, `pump_news`)
 
-Each device's pump (Go's side of the realtime thread) woke 500 times a second. After a second with no
-parameter from Live, no note, no sound and the transport stopped it now looks 100 times a second, and
-is back at 500 with the first thing that happens (a note from the web page at once). Notes from Live
-never went through the pump: playing is not touched.
+Each device's pump (Go's side of the realtime thread) woke 500 times a second. From 2026-11-25 it looked 100 times a
+second after a second with no parameter from Live, no note, no sound and the transport stopped. That left two costs
+(measured on a Mac, 2026-12-25, one instrument asleep, no page open: Pung's Go side 4.5 % of a core): at 100 looks a
+second with a dozen calls into C each it still woke 3500 times a second, and **a transport that ran counted as something
+happening**, so every device in a playing song was looked at 500 times a second, silent or not.
+
+Now a pump with nothing to do for a second does not look at all: it waits on a word (`rt_pump_sleep`), and the realtime
+thread wakes it when there is something for it (`pump_news`): a parameter from the host, a message, sound, a transport
+that starts, stops, jumps or changes its tempo. Go wakes it for what it has itself (a note from the page, a value to tell
+the host, a file to hear, a capture: `wakePump`). Without news it looks by itself four times a second. A running
+transport is no news: Go carries the beat on by the tempo (`transportNow`). While the pump rests the realtime thread
+copies no audio for the screens.
+
+The same measurement after: Go's side 0.7 to 1.2 %, the process 0.9 to 1.3 % (0.6 of it the device's own thread, which
+answers the host's blocks). Woken, the pump is up 2 ms later (`TestAPumpAtRestIsWokenAtOnce`), where a look every 10 ms
+brought a host's first parameter after a pause up to 10 ms late. The realtime thread pays one atomic read a block while
+the pump is up, and one wake (a system call) at the moment it was asleep: once per rest, not per block. On Windows the
+pump still looks by itself (in C, a hundred times a second): its wait on a word is owed.
+
+Notes from Live never went through the pump: playing is not touched.
+
+### 5b. The Rack does not ask a silent instrument for sound (`rack_rt.c`, `rackrests.go`; 2026-12-25)
+
+In the Rack an instrument from another source computed silence for as long as the Rack was on: about 1.5 % of a core
+each (a Mac, nothing played: nine devices 13.3 %, none 0.9 %), on an iPad for as long as the app is open. The Rack's
+loop now has the host rest of section 6 for every instrument in `rackRestChecked`: silent for the rest time (10 s,
+within 4 LSB), no key of its chain down, nothing sent to it, nothing done to it by Go, no MIDI device before it. It is
+looked at twice a second and a key wakes it in the same block.
+
+Only instruments that were checked are in the list: `scripts/rest-check.c` plays a chord, lets the instrument fall
+silent, rests it exactly as the Rack does and plays the chord again; the second chord must begin at the same moment, as
+loud and as bright as when it was never rested, within what the instrument differs from itself (a second run with a
+longer silence shows what runs free in it: a rotor, an LFO no key starts). On the Mac's pack (83 instrument folders,
+2026-12-25): 49 the same; 2 never fall silent by themselves (never rested); 8 play nothing without the player's samples
+(not judged, not rested); 2 could not be loaded by the check (Concat, Forge: Forge ends the plain `render-check` too,
+on a Mac: its own fault to look at); the rest are line inputs, streams, emulators and what a Mac does not build.
+Two that first looked different (Vivace, Aphex) are the same once the check is paced like a host (`REST_PACED=1`):
+they load in the background and need the time.
+
+The same Rack after: 14.0 % just switched on, 2.3 % after the rest time (the audio thread itself and four effects,
+which are not rested yet: not checked). A note struck with every chain at rest sounded 11 ms into its block's take
+(recorded through the Rack). A Push's and a PC's builds of the instruments were not checked; in Live (rtloop.c)
+nothing changed: only the two emulators of section 6 rest there.
 
 ### 6. Emulators from another source rest from outside (`rtloop.c`, `rt_set_rest`; `limits.go`, `HostRests`)
 
@@ -234,8 +273,6 @@ sound" of this document's earlier state: one cause.
 - **Skipping a silent ordinary instrument's render.** Five of them cost 3.7% of a core together at
   rest. Skipping saves single percents and risks every module's sound (tails, free-running LFOs,
   arpeggiators), module by module. The numbers do not carry it.
-- **Waking the pump from the realtime thread** (a futex) instead of a slower look. It would save the
-  last half percent a device and put a system call on the audio path.
 - **Not sending a frame that equals the last one.** At rest there are two frames a second: comparing
   costs more than it saves.
 - **More than two emulators at once**, by room alone. The room rule would allow three small ones, and

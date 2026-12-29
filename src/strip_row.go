@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ---- the row -----------------------------------------------------------------------
@@ -32,6 +33,10 @@ func (u *surface) drawStripRow(r *opRec, p position, cm *compMeta, keys []string
 		if k == "" {
 			continue
 		}
+		if cellKey(k) { // no parameter: a source to take in the hand, a way to a control (modhand.go)
+			u.cellButton(r, i, k)
+			continue
+		}
 		m := cm.Params[k]
 		if m == nil {
 			m = &paramMeta{Key: k, Name: k, Type: "string", ReadOnly: true}
@@ -50,6 +55,15 @@ func (u *surface) stripCell(r *opRec, i int, p position, m *paramMeta, key strin
 	hot := u.touched == i || u.ptrKey == key
 	kind := rowKindOf(m)
 	s.hit(x, stripRowY-1.5, stripCellW, stripFootY-stripRowY, "enc", i)
+	hand := u.handOf()
+	takes := hand != nil && func() bool { _, cm, _ := u.currentBank(); return cm != nil && u.handReaches(hand, cm, key) }()
+	if hand != nil && !takes { // what the source in the hand cannot move steps back
+		defer r.plate(x, stripRowY, stripCellW, stripRowH, stripCardR, alpha(csBot, 0.6), alpha(csBot, 0.6), csNone)
+	}
+	if u.seek == key && time.Since(u.seekAt) < 1600*time.Millisecond { // (the control "Go to" led to)
+		r.plate(x, stripRowY, stripCellW, stripRowH, stripCardR, csNone, csNone, colInst)
+		u.dirty.Store(true)
+	}
 	if hot && kind != rowFact {
 		r.plate(x, stripRowY, stripCellW, stripRowH, stripCardR, csPlate, csPlate, alpha(colInst, 0.4))
 	}
@@ -64,13 +78,23 @@ func (u *surface) stripCell(r *opRec, i int, p position, m *paramMeta, key strin
 	}
 	r.sans(x+rowInX, rowNameY, called, name, 9.7, 600, -1)
 	x0 := x + rowInX
+	if takes {
+		u.handCell(r, x, m, key, e, hand, hot)
+		r.sans(x+rowInX, rowNameY, called, name, 9.7, 600, -1)
+		return
+	}
+	if sc := u.scrubOf(); sc != nil && u.asg.m.route(sc.Src, key) != nil { // the source in the hand moves this one: it says how far
+		u.handCell(r, x, m, key, e, sc, hot)
+		r.sans(x+rowInX, rowNameY, called, name, 9.7, 600, -1)
+		return
+	}
 	room = stripCellW - rowInX - 6
 	text, unit := e.Display, e.Unit
 	if !e.Known {
 		text, unit = "--", ""
 	}
 	if m.Type == "file" {
-		if strings.TrimSpace(text) == "" {
+		if t := strings.TrimSpace(text); t == "" || t == "NONE" {
 			text = "No file"
 		}
 		s, sz := fitValueMono(text, room, 11.4)
@@ -261,10 +285,31 @@ func (r *opRec) knob(cx, cy, k float64, m *paramMeta, e ovValue, hot bool) {
 	if lo, hi := math.Min(from, f), math.Max(from, f); hi-lo > 0.003 {
 		r.arc(cx, cy, R, at(lo), sw*(hi-lo), 2.5*k, c)
 	}
-	if e.HasRange && e.RangeHi-e.RangeLo >= 0.004 {
-		r.arc(cx, cy, R+2.9*k, at(e.RangeLo), sw*(math.Min(1, e.RangeHi)-math.Max(0, e.RangeLo)), 1.25*k, cPMod)
+	if e.HasMod { // how far everything the instrument has takes it, and a tick for each voice that sounds
+		lo, hi := at(e.ModLo), at(e.ModHi)
+		r.arc(cx, cy, R+2.9*k, lo, hi-lo, 1.4*k, alpha(cMod, 0.85))
+		for i, f := range []float64{e.ModLo, e.ModHi} { // (cut off at the end of its way: a stop)
+			if i == 0 && f <= 0.001 || i == 1 && f >= 0.999 {
+				a := at(f)
+				r.curve([]float64{cx + math.Cos(a)*(R+1.3*k), cy + math.Sin(a)*(R+1.3*k), cx + math.Cos(a)*(R+4.8*k), cy + math.Sin(a)*(R+4.8*k)}, 1.3*k, cMod, 0, 0)
+			}
+		}
+		for i := len(e.Voices) - 1; i >= 0; i-- {
+			a, c := at(e.Voices[i]), alpha(csInk, 0.6)
+			if i == 0 {
+				c = csInk
+			}
+			r.curve([]float64{cx + math.Cos(a)*(R-1.9*k), cy + math.Sin(a)*(R-1.9*k), cx + math.Cos(a)*(R+3.4*k), cy + math.Sin(a)*(R+3.4*k)}, 1.2*k, c, 0, 0)
+		}
 	}
-	moved := e.HasNow && math.Abs(e.Now-e.Frac) > 0.003
+	if e.HasRange && e.RangeHi-e.RangeLo >= 0.004 {
+		out := R + 2.9*k
+		if e.HasMod { // (outside the instrument's own)
+			out += 2.4 * k
+		}
+		r.arc(cx, cy, out, at(e.RangeLo), sw*(math.Min(1, e.RangeHi)-math.Max(0, e.RangeLo)), 1.25*k, cPMod)
+	}
+	moved := e.HasNow && math.Abs(e.Now-e.Frac) > 0.003 && len(e.Voices) == 0
 	if moved {
 		lo, hi := math.Min(f, e.Now), math.Max(f, e.Now)
 		r.arc(cx, cy, R, at(lo), at(hi)-at(lo), 2.5*k, alpha(cMod, 0.45))
@@ -392,26 +437,120 @@ func (u *surface) stripSound(r *opRec, cy float64) float64 {
 	return sx - 6
 }
 
-// stripTabRow: the compartment's segments and pages between x and x1; where there are more than fit, the part that
-// holds the one chosen, with the way to the rest
+// partOf: a page's name without which of its element's pages it is ("OSC 1 1/2": "OSC 1")
+func partOf(label string) string {
+	k := strings.LastIndexByte(label, ' ')
+	if k <= 0 {
+		return label
+	}
+	a, b, ok := strings.Cut(label[k+1:], "/")
+	n, err := strconv.Atoi(a)
+	of, err2 := strconv.Atoi(b)
+	if !ok || err != nil || err2 != nil || n < 1 || n > of {
+		return label
+	}
+	return label[:k]
+}
+
+// pageOf: a page called label is another page of the element called head
+func pageOf(label, head string) bool {
+	if a, b := partOf(label), partOf(head); a != label && b != head {
+		return strings.EqualFold(a, b)
+	}
+	rest, ok := strings.CutPrefix(strings.ToLower(label), strings.ToLower(head))
+	if !ok || rest == "" || rest[0] != ' ' && rest[0] != ':' {
+		return false
+	}
+	if _, err := strconv.Atoi(strings.TrimSpace(rest)); err == nil {
+		return head[len(head)-1] >= '0' && head[len(head)-1] <= '9' // (LFO 1 2 is LFO 1's second page; Distortion 2 is another one)
+	}
+	return true
+}
+
+// tabGroups: the tabs as the row shows them. Where all of them fit, each is a name of its own. Where they do not, the pages of
+// one element are one name: Filter 1 and Filter 1 +, Osc 1 and Osc 1 Table (the owner, 2026-12-27). A page belongs to the one
+// whose name its own begins with (pageOf), or that the instrument calls by the same name.
+func (s *stripUI) tabGroups(raw func(i int) string) [][]int {
+	var out [][]int
+	for i, t := range s.tabs {
+		at := -1
+		if t.seg == "" {
+			for g, o := range out {
+				head := s.tabs[o[0]]
+				if head.seg != "" {
+					continue
+				}
+				if !pageOf(t.label, head.label) && !(strings.EqualFold(raw(i), raw(o[0])) && raw(i) != "") {
+					continue
+				}
+				if at < 0 || len(head.label) > len(s.tabs[out[at][0]].label) { // (the longest name that fits: Osc 1 before Osc)
+					at = g
+				}
+			}
+		}
+		if at >= 0 {
+			out[at] = append(out[at], i)
+		} else {
+			out = append(out, []int{i})
+		}
+	}
+	return out
+}
+
+// stripTabRow: the compartment's segments and pages between x and x1. Where there are more than fit, the pages of one element
+// stand under one name, and a press on it while it is shown goes to its next page, round to the first; where that is not
+// enough either, the part that holds the one chosen, with the way to the rest
 func (u *surface) stripTabRow(r *opRec, x, x1, cy float64) {
 	s := &u.strip
 	const size, pad = 8.86, 9.3
-	names, ws := make([]string, len(s.tabs)), make([]float64, len(s.tabs))
-	total := 0.0
-	for i, t := range s.tabs {
-		names[i] = cutTo(strings.ToUpper(asciiOnly(t.label)), 150, func(v string) float64 { return capsW(v, size) })
-		ws[i] = capsW(names[i], size) + 2*pad
-		total += ws[i] + 1.7
+	capsOf := func(v string) float64 { return capsW(v, size) }
+	name := func(i int) string { return cutTo(strings.ToUpper(asciiOnly(s.tabs[i].label)), 150, capsOf) }
+	count := func(g []int, at int) string { return strconv.Itoa(at+1) + "/" + strconv.Itoa(len(g)) }
+	groups := make([][]int, len(s.tabs))
+	for i := range s.tabs {
+		groups[i] = []int{i}
 	}
-	from, to := 0, len(s.tabs)
-	left, right := false, false
+	var names []string
+	var ws []float64
+	total, cur := 0.0, 0
+	lay := func() {
+		names, ws, total = make([]string, len(groups)), make([]float64, len(groups)), 0
+		for k, g := range groups {
+			names[k] = name(g[0])
+			if len(g) > 1 {
+				names[k] = cutTo(strings.ToUpper(asciiOnly(partOf(s.tabs[g[0]].label))), 150, capsOf)
+			}
+			ws[k] = capsW(names[k], size) + 2*pad
+			if at := slices.Index(g, s.tab); at >= 0 {
+				if cur = k; partOf(s.tabs[s.tab].label) == s.tabs[s.tab].label || len(g) == 1 { // (else the count says which)
+					names[k] = name(s.tab)
+				}
+				ws[k] = capsW(names[k], size) + 2*pad
+				if len(g) > 1 {
+					ws[k] += 5 + monoW(count(g, at), 7.4, 0)
+				}
+			}
+			total += ws[k] + 1.7
+		}
+	}
+	lay()
+	if total > x1-x {
+		_, cm, _ := u.currentBank()
+		groups = s.tabGroups(func(i int) string {
+			if cm != nil && s.tabs[i].bank < len(cm.Banks) {
+				return cm.Banks[s.tabs[i].bank].Name
+			}
+			return s.tabs[i].label
+		})
+		lay()
+	}
+	from, to := 0, len(groups)
 	if total > x1-x {
 		room := x1 - x - 2*20
 		from = 0
 		for i, sum := 0, 0.0; i < len(ws); i++ {
 			if sum+ws[i] > room {
-				if s.tab < i {
+				if cur < i {
 					to = i
 					break
 				}
@@ -420,31 +559,36 @@ func (u *surface) stripTabRow(r *opRec, x, x1, cy float64) {
 			sum += ws[i] + 1.7
 			to = i + 1
 		}
-		left, right = from > 0, to < len(s.tabs)
+		left, right := from > 0, to < len(groups)
 		cl, cr := csFaint, csFaint
 		if left {
 			cl = csInk2
-			s.hit(x-4, stripFootY-1, 20, scrH-stripFootY+1, "tab", from-1)
+			s.hit(x-4, stripFootY-1, 20, scrH-stripFootY+1, "tab", groups[from-1][0])
 		}
 		if right {
 			cr = csInk2
-			s.hit(x1-18, stripFootY-1, 22, scrH-stripFootY+1, "tab", to)
+			s.hit(x1-18, stripFootY-1, 22, scrH-stripFootY+1, "tab", groups[to][0])
 		}
 		r.chevron(x+5, cy, -1, cl)
 		r.chevron(x1-6, cy, 1, cr)
 		x += 18
 	}
-	for i := from; i < to; i++ {
-		on := i == s.tab
+	for k := from; k < to; k++ {
+		g, press := groups[k], groups[k][0]
 		ink := csDim
-		if on {
+		if k == cur {
 			ink = csInk
-			r.plate(x, stripFootY, ws[i], scrH-stripFootY+6, 5, csTab, csTab, csNone)
-			r.plate(x+6.7, scrH-2.7, ws[i]-13.4, 1.8, 0.9, colInst, colInst, csNone)
+			r.plate(x, stripFootY, ws[k], scrH-stripFootY+6, 5, csTab, csTab, csNone)
+			r.plate(x+6.7, scrH-2.7, ws[k]-13.4, 1.8, 0.9, colInst, colInst, csNone)
+			at := slices.Index(g, s.tab)
+			press = g[(at+1)%len(g)]
+			if len(g) > 1 {
+				r.mono(x+pad+capsW(names[k], size)+5, cy+3.1, count(g, at), csDim, 7.4, 500, -1)
+			}
 		}
-		r.caps(x+pad, cy+3.1, names[i], ink, size, -1)
-		s.hit(x, stripFootY-1, ws[i]+1.7, scrH-stripFootY+1, "tab", i)
-		x += ws[i] + 1.7
+		r.caps(x+pad, cy+3.1, names[k], ink, size, -1)
+		s.hit(x, stripFootY-1, ws[k]+1.7, scrH-stripFootY+1, "tab", press)
+		x += ws[k] + 1.7
 	}
 }
 
@@ -481,11 +625,15 @@ func (u *surface) stripReadout(r *opRec) {
 		return
 	}
 	vals := u.ovValues(p, cm, keys)
+	hand := u.handOf()
 	const size, pad = 9.0, 6.5
 	names, texts, w := make([]string, len(keys)), make([]string, len(keys)), pad
 	for i, k := range keys {
 		names[i] = nameFor(cm.Params[k], 200, u.stripSections()...)
 		texts[i] = unPM(asciiOnly(strings.TrimSpace(vals[k].Display + " " + vals[k].Unit)))
+		if hand != nil && u.handReaches(hand, cm, k) {
+			texts[i] = handText(u.asg.m.amount(hand.Src, k))
+		}
 		w += sansW(names[i], size) + 4.5 + monoW(texts[i], size, 0) + pad
 		if i > 0 {
 			w += 3

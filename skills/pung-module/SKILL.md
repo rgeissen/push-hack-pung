@@ -62,6 +62,9 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   file), `api_version` (2), and `capabilities` with `component_type`: `sound_generator`, `audio_fx` or
   `midi_fx`. Optional `assets`: what the player brings (each an object: `path` inside the module's
   folder, `label`, `extensions`, `description`, `optional`).
+- **Tags for its factory sounds** (optional, in `module.json`): `"sound_tags": {"<sound's name>": ["Sounds|Pad",
+  "Character|Evolving"]}` says what each factory sound is, in Ableton Live's own tag words (`docs/PRESETS.md`, "No sound
+  without a tag"). Without it a sound whose name says nothing is listed with its instrument's tags only.
 - **The plugin** exports one entry point: `move_plugin_init_v2` (an instrument),
   `move_audio_fx_init_v2` (an audio effect) or `move_midi_fx_init` (a MIDI generator). That
   `MODULES.md` gives each kind's functions and file name. An instrument's are `create_instance`,
@@ -88,7 +91,8 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
 
 ## What makes it good on Pung
 
-- **Real names, real ranges, units.** Put `unit` on the parameter in `chain_params` (Pung shows it;
+- **Real names, real ranges, units.** Put `unit` on the parameter in `chain_params` (Pung shows it, and walks a wide
+  range in `Hz`, `kHz`, `ms` or `s` by ratio under an encoder;
   a unit that stands only in `ui_hierarchy` is not shown). A number that is not in its unit (0..1
   meant as percent, a log of seconds) reads right only if the module answers it so, or its screen file
   says how it reads. Enum options by name.

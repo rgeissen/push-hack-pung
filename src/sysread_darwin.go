@@ -194,6 +194,12 @@ func macListProcs() []procInfo {
 // Until 0.6.7 a Mac's Pung found no Live at all: a Pung that came back under
 // an open Set gave its devices the Set's saved states, and every edit since
 // was gone (seen in Live 13.0b28, 2026-11-29).
+// macStarted: when a process started
+func macStarted(pid int) (time.Time, bool) {
+	us := uint64(C.pung_proc_started(C.int(pid)))
+	return time.UnixMicro(int64(us)), us > 0
+}
+
 func macLive() (pid int, started time.Time, ok bool) {
 	for _, p := range macListProcs() {
 		if !strings.HasSuffix(p.exe, ".app/Contents/MacOS/Live") {

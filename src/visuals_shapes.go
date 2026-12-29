@@ -223,6 +223,21 @@ func lighten(img *image.NRGBA, x, y int, c color.NRGBA) {
 	img.SetNRGBA(x, y, color.NRGBA{max(o.R, c.R), max(o.G, c.G), max(o.B, c.B), 255})
 }
 
+// spectrumLine: the spectrum's edge as points x, y, x, y, ... four pixels apart
+func spectrumLine(cols []float64, x0, x1, top, base float64) []float64 {
+	steps := int(math.Max(2, math.Round((x1-x0)/4)))
+	out := make([]float64, 0, 2*(steps+1))
+	for i := 0; i <= steps; i++ {
+		u := float64(i) / float64(steps)
+		c := u * float64(len(cols)-1)
+		k := min(int(c), len(cols)-2)
+		db := cols[k] + (cols[k+1]-cols[k])*(c-float64(k))
+		t := math.Max(0, math.Min(1, (db-specBotDB)/(specTopDB-specBotDB)))
+		out = append(out, x0+u*(x1-x0), base-t*(base-top))
+	}
+	return out
+}
+
 // drawSpectrum lays the sound's spectrum over a filter's frequency axis.
 func drawSpectrum(img *image.NRGBA, P *palette, cols []float64, x0, x1, top, base float64) {
 	n := len(cols)

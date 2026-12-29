@@ -121,7 +121,7 @@ func (u *surface) openFiles(pkey string, m *paramMeta) {
 	lib := u.h.files
 	br, err := lib.openFileBrowse(d, pkey, m)
 	if err != nil {
-		u.say(strings.ToUpper(err.Error()))
+		u.say(u.asIs(err.Error()))
 		return
 	}
 	fb := &fbState{dev: d, key: u.liveKey, pkey: pkey, m: m, br: br, lib: lib, level: fbList, before: br.before,
@@ -217,7 +217,7 @@ func (u *surface) closeFiles(keep bool) {
 			if _, err := br.commit(path); err != nil {
 				br.cancel()
 				u.mu.Lock()
-				u.say(strings.ToUpper(err.Error()))
+				u.say(u.asIs(err.Error()))
 				u.mu.Unlock()
 			}
 			u.dirty.Store(true)
@@ -590,6 +590,10 @@ const (
 )
 
 func (u *surface) drawFiles(img *image.NRGBA) {
+	if u.hw.on {
+		u.hwFiles(img)
+		return
+	}
 	fb := u.fb
 	switch { // a collection's name, COLLECT: screens of their own over the browser (files_collview.go)
 	case fb.ed != nil:
@@ -1016,7 +1020,7 @@ func (u *surface) paintFileLEDs() {
 				v = ledChosen
 			}
 		}
-		u.led(false, 102+uint8(i), v)
+		u.led(false, 102+uint8(i), u.hwLight(v))
 	}
 	for i := 0; i < 8; i++ {
 		v := uint8(0)
@@ -1045,7 +1049,7 @@ func (u *surface) paintFileLEDs() {
 		case u.fbActionOn(i):
 			v = white
 		}
-		u.led(false, 20+uint8(i), v)
+		u.led(false, 20+uint8(i), u.hwLight(v))
 	}
 	if over {
 		u.led(false, 62, 0)

@@ -654,7 +654,11 @@ func TestNoTabSaysWhatAnotherSays(t *testing.T) {
 					pages[x.bank] = true
 				}
 			}
+			oc := u.ov.get(u.h.modulesDir, p.Module).compartment(c.id)
 			for _, b := range c.banks {
+				if pg := cm.Banks[b].Page; oc != nil && pg < len(oc.pages) && (oc.pages[pg].noTab || oc.pages[pg].when != nil && !pages[b]) {
+					continue // (`strip: false`: taken elsewhere, by its own word; `when`: there while a control says so, strip_test.go)
+				}
 				for _, k := range cm.Banks[b].Keys {
 					if k != "" && !has[k] {
 						t.Errorf("%s: %s: no tab has %s, which page %q has", id, c.label, k, cm.Banks[b].Name)

@@ -49,6 +49,14 @@ func (d *device) Loop(mem unsafe.Pointer, size int, version uint32, priority int
 	if rt == nil {
 		return false
 	}
+	if d.p != nil { // (a test's device has no Pung around it)
+		if m, ok := findModule(d.p.h.modulesDir, d.c.module); ok && moduleKnowsRenders(m.Dir) {
+			C.rt_set_renders(rt, 1)
+		}
+	}
+	if sendsNotes(d.c.Class) {
+		C.rt_set_sends(rt, 1)
+	}
 	d.syncLoop(rt)
 	if C.rt_start(rt, mem, C.int(size), C.uint(version), C.int(priority)) != 0 {
 		C.rt_free(rt)
@@ -57,6 +65,8 @@ func (d *device) Loop(mem unsafe.Pointer, size int, version uint32, priority int
 	l := &rtState{rt: rt, stop: make(chan struct{}), done: make(chan struct{})}
 	d.loopMu.Lock()
 	d.loop = l
+	wake := d.wakePump
+	d.s.wake.Store(&wake)
 	if d.hostRate > 0 {
 		C.rt_set_rate(rt, C.int(d.hostRate))
 	}
@@ -88,6 +98,7 @@ func (d *device) StopLoop() {
 	}
 	C.rt_stop(l.rt)
 	close(l.stop)
+	C.rt_pump_wake(l.rt) // (a pump at rest: it ends now, not when its wait is up)
 	<-l.done
 	C.rt_free(l.rt)
 }
@@ -173,11 +184,26 @@ func (d *device) syncLoop(rt *C.rtloop) {
 	C.rt_set_midifx(rt, C.int(fx))
 }
 
+// wakePump: Go has something for the device's pump, which may be at rest (a note from the page, a value to tell the host, a
+// file to hear, a capture): it is taken now.
+func (d *device) wakePump() {
+	d.loopMu.RLock()
+	if d.loop != nil {
+		C.rt_pump_wake(d.loop.rt)
+	}
+	d.loopMu.RUnlock()
+}
+
+// pumpRestFor: the longest a pump at rest waits without news, in milliseconds: what Go tells the audio thread by itself
+// (syncLoop), and anything that forgot to wake it, is this late at most. News comes at once (rtloop.c, pump_news).
+const pumpRestFor = 250
+
 func (d *device) pump(l *rtState) {
 	defer close(l.done)
 	t := time.NewTimer(pumpEvery)
 	defer t.Stop()
 	lastBusy := time.Now() // the last time anything happened (pumpWait)
+	resting := false       // nothing for pumpIdleAfter: it waits for news, with no timer
 	var (
 		idx      [C.LD_IPC_MAXPAR * 4]C.uint32_t
 		norm     [C.LD_IPC_MAXPAR * 4]C.float
@@ -189,17 +215,29 @@ func (d *device) pump(l *rtState) {
 	for {
 		busy := false
 		rt := l.rt
-		select {
-		case <-l.stop:
-			return
-		case <-t.C:
-		case m := <-d.s.midi: // a note from the web page or a test: at once, not at the next look
-			busy = true
-			C.rt_put_midi(rt, (*C.uint8_t)(unsafe.Pointer(&m.b[0])), C.int(m.n))
-			if !t.Stop() {
-				select {
-				case <-t.C:
-				default:
+		if resting {
+			// At rest the pump does not look at all: the audio thread, or Go, wakes it. It looked a hundred times a second
+			// before, with a dozen calls each time: some 3500 wakes a second for a device that did nothing (measured
+			// 2026-12-25: 4 % of a core for one sleeping instrument).
+			C.rt_pump_sleep(rt, pumpRestFor)
+			select {
+			case <-l.stop:
+				return
+			default:
+			}
+		} else {
+			select {
+			case <-l.stop:
+				return
+			case <-t.C:
+			case m := <-d.s.midi: // a note from the web page or a test: at once, not at the next look
+				busy = true
+				C.rt_put_midi(rt, (*C.uint8_t)(unsafe.Pointer(&m.b[0])), C.int(m.n))
+				if !t.Stop() {
+					select {
+					case <-t.C:
+					default:
+					}
 				}
 			}
 		}
@@ -290,7 +328,9 @@ func (d *device) pump(l *rtState) {
 			transSeq = seq
 			noteTransport(float64(bpm), float64(beat), playing != 0)
 		}
-		if playing != 0 || peakDB(peak) >= liveSilentDB || d.preview.Load() != nil || d.capBuf.Load() != nil {
+		// (a transport that runs is no reason to look: Go carries the beat on by itself, transportNow, and is told when
+		// it starts, stops, jumps or changes its tempo; a silent device in a playing song rests like any other)
+		if peakDB(peak) >= liveSilentDB || d.preview.Load() != nil || d.capBuf.Load() != nil {
 			busy = true
 		}
 
@@ -312,7 +352,9 @@ func (d *device) pump(l *rtState) {
 		if busy {
 			lastBusy = now
 		}
-		t.Reset(pumpWait(now.Sub(lastBusy)))
+		if resting = now.Sub(lastBusy) >= pumpIdleAfter; !resting {
+			t.Reset(pumpEvery)
+		}
 	}
 }
 
@@ -350,4 +392,20 @@ func (d *device) pumpPreview(rt *C.rtloop, buf []float32) {
 		buf[2*i+1] = v.pcm[2*p+1] * g
 	}
 	v.pos += int(C.rt_put_preview(rt, (*C.float)(unsafe.Pointer(&buf[0])), C.int(n)))
+}
+
+// pumpRestSim: a pump at rest on a loop of its own (a test): how long it waited for at most ms, and whether it was woken;
+// wakeAfter (0: never) wakes it from Go after that long.
+func pumpRestSim(ms int, wakeAfter time.Duration) (waited time.Duration, woken bool) {
+	rt := C.rt_new(0, C.RT_INSTRUMENT, 0)
+	defer C.rt_free(rt)
+	if wakeAfter > 0 {
+		go func() {
+			time.Sleep(wakeAfter)
+			C.rt_pump_wake(rt)
+		}()
+	}
+	t := time.Now()
+	w := C.rt_pump_sleep(rt, C.int(ms))
+	return time.Since(t), w != 0
 }

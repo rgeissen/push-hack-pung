@@ -41,8 +41,9 @@ func TestTagsAreSuggestedAndThePlayerDecides(t *testing.T) {
 	if rows[0].Why == "" {
 		t.Fatal("a suggestion says nothing of where it came from")
 	}
-	if got := lib.userTags("vivace", "Acid Meltdown", ix); len(got) != 0 {
-		t.Fatalf("a name that says nothing got tags: %v", got)
+	// (until 2026-12-28 a name that says nothing got nothing; the owner: "No presets without tags allowed": it is a sound of its instrument, and nothing is guessed beyond that)
+	if got := tagKinds(lib.userTags("vivace", "Acid Meltdown", ix)); got != "Devices|Synthesizer|Wavetable=instrument" {
+		t.Fatalf("a name that says nothing carries its instrument's tags and no guess: %q", got)
 	}
 
 	// the player confirms Pad, removes Stab, adds Evolving

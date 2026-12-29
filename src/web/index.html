@@ -42,6 +42,9 @@
       <span class="theme-of on-computer" id="theme-of">Faceplates on a light page</span>
       <button type="button" class="on-computer" role="menuitemradio" data-fp="original" aria-checked="false" title="As their makers drew them">Original faceplates</button>
       <button type="button" class="on-computer" role="menuitemradio" data-fp="light" aria-checked="true">Light faceplates</button>
+      <span class="theme-of on-computer">Instruments with a place of their own</span>
+      <button type="button" class="on-computer" role="menuitemradio" data-pl="own" aria-checked="true">Their own colours</button>
+      <button type="button" class="on-computer" role="menuitemradio" data-pl="pung" aria-checked="false">Pung's colours</button>
     </div>
   </div>
 </div></header>
@@ -182,6 +185,10 @@
         <span class="track" aria-hidden="true"></span>
         <span class="lb">On</span>
       </label>
+      <span class="rk-steps" role="group" aria-label="Undo and redo in the rack">
+        <button type="button" class="btn" id="rk-undo" disabled title="Undo" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 3 2.6 6l3 3M2.9 6h6.4a3.9 3.9 0 0 1 0 7.8H6.2"/></svg></button>
+        <button type="button" class="btn" id="rk-redo" disabled title="Redo" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 3 2.6 6l3 3M2.9 6h6.4a3.9 3.9 0 0 1 0 7.8H6.2"/></svg></button>
+      </span>
       <button class="btn" id="kb-toggle" aria-pressed="false" title="Pung's own keyboard: play without a MIDI device (K)">Keyboard</button>
       <button class="btn" id="rk-panic" title="All notes off, on every chain">Panic</button>
       <button class="btn primary" id="rk-lib" aria-expanded="false" title="Save this rack, or open one kept here">Save</button>
@@ -409,6 +416,17 @@
         <p class="note">Off: Pung falls silent when you leave it, and saves your battery. It plays again when you come back.</p>
         <p class="note only-ipad">The Pung Rack in AUM or another host is not changed by this: there the host decides.</p>
         <p class="note only-android">An app that plays the Pung Rack over MIDI keeps it sounding, whatever stands here.</p>
+      </section>
+      <section class="card on-push" aria-labelledby="look-title">
+        <p class="kicker">Push display</p>
+        <h2 id="look-title">New look</h2>
+        <label class="switch wide">
+          <input type="checkbox" role="switch" id="pref-push-look" checked>
+          <span class="track" aria-hidden="true"></span>
+          <span class="lb">Draw instruments on the Push as Pung's windows do</span>
+        </label>
+        <p class="note">On: larger type, full names and the new pictures. The bar at the bottom shows an instrument's compartments: turn the jog wheel or press a name to change. Press the wheel to go through the pages inside one, nudge it to the left to come back. Presets are on the <b>Sounds</b> button or <b>Shift</b> and a press of the wheel, modulation on the one two to its left. Off: the display, the wheel and the buttons as they were before. It changes at once, and Live keeps playing.</p>
+        <p class="note" id="look-msg" role="status"></p>
       </section>
       <section class="card not-move" aria-labelledby="prefs-title">
         <p class="kicker"><span class="on-push">Push display</span><span class="on-computer">Device window</span></p>

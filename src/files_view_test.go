@@ -44,6 +44,7 @@ func testFiles(t *testing.T) (*surface, *fbState) {
 		}
 	}
 	u := &surface{touched: -1, peekEnc: -1, vals: map[string]string{}, view: "files", fb: fb}
+	hwTest(u)
 	return u, fb
 }
 
@@ -133,7 +134,7 @@ func TestFileBrowserKeepsItsText(t *testing.T) {
 	within(t, "empty", boxes, screen)
 	found := false
 	for _, b := range boxes {
-		found = found || strings.Contains(b.s, "NO SAMPLES HERE")
+		found = found || strings.Contains(strings.ToUpper(b.s), "NO SAMPLES HERE")
 	}
 	if !found {
 		t.Fatal("an empty place does not say so")

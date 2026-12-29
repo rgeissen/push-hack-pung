@@ -68,7 +68,8 @@ except (OSError, ValueError, KeyError):
     pass
 # Pung-native modules (native/catalog.json) carry their category and tags themselves
 try:
-    for _x in json.load(open(os.path.join(ROOT, "native", "catalog.json")))["modules"]:
+    sys.path.insert(0, os.path.join(ROOT, "scripts")); import nativelist  # (and a private checkout's list, where there is one)
+    for _x in nativelist.modules(ROOT):
         SCHWUNG_CAT[_x["id"]] = _x
 except (OSError, ValueError, KeyError):
     pass

@@ -51,7 +51,7 @@ func (r soundTagRow) suggested() bool { return r.Kind == tagByName || r.Kind == 
 // suggestions the player removed. Yours first, then the maker's, then what
 // Pung suggests where no person has spoken for that question already.
 func soundTags(name, module string, yours, maker, not []string) []soundTagRow {
-	yours, maker = cleanTags(yours), cleanTags(maker)
+	yours, maker = cleanTags(yours), cleanTags(append(append([]string{}, maker...), makerSoundTags(module, name)...)) // (a factory sound's maker is its instrument's: soundmaker.go)
 	have := map[string]bool{}
 	var out []soundTagRow
 	for _, t := range yours {
@@ -355,7 +355,7 @@ func factoryTagKey(bank string, index int) string {
 
 func (lib *soundLib) factoryTags(module, bank string, index int, name string, ix *soundIndex) []soundTagRow {
 	k := factoryTagKey(bank, index)
-	return soundTags(name, module, ix.Tags[k], nil, ix.NotTags[k])
+	return soundTags(name, module, ix.Tags[k], lib.toldTagsOf(module, bank, index), ix.NotTags[k])
 }
 
 func (lib *soundLib) tagFactory(module, bank string, index int, e tagEdit) ([]soundTagRow, error) {
@@ -364,10 +364,11 @@ func (lib *soundLib) tagFactory(module, bank string, index int, e tagEdit) ([]so
 	}
 	var out []soundTagRow
 	var ferr error
+	told := lib.toldTagsOf(module, bank, index)
 	err := lib.store.Update(module, func(ix *soundIndex) {
 		name := ix.nameOf(bank, index)
 		k := factoryTagKey(bank, index)
-		rows := soundTags(name, module, ix.Tags[k], nil, ix.NotTags[k])
+		rows := soundTags(name, module, ix.Tags[k], told, ix.NotTags[k])
 		y, n, err := e.apply(rows, ix.Tags[k], ix.NotTags[k])
 		if err != nil {
 			ferr = err
@@ -378,7 +379,7 @@ func (lib *soundLib) tagFactory(module, bank string, index int, e tagEdit) ([]so
 		}
 		setOrDrop(ix.Tags, k, y)
 		setOrDrop(ix.NotTags, k, n)
-		out = soundTags(name, module, y, nil, n)
+		out = soundTags(name, module, y, told, n)
 	})
 	if ferr != nil {
 		return nil, ferr

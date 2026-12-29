@@ -461,11 +461,11 @@ func TestATurnedKnobIsKeptWithTheRack(t *testing.T) {
 	if due(now.Add(keepQuiet / 2)) {
 		t.Fatal("written while the knob is still turned")
 	}
-	rd.adopting.Store(true)
+	rd.adopting.Store(rd.d)
 	if due(now.Add(2 * keepQuiet)) {
 		t.Fatal("written while the device is still taking its state")
 	}
-	rd.adopting.Store(false)
+	rd.adopting.Store(nil)
 	if !due(now.Add(2 * keepQuiet)) {
 		t.Fatal("a turned knob is not kept")
 	}

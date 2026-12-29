@@ -374,5 +374,10 @@ func (h *Host) tagsForClass(c *livedevice.Class) []string {
 			kind = strings.TrimSpace(e.ComponentType)
 		}
 	}
+	if _, ok := abletonTagsTable.Modules[c.Ref]; !ok {
+		if t := instrumentOwnTags(c.Ref); len(t) > 0 { // (its own module.json says so: soundmaker.go)
+			return append([]string(nil), t...)
+		}
+	}
 	return abletonTags(c.Ref, kind, sub, traits)
 }

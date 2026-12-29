@@ -37,6 +37,7 @@ package main
 // for the session and the native page comes back with a mark saying so.
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -47,6 +48,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,6 +90,7 @@ type ovCompartment struct {
 	// extraKeys: values the screen shows that no encoder edits (a patch
 	// name, a mode); read with the compartment's keys
 	extraKeys []string
+	whenKeys  []string // the controls its pages' `when` ask (read with them)
 	// liveKeys: values the module drives itself (a voice's level, an LFO's
 	// phase), read every frame while the screen is shown (livefx.go)
 	liveKeys []string
@@ -131,11 +134,15 @@ type ovCompartment struct {
 // ovCard: a card of a strip, as its maker draws it (a segment's or a page's card: {draw, keys, label, weight, with}).
 // Without one, Pung draws the card from the controls.
 type ovCard struct {
-	draw  goja.Callable
-	keys  []string // more values the drawing shows
-	label string
-	w     float64 // its share of the strip's width (else a column a control)
-	with  string  // drawn by another segment's card (its id): one picture for several segments
+	draw   goja.Callable
+	keys   []string // more values the drawing shows
+	label  string
+	w      float64 // its share of the strip's width (else a column a control)
+	with   string  // drawn by another segment's card (its id): one picture for several segments
+	bare   bool    // no heading: the picture has the card's whole height
+	tagged bool    // ... and yet its word at the right (bare)
+	quiet  bool    // never the lit one: it stands beside what its page plays (a row of places beside the open one)
+	own    bool    // its page's cards stand by themselves, not in a line with the other pages'
 }
 
 // ovSegment: one section of a front panel (push.compartment's segments):
@@ -205,6 +212,15 @@ type ovPage struct {
 	keys   []string
 	screen goja.Callable // this page's own band screen (else the compartment's, else the default view)
 	cards  []*ovCard     // its card in a strip (or its cards, side by side)
+	noTab  bool          // `strip: false`: no tab of a strip (its controls are taken elsewhere there: in the head, in a card)
+	when   *ovWhen       // `when: "key=Value"`: a tab of a strip only while that control says so (the pages of the effect in the open place)
+}
+
+// ovWhen: a page is there while a control has (or has not) a value, said as the option's name or as its number
+type ovWhen struct {
+	key, val string
+	not      bool
+	and      *ovWhen // and this one too ("key=Value,key!=Value")
 }
 
 type overrideSet struct {
@@ -223,6 +239,7 @@ type overrideSet struct {
 	// slow script is tried again, after 3 s, then 6, 12, up to a minute.
 	slowAt time.Time
 	slowN  int
+	late   bool // it did not finish saying what it has: loaded again after its wait (loadAgain)
 	// kept: each screen's last picture and what it was drawn from (render)
 	kept map[string]*keptFrame
 	// layers: what a screen drew once and keeps (g.layer), by size, colour and key
@@ -240,6 +257,7 @@ type overrideSet struct {
 	mu         sync.Mutex           // the VM is one goroutine's at a time: the Push's draw, a web page's
 	// themeSpec: push.theme's object; themes: it resolved, by slot colour
 	themeSpec map[string]any
+	headKey   string // the one control of the instrument that stands in the head over its strips (push.head)
 	themes    map[color.NRGBA]*palette
 	rowSig    uint64 // the row's controls as its maker last said them (rowSays)
 	rowSaid   map[string][3]string
@@ -265,6 +283,14 @@ func (s *overrideSet) retrySlow() {
 		s.failed, s.overruns = "", nil
 		log.Printf("override %s: trying the screen again", s.source)
 	}
+}
+
+// loadAgain: a file that ran out of time while it loaded (a machine that was busy with something else) is loaded once more
+// when its wait is over; one that does so again and again is left alone.
+func (s *overrideSet) loadAgain() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.late && s.slowN < 5 && time.Since(s.slowAt) > s.slowWait()
 }
 
 type overrides struct {
@@ -308,11 +334,16 @@ func (o *overrides) get(modulesDir, id string) *overrideSet {
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	tries := 0
 	if s, ok := o.sets[id]; ok {
-		if s != nil {
-			s.retrySlow()
+		if s == nil || !s.loadAgain() {
+			if s != nil {
+				s.retrySlow()
+			}
+			return s
 		}
-		return s
+		tries = s.slowN
+		log.Printf("override %s: loading the screen again", s.source)
 	}
 	o.sets[id] = nil
 	m, ok := findModule(modulesDir, id)
@@ -375,6 +406,24 @@ func (o *overrides) get(modulesDir, id string) *overrideSet {
 					}
 					pg.screen = fn
 				}
+				if q := o.Get("strip"); q != nil && !goja.IsUndefined(q) {
+					pg.noTab = !q.ToBoolean()
+				}
+				if q := o.Get("when"); q != nil && !goja.IsUndefined(q) && !goja.IsNull(q) {
+					at := &pg.when
+					for _, one := range strings.Split(q.String(), ",") { // (several: all of them)
+						k, val, ok := strings.Cut(one, "=")
+						k = strings.TrimSpace(k)
+						w := &ovWhen{key: strings.TrimSuffix(k, "!"), val: strings.TrimSpace(val), not: strings.HasSuffix(k, "!")}
+						if !ok || w.key == "" {
+							panic(vm.NewTypeError("push.compartment: a page's when is \"key=Value\" or \"key!=Value\", or several of them with commas"))
+						}
+						*at, at = w, &w.and
+						if !slices.Contains(c.whenKeys, w.key) {
+							c.whenKeys = append(c.whenKeys, w.key)
+						}
+					}
+				}
 				pg.cards = cardSpecs(vm, o)
 				c.pages = append(c.pages, pg)
 				c.keys = append(c.keys, pg.keys...)
@@ -389,6 +438,11 @@ func (o *overrides) get(modulesDir, id string) *overrideSet {
 		}
 		if kv := spec.Get("extra_keys"); kv != nil && !goja.IsUndefined(kv) && !goja.IsNull(kv) {
 			vm.ExportTo(kv, &c.extraKeys) //nolint:errcheck
+		}
+		for _, k := range c.whenKeys {
+			if !slices.Contains(c.extraKeys, k) {
+				c.extraKeys = append(c.extraKeys, k)
+			}
 		}
 		if kv := spec.Get("live_keys"); kv != nil && !goja.IsUndefined(kv) && !goja.IsNull(kv) {
 			vm.ExportTo(kv, &c.liveKeys) //nolint:errcheck
@@ -577,12 +631,28 @@ func (o *overrides) get(modulesDir, id string) *overrideSet {
 		set.themeSpec = o
 		return goja.Undefined()
 	})
+	// push.head({control}): the instrument has a head over its strips (stripshead.go), with this control in it
+	push.Set("head", func(call goja.FunctionCall) goja.Value {
+		o, _ := call.Argument(0).Export().(map[string]any)
+		k, _ := o["control"].(string)
+		if k == "" {
+			panic(vm.NewTypeError("push.head needs {control: key}"))
+		}
+		set.headKey = k
+		return goja.Undefined()
+	})
 	vm.Set("push", push)
-	timer := time.AfterFunc(200*time.Millisecond, func() { vm.Interrupt("push_ui.js took too long to load") })
-	_, err = vm.RunScript(path, string(src))
-	timer.Stop()
+	prog, err := screenProgram(path, src)
+	if err == nil { // (the limit is for what the file does, not for how long it is: a large one took most of it to read alone, on a busy machine)
+		timer := time.AfterFunc(ovLoadLimit, func() { vm.Interrupt(ovLoadLate) })
+		_, err = vm.RunProgram(prog)
+		timer.Stop()
+	}
 	if err != nil {
 		set.failed = "load: " + firstLine(err.Error())
+		if strings.Contains(err.Error(), ovLoadLate) {
+			set.late, set.slowAt, set.slowN = true, time.Now(), tries+1
+		}
 		log.Printf("override %s: %s (the native page stays)", path, set.failed)
 		return set
 	}
@@ -591,6 +661,48 @@ func (o *overrides) get(modulesDir, id string) *overrideSet {
 	displaySets[id] = set // push.display, for this module's values everywhere
 	displaySetsMu.Unlock()
 	return set
+}
+
+// ovLoadLimit: how long a screen file may take to say what it has. It is there to stop one that never ends, and it is the
+// clock's time, not the file's own: on a machine that is busy a sound file took 400 ms for what is 10 ms of work.
+var ovLoadLimit = 2 * time.Second
+
+const ovLoadLate = "push_ui.js took too long to load"
+
+// screenProgram: a screen file, translated. Every view of an instrument (the Push's, a window's, each strip of a page) runs the
+// file in a world of its own, but reading it is the same work each time, and most of the time a view took to open; so a file
+// is translated once and kept as long as it is the same file. A few are kept: what is open at once.
+func screenProgram(path string, src []byte) (*goja.Program, error) {
+	sum := sha256.Sum256(src)
+	programs.mu.Lock()
+	defer programs.mu.Unlock() // (held while one is translated: the views that open together wait for one, not each do it)
+	for i, p := range programs.kept {
+		if p.path == path && p.sum == sum {
+			programs.kept = append(append(programs.kept[:i:i], programs.kept[i+1:]...), p)
+			return p.prog, nil
+		}
+	}
+	prog, err := goja.Compile(path, string(src), false)
+	if err != nil {
+		return nil, err
+	}
+	kept := slices.DeleteFunc(programs.kept, func(p screenProg) bool { return p.path == path })
+	if len(kept) >= 12 {
+		kept = kept[1:]
+	}
+	programs.kept = append(kept, screenProg{path, sum, prog})
+	return prog, nil
+}
+
+type screenProg struct {
+	path string
+	sum  [sha256.Size]byte
+	prog *goja.Program
+}
+
+var programs struct {
+	mu   sync.Mutex
+	kept []screenProg
 }
 
 // cardSpecs: a segment's or a page's card, or a list of them: {draw(g, v, t), keys, label, weight, with}
@@ -628,6 +740,18 @@ func cardSpec(vm *goja.Runtime, v goja.Value) *ovCard {
 	if w := spec.Get("weight"); w != nil && !goja.IsUndefined(w) {
 		c.w = w.ToFloat()
 	}
+	if b := spec.Get("bare"); b != nil && b.ToBoolean() {
+		c.bare = true
+		if t := spec.Get("tag"); t != nil && t.ToBoolean() {
+			c.tagged = true // (no heading, but what the picture says of itself stands at the right, over it)
+		}
+	}
+	if b := spec.Get("own"); b != nil && b.ToBoolean() {
+		c.own = true
+	}
+	if b := spec.Get("quiet"); b != nil && b.ToBoolean() {
+		c.quiet = true
+	}
 	if w := spec.Get("with"); w != nil && !goja.IsUndefined(w) {
 		c.with = w.String()
 	}
@@ -663,8 +787,9 @@ type placement struct {
 // picSaid: what a picture said while it was drawn. It is the answer to the one who had it drawn: an instrument's strips
 // (strips.go) are drawn through one set of screens, each by a view of its own.
 type picSaid struct {
-	segs map[string][4]int // where it put its segments (g.segment), over their declared rects; nil: where they were declared
-	tag  string            // what a card says at its head's right (g.tag)
+	segs   map[string][4]int // where it put its segments (g.segment), over their declared rects; nil: where they were declared
+	tag    string            // what a card says at its head's right (g.tag)
+	tagKey string            // the control whose list a press on it opens (g.tag(text, key))
 }
 
 // place finds the widgets whose keys a bank shows side by side, in order.
@@ -709,7 +834,11 @@ type ovValue struct {
 	// RangeLo, RangeHi: how far Pung's own modulation can take it (0..1 of its range), when HasRange (modrange.go)
 	RangeLo, RangeHi float64
 	HasRange         bool
-	Said             string // what its maker calls it in a strip's row (push.compartment's row)
+	// ModLo, ModHi: how far everything the instrument has moves it; Voices: where each sounding voice has it now (modhand.go)
+	ModLo, ModHi float64
+	HasMod       bool
+	Voices       []float64
+	Said         string // what its maker calls it in a strip's row (push.compartment's row)
 }
 
 // render draws one widget into its own image (so it cannot draw outside its
@@ -734,12 +863,12 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	strip := rec != nil && rec.strip
 	slot := fmt.Sprintf("%v|%d|%d|%t|%t|%t%s", p.w.keys, p.col, p.span, p.full, strip, p.card, p.liveKey[:map[bool]int{true: len(p.liveKey)}[p.card]]) // (the strip look draws more: modrange.go)
 	sig := frameSig(w, h, sc, p, vals, touched)
-	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && s.failed == "" && (rec == nil || k.ops != nil) {
+	if k := s.kept[slot]; k != nil && k.sig == sig && !k.moving && !(k.sound && p.liveOut.Active && p.liveOut.Spec != nil) && s.failed == "" && (rec == nil || k.ops != nil) {
 		putFrameRec(dst, k.img, p, w, h, k.ops, s.ownKind(strip, slot, k.img, p))
 		s.picTick++
 		k.used = s.picTick
 		if p.said != nil {
-			*p.said = picSaid{k.segs, k.tag}
+			*p.said = picSaid{k.segs, k.tag, k.tagKey}
 		}
 		return true
 	}
@@ -762,9 +891,10 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		}
 		return ovColor(c, slot)
 	}
-	moving := false
+	moving, sound := false, false
 	var segs map[string][4]int // g.segment: where this frame put its segments
 	tag := ""                  // g.tag: what a card says at its head's right
+	tagKey := ""               // and the control whose list a press on it opens
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	if rec != nil {
 		recBegin(img).strip = strip // (the frame's look, for what Pung adds to a screen: modrange.go)
@@ -834,6 +964,18 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	g.Set("dot", func(x, y, r float64, c goja.Value) { disc(img, x, y, r, col(c)) })
 	// a curve in one call: pts is [[x,y], ...] or [x0,y0,x1,y1,...]; hundreds
 	// of g.line calls from JS cost more than the 8 ms a draw has
+	// g.curve(points): the curve kept on Pung's side. A picture of many curves that stand still (a map's threads) hands each
+	// over once and then says only its number: g.poly, g.area, g.bead and g.grip take what this gives in the points' place
+	g.Set("curve", func(call goja.FunctionCall) goja.Value {
+		return vm.ToValue(&keptCurve{pts: ovPoints(vm, call.Argument(0))})
+	})
+	// g.bead(curve, 0..1, r, colour): a dot that far along it
+	g.Set("bead", func(c goja.Value, u, r float64, cc goja.Value) {
+		if k, ok := c.Export().(*keptCurve); ok {
+			x, y := k.at(u)
+			disc(img, x, y, r, col(cc))
+		}
+	})
 	g.Set("poly", func(call goja.FunctionCall) goja.Value {
 		pts := ovPoints(vm, call.Argument(0))
 		w, c := call.Argument(1).ToFloat(), col(call.Argument(2))
@@ -970,9 +1112,11 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 				}
 			}
 		}
-		real := true // every stage a key: the envelope can be watched
+		// every time a key: the envelope can be watched. A level may be a number: an envelope that always falls to nothing, or stays up
+		// until the key is let go, runs like any other (Mono Voice's stood still for it)
+		real := true
 		for _, k := range keys {
-			if strings.HasPrefix(k, "#") {
+			if strings.HasPrefix(k, "#") && k != "#sustain" {
 				real = false
 			}
 		}
@@ -1072,6 +1216,7 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 			// own pages (it is the device's output: one for every filter)
 			if k := keyOf(o, "cutoff"); k != "" && p.live != nil {
 				p.live.want(p.liveKey+"/filter/"+k, picGroup{kind: "filter", keys: map[string]string{"cutoff": k}}, vals)
+				sound = true
 				f.Spectrum = p.liveOut.Spec
 				if f.Spectrum != nil && p.liveOut.Active {
 					moving = true
@@ -1085,6 +1230,32 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		drawFilter(img, rectOf(call), f, c)
 		return goja.Undefined()
 	})
+	// g.spectrum(x, y, w, h): what the sound has now, over the same axis as g.filter's (20 Hz to 20 kHz, evenly by
+	// octaves), for a picture of a maker's own that stands on it (a filter effect's response, an equalizer): drawn
+	// first, behind it. Returns whether there was a sound to draw.
+	g.Set("spectrum", func(call goja.FunctionCall) goja.Value {
+		if p.live == nil {
+			return vm.ToValue(false)
+		}
+		sound = true
+		p.live.want(p.liveKey+"/filter/spectrum", picGroup{kind: "filter", keys: map[string]string{}}, vals)
+		cols := p.liveOut.Spec
+		if len(cols) < 2 {
+			return vm.ToValue(false)
+		}
+		if p.liveOut.Active {
+			moving = true
+		}
+		r := rectOf(call)
+		x0, x1, top, base := float64(r.Min.X), float64(r.Max.X), float64(r.Min.Y), float64(r.Max.Y)
+		P := palOf(p.pal)
+		if rc := recOf(img); rc != nil && strip { // a strip's: one area and its edge, not a column a pixel
+			rc.area(spectrumLine(cols, x0, x1, top, base), base, alpha(P.specLine, 0.5), alpha(P.specLine, 0.12))
+			return vm.ToValue(true)
+		}
+		drawSpectrum(img, P, cols, x0, x1-1, top, base)
+		return vm.ToValue(true)
+	})
 	// g.grip(x, y, w, h, {up, across, travel}): a place of a maker's own drawing
 	// that holds a control (a fader, a switch, a slider drawn by hand): in a
 	// window it is dragged where it stands, as Pung's pictures' points are
@@ -1092,9 +1263,16 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	// the pixels a whole range takes (the area's height up, its width across).
 	// A tap on a switch (two states) turns it over. Draws nothing.
 	g.Set("grip", func(call goja.FunctionCall) goja.Value {
-		r := rectOf(call)
-		o, _ := call.Argument(4).Export().(map[string]any)
-		if o == nil || r.Empty() {
+		kept, _ := call.Argument(0).Export().(*keptCurve)
+		var r image.Rectangle
+		var o map[string]any
+		if kept != nil { // held anywhere along a curve
+			o, _ = call.Argument(1).Export().(map[string]any)
+		} else {
+			r = rectOf(call)
+			o, _ = call.Argument(4).Export().(map[string]any)
+		}
+		if o == nil || (kept == nil && r.Empty()) || (kept != nil && len(kept.pts) < 2) {
 			return goja.Undefined()
 		}
 		travel := 0.0
@@ -1111,11 +1289,47 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 			return 1 / math.Max(20, float64(span))
 		}
 		gp := picGrip{X: float64(r.Min.X+r.Max.X) / 2, Y: float64(r.Min.Y+r.Max.Y) / 2, Zone: r, Tap: true}
+		gp.Lock, _ = o["lock"].(bool) // two controls, one at a time: the way the pointer goes first
+		if kept != nil {
+			gp.Path = kept.pts
+			gp.X, gp.Y = kept.at(0.5)
+		}
+		if s, ok := o["arm"].(string); ok && s != "" { // a tap puts this source into the hand (modhand.go)
+			gp.Cell = armKey + s
+			grip(img, gp)
+			return goja.Undefined()
+		}
+		if s, ok := o["hold"].(string); ok && s != "" { // an LFO's playhead, held (modhand.go)
+			f := func(name string, or float64) float64 {
+				switch t := o[name].(type) {
+				case float64:
+					return t
+				case int64:
+					return float64(t)
+				}
+				return or
+			}
+			gp.Hold, gp.At, gp.Turns, gp.SX, gp.Tap = s, f("at", 0), f("turns", 1), per(r.Dx()), false
+			gp.Src, _ = o["source"].(string)
+			grip(img, gp)
+			return goja.Undefined()
+		}
 		if k := keyOf(o, "up"); k != "" {
 			gp.KY, gp.SY = k, per(r.Dy())
+			if rise := numOf(o["rise"]); rise != 0 { // the way up has a length of its own beside the way across
+				gp.SY = math.Copysign(1/math.Max(20, math.Abs(rise)), rise)
+			}
 		}
 		if k := keyOf(o, "across"); k != "" {
 			gp.KX, gp.SX = k, per(r.Dx())
+			if gp.Octave = numOf(o["octave"]); gp.Octave != 0 { // even in octaves, so many pixels each
+				gp.Octave = math.Copysign(math.Max(4, math.Abs(gp.Octave)), gp.Octave)
+			}
+			if l, ok := o["stops"].([]any); ok { // from one of these values to the next (Shift: freely)
+				for _, q := range l {
+					gp.Stops = append(gp.Stops, numOf(q))
+				}
+			}
 		}
 		switch t := o["pick"].(type) {
 		case float64:
@@ -1123,6 +1337,35 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		case int64:
 			f := float64(t)
 			gp.Pick = &f
+		}
+		// one of a list (a route, a step): taking hold of it first puts the list's control on it, and what the way then
+		// moves starts from where that one stands
+		if k := keyOf(o, "of"); k != "" {
+			num := func(name string) float64 {
+				switch t := o[name].(type) {
+				case float64:
+					return t
+				case int64:
+					return float64(t)
+				}
+				return 0
+			}
+			gp.Of, gp.Item, gp.At = k, num("item"), num("at")
+		}
+		if k := keyOf(o, "tap"); k != "" { // a switch a tap turns over, whatever a drag of this place moves
+			gp.TapKey = k
+			if v, ok := o["tapAt"]; ok && v != nil {
+				f := numOf(v)
+				gp.TapAt = &f
+			}
+			if v, ok := o["tapTo"]; ok && v != nil { // or set to a value of its own
+				f := numOf(v)
+				gp.TapTo = &f
+			}
+			gp.Open, _ = o["open"].(bool) // or its list opens, however long (as a card's word does: g.tag(text, key))
+		}
+		if yes, _ := o["paint"].(bool); yes { // a stroke goes on into its neighbours
+			gp.Paint, gp.Lo, gp.Hi = true, numOf(o["lo"]), numOf(o["hi"])
 		}
 		grip(img, gp)
 		return goja.Undefined()
@@ -1417,7 +1660,11 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 	// a value in a smaller face before it is cut, a number never cut
 	// a card's own words (strip.go): g.tag(s) stands at its head's right; g.bar a level with round ends; g.ring a
 	// point to take hold of; g.note a sounding note. A size the card's text has where none is given.
-	g.Set("tag", func(s string) { tag = s })
+	g.Set("tag", func(s string, key goja.Value) {
+		if tag, tagKey = s, ""; key != nil && !goja.IsUndefined(key) && !goja.IsNull(key) {
+			tagKey = key.String()
+		}
+	})
 	g.Set("bar", func(x, y, ww, hh, f float64, c goja.Value) {
 		cc := col(c)
 		if rc := recOf(img); rc != nil && strip {
@@ -1515,6 +1762,10 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		if e.HasNow {
 			o.Set("now", e.Now) // where modulation puts it now, 0..1 (livemod.go)
 		}
+		if e.HasMod { // from where to where everything that moves it can take it, and where each voice has it, 0..1 (modhand.go)
+			o.Set("reach", []float64{e.ModLo, e.ModHi})
+			o.Set("voices", e.Voices)
+		}
 		v.Set(k, o)
 	}
 	v.Set("$touched", touched)
@@ -1601,10 +1852,10 @@ func (s *overrideSet) render(dst *image.NRGBA, p placement, vals map[string]ovVa
 		ops = ir.seal()
 	}
 	s.picTick++
-	s.kept[slot] = &keptFrame{sig: sig, img: img, moving: moving, segs: segs, tag: tag, ops: ops, used: s.picTick}
+	s.kept[slot] = &keptFrame{sig: sig, img: img, moving: moving, sound: sound, segs: segs, tag: tag, tagKey: tagKey, ops: ops, used: s.picTick}
 	dropOld(s.kept, ovKeepFrames)
 	if p.said != nil {
-		*p.said = picSaid{segs, tag}
+		*p.said = picSaid{segs, tag, tagKey}
 	}
 	putFrameRec(dst, img, p, w, h, ops, s.ownKind(strip, slot, img, p))
 	return true
@@ -1759,8 +2010,10 @@ type keptFrame struct {
 	sig    uint64
 	img    *image.NRGBA
 	moving bool
+	sound  bool              // it shows the sound itself (a spectrum): drawn while silent it is no longer right once something sounds
 	segs   map[string][4]int // g.segment's places in that picture
 	tag    string            // what a card says of itself (g.tag)
+	tagKey string            // and the control whose list a press on it opens
 	ops    *opGroup          // its steps, where it was drawn while recorded (oprec.go)
 	used   uint64
 }
@@ -1783,6 +2036,9 @@ func frameSig(w, h int, sc color.NRGBA, p placement, vals map[string]ovValue, to
 		}
 		if e.HasRange { // how far Pung's own modulation takes it (modrange.go): a route made or changed
 			fmt.Fprint(hh, "^", e.RangeLo, ",", e.RangeHi, ";")
+		}
+		if e.HasMod {
+			fmt.Fprint(hh, "&", e.ModLo, ",", e.ModHi, e.Voices, ";")
 		}
 	}
 	fmt.Fprint(hh, p.info, p.liveOut.Keys) // fmt prints a map in key order
@@ -1913,25 +2169,51 @@ func numOf(v any) float64 {
 	return 0
 }
 
-func ovPoints(vm *goja.Runtime, v goja.Value) [][2]float64 {
-	// which form: goja exports [[x,y], ...] into a []float64 without an
-	// error (as NaNs), so the first element decides, not ExportTo
-	pairsForm := false
-	if o, ok := v.(*goja.Object); ok {
-		if first := o.Get("0"); first != nil {
-			_, pairsForm = first.(*goja.Object)
-		}
+// keptCurve: a curve a script handed over once (g.curve)
+type keptCurve struct{ pts [][2]float64 }
+
+// at: the point u (0..1) along it, by its points
+func (k *keptCurve) at(u float64) (x, y float64) {
+	n := len(k.pts)
+	if n == 0 {
+		return 0, 0
 	}
-	var flat []float64
-	if !pairsForm && vm.ExportTo(v, &flat) == nil && len(flat) >= 2 {
-		out := make([][2]float64, 0, len(flat)/2)
-		for i := 0; i+1 < len(flat); i += 2 {
-			out = append(out, [2]float64{flat[i], flat[i+1]})
+	f := math.Max(0, math.Min(1, u)) * float64(n-1)
+	i := min(int(f), max(0, n-2))
+	a, b := k.pts[i], k.pts[min(i+1, n-1)]
+	f -= float64(i)
+	return a[0] + (b[0]-a[0])*f, a[1] + (b[1]-a[1])*f
+}
+
+func ovPoints(vm *goja.Runtime, v goja.Value) [][2]float64 {
+	// one pass over what the script handed over: a line of a hundred points a dozen times a frame is most of what a
+	// picture costs (until 2026-12-26 a list was exported twice, and once more by reflection)
+	switch t := v.Export().(type) {
+	case *keptCurve:
+		return t.pts
+	case []any:
+		if len(t) == 0 {
+			return nil
+		}
+		if _, pairs := t[0].([]any); pairs {
+			out := make([][2]float64, 0, len(t))
+			for _, q := range t {
+				if p, ok := q.([]any); ok && len(p) >= 2 {
+					out = append(out, [2]float64{ovNumber(p[0]), ovNumber(p[1])})
+				}
+			}
+			return out
+		}
+		out := make([][2]float64, 0, len(t)/2)
+		for i := 0; i+1 < len(t); i += 2 {
+			out = append(out, [2]float64{ovNumber(t[i]), ovNumber(t[i+1])})
 		}
 		return out
 	}
-	var pairs [][]float64
-	vm.ExportTo(v, &pairs) //nolint:errcheck
+	var pairs [][]float64 // (a typed array, or anything else that reads as a list of pairs)
+	if vm.ExportTo(v, &pairs) != nil {
+		return nil
+	}
 	out := make([][2]float64, 0, len(pairs))
 	for _, p := range pairs {
 		if len(p) >= 2 {
@@ -1939,6 +2221,17 @@ func ovPoints(vm *goja.Runtime, v goja.Value) [][2]float64 {
 		}
 	}
 	return out
+}
+
+// ovNumber: a script's number as it comes out of an export (whole ones as int64); what is none is no place on a screen
+func ovNumber(v any) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int64:
+		return float64(n)
+	}
+	return math.NaN()
 }
 
 // envSpecKeys: the envelope a g.envelope spec names: {keys: [...]} found

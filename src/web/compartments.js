@@ -26,7 +26,7 @@
       if (c) return c;
       c = document.createElement("canvas");
       c.width = 522; c.height = 87; c.setAttribute("aria-hidden", "true");
-      if (pics && pics[id]) { const R = window.PungPanel.replayer(faces); R.light(lightNow.matches, !!o.plates); R.frame(c.getContext("2d"), pics[id], 522 / 960, 960, 160); canvases.set(id, c); }
+      if (pics && pics[id]) { const R = window.PungPanel.replayer(faces); R.light(lightNow.matches, !!o.plates); if (o.place) R.place(o.place); R.frame(c.getContext("2d"), pics[id], 522 / 960, 960, 160); canvases.set(id, c); }
       return c;
     }
     function draw() {

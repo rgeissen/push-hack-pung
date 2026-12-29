@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"hash/fnv"
 	"image"
 	"math"
@@ -443,6 +444,12 @@ func TestWindowEveryPicturePoint(t *testing.T) {
 			gs := fresh()
 			pages++
 			for i := range gs {
+				if gs[i].Open || gs[i].Cell != "" { // a card's word, a button: pressed, never dragged (TestACardsWordOpensItsList)
+					continue
+				}
+				if q := gs[i]; q.Pick != nil && math.Abs(q.SX) < 1e-6 && math.Abs(q.SY) < 1e-6 { // a place that is only tapped (travel out of reach)
+					continue
+				}
 				gs := fresh()
 				if i >= len(gs) {
 					t.Errorf("%s, page %q: the frame offered %d points, then fewer", id, cm.Banks[b].Name, i+1)
@@ -465,7 +472,7 @@ func TestWindowEveryPicturePoint(t *testing.T) {
 				for k, x := range u.vals {
 					all[k] = x
 				}
-				own := map[string]bool{u.valKey(p, gp.KX): true, u.valKey(p, gp.KY): true}
+				own := map[string]bool{u.valKey(p, gp.KX): true, u.valKey(p, gp.KY): true, u.valKey(p, gp.Of): true} // (one of a list: taking hold of it says which, by its own word)
 				u.mu.Unlock()
 				moved := false
 				for _, way := range []float64{1, -1} {
@@ -659,6 +666,88 @@ func TestAMakersGripIsDraggedWhereItStands(t *testing.T) {
 	drag(40, 80, 0, 0)
 	if got := str("cut"); got != before {
 		t.Fatalf("a tap on a fader moved it: %q -> %q", before, got)
+	}
+}
+
+const bothWaysScreen = `
+push.compartment({ id: "panel", label: "Panel", front_panel: true,
+  pages: [ { label: "Main", keys: ["cut", "res", "env", "vol"] } ],
+  segments: [ { id: "a", label: "A", rect: [10, 30, 920, 70], keys: ["cut", "res", "env", "vol"] } ],
+  screen: function (g, v) {
+    g.grip(20, 40, 300, 50, { up: "cut", across: "cut", travel: 100 }); // one control, followed across OR up
+    g.knobs({});
+  } });
+`
+
+// One control followed both ways (a place in a wavetable: across or up): a drag across moves it, a drag up
+// moves it, and a slanted one moves it by both. Until 2026-12-28 each way wrote the control by itself from where it
+// was taken hold of, the way up last, so a drag across was undone in the same step: the picture stood where the knob
+// said. The owner found it on the iPad; every test until then dragged up or slanted.
+func TestOneControlFollowedBothWays(t *testing.T) {
+	u := segView(t, bothWaysScreen)
+	u.focused.Store(true)
+	u.rec = true
+	w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	u.sink = w.publish
+	frame := func() {
+		u.mu.Lock()
+		u.dirty.Store(true)
+		u.render(0)
+		ops := u.lastOps
+		u.mu.Unlock()
+		w.publish(nil, ops) //nolint:errcheck
+	}
+	drag := func(dx, dy float64) float64 {
+		frame()
+		was := w.valOf(t, "cut")
+		w.input(winEvent{E: "down", X: 100, Y: 60, Clicks: 1, Rad: 8})
+		w.input(winEvent{E: "move", X: 100 + dx/2, Y: 60 + dy/2})
+		w.input(winEvent{E: "move", X: 100 + dx, Y: 60 + dy})
+		w.input(winEvent{E: "up", X: 100 + dx, Y: 60 + dy})
+		return w.valOf(t, "cut") - was
+	}
+	if got := drag(20, 0); math.Abs(got-0.2) > 0.0002 {
+		t.Errorf("20 across of a travel of 100: moved by %v", got)
+	}
+	if got := drag(0, -10); math.Abs(got-0.1) > 0.0002 {
+		t.Errorf("10 up of a travel of 100: moved by %v", got)
+	}
+	if got := drag(-10, 5); math.Abs(got+0.15) > 0.0002 {
+		t.Errorf("10 back and 5 down: moved by %v", got)
+	}
+}
+
+// two controls on one place, one at a time where the maker says so (g.grip's lock): a slanted drag moves the one it began with, the
+// other stands where it stood.
+func TestALockedGripMovesOneControl(t *testing.T) {
+	for _, lock := range []bool{true, false} {
+		u := segView(t, strings.Replace(bothWaysScreen, `up: "cut", across: "cut", travel: 100`, fmt.Sprintf(`up: "cut", across: "res", travel: 100, lock: %v`, lock), 1))
+		u.focused.Store(true)
+		u.rec = true
+		w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+		u.sink = w.publish
+		drag := func(dx, dy float64) (float64, float64) {
+			u.mu.Lock()
+			u.dirty.Store(true)
+			u.render(0)
+			ops := u.lastOps
+			u.mu.Unlock()
+			w.publish(nil, ops) //nolint:errcheck
+			cut, res := w.valOf(t, "cut"), w.valOf(t, "res")
+			w.input(winEvent{E: "down", X: 100, Y: 60, Clicks: 1, Rad: 8})
+			w.input(winEvent{E: "move", X: 100 + dx/2, Y: 60 + dy/2})
+			w.input(winEvent{E: "move", X: 100 + dx, Y: 60 + dy})
+			w.input(winEvent{E: "up", X: 100 + dx, Y: 60 + dy})
+			return w.valOf(t, "cut") - cut, w.valOf(t, "res") - res
+		}
+		up, over := drag(6, -20)
+		if up < 0.15 || (over != 0) == lock {
+			t.Errorf("lock %v, mostly up: the way up moved by %v, the way across by %v", lock, up, over)
+		}
+		up, over = drag(20, 6)
+		if over < 0.15 || (up != 0) == lock {
+			t.Errorf("lock %v, mostly across: the way up moved by %v, the way across by %v", lock, up, over)
+		}
 	}
 }
 
@@ -885,6 +974,7 @@ push.compartment({ id: "panel", label: "Panel", front_panel: true,
   screen: function (g, v) {
     g.grip(100, 40, 60, 40, { across: "res", travel: 400, pick: 7 });
     g.grip(200, 40, 60, 40, { across: "res", travel: 400, pick: 400 });
+    g.grip(300, 40, 60, 40, { up: "env", pick: 2 });
     g.knobs({});
   } });
 `)
@@ -917,5 +1007,85 @@ push.compartment({ id: "panel", label: "Panel", front_panel: true,
 		if got := str(); got != c.want {
 			t.Fatalf("a tap at %v: %q, want %s", c.x, got, c.want)
 		}
+	}
+	// a list of names, which states no range: a synth's four waves (their chips turned nothing until 2026-12-24)
+	u.mu.Lock()
+	u.meta["live|seg"].Params["env"].Type, u.meta["live|seg"].Params["env"].Options = "enum", []string{"Saw", "Pulse", "Triangle", "Sine"}
+	u.meta["live|seg"].Params["env"].Min, u.meta["live|seg"].Params["env"].Max = 0, 0
+	u.vals[u.valKey(p, "env")] = "1"
+	u.mu.Unlock()
+	draw()
+	w.input(winEvent{E: "down", X: 330, Y: 60, Clicks: 1, Rad: 8})
+	w.input(winEvent{E: "up", X: 330, Y: 60})
+	u.mu.Lock()
+	got := u.vals[u.valKey(p, "env")]
+	u.mu.Unlock()
+	if got != "2" && got != "Triangle" {
+		t.Fatalf("a tap on a list's third option: %q", got)
+	}
+}
+
+const paintScreen = `
+push.compartment({ id: "panel", label: "Panel", front_panel: true,
+  pages: [ { label: "Main", keys: ["cut", "res", "env", "vol"] } ],
+  segments: [ { id: "a", label: "A", rect: [10, 30, 900, 70], keys: ["cut", "res", "env", "vol"] } ],
+  screen: function (g, v) {
+    for (var i = 0; i < 8; i++) g.grip(100 + i * 50, 30, 50, 60, { up: "cut", of: "res", item: i / 8, at: 0.5, paint: true, lo: 0, hi: 1, tap: "env", tapAt: i === 2 ? 1 : 0 });
+    g.knobs({});
+  } });
+`
+
+// One stroke paints a row of a list's things: each it comes over is set to where the pointer stands in it, those it leapt
+// over on the straight way between; a tap turns the switch of the one it hits, by where that one's switch stands.
+func TestAStrokePaintsItsNeighbours(t *testing.T) {
+	u := segView(t, paintScreen)
+	u.focused.Store(true)
+	u.rec = true
+	u.mu.Lock()
+	cm := u.meta["live|seg"]
+	cm.Params["env"].Type, cm.Params["env"].Options = "enum", []string{"Off", "On"}
+	p, _, _ := u.currentBank()
+	u.vals[u.valKey(p, "env")] = "Off"
+	u.mu.Unlock()
+	w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	u.sink = w.publish
+	frame := func() {
+		u.mu.Lock()
+		u.dirty.Store(true)
+		u.render(0)
+		ops := u.lastOps
+		u.mu.Unlock()
+		w.publish(nil, ops) //nolint:errcheck
+	}
+	frame()
+	type wrote struct{ item, v float64 }
+	var got []wrote
+	see := func() {
+		x := wrote{w.valOf(t, "res"), w.valOf(t, "cut")}
+		if len(got) == 0 || got[len(got)-1] != x {
+			got = append(got, x)
+		}
+	}
+	w.input(winEvent{E: "down", X: 125, Y: 60, Clicks: 1, Rad: 8})
+	for _, q := range [][2]float64{{130, 45}, {180, 75}, {330, 45}} { // the first, the second, then a leap to the fifth
+		w.input(winEvent{E: "move", X: q[0], Y: q[1]})
+		see()
+	}
+	w.input(winEvent{E: "up", X: 330, Y: 45})
+	want := []wrote{{0, 0.75}, {1.0 / 8, 0.25}, {4.0 / 8, 0.75}}
+	if len(got) != len(want) {
+		t.Fatalf("a stroke over a row: %v, want %v", got, want)
+	}
+	for i := range want {
+		if math.Abs(got[i].item-want[i].item) > 0.01 || math.Abs(got[i].v-want[i].v) > 0.02 {
+			t.Fatalf("a stroke over a row: %v, want %v", got, want)
+		}
+	}
+	frame()
+	str := func(k string) string { u.mu.Lock(); defer u.mu.Unlock(); return u.vals[u.valKey(p, k)] }
+	w.input(winEvent{E: "down", X: 225, Y: 60, Clicks: 1, Rad: 8}) // the third, whose switch is on
+	w.input(winEvent{E: "up", X: 225, Y: 60})
+	if str("env") != "Off" || math.Abs(w.valOf(t, "res")-2.0/8) > 0.01 {
+		t.Fatalf("a tap on the third, whose switch is on, turns it off: %q, item %v", str("env"), w.valOf(t, "res"))
 	}
 }

@@ -1,6 +1,6 @@
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livedevice/bundle.go
---- a/core/livedevice/bundle.go	2026-11-21 18:45:24
-+++ b/core/livedevice/bundle.go	2026-12-19 12:05:01
+--- a/core/livedevice/bundle.go	2026-11-21 23:45:24
++++ b/core/livedevice/bundle.go	2026-12-27 12:50:17
 @@ -2,11 +2,16 @@
  
  import (
@@ -124,10 +124,91 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/bundle.go b/core/livede
  }
  
  // retirePresetFolder removes the .adg entries a hack wrote into a browser
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/class.go b/core/livedevice/class.go
+--- a/core/livedevice/class.go	2026-11-21 23:45:24
++++ b/core/livedevice/class.go	2026-12-27 12:50:17
+@@ -68,6 +68,7 @@
+ 	Kind     string  `json:"kind"`
+ 	Category string  `json:"category,omitempty"` // VST3 sub categories; empty: from Kind
+ 	Ref      string  `json:"ref,omitempty"`      // the hack's own name for it
++	MIDIOut  bool    `json:"midi_out,omitempty"` // an instrument that also sends notes (its sequencer's): an event output beside its audio
+ 	Folder   string  `json:"folder,omitempty"`   // browser folder under the kind's (WritePresets); empty: the vendor
+ 	Params   []Param `json:"params"`
+ 	// Banks: parameter indexes in the order Push pages them, 8 to a page.
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/peer_darwin.go b/core/livedevice/peer_darwin.go
+--- a/core/livedevice/peer_darwin.go	1970-01-01 01:00:00
++++ b/core/livedevice/peer_darwin.go	2026-12-27 12:50:18
+@@ -0,0 +1,13 @@
++package livedevice
++
++import "syscall"
++
++// peerPID: the process at the other end of a unix socket (0: not known)
++func peerPID(fd uintptr) int {
++	const solLocal, localPeerPID = 0, 2 // <sys/un.h>: SOL_LOCAL, LOCAL_PEERPID
++	pid, err := syscall.GetsockoptInt(int(fd), solLocal, localPeerPID)
++	if err != nil {
++		return 0
++	}
++	return pid
++}
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/peer_linux.go b/core/livedevice/peer_linux.go
+--- a/core/livedevice/peer_linux.go	1970-01-01 01:00:00
++++ b/core/livedevice/peer_linux.go	2026-12-27 12:50:18
+@@ -0,0 +1,12 @@
++package livedevice
++
++import "syscall"
++
++// peerPID: the process at the other end of a unix socket (0: not known)
++func peerPID(fd uintptr) int {
++	c, err := syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
++	if err != nil {
++		return 0
++	}
++	return int(c.Pid)
++}
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/peer_other.go b/core/livedevice/peer_other.go
+--- a/core/livedevice/peer_other.go	1970-01-01 01:00:00
++++ b/core/livedevice/peer_other.go	2026-12-27 12:50:18
+@@ -0,0 +1,5 @@
++//go:build !darwin && !linux && !windows
++
++package livedevice
++
++func peerPID(uintptr) int { return 0 }
+diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/peer_windows.go b/core/livedevice/peer_windows.go
+--- a/core/livedevice/peer_windows.go	1970-01-01 01:00:00
++++ b/core/livedevice/peer_windows.go	2026-12-27 12:50:18
+@@ -0,0 +1,16 @@
++package livedevice
++
++import (
++	"syscall"
++	"unsafe"
++)
++
++// peerPID: the process at the other end of a unix socket (0: not known)
++func peerPID(fd uintptr) int {
++	const getPeerPID = 0x58000100 // <afunix.h>: SIO_AF_UNIX_GETPEERPID
++	var pid, n uint32
++	if err := syscall.WSAIoctl(syscall.Handle(fd), getPeerPID, nil, 0, (*byte)(unsafe.Pointer(&pid)), uint32(unsafe.Sizeof(pid)), &n, nil, 0); err != nil {
++		return 0
++	}
++	return int(pid)
++}
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livedevice/server.go
---- a/core/livedevice/server.go	2026-11-21 18:45:24
-+++ b/core/livedevice/server.go	2026-12-19 12:05:01
-@@ -38,6 +38,15 @@
+--- a/core/livedevice/server.go	2026-11-21 23:45:24
++++ b/core/livedevice/server.go	2026-12-27 12:50:18
+@@ -14,6 +14,7 @@
+ 	"sort"
+ 	"sync"
+ 	"sync/atomic"
++	"syscall"
+ 	"time"
+ 	"unsafe"
+ )
+@@ -38,6 +39,23 @@
  	Close()
  }
  
@@ -140,10 +221,18 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
 +	SetRate(hz int)
 +}
 +
++// HostSetter is an optional extra: a device that wants to know which process
++// its host is. What a hack files for its own next start is a device's only
++// while the program the device is in is still the same one, and on a computer
++// that is any host, several at a time.
++type HostSetter interface {
++	SetHost(pid int)
++}
++
  // Looper is an optional extra: a device that serves its own blocks, on a
  // thread it makes outside the Go runtime. Process then never runs.
  //
-@@ -182,7 +191,7 @@
+@@ -182,7 +200,7 @@
  	if err != nil {
  		return nil, err
  	}
@@ -152,7 +241,20 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
  	mem, err := shmCreate(path, ipcSize)
  	if err != nil {
  		dev.Close()
-@@ -340,6 +349,7 @@
+@@ -321,6 +339,12 @@
+ // its devices with it (Live quit or crashed).
+ func (s *Server) conn(c net.Conn) {
+ 	defer c.Close()
++	host := 0
++	if sc, ok := c.(syscall.Conn); ok {
++		if rc, err := sc.SyscallConn(); err == nil {
++			rc.Control(func(fd uintptr) { host = peerPID(fd) })
++		}
++	}
+ 	mine := map[int]bool{}
+ 	defer func() {
+ 		for id := range mine {
+@@ -340,6 +364,7 @@
  			UID   string `json:"uid"`
  			ID    int    `json:"id"`
  			State string `json:"state"`
@@ -160,10 +262,13 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
  		}
  		if json.Unmarshal(line, &req) != nil {
  			fail("bad request")
-@@ -353,7 +363,18 @@
+@@ -353,7 +378,21 @@
  				continue
  			}
  			mine[d.id] = true
++			if hs, ok := d.dev.(HostSetter); ok && host > 0 {
++				hs.SetHost(host)
++			}
 +			if rs, ok := d.dev.(RateSetter); ok && req.Rate > 0 {
 +				rs.SetRate(req.Rate)
 +			}
@@ -180,8 +285,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/server.go b/core/livede
  			if mine[req.ID] {
  				s.destroy(req.ID)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/livedevice/sys_darwin.go
---- a/core/livedevice/sys_darwin.go	1969-12-31 19:30:00
-+++ b/core/livedevice/sys_darwin.go	2026-12-19 12:05:01
+--- a/core/livedevice/sys_darwin.go	1970-01-01 01:00:00
++++ b/core/livedevice/sys_darwin.go	2026-12-27 12:50:17
 @@ -0,0 +1,97 @@
 +//go:build darwin
 +
@@ -281,8 +386,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_darwin.go b/core/li
 +// Linux's and means nothing here).
 +func setRealtime(priority int) { C.ld_realtime() }
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/livedevice/sys_linux.go
---- a/core/livedevice/sys_linux.go	2026-11-21 18:45:24
-+++ b/core/livedevice/sys_linux.go	2026-12-19 12:05:01
+--- a/core/livedevice/sys_linux.go	2026-11-21 23:45:24
++++ b/core/livedevice/sys_linux.go	2026-12-27 12:50:17
 @@ -3,11 +3,15 @@
  package livedevice
  
@@ -300,8 +405,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_linux.go b/core/liv
  func shmCreate(path string, size int) ([]byte, error) {
  	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o666)
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/livedevice/sys_other.go
---- a/core/livedevice/sys_other.go	2026-11-21 18:45:24
-+++ b/core/livedevice/sys_other.go	2026-12-19 12:05:01
+--- a/core/livedevice/sys_other.go	2026-11-21 23:45:24
++++ b/core/livedevice/sys_other.go	2026-12-27 12:50:17
 @@ -1,4 +1,4 @@
 -//go:build !linux
 +//go:build !linux && !darwin
@@ -318,8 +423,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/sys_other.go b/core/liv
  func shmCreate(path string, size int) ([]byte, error) {
  	return nil, errors.New("livedevice: devices need Linux")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt b/core/livedevice/vst3/CMakeLists.mac.txt
---- a/core/livedevice/vst3/CMakeLists.mac.txt	1969-12-31 19:30:00
-+++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-12-19 12:05:01
+--- a/core/livedevice/vst3/CMakeLists.mac.txt	1970-01-01 01:00:00
++++ b/core/livedevice/vst3/CMakeLists.mac.txt	2026-12-27 12:50:17
 @@ -0,0 +1,45 @@
 +# livedevice for macOS: the same proxy, as a VST3 bundle Live on a Mac loads
 +# (Pung, docs/PUNG-MACOS.md). Built with Makefiles and Apple's command line
@@ -367,9 +472,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/CMakeLists.mac.txt
 +set_source_files_properties(test/viewtest.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 +target_link_libraries(viewtest PRIVATE sdk_hosting "-framework Cocoa" "-framework WebKit")
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b/core/livedevice/vst3/source/classes.h
---- a/core/livedevice/vst3/source/classes.h	2026-11-21 18:45:24
-+++ b/core/livedevice/vst3/source/classes.h	2026-12-19 12:05:01
-@@ -34,7 +34,7 @@
+--- a/core/livedevice/vst3/source/classes.h	2026-11-21 23:45:24
++++ b/core/livedevice/vst3/source/classes.h	2026-12-27 12:50:17
+@@ -17,6 +17,7 @@
+     std::string name;     // as Live shows it
+     std::string kind;     // instrument | effect | midi | midifx
+     std::string category; // VST3 sub categories
++    bool midiOut = false; // an instrument that also sends notes
+     std::vector<ParamMeta> params;
+     std::vector<std::vector<int>> banks;
+ };
+@@ -34,7 +35,7 @@
  // the plugin belongs to. $LIVEDEVICE_CONFIG, $LIVEDEVICE_SOCKET and
  // $LIVEDEVICE_CLASSES override it (tests).
  struct Config {
@@ -379,8 +492,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/classes.h b
  const Config& config();
  
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.mm b/core/livedevice/vst3/source/editor_mac.mm
---- a/core/livedevice/vst3/source/editor_mac.mm	1969-12-31 19:30:00
-+++ b/core/livedevice/vst3/source/editor_mac.mm	2026-12-22 14:37:46
+--- a/core/livedevice/vst3/source/editor_mac.mm	1970-01-01 01:00:00
++++ b/core/livedevice/vst3/source/editor_mac.mm	2026-12-27 12:50:17
 @@ -0,0 +1,314 @@
 +// editor_mac.mm: a device's window on macOS: the hack's own page for that
 +// device, in a web view. The page is the hack's (Pung serves its interface on
@@ -697,8 +810,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/editor_mac.
 +    return new WebEditor(std::move(url), std::move(gesture), key, vendor);
 +}
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp b/core/livedevice/vst3/source/params.cpp
---- a/core/livedevice/vst3/source/params.cpp	2026-11-21 18:45:24
-+++ b/core/livedevice/vst3/source/params.cpp	2026-12-19 12:05:01
+--- a/core/livedevice/vst3/source/params.cpp	2026-11-21 23:45:24
++++ b/core/livedevice/vst3/source/params.cpp	2026-12-27 12:50:17
 @@ -210,6 +210,7 @@
                  c.email = strOf(root, "email");
                  c.socket = strOf(root, "socket");
@@ -707,9 +820,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/params.cpp 
              }
          }
          // a test runs a bundle against its own hack
+@@ -249,6 +250,7 @@
+             ci.name = strOf(c, "name");
+             ci.kind = strOf(c, "kind");
+             ci.category = strOf(c, "category");
++            { auto mo = c.obj.find("midi_out"); ci.midiOut = mo != c.obj.end() && mo->second.kind == Val::Bool && mo->second.num != 0; }
+             if (ci.category.empty()) ci.category = defaultCategory(ci.kind);
+             if (ci.uid.size() != 32 || ci.name.empty()) continue;
+             auto ps = c.obj.find("params");
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b/core/livedevice/vst3/source/proxy.cpp
---- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 18:45:24
-+++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-22 14:38:03
+--- a/core/livedevice/vst3/source/proxy.cpp	2026-11-21 23:45:24
++++ b/core/livedevice/vst3/source/proxy.cpp	2026-12-27 17:45:55
 @@ -14,6 +14,8 @@
  #include "base/source/fstreamer.h"
  #include "pluginterfaces/base/ibstream.h"
@@ -739,7 +860,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  #include <thread>
  #include <unistd.h>
  
-@@ -43,6 +49,15 @@
+@@ -43,10 +49,24 @@
  
  #define LD_PLUGIN_VERSION "0.1.0"
  
@@ -755,7 +876,17 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  namespace livedevice {
  
  // hidden parameters that carry MIDI controllers (VST3 has no CC events)
-@@ -83,11 +98,22 @@
+-enum : ParamID { kPitchBend = 1000, kModWheel = 1001, kPressure = 1002, kSustain = 1003 };
++// Channel 1 keeps the four numbers it always had; its slide (CC 74) and the
++// other channels' five come after them, so that what MPE says of one note
++// (its bend, pressure and slide, on a channel of its own) reaches the device
++// as that note's.
++enum : ParamID { kPitchBend = 1000, kModWheel = 1001, kPressure = 1002, kSustain = 1003, kSlide = 1004, kChannels = 1010, kPerChannel = 5 };
++static inline ParamID midiParam(int ch, int what) { return ch == 0 ? kPitchBend + what : kChannels + (ch - 1) * kPerChannel + what; }
+ 
+ static FUID uidOf(const ClassInfo& c, bool controller) {
+     uint32 l[4] = {0, 0, 0, 0};
+@@ -83,11 +103,22 @@
  static inline float* f32(uint8_t* m, int off) { return reinterpret_cast<float*>(m + off); }
  static inline double* f64(uint8_t* m, int off) { return reinterpret_cast<double*>(m + off); }
  
@@ -778,7 +909,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
  // ---- the control socket -------------------------------------------------------
  
-@@ -104,7 +130,7 @@
+@@ -104,7 +135,7 @@
          std::lock_guard<std::mutex> g(mu_);
          if (fd_ < 0 && !connect()) return false;
          std::string out = line + "\n";
@@ -787,7 +918,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
          for (;;) {
              size_t nl = buf_.find('\n');
-@@ -127,8 +153,16 @@
+@@ -127,8 +158,16 @@
  
  private:
      bool connect() {
@@ -804,7 +935,16 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          sockaddr_un a{};
          a.sun_family = AF_UNIX;
          std::strncpy(a.sun_path, config().socket.c_str(), sizeof a.sun_path - 1);
-@@ -184,10 +218,34 @@
+@@ -160,7 +199,7 @@
+             addAudioOutput(STR16("Out"), SpeakerArr::kStereo);
+             // a MIDI effect on its own track: other tracks take its notes
+             // with Live's "MIDI From: <track> / <this device>"
+-            if (ci_->kind == "midi") addEventOutput(STR16("Events Out"), 16);
++            if (ci_->kind == "midi" || (ci_->kind == "instrument" && ci_->midiOut)) addEventOutput(STR16("Events Out"), 16);
+         }
+         stop_ = false;
+         bg_ = std::thread([this] { keepConnected(); });
+@@ -184,10 +223,34 @@
          return kResultFalse;
      }
      tresult PLUGIN_API canProcessSampleSize(int32 s) override { return s == kSample32 ? kResultTrue : kResultFalse; }
@@ -839,16 +979,62 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
      tresult PLUGIN_API process(ProcessData& d) override {
          uint8_t* m = shm_.load(std::memory_order_acquire);
-@@ -219,7 +277,7 @@
+@@ -197,6 +260,7 @@
+         int nev = 0, npar = 0;
+         if (m) {
+             transport(m, d.processContext);
++            if (d.processMode == kOffline) *u32(m, LD_OFF_FLAGS) |= 4; // the host renders: nobody listens, and it waits
+             params(m, d.inputParameterChanges, nev, npar);
+             events(m, d.inputEvents, nev);
+             *u32(m, LD_OFF_NEV) = (uint32_t)nev;
+@@ -219,7 +283,10 @@
          futexWake(u32(m, LD_OFF_REQ));
          // at most half a block: Live's deadline is the block, ours is half of it
          auto deadline = std::chrono::steady_clock::now() +
 -                        std::chrono::nanoseconds((long)(0.5e9 * frames / rate_));
 +                        std::chrono::nanoseconds((long)(0.5e9 * frames / rate_.load()));
++        // while the host renders there is no deadline: a block given up on would be a hole in the file it writes (ten
++        // seconds: the hack is gone, or hangs)
++        if (d.processMode == kOffline) deadline += std::chrono::seconds(10);
          for (;;) {
              uint32_t done = __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_ACQUIRE);
              if (done == req) break;
-@@ -436,8 +494,11 @@
+@@ -236,7 +303,7 @@
+             eventsOut(m, d.outputEvents);
+             return kResultOk;
+         }
+-        if (ci_->kind == "midi") eventsOut(m, d.outputEvents);
++        if (ci_->kind == "midi" || ci_->midiOut) eventsOut(m, d.outputEvents);
+         std::memcpy(outL, f32(m, LD_OFF_OUT_L), sizeof(float) * frames);
+         std::memcpy(outR, f32(m, LD_OFF_OUT_R), sizeof(float) * frames);
+         d.outputs[0].silenceFlags = 0;
+@@ -382,15 +449,21 @@
+             ParamValue v;
+             if (q->getPoint(q->getPointCount() - 1, off, v) != kResultOk) continue;
+             ParamID id = q->getParameterId();
++            uint8_t ch = 0;
++            if (id >= kChannels && id < kChannels + 15 * kPerChannel) {
++                ch = (uint8_t)(1 + (id - kChannels) / kPerChannel);
++                id = kPitchBend + (id - kChannels) % kPerChannel;
++            }
+             switch (id) {
+             case kPitchBend: {
+                 int b = (int)std::lround(v * 16383);
+-                addEvent(m, nev, off, {0xE0, (uint8_t)(b & 127), (uint8_t)(b >> 7)});
++                addEvent(m, nev, off, {(uint8_t)(0xE0 | ch), (uint8_t)(b & 127), (uint8_t)(b >> 7)});
+                 continue;
+             }
+-            case kModWheel: addEvent(m, nev, off, {0xB0, 1, (uint8_t)std::lround(v * 127)}); continue;
+-            case kPressure: addEvent(m, nev, off, {0xD0, (uint8_t)std::lround(v * 127)}); continue;
+-            case kSustain: addEvent(m, nev, off, {0xB0, 64, (uint8_t)(v >= 0.5 ? 127 : 0)}); continue;
++            case kModWheel: addEvent(m, nev, off, {(uint8_t)(0xB0 | ch), 1, (uint8_t)std::lround(v * 127)}); continue;
++            case kPressure: addEvent(m, nev, off, {(uint8_t)(0xD0 | ch), (uint8_t)std::lround(v * 127)}); continue;
++            case kSustain: addEvent(m, nev, off, {(uint8_t)(0xB0 | ch), 64, (uint8_t)(v >= 0.5 ? 127 : 0)}); continue;
++            case kSlide: addEvent(m, nev, off, {(uint8_t)(0xB0 | ch), 74, (uint8_t)std::lround(v * 127)}); continue;
+             }
+             if (id >= norm_.size() || npar >= LD_IPC_MAXPAR) continue;
+             norm_[id] = v;
+@@ -436,8 +509,11 @@
                  // creating a device loads its engine, which can take seconds (a
                  // large module, a ROM boot): 2 s gave up on a device that was
                  // still loading, and the retry loaded it a second time
@@ -861,7 +1047,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
                      std::string st;
                      {
                          std::lock_guard<std::mutex> g(stateMu_);
-@@ -456,6 +517,10 @@
+@@ -456,6 +532,10 @@
                  continue;
              }
              sleepMs(250);
@@ -872,7 +1058,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
              uint32_t a = __atomic_load_n(u32(m, LD_OFF_ALIVE), __ATOMIC_RELAXED) + __atomic_load_n(u32(m, LD_OFF_DONE), __ATOMIC_RELAXED);
              quiet = (a == lastAlive) ? quiet + 1 : 0;
              lastAlive = a;
-@@ -469,7 +534,11 @@
+@@ -469,7 +549,11 @@
          }
      }
      bool map(const std::string& path) {
@@ -884,7 +1070,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          if (fd < 0) return false;
          void* p = mmap(nullptr, LD_IPC_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
          ::close(fd);
-@@ -498,8 +567,10 @@
+@@ -498,8 +582,10 @@
      std::atomic<uint8_t*> shm_{nullptr};
      uint8_t* mapped_ = nullptr;
      std::atomic<bool> resend_{false};
@@ -897,7 +1083,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
      std::mutex stateMu_;
      std::string state_;
  };
-@@ -563,6 +634,9 @@
+@@ -563,26 +649,103 @@
      tresult PLUGIN_API initialize(FUnknown* context) override {
          tresult r = EditController::initialize(context);
          if (r != kResultOk) return r;
@@ -907,8 +1093,39 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
          for (size_t i = 0; i < ci_->params.size(); i++) parameters.addParameter(new DeviceParam(ci_->params[i], (ParamID)i));
          if (ci_->kind == "instrument" || ci_->kind == "midi") {
              parameters.addParameter(STR16("Pitch Bend"), nullptr, 0, 0.5, ParameterInfo::kIsHidden, kPitchBend);
-@@ -583,6 +657,68 @@
-         return kResultFalse;
+             parameters.addParameter(STR16("Mod Wheel"), nullptr, 0, 0, ParameterInfo::kIsHidden, kModWheel);
+             parameters.addParameter(STR16("Pressure"), nullptr, 0, 0, ParameterInfo::kIsHidden, kPressure);
+             parameters.addParameter(STR16("Sustain"), nullptr, 1, 0, ParameterInfo::kIsHidden, kSustain);
++            parameters.addParameter(STR16("Slide"), nullptr, 0, 0, ParameterInfo::kIsHidden, kSlide);
++            static const char* const names[kPerChannel] = {"Pitch Bend", "Mod Wheel", "Pressure", "Sustain", "Slide"};
++            for (int c = 1; c < 16; c++)
++                for (int k = 0; k < kPerChannel; k++) {
++                    String128 name;
++                    UString(name, 128).fromAscii((std::string(names[k]) + " " + std::to_string(c + 1)).c_str());
++                    parameters.addParameter(name, nullptr, k == 3 ? 1 : 0, k == 0 ? 0.5 : 0, ParameterInfo::kIsHidden, livedevice::midiParam(c, k));
++                }
+         }
+         return kResultOk;
+     }
+     tresult PLUGIN_API getMidiControllerAssignment(int32 bus, int16 ch, CtrlNumber cc, ParamID& id) override {
+-        if (bus != 0 || (ci_->kind != "instrument" && ci_->kind != "midi")) return kResultFalse;
++        if (bus != 0 || ch < 0 || ch > 15 || (ci_->kind != "instrument" && ci_->kind != "midi")) return kResultFalse;
++        int what;
+         switch (cc) {
+-        case kPitchBend: id = livedevice::kPitchBend; return kResultTrue;
+-        case kCtrlModWheel: id = livedevice::kModWheel; return kResultTrue;
+-        case kAfterTouch: id = livedevice::kPressure; return kResultTrue;
+-        case kCtrlSustainOnOff: id = livedevice::kSustain; return kResultTrue;
++        case Steinberg::Vst::kPitchBend: what = 0; break; // the host's 129, not this file's parameter of the same name (until 0.21.0 no bend reached a device)
++        case kCtrlModWheel: what = 1; break;
++        case kAfterTouch: what = 2; break;
++        case kCtrlSustainOnOff: what = 3; break;
++        case kCtrlFilterResonance: what = 4; break; // CC 74, MPE's slide
++        default: return kResultFalse;
+         }
+-        return kResultFalse;
++        id = livedevice::midiParam(ch, what);
++        return kResultTrue;
      }
  
 +#ifdef __APPLE__
@@ -976,7 +1193,7 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
      OBJ_METHODS(Controller, EditController)
      DEFINE_INTERFACES
          DEF_INTERFACE(IMidiMapping)
-@@ -591,6 +727,11 @@
+@@ -591,6 +754,11 @@
  
  private:
      const ClassInfo* ci_;
@@ -989,8 +1206,8 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/source/proxy.cpp b
  
  } // namespace livedevice
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp b/core/livedevice/vst3/test/playtest.cpp
---- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 18:45:24
-+++ b/core/livedevice/vst3/test/playtest.cpp	2026-12-19 12:05:01
+--- a/core/livedevice/vst3/test/playtest.cpp	2026-11-21 23:45:24
++++ b/core/livedevice/vst3/test/playtest.cpp	2026-12-27 12:50:17
 @@ -3,7 +3,11 @@
  // effect, notes out of a MIDI device. Prints the peak, the time each block
  // took and the late blocks.
@@ -1012,20 +1229,36 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
  
  using namespace Steinberg;
  using namespace Steinberg::Vst;
-@@ -56,8 +61,10 @@
+@@ -56,9 +61,12 @@
      bool midiOnly = component->getBusCount(kAudio, kOutput) == 0;
      bool midiOut = component->getBusCount(kEvent, kOutput) > 0;
  
 -    const int frames = 128;
 -    const double rate = 44100;
+-    ProcessSetup setup{kRealtime, kSample32, frames, rate};
 +    const int frames = argc > 4 ? std::atoi(argv[4]) : 128;
 +    const double rate = argc > 5 ? std::atof(argv[5]) : 44100;
 +    const bool pitchRun = argc > 6 && std::string(argv[6]) == "pitch";
++    const bool offline = argc > 6 && std::string(argv[6]) == "offline"; // as a host renders a file: as fast as the blocks come
 +    std::vector<float> heard;
-     ProcessSetup setup{kRealtime, kSample32, frames, rate};
++    ProcessSetup setup{offline ? kOffline : kRealtime, kSample32, frames, rate};
      proc->setupProcessing(setup);
      if (!midiOnly) component->activateBus(kAudio, kOutput, 0, true);
-@@ -92,14 +99,22 @@
+     if (midiOut) component->activateBus(kEvent, kOutput, 0, true);
+@@ -80,9 +88,11 @@
+     ctx.sampleRate = rate;
+     data.processContext = &ctx;
+     data.numSamples = frames; // a host sets it for every block
++    data.processMode = offline ? kOffline : kRealtime;
++    int holes = 0; bool began = false; // blocks of silence inside the sound (an instrument whose notes do not end before the next)
+     for (int c = 0; !midiOnly && c < data.outputs[0].numChannels; c++) // a missed write must read as silence
+         std::memset(data.outputs[0].channelBuffers32[c], 0, sizeof(float) * frames);
+-    int notesOut = 0;
++    int notesOut = 0, notesOff = 0;
+ 
+     // wait for the plugin to reach the service (its background thread)
+     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+@@ -92,14 +102,22 @@
      for (int b = 0; b < blocks; b++) {
          events.clear();
          outEvents.clear();
@@ -1050,16 +1283,34 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
              Event e{};
              e.type = Event::kNoteOffEvent;
              e.noteOff.pitch = 48 + (b / 100) % 12;
-@@ -130,6 +145,8 @@
+@@ -120,7 +138,9 @@
+         if (b > 10) { worst = std::max(worst, us); sum += us; counted++; }
+         for (int32 i = 0; i < outEvents.getEventCount(); i++) {
+             Event e{};
+-            if (outEvents.getEvent(i, e) == kResultOk && e.type == Event::kNoteOnEvent) notesOut++;
++            if (outEvents.getEvent(i, e) != kResultOk) continue;
++            if (e.type == Event::kNoteOnEvent) notesOut++;
++            if (e.type == Event::kNoteOffEvent) notesOff++;
+         }
+         if (midiOnly) {
+             std::this_thread::sleep_for(std::chrono::microseconds((long)(1e6 * frames / rate) - (long)us));
+@@ -130,16 +150,46 @@
          for (int i = 0; i < frames; i++)
              bp = std::max(bp, (double)std::fabs(data.outputs[0].channelBuffers32[0][i]));
          peak = std::max(peak, bp);
 +        if (b * (double)frames > rate) // (after the first second: the note has settled)
 +            heard.insert(heard.end(), data.outputs[0].channelBuffers32[0], data.outputs[0].channelBuffers32[0] + frames);
          if (bp > 0.001) sounding++;
++        if (bp > 0.001) began = true; else if (began && bp == 0) holes++;
++        if (offline) continue;
          std::this_thread::sleep_for(std::chrono::microseconds((long)(1e6 * frames / rate) - (long)us));
      }
-@@ -139,7 +156,30 @@
+     proc->setProcessing(false);
+-    if (midiOnly || midiOut) {
++    if (midiOut && !midiOnly && peak > 0.001) // an instrument that sends notes beside its sound
++        std::printf("%s: %d notes in, %d notes begun out, %d ended\n", argv[2], blocks / 100, notesOut, notesOff);
++    if (midiOnly || (midiOut && peak <= 0.001)) {
+         std::printf("%s: %d notes in, %d notes out, hand-off avg %.0f us, worst %.0f us\n", argv[2], blocks / 100,
                      notesOut, sum / std::max(1, counted), worst);
          return notesOut > 0 ? 0 : 3;
      }
@@ -1087,12 +1338,13 @@ diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/playtest.cpp 
 +    uint32 latency = proc->getLatencySamples();
      component->setActive(false);
 +    if (pitch > 0) std::printf("%s: at %.0f Hz in blocks of %d: pitch %.2f Hz, delay told to the host %u frames\n", argv[2], rate, frames, pitch, latency);
++    if (offline) std::printf("%s: rendered, %d blocks of nothing inside the sound\n", argv[2], holes);
      std::printf("%s: peak %.3f, %d of %d blocks sound, hand-off avg %.0f us, worst %.0f us (block %.0f us)\n",
                  argv[2], peak, sounding, blocks, sum / std::max(1, counted), worst, 1e6 * frames / rate);
      return peak > 0.001 ? 0 : 3;
 diff -ruN -x .macbuild -x .sdk -x *.so a/core/livedevice/vst3/test/viewtest.mm b/core/livedevice/vst3/test/viewtest.mm
---- a/core/livedevice/vst3/test/viewtest.mm	1969-12-31 19:30:00
-+++ b/core/livedevice/vst3/test/viewtest.mm	2026-12-19 12:05:01
+--- a/core/livedevice/vst3/test/viewtest.mm	1970-01-01 01:00:00
++++ b/core/livedevice/vst3/test/viewtest.mm	2026-12-27 12:50:17
 @@ -0,0 +1,297 @@
 +// viewtest: opens a device's window the way a host does and takes a picture
 +// of it (macOS). A validator cannot tell a window that shows the hack's page

@@ -26,7 +26,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -149,8 +151,65 @@ type stripsDoc struct {
 	Module string       `json:"module"`
 	Name   string       `json:"name"`
 	Comps  []stripsComp `json:"comps"`
+	Head   *stripsHead  `json:"head,omitempty"` // the head over the strips, where the instrument has one (stripshead.go)
 	View   []string     `json:"view"`
 	Maker  []string     `json:"maker"` // the maker's view
+	Place  *stripsPlace `json:"place,omitempty"`
+}
+
+// stripsPlace: the colours of an instrument's place (push.theme({place: {name, dark, light}})): five neutral tones each, from the ground
+// to the ink. The page turns Pung's own tones into them as it draws (web/panel.js, placed), unless the player has every
+// instrument in Pung's colours.
+type stripsPlace struct {
+	Name  string   `json:"name"`
+	Dark  []string `json:"dark"`
+	Light []string `json:"light"`
+	// (what Pung draws in its orange, its cyan and so on, in the place's own: pairs, Pung's first)
+	Accents [][2]string `json:"accents,omitempty"`
+}
+
+var placeTone = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// placeFrom: what a theme says of its place, whole and well formed, or nothing
+func placeFrom(o map[string]any) *stripsPlace {
+	m, _ := o["place"].(map[string]any)
+	p := &stripsPlace{}
+	p.Name, _ = m["name"].(string)
+	tones := func(k string) (out []string) {
+		l, _ := m[k].([]any)
+		for _, v := range l {
+			if s, _ := v.(string); placeTone.MatchString(s) {
+				out = append(out, strings.ToLower(s))
+			}
+		}
+		return out
+	}
+	p.Dark, p.Light = tones("dark"), tones("light")
+	if p.Name == "" || len(p.Name) > 24 || len(p.Dark) != 5 || len(p.Light) != 5 {
+		return nil
+	}
+	if a, _ := m["accents"].(map[string]any); len(a) <= 8 {
+		for from, v := range a {
+			if to, _ := v.(string); placeTone.MatchString(from) && placeTone.MatchString(to) {
+				p.Accents = append(p.Accents, [2]string{strings.ToLower(from), strings.ToLower(to)})
+			}
+		}
+		slices.SortFunc(p.Accents, func(x, y [2]string) int { return strings.Compare(x[0], y[0]) })
+	}
+	return p
+}
+
+// placeLook: the instrument's, where its screen file has one
+func (s *overrideSet) placeLook() *stripsPlace {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.themeSpec == nil || s.failed != "" || s.off {
+		return nil
+	}
+	return placeFrom(s.themeSpec)
 }
 
 // stripView: of the player's choice what the instrument has, each once (an update may have taken one away; one that it
@@ -176,6 +235,8 @@ func (h *Host) stripsDocOf(d *device, u *surface) *stripsDoc {
 	}
 	doc := &stripsDoc{OK: true, Module: d.c.module, Name: p.Name, Comps: []stripsComp{}, Maker: []string{}}
 	set := u.ov.get(u.h.modulesDir, p.Module)
+	doc.Head = headOf(set, cm)
+	doc.Place = set.placeLook()
 	for _, c := range stripComps(cm, p.Name) {
 		q := stripsComp{ID: stripID(c.id), Label: c.label}
 		keys := map[string]bool{}

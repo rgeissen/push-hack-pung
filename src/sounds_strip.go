@@ -4,8 +4,8 @@ package main
 //
 // The same browser (its model, its filter, its search, its keys: sounds_view.go, sounds_win.go) laid out for a finger
 // and a pointer: the sources and their banks as lists on cards of their own, the sounds beside them under a search
-// field, what is chosen a plate with Pung's orange at its edge, the sound being heard a plate with the cyan at its
-// edge and its level moving; and a foot that says what is heard, or which sound you have, with the two things to do
+// field, what is chosen a plate with Pung's orange at its edge: of the sounds the one selected, and it alone (the one
+// from before is a row like the others: "Back to ..." names it), its level moving in cyan while it is heard; and a foot that says what is heard, or which sound you have, with the two things to do
 // about it as buttons. A press on a sound hears it when the pointer lets go; a drag scrolls the list it is in. The
 // Push's look is drawSoundsWin's own, untouched (TestTheBrowsersPushLookStays). A sound's tags and COLLECT keep the
 // screens they share with the Push (sounds_view.go, sounds_collview.go).
@@ -575,11 +575,23 @@ func (u *surface) ssLevel() float64 {
 	return 0
 }
 
+// ssRowLook: a sound's row: selected (the cursor on it, or the one heard), or the one the device has while no other is
+// selected: orange; any other plain
+func ssRowLook(selected, have, other bool) (plate bool, ink color.NRGBA) {
+	switch {
+	case selected:
+		return true, csHot
+	case have && !other:
+		return false, csHot
+	}
+	return false, csInk2
+}
+
 func (u *surface) ssSounds(r *opRec) {
 	sb := u.sb
 	rows := sb.rows()
 	cur := sb.cursor[sb.source]
-	if !sb.winSeen {
+	if !sb.winSeen && len(rows) > 0 { // (a folder may still be being read)
 		sb.winSeen = true
 		sb.swShow()
 	}
@@ -599,6 +611,8 @@ func (u *surface) ssSounds(r *opRec) {
 		return
 	}
 	applied, cr := u.ssHearing()
+	hears := applied != nil && (cr == nil || !cr.same(*applied)) // another sound than the one the device has is heard
+	other := hears || !sb.fresh && cur >= 0 && cur < len(rows) && (cr == nil || !cr.same(rows[cur].ref))
 	var under image.Rectangle // (a sound's menu open over the list: what it covers is not drawn)
 	if sb.menu != nil {
 		under = ssMenuBox(sb.menu)
@@ -614,24 +628,21 @@ func (u *surface) ssSounds(r *opRec) {
 				continue
 			}
 			have := cr != nil && cr.same(row.ref)
-			ink := csInk2
+			on := i == cur && (!sb.fresh || !hears && have) // the cursor goes ahead of what is heard; a list just opened has none yet
+			if sb.fresh && hears {
+				on = applied.same(row.ref)
+			}
+			plate, ink := ssRowLook(on, have, other)
 			base := float64(q.Min.Y+q.Max.Y)/2 + 3.9
 			right := float64(q.Max.X) - 8
-			switch {
-			case !have && (i == cur && !sb.fresh || applied != nil && applied.same(row.ref)):
-				r.ssRowAt(q, true, cMod)
-				ink = csInk
-				if applied != nil && applied.same(row.ref) { // it is heard: its level, moving
-					l := u.ssLevel()
-					for k, f := range []float64{0.55, 1, 0.75} {
-						h := 2.2 + 7.8*f*math.Max(0.22, l)
-						r.plate(right-9+float64(k)*3.6, base-h+0.4, 2.1, h, 1, cMod, cMod, csNone)
-					}
-					right -= 17
+			r.ssRowAt(q, plate, colInst)
+			if hears && applied.same(row.ref) { // it is heard: its level, moving
+				l := u.ssLevel()
+				for k, f := range []float64{0.55, 1, 0.75} {
+					h := 2.2 + 7.8*f*math.Max(0.22, l)
+					r.plate(right-9+float64(k)*3.6, base-h+0.4, 2.1, h, 1, cMod, cMod, csNone)
 				}
-			case have: // the one you have
-				r.ssRowAt(q, i == cur, colInst)
-				ink = csHot
+				right -= 17
 			}
 			if row.fav {
 				r.disc(right-2.6, base-3.8, 2.6, colInst)

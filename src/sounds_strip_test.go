@@ -133,3 +133,23 @@ func TestTheBrowsersFootSpeaksOfTheHandsThere(t *testing.T) {
 		t.Errorf("a Mac's foot: %s", mac)
 	}
 }
+
+// Of the sounds in the list one is orange: the one selected. The one from before is a row like the others while another
+// is heard (the owner on his iPad, 2026-12-24: "if I select a new sound the old one still stays orange").
+func TestOneSoundIsOrange(t *testing.T) {
+	for _, c := range []struct {
+		what                  string
+		selected, have, other bool
+		plate                 bool
+		orange                bool
+	}{
+		{"the one selected", true, false, true, true, true},
+		{"the one from before, another selected", false, true, true, false, false},
+		{"the one the device has, nothing else selected", false, true, false, false, true},
+		{"any other", false, false, true, false, false},
+	} {
+		if plate, ink := ssRowLook(c.selected, c.have, c.other); plate != c.plate || (ink == csHot) != c.orange {
+			t.Errorf("%s: plate %v, ink %v", c.what, plate, ink)
+		}
+	}
+}

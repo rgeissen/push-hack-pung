@@ -96,6 +96,7 @@ func (d *device) playPreview(path string) error {
 		}
 	}
 	d.preview.Store(&previewVoice{pcm: pcm})
+	d.wakePump()
 	return nil
 }
 

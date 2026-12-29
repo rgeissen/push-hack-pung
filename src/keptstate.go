@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,8 +27,9 @@ import (
 // state Live's plugin holds for it. The Pung that starts next gives a device
 // the kept state when the plugin hands it that same held state, and only
 //
-//   - while Live is the same process (a Live that restarted loads the Set,
-//     and the Set's state is the truth then), and
+//   - while Live, or whichever program the device is in, is the same process
+//     (a Live that restarted loads the Set, and the Set's state is the truth
+//     then; every other host since 2026-12-27: hostproc.go), and
 //   - in the first moments after the start, when the plugins reconnect (a
 //     Set loaded again later in the same Live means its saved state).
 //
@@ -49,6 +51,9 @@ type keptEntry struct {
 	Key    string `json:"key"`    // stateKey of what Live's plugin holds
 	Module string `json:"module"` // the device's module: a state never crosses modules
 	State  string `json:"state"`  // the device's state when Pung stopped
+	// Host: the program the device was in, by its process (hostproc.go): the state is for a device of that same one. "": from a
+	// Pung before 0.22, or a host that cannot be told; then it is Live's (keptFile.Live), as every one was until then.
+	Host string `json:"host,omitempty"`
 	// Vals: the values of the device's parameters as the host had them (0..1,
 	// by the class's order). Several devices of one module can hold the SAME
 	// state in Live's plugin: every one loaded from the module's own rack and
@@ -90,22 +95,31 @@ func loadKeptStates(dir, live string, now time.Time) *keptStates {
 		return k
 	}
 	var f keptFile
-	if json.Unmarshal(raw, &f) != nil || live == "" || !sameLive(f.Live, live) {
-		return k // another Live (or none known): the Set's states are the truth
+	if json.Unmarshal(raw, &f) != nil {
+		return k
 	}
-	k.entries, k.until, k.live = f.Entries, now.Add(keptWindow), live
+	same := live != "" && sameLive(f.Live, live)
+	for _, e := range f.Entries { // (another Live, another program, or none: the project's states are the truth)
+		if e.Host != "" && hostRuns(e.Host) || e.Host == "" && same {
+			k.entries = append(k.entries, e)
+		}
+	}
+	k.until, k.live = now.Add(keptWindow), live
 	return k
 }
 
+// in: the entry is for a device of that program (one that is not known, on either side, is not held against it)
+func (e *keptEntry) in(host string) bool { return e.Host == "" || host == "" || e.Host == host }
+
 // take: the state kept for a device of module whose plugin holds held, once.
 func (k *keptStates) take(held, module string, now time.Time) (string, bool) {
-	return k.takeNearest(held, module, now, nil)
+	return k.takeNearest(held, module, "", now, nil)
 }
 
 // contested: more than one kept state waits for a device of module whose
 // plugin holds held: which of them a device gets is decided by its values
 // (takeNearest), once the plugin has said them.
-func (k *keptStates) contested(held, module string, now time.Time) bool {
+func (k *keptStates) contested(held, module, host string, now time.Time) bool {
 	if k == nil {
 		return false
 	}
@@ -116,7 +130,7 @@ func (k *keptStates) contested(held, module string, now time.Time) bool {
 	}
 	key, n := stateKey(held), 0
 	for _, e := range k.entries {
-		if e.Key == key && e.Module == module {
+		if e.Key == key && e.Module == module && e.in(host) {
 			n++
 		}
 	}
@@ -143,7 +157,7 @@ func valsApart(a, b []float32) float64 {
 // takeNearest: as take; where several kept states fit, the one whose values
 // are nearest to vals (the device's own, as its plugin sent them); with no
 // values to go by, the first.
-func (k *keptStates) takeNearest(held, module string, now time.Time, vals []float32) (string, bool) {
+func (k *keptStates) takeNearest(held, module, host string, now time.Time, vals []float32) (string, bool) {
 	if k == nil {
 		return "", false
 	}
@@ -156,7 +170,7 @@ func (k *keptStates) takeNearest(held, module string, now time.Time, vals []floa
 	var others []string
 	at, best := -1, 0.0
 	for i, e := range k.entries {
-		if e.Key == key && e.Module == module {
+		if e.Key == key && e.Module == module && e.in(host) {
 			if d := valsApart(e.Vals, vals); at < 0 || d < best {
 				at, best = i, d
 			}
@@ -201,21 +215,32 @@ func (k *keptStates) giveBack(e keptEntry, now time.Time) {
 	k.entries = append(k.entries, e)
 }
 
-// untaken: the kept states no device took, if live is still the Live they
-// were kept for.
+// untaken: the kept states no device took, while the program they were kept
+// for still runs.
 func (k *keptStates) untaken(live string) []keptEntry {
-	if k == nil || live == "" || k.live != live {
+	if k == nil {
 		return nil
 	}
 	k.mu.Lock()
-	defer k.mu.Unlock()
-	return append([]keptEntry(nil), k.entries...)
+	left := append([]keptEntry(nil), k.entries...)
+	same := live != "" && k.live == live
+	k.mu.Unlock()
+	var out []keptEntry
+	for _, e := range left {
+		if e.Host != "" && hostRuns(e.Host) || e.Host == "" && same {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // writeKeptStates files the devices' states for the Pung that starts next.
 func writeKeptStates(dir, live string, entries []keptEntry) error {
 	path := filepath.Join(dir, keptStatesFile)
-	if live == "" || len(entries) == 0 {
+	if live == "" {
+		entries = slices.DeleteFunc(slices.Clone(entries), func(e keptEntry) bool { return e.Host == "" }) // (nobody could say whose)
+	}
+	if len(entries) == 0 {
 		os.Remove(path)
 		return nil
 	}
@@ -268,13 +293,13 @@ func (p *provider) keptEntries(devs []*device, states map[*device]string) (entri
 		if key == "" {
 			key = stateKey("") // Live's plugin holds no state for it (adoptKept)
 		}
-		entries = append(entries, keptEntry{Key: key, Module: d.c.module, State: st, Vals: d.valsNow()})
+		entries = append(entries, keptEntry{Key: key, Module: d.c.module, Host: d.hostID(), State: st, Vals: d.valsNow()})
 	}
 	devices := len(entries)
 	for _, e := range p.kept.untaken(runningLive()) {
 		dup := false
 		for _, c := range entries[:devices] {
-			dup = dup || c.Key == e.Key && c.Module == e.Module
+			dup = dup || c.Key == e.Key && c.Module == e.Module && e.in(c.Host)
 		}
 		if !dup {
 			entries = append(entries, e)
@@ -301,6 +326,9 @@ func (p *provider) armForLiveRestart(within time.Duration) int {
 		}
 	}
 	entries, _ := p.keptEntries(devs, states)
+	for i := range entries {
+		entries[i].Host = "" // (Live is another process then)
+	}
 	p.kept.rearm(entries, time.Now().Add(within))
 	return len(entries)
 }

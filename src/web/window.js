@@ -111,7 +111,7 @@
     let dead = false;
 
     // ---- the picture: the latest frame, at the box's size times the display's density
-    let ops = null, dirty = false, scale = 1;
+    let ops = null, dirty = false, scale = 1, since = 0 /* pictures drawn since the last animation frame */, drawnAt = 0;
     function fit() {
       const w = Math.max(1, widthOf()), dpr = window.devicePixelRatio || 1;
       canvas.style.height = Math.round(w * H / W) + "px";
@@ -132,6 +132,8 @@
         else { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
         R.draw(ctx, ops, scale, W, H);
         stats.drawn++;
+        since++;
+        drawnAt = performance.now();
         stats.ms = performance.now() - t0;
         drawMs.push(stats.ms);
       } catch (e) { failed("draw", e); say("This frame could not be drawn: " + ((e && e.message) || e)); }
@@ -140,7 +142,7 @@
     // never black when it comes to the front)
     const loop = () => {
       if (dead) return;
-      rafs++; draw();
+      rafs++; since = 0; draw();
       if (document.hidden) setTimeout(loop, 250); else requestAnimationFrame(loop);
     };
     // What this page measures of itself, said to Pung every few seconds while something happens: how a
@@ -165,7 +167,8 @@
     // a strip in a page of strips follows the page's look (panel.js, "light"): the same frame, its colours turned
     const lightNow = opts.app ? light : null;
     // (and the faceplates: as their makers drew them, or light too, as the player has it: opts.plates)
-    const lit = () => R.light(lightNow.matches, !!(opts.plates && opts.plates()));
+    // and its place's colours, or Pung's own (opts.place: the instrument's ramp, or nothing)
+    const lit = () => { const a = R.light(lightNow.matches, !!(opts.plates && opts.plates())), b = R.place ? R.place(opts.place ? opts.place() : null) : false; return a || b; };
     const onLight = () => { if (lightNow && lit()) { dirty = true; draw(); } };
     if (lightNow) { lit(); lightNow.addEventListener("change", onLight); }
     const onVis = () => { dirty = true; };
@@ -191,11 +194,15 @@
         if (stats.frames === 1 && opts.first) opts.first();
         if (asked) { lag.push(performance.now() - asked); asked = 0; }
         // drawn now, not at the next animation frame: where those come slowly (a host's window that is
-        // not in front, a computer saving energy) the picture would wait for them
-        draw();
+        // not in front, a computer saving energy) the picture would wait for them. But once between two
+        // animation frames: a page that is slower than Pung's pictures drew each old one in turn and was
+        // seconds behind the hand (2.7 s at 11 frames a second, 2026-12-24); now it skips to the newest
+        if (!since || performance.now() - drawnAt > 100) draw();
         say("");
       });
       es.addEventListener("host", (e) => { if (app) try { tell(JSON.parse(e.data)); } catch (err) { /* not for us */ } });
+      es.addEventListener("card", (e) => { if (opts.card) try { opts.card(JSON.parse(e.data)); } catch (err) { /* no card */ } });
+      es.addEventListener("goto", (e) => { if (opts.goto) try { opts.goto(JSON.parse(e.data)); } catch (err) { /* it stays */ } });
       es.addEventListener("strips", (e) => { if (opts.strips) try { opts.strips(JSON.parse(e.data)); } catch (err) { /* asked for again */ } });
       es.addEventListener("hit", (e) => { try { hit = JSON.parse(e.data); if (!hit.type) typing(false); writing(!!hit.typing); if (opts.held) opts.held(); if (opts.listed) opts.listed(!!hit.sounds); } catch (err) { /* the shape stays */ } });
       es.onerror = () => {
@@ -330,25 +337,32 @@
       return hit.turn.map((t) => q(...t)).concat((hit.grab || []).map((g) => (g.length === 2 ? q(g[0] - 22 / k, g[1] - 22 / k, 44 / k, 44 / k) : q(...g))));
     }
 
+    let still = 0, downX = 0, downY = 0, count = 0, countAt = 0, countX = 0, countY = 0;
+    // (a pointer's own press carries no count where the browser keeps to the letter, detail 0: counted here)
+    const presses = (e) => { const near = e.timeStamp - countAt < 420 && Math.hypot(e.clientX - countX, e.clientY - countY) < (e.pointerType === "touch" ? 24 : 6); count = near ? count + 1 : 1; countAt = e.timeStamp; countX = e.clientX; countY = e.clientY; return Math.max(count, e.detail || 1); };
     bind(canvas, "pointerdown", (e) => {
       // (while the iPad's keyboard is up it stays until the touch is over: gone at once, the panel would slide away under
       // the finger, and a tap on a sound found was read as a drag)
       if (!typingOn && document.activeElement !== field && !(slip && document.activeElement === slip)) canvas.focus();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that cannot be held */ }
-      const where = at(e), rad = reach(e);
+      const where = at(e), rad = reach(e), clicks = presses(e);
       shape(where, rad);
       if (e.pointerType === "touch" && !mine(where, rad)) {
-        tapped = { x: e.clientX, y: e.clientY, say: Object.assign({ e: "down", b: 0, clicks: e.detail || 1, rad }, where, mods(e)) };
+        tapped = { x: e.clientX, y: e.clientY, say: Object.assign({ e: "down", b: 0, clicks, rad }, where, mods(e)) };
         return;
       }
       tapped = null;
       held = true; lastX = e.clientX; lastY = e.clientY;
+      // a finger held still on a strip's control: what moves it, on a card (modhand.go; the other button for a pointer)
+      clearTimeout(still);
+      if (opts.strip && e.pointerType !== "mouse") { downX = e.clientX; downY = e.clientY; still = setTimeout(() => { if (held) put(Object.assign({ e: "hold" }, where, mods(e))); }, 480); }
       if (e.button === 0 && canvas.style.cursor === "grab") canvas.style.cursor = "grabbing";
-      put(Object.assign({ e: "down", b: e.button, clicks: e.detail || 1, rad }, where, mods(e)));
+      put(Object.assign({ e: "down", b: e.button, clicks, rad }, where, mods(e)));
       e.preventDefault();
     });
     bind(canvas, "pointermove", (e) => {
       if (tapped) { if (Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) > 10) tapped.x = 1e9; return; } // (it goes somewhere: no press)
+      if (still && Math.hypot(e.clientX - downX, e.clientY - downY) > 6) { clearTimeout(still); still = 0; }
       const dx = held ? e.clientX - lastX : 0, dy = held ? e.clientY - lastY : 0;
       lastX = e.clientX; lastY = e.clientY;
       if (!held && e.buttons) return;
@@ -364,6 +378,7 @@
         else if (e.type !== "pointerup") tapped = null;
         return;
       }
+      clearTimeout(still); still = 0;
       if (!held) return;
       held = false;
       if (e.pointerType === "touch" && e.type === "pointerup") {

@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -189,18 +188,7 @@ func (n *network) signedPack() ([]byte, []byte, error) {
 	if n.h == nil || n.h.mods == nil {
 		return nil, nil, errors.New("no modules here")
 	}
-	raw, err := os.ReadFile(n.h.mods.path("pack.json"))
-	if err != nil {
-		return nil, nil, err
-	}
-	sig, err := os.ReadFile(n.h.mods.path("pack.json.sig"))
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := verifyPack(raw, sig); err != nil {
-		return nil, nil, err
-	}
-	return raw, sig, nil
+	return n.h.mods.packHere()
 }
 
 func (n *network) signedPackDoc() *catalogDoc {
@@ -272,14 +260,9 @@ func (n *network) takePack(raw, sig []byte, from string) error {
 	if mm == nil {
 		return errors.New("no modules here")
 	}
-	if mine := n.signedPackDoc(); mine != nil && !packNewer(doc.GeneratedAt, mine.GeneratedAt) {
-		return nil // (not newer: nothing to do)
-	}
-	if err := writeFileAtomic(mm.path("pack.json"), raw); err != nil {
-		return fmt.Errorf("keeping the pack: %w", err)
-	}
-	if err := writeFileAtomic(mm.path("pack.json.sig"), sig); err != nil {
-		return fmt.Errorf("keeping the pack's signature: %w", err)
+	kept, err := mm.keepPack(raw, sig, doc.GeneratedAt)
+	if err != nil || !kept { // (not newer than the one here: nothing to do)
+		return err
 	}
 	log.Printf("network: a newer pack (%s) came from %s", doc.GeneratedAt, from)
 	n.helloChanged() // (the members hear which pack this deployment holds now)

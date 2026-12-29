@@ -404,7 +404,9 @@ func fileStem(name string) string {
 		}
 		b.WriteRune(r)
 	}
-	if s := strings.TrimSpace(b.String()); s != "" {
+	// (never a dot first: such a file is hidden, and the sound was saved and gone. A DX7 voice called ".cP 9", 2026-12-28.
+	// Its name, inside the file, keeps it)
+	if s := strings.TrimSpace(strings.TrimLeft(b.String(), ". \t")); s != "" {
 		return s
 	}
 	return "Preset"

@@ -537,6 +537,15 @@ gave both controls back as changed, and "Take them in" on the Modules page (Plai
 restarted, Live untouched) left the playing device with its edit. The host test had not shown it: a host
 that holds no state for a device never asks Pung to choose.
 
+**A device's sound across a restart of Pung, in every host** (2026-12-27; `src/hostproc.go`, `src/keptstate.go`). Pung files each
+device's whole state for its next start, for as long as the program the device is in runs. That was Live alone, known by its name:
+in REAPER, Bitwig, Logic and every other host a Pung that started anew (an update, a crash) gave a device what its project had
+last saved, and what was changed since was gone. The device layer now says which process is at the other end of a device's
+connection (`HostSetter`, `macos/patches/core-darwin.patch`; Linux and Windows have it through the same patch), and a state is
+filed for that process. A program started again gets its project's own sounds. On a Push the layer is upstream's, which does not
+say it, and Live is the only host: as before. Held by `TestStatesAreKeptForEveryHost`; tried in REAPER 7 with Vivace and MrSample
+(another preset, a control, another sample after the project was saved; Pung ended and killed; the project opened again).
+
 That last part was a fault before: **a device's window loaded its page once**, with the device's number in
 the address, and Pung numbers anew when it starts. A window stayed white until it was closed and opened.
 The window now asks the plugin for its page's address twice a second and loads it when it has changed;
@@ -814,3 +823,21 @@ present on the Mac. **Seen once, 2026-11-28**, with the Set's file copied from t
 contract Braids with the Arpeggiator, a hand-set Attack and three automations opened in Live on this Mac
 under the same identity, at the same numbers, with its state as saved (`docs/SET-CONTRACT.md`, "A Set crossed").
 Not seen: the drag from Push's entry in Live's browser itself, and the automation playing here.
+
+## An instrument that sends notes
+
+A module may say `"notes_out": true` in its `module.json` capabilities (`src/notesout.go`). Its device then has an event
+output beside its audio in every VST3 host, and what the module sends with `midi_send_external` (its sequencer's or
+arpeggiator's notes) goes out there, on the channels it was sent on, at the start of the block it was made in. Every other
+instrument's class is written exactly as before: an output added to one would make it another device in the Sets it is saved
+in. The word an older module may carry, `midi_out`, means nothing here. The Audio Unit and a Push's plugin (core's own
+build, which has no such field) send nothing yet; the Rack has nowhere to send them.
+
+## While the host renders a file
+
+A block has a deadline only while somebody listens. When a host renders (VST3's offline mode) the plugin waits for a block as
+long as it takes, up to ten seconds, and Pung waits for a device that is held; until 2026-12-26 both gave up after half a
+block, as when playing, and each block given up on was a hole in the exported file (measured with Pung halted for 50 ms eight
+times: 268 blocks of silence before, none now). A module that says `"knows_offline": true` in its capabilities is told:
+`offline` is set to 1, and to 0 when it plays again (`src/notesout.go`, `rtloop.c`). A Push's plugin is core's own build and
+does not have this yet.

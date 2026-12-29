@@ -220,8 +220,9 @@ type modMgr struct {
 	// round and a pack a member handed over - would otherwise end in whichever finished last,
 	// the older reading included, and that one stood for catalogTTL (2026-12-02).
 	packMu     sync.Mutex
-	ui         uiState    // the interfaces the catalog brings (catalogui.go)
-	drawn      drawnState // the pictures drawn here (screendraw.go)
+	packFiles  sync.RWMutex // the kept pack and its signature are read and written as one (modpack.go)
+	ui         uiState      // the interfaces the catalog brings (catalogui.go)
+	drawn      drawnState   // the pictures drawn here (screendraw.go)
 	cat        *catalogDoc
 	catURL     string
 	catFetched time.Time // when the copy in cat was fetched

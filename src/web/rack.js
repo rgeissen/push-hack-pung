@@ -120,6 +120,7 @@
     const r = S.r;
     if (!r || !r.possible) return;
     $("rk-on").checked = !!r.on;
+    for (const [id, w, s] of [["rk-undo", "Undo", r.undo], ["rk-redo", "Redo", r.redo]]) { const b = $(id); b.disabled = !s; b.title = w + (s ? " " + s : ""); b.setAttribute("aria-label", b.title); }
     $("rk-state").textContent = r.on ? (r.resting ? "resting · wakes on the next note" : "playing") : "off";
     $("rk-state").className = "kicker " + (r.on ? "ok" : "");
     const n = (r.chains || []).length;
@@ -593,7 +594,7 @@
       css.rel = "stylesheet"; css.href = "/strips.css";
       const seen = new Promise((ok) => { css.onload = css.onerror = ok; });
       document.head.prepend(css); // (before the page's own: the Rack dresses the strips in its colours, app.css)
-      loading = Promise.all([one("/panel.js").then(() => one("/window.js")).then(() => one("/compartments.js")).then(() => one("/strips.js")), seen]);
+      loading = Promise.all([one("/panel.js").then(() => one("/window.js")).then(() => one("/compartments.js")).then(() => one("/moves.js")).then(() => one("/strips.js")), seen]);
       loading.catch(() => { loading = null; });
     }
     return loading;
@@ -628,10 +629,11 @@
       if (stripsOf !== n) return; // (another device meanwhile)
       const root = $("rk-strips"), dev = { n: d.n, name: d.name, module: d.module };
       root.replaceChildren();
-      strips = window.PungStrips.mount({ root, device: dev, faces, plates: window.PungStrips.platesKept(), sounds: !!S.sounds,
+      strips = window.PungStrips.mount({ root, device: dev, faces, plates: window.PungStrips.platesKept(), places: window.PungStrips.placesKept(), sounds: !!S.sounds, undoKeys: false,
         sounded: (on) => { if (S.sounds !== on) { S.sounds = on; if (S.r) render(); } }, say: (t) => { if (t) toast(t, true); } });
     }).catch((e) => toast("The panel could not be drawn: " + ((e && e.message) || e), true));
   }
+  window.addEventListener("pung:places", (e) => { if (strips) strips.places(e.detail.own); });
   window.addEventListener("pung:plates", (e) => { if (strips) strips.faceplates(e.detail.light); });
 
   // for the program around the page (macos/app/main.m, windows/app/main.cpp): the slot of the device chosen, for a window of its own
@@ -916,6 +918,21 @@
     keys.addEventListener("pointerup", letGo);
     keys.addEventListener("pointercancel", letGo);
     keys.addEventListener("pointerleave", (e) => { if (held && !S.kbHold && e.pointerType === "mouse") { /* kept: the capture follows */ } });
+    // one step back in the rack itself, or forward (the arrows); the last thing done, whatever it was (the key: rackundo.go)
+    const step = async (redo, last) => {
+      const v = await post("/api/rack/undo", { redo, last });
+      if (!v || v.ok === false) { toast((v && v.error) || "That did not work.", true); return; }
+      S.r = v.rack; S.gen = v.rack.gen === undefined ? S.gen : v.rack.gen; render();
+      toast(v.took ? (redo ? "Done again: " : "Taken back: ") + v.took : redo ? "Nothing to do again." : "Nothing to take back.");
+    };
+    $("rk-undo").onclick = () => step(false, false);
+    $("rk-redo").onclick = () => step(true, false);
+    addEventListener("keydown", (e) => {
+      if (document.body.dataset.view !== "rack" || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase(), t = e.target || {};
+      if (k !== "z" && !(k === "y" && e.ctrlKey) || (/^(INPUT|TEXTAREA)$/.test(t.tagName || "") && !/^(range|checkbox)$/.test(t.type || ""))) return;
+      e.preventDefault(); step(k === "y" || e.shiftKey, true);
+    });
     $("rk-panic").onclick = async () => { S.kbDown.clear(); drawKeys(); await post("/api/rack/panic"); toast("Every note off."); };
     $("rk-on").onchange = async (e) => {
       const on = e.target.checked;

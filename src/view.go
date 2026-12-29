@@ -21,10 +21,18 @@ func rgb(r, g, b uint8) color.NRGBA { return color.NRGBA{r, g, b, 255} }
 
 // drawChain: the upper row, the 8 parameter cells, the lower row.
 func (u *surface) drawChain(img *image.NRGBA, peak float64) {
-	u.stripHome()          // (a strip's view stays in its compartment: strips.go)
+	u.stripHome() // (a strip's view stays in its compartment: strips.go)
+	u.soundGlance()
 	u.rowDrawn = [8]bool{} // (which columns show a switch, a list or a stepper this frame: rowelems.go)
 	sc := slotColor(u.slot)
 	p, cm, b := u.currentBank()
+	if r := recOf(img); u.hw.on && r != nil && u.hwWaits(r, p) {
+		if !u.open {
+			u.hwDevices(r, peak, p)
+			u.hwTracks(r)
+		}
+		return // (pushviews.go)
+	}
 	// A device its host asked for that the governor makes wait (devices.go, heldBack): Live has it on the
 	// track and Pung has no device behind it yet. The screen says so and why, before anything else is drawn:
 	// an instrument's own panel is drawn from what the instrument says of itself, device or not, and showed
@@ -68,7 +76,17 @@ func (u *surface) drawChain(img *image.NRGBA, peak float64) {
 		}
 		u.assignLeave() // the module no longer answers its map: back to the segment, never a blank screen
 	}
-	if stripOf(img) && u.drawStrip(img, p, cm, b, ls) {
+	if u.hw.on {
+		if u.drawHW(img, p, cm, b, ls, peak) {
+			return // the Push's own display in the new look (pushlook.go)
+		}
+		if r := recOf(img); r != nil {
+			u.hwNothing(r, p, cm)
+			u.hwDevices(r, peak, p)
+			u.hwTracks(r)
+			return
+		}
+	} else if stripOf(img) && u.drawStrip(img, p, cm, b, ls) {
 		return // a device's window as a strip (strip.go)
 	}
 	defer u.ownFrame(img, p, b, sc)()
@@ -873,6 +891,7 @@ func (u *surface) ovValues(p position, cm *compMeta, keys []string) map[string]o
 	})
 	withMod(vals, cm, u.modNow)
 	u.withRanges(vals, cm) // (how far Pung's own modulation takes each: modrange.go)
+	u.withReach(vals, cm)  // (how far the instrument's does, and where its voices are: modhand.go)
 	return vals
 }
 
@@ -928,9 +947,10 @@ func (u *surface) takeoverComp(p position, b *bank) *ovCompartment {
 }
 
 func (u *surface) drawTakeover(img *image.NRGBA, p position, cm *compMeta, b *bank, sc color.NRGBA) bool {
-	// a module's full-panel screen belongs to the OPEN device: at chain level
-	// the rows are Push's (devices, tracks) and the page shows as knobs
-	if cm == nil || b == nil || !u.open || p.Module == "" {
+	// in the Push's own look a module's full-panel screen belongs to the OPEN device: at chain level the rows are Push's
+	// (devices, tracks) and the page shows as knobs. In the new look the panel stays and only the rows change (the owner,
+	// 2026-12-28: "if i press the top left button i don't want to go to pung default mode - i just want to see the track buttons")
+	if cm == nil || b == nil || !u.open && !u.hw.on || p.Module == "" {
 		return false
 	}
 	set := u.ov.get(u.h.modulesDir, p.Module)

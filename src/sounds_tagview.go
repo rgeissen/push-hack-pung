@@ -144,7 +144,11 @@ func (sb *sbState) tagRows(rows []sbRow) {
 			r.tagged = user[r.ref.Name]
 		case "factory":
 			k := factoryTagKey(r.ref.Bank, r.ref.Index)
-			r.tagged = soundTags(r.name, module, v.FactoryTags[k], nil, v.FactoryNot[k])
+			var told []string
+			if v.told != nil {
+				told = v.told(r.ref.Bank, r.ref.Index)
+			}
+			r.tagged = soundTags(r.name, module, v.FactoryTags[k], told, v.FactoryNot[k])
 		case "network":
 			r.tagged = soundTags(r.name, module, nil, net[r.ref.Name], nil)
 		}
@@ -168,9 +172,9 @@ func rowHas(r sbRow, tag string, people bool) bool {
 func rowIsSource(r sbRow, src string) bool {
 	switch src {
 	case "Source|Factory":
-		return r.ref.Source == "factory"
+		return r.ref.Source == "factory" && !r.yours
 	case "Source|User":
-		return r.ref.Source == "user"
+		return r.ref.Source == "user" || r.yours
 	case "Source|Network":
 		return r.ref.Source == "network"
 	case "Source|Collections": // in any collection, Favourites among them
@@ -250,12 +254,17 @@ func (sb *sbState) combinedRows() []sbRow {
 	for _, r := range sb.m.v.Recent {
 		recent[refKey(r)] = true
 	}
-	var out []sbRow
+	var out, folders []sbRow
+	ubank := sb.ubank
+	defer func() { sb.ubank = ubank }()
+	sb.ubank = ubankAll
 	for _, s := range []int{srcFactory, srcUser, srcNetwork} {
 		sb.source = s
 		rows := sb.buildRows()
 		if s == srcFactory {
-			rows = sb.everyBank(rows)
+			rows, folders = sb.apart(sb.everyBank(rows))
+		} else if s == srcUser {
+			rows = append(rows, folders...)
 		}
 		for _, r := range rows {
 			if r.ref.Source == "network" && r.tag == "HERE" {

@@ -256,6 +256,17 @@ that means here, in the order it was decided in the mockup:
 - **Nothing new to learn.** It is Pung's page, its bar, its type, its colours, light and dark; and an
   instrument is edited in the panel that already exists, whether it is in the rack or in a window.
 
+### A silent device is not asked for sound
+
+A chain that is silent used to cost what it costs playing: an instrument from another source computes silence at about 1.5 %
+of a core, a reverb more. An instrument that has been silent for ten seconds, and an effect that has had silence in and out
+for twenty (in a chain or on the master), is not rendered but for one block every half second; a key, a sound coming in or a
+turned control wakes it in the same block (`rack_rt.c`, `rackrests.go`). Only what was checked rests: `scripts/rest-check.c`
+(instruments) and `scripts/fx-rest-check.c` with its `.py` (effects) play a chord, let it rest exactly so, and compare the
+next chord with one that never rested; 49 instruments and 28 effects are the same. What keeps the sound to play it again (a
+looper, a granulator, a freeze) never rests: silence has to go through it. `TestTheRackRestsASilentEffect` holds the rule with
+real modules (the second chord differs from a rack that never rests by 79 dB less than its own level).
+
 ### The rest: a quiet rack gives its audio device back (0.13.2)
 
 A rack that was on kept its audio device running for good, playing silence; macOS then held the Mac awake, and
@@ -523,3 +534,24 @@ owner's PC on 2026-12-04, through its only output, "Remote Audio" (the PC is use
 a real MIDI keyboard (the logic is held by the stand-in, the WinMM calls themselves are not); a device
 unplugged while it plays (the path is written, not walked); a device that mixes in integers (only the
 forced path).
+
+## Undo in the Rack (2026-12-24)
+
+Every change of the Rack itself is a step (`src/rackundo.go`): chains and devices added, removed, moved, copied, switched off, a
+chain's name, zone, channel and level, the master, the tempo, a rack opened or emptied. A step back puts the rack's shape
+in place again: a device that still stands plays on untouched, one that was removed is made again from the state it held as it went, with its
+sound's name and its own steps (`src/undo.go`). Sixty steps, for as long as Pung runs. `POST /api/rack/undo {"redo", "last"}`; `last`: the
+last thing done anywhere in the rack, a device's sound too (the keyboard's Cmd Z).
+
+## The keyboard, finger by finger (2026-12-27, `src/rackkeys.go`)
+
+`POST /api/rack/keys` `{hand, chain, mpe, range, ev: [{f, note, vel, on} | {f, bend} | {f, off}]}` follows fingers in the order they moved; bends are in
+semitones. `{hand, lift: true}` lets a hand's keys go. `POST /api/rack/keys/expression` `{chain, mpe?}` answers how the chain's instrument hears a single
+finger (`on`, `off`, `none`; `range`: its `note_bend`) and turns its own MPE switch (`mpe_enabled`, `mpe`, or the family's `midi_channels`). Pung gives
+each finger a member channel (2 to 15) at that range or 48 semitones, or folds them at 2.
+**Pung keeps the notes, not the instrument and not the app**: `hold` (`off`, `on`: until pressed again, `one`: until another key, `next`: until something
+new is played with no finger down) and `sustain` are the hand's, so a note is let go when the hand is (`lift`), whatever happened to its screen. `wheel: {bend, mod}` is for
+every note. **A slide or a pressure is always heard**: `/keys/expression` with `slide` and `press` asks whether the sound does something of its own with them
+(a route of its matrix, a control such as `at_cut` above nothing: `soundUses`); where it does not, Pung shapes what comes out of the instrument (`src/racktone.h`: a shelf from
+1 kHz, 11 dB up, 15 down; pressure 5 dB louder and brighter). It is one value for the whole sound, the newest finger's; at rest it touches no sample, and nothing of it is saved. The iPad's keys use all of it (`ios/shared/Rack/RackPlayKeys.swift`, site `docs/KEYBOARD.md`): nothing goes into them that is already in the synth (the owner,
+2026-12-27). The strength of a strike comes from the iPad's motion sensor (`KeyStrike`), which a simulator does not have.

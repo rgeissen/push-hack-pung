@@ -20,6 +20,8 @@ final class RackUITests: XCTestCase {
         if name.contains("FirstStart") { app.launchArguments += ["-pung-ride-first"] }
         if name.contains("OpensTheWelcome") { app.launchArguments += ["-pung-ride-hold"] }   // (its last picture stands long enough to be asked about on a busy Mac)
         if name.contains("AnUpdate") { app.launchArguments += ["-pung-ride-update", "-pung-ride-hold"] }
+        if name.contains("LearnATouch") { app.launchArguments += ["-pung-uitest-strike"] }
+        if name.contains("Dark") { app.launchArguments += ["-pung-look", "dark"] }
         if name.contains("Light") { app.launchArguments += ["-pung-look", "light"] }
         XCUIDevice.shared.orientation = .portrait   // (whatever an earlier run left: a turned simulator draws half a window)
         app.launch()
@@ -581,6 +583,56 @@ final class RackUITests: XCTestCase {
         shot("8 the decay corner dragged")
         XCTAssertGreaterThan(apart(env0, crop(790, 20, 166, 84)), 0.01, "a drag on the envelope's corner did not move it")
         XCTAssertEqual(panel.frame.minY, view.minY, accuracy: 1, "a drag on the panel moved the view around it")
+    }
+
+    /// an effect taken out of a chain by its box (hold it, Remove) comes back by the Rack's own arrow, goes again by the
+    /// other, and comes back again; one just added goes the same way (the owner, build 30: "I removed an effect and undo
+    /// didn't return it")
+    func testARemovedEffectComesBackByUndo() throws {
+        let newChain = app.buttons["New chain"]
+        XCTAssertTrue(newChain.waitForExistence(timeout: 180), "the Rack never came up (Pung starting)")
+        func pick(_ name: String, _ id: String) {
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 20), "no add sheet")
+            search.tap(); search.typeText(name)
+            let it = app.descendants(matching: .any)["rack.add.\(id)"].firstMatch
+            XCTAssertTrue(it.waitForExistence(timeout: 20), "\(name) is not offered")
+            it.tap()
+        }
+        newChain.tap(); pick("Braids", "braids")
+        let add = app.buttons["Add an Audio FX"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 90), "not in the new chain")
+        add.tap(); pick("Ducker", "ducker")
+        let ducker = app.descendants(matching: .any)["rack.device.ducker"].firstMatch
+        XCTAssertTrue(ducker.waitForExistence(timeout: 30), "no Ducker in the chain")
+        let undo = app.buttons["rack.undo"].firstMatch, redo = app.buttons["rack.redo"].firstMatch
+        XCTAssertTrue(until { undo.exists && undo.label == "Undo Add Ducker" }, "the arrow says \(undo.label)")
+        ducker.press(forDuration: 1.2)
+        let remove = app.buttons["Remove"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 10), "no Remove in the box's menu")
+        remove.tap()
+        XCTAssertTrue(until(20) { !ducker.exists }, "Ducker is still there")
+        XCTAssertTrue(until { undo.label == "Undo Remove Ducker" && undo.isEnabled }, "the arrow says \(undo.label)")
+        shot("undo 1 the effect removed")
+        undo.tap()
+        XCTAssertTrue(ducker.waitForExistence(timeout: 20), "Undo did not bring the effect back")
+        shot("undo 2 the effect back")
+        if redo.exists {   // two arrows where the bar is wide; else the way forward is held under the one
+            XCTAssertTrue(until { redo.label == "Redo Remove Ducker" && redo.isEnabled }, "the other arrow says \(redo.label)")
+            redo.tap()
+        } else {
+            undo.press(forDuration: 1.2)
+            let again = app.buttons["Redo Remove Ducker"].firstMatch
+            XCTAssertTrue(again.waitForExistence(timeout: 10), "no Redo under the arrow held")
+            shot("undo 3 the way forward, held")
+            again.tap()
+        }
+        XCTAssertTrue(until(20) { !ducker.exists }, "Redo did not take it out again")
+        undo.tap()
+        XCTAssertTrue(ducker.waitForExistence(timeout: 20), "Undo did not bring it back again")
+        XCTAssertTrue(until { undo.label == "Undo Add Ducker" }, "the arrow says \(undo.label)")
+        undo.tap()
+        XCTAssertTrue(until(20) { !ducker.exists }, "Undo did not take back that it was added")
     }
 
     /// the list of chains open (its rows), or folded (its tiles)
@@ -1497,6 +1549,299 @@ final class RackUITests: XCTestCase {
         app.buttons["section.fold"].tap()
         XCTAssertTrue(pick.waitForExistence(timeout: 5) && pick.isHittable, "Appearance is gone from the folded rail")
         app.buttons["section.fold"].tap()
+    }
+
+    /// the keys as an instrument (site/docs/KEYBOARD.md): pulled up, moved and widened by the range bar; louder further
+    /// down; held and sustained by Pung and let go again, so that nothing hangs; a finger that glides and slides by itself
+    func testTheKeysAreAnInstrument() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Amino"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        let any = app.descendants(matching: .any)
+        let keys = any["rack.playkeys"].firstMatch, range = any["rack.playkeys.range"].firstMatch, handle = any["rack.playkeys.height"].firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 10))
+        func at(_ e: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { e.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func value(_ e: XCUIElement) -> String { e.value as? String ?? "" }
+        let said = app.staticTexts["rack.playkeys.said"]
+        func loudness() -> Int { Int(said.label.components(separatedBy: CharacterSet(charactersIn: " \n")).dropFirst().first ?? "") ?? -1 }
+        shot("keys: as they come"); try audit("the keys"); barIsWhole(app, in: app.windows.firstMatch.frame, "upright")
+        XCTAssertTrue(value(range) == "C3 to C4" || keys.frame.width > 700, "upright the keys begin with an octave: \(value(range))")
+
+        // size
+        let h0 = keys.frame.height
+        at(handle, 0.5, 0.5).press(forDuration: 0.1, thenDragTo: at(handle, 0.5, 0.5).withOffset(CGVector(dx: 0, dy: -180)))
+        XCTAssertTrue(until(4) { keys.frame.height > h0 + 120 }, "pulled up, the keys are \(keys.frame.height) high, before \(h0)")
+        print("keys: height \(h0) to \(keys.frame.height)")
+
+        // range: the middle moves it, the right end makes the keys wider
+        let r0 = value(range), f = range.frame
+        if f.width > 0, r0 == "C3 to C4" { // (as a new player has it: the 24th white key of 52, and seven more)
+            at(range, 27 / 52, 0.5).press(forDuration: 0.1, thenDragTo: at(range, 34 / 52, 0.5))
+            XCTAssertTrue(until(4) { value(range) == "C4 to C5" }, "its middle drawn an octave on: \(value(range))")
+            at(range, 38.4 / 52, 0.5).press(forDuration: 0.1, thenDragTo: at(range, 35.4 / 52, 0.5))
+            XCTAssertTrue(until(4) { value(range) == "C4 to G4" }, "its end drawn in by three keys: \(value(range))")
+            shot("keys: wider")
+            at(range, 0.2, 0.5).tap(); XCTAssertTrue(until(4) { value(range) == "B0 to F1" }, "a tap elsewhere: \(value(range))")
+        }
+        let r1 = value(range)
+        print("keys: \(r0), then \(r1), bar \(f)")
+
+        // loudness by place (the simulator keeps what a run before chose)
+        func ask(_ taps: [String]) {
+            app.buttons["rack.playkeys.settings"].tap(); XCTAssertTrue(app.buttons["Place"].waitForExistence(timeout: 5))
+            taps.forEach { t in app.buttons.matching(NSPredicate(format: "label == %@", t)).allElementsBoundByIndex.last?.tap() }
+        }
+        func answered() { at(app.windows.firstMatch, 0.5, 0.12).tap(); _ = until(4) { !app.buttons["Place"].exists } }
+        ask(["Place", "Keys"])
+        for n in ["slide", "press"] { let t = app.switches["rack.playkeys." + n]; if t.value as? String == "1" { t.switches.firstMatch.tap() } }
+        answered()
+        at(keys, 0.05, 0.7).press(forDuration: 0.2); let soft = loudness()
+        at(keys, 0.05, 0.97).press(forDuration: 0.2); let hard = loudness()
+        print("keys: loudness \(soft) and \(hard)")
+        XCTAssertTrue(soft > 0 && hard > soft + 10, "further down is not louder: \(soft), \(hard)")
+        XCTAssertTrue(until(5) { value(keys).isEmpty }, "a key let go still sounds: \(value(keys))")
+
+        // hold until the next chord
+        let hold = any["rack.playkeys.hold"].firstMatch
+        hold.tap(); XCTAssertTrue(until(4) { value(hold) == "Until the next chord" }, "Hold says \(value(hold))")
+        at(keys, 0.05, 0.9).press(forDuration: 0.2)
+        XCTAssertTrue(until(5) { value(keys).hasPrefix("Sounding") }, "Hold does not hold"); let one = value(keys); sleep(1)
+        XCTAssertEqual(value(keys), one)
+        at(keys, 0.95, 0.9).press(forDuration: 0.2)
+        XCTAssertTrue(until(5) { !value(keys).isEmpty && value(keys) != one && value(keys).components(separatedBy: " ").count == 2 }, "the next key left the last one sounding: \(value(keys))")
+        shot("keys: held")
+        // held for this: the instrument opened and the keys folded, the chord goes on, and Hold still says so
+        let kept = value(keys), views = app.segmentedControls.containing(.button, identifier: "Keys").firstMatch
+        views.buttons["Chain"].tap(); XCTAssertTrue(keys.waitForExistence(timeout: 5)); sleep(1)
+        XCTAssertEqual(value(keys), kept, "the chord ends as its instrument is opened"); shot("keys: held, its instrument open")
+        app.buttons["rack.playkeys.toggle"].tap(); XCTAssertTrue(until(4) { !keys.exists }); sleep(1)
+        app.buttons["rack.playkeys.toggle"].tap(); XCTAssertTrue(keys.waitForExistence(timeout: 5))
+        XCTAssertTrue(until(4) { value(keys) == kept }, "the chord ends as the keys are folded: \(value(keys))"); XCTAssertEqual(value(hold), "Until the next chord")
+        views.buttons["Rack"].tap(); XCTAssertTrue(keys.waitForExistence(timeout: 5)); sleep(1)
+        hold.tap(); XCTAssertTrue(until(5) { value(keys).isEmpty }, "Hold switched off leaves \(value(keys))")
+
+        // sustain, locked by a draw to the right
+        let sus = any["rack.playkeys.sustain"].firstMatch
+        at(sus, 0.5, 0.5).press(forDuration: 0.1, thenDragTo: at(sus, 1.4, 0.5))
+        XCTAssertTrue(until(4) { value(sus) == "On" }, "Sustain is not kept")
+        at(keys, 0.3, 0.9).press(forDuration: 0.2); at(keys, 0.6, 0.9).press(forDuration: 0.2)
+        XCTAssertTrue(until(5) { value(keys).components(separatedBy: " ").count == 3 }, "the pedal keeps \(value(keys))")
+        sus.tap(); XCTAssertTrue(until(5) { value(keys).isEmpty && value(sus) == "Off" }, "the pedal up leaves \(value(keys))")
+
+        // the wheels
+        let mod = any["rack.playkeys.mod"].firstMatch, bend = any["rack.playkeys.bend"].firstMatch
+        at(mod, 0.5, 0.8).press(forDuration: 0.1, thenDragTo: at(mod, 0.5, 0.4)); XCTAssertTrue(Int(value(mod)) ?? 0 > 20, "Mod stays at \(value(mod))")
+        at(bend, 0.5, 0.5).press(forDuration: 0.1, thenDragTo: at(bend, 0.5, 0.2)); XCTAssertEqual(value(bend), "0", "Bend does not spring back")
+
+        // the finger's own: glide and slide
+        ask(["Glide"])
+        app.switches["rack.playkeys.slide"].switches.firstMatch.tap(); app.switches["rack.playkeys.press"].switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'it turns brighter and darker'")).firstMatch.waitForExistence(timeout: 8) || app.switches.matching(NSPredicate(format: "label CONTAINS 'it turns brighter and darker'")).firstMatch.exists, "slide does not say what it does with this sound")
+        shot("keys: how they play"); try audit("how the keys play")
+        answered()
+        XCTAssertTrue(until(10) { said.label == "Every finger by itself" }, "Amino reads MPE and the keyboard says: \(said.label)")
+        at(keys, 0.2, 0.9).press(forDuration: 0.3, thenDragTo: at(keys, 0.5, 0.4), withVelocity: 200, thenHoldForDuration: 0.6)
+        print("keys: \(said.label)")
+        XCTAssertTrue(said.label.hasPrefix("Slide ") && loudness() > 100, "a finger drawn up its key: \(said.label)")
+        XCTAssertTrue(until(5) { value(keys).isEmpty }, "hangs: \(value(keys))")
+        shot("keys: slid"); try audit("the keys, pulled up")
+
+        // the whole screen, and back
+        at(handle, 0.5, 0.5).doubleTap(); XCTAssertTrue(until(4) { keys.frame.height > h0 * 2 }, "not the whole screen: \(keys.frame.height)")
+        shot("keys: the whole screen")
+        at(handle, 0.5, 0.5).doubleTap(); XCTAssertTrue(until(4) { keys.frame.height < h0 + 40 }, "it does not come back: \(keys.frame.height)")
+    }
+
+    /// the strike learns its player: offered over the keys the first time, stroke by stroke, and never again once it knows
+    /// (a simulator has no motion sensor: the app pretends five soft strokes and hard ones after them)
+    func testTheKeysLearnATouch() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        let any = app.descendants(matching: .any), keys = any["rack.playkeys"].firstMatch, says = app.staticTexts["rack.playkeys.lesson.says"], said = app.staticTexts["rack.playkeys.said"]
+        XCTAssertTrue(keys.waitForExistence(timeout: 10)); XCTAssertTrue(says.waitForExistence(timeout: 5), "it does not offer to learn")
+        shot("lesson: offered"); try audit("the lesson, offered")
+        func strike(_ n: Int) { for _ in 0..<n { keys.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.9)).press(forDuration: 0.1) } }
+        app.buttons["Learn my touch"].tap(); XCTAssertTrue(until(3) { says.label == "Strike any key softly" }, says.label)
+        strike(5); XCTAssertTrue(until(3) { says.label == "Now strike hard" }, says.label); shot("lesson: half way")
+        strike(4); XCTAssertEqual(says.label, "Now strike hard"); strike(1)
+        XCTAssertTrue(until(3) { says.label == "Learned" }, says.label)
+        XCTAssertTrue(until(8) { !says.exists }, "the lesson stays"); strike(1)
+        XCTAssertTrue(until(3) { said.label == "Loudness 120" }, "its hard stroke is loud: \(said.label)")
+        // it knows: folded and shown again it does not ask, and the settings offer to learn anew
+        app.buttons["rack.playkeys.toggle"].tap(); sleep(1); app.buttons["rack.playkeys.toggle"].tap(); XCTAssertTrue(keys.waitForExistence(timeout: 5)); sleep(1)
+        XCTAssertFalse(says.exists, "it asks again")
+        app.buttons["rack.playkeys.settings"].tap(); XCTAssertTrue(app.buttons["Strike"].waitForExistence(timeout: 5)); sleep(1); shot("lesson: the settings"); try audit("the settings with strike")
+        app.buttons["Learn my touch again"].tap(); XCTAssertTrue(until(4) { says.exists && says.label == "Strike any key softly" }, "it does not learn anew")
+        app.buttons["Stop"].tap(); XCTAssertTrue(until(4) { !says.exists })
+    }
+
+    /// the keys and a scale: a wrong key plays the nearest right one; only the scale's keys, wider; the scale changed by touching
+    /// keys; the notes named as one writes them. (As a new player has them: C3 to C4, upright; C minor is the first scale)
+    func testTheKeysKnowAScale() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        let any = app.descendants(matching: .any)
+        let keys = any["rack.playkeys"].firstMatch, pill = app.buttons["rack.playkeys.scale"], hold = any["rack.playkeys.hold"].firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 10))
+        func at(_ e: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { e.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func value(_ e: XCUIElement) -> String { e.value as? String ?? "" }
+        let tones = app.staticTexts["rack.playkeys.tones"]
+        func open() { pill.tap(); XCTAssertTrue(tones.waitForExistence(timeout: 5), "the scale does not open") }
+        func close() { at(app.windows.firstMatch, 0.5, 0.12).tap(); _ = until(4) { !tones.exists } }
+        /// what the third key of eight sounds
+        func third() -> String {
+            at(keys, 2.5 / 8, 0.9).press(forDuration: 0.2)
+            _ = until(5) { value(keys).hasPrefix("Sounding") }; let v = value(keys)
+            hold.tap(); XCTAssertTrue(until(5) { value(keys).isEmpty }); hold.tap(); _ = until(3) { value(hold) != "Off" }
+            return v
+        }
+        if value(hold) == "Off" { hold.tap() }
+        let range = any["rack.playkeys.range"].firstMatch
+        XCTAssertEqual(value(range), "C3 to C4")
+        XCTAssertEqual(value(pill), "Off"); XCTAssertEqual(third(), "Sounding E3")
+
+        open(); XCTAssertEqual(tones.label, "C  D  E♭  F  G  A♭  B♭")
+        app.buttons["Light up"].tap(); close(); shot("scale: lit"); XCTAssertEqual(third(), "Sounding E3", "lit, a key plays its own note")
+        open(); app.buttons["Correct"].tap(); shot("scale: its window"); try audit("the scale"); close()
+        XCTAssertEqual(value(pill), "C minor, Correct"); XCTAssertEqual(third(), "Sounding D♯3", "E is not in C minor")
+        try audit("the keys with a scale")
+        open(); app.buttons["Only these"].tap(); close(); XCTAssertEqual(third(), "Sounding D♯3", "the third of the scale's own keys")
+        shot("scale: only its keys")
+
+        // another root, spelled its own way, and a scale of fewer tones
+        open(); app.buttons["Root F"].tap(); XCTAssertTrue(until(3) { tones.label == "F  G  A♭  B♭  C  D♭  E♭" }, tones.label)
+        app.buttons["Root C"].tap()
+
+        // changed by touch: E put in, on all the keys; and the scale stays with another sound
+        app.buttons["Change it by touching keys"].tap(); XCTAssertTrue(until(4) { value(pill) == "Changing by touch" })
+        at(keys, 2.5 / 8, 0.9).tap(); shot("scale: changed by touch"); XCTAssertTrue(value(keys).isEmpty, "a key touched for the scale sounds")
+        pill.tap(); XCTAssertTrue(until(4) { value(pill) == "C own, Only these" }, value(pill))
+        open(); XCTAssertEqual(tones.label, "C  D  E♭  E  F  G  A♭  B♭")
+        app.buttons["Off"].tap(); close(); XCTAssertEqual(value(pill), "Off"); XCTAssertEqual(third(), "Sounding E3")
+        hold.tap()
+    }
+
+    /// rows of pads, as on a Push: a row up is a fourth more, with a scale by its own steps; a pad sounds what is written on it
+    func testTheKeysInRows() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        let any = app.descendants(matching: .any)
+        let keys = any["rack.playkeys"].firstMatch, hold = any["rack.playkeys.hold"].firstMatch, range = any["rack.playkeys.range"].firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 10))
+        func at(_ e: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { e.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func value(_ e: XCUIElement) -> String { e.value as? String ?? "" }
+        func pad(_ column: Int, _ row: Int) -> String { // from the lowest left, of eight by four; every key let go again
+            at(keys, (CGFloat(column) + 0.5) / 8, 1 - (CGFloat(row) + 0.5) / 4).press(forDuration: 0.2)
+            _ = until(5) { value(keys).hasPrefix("Sounding") }; let v = value(keys)
+            hold.tap(); XCTAssertTrue(until(5) { value(keys).isEmpty }); hold.tap(); _ = until(3) { value(hold) != "Off" }
+            return v
+        }
+        func dismiss() { at(app.windows.firstMatch, 0.5, 0.08).tap(); _ = until(4) { !app.buttons["Place"].exists && !app.staticTexts["rack.playkeys.tones"].exists } }
+        hold.tap()
+        app.buttons["rack.playkeys.settings"].tap(); XCTAssertTrue(app.buttons["Rows"].waitForExistence(timeout: 5)); sleep(1); app.buttons["Rows"].tap()
+        XCTAssertTrue(app.buttons["Fourth"].waitForExistence(timeout: 3)); shot("rows: the settings"); try audit("the settings with rows"); dismiss()
+        shot("rows: every key"); try audit("the rows")
+        XCTAssertEqual(value(range), "C3 to A4")
+        XCTAssertEqual(pad(0, 0), "Sounding C3"); XCTAssertEqual(pad(0, 1), "Sounding F3"); XCTAssertEqual(pad(7, 3), "Sounding A♯4")
+        // the same note on two pads: the fifth above C, on its own row and on the next
+        XCTAssertEqual(pad(7, 0), "Sounding G3"); XCTAssertEqual(pad(2, 1), "Sounding G3")
+        app.buttons["rack.playkeys.scale"].tap(); XCTAssertTrue(app.buttons["Light up"].waitForExistence(timeout: 5)); app.buttons["Light up"].tap(); dismiss(); shot("rows: lit")
+        app.buttons["rack.playkeys.scale"].tap(); app.buttons["Only these"].tap(); dismiss(); shot("rows: only the scale")
+        XCTAssertEqual(pad(2, 0), "Sounding D♯3"); XCTAssertEqual(pad(0, 1), "Sounding F3"); XCTAssertEqual(pad(7, 0), "Sounding C4")
+    }
+
+    /// the keys on an iPad on its side, in the dark look: room for more keys, every word read, and rows as well
+    func testTheKeysOnTheirSideInTheDark() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        let any = app.descendants(matching: .any), keys = any["rack.playkeys"].firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 10))
+        XCTAssertTrue(until(5) { keys.frame.width > 800 }, "on its side the keys are \(keys.frame.width) wide")
+        print("keys on their side: \(keys.frame), \(any["rack.playkeys.range"].firstMatch.value as? String ?? "")")
+        shot("side: piano"); try audit("the keys on their side, dark"); barIsWhole(app, in: app.windows.firstMatch.frame, "on its side")
+        keys.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 1); shot("side: played")
+        app.buttons["rack.playkeys.scale"].tap(); XCTAssertTrue(app.buttons["Light up"].waitForExistence(timeout: 5)); app.buttons["Light up"].tap()
+        shot("side: the scale"); try audit("the scale on its side, dark")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.08)).tap(); shot("side: lit")
+        app.buttons["rack.playkeys.settings"].tap(); XCTAssertTrue(app.buttons["Rows"].waitForExistence(timeout: 5)); app.buttons["Rows"].tap()
+        shot("side: the settings"); try audit("the settings on its side, dark")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.08)).tap(); shot("side: rows")
+    }
+
+    /// the Rack's bar: every part of it in the window, and none on another (its parts lay over each other in a host's window
+    /// for one evening, and a test that only asked whether they were there was content)
+    private func barIsWhole(_ a: XCUIApplication, in win: CGRect, _ what: String) {
+        let any = a.descendants(matching: .any)
+        let parts: [(String, CGRect)] = [("the name", any["rack.title"].firstMatch.frame), ("the views", any["rack.view"].firstMatch.frame), ("Save", any["rack.keep"].firstMatch.frame),
+            ("the keyboard's button", any["rack.playkeys.toggle"].firstMatch.frame), ("+ Chain", a.buttons["New chain"].frame)]
+        for (i, p) in parts.enumerated() {
+            XCTAssertTrue(p.1.width > 0 && win.contains(p.1), "\(what): \(p.0) of the bar lies at \(p.1), the window is \(win)")
+            for q in parts[(i + 1)...] { XCTAssertFalse(p.1.insetBy(dx: 1, dy: 1).intersects(q.1.insetBy(dx: 1, dy: 1)), "\(what): \(p.0) at \(p.1) lies on \(q.0) at \(q.1)") }
+        }
+    }
+
+    /// the keys where there is little room (run on an iPad mini): everything within the window, an octave at the least, every
+    /// control reached, both windows whole, and played as anywhere
+    func testTheKeysWhereRoomIsSmall() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        XCTAssertTrue(addChain("Braids"))
+        app.segmentedControls.containing(.button, identifier: "Keys").firstMatch.buttons["Rack"].tap()
+        let any = app.descendants(matching: .any), keys = any["rack.playkeys"].firstMatch, win = app.windows.firstMatch.frame
+        XCTAssertTrue(keys.waitForExistence(timeout: 10))
+        func value(_ e: XCUIElement) -> String { e.value as? String ?? "" }
+        func inside(_ what: String) {
+            for id in ["", ".range", ".sustain", ".hold", ".scale", ".settings", ".bend", ".mod", ".height"] {
+                let e = any["rack.playkeys" + id].firstMatch
+                XCTAssertTrue(e.exists && win.contains(e.frame.insetBy(dx: 1, dy: 1)) && e.frame.height > 24, "\(what): \(id) lies at \(e.frame) in \(win)")
+            }
+        }
+        barIsWhole(app, in: win, "the app")
+        inside("as it comes"); print("keys small: \(win.size), keys \(keys.frame), \(value(any["rack.playkeys.range"].firstMatch))")
+        shot("small: piano"); try audit("the keys where room is small")
+        let hold = any["rack.playkeys.hold"].firstMatch; hold.tap()
+        keys.coordinate(withNormalizedOffset: CGVector(dx: 0.5 / 8, dy: 0.9)).press(forDuration: 0.2)
+        XCTAssertTrue(until(5) { value(keys) == "Sounding C3" }, value(keys)); hold.tap()
+        app.buttons["rack.playkeys.scale"].tap(); XCTAssertTrue(app.buttons["Only these"].waitForExistence(timeout: 5)); app.buttons["Only these"].tap()
+        shot("small: the scale"); XCTAssertTrue(win.contains(app.staticTexts["rack.playkeys.tones"].frame)); try audit("the scale where room is small")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        XCTAssertTrue(until(5) { !app.staticTexts["rack.playkeys.tones"].exists }, "the scale does not close")
+        app.buttons["rack.playkeys.settings"].tap(); XCTAssertTrue(app.buttons["Rows"].waitForExistence(timeout: 5)); app.buttons["Rows"].tap()
+        shot("small: the settings"); try audit("the settings where room is small")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+        _ = until(4) { !app.buttons["Rows"].exists }; inside("in rows"); shot("small: rows")
+    }
+
+    /// the keys in another app's window (AUv3), at the sizes hosts give it: a wide low one, and a narrow one. Shown by the bar's
+    /// button, played into that instance's own rack, everything within the window
+    func testTheKeysInAHost() throws {
+        XCTAssertTrue(app.buttons["New chain"].waitForExistence(timeout: 180), "the app never came up")
+        let host = XCUIApplication(bundleIdentifier: "live.pung.ios.hosttest")
+        for (w, h) in [(1000.0, 560.0), (430.0, 760.0)] {
+            host.terminate(); host.launchArguments = ["-hold", "-window", "\(w)", "\(h)"]; host.launch()
+            let any = host.descendants(matching: .any), toggle = host.buttons["rack.playkeys.toggle"], keys = any["rack.playkeys"].firstMatch
+            guard toggle.waitForExistence(timeout: 200) else { XCTFail("no Rack in the host's window at \(w) by \(h)"); return }
+            if !keys.exists { toggle.tap() }
+            XCTAssertTrue(keys.waitForExistence(timeout: 10), "no keys in the host's window"); sleep(1)
+            let screen = host.windows.firstMatch.frame, win = CGRect(x: screen.midX - w / 2 - 1, y: 0, width: w + 2, height: h + 60)
+            barIsWhole(host, in: win, "a host at \(Int(w)) by \(Int(h))")
+            for id in ["", ".range", ".sustain", ".hold", ".scale", ".settings", ".bend", ".mod", ".height"] {
+                let e = any["rack.playkeys" + id].firstMatch
+                XCTAssertTrue(e.exists && win.contains(e.frame) && e.frame.height > 24, "\(w) by \(h): \(id) lies at \(e.frame)")
+            }
+            let at = XCTAttachment(screenshot: host.screenshot()); at.name = "host: \(Int(w)) by \(Int(h))"; at.lifetime = .keepAlways; add(at)
+            print("keys in a host \(w) by \(h): \(keys.frame), \(any["rack.playkeys.range"].firstMatch.value as? String ?? "")")
+            let hold = any["rack.playkeys.hold"].firstMatch; if hold.value as? String == "Off" { hold.tap() }
+            keys.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).press(forDuration: 0.2)
+            XCTAssertTrue(until(8) { (keys.value as? String ?? "").hasPrefix("Sounding") }, "a key in the host's window does not sound: \(keys.value as? String ?? "")")
+            hold.tap(); XCTAssertTrue(until(5) { (keys.value as? String ?? "").isEmpty }, "it hangs")
+        }
+        host.terminate()
     }
 
     /// the keyboard to play, docked under the Rack and Chain (the owner, 2026-12-20: "I like this approach of the keys -

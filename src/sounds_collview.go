@@ -333,15 +333,15 @@ func (u *surface) collNamed(ed *nameEd, name string) {
 			err = c.put(col.ID, *ed.item, true)
 		}
 		if err == nil {
-			u.say(strings.ToUpper(name) + " IS A NEW COLLECTION")
+			u.say(u.asIs(name) + " IS A NEW COLLECTION")
 		}
 	case "renamecoll":
 		if _, err = c.rename(ed.coll, name); err == nil {
-			u.say("THE COLLECTION IS CALLED " + strings.ToUpper(name))
+			u.say("THE COLLECTION IS CALLED " + u.asIs(name))
 		}
 	}
 	if err != nil {
-		u.say(strings.ToUpper(err.Error()))
+		u.say(u.asIs(err.Error()))
 	}
 	if u.collectShown() != nil {
 		u.collectEdit(func(*collStore) error { return nil })

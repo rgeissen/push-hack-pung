@@ -8,6 +8,7 @@
 //
 //   PungStrips.mount({root, device, faces, say, native, plates, switcher, sounded, hosted, sized}) -> {sounds, typed, undo, makers, faceplates, focus, shown, stop}
 //
+// undoKeys: false where the page around it answers Cmd Z itself (the Rack: the last thing done, there or here).
 // switcher: Panel | Sounds stands in the bar (a page that has no such switch of its own: a window with nothing but the
 // strips). sounded(on): the sounds were opened or closed, from here or from inside (Enter in a strip; the list's own ways out).
 //
@@ -22,14 +23,28 @@
   const MANY = 12;
   // the faceplates' look on a light page is chosen beside the page's own (app.js, Appearance), for every page of this Pung
   const PLATES = "pung.faceplates", platesKept = () => { try { return localStorage.getItem(PLATES) !== "original"; } catch (e) { return true; } };
+  // an instrument whose maker gave it the colours of a place (push.theme({place})) wears them, or Pung's own: one choice for all of them (Appearance)
+  const PLACES = "pung.places", placesKept = () => { try { return localStorage.getItem(PLACES) !== "pung"; } catch (e) { return true; } };
+  const worn = new Set();
+  function wear(p) { // what stands around the pictures in the same tones: the page's own names for them, in the dark and in the light
+    if (worn.has(p.name)) return;
+    worn.add(p.name);
+    const mix = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+    const vars = (r, lit) => `{ --p-panel: ${r[0]}; --p-raise: ${r[1]}; --p-raise2: ${mix(r[1], r[2], lit ? 0.35 : 0.5)}; --p-line: ${r[2]}; --p-ring: ${mix(r[2], r[3], 0.6)}; --p-low: ${mix(r[2], r[3], 0.2)}; --p-fg: ${r[4]}; --p-muted: ${r[3]}; --p-soft: ${mix(r[3], r[4], 0.5)}; }`;
+    const at = `[data-place="${CSS.escape(p.name)}"]`, on = (h) => `${h}.ppage${at}, ${h} .pstrips${at}, ${h} .pcomps${at}`, el = document.createElement("style");
+    el.textContent = `${on("html")} ${vars(p.light, true)}\n@media (prefers-color-scheme: dark) { ${on("html")} ${vars(p.dark)} }\n${on('html[data-theme="light"]')} ${vars(p.light, true)}\n${on('html[data-theme="dark"]')} ${vars(p.dark)}`;
+    document.head.append(el);
+  }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   function mount(o) {
     const root = o.root, dev = o.device, native = o.native || null, url = `/api/devices/${dev.n}/strips`;
     root.classList.add("pstrips");
-    root.innerHTML = '<div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div>';
-    const bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
-    let doc = null, dead = false, inSounds = false, soundsH = null, barHtml = "", before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates;
+    root.innerHTML = '<div class="phead" hidden></div><div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div><div class="psaid" role="status"></div>';
+    const top = root.querySelector(".phead"), bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
+    let doc = null, dead = false, inSounds = false, soundsH = null, barHtml = "", before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates, places = o.places !== false;
+    const place = () => (places && doc && doc.place) || null;
+    function dress() { const p = place(), page = document.documentElement.classList.contains("ppage") && root.id === "strips"; if (p) wear(p); for (const el of page ? [root, document.documentElement] : [root]) { if (p) el.dataset.place = p.name; else delete el.dataset.place; } }
     const slots = new Map(); // id -> {el, handle}
     // (where the focus is, is shown to who moves it with keys: a strip a hand has touched has it too)
     root.addEventListener("pointerdown", () => root.classList.add("byhand"), true);
@@ -41,19 +56,23 @@
 
     // ---- what is shown: asked of Pung, said to it
     let puts = 0; // (said and not answered yet: what a strip's stream still says of before is not listened to)
+    // Said one after the other, and only the answer to the last is shown: the answer to one before it put the page back to
+    // what that one had said, and the next press then brought a strip hidden in between back (2026-12-24).
+    let last = 0, line = Promise.resolve(), kept = null;
     const heard = (d) => { if (!puts) show(d); };
     async function put(view, undo) {
       if (undo) before = { text: undo, view: doc.view.slice() };
-      const was = doc;
+      const mine = ++last;
+      if (!puts) kept = doc; // (what Pung has, should it say no)
       puts++;
       show(Object.assign({}, doc, { view: view.length ? view : doc.maker })); // (at once; Pung's word follows)
       try {
-        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
+        const r = await (line = line.catch(() => {}).then(() => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) })));
         const d = await r.json();
         if (!d.ok) throw new Error(d.error || "it was not kept");
-        show(d);
-        if (undo) offer();
-      } catch (e) { before = null; show(was); if (o.say) o.say("Not kept: " + ((e && e.message) || e)); } finally { puts--; }
+        kept = d;
+        if (mine === last) { show(d); if (undo) offer(); }
+      } catch (e) { if (mine === last) { before = null; show(kept); } if (o.say) o.say("Not kept: " + ((e && e.message) || e)); } finally { puts--; }
     }
     const hide = (id) => { if (doc.view.length > 1) put(doc.view.filter((x) => x !== id), label(id) + " hidden"); };
     const add = (id) => { if (!doc.view.includes(id)) put(doc.view.concat([id])); };
@@ -82,7 +101,9 @@
     function open() {
       if (dead) return;
       es = window.PungWindow.events(`${url}/stream?page=${pageName}${o.hosted ? "&host=1" : ""}`);
-      es.addEventListener("page", () => { ready = true; want(); });
+      es.addEventListener("page", () => { ready = true; want(); if (card) watch(cardKey); });
+      es.addEventListener("head", (e) => { const n = JSON.parse(e.data), v = headAt.v; headAt = n; if (Date.now() - headSent < 600) headAt.v = v; moveHead(); inHand(n.h); steps(); });
+      es.addEventListener("moves", (e) => { if (card) card.now(JSON.parse(e.data)); }); // (its own turn just sent is newer than what the stream still says)
       parts.forEach((l, key) => l.forEach(([t, fn]) => hear(key, t, fn)));
       es.onerror = () => {
         ready = false; // (the browser comes back by itself; "page" says it is there again)
@@ -120,7 +141,7 @@
       slots.set(id, slot);
       queueMicrotask(() => { // (in the page by then: a canvas has no width before)
         if (dead || slots.get(id) !== slot) return;
-        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, width: () => list.clientWidth, strips: heard, first, enter: native ? null : () => { sounds(true); }, say: o.say });
+        slot.handle = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, strip: id, app: true, source: () => part(id), held: said, plates: () => plates, place, width: () => list.clientWidth, strips: heard, card: (q) => openCard(id, q), goto: goTo, first, enter: native ? null : () => { sounds(true); }, say: o.say });
       });
       return slot;
     }
@@ -155,12 +176,104 @@
       }
     }
 
+    // Save, and Panel | Sounds: in the head, or in the bar of an instrument without one
+    // one step back, and forward again: whatever was done to the sound, on this page or another (undo.go)
+    const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 3 2.6 6l3 3M2.9 6h6.4a3.9 3.9 0 0 1 0 7.8H6.2"/></svg>';
+    const undoHtml = () => `<span class="pundo" role="group" aria-label="Undo and redo">${[["0", "Undo", headAt.u], ["1", "Redo", headAt.r]].map(([k, w, s]) => `<button data-f="u${k}" data-u="${k}" ${s ? "" : "disabled"} title="${w}${s ? " " + esc(s) : ""}" aria-label="${w}${s ? " " + esc(s) : ""}">${ARROW}</button>`).join("")}</span>`;
+    async function stepBack(redo) {
+      try {
+        const r = await (await fetch(`/api/devices/${dev.n}/undo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redo: !!redo }) })).json();
+        if (r.ok) { headAt.u = r.undo; headAt.r = r.redo; steps(); if (r.took && root.querySelector(".psaid")) root.querySelector(".psaid").textContent = (redo ? "Done again: " : "Taken back: ") + r.took; }
+      } catch (e) { if (o.say) o.say("Pung does not answer"); }
+    }
+    let stepsSaid = "";
+    function steps() { // (the buttons as they stand, without a new bar under a finger)
+      const j = [headAt.u || "", headAt.r || ""].join("|"); if (j === stepsSaid) return; stepsSaid = j;
+      if (doc && bar.hidden !== barHidden()) drawBar();
+      root.querySelectorAll(".pundo button").forEach((b) => { const r = b.dataset.u === "1", s = r ? headAt.r : headAt.u, t = (r ? "Redo" : "Undo") + (s ? " " + s : ""); b.disabled = !s; b.title = t; b.setAttribute("aria-label", t); });
+    }
+    const barHidden = () => (doc.comps.length < 2 && !o.switcher && !(!doc.head && (headAt.u || headAt.r))) || (inSounds && !!doc.head);
+    const undoKey = (e) => {
+      if (o.hosted || o.undoKeys === false || e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "") && e.target.type !== "range") return; // (in a host its own keys are its own)
+      const k = e.key.toLowerCase(); if (k !== "z" && !(k === "y" && e.ctrlKey)) return;
+      e.preventDefault(); e.stopPropagation(); stepBack(k === "y" || e.shiftKey);
+    };
+    window.addEventListener("keydown", undoKey, true);
+    const switchHtml = () => `<button class="pmaker psave" data-f="save" data-save title="Keep the sound as it is now, with your presets" aria-label="Save sound">Save<span class="w"> sound</span></button><span class="psw" role="group" aria-label="Panel or sounds"><button data-f="sw0" data-s="0" aria-pressed="${!inSounds}">Panel</button><button data-f="sw1" data-s="1" aria-pressed="${inSounds}">Sounds</button></span>`;
+    // ---- the modulation (modhand.go, moves.js): the source in the hand, a control's card, the way to a control
+    let card = null, cardKey = "", handBar = null, handSaid = "";
+    const post1 = (path, m) => fetch(url + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m) }).catch(() => { /* its stream says how it stands */ });
+    const watch = (key) => post1("/stream", { page: pageName, strips: [], moves: key });
+    function inHand(j) {
+      if (j === handSaid || !window.PungMoves) return;
+      handSaid = j;
+      if (!handBar) handBar = window.PungMoves.bar(root, { inline: !!native, done: () => post1("/arm", { src: "" }) });
+      handBar.show(j ? JSON.parse(j) : null);
+      measure();
+    }
+    function openCard(id, q) {
+      closeCard();
+      const s = slots.get(id);
+      if (!s || !window.PungMoves) return;
+      const r = s.el.getBoundingClientRect(), R = root.getBoundingClientRect();
+      cardKey = q.key;
+      card = window.PungMoves.card({ root, device: dev, key: q.key, native: !!native, top: Math.round(r.bottom - R.top + 6), say: o.say, close: closeCard, said: () => { root.style.minHeight = Math.ceil(card ? card.el.offsetTop + card.el.offsetHeight + 8 : 0) + "px"; measure(); } });
+      watch(q.key);
+    }
+    function closeCard() { if (!card) return; const c = card; card = null; c.stop(); root.style.minHeight = ""; if (ready) watch(""); measure(); }
+    let went = 0;
+    function goTo(q) { // (every strip of the page hears it: once)
+      if (Date.now() - went < 300) return;
+      went = Date.now();
+      const see = () => { const s = slots.get(q.comp); if (s && !native) s.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+      if (doc.view.includes(q.comp)) see(); else { put(doc.view.concat([q.comp])); setTimeout(see, 350); }
+    }
+    // ---- the head (stripshead.go): Pung's mark, its dot moving with the sound; the sound; the instrument's one control
+    let headAt = { l: 0, s: "", v: "" }, headKey = "", headHeld = null, ride = null;
+    const MARK = "M20 57V8H36C55.5 8 55.5 34 36 34H20", KNOB = 2 * Math.PI * 9 * 0.75;
+    const turned = () => { const h = doc.head, v = parseFloat(headHeld ? headHeld.v : headAt.v); return isNaN(v) ? 0 : Math.max(0, Math.min(1, (v - h.min) / (h.max - h.min))); };
+    function drawHead() {
+      const h = doc.head; top.hidden = !h; if (!h) return;
+      const key = JSON.stringify([h, doc.name, inSounds]);
+      if (key !== headKey) {
+        headKey = key; ride = null;
+        if (native) bar.remove(); // (in an app that names the instrument and its sound itself, the bar stands in this line: the mark, the strips, the control)
+        top.innerHTML = `<svg class="pmark" viewBox="3.3 0 64 64" role="img" aria-label="Pung"><mask id="pmk${dev.n}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="88" height="80"><rect x="-8" y="-8" width="88" height="80" fill="#fff"/><circle class="h" r="8.2" fill="#000"/></mask><path class="p" d="${MARK}" mask="url(#pmk${dev.n})"/><circle class="g" r="12"/><circle class="d" r="5.5"/></svg>` +
+          (o.switcher ? `<b class="phname">${esc(doc.name)}</b>` : "") + (native ? "" : '<button class="psound" data-h="sounds" title="The sounds"><i></i><span></span><svg viewBox="0 0 8 12" aria-hidden="true"><path d="M2 1.5 6.5 6 2 10.5"/></svg></button>') +
+          undoHtml() + `<span class="plife" tabindex="0" role="slider" aria-label="${esc(h.name)}" aria-valuemin="${h.min}" aria-valuemax="${h.max}"><span>${esc(h.name)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="t" cx="12" cy="12" r="9" stroke-dasharray="${KNOB} 99" transform="rotate(135 12 12)"/><circle class="v" cx="12" cy="12" r="9" transform="rotate(135 12 12)"/><path class="n" d="M12 5.6V9.4"/></svg><b></b><small>${esc(h.unit || "")}</small></span>` + (o.switcher ? switchHtml() : "");
+        if (native) { top.classList.add("inline"); top.querySelector(".pmark").after(bar); }
+      }
+      moveHead();
+    }
+    function moveHead() {
+      if (!doc || !doc.head || top.hidden) return;
+      const p = top.querySelector(".pmark .p"); if (!p) return;
+      if (!ride) { const q = document.createElementNS("http://www.w3.org/2000/svg", "path"); q.setAttribute("d", "M24 8H36C55.5 8 55.5 34 36 34H24"); const n = q.getTotalLength(); ride = (l) => q.getPointAtLength(n * (0.345 + 0.2 * l)); }
+      const at = ride(headAt.l); for (const c of top.querySelectorAll(".pmark circle")) { c.setAttribute("cx", at.x.toFixed(2)); c.setAttribute("cy", at.y.toFixed(2)); }
+      top.querySelector(".pmark .g").style.opacity = (0.3 * headAt.l).toFixed(2); top.classList.toggle("sounds", headAt.l > 0.03);
+      const nm = top.querySelector(".psound span"); if (nm && nm.textContent !== headAt.s) nm.textContent = headAt.s;
+      const f = turned(), life = top.querySelector(".plife"), v = Math.round(doc.head.min + f * (doc.head.max - doc.head.min));
+      life.querySelector(".v").setAttribute("stroke-dasharray", `${(KNOB * f).toFixed(2)} 99`); life.querySelector(".n").setAttribute("transform", `rotate(${(-135 + 270 * f).toFixed(1)} 12 12)`); life.querySelector("b").textContent = v; life.setAttribute("aria-valuenow", v);
+    }
+    let headSent = 0, headWait = 0;
+    function headSet(v, now) { // at most thirty a second, the last one always
+      const h = doc.head; v = Math.round(Math.max(h.min, Math.min(h.max, v)) * 10) / 10; if (headHeld) headHeld.v = v; else headAt.v = String(v); moveHead(); clearTimeout(headWait);
+      const go = () => { headSent = Date.now(); fetch(`/api/devices/${dev.n}/param`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "synth:" + h.key, value: String(v) }) }).catch(() => {}); };
+      const left = 33 - (Date.now() - headSent); if (now || left <= 0) go(); else headWait = setTimeout(go, left);
+    }
+    top.addEventListener("pointerdown", (e) => { const l = e.target.closest(".plife"); if (!l || e.button) return; e.preventDefault(); l.focus({ preventScroll: true }); l.setPointerCapture(e.pointerId); headHeld = { y: e.clientY, x: e.clientX, f: turned(), v: parseFloat(headAt.v) }; l.classList.add("held"); });
+    top.addEventListener("pointermove", (e) => { if (!headHeld) return; const h = doc.head; headSet(h.min + (headHeld.f + (headHeld.y - e.clientY + (e.clientX - headHeld.x) * 0.5) / (e.shiftKey ? 640 : 160)) * (h.max - h.min)); });
+    const letGo = () => { if (!headHeld) return; const v = headHeld.v; headHeld = null; headAt.v = String(v); headSet(v, true); const l = top.querySelector(".plife"); if (l) l.classList.remove("held"); };
+    top.addEventListener("pointerup", letGo); top.addEventListener("pointercancel", letGo);
+    top.addEventListener("keydown", (e) => { if (!e.target.closest(".plife")) return; const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key], h = doc.head; if (!d && e.key !== "Home" && e.key !== "End") return; e.preventDefault(); headSet(e.key === "Home" ? h.min : e.key === "End" ? h.max : parseFloat(headAt.v) + d * (h.max - h.min) / 100, true); });
+    top.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.u) stepBack(b.dataset.u === "1"); else if (b.dataset.h) sounds(!inSounds); else if ("save" in b.dataset) PungSave(dev.n).then(() => { if (inSounds) sounds(false); }); else if (b.dataset.s) sounds(b.dataset.s === "1"); });
+
     // ---- the bar
     function drawBar() {
       const c = doc.comps, w = bar.clientWidth || root.clientWidth, many = c.length > MANY, one = doc.view.length < 2;
-      bar.hidden = c.length < 2 && !o.switcher;
+      bar.hidden = barHidden();
       if (bar.hidden) return;
-      const sw = o.switcher ? `<button class="pmaker psave" data-f="save" data-save title="Keep the sound as it is now, with your presets">Save sound</button><span class="psw" role="group" aria-label="Panel or sounds"><button data-f="sw0" data-s="0" aria-pressed="${!inSounds}">Panel</button><button data-f="sw1" data-s="1" aria-pressed="${inSounds}">Sounds</button></span>` : "";
+      const sw = (doc.head ? "" : undoHtml()) + (o.switcher && !doc.head ? switchHtml() : "");
       const kept = bar.querySelector(".pchips"), sx = kept ? kept.scrollLeft : 0, foc = document.activeElement && bar.contains(document.activeElement) ? document.activeElement.dataset.f : null;
       const starts = c.map((x, i) => i > 0 && x.group !== c[i - 1].group);
       const html = inSounds || c.length < 2 ? `<span class="pchips"><b class="pname">${esc(doc.name)}</b></span>${sw}` : `<div class="pchips" role="list">${doc.view.map((id, i) => `<span class="pchip${one ? " one" : ""}" role="listitem" data-id="${esc(id)}"><button class="n" data-f="n${esc(id)}" aria-label="${esc(label(id))}, ${i + 1} of ${doc.view.length} shown${one ? "" : ". Alt and the arrows move it"}">${esc(label(id))}</button>${one ? "" : `<button class="x" data-x="${esc(id)}" data-f="x${esc(id)}" aria-label="Hide ${esc(label(id))}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8"/></svg></button>`}</span>`).join("")}</div>` +
@@ -184,7 +297,8 @@
     bar.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b || moved) return;
-      if ("save" in b.dataset) PungSave(dev.n).then(() => { if (inSounds) sounds(false); }); // (a sound tried in the list is the one saved: Pung closes the list)
+      if (b.dataset.u) stepBack(b.dataset.u === "1");
+      else if ("save" in b.dataset) PungSave(dev.n).then(() => { if (inSounds) sounds(false); }); // (a sound tried in the list is the one saved: Pung closes the list)
       else if (b.dataset.s) sounds(b.dataset.s === "1");
       else if (b.dataset.x) hide(b.dataset.x);
       else if (b.dataset.m) { // a dot of the map shows its compartment, and hides one shown (the owner on his iPad, 2026-12-22)
@@ -271,7 +385,7 @@
       while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
       pop.style.maxHeight = Math.max(240, Math.min(620, (sc ? sc.getBoundingClientRect().bottom : window.innerHeight) - r.bottom - 22)) + "px";
       }
-      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers, plates, close: o.hosted ? closeList : null });
+      window.PungCompartments.mount({ root: pop, device: dev, faces: o.faces, changed: show, maker: makers, plates, place: place(), close: o.hosted ? closeList : null });
       setTimeout(() => document.addEventListener("pointerdown", away, true), 0);
       document.addEventListener("keydown", esc1, true);
     }
@@ -287,6 +401,8 @@
         saying = 0;
         if (dead) return;
         const hs = inSounds ? [soundsH] : [...slots.values()].map((s) => s.handle), places = hs.filter(Boolean).flatMap((h) => h.held()).map((q) => q.map(Math.round));
+        const life = !top.hidden && top.querySelector(".plife"); if (life) { const q = life.getBoundingClientRect(); places.push([q.left, q.top - 4, q.width, q.height + 8].map(Math.round)); } // (a drag on it is its own, no scroll)
+        if (card) places.push(...card.places().map((q) => q.map(Math.round)));
         const ch = !inSounds && bar.querySelector(".pchips"), r = ch && ch.getBoundingClientRect(), m = [places, r && r.width ? [r.left, r.top, r.width, r.height].map(Math.round) : []], j = JSON.stringify(m);
         if (j !== saidLast) { saidLast = j; native.held(m[0], m[1]); }
       }, 30);
@@ -300,11 +416,11 @@
     }
     function show(d) {
       if (dead || !d || !d.comps || (drag && moved)) return;
-      const now = JSON.stringify([d.view, d.comps, d.maker]), was = doc;
-      doc = d;
+      const now = JSON.stringify([d.view, d.comps, d.maker, d.head]), was = doc;
+      doc = d; dress();
       if (now !== laid) { // (what the page has laid out: a chip dragged changed the bar alone)
         laid = now;
-        layStrips(); drawBar();
+        layStrips(); drawHead(); drawBar();
         if (was) reveal(d.view.filter((x) => !was.view.includes(x)).pop());
       }
       measure();
@@ -314,9 +430,10 @@
     function sounds(on) {
       if (on === inSounds) return;
       inSounds = on;
+      closeCard();
       if (!o.switcher) bar.classList.toggle("off", on);
       list.hidden = on; sbox.hidden = !on;
-      if (doc) drawBar();
+      if (doc) { drawHead(); drawBar(); }
       if (on) {
         closeList();
         const cv = document.createElement("canvas");
@@ -324,7 +441,7 @@
         sbox.replaceChildren(cv);
         let open = false; // (closed from inside, by Enter or Escape in it: the strips are back)
         const listed = (l) => { if (l) open = true; else if (open && inSounds && !native) { open = false; sounds(false); const s = slots.get(doc.view[0]); if (s && s.handle) s.handle.focus(); } };
-        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, plates: () => plates, width: () => sbox.clientWidth, sounds: true, held: said, listed, say: o.say });
+        soundsH = window.PungWindow.mount({ canvas: cv, device: dev, faces: o.faces, app: true, plates: () => plates, place, width: () => sbox.clientWidth, sounds: true, held: said, listed, say: o.say });
         if (!native) cv.focus({ preventScroll: true });
       } else if (soundsH) {
         const h = soundsH;
@@ -354,22 +471,25 @@
       if (soundsH) soundsH.relight();
     }
 
+    // the instruments in the colours of their places, or all of them in Pung's
+    function placeColours(on) { if (places === !!on) return; places = !!on; dress(); slots.forEach((s) => s.handle && s.handle.relight()); if (soundsH) soundsH.relight(); }
+
     return {
-      sounds, undo, makers, faceplates,
+      sounds, undo, makers, faceplates, places: placeColours,
       get stats() { const s = inSounds ? { handle: soundsH } : doc && slots.get(doc.view[0]); return (s && s.handle && s.handle.stats) || {}; },
       shown: () => (doc ? doc.view.length : 1),
       focus: () => { const s = inSounds ? { handle: soundsH } : doc && slots.get(doc.view[0]); if (s && s.handle) s.handle.focus(); },
       typed: (k) => { if (soundsH) soundsH.typed(k); },
       stop() {
-        window.removeEventListener("keydown", keyed, true);
-        dead = true; clearTimeout(again); if (es) es.close(); ro.disconnect(); closeList(); if (drag) { clearTimeout(drag.t); clearInterval(drag.edge); drag = null; }
+        window.removeEventListener("keydown", keyed, true); window.removeEventListener("keydown", undoKey, true);
+        closeCard(); dead = true; clearTimeout(again); if (es) es.close(); ro.disconnect(); closeList(); if (drag) { clearTimeout(drag.t); clearInterval(drag.edge); drag = null; }
         window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp);
         [...slots.keys()].forEach(drop);
         if (soundsH) soundsH.stop();
       },
     };
   }
-  window.PungStrips = { mount, platesKept, PLATES };
+  window.PungStrips = { mount, platesKept, PLATES, placesKept, PLACES };
 
   // ---- the page itself (strips.html)
   const root = document.getElementById("strips");
@@ -381,7 +501,7 @@
   if (!native) { // a window of its own, a browser's or an app's: light or dark as Pung's page has it, there and here at once
     const theme = () => { let t = null; try { t = localStorage.getItem("pung.theme"); } catch (e) { /* the system's */ } if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme"); };
     theme();
-    window.addEventListener("storage", (e) => { if (e.key === "pung.theme" || e.key === null) theme(); if ((e.key === PLATES || e.key === null) && window.pungWindow) window.pungWindow.faceplates(platesKept()); });
+    window.addEventListener("storage", (e) => { if (e.key === "pung.theme" || e.key === null) theme(); if ((e.key === PLATES || e.key === null) && window.pungWindow) window.pungWindow.faceplates(platesKept()); if ((e.key === PLACES || e.key === null) && window.pungWindow) window.pungWindow.places(placesKept()); });
   }
   // ---- in a host's window (the plug-in's: Live, REAPER, Logic...): the window is the page's height, and everything in it
   // goes with its width (--s: 1 at 960), so dragged larger it is the same page, larger. The plug-in keeps the proportions
@@ -422,7 +542,7 @@
     if (!dev) return;
     const sized = hosted ? hostWindow(dev) : null;
     document.title = dev.name || "Pung";
-    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), switcher: !native, hosted, sized });
+    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), places: native ? Q.get("places") !== "0" : placesKept(), switcher: !native, hosted, sized });
     if (hosted) window.pungWindow.focus();
   })().catch((e) => say("This instrument could not be shown: " + ((e && e.message) || e)));
 })();

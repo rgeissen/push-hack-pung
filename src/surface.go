@@ -39,6 +39,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -47,6 +48,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,7 +70,12 @@ type position struct {
 }
 
 type surface struct {
-	sess *liveSession // a sound of a test's own, in place of a device's (heroframes_test.go)
+	said      saidNames // (pushviews.go)
+	glancing  bool      // (sounds_view.go, soundGlance)
+	glancedAt time.Time
+	face      bool         // a Max for Live device's face: a Push's display in Control mode, drawn by a computer's Pung (winview.go)
+	hw        hwUI         // the new look on the Push's own display (pushlook.go)
+	sess      *liveSession // a sound of a test's own, in place of a device's (heroframes_test.go)
 	// an emulator still starting (view.go, starting): the device read, what it said, when it was read, since when
 	bootDev             *device
 	bootWhat            string
@@ -134,8 +141,10 @@ type surface struct {
 	toastAt   time.Time
 	// toastOn: what a notice is about, where it is about what the encoders
 	// are on (ASSIGN's columns, assignScope): gone once they change
-	toastOn  string
-	lastEnum [8]time.Time
+	toastOn   string
+	lastEnum  [8]time.Time
+	hands     [8]encHand  // how each encoder is being turned (encfeel.go)
+	byPointer atomic.Bool // the turn comes from a window's pointer, not from an encoder
 
 	// segment mode (segments.go): "" the overview, "select" the lower
 	// buttons choose a segment, "segment" the encoders play segID's keys;
@@ -171,9 +180,12 @@ type surface struct {
 	winGrips           []picGrip
 	ptrHeld            *picGrip // the point a window's pointer holds: its name and value beside it (picgrab.go)
 	pick               *rowPick // a list of a control's options open over the panel (rowelems.go)
-	only               string   // the one compartment a strip's view stays in (strips.go); "": every one
-	strip              stripUI  // the strip as the last frame drew it, and its places (strip.go)
-	rowDrawn           [8]bool  // the columns whose control is drawn as its element this frame: a tap is theirs
+	seek               string   // a control just shown by "Go to", and when (modhand.go)
+	seekAt             time.Time
+	held               map[string]any // what a pointer holds that is no control, for the pictures (v.$held: key, at)
+	only               string         // the one compartment a strip's view stays in (strips.go); "": every one
+	strip              stripUI        // the strip as the last frame drew it, and its places (strip.go)
+	rowDrawn           [8]bool        // the columns whose control is drawn as its element this frame: a tap is theirs
 	stepBusy           bool
 	stepPend           int
 	sink               func(img *image.NRGBA, ops *opGroup) error
@@ -222,8 +234,11 @@ type surface struct {
 	liveReady, liveResolved, livePung bool
 	liveWritable                      bool              // the device is confirmed (liveView.writable)
 	bankMem                           map[string][2]int // a device's page, kept while others are shown (as Push does)
-	sb                                *sbState          // the sound browser (sounds_view.go); nil when closed
-	fb                                *fbState          // the file browser, open (files_view.go)
+	hop                               *devHop           // Shift + the wheel is on its way along the devices (devhop.go)
+	hopTo                             int               // the device it asked Live for, and when: it opens as it arrives
+	hopAt                             time.Time
+	sb                                *sbState // the sound browser (sounds_view.go); nil when closed
+	fb                                *fbState // the file browser, open (files_view.go)
 	// the header's sound: whether the device's state is still the sound it
 	// became (read off the frame, every few seconds)
 	soundEdited bool
@@ -248,6 +263,9 @@ func (u *surface) run(done <-chan struct{}) {
 	initFaces()
 	if err := u.attach(); err != nil && !onComputer { // (a computer has no Push surface: a device's window is its screen)
 		log.Printf("surface: %v (the Push surface stays off; the web page works)", err)
+	}
+	if !onComputer {
+		go u.hearPush(done) // (pushear.go)
 	}
 	go u.frames(done)
 	go u.status(done)
@@ -296,7 +314,7 @@ func (u *surface) run(done <-chan struct{}) {
 				// back from a device's own surface app: say how to get there again
 				if p, _, _ := u.currentBank(); p.Module != "" && !u.autoOpen {
 					if mi, ok := findModule(u.h.modulesDir, p.Module); ok && mi.SurfaceApp != "" && surfaceAppPort(mi.SurfaceApp) != 0 {
-						u.say(strings.ToUpper(mi.Name) + " HAS ITS OWN SURFACE|PRESS ITS BUTTON (TOP LEFT) OR THE JOG WHEEL TO OPEN IT")
+						u.say(u.asIs(mi.Name) + " HAS ITS OWN SURFACE|PRESS ITS BUTTON (TOP LEFT) OR THE JOG WHEEL TO OPEN IT")
 					}
 				}
 				if !u.liveReady {
@@ -313,6 +331,7 @@ func (u *surface) run(done <-chan struct{}) {
 				u.mu.Lock()
 				u.closeSounds(false) // Push took the screen: the sound from before the browser
 				u.closeFiles(false)  // and the file
+				u.hopBack()          // Shift + the wheel, left half way
 				u.mu.Unlock()
 				u.focused.Store(false)
 				u.standIn.Store(false)
@@ -324,10 +343,12 @@ func (u *surface) run(done <-chan struct{}) {
 	}
 }
 
+var errNoPush = errors.New("Push 3 Live Port not found")
+
 func (u *surface) attach() error {
 	port, ok := alsaseq.FindByName("Ableton Push 3 Live Port", alsaseq.CapRead)
 	if !ok {
-		return fmt.Errorf("Push 3 Live Port not found")
+		return errNoPush
 	}
 	c, err := alsaseq.Open()
 	if err != nil {
@@ -551,7 +572,9 @@ func (u *surface) refreshPositions(force bool) {
 // was not Live's until 2026-11-23, and could not be switched on), Shift,
 // the pad modes, layouts, scales, Note Repeat and Accent,
 // the octaves, the repeat rates (the scene column), up and down, the track
-// buttons (mute, solo, stop) and Live's editing buttons.
+// buttons (mute, solo, stop) and Live's editing buttons but Undo: while
+// Pung's view is up it takes back what was done in Pung, with Shift does it
+// again (undoPress; the owner, 2026-12-24), and is Live's everywhere else.
 var liveButtons = []int{
 	85, 86, // Play, Record
 	push3.CCAutomate,
@@ -560,7 +583,7 @@ var liveButtons = []int{
 	36, 37, 38, 39, 40, 41, 42, 43, // repeat rates / scenes
 	46, 47, // up, down
 	push3.CCMute, push3.CCSolo, push3.CCStopClips,
-	push3.CCUndo, push3.CCDelete, push3.CCDuplicate, push3.CCDoubleLoop, push3.CCQuantize, push3.CCConvert,
+	push3.CCDelete, push3.CCDuplicate, push3.CCDoubleLoop, push3.CCQuantize, push3.CCConvert,
 	push3.CCFixedLength, push3.CCCapture, push3.CCTapTempo, push3.CCMetronome,
 	// the two small encoders left of the display: volume and tempo are
 	// Live's in every view, and Pung puts nothing of its own on them
@@ -681,7 +704,7 @@ func (u *surface) liveMeta(m ModuleInfo, d *device) (*compMeta, bool) {
 			}
 			cm := liveBanks(cur)
 			if withComps {
-				cm = withCompartments(cm, set.compartments, set.unused)
+				cm = withCells(cm, set.compartments, set.unused, u.look == lookStrip)
 			}
 			if u.devMeta == nil {
 				u.devMeta = map[int]devMetaEntry{}
@@ -697,7 +720,7 @@ func (u *surface) liveMeta(m ModuleInfo, d *device) (*compMeta, bool) {
 	cm, ok := u.h.probeMeta(m)
 	cm = liveBanks(cm)
 	if withComps {
-		cm = withCompartments(cm, set.compartments, set.unused)
+		cm = withCells(cm, set.compartments, set.unused, u.look == lookStrip)
 	}
 	if ok { // a probe that could not run is asked again
 		u.meta[k] = cm
@@ -737,6 +760,12 @@ func liveBanks(cm *compMeta) *compMeta {
 // screen file calls unused (push.unused: a switch the engine no longer
 // reads, an engine its list never offers).
 func withCompartments(cm *compMeta, comps []*ovCompartment, unused map[string]bool) *compMeta {
+	return withCells(cm, comps, unused, false)
+}
+
+// withCells: withCompartments; cells: with the cells that are no parameter ("arm:lfo2", "goto:hand": modhand.go), which
+// only an instrument's strips have
+func withCells(cm *compMeta, comps []*ovCompartment, unused map[string]bool, cells bool) *compMeta {
 	if cm == nil {
 		return nil
 	}
@@ -762,7 +791,7 @@ func withCompartments(cm *compMeta, comps []*ovCompartment, unused map[string]bo
 		for pi, pg := range pages {
 			var keys []string
 			for _, k := range pg.keys {
-				if cm.Params[k] != nil {
+				if cm.Params[k] != nil || cells && cellKey(k) {
 					keys = append(keys, k)
 					covered[k] = true
 				}
@@ -888,6 +917,7 @@ func (u *surface) showCompartment(module, id string) bool {
 	}
 	for i, b := range cm.Banks {
 		if b.Compartment == id || (b.Compartment == "" && fmt.Sprintf("bank%d", i+1) == id) {
+			u.hwKeepPage()
 			u.bank = i
 			u.bankOff = i / 8 * 8
 			u.peekUntil = time.Time{}
@@ -955,6 +985,7 @@ func (u *surface) handle(msg []byte) {
 		on := st == 0x90 && v > 0
 		switch {
 		case n <= 7 && msg[0]&0x0F == 0: // encoder touch (MPE pad data is on other channels)
+			u.hands[n].letGo() // a new turn starts slow (encfeel.go)
 			if on {
 				u.touched = int(n)
 				u.peekEnc = int(n)
@@ -992,6 +1023,9 @@ func (u *surface) cc(n, v byte) {
 	switch n {
 	case push3.CCShift:
 		u.shift = press
+		if !press {
+			u.hopLand() // the device the wheel went to with Shift held (devhop.go)
+		}
 		u.dirty.Store(true) // a touched cell shows FINE while Shift is held
 		return
 	case push3.CCDelete:
@@ -1006,6 +1040,12 @@ func (u *surface) cc(n, v byte) {
 	}
 	if u.claimWaiting() != nil {
 		u.claimButton(n, press) // (every button: nothing else may be pressed by accident)
+		return
+	}
+	if n == push3.CCUndo {
+		if press {
+			u.undoPress(u.shift)
+		}
 		return
 	}
 	if u.fb != nil && u.view == "files" {
@@ -1080,6 +1120,7 @@ func (u *surface) cc(n, v byte) {
 	if !u.liveActive() {
 		return
 	}
+	u.hop = nil // (a button on the way: it acts on the device level that is shown)
 	switch {
 	case n == push3.CCSave:
 		u.saveButton() // the device's sound (sounds_view.go)
@@ -1097,6 +1138,8 @@ func (u *surface) cc(n, v byte) {
 		u.stepTrack(-1) // as on Push: the tracks, at both levels
 	case n == push3.CCDPadRight:
 		u.stepTrack(1)
+	case n == push3.CCJogClickRight && u.hw.on && u.view == "chain" && u.open:
+		u.hwNudge() // segments, and nothing else (pushlook.go)
 	case n == push3.CCJogClickRight:
 		// a panel with segments: into the first, then on to the next one
 		// (segments.go); otherwise one level in, as Push's jog goes deeper:
@@ -1139,6 +1182,9 @@ func (u *surface) cc(n, v byte) {
 			u.showRows()
 			break
 		}
+		if u.view == "chain" && u.open && u.hwOut() {
+			break // from a compartment's pages back to the compartments (pushlook.go)
+		}
 		if u.win != nil {
 			break // a device's window is the device: there is no chain above it to go back to (it went to one
 			// with a lone "+" in it, which a Push in Control mode then showed: 2026-12-03)
@@ -1148,9 +1194,13 @@ func (u *surface) cc(n, v byte) {
 	case n == push3.CCJogPress || n == push3.CCDPadCenter:
 		u.jogPress()
 	case n == push3.CCPageLeft:
-		u.stepBank(-1) // Pung's own shortcut: Push has none for pages
+		if !u.hwPage1(-1) {
+			u.stepBank(-1) // Pung's own shortcut: Push has none for pages
+		}
 	case n == push3.CCPageRight:
-		u.stepBank(1)
+		if !u.hwPage1(1) {
+			u.stepBank(1)
+		}
 	}
 }
 
@@ -1314,6 +1364,9 @@ func (u *surface) top(i int) {
 			u.open = false
 			u.inner = false
 			u.leaveSegments()
+		case i == modButton && u.hw.on:
+			u.hwModulation() // a button of its own in the new look (pushlook.go)
+		case i == segmentsButton && u.hw.on && u.asg.on: // (its word is not there now)
 		case i == segmentsButton && u.asg.on && u.asg.onPage:
 			u.assignLeave() // EXIT: ASSIGN opened from a page, back to it
 			u.showRows()
@@ -1374,6 +1427,7 @@ func (u *surface) openDevice() {
 	}
 	if _, cm, _ := u.currentBank(); cm != nil && u.liveReady {
 		u.open = true
+		u.hw.in = ""
 		u.leaveSegments() // a device opens on its overview
 		u.bankOff = rowShow(u.bankOff, len(cm.Banks), u.bank)
 		u.showRows()
@@ -1390,6 +1444,9 @@ func (u *surface) bottom(i int) {
 		}
 		if u.segmentPick(i) {
 			return // the lower row names the segments (segments.go)
+		}
+		if u.hwPress(i) {
+			return // the new look's compartments (pushlook.go)
 		}
 		switch s := u.pageSlots()[i]; {
 		case s == slotLeft:
@@ -1425,6 +1482,7 @@ func (u *surface) setBank(n int) {
 	if cm == nil || n < 0 || n >= len(cm.Banks) || n == u.bank {
 		return
 	}
+	u.hwKeepPage() // the page this compartment is left on (pushlook.go)
 	u.bank = n
 	u.bankOff = rowShow(u.bankOff, len(cm.Banks), n)
 	u.peekUntil = time.Time{} // the card belonged to the old page
@@ -1451,6 +1509,9 @@ func (u *surface) jog(delta int) {
 	if !u.liveActive() || u.view != "chain" {
 		return
 	}
+	if u.hopTurn(sign(delta)) {
+		return // the new look, Shift held: along the track's devices (devhop.go)
+	}
 	if u.open && u.assignActive() {
 		if _, cm, _ := u.currentBank(); u.assignWheel(sign(delta), cm) {
 			return // ASSIGN: past the segments into MORE, ROUTES' pages (assign.go)
@@ -1466,6 +1527,9 @@ func (u *surface) jog(delta int) {
 	if u.open && u.inner && u.wheelComp() != nil {
 		u.wheel(delta)
 		return
+	}
+	if u.hwJog(sign(delta)) {
+		return // the new look: along the compartments of its bar (pushlook.go)
 	}
 	if u.open {
 		if _, cm, _ := u.currentBank(); cm != nil {
@@ -1524,6 +1588,10 @@ func (u *surface) jogPress() {
 		}
 		return
 	}
+	if u.open && u.hw.on {
+		u.hwEnter() // one level in: a compartment's pages (pushlook.go)
+		return
+	}
 	if u.open {
 		u.openSounds() // the sound browser (sounds_view.go)
 		return
@@ -1552,6 +1620,9 @@ func (u *surface) turn(enc, delta int) {
 	}
 	if u.turnAt.IsZero() {
 		u.turnAt = time.Now()
+	}
+	if u.handTurn(enc, delta) { // a source in the hand: how far it moves this one (modhand.go)
+		return
 	}
 	assignKey := "" // ASSIGN with Select held: the control itself, not a route's depth
 	if u.assignActive() {
@@ -1595,12 +1666,22 @@ func (u *surface) turn(enc, delta int) {
 		u.say("READ ONLY")
 		return
 	}
+	now, pointer := time.Now(), u.byPointer.Load()
+	hand, gain := &u.hands[enc&7], 1.0
+	if !pointer {
+		gain = hand.turned(p.Module+"|"+key, delta, now)
+	}
+	entries := 1 // of a list
 	if m.Type == "enum" {
-		// one option per gesture step: a fast spin must not skip words
-		if time.Since(u.lastEnum[enc]) < 90*time.Millisecond {
+		// one option per gesture step: a spin must not skip words, but in a
+		// long list, once it lasts (encfeel.go)
+		if now.Sub(u.lastEnum[enc]) < listEvery {
 			return
 		}
-		u.lastEnum[enc] = time.Now()
+		u.lastEnum[enc] = now
+		if !pointer && !u.shift {
+			entries = hand.entries(len(m.Options), gain, now)
+		}
 	}
 	cur, ok := u.vals[u.valKey(p, key)]
 	if !ok {
@@ -1613,11 +1694,15 @@ func (u *surface) turn(enc, delta int) {
 		if d, prefix := u.pungDevice(); d != nil {
 			if mask, ok := d.s.Get(prefix + ":" + m.Avail); ok && mask != "" {
 				i, _ := m.enumIndex(cur)
-				n := i + sign(delta)
-				for n >= 0 && n < len(m.Options) && n < len(mask) && mask[n] == '0' {
-					n += sign(delta)
+				n := i
+				for k, to := 0, i+sign(delta); k < entries && to >= 0 && to < len(m.Options); to += sign(delta) {
+					if to < len(mask) && mask[to] == '0' {
+						continue
+					}
+					n = to
+					k++
 				}
-				if n < 0 || n >= len(m.Options) {
+				if n == i {
 					return
 				}
 				nv := m.Options[n]
@@ -1629,7 +1714,24 @@ func (u *surface) turn(enc, delta int) {
 			}
 		}
 	}
-	if nv, changed := m.step(cur, delta, u.shift); changed {
+	var nv string
+	var changed bool
+	switch {
+	case m.Type == "enum":
+		nv = cur
+		for ; entries > 0; entries-- {
+			next, ok := m.step(nv, delta, u.shift)
+			if !ok {
+				break
+			}
+			nv, changed = next, true
+		}
+	case pointer || m.Type == "string":
+		nv, changed = m.step(cur, delta, u.shift)
+	default:
+		nv, changed = m.turnBy(hand, cur, delta, gain, u.shift)
+	}
+	if changed {
 		u.writeParam(p, key, m, nv)
 	}
 }
@@ -1692,6 +1794,9 @@ func (u *surface) wheel(delta int) {
 // resetParam: Delete + an encoder's touch puts its parameter back to its
 // default, as on Push: the module's own where it states one, else Live's.
 func (u *surface) resetParam(enc int) {
+	if u.handClear(enc) {
+		return
+	}
 	if u.assignActive() {
 		u.assignClear(enc) // the route from the chosen source (assign.go)
 		return
@@ -1728,7 +1833,7 @@ func (u *surface) resetKey(key string) {
 		// device has (the probe's, which is also what Live's default is made from)
 		nv = cm.Initial[key]
 	default:
-		u.say("NO DEFAULT IS KNOWN FOR " + strings.ToUpper(m.Name))
+		u.say("NO DEFAULT IS KNOWN FOR " + u.asIs(m.Name))
 		return
 	}
 	u.writeParam(p, key, m, nv)
@@ -1748,6 +1853,9 @@ func (u *surface) writeParam(p position, key string, m *paramMeta, nv string) {
 		// the index was read from the device the view is built for:
 		// written only while that is still the selected one
 		if v := u.live.state().view(); len(v.path) > 0 && v.writable && v.key == u.liveKey {
+			if d, prefix := u.pungDevice(); d != nil { // (it goes through Live: written down here for the way back, undo.go)
+				d.changing(prefix+":"+key, nv)
+			}
 			u.live.state().write(paramWrite{track: v.dev.Track, path: v.path, index: idx, norm: m.toNormValue(nv)})
 		}
 	} else if d, prefix := u.pungDevice(); d != nil {
@@ -1803,14 +1911,14 @@ func (u *surface) led(pad bool, n, v uint8) {
 // can be pressed.
 const ledChosen = 122 // Push's lit-white button
 
-var ledOptionCache = map[int]uint8{}
+var ledOptionCache sync.Map // int to uint8; every window's view asks it, each on a thread of its own
 
 // ledOption: the light of an option that is not the chosen one: the palette
 // colour nearest the track's colour at Push's dimmed strength (an orange
 // track's options are its "dk_orange"). col is 0xRRGGBB; 0: a neutral one.
 func ledOption(col int) uint8 {
-	if v, ok := ledOptionCache[col]; ok {
-		return v
+	if v, ok := ledOptionCache.Load(col); ok {
+		return v.(uint8)
 	}
 	r, g, b := float64(col>>16&0xff), float64(col>>8&0xff), float64(col&0xff)
 	if col == 0 {
@@ -1834,7 +1942,7 @@ func ledOption(col int) uint8 {
 			best, bestD = uint8(i), d
 		}
 	}
-	ledOptionCache[col] = best
+	ledOptionCache.Store(col, best)
 	return best
 }
 
@@ -1947,6 +2055,9 @@ func (u *surface) paintLEDs() {
 			}
 		}
 	}
+	if u.hw.on && live {
+		u.hwLights(&top, &bot) // (pushlook.go)
+	}
 	for i := 0; i < 8; i++ {
 		u.led(false, push3.CCScreenTop1+uint8(i), top[i])
 		u.led(false, push3.CCScreenBot1+uint8(i), bot[i])
@@ -1958,6 +2069,12 @@ func (u *surface) paintLEDs() {
 		pung = d != nil
 	}
 	u.led(false, push3.CCSave, on(pung))
+	undo := false
+	if d, _ := u.pungDevice(); d != nil {
+		v := d.hist.view()
+		undo = v.Undo != "" || u.shift && v.Redo != ""
+	}
+	u.led(false, push3.CCUndo, on(undo))
 	// Add and Swap: Push's own. Where Pung stands in for Push's device view
 	// push-manager passes them on, and they are lit as Push lights them: Add
 	// where there is a track to add a device to, Swap where a device is
@@ -2201,6 +2318,7 @@ func (u *surface) enterSelection(v liveView) {
 	}
 	u.soundEdited, u.editedAt = false, time.Time{} // the header's "*" was the last device's
 	u.liveKey, u.liveSince = v.key, time.Now()
+	u.hop = nil
 	u.liveReady = false
 	u.vals = map[string]string{}
 	u.lvIdx = map[string]int{}
@@ -2231,17 +2349,21 @@ func (u *surface) pageSteps() (left, right bool) {
 	if cm == nil || !u.liveActive() {
 		return false, false
 	}
+	if comps, at := u.hwBar(); comps != nil {
+		in := slices.Index(comps[at].banks, u.bank)
+		return in > 0, in < len(comps[at].banks)-1 // the compartment's own pages (pushlook.go)
+	}
 	return u.bank > 0, u.bank < len(cm.Banks)-1
 }
 
-// render draws the current view. Caller holds u.mu.
-func (u *surface) render(peak float64) *image.NRGBA {
+// renderSteps draws the current view, and keeps its steps where they are asked for (render: pushlook.go). Caller holds u.mu.
+func (u *surface) renderSteps(peak float64) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
 	if u.rec { // a device's window: the frame's steps are kept beside its pixels (oprec.go)
 		recBegin(img).strip = u.look == lookStrip
 		defer func() {
 			if r := recEnd(img); r != nil {
-				if r.strip {
+				if r.strip && !u.hw.on {
 					r.corners(stripR) // (a strip is a card: the window's ground is behind its corners)
 				}
 				u.lastOps = r.seal()
@@ -2250,6 +2372,11 @@ func (u *surface) render(peak float64) *image.NRGBA {
 	}
 	u.strip.on = false
 	rect(img, 0, 0, scrW, scrH, cBlack)
+	u.hwGround(img)
+	if r := recOf(img); u.hw.on && r != nil && !u.liveActive() {
+		r.hwSay("The Pung view needs the PushHack Remote Script", "In Live's Settings, under MIDI, choose PushHack as a Control Surface.", "Shift + Help, then Help, goes back to Push.")
+		return img
+	}
 	if !u.liveActive() {
 		// the Pung view edits Live devices through the PushHack Remote Script
 		rect(img, 0, 0, scrW, 2, slotColor(0))
@@ -2289,6 +2416,10 @@ func (u *surface) render(peak float64) *image.NRGBA {
 			u.drawPick(img) // (a list's options, over the panel: rowelems.go)
 		}
 		u.drawGrabReadout(img) // (a picture's point held: its control beside it)
+	}
+	if r := recOf(img); u.hw.on && r != nil && u.toastShown(2500*time.Millisecond) {
+		u.hwToast(r, u.toast)
+		return img
 	}
 	if u.toastShown(2500 * time.Millisecond) {
 		// "|" splits a notice into two lines; a long one wraps at a space
@@ -2396,6 +2527,9 @@ func (u *surface) refreshLive() {
 		// Back from it (its LIVE), Pung's view stays and says how to return.
 		if u.focused.Load() && u.handOver() {
 			return
+		}
+		if u.hopArrived(v.dev.Device) {
+			u.openDevice() // Shift + the wheel leads from one open device to the next (devhop.go)
 		}
 		if p, _, b := u.currentBank(); b != nil && p.Module != "" && u.ov != nil {
 			set := u.ov.get(u.h.modulesDir, p.Module)

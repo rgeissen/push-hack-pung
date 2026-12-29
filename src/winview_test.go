@@ -410,3 +410,33 @@ func TestWindowEveryControl(t *testing.T) {
 		t.Fatalf("only %d modules and %d controls were tried", mods, controls)
 	}
 }
+
+// Several windows draw at the same moment, each on a thread of its own: what they share is safe to share. (Two instruments'
+// windows open at once ended Pung on 2026-12-28: the lights' cache was one plain map.) `go test -race` sees the rest.
+func TestSeveralWindowsDrawAtOnce(t *testing.T) {
+	const windows = 4
+	var us [windows]*surface
+	for i := range us {
+		_, us[i] = winRig(t)
+	}
+	start, done := make(chan struct{}), make(chan struct{}, windows)
+	for i := range us {
+		go func(u *surface, no int) {
+			defer func() { done <- struct{}{} }()
+			<-start
+			for k := 0; k < 40; k++ {
+				u.mu.Lock()
+				u.render(0)
+				u.paintLEDs()
+				u.mu.Unlock()
+				for c := 1; c < 24; c++ {
+					ledOption(c<<16 | k<<8 | no)
+				}
+			}
+		}(us[i], i)
+	}
+	close(start)
+	for range us {
+		<-done
+	}
+}

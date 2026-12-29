@@ -1,0 +1,26 @@
+Pung: a module in a chain may have up to 1536 controls.
+
+The chain host keeps what a module says of its controls in a table of 256. What came after was not
+in it: such a control still worked, but every write to one made the host read and parse the
+module's whole list again (47 ms a write on a Move with Vivace, 2026-12-13), on the thread that
+plays. Pung's own synths come to more than 256.
+
+A larger table, nothing else (384 from 2026-12-24, 512 and then 1024 on 2026-12-25, 1536 on 2026-12-28 for an instrument of eight operators): about 5.5 MB more of address
+space per module position than at 256, most of it never touched. Schwung's own host on a Move keeps 256: an instrument that is offered there lists its
+most used controls first.
+
+Held by TestAModuleMayHaveMoreThan256Controls.
+
+Against Schwung's worktree-vst, after Pung's three earlier patches.
+
+--- a/src/modules/chain/dsp/chain_internal.h
++++ b/src/modules/chain/dsp/chain_internal.h
+@@ -170,7 +170,7 @@
+ } knob_mapping_t;
+ 
+ /* Chain parameter info from module.json */
+-#define MAX_CHAIN_PARAMS 256
++#define MAX_CHAIN_PARAMS 1536  /* (Pung: 256 before; a module may have more controls) */
+ #define MAX_ENUM_OPTIONS 128
+ /* Cached ui_hierarchy JSON, per position. Named because the buffers it sizes
+  * are now reached through a pointer, where sizeof() would answer 8. */

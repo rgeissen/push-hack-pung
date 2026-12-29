@@ -1307,6 +1307,7 @@ body[data-view="rack"] .offline { margin: 10px 16px 0; }
 .rk-bar .btn { font-size: 11.5px; padding: 8px 11px; min-height: 0; } .rk-bar .btn[aria-pressed="true"], .rk-bar .btn.on { color: var(--inst-ink); border-color: var(--amber); background: var(--raise2); }
 .rk-bar .btn.primary.on { color: var(--on-amber-hi); background: var(--amber-hi); }
 .rk-bar .switch .lb { font-size: 11.5px; }
+.rk-steps { display: inline-flex; gap: 4px; } .rk-steps svg { width: 15px; height: 15px; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } #rk-redo svg { transform: scaleX(-1); } .rk-steps .btn:disabled { opacity: .35; cursor: default; }
 .rk-views { display: inline-flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; flex: none; }
 .rk-views button { background: none; border: 0; font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 9px 13px; }
 .rk-views button + button { border-left: 1px solid var(--line2); }

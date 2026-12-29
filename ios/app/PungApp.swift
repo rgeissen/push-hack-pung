@@ -62,6 +62,10 @@ struct AppRoot: View {
             SectionRail(tab: $tab, open: $railOpen, store: store)
             tabs
         }
+            // The keyboard takes no room from the window: what is typed into stands in a sheet or in a page, which make room
+            // themselves. Left to itself the window kept the keyboard's room after another app was in front, with no
+            // keyboard there: the rail and the Rack ended half way down and the rest was black (the owner's iPad, build 30).
+            .ignoresSafeArea(.keyboard)
             .accessibilityHidden(launch != .ordinary)   // (while the ride covers it, VoiceOver reads the ride alone)
             .overlay {
                 if launch != .ordinary {

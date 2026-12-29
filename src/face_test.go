@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image"
 	"image/png"
@@ -221,4 +222,72 @@ func TestAFacesTurnsArriveAsDatagrams(t *testing.T) {
 			t.Errorf("%s was taken for a turn", name)
 		}
 	}
+}
+
+// Over Live's track names a picture is sharp: what a Push by itself shows, to the pixel, a row higher and without its bar; the bar
+// stands over the values while the wheel is turned, and for a moment after; a list, ASSIGN and the earlier look are squeezed.
+func TestAFaceIsSharpOverLivesTracks(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, scrW, scrH))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(i*7 + i/scrW)
+	}
+	row := func(m *image.NRGBA, y int) []byte { return m.Pix[y*m.Stride : y*m.Stride+4*scrW] }
+	sharp, wheel, whole := faceRows(src, 140, cutBar), faceRows(src, 140, cutRow), faceRows(src, 140, cutNot)
+	black := make([]byte, 4*scrW)
+	for i := 3; i < len(black); i += 4 {
+		black[i] = 255
+	}
+	for y := 0; y < scrH; y++ {
+		if y >= 140 {
+			if !bytes.Equal(row(sharp, y), black) || !bytes.Equal(row(wheel, y), black) {
+				t.Fatalf("row %d is Live's, and something is drawn in it", y)
+			}
+			continue
+		}
+		if !bytes.Equal(row(sharp, y), row(src, y+1)) {
+			t.Fatalf("row %d is not the picture's own", y)
+		}
+		if want := y + 1; y < 122 && !bytes.Equal(row(wheel, y), row(src, want)) || y >= 122 && !bytes.Equal(row(wheel, y), row(src, y+20)) {
+			t.Fatalf("while the wheel turns, row %d", y)
+		}
+	}
+	if !bytes.Equal(whole.Pix, squeezeRows(src, 140).Pix) {
+		t.Error("what needs its foot is not squeezed as before")
+	}
+	was := plainPush
+	plainPush = false
+	defer func() { plainPush = was }()
+	stripEach(t, func(id string, w *winView, u *surface, cm *compMeta) {
+		if id != "braids" && id != "vivace" {
+			return
+		}
+		dir := t.TempDir()
+		u.h = &Host{modulesDir: u.h.modulesDir, settings: loadSettings(dir)}
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.hw, u.face, u.look, u.rec = hwUI{}, true, lookPush, true
+		u.sink = func(*image.NRGBA, *opGroup) error { return nil }
+		u.pick, u.toast, u.rowsUntil = nil, "", time.Time{}
+		u.leaveSegments()
+		if u.render(-12); u.hw.cut != cutBar {
+			t.Errorf("%s at rest: %d", id, u.hw.cut)
+		}
+		if u.jog(1); true {
+			if u.render(-12); u.hw.cut != cutRow {
+				t.Errorf("%s, the wheel turned: %d", id, u.hw.cut)
+			}
+		}
+		u.rowsUntil = time.Now().Add(-time.Millisecond)
+		if u.render(-12); u.hw.cut != cutBar {
+			t.Errorf("%s, a moment later: %d", id, u.hw.cut)
+		}
+		u.setBank(len(cm.Banks) - 1)
+		u.rowsUntil = time.Time{}
+		if u.jog(1); true { // (at the end nothing changes, and the bar says where one is)
+			if u.render(-12); u.hw.cut != cutRow {
+				t.Errorf("%s, the wheel at its end: %d", id, u.hw.cut)
+			}
+		}
+		u.sink = nil
+	})
 }

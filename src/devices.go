@@ -354,6 +354,7 @@ func (h *Host) buildClasses() []*sclass {
 			}
 			classes = append(classes, finish(m.Name, livedevice.Instrument, "Instrument|Synth",
 				m.ID, "Pung", ps, banks, fx))
+			setSendsNotes(classes[len(classes)-1].Class, moduleSendsNotes(m.Dir)) // (notesout.go)
 		case "audio_fx":
 			ps := toVstParams(cm, "fx1")
 			classes = append(classes, finish(m.Name, livedevice.Effect, "Fx", m.ID, "Pung",
@@ -659,15 +660,15 @@ func (d *device) adoptKept() {
 	if d.stateSeq.Load() != 0 {
 		return // the plugin gave it a state
 	}
-	if kept, ok := d.p.kept.takeNearest("", d.c.module, time.Now(), d.valsIfSaid()); ok {
+	if kept, ok := d.p.kept.takeNearest("", d.c.module, d.hostID(), time.Now(), d.valsIfSaid()); ok {
 		d.liveMu.Lock()
-		d.keptGiven = &keptEntry{Key: stateKey(""), Module: d.c.module, State: kept, Vals: d.valsIfSaid()}
+		d.keptGiven = &keptEntry{Key: stateKey(""), Module: d.c.module, Host: d.host, State: kept, Vals: d.valsIfSaid()}
 		d.liveMu.Unlock()
 		if err := d.adopt(kept, false); err != nil {
 			log.Printf("%s: its state from before the restart: %v", d.c.Name, err)
 			return
 		}
-		log.Printf("%s: its state from before the restart (Live holds none for it)", d.c.Name)
+		log.Printf("%s: its state from before the restart (its host holds none for it)", d.c.Name)
 	}
 }
 
@@ -710,6 +711,8 @@ type device struct {
 	// Live tells which of Pung's devices is inside it (rtloop.go, livewrap.go)
 	mark atomic.Uint64
 
+	hist history // the steps made on Pung's side, back and forward (undo.go)
+
 	snd devSounds // which sound it is, and the browser's audition (sounds_device.go)
 	// cur: what its controls are now, where that is not what the class says
 	// (by chain key; nil: the module has no such control now): the ones that
@@ -720,7 +723,10 @@ type device struct {
 	// win: the device's window, while one is open (winview.go): told when the host sets a value, so that
 	// the window shows it at once
 	win      atomic.Pointer[[]*winView]
-	stripTab sync.Map // a compartment's tab last shown, by its id (strips.go, stripHome)
+	stripTab sync.Map                // a compartment's tab last shown, by its id (strips.go, stripHome)
+	inHand   atomic.Pointer[modHand] // the modulation source in the player's hand (modhand.go)
+	inScrub  atomic.Pointer[string]  // the source whose playhead the player holds (modhand.go)
+	modGen   atomic.Uint64           // raised by each change of a route: every window reads the map again
 	// preview: a file the file browser plays through this device's output
 	// (filesession.go); read on the realtime thread
 	preview atomic.Pointer[previewVoice]
@@ -774,9 +780,11 @@ type device struct {
 	lastChain json.RawMessage // the last state given (SetState), to load again (revive)
 
 	// blocks that could not run, and their notes (Process, heldMidi)
-	held    heldMidi // the realtime thread's only
+	held    heldMidi  // the realtime thread's only
+	fold    *midiFold // the channels made one (mpefold.go), where Go serves the blocks
 	liveMu  sync.Mutex
 	liveKey string // stateKey of the state Live's plugin holds for this device
+	host    string // the program it is in (hostproc.go)
 	// keptGiven: the kept state this device was given (under liveMu): back to
 	// the kept ones if it closes inside their window (keptstate.go, giveBack)
 	keptGiven *keptEntry
@@ -924,10 +932,12 @@ func (d *device) Process(b *livedevice.Block) {
 		e[3] = byte(copy(e[:3], msg))
 		d.recentMidi[n%16] = e
 		if ch := d.c.inCh; ch >= 0 && len(msg) > 0 && msg[0] >= 0x80 && msg[0] < 0xF0 {
-			var m [3]byte
-			k := copy(m[:], msg)
-			m[0] = m[0]&0xF0 | byte(ch)
-			d.s.sendMidi(m[:k])
+			if d.fold == nil {
+				d.fold = newMidiFold()
+			}
+			for _, m := range d.fold.say(msg, ch) {
+				d.s.sendMidi(m)
+			}
 			return
 		}
 		d.s.sendMidi(msg)
@@ -1006,7 +1016,8 @@ func (d *device) Process(b *livedevice.Block) {
 		if got <= 0 {
 			break
 		}
-		if d.c.Kind != livedevice.MIDI {
+		sends := d.c.Kind == livedevice.Instrument && sendsNotes(d.c.Class)
+		if d.c.Kind != livedevice.MIDI && !sends {
 			continue // what a synth sends has nowhere to go
 		}
 		for i := 0; i+3 < got; i += 4 {
@@ -1014,7 +1025,9 @@ func (d *device) Process(b *livedevice.Block) {
 			if len(msg) == 0 || msg[0] >= 0xF0 {
 				continue
 			}
-			msg[0] = msg[0]&0xF0 | byte(d.outCh&15) // the device's "MIDI Out Ch"
+			if !sends {
+				msg[0] = msg[0]&0xF0 | byte(d.outCh&15) // the device's "MIDI Out Ch"
+			}
 			b.Emit(0, msg)
 		}
 	}
@@ -1155,7 +1168,11 @@ func (d *device) SetOutside(key, value string) {
 	if paramTrace.Load() {
 		tracef("%s: set on Pung's side: %s = %.60s", d.c.Name, key, value)
 	}
+	d.changing(key, value) // what it is now, for the way back (undo.go)
 	d.s.Set(key, value)
+	if opensSounds(key) && d.p != nil && d.p.h != nil && d.p.h.sounds != nil {
+		d.p.h.sounds.noticeOpened(d) // (the instrument may hold another sound now: openedsound.go)
+	}
 	d.repMu.Lock()
 	defer d.repMu.Unlock()
 	// a MIDI effect chosen on Pung's side: the device knows which one is in
@@ -1171,6 +1188,7 @@ func (d *device) SetOutside(key, value string) {
 				n := float64(i) / float64(len(d.c.midiFX)-1)
 				d.norms[idx].Store(math.Float64bits(n))
 				d.reports[idx] = n
+				d.wakePump()
 			}
 			break
 		}
@@ -1180,6 +1198,7 @@ func (d *device) SetOutside(key, value string) {
 			norm := m.toNormValue(value)
 			d.norms[idx].Store(math.Float64bits(norm))
 			d.reports[idx] = norm
+			d.wakePump()
 		}
 	}
 	// and whatever else it moved, once the writes stop (even a key Live
@@ -1224,6 +1243,7 @@ func (d *device) reportValues(all bool) {
 					if all || tm.fromNorm(n) != tm.fromNorm(math.Float64frombits(d.norms[idx].Load())) {
 						d.norms[idx].Store(math.Float64bits(n))
 						d.reports[idx] = n
+						d.wakePump()
 					}
 				}
 			}
@@ -1248,6 +1268,7 @@ func (d *device) reportValues(all bool) {
 			}
 			d.norms[idx].Store(math.Float64bits(n))
 			d.reports[idx] = n
+			d.wakePump()
 		}
 	}
 }
@@ -1441,7 +1462,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 		d.liveMu.Lock()
 		d.liveKey = stateKey(state)
 		d.liveMu.Unlock()
-		if !chosen && d.p.kept.contested(state, d.c.module, time.Now()) {
+		if !chosen && d.p.kept.contested(state, d.c.module, d.hostID(), time.Now()) {
 			// several devices of this module hold this same state in Live: which kept state is this
 			// device's is told by the values its plugin sends it, which come once this call has
 			// answered (keptstate.go, keptEntry.Vals). The state loads then; the device says so meanwhile.
@@ -1457,7 +1478,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 				if seq != d.stateSeq.Load() {
 					return // a newer state came meanwhile
 				}
-				k, got := d.p.kept.takeNearest(state, d.c.module, time.Now(), vals)
+				k, got := d.p.kept.takeNearest(state, d.c.module, d.hostID(), time.Now(), vals)
 				if err := d.adoptWith(state, true, true, k, got); err != nil {
 					log.Printf("%s: its state from before the restart: %v", d.c.Name, err)
 				}
@@ -1467,11 +1488,11 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 		if chosen {
 			kept, ok = given, has
 		} else {
-			kept, ok = d.p.kept.take(state, d.c.module, time.Now())
+			kept, ok = d.p.kept.takeNearest(state, d.c.module, d.hostID(), time.Now(), nil)
 		}
 		if ok {
 			d.liveMu.Lock()
-			d.keptGiven = &keptEntry{Key: stateKey(state), Module: d.c.module, State: kept, Vals: d.valsIfSaid()}
+			d.keptGiven = &keptEntry{Key: stateKey(state), Module: d.c.module, Host: d.host, State: kept, Vals: d.valsIfSaid()}
 			d.liveMu.Unlock()
 			// (what the host sends behind the state is held off above: here
 			// it would be the recovered Set's values against the kept state's)
@@ -1483,7 +1504,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 		if json.Unmarshal([]byte(kept), &st) != nil || len(st.Chain) == 0 || patchModule(st.Chain, d.c.Kind) != d.c.module {
 			st = prev
 		} else {
-			log.Printf("%s: its state from before the restart, not the one Live last saved", d.c.Name)
+			log.Printf("%s: its state from before the restart, not the one its host last saved", d.c.Name)
 		}
 	}
 	// A device of one module never loads another's patch: a state that
@@ -1504,7 +1525,7 @@ func (d *device) adoptWith(state string, fromLive, chosen bool, given string, ha
 		d.s.pmod().adopt(st.PungMod) // its own modulation, with the state (pungmod.go)
 	}
 	d.snd.mu.Lock()
-	d.snd.current, d.snd.hash, d.snd.lineage = st.Sound, st.SoundHash, st.Origin
+	d.snd.current, d.snd.hash, d.snd.lineage, d.snd.stood = st.Sound, st.SoundHash, st.Origin, false
 	d.snd.mu.Unlock()
 	seq := d.stateSeq.Add(1)
 	d.loading.Store(true)

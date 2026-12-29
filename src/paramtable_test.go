@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -153,9 +154,17 @@ func TestADeploymentIsComparedWithItsTables(t *testing.T) {
 	doc, _ := json.Marshal(map[string]any{"catalog_version": 1, "platform": packPlatform, "generated_at": "2026-12-21T12:00:00Z", "modules": ents})
 	files["/catalog/catalog.json"] = doc
 	files["/catalog/catalog.json.sig"] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, doc)))
-	asked := map[string]int{}
+	var askedMu sync.Mutex // (a page's request and Pung's own can come at once)
+	count := map[string]int{}
+	asked := func(path string) int {
+		askedMu.Lock()
+		defer askedMu.Unlock()
+		return count[path]
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked[r.URL.Path]++
+		askedMu.Lock()
+		count[r.URL.Path]++
+		askedMu.Unlock()
 		if b, ok := files[r.URL.Path]; ok {
 			w.Write(b) //nolint:errcheck
 			return
@@ -175,7 +184,7 @@ func TestADeploymentIsComparedWithItsTables(t *testing.T) {
 	h.mods = mm
 	mm.catalog(true)
 	mm.syncParams(true)
-	if asked["/catalog/params/"+sumHex(xt)] != 0 {
+	if asked("/catalog/params/"+sumHex(xt)) != 0 {
 		t.Error("x's table, which the release carries as named, was fetched")
 	}
 	if mm.paramTableFor("z") != nil {
@@ -213,13 +222,13 @@ func TestADeploymentIsComparedWithItsTables(t *testing.T) {
 	if got.Same != 1 || got.Differ != 1 {
 		t.Errorf("the counts: %d same, %d differ", got.Same, got.Differ)
 	}
-	if asked["/catalog/params/"+sumHex(wt)] != 0 {
+	if asked("/catalog/params/"+sumHex(wt)) != 0 {
 		t.Error("the table of an instrument not installed here was fetched before anyone asked")
 	}
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/params/w", nil))
-	if !strings.Contains(rec.Body.String(), `"from":"catalog"`) || asked["/catalog/params/"+sumHex(wt)] != 1 {
-		t.Errorf("w's table, asked for by a page: %s (fetched %d times)", rec.Body.String(), asked["/catalog/params/"+sumHex(wt)])
+	if !strings.Contains(rec.Body.String(), `"from":"catalog"`) || asked("/catalog/params/"+sumHex(wt)) != 1 {
+		t.Errorf("w's table, asked for by a page: %s (fetched %d times)", rec.Body.String(), asked("/catalog/params/"+sumHex(wt)))
 	}
 	// the table itself, for a page or an app: the catalog's
 	rec = httptest.NewRecorder()

@@ -96,7 +96,8 @@ type liveOut struct {
 	Keys   map[string]string // values the module drives itself (live_keys), read this tick
 	// Mod: where the module's modulation puts its controls now ("synth:cutoff"
 	// -> raw value, as the parameter reads), from its live_mod (livemod.go)
-	Mod map[string]string
+	Mod   map[string]string
+	Reach map[string]modReach // how far each control is moved, and where each voice has it (modhand.go)
 }
 
 type liveSession struct {
@@ -237,6 +238,7 @@ func (ls *liveSession) tickLocked() {
 		}
 	}
 	out.Mod = ls.mod.read(ls.slot, now)
+	out.Reach = ls.mod.readReach(ls.slot, now)
 	out.Synced = f.synced
 	out.Active = f.active() || (f.playing && f.synced)
 	out.Info = fxInfo(f)

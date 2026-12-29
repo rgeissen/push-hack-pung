@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/draw"
 	"image/png"
 	"io"
 	"log"
@@ -86,7 +87,10 @@ func (w *winView) faceFrame(img *image.NRGBA) error {
 	path, rows := f.file, f.rows
 	f.mu.Unlock()
 	if rows > 0 && rows < img.Bounds().Dy() {
-		img = squeezeRows(img, rows)
+		w.u.mu.Lock()
+		cut := w.u.hw.cut
+		w.u.mu.Unlock()
+		img = faceRows(img, rows, cut)
 	}
 	var b bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestSpeed}
@@ -402,6 +406,44 @@ func faceOSC(p []byte) (int, [][]int, bool) {
 		msgs = append(msgs, m)
 	}
 	return nums[0], msgs, true
+}
+
+// How a picture stands over Live's track names (hwUI.cut).
+const (
+	cutNot = iota // squeezed: what stands at its foot is needed, or it is the earlier look
+	cutBar        // sharp, without its bar: the buttons under the display are Live's tracks' then
+	cutRow        // sharp, the bar over the values: the wheel was just turned
+)
+
+// faceCut: which of them the frame just drawn is. Caller holds u.mu.
+func (u *surface) faceCut() int {
+	switch {
+	case !u.face || !u.hw.on || u.view != "chain" || !u.open || u.assignActive() || u.pick != nil:
+		return cutNot
+	case time.Now().Before(u.rowsUntil):
+		return cutRow
+	}
+	return cutBar
+}
+
+// faceRows: the frame in the rows over Live's track names. A device by itself (the new look) ends in the bar of its compartments,
+// 18 rows that name the buttons under the display, and those are Live's here: it is left out, and all the rest is what a Push by
+// itself shows, to the pixel, a row higher (a panel's lowest letters reach row 140). Squeezed into those rows it was blurred
+// (the owner, 2026-12-27).
+func faceRows(src *image.NRGBA, rows, cut int) *image.NRGBA {
+	b := src.Bounds()
+	if cut == cutNot || rows != 140 || b.Dy() != scrH {
+		return squeezeRows(src, rows)
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	for i := 3; i < len(dst.Pix); i += 4 {
+		dst.Pix[i] = 255
+	}
+	draw.Draw(dst, image.Rect(0, 0, b.Dx(), rows), src, image.Pt(b.Min.X, b.Min.Y+1), draw.Src)
+	if foot := int(hwFootY); cut == cutRow {
+		draw.Draw(dst, image.Rect(0, rows-(scrH-foot), b.Dx(), rows), src, image.Pt(b.Min.X, b.Min.Y+foot), draw.Src)
+	}
+	return dst
 }
 
 // squeezeRows: the frame drawn into its first rows, the rest left black: every row of it still there,

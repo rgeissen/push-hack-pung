@@ -49,8 +49,13 @@ type rackDevice struct {
 	// Carried: the sound a stack brought for it (stacks.go, stackModule):
 	// given once, behind the state, when the device is made
 	Carried json.RawMessage `json:"carried,omitempty"`
+	// was: which sound it was and the steps made on it, while it is gone (rackundo.go)
+	was *rackWas
 	// adopting: it is still taking the state it had (makeLocked): what it holds meanwhile is no one's
-	adopting atomic.Bool
+	adopting atomic.Pointer[device] // (the one that takes it: another made meanwhile is not done when the first is)
+	// back, carrying: what it is to be once it has taken its state, for one that goes again before that
+	back     *rackWas
+	carrying json.RawMessage
 }
 
 type rackChain struct {
@@ -113,10 +118,13 @@ type rack struct {
 	quietSince time.Time
 	lastPlayed uint64
 
-	gen     uint64 // bumped whenever the rack's shape or settings change
+	hist    rackHist // the steps made on the rack itself (rackundo.go)
+	gen     uint64   // bumped whenever the rack's shape or settings change
 	saveAt  time.Time
 	saving  bool
 	started time.Time
+
+	hands keyHands // the fingers on its own keyboards (rackkeys.go)
 
 	rec recorder // what it played, into a file (rackrec.go)
 
@@ -385,7 +393,7 @@ func (r *rack) writeLocked() {
 func (r *rack) keepTick(now time.Time) {
 	due := false
 	look := func(rd *rackDevice) {
-		if rd.d == nil || rd.adopting.Load() {
+		if rd.d == nil || rd.adopting.Load() != nil {
 			return
 		}
 		if rd.d.s != nil && rd.d.s.dirty.Swap(false) { // written through Slot.Set
@@ -427,7 +435,7 @@ func (r *rack) keepNow() {
 
 // keep: what a device holds now, for the file (and for the next start).
 func (rd *rackDevice) keep() {
-	if rd.d == nil || rd.adopting.Load() { // (still taking the state it had: that one is the one to keep)
+	if rd.d == nil || rd.adopting.Load() != nil { // (still taking the state it had: that one is the one to keep)
 		return
 	}
 	if st, err := rd.d.State(); err == nil && st != "" {
@@ -495,6 +503,8 @@ func (r *rack) publishLocked() {
 			}
 			slots = append(slots, int32(rd.d.s.Index))
 			kinds = append(kinds, rackKindOf(rd.Kind))
+			r.rt.setRest(rd.d.s.Index, rackRestFrames(rd.d.c.module))
+			r.rt.tone(rd.d.s.Index, 0, 0) // (the slot may have been another device's)
 			b := int32(0)
 			if rd.Bypass {
 				b = 1
@@ -512,6 +522,8 @@ func (r *rack) publishLocked() {
 			continue
 		}
 		ms = append(ms, int32(rd.d.s.Index))
+		r.rt.setRest(rd.d.s.Index, rackRestFrames(rd.d.c.module))
+		r.rt.tone(rd.d.s.Index, 0, 0) // (the slot may have been another device's)
 		b := int32(0)
 		if rd.Bypass {
 			b = 1
@@ -665,22 +677,30 @@ func (r *rack) makeLocked(rd *rackDevice) error {
 		return err
 	}
 	rd.d = d
+	back := rd.was
+	rd.was = nil
+	if back != nil && len(rd.State) == 0 {
+		d.comesBack(back)
+	}
 	rd.Name = d.c.Class.Name
 	if len(rd.State) > 0 {
 		st, carried := string(rd.State), string(rd.Carried)
-		rd.Carried = nil
-		rd.adopting.Store(true)
+		rd.back, rd.carrying, rd.Carried = back, rd.Carried, nil
+		rd.adopting.Store(d)
 		go func() { // a state is a module load: never on the caller's way
 			// adopt, not SetState: no host gave this state, so the values a
 			// host would send a moment later are not held off and the states
 			// kept for Live's devices are not looked in (devices.go, adopt)
-			defer rd.adopting.Store(false)
+			defer rd.adopting.CompareAndSwap(d, nil)
 			if err := d.adopt(st, false); err != nil {
 				log.Printf("rack: %s did not take its state: %v", rd.Module, err)
 				return
 			}
 			if carried != "" {
 				d.carry(carried)
+			}
+			if back != nil {
+				d.comesBack(back)
 			}
 		}()
 	}
@@ -692,6 +712,12 @@ func (r *rack) dropLocked(rd *rackDevice) {
 		return
 	}
 	rd.keep()
+	if rd.adopting.Swap(nil) != nil { // (it was not itself yet: what it was to be is what it is)
+		rd.was, rd.Carried = rd.back, rd.carrying
+	} else {
+		rd.was = rd.d.goes()
+	}
+	rd.back, rd.carrying = nil, nil
 	r.h.prov.dropRackDevice(rd.d)
 	rd.d = nil
 }
@@ -701,6 +727,7 @@ func (r *rack) dropLocked(rd *rackDevice) {
 func (r *rack) addChain(module string) (*rackChain, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	if len(r.chains) >= rackMaxChains {
 		return nil, fmt.Errorf("a rack holds %d chains", rackMaxChains)
 	}
@@ -721,6 +748,7 @@ func (r *rack) addChain(module string) (*rackChain, error) {
 	r.chains = append(r.chains, c)
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, "Add "+c.Name, "")
 	return c, nil
 }
 
@@ -729,6 +757,7 @@ func (r *rack) addChain(module string) (*rackChain, error) {
 func (r *rack) duplicateChain(id int) (*rackChain, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	if len(r.chains) >= rackMaxChains {
 		return nil, fmt.Errorf("a rack holds %d chains", rackMaxChains)
 	}
@@ -763,6 +792,7 @@ func (r *rack) duplicateChain(id int) (*rackChain, error) {
 	r.chains = append(r.chains[:at+1], append([]*rackChain{c}, r.chains[at+1:]...)...)
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, "Copy "+o.Name, "")
 	return c, nil
 }
 
@@ -812,6 +842,7 @@ func (r *rack) chainByID(id int) *rackChain {
 func (r *rack) removeChain(id int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	for i, c := range r.chains {
 		if c.ID != id {
 			continue
@@ -822,6 +853,7 @@ func (r *rack) removeChain(id int) error {
 		r.chains = append(r.chains[:i], r.chains[i+1:]...)
 		r.publishLocked()
 		r.saveSoon()
+		r.did(was, "Remove "+c.Name, "")
 		return nil
 	}
 	return errors.New("no such chain")
@@ -832,6 +864,7 @@ func (r *rack) removeChain(id int) error {
 func (r *rack) addDevice(chainID int, module, kind string) (*rackDevice, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	rd := &rackDevice{ID: r.take(), Module: module, Kind: kind, Name: r.nameOf(module, kind)}
 	if chainID == 0 {
 		if kind != "audio_fx" {
@@ -848,6 +881,7 @@ func (r *rack) addDevice(chainID int, module, kind string) (*rackDevice, error) 
 		r.master = append(r.master, rd)
 		r.publishLocked()
 		r.saveSoon()
+		r.did(was, "Add "+rd.Name, "")
 		return rd, nil
 	}
 	c := r.chainByID(chainID)
@@ -895,6 +929,7 @@ func (r *rack) addDevice(chainID int, module, kind string) (*rackDevice, error) 
 	}
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, "Add "+rd.Name, "")
 	return rd, nil
 }
 
@@ -925,6 +960,7 @@ func (r *rack) deviceByID(id int) (*rackChain, *rackDevice, int) {
 func (r *rack) removeDevice(id int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	c, rd, i := r.deviceByID(id)
 	if rd == nil {
 		return errNoSuchDevice
@@ -937,6 +973,7 @@ func (r *rack) removeDevice(id int) error {
 	}
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, "Remove "+rd.Name, "")
 	return nil
 }
 
@@ -944,6 +981,7 @@ func (r *rack) removeDevice(id int) error {
 func (r *rack) moveDevice(id, to int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	c, rd, i := r.deviceByID(id)
 	if rd == nil {
 		return errNoSuchDevice
@@ -968,12 +1006,14 @@ func (r *rack) moveDevice(id, to int) error {
 	}
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, "Move "+rd.Name, "")
 	return nil
 }
 
 func (r *rack) setDevice(id int, bypass *bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	_, rd, _ := r.deviceByID(id)
 	if rd == nil {
 		return errNoSuchDevice
@@ -983,6 +1023,7 @@ func (r *rack) setDevice(id int, bypass *bool) error {
 	}
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, map[bool]string{true: "Switch off ", false: "Switch on "}[rd.Bypass]+rd.Name, "")
 	return nil
 }
 
@@ -1017,6 +1058,7 @@ func clampi(v, lo, hi int) int {
 func (r *rack) setChain(id int, s rackChainSet) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	was := r.shapeLocked()
 	if id == 0 { // the master
 		if s.GainDB != nil {
 			r.masterGain = math.Max(-60, math.Min(12, *s.GainDB))
@@ -1026,11 +1068,17 @@ func (r *rack) setChain(id int, s rackChainSet) error {
 		}
 		r.publishLocked()
 		r.saveSoon()
+		label, key := s.setLabel("the master")
+		r.did(was, label, key)
 		return nil
 	}
 	c := r.chainByID(id)
 	if c == nil {
 		return errors.New("no such chain")
+	}
+	label, key := s.setLabel(c.Name)
+	if key != "" {
+		key = fmt.Sprint(key, " ", id)
 	}
 	if s.Name != nil {
 		n := strings.TrimSpace(*s.Name)
@@ -1092,6 +1140,7 @@ func (r *rack) setChain(id int, s rackChainSet) error {
 	}
 	r.publishLocked()
 	r.saveSoon()
+	r.did(was, label, key)
 	return nil
 }
 
@@ -1131,9 +1180,11 @@ func (r *rack) setTempo(bpm float64) {
 	if bpm < 20 || bpm > 400 {
 		return
 	}
+	was := r.shapeLocked()
 	r.tempo = bpm
 	setTempo(bpm)
 	r.saveSoon()
+	r.did(was, "Tempo", "tempo")
 }
 
 // note: a key played on Pung's own keyboard or by the page.
@@ -1180,9 +1231,11 @@ func (r *rack) rtIndexOf(id int) int {
 // ---- what the page reads ------------------------------------------------
 
 type rackView struct {
-	OK       bool `json:"ok"`
-	Possible bool `json:"possible"` // this deployment can play a rack at all
-	On       bool `json:"on"`       // the player's word: the rack is wanted
+	Undo     string `json:"undo"` // what a step back would take back, and forward ("": none)
+	Redo     string `json:"redo"`
+	OK       bool   `json:"ok"`
+	Possible bool   `json:"possible"` // this deployment can play a rack at all
+	On       bool   `json:"on"`       // the player's word: the rack is wanted
 	// Playing: the audio device is really open. On without Playing is a rack
 	// waiting for a device somebody else has for the moment - it says so and
 	// keeps trying, rather than looking on and making no sound (2026-11-30:
@@ -1246,6 +1299,8 @@ type rackLoadView struct {
 	Blocks  uint64  `json:"blocks"`
 	Late    uint64  `json:"late"`
 	Skipped uint64  `json:"skipped"`
+	Over    uint64  `json:"over"` // blocks that took longer than they last (a gap), since the start
+	Top     float64 `json:"top"`  // the largest share of its time one took
 	Voices  int     `json:"voices"`
 	Chains  int     `json:"chains"`
 }
@@ -1255,6 +1310,7 @@ func (r *rack) view() rackView {
 	defer r.mu.Unlock()
 	v := rackView{OK: true, Possible: rackHasAudio, On: r.on, Playing: audioRunning(), Resting: r.resting,
 		Error: r.err, Name: r.name, Tempo: r.tempo}
+	v.Undo, v.Redo = r.histLocked()
 	id, name, rate, frames, lat := audioNow()
 	v.Audio = rackAudioView{Devices: audioDevices(), ID: id, Name: name, Rate: rate, Frames: frames,
 		LatencyMs: lat, Stuck: audioStuck.Load()}
@@ -1269,7 +1325,7 @@ func (r *rack) view() rackView {
 	v.Master = rackChainView{ID: 0, Name: "Master", GainDB: r.masterGain, Limiter: r.limiter,
 		Meter: r.rt.meter(-1), Devices: devViews(r.master)}
 	v.Load = rackLoadView{Share: r.rt.load(), WorstUs: r.rt.worstUs(), Blocks: r.rt.blocks(), Late: r.rt.late(),
-		Skipped: r.rt.skipped(), Voices: r.rt.voices(), Chains: len(r.chains)}
+		Skipped: r.rt.skipped(), Over: r.rt.over(), Top: r.rt.top(), Voices: r.rt.voices(), Chains: len(r.chains)}
 	v.Rec = r.recView()
 	return v
 }
@@ -1386,7 +1442,7 @@ func (r *rack) moving() movingView {
 			Notes: r.rt.notes(c.rtIndex), Held: r.rt.held(c.rtIndex)})
 	}
 	v.Load = rackLoadView{Share: r.rt.load(), WorstUs: r.rt.worstUs(), Blocks: r.rt.blocks(), Late: r.rt.late(),
-		Skipped: r.rt.skipped(), Voices: r.rt.voices(), Chains: len(r.chains)}
+		Skipped: r.rt.skipped(), Over: r.rt.over(), Top: r.rt.top(), Voices: r.rt.voices(), Chains: len(r.chains)}
 	v.Rec = r.recView()
 	v.Played = r.rt.played()
 	return v

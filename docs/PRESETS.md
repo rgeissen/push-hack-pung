@@ -265,6 +265,20 @@ Ableton is doing on the push". `src/soundtags.go`, `src/sounds_tagview.go`, the 
 - **Not yet**: tags from the sound itself (`tagsFromShape`); pung.live learning that rule from confirmed tags on
   what players share.
 
+### No sound without a tag (2026-12-28)
+
+The owner's rule: no preset stands in a list without a tag. Two things make it so (`src/soundmaker.go`):
+
+- **A maker tags the instrument's factory sounds** in its `module.json`, in Live's own words (the `vocabulary` of
+  `src/ableton-tags.json`; anything else is dropped):
+  `"sound_tags": {"Night Ferry": ["Sounds|Pad", "Character|Evolving"]}`. They are shown as the maker's word, and a player
+  may still take one away. An instrument the tag list does not name says its own tags the same way:
+  `"ableton_tags": ["Devices|Synthesizer|Wavetable"]`.
+- **A sound nothing speaks for** (no word of the player's or the maker's, a name that says nothing) carries its
+  instrument's own tags, shown as worked out. Nothing is guessed beyond that: "a wrong tag is worse than none" still holds.
+
+Held by `TestNoSoundIsWithoutATag`. A maker's skill says the same (`skills/pung-module`).
+
 ## On the web page
 
 Built (src/web/sounds.js), above the device's panel, and tested in a browser against the Push:
@@ -356,3 +370,37 @@ Dexed's 33 banks in 1 s, Surge's 27 categories in 1.2 s); an emulator is not sta
 answer the key is asked as before, and a bank's count is known once it was open. **A maker's instrument in banks does well to
 answer `bank_sounds_<row>`**, and must load a bank's first sound when the bank is chosen, as every other does: the list and the
 sound then agree in every host.
+
+## What comes with the instrument, and what is yours (2026-12-28)
+
+The owner: "All imported presets should be inside folders of the user, not in factory"; Factory holds only what we made or are allowed to
+pass on. An instrument lists the player's own files as banks beside its own (each folder of them a bank). In every browser those
+banks stand under User, below the presets saved, and count, filter and search as the player's (`src/sounds_yours.go`). On the instrument
+they are banks like any other: such a sound is still `{source: "factory", bank, index}`.
+
+- Which banks are the instrument's own: `src/own-banks.json`, or `"own_banks": ["Factory"]` in its `module.json`. Where neither names one,
+  all stay under Factory.
+- `bank_sounds_<row>` answers a bank's names, `bank_tags_<row>` what their makers say they are, in Live's tags (a list for each sound;
+  `wait` while files are read). Neither loads anything. `load_error` says why a file was not taken.
+- `sound_loading`: 1 while the instrument makes a sound ready beside the one that plays. Pung calls the sound loaded when it answers 0.
+  Asked meanwhile for its `state`, the instrument waits and answers with the new sound's.
+- `sound_opened` names the file the present sound came from. **An instrument that opens files by itself must answer it**: without it
+  Save wrote the opened sound over the player's own preset.
+- A list that changed (a file more in a folder) takes favourites, recents and tags along by the sound's name (`goWith`).
+
+## A part of a sound (2026-12-27)
+
+An instrument whose sound has parts (two layers, say) may have one part filled from any sound of the library, or kept
+as a sound of its own, without a browser of its own: it says which part waits, and the library every surface already
+shows does the rest (`src/soundpart.go`).
+
+- The instrument answers `sound_part` with `<key>|<what the part is called>|take`, or `...|give`, or with nothing.
+- **take**: a sound the player tries or keeps in the library is put in under `<key>` in place of `state`: one of the
+  player's as its state, one of the instrument's own list as `factory:<its number>` (of the bank that is open). The
+  device stays the sound it was, changed. Leaving the library puts the whole sound back, as ever. A sound of the network
+  is refused: what a part came from is not kept, so a later save could not say a stranger's work is in it.
+- **give**: the next save, by any way of saving, keeps what `<key>` gives as a new sound, named after the device's
+  sound with the part's name behind it. The device stays the sound it was, and its own sound is not written over.
+- When the library has kept, saved or been left, it sets `sound_part_done`: the part waits no longer.
+
+An instrument that does not answer `sound_part` is loaded and saved as ever. Tests: `soundpart_test.go`.

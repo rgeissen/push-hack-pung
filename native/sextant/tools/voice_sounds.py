@@ -41,7 +41,7 @@ def voice(job):
 if __name__ == '__main__':
     from concurrent.futures import ProcessPoolExecutor
     src = open(F).read(); i = new(); jobs = []
-    for b, bank in enumerate(json.loads(get(i, 'bank_list'))):
+    for b, bank in enumerate(r['label'] for r in json.loads(get(i, 'bank_list'))):
         put(i, 'bank_select', b); jobs += [(b, p, bank, n) for p, n in enumerate(json.loads(get(i, 'preset_names')))]
     with ProcessPoolExecutor(5) as ex:
         for bank, name, hf, d, lufs, pk, alg, vol, v in ex.map(voice, jobs):

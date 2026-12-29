@@ -226,6 +226,7 @@ func TestWindowEveryElement(t *testing.T) {
 	screenMu.Unlock()
 	only := gripOnly()
 	count := map[int]int{}
+	rests := map[string]int{}
 	for id, v := range probes {
 		if v.Probe == nil || (only != nil && !only[id]) {
 			continue
@@ -274,6 +275,19 @@ func TestWindowEveryElement(t *testing.T) {
 				}
 				reset()
 				u.mu.Lock()
+				if there, _ := u.strip.at(cellX(i), rowMid); there == "" && !panel { // its maker says it does nothing now ("-"): it is not in the row, and a tap finds nothing in its place
+					u.mu.Unlock()
+					tap(w, cellX(i), rowMid)
+					u.mu.Lock()
+					rests[id+" "+key]++
+					if u.pick != nil {
+						t.Errorf("%s: %s is not in the row, and a tap on its place opened its list", id, key)
+					}
+					u.mu.Unlock()
+					continue
+				}
+				u.mu.Unlock()
+				u.mu.Lock()
 				all := map[string]string{}
 				for k, x := range u.vals {
 					all[k] = x
@@ -316,7 +330,14 @@ func TestWindowEveryElement(t *testing.T) {
 				case kind == rowStepper:
 				case kind == rowList:
 					if pick == nil || pick.key != key {
-						t.Errorf("%s: a tap on the list did not open it", where)
+						u.mu.Lock()
+						_, _, now := u.currentBank()
+						open, stands := "none", u.encKeys(now)
+						if pick != nil {
+							open = pick.key
+						}
+						u.mu.Unlock()
+						t.Errorf("%s: a tap on the list did not open it (open: %s; the row: %v, was %v)", where, open, stands, keys)
 						continue
 					}
 					rowFrame(t, w)
@@ -354,6 +375,7 @@ func TestWindowEveryElement(t *testing.T) {
 		}
 	}
 	t.Logf("tapped: %d knobs, %d switches, %d lists, %d steppers, %d facts", count[rowKnob], count[rowSwitch], count[rowList], count[rowStepper], count[rowFact])
+	t.Logf("not in the row as things stood: %v", rests)
 	if only == nil && (count[rowSwitch] < 100 || count[rowList] < 100 || count[rowStepper] < 20) {
 		t.Fatalf("too few of each element were tapped: %v", count)
 	}

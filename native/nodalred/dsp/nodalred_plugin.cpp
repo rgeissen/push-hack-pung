@@ -1359,9 +1359,10 @@ int v2_get_param(void *instance, const char *key, char *buf, int len) {
         return snprintf(buf, size_t(len), "%s", in->preset < int(b.sounds.size()) ? b.sounds[size_t(in->preset)].name.c_str() : "");
     if (!strcmp(key, "bank_index") || !strcmp(key, "bank_select")) return snprintf(buf, size_t(len), "%d", in->bank);
     if (!strcmp(key, "bank_list")) {
+        // rows as the module format has them, a number and a label: its hosts name and choose a bank by these (plain names show as "Item 1" there)
         int off = 0;
         AP("[");
-        for (size_t i = 0; i < in->banks.size(); i++) AP("%s\"%s\"", i ? "," : "", in->banks[i].name.c_str());
+        for (size_t i = 0; i < in->banks.size(); i++) AP("%s{\"index\":%d,\"label\":\"%s\"}", i ? "," : "", int(i), in->banks[i].name.c_str());
         AP("]");
         return off < len ? off : -1;
     }

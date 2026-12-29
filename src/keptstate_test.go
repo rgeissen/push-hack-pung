@@ -296,16 +296,16 @@ func TestDevicesOfOneModuleGetTheirOwnKeptState(t *testing.T) {
 	}
 	k := &keptStates{entries: []keptEntry{entry(0.1, "bass"), entry(0.5, "organ"), entry(0.9, "pad"),
 		{Key: stateKey("the rack's"), Module: "other", State: "x"}, {Key: stateKey("saved"), Module: "zz", State: "alone"}}, until: now.Add(time.Minute)}
-	if !k.contested("the rack's", "zz", now) || k.contested("saved", "zz", now) || k.contested("the rack's", "other", now) {
+	if !k.contested("the rack's", "zz", "", now) || k.contested("saved", "zz", "", now) || k.contested("the rack's", "other", "", now) {
 		t.Fatal("which states are contested is not told right")
 	}
-	if st, ok := k.takeNearest("the rack's", "zz", now, []float32{0.88, 0.5}); !ok || st != "pad" {
+	if st, ok := k.takeNearest("the rack's", "zz", "", now, []float32{0.88, 0.5}); !ok || st != "pad" {
 		t.Fatalf("the device whose values are the pad's got %q", st)
 	}
-	if st, ok := k.takeNearest("the rack's", "zz", now, []float32{0.1, 0.5}); !ok || st != "bass" {
+	if st, ok := k.takeNearest("the rack's", "zz", "", now, []float32{0.1, 0.5}); !ok || st != "bass" {
 		t.Fatalf("the device whose values are the bass's got %q", st)
 	}
-	if k.contested("the rack's", "zz", now) {
+	if k.contested("the rack's", "zz", "", now) {
 		t.Fatal("one left, and still contested")
 	}
 	if st, ok := k.take("the rack's", "zz", now); !ok || st != "organ" {
@@ -316,7 +316,7 @@ func TestDevicesOfOneModuleGetTheirOwnKeptState(t *testing.T) {
 	}
 	// states kept by a Pung from before (no values), or a plugin that says none: the first, as it was
 	old := &keptStates{entries: []keptEntry{{Key: stateKey("r"), Module: "zz", State: "first"}, {Key: stateKey("r"), Module: "zz", State: "second"}}, until: now.Add(time.Minute)}
-	if st, _ := old.takeNearest("r", "zz", now, []float32{0.3}); st != "first" {
+	if st, _ := old.takeNearest("r", "zz", "", now, []float32{0.3}); st != "first" {
 		t.Fatalf("with no values kept: %q", st)
 	}
 }

@@ -103,7 +103,7 @@ const (
 // cardShotKinds: what each instrument is and is called (scripts/screens/kinds.json)
 func cardShotKinds() map[string]struct{ Kind, Name string } {
 	kinds := map[string]struct{ Kind, Name string }{}
-	if raw, err := os.ReadFile(filepath.Join(cardShotDir, "kinds.json")); err == nil {
+	if raw, err := screenList("kinds.json"); err == nil {
 		json.Unmarshal(raw, &kinds) //nolint:errcheck
 	}
 	return kinds
@@ -166,6 +166,9 @@ func TestCardShots(t *testing.T) {
 			t.Errorf("%s: no probe record", id)
 		}
 	}
+	if only := os.Getenv("PUNG_CARD_ONLY"); only != "" { // (a new instrument's pictures alone: id,id)
+		ids = strings.Split(only, ",")
+	}
 	sort.Strings(ids)
 	index := map[string]cardShotIndex{}
 	empty, _ := filepath.Abs(t.TempDir())
@@ -182,8 +185,8 @@ func TestCardShots(t *testing.T) {
 		ovDir := empty
 		if _, err := os.Stat(filepath.Join("../overrides", id, "push_ui.js")); err == nil {
 			ovDir, _ = filepath.Abs("../overrides")
-		} else if custom[id] {
-			ovDir, _ = filepath.Abs("../native")
+		} else if _, err := os.Stat(filepath.Join("../native", id, "push_ui.js")); err == nil || custom[id] {
+			ovDir, _ = filepath.Abs("../native") // (its units and its theme, where Pung draws its pages)
 		}
 		if !custom[id] {
 			galleryKinds[id], galleryNames[id] = kinds[id].Kind, kinds[id].Name

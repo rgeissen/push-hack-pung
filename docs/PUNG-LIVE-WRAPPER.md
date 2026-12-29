@@ -177,11 +177,24 @@ device's last or first page answers `past` from `.../face/midi`, and the device 
 device in Live (`neighbour` in the script), as Push's own jog moves through a chain in Live 13; the Push then
 follows Live's selection. A nudge left on the device's top level stays on it: a window has no chain above it.
 
+**In the new look (2026-12-26, `src/pushlook.go`) the face draws what a Push by itself draws, to the pixel** (`TestAFaceIsThePushsDisplay`), and is
+moved through the same way: the wheel goes along the bar and stops at both ends, so it no longer goes on to the neighbouring device (Live's
+own buttons above the display select one); pressed it goes into a compartment's pages. The presets are the button *Sounds* in edit mode
+and **Shift + the wheel's press** in both states; **Shift + the wheel turned** moves Live's selection to the neighbouring
+device (2026-12-28, not seen on a Push in Control mode yet). What the two paragraphs around this say of `past` holds for the earlier look, which
+`old_push_look` in the settings brings back. Not seen on a Push in Control mode yet.
+
+**Sharp over Live's tracks (2026-12-27, the owner: "there must be a better way to do it").** Outside edit mode Live draws its track names over
+the last twenty rows. The whole frame was squeezed into the 140 above them, and every letter was blurred. In the new look it is not squeezed:
+its last 18 rows are the bar of the compartments, whose buttons are Live's there, so the bar is left out and the rest is what a Push by itself
+shows, to the pixel, one row higher (`faceRows`, `face.go`). While the wheel is turned, and 1.5 s after, the bar stands over the values. What
+needs its foot (a list, ASSIGN, the sounds) and the earlier look are squeezed as before.
+
 **Two states, the Push's own.** Live draws its row of track names *in front of* a device's picture. The
 button above the selected device toggles the Push's edit mode for it (`view_state.ButtonsVisible`): there
 the track row is gone, and Pung has the whole screen and both button rows (`GRAB_EDIT`); the upper left
-button goes back. Outside edit mode Pung's frame is squeezed into the 140 rows above the track names
-(`squeezeRows`) and the button rows stay Live's. The owner: one press to enter is "perfectly fine for now".
+button goes back. Outside edit mode Pung's frame has the 140 rows above the track names ("Sharp over Live's
+tracks", above) and the button rows stay Live's. The owner: one press to enter is "perfectly fine for now".
 No way was found for a device to enter edit mode by itself.
 
 Turning an encoder on the Push moves Pung's control, and the device's Live parameter follows silently: it

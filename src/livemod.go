@@ -25,6 +25,45 @@ type liveModReader struct {
 	none map[string]time.Time // component -> when it answered nothing
 	last map[string]string    // component -> its last answer, raw
 	vals map[string]map[string]string
+	// mod_live: how far each control is moved and where every voice has it (modhand.go)
+	reachNo   map[string]time.Time // component -> when it answered none
+	reachLast map[string]string
+	reach     map[string]map[string]modReach
+}
+
+// readReach: every wanted component's mod_live, "<comp>:<key>" (nil: none). The session's lock is held.
+func (r *liveModReader) readReach(s *Slot, now time.Time) map[string]modReach {
+	var out map[string]modReach
+	for comp := range r.want {
+		if s == nil {
+			return nil
+		}
+		if t, ok := r.reachNo[comp]; ok && now.Sub(t) < liveModRetry {
+			continue
+		}
+		raw, ok := s.Get(comp + ":mod_live")
+		if !ok || raw == "" || raw[0] != '{' {
+			if r.reachNo == nil {
+				r.reachNo = map[string]time.Time{}
+			}
+			r.reachNo[comp] = now
+			continue
+		}
+		delete(r.reachNo, comp)
+		if r.reachLast == nil {
+			r.reachLast, r.reach = map[string]string{}, map[string]map[string]modReach{}
+		}
+		if raw != r.reachLast[comp] {
+			r.reachLast[comp], r.reach[comp] = raw, parseModLive(raw)
+		}
+		for k, v := range r.reach[comp] {
+			if out == nil {
+				out = map[string]modReach{}
+			}
+			out[comp+":"+k] = v
+		}
+	}
+	return out
 }
 
 // wantMod: a watcher draws the controls of comp.

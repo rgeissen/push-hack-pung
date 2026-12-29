@@ -64,6 +64,14 @@ var errNoUndo = errors.New("there is no save to take back")
 func (lib *soundLib) QuickSave(d *device, again bool) (quickSaved, error) {
 	d.snd.saveMu.Lock() // (two presses are two saves, one after the other: the second finds nothing changed)
 	defer d.snd.saveMu.Unlock()
+	if p := lib.part(d); p != nil && p.give {
+		// a part of the sound waits to be kept by itself: a new sound, and the device stays what it was (soundpart.go)
+		name, err := lib.savePart(d, p, "")
+		if err != nil {
+			return quickSaved{}, err
+		}
+		return quickSaved{Name: name, How: "new", Says: p.label + " saved as “" + name + "”"}, nil
+	}
 	d.snd.mu.Lock()
 	browsing := d.snd.browsing
 	d.snd.mu.Unlock()
@@ -73,6 +81,7 @@ func (lib *soundLib) QuickSave(d *device, again bool) (quickSaved, error) {
 			return quickSaved{}, err
 		}
 	}
+	lib.noticeOpened(d)
 	d.snd.mu.Lock()
 	var cur *soundRef
 	if d.snd.current != nil {
@@ -81,7 +90,9 @@ func (lib *soundLib) QuickSave(d *device, again bool) (quickSaved, error) {
 	}
 	was := soundUndo{current: d.snd.current, hash: d.snd.hash, lineage: d.snd.lineage}
 	d.snd.mu.Unlock()
-	if cur != nil && was.hash != "" && !again && !lib.Edited(d) {
+	// (a file of the player's that stands in the list as it is, a Diva preset say: Save makes it one of their presets)
+	file := cur != nil && cur.Source == "factory" && lib.openedFile(d) != ""
+	if cur != nil && was.hash != "" && !again && !file && !lib.Edited(d) {
 		return quickSaved{Name: cur.Name, How: "same", Says: "“" + cur.Name + "” has not changed", Next: []saveNext{nextCopy}}, nil
 	}
 	out := quickSaved{How: "new"}
@@ -107,6 +118,8 @@ func (lib *soundLib) QuickSave(d *device, again bool) (quickSaved, error) {
 		name := ""
 		if cur != nil {
 			name = strings.TrimSpace(cur.Name)
+		} else if n := lib.openedName(d); n != "" {
+			name = n
 		} else if f, _, ok := lib.factory(d); ok && f.Index >= 0 {
 			name = strings.TrimSpace(f.Name) // (the instrument stands on a sound nobody chose here)
 		}
@@ -270,7 +283,7 @@ func (u *surface) saveNow(d *device) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		if err != nil {
-			u.say(strings.ToUpper(err.Error()))
+			u.say(u.asIs(err.Error()))
 			return
 		}
 		u.saved = savedPress{of: d, name: q.Name, how: q.How, at: time.Now()}

@@ -48,6 +48,19 @@ enum PungFaceplates: String, CaseIterable, Identifiable {
     var symbol: String { self == .made ? "paintbrush.pointed" : "sun.max" }
 }
 
+/// the colours of an instrument whose maker gave it a place's (push.theme({place})): its own, or Pung's, for all of them
+/// at once (the owner, 2026-12-27: "we should always have a switch for our traditional pung colors")
+enum PungPlaces: String, CaseIterable, Identifiable {
+    case own, pung
+
+    static let key = "pung.places"
+    static var current: PungPlaces { PungPlaces(rawValue: PungAppearance.store.string(forKey: key) ?? "") ?? .own }
+
+    var id: String { rawValue }
+    var title: String { self == .own ? "Instruments in their own colours" : "Instruments in Pung's colours" }
+    var symbol: String { self == .own ? "paintpalette" : "circle.grid.2x2" }
+}
+
 /// the choice as the views have it: one for the process, read again when a host shows the plugin's window (another
 /// process may have changed it meanwhile)
 @MainActor
@@ -56,5 +69,8 @@ final class PungLook: ObservableObject {
     @Published var faceplates = PungFaceplates.current {
         didSet { if faceplates != PungFaceplates.current { PungAppearance.store.set(faceplates.rawValue, forKey: PungFaceplates.key) } }
     }
-    func read() { if faceplates != PungFaceplates.current { faceplates = PungFaceplates.current } }
+    @Published var places = PungPlaces.current {
+        didSet { if places != PungPlaces.current { PungAppearance.store.set(places.rawValue, forKey: PungPlaces.key) } }
+    }
+    func read() { if places != PungPlaces.current { places = PungPlaces.current }; if faceplates != PungFaceplates.current { faceplates = PungFaceplates.current } }
 }

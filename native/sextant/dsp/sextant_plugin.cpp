@@ -349,7 +349,7 @@ int get_param(void *p, const char *k, char *b, int n) {
     if (!strcmp(k, "bank_index") || !strcmp(k, "bank_select") || !strcmp(k, "bank")) return say(b, n, "%d", in->bank);
     if (!strcmp(k, "bank_count")) return say(b, n, "%d", in->bank_count());
     if (!strcmp(k, "bank_name")) return say(b, n, in->with_bank(in->bank, [](const Bank &q) { return q.name; }));
-    if (!strcmp(k, "bank_list")) { std::string s = "["; const int all = in->bank_count(); for (int j = 0; j < all; j++) s += (j ? ",\"" : "\"") + esc(in->with_bank(j, [](const Bank &q) { return q.name; })) + "\""; return say(b, n, s + "]"); }
+    if (!strcmp(k, "bank_list")) { std::string s = "["; const int all = in->bank_count(); for (int j = 0; j < all; j++) s += (j ? ",{\"index\":" : "{\"index\":") + std::to_string(j) + ",\"label\":\"" + esc(in->with_bank(j, [](const Bank &q) { return q.name; })) + "\"}"; return say(b, n, s + "]"); } // (rows as the module format has them: a number and a label)
     if (!strcmp(k, "preset_names")) return say(b, n, in->with_bank(in->bank, [](const Bank &q) { std::string s = "["; for (const Sound &x : q.sounds) s += (s.size() > 1 ? ",\"" : "\"") + esc(x.name) + "\""; return s + "]"; }));
     if (!strncmp(k, "preset_name_", 12)) { const int j = atoi(k + 12); return say(b, n, in->with_bank(in->bank, [&](const Bank &q) { return j >= 0 && j < int(q.sounds.size()) ? q.sounds[size_t(j)].name : std::string(); })); }
     if (!strncmp(k, "bank_sounds_", 12)) { // any bank's sounds, chosen or not: how many, and their names (Pung's browser)

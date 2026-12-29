@@ -1,0 +1,61 @@
+Pung: a module's list of controls may be up to 512 KB of text.
+
+The chain host refused a module whose chain_params or ui_hierarchy came to 131071 characters or more: the
+size of the shared memory Schwung's own screen on a Move reads them through. Pung reads them by a call.
+An instrument's list passed it at 945 controls (133787, 2026-12-28): the module was not loaded. The buffer the
+modulation reads the list into had the same size, and would have cut a longer one.
+
+Held by TestAModulesListOfControlsMayBeLong.
+
+Against Schwung's worktree-vst, after Pung's four earlier patches.
+
+--- a/src/modules/chain/dsp/chain_host.c
++++ b/src/modules/chain/dsp/chain_host.c
+@@ -665,19 +665,19 @@
+     }
+ 
+     /* Check UI and parameters JSON buffer size limits */
+-    char *temp_buf = (char*)malloc(262144);
++    char *temp_buf = (char*)malloc(CHAIN_META_LEN);
+     if (temp_buf) {
+         int cp_len = 0;
+         int ui_len = 0;
+         if (api->get_param) {
+-            cp_len = api->get_param(synth_inst, "chain_params", temp_buf, 262144);
+-            ui_len = api->get_param(synth_inst, "ui_hierarchy", temp_buf, 262144);
++            cp_len = api->get_param(synth_inst, "chain_params", temp_buf, CHAIN_META_LEN);
++            ui_len = api->get_param(synth_inst, "ui_hierarchy", temp_buf, CHAIN_META_LEN);
+         }
+         free(temp_buf);
+ 
+-        if (cp_len >= SHADOW_PARAM_VALUE_LEN - 1 || ui_len >= SHADOW_PARAM_VALUE_LEN - 1) {
++        if (cp_len >= CHAIN_META_LEN - 1 || ui_len >= CHAIN_META_LEN - 1) {
+             snprintf(msg, sizeof(msg), "Synth %s UI or param JSON too large (chain_params: %d, ui_hierarchy: %d). Max %d.", 
+-                     module_name, cp_len, ui_len, SHADOW_PARAM_VALUE_LEN - 1);
++                     module_name, cp_len, ui_len, CHAIN_META_LEN - 1);
+             v2_chain_log(inst, msg);
+             snprintf(inst->synth_load_error, sizeof(inst->synth_load_error), "UI buffer overflow");
+             
+--- a/src/modules/chain/dsp/chain_internal.h
++++ b/src/modules/chain/dsp/chain_internal.h
+@@ -175,6 +175,9 @@
+ /* Cached ui_hierarchy JSON, per position. Named because the buffers it sizes
+  * are now reached through a pointer, where sizeof() would answer 8. */
+ #define CHAIN_UI_HIERARCHY_LEN 65536
++/* The longest answer a module may give for chain_params or ui_hierarchy. (Pung: the shadow UI's
++ * shared memory, 131072, before; in Pung the answers go by no such way.) */
++#define CHAIN_META_LEN 524288
+ typedef struct {
+     char key[32];           /* Parameter key (e.g., "preset", "decay") */
+     char name[64];          /* Display name */
+--- a/src/modules/chain/dsp/chain_mod.c
++++ b/src/modules/chain/dsp/chain_mod.c
+@@ -573,7 +573,7 @@
+  *
+  * tests/host/test_param_buffers_not_on_stack.sh fails if either goes back.
+  */
+-static char s_refresh_buf[SHADOW_PARAM_VALUE_LEN];
++static char s_refresh_buf[CHAIN_META_LEN];
+ static chain_param_info_t s_refresh_parsed[MAX_CHAIN_PARAMS];
+ 
+ int chain_mod_refresh_target_param_cache(chain_instance_t *inst, const char *target) {

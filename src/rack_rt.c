@@ -1,8 +1,10 @@
 /* rack_rt.c: see rack_rt.h */
 #include "rack_rt.h"
+#include "racktone.h"
 
 #include "bridge.h"
 #include "ratebridge.h"
+#include "rtloop.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -12,9 +14,13 @@
 
 #define MIDI_RING 2048 /* messages waiting for the next block */
 #define MOD_RATE 44100
-/* how long a device's lock is waited for inside a block: a module that is
- * loading holds it, and the block must not wait for a load. */
-#define LOCK_WAIT_NS 300000
+/* how long the devices' locks are waited for inside a block, all of them together: a share of the block's own time, and no
+ * more than 3 ms. A read for the panel holds one for a few hundredths of a millisecond; a device not got in time is a
+ * block of silence, a dropout, so 0.3 ms whatever the block was given up too soon (2026-12-24). A module that is loading
+ * says so and is not waited for at all (sb_slot_busy). */
+#define LOCK_WAIT_SHARE 0.4
+#define LOCK_WAIT_MIN_NS 300000
+#define LOCK_WAIT_MAX_NS 3000000
 
 typedef struct {
     int slot, kind, bypass;
@@ -78,12 +84,21 @@ struct rack_rt {
     _Atomic uint32_t meter[RACK_MAX_CHAINS + 1]; /* [RACK_MAX_CHAINS]: the master */
     _Atomic int notes[RACK_MAX_CHAINS];
     _Atomic uint64_t blocks, late, skipped;
+    _Atomic uint64_t over;   /* blocks that took longer than they last: heard as a gap */
+    _Atomic uint32_t top;    /* the largest share of its time a block took, in thousandths */
     _Atomic uint64_t load_bits; /* double, the share of a block's time */
     _Atomic long long worst_us;
     _Atomic int in_block;
 
     /* the keys each chain holds: a note off always reaches the chain that took the note on, whatever the zones say now */
     uint8_t held[RACK_MAX_CHAINS][128];
+    /* a device that is silent is not asked for sound (the host rest of rtloop.c, here for the rack's own loop): the
+     * silence after which, per slot (0: never), its count, and what Go did to it when last looked */
+    _Atomic int rest_frames[RACK_REST_SLOTS];
+    racktone tone[RACK_REST_SLOTS]; /* a finger's slide and pressure, where the instrument does nothing with them (racktone.h) */
+    rt_rest_t rest[RACK_REST_SLOTS];
+    uint32_t touch_seen[RACK_REST_SLOTS];
+    _Atomic uint32_t rested_blocks;
 
     /* the last keys struck into the rack, whatever the zones say: (number << 8) | key, the audio thread the only writer.
      * A chain's zone is set by playing its lowest and its highest key (the iPad's Keys: ios/shared/Rack/RackKeys.swift) */
@@ -105,6 +120,7 @@ struct rack_rt {
     ratebridge *rb;
     int rb_rate;
     float lim; /* the limiter's gain, carried between blocks */
+    struct timespec until; /* how long this block waits for a device somebody else holds */
 
     rwatch watch[RACK_WATCH];
     _Atomic int watching; /* nothing is looked at: the block skips the lot */
@@ -305,6 +321,18 @@ void rack_rt_edit_chain_in(rack_rt *r, int i, int ndev, const int *slot, const i
     if (solo) r->plan[r->edit].any_solo = 1;
 }
 
+/* the silence after which a slot's instrument is not asked for sound, in frames (0: never): Go says it for instruments
+ * that were checked to be the same after a rest (rackrests.go) */
+void rack_rt_set_rest_in(rack_rt *r, int slot, int frames) {
+    if (slot >= 0 && slot < RACK_REST_SLOTS) atomic_store_explicit(&r->rest_frames[slot], frames < 0 ? 0 : frames, memory_order_relaxed);
+}
+void rack_rt_tone_in(rack_rt *r, int slot, float slide, float press) {
+    if (slot < 0 || slot >= RACK_REST_SLOTS) return;
+    atomic_store_explicit(&r->tone[slot].slide, slide < -1 ? -1 : slide > 1 ? 1 : slide, memory_order_relaxed);
+    atomic_store_explicit(&r->tone[slot].press, press < 0 ? 0 : press > 1 ? 1 : press, memory_order_relaxed);
+}
+uint32_t rack_rt_rested_in(rack_rt *r) { return atomic_load_explicit(&r->rested_blocks, memory_order_relaxed); }
+
 void rack_rt_edit_master_in(rack_rt *r, int ndev, const int *slot, const int *bypass, float gain, int limiter) {
     rplan *p = &r->plan[r->edit];
     if (ndev > RACK_MAX_DEV) ndev = RACK_MAX_DEV;
@@ -414,12 +442,33 @@ static int take_out(int slot, rmsg *out, int max) {
     return n;
 }
 
-static int lock_slot(int slot) {
-    struct timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
-    until.tv_nsec += LOCK_WAIT_NS;
-    if (until.tv_nsec >= 1000000000L) { until.tv_sec++; until.tv_nsec -= 1000000000L; }
-    return sb_slot_lock_until(slot, &until) == 0;
+/* until when this block waits for its devices */
+static void wait_until(rack_rt *r, int frames, int rate) {
+    double ns = rate > 0 ? LOCK_WAIT_SHARE * 1e9 * frames / rate : LOCK_WAIT_MIN_NS;
+    if (ns < LOCK_WAIT_MIN_NS) ns = LOCK_WAIT_MIN_NS;
+    if (ns > LOCK_WAIT_MAX_NS) ns = LOCK_WAIT_MAX_NS;
+    clock_gettime(CLOCK_REALTIME, &r->until);
+    r->until.tv_nsec += (long)ns;
+    if (r->until.tv_nsec >= 1000000000L) { r->until.tv_sec++; r->until.tv_nsec -= 1000000000L; }
+}
+
+static int lock_slot(rack_rt *r, int slot) { return sb_slot_lock_until(slot, &r->until) == 0; }
+
+/* An effect at rest: what goes in (in; NULL: nothing) has been silence and what came out has been, for its rest time, no
+ * MIDI came to it (nev) and nothing was done to it by Go. It gives silence without being asked, but for one block every half
+ * second; what comes in wakes it in this block. 1: at rest, not to be rendered. rs, busy, rf: for rt_rest_after. */
+static int fx_at_rest(rack_rt *r, int slot, const float *in, int nev, int frames, rt_rest_t **rs, int *busy, int *rf) {
+    if (slot < 0 || slot >= RACK_REST_SLOTS) return 0;
+    *rs = &r->rest[slot];
+    *rf = atomic_load_explicit(&r->rest_frames[slot], memory_order_relaxed);
+    uint32_t tc = rt_touch_count(slot);
+    int b = nev > 0 || *rf <= 0 || tc != r->touch_seen[slot];
+    r->touch_seen[slot] = tc;
+    for (int i = 0; in && i < 2 * frames && !b; i++) b = fabsf(in[i]) > RT_REST_LEVEL;
+    *busy = b;
+    if (rt_rest_before(*rs, b, frames)) return 0;
+    atomic_fetch_add_explicit(&r->rested_blocks, 1, memory_order_relaxed);
+    return 1;
 }
 
 /* one chain: its devices in order, MIDI through them, audio out of them */
@@ -434,13 +483,39 @@ static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev,
             /* switched off: MIDI goes round it, audio goes round it */
             continue;
         }
-        if (!lock_slot(d->slot)) {
+        /* An instrument at rest: silent for its rest time, no key of this chain down, nothing sent to it now, nothing done
+         * to it by Go, and no MIDI device before it (one may play by itself, and only a render runs it). It is not asked
+         * for sound, but for one block every half second; a key wakes it in this block, before its render. */
+        int rf = 0, busy = 1;
+        rt_rest_t *rs = NULL;
+        if (d->kind == RACKD_INST && d->slot >= 0 && d->slot < RACK_REST_SLOTS) {
+            rs = &r->rest[d->slot];
+            rf = atomic_load_explicit(&r->rest_frames[d->slot], memory_order_relaxed);
+            uint32_t tc = rt_touch_count(d->slot);
+            busy = nev > 0 || rf <= 0 || tc != r->touch_seen[d->slot];
+            r->touch_seen[d->slot] = tc;
+            for (int n = 0; n < 128 && !busy; n++) busy = r->held[ci][n] != 0;
+            for (int q = 0; q < k && !busy; q++) busy = c->dev[q].kind == RACKD_MIDI && !c->dev[q].bypass;
+            if (!rt_rest_before(rs, busy, frames)) {
+                atomic_fetch_add_explicit(&r->rested_blocks, 1, memory_order_relaxed);
+                memset(r->tmp, 0, sizeof(float) * 2 * (size_t)frames);
+                memcpy(r->bus, r->tmp, sizeof(float) * 2 * (size_t)frames);
+                have_audio = 1;
+                continue;
+            }
+        } else if (d->kind == RACKD_FX && fx_at_rest(r, d->slot, have_audio ? r->bus : NULL, nev, frames, &rs, &busy, &rf)) {
+            memset(r->bus, 0, sizeof(float) * 2 * (size_t)frames);
+            have_audio = 1;
+            continue;
+        }
+        if (!lock_slot(r, d->slot)) {
             atomic_fetch_add_explicit(&r->skipped, 1, memory_order_relaxed);
             continue;
         }
         give(r, d->slot, ev, nev);
         const float *in = (d->kind == RACKD_FX && have_audio) ? r->bus : NULL;
-        sb_render_nolock(d->slot, r->tmp, in, frames);
+        float pk = sb_render_nolock(d->slot, r->tmp, in, frames);
+        if (rs) rt_rest_after(rs, busy, pk, frames, rf);
         /* what this device made, for a look at it (a MIDI effect's output is
          * the sink's silence: there is no sound of its own to show) */
         if (d->kind != RACKD_MIDI) {
@@ -457,6 +532,7 @@ static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev,
         }
         sb_slot_unlock(d->slot);
         memcpy(r->bus, r->tmp, sizeof(float) * 2 * (size_t)frames);
+        if (d->kind == RACKD_INST && d->slot >= 0 && d->slot < RACK_REST_SLOTS) racktone_run(&r->tone[d->slot], r->bus, frames);
         have_audio = 1;
     }
     if (!have_audio) return;
@@ -491,6 +567,7 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
         return;
     }
     const rplan *p = &r->plan[cur];
+    wait_until(r, frames, rate);
 
     /* how many of the modules' frames this block of the device's needs */
     int need = frames;
@@ -577,11 +654,18 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
     for (int k = 0; k < p->mdev_n; k++) {
         const rdev *d = &p->mdev[k];
         if (d->bypass) continue;
-        if (!lock_slot(d->slot)) {
+        rt_rest_t *mrs = NULL;
+        int mbusy = 1, mrf = 0;
+        if (fx_at_rest(r, d->slot, r->mix, 0, need, &mrs, &mbusy, &mrf)) {
+            memset(r->mix, 0, sizeof(float) * 2 * (size_t)need);
+            continue;
+        }
+        if (!lock_slot(r, d->slot)) {
             atomic_fetch_add_explicit(&r->skipped, 1, memory_order_relaxed);
             continue;
         }
-        sb_render_nolock(d->slot, r->tmp, r->mix, need);
+        float mpk = sb_render_nolock(d->slot, r->tmp, r->mix, need);
+        if (mrs) rt_rest_after(mrs, mbusy, mpk, need, mrf);
         sb_slot_unlock(d->slot);
         rwatch *w = watch_of(r, d->slot);
         if (w) watch_audio(w, r->tmp, need);
@@ -642,6 +726,9 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
         atomic_store_explicit(&r->worst_us, us, memory_order_relaxed);
     double was = fbits((uint32_t)atomic_load_explicit(&r->load_bits, memory_order_relaxed));
     double share = have > 0 ? took / have : 0;
+    if (share >= 1) atomic_fetch_add_explicit(&r->over, 1, memory_order_relaxed);
+    if ((uint32_t)(share * 1000) > atomic_load_explicit(&r->top, memory_order_relaxed))
+        atomic_store_explicit(&r->top, (uint32_t)(share * 1000), memory_order_relaxed);
     double smooth = was * 0.9 + share * 0.1;
     atomic_store_explicit(&r->load_bits, bitsf((float)smooth), memory_order_relaxed);
     atomic_store(&r->in_block, 0);
@@ -703,6 +790,8 @@ void rack_rt_played_in(rack_rt *r, uint64_t *out16) {
 uint64_t rack_rt_blocks_in(rack_rt *r) { return atomic_load(&r->blocks); }
 uint64_t rack_rt_late_in(rack_rt *r) { return atomic_load(&r->late); }
 uint64_t rack_rt_skipped_in(rack_rt *r) { return atomic_load(&r->skipped); }
+uint64_t rack_rt_over_in(rack_rt *r) { return atomic_load(&r->over); }
+double rack_rt_top_in(rack_rt *r) { return atomic_load(&r->top) / 1000.0; }
 double rack_rt_load_in(rack_rt *r) { return fbits((uint32_t)atomic_load(&r->load_bits)); }
 long long rack_rt_worst_us_in(rack_rt *r) { return atomic_exchange(&r->worst_us, 0); }
 int rack_rt_voices_in(rack_rt *r) {

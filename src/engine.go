@@ -97,7 +97,12 @@ func cSet(i int, key, val string) {
 // cGet returns the value and whether the chain produced one. Large values
 // (a module's chain_params, ui_hierarchy, an opaque state blob) get a
 // bigger buffer when the first one fills up.
-func cGet(i int, key string) (string, bool) {
+func cGet(i int, key string) (string, bool) { return cGetBy(i, key, false) }
+
+// cGetBeside: cGet without the chain's lock (Slot.Get, beside)
+func cGetBeside(i int, key string) (string, bool) { return cGetBy(i, key, true) }
+
+func cGetBy(i int, key string, beside bool) (string, bool) {
 	k := C.CString(key)
 	defer C.free(unsafe.Pointer(k))
 	first := getBufFirst
@@ -106,7 +111,12 @@ func cGet(i int, key string) (string, bool) {
 	}
 	for size := first; size <= getBufMax; size *= 16 {
 		buf := C.malloc(C.size_t(size))
-		n := int(C.sb_get_param(C.int(i), k, (*C.char)(buf), C.int(size)))
+		var n int
+		if beside {
+			n = int(C.sb_get_param_beside(C.int(i), k, (*C.char)(buf), C.int(size)))
+		} else {
+			n = int(C.sb_get_param(C.int(i), k, (*C.char)(buf), C.int(size)))
+		}
 		if n < 0 {
 			C.free(buf)
 			return "", false

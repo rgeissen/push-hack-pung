@@ -337,8 +337,21 @@
         ];
     // the address a player types elsewhere (pung.live's Connect, another computer): read here, not off a router
     if (sysAddrs && sysAddrs.length) rows.push(["Address", sysAddrs.map((a) => `${a}:${location.port || 80}`).join(" · ")]);
+    if (rackWork) rows.push(["The Rack's sound", rackWork]);
     el.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   }
+  // how the Rack's sound keeps up, while Setup is looked at: how much of each block's time it takes, and the blocks that were
+  // heard as a gap (too slow, or an instrument not got in time) since Pung started
+  let rackWork = "";
+  setInterval(async () => {
+    const el = $("sys-facts");
+    if (!el || !el.offsetParent || document.hidden || ON === "move") return;
+    try {
+      const l = (await api("/api/rack")).load, pc = (x) => Math.round(x * 100) + " %", gaps = l ? l.over + l.skipped + l.late : 0;
+      const s = l && l.blocks ? `${pc(l.share)} of its time now, ${pc(l.top)} at most. ${gaps ? `${gaps} gap${gaps === 1 ? "" : "s"}: ${l.over} too slow, ${l.skipped} waited in vain, ${l.late} overlapped` : "No gaps"} since Pung started` : "";
+      if (s !== rackWork) { rackWork = s; renderSystem(state.status || {}); }
+    } catch (e) { /* no Rack here */ }
+  }, 1500);
 
   // ---- the rack: one unit per device ----------------------------------------------
   let rackSig = "";
@@ -1206,6 +1219,16 @@
         toast(bg.checked ? "Pung plays on in the background." : "Pung falls silent when you leave it.");
       };
     }
+    const look = $("pref-push-look");
+    if (look) {
+      try { look.checked = !(await api("/api/settings")).settings.old_push_look; } catch (e) { /* on, as drawn */ }
+      look.onchange = async () => {
+        let r = { ok: false };
+        try { r = await post("/api/settings", { old_push_look: !look.checked }); } catch (e) { /* said below */ }
+        if (!r.ok) { look.checked = !look.checked; toast(r.error || "The setting could not be saved.", true); }
+        else toast(look.checked ? "The Push draws the new look." : "The Push draws its earlier look.");
+      };
+    }
     const box = $("pref-touch-card");
     if (!box) return;
     try { box.checked = !!(await api("/api/settings")).settings.touch_card; } catch (e) { return; }
@@ -1498,18 +1521,22 @@
     b.title = "Appearance: " + NAME[c];
     menu.querySelectorAll("[data-t]").forEach((m) => m.setAttribute("aria-checked", String(m.dataset.t === c)));
     menu.querySelectorAll("[data-fp]").forEach((m) => m.setAttribute("aria-checked", String(m.dataset.fp === plates())));
+    menu.querySelectorAll("[data-pl]").forEach((m) => m.setAttribute("aria-checked", String(m.dataset.pl === places())));
   };
   // the instruments' faceplates on a light page: light with it, which is how it begins, or as their makers drew them (the owner, 2026-12-22: chosen
   // beside the page's own look; the same two words as the iPad's app). Kept in this browser; the Rack and a window of an
   // instrument's own follow at once (strips.js, rack.js).
   const plates = () => { try { return localStorage.getItem("pung.faceplates") === "original" ? "original" : "light"; } catch (e) { return "light"; } };
   const setPlates = (p) => { try { if (p === "original") localStorage.setItem("pung.faceplates", "original"); else localStorage.removeItem("pung.faceplates"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:plates", { detail: { light: p === "light" } })); };
+  // an instrument whose maker gave it the colours of its place wears them, or Pung's (the owner, 2026-12-27: "we should always have a switch for our traditional pung colors")
+  const places = () => { try { return localStorage.getItem("pung.places") === "pung" ? "pung" : "own"; } catch (e) { return "own"; } };
+  const setPlaces = (p) => { try { if (p === "pung") localStorage.setItem("pung.places", "pung"); else localStorage.removeItem("pung.places"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:places", { detail: { own: p === "own" } })); };
   const set = (t) => {
     if (t === "system") { r.removeAttribute("data-theme"); try { localStorage.removeItem("pung.theme"); } catch (e) { /* this visit only */ } }
     else { r.setAttribute("data-theme", t); try { localStorage.setItem("pung.theme", t); } catch (e) { /* this visit only */ } }
     say();
   };
-  const items = () => [...menu.querySelectorAll("[data-t], [data-fp]")].filter((m) => m.offsetParent !== null);
+  const items = () => [...menu.querySelectorAll("[data-t], [data-fp], [data-pl]")].filter((m) => m.offsetParent !== null);
   const open = (focus) => {
     menu.hidden = false; b.setAttribute("aria-expanded", "true");
     if (focus) (items().find((m) => m.dataset.t === choice()) || items()[0]).focus();
@@ -1517,9 +1544,9 @@
   const close = (back) => { if (menu.hidden) return; menu.hidden = true; b.setAttribute("aria-expanded", "false"); if (back) b.focus(); };
   b.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? open(e.detail === 0) : close(false); });
   menu.addEventListener("click", (e) => {
-    const m = e.target.closest("[data-t], [data-fp]");
+    const m = e.target.closest("[data-t], [data-fp], [data-pl]");
     if (!m) return;
-    if (m.dataset.fp) setPlates(m.dataset.fp); else set(m.dataset.t);
+    if (m.dataset.fp) setPlates(m.dataset.fp); else if (m.dataset.pl) setPlaces(m.dataset.pl); else set(m.dataset.t);
     close(true);
   });
   menu.addEventListener("keydown", (e) => {

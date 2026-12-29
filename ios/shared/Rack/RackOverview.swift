@@ -22,6 +22,33 @@ enum RackUnitLayout { case tall, large, medium, double, single }
 
 /// the Rack's bar: its name, Rack | Keys | Chain, the density, the tempo, the master (its meter and level, a press for
 /// its controls) and + Chain. The same in the app and in a host's window.
+/// The compact bar's four parts (its name, the views, the tools, Save and + Chain): in one line where they fit; else the name
+/// with Save and + Chain above, the views with the tools below. The views give way first.
+private struct BarWrap: Layout {
+    private let gap: CGFloat = 8
+    private func sizes(_ v: Subviews) -> [CGSize] { v.map { $0.sizeThatFits(.unspecified) } }
+    private func one(_ w: CGFloat, _ z: [CGSize]) -> Bool { z.reduce(0) { $0 + $1.width } + gap * 5 <= w }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews v: Subviews, cache: inout ()) -> CGSize {
+        let z = sizes(v), w = p.width ?? z.reduce(0) { $0 + $1.width } + gap * 5
+        let h = one(w, z) ? z.map(\.height).max() ?? 0 : max(z[0].height, z[3].height) + 6 + max(z[1].height, z[2].height)
+        return CGSize(width: w, height: h)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews v: Subviews, cache: inout ()) {
+        let z = sizes(v)
+        func put(_ i: Int, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat) { v[i].place(at: CGPoint(x: x, y: y), anchor: .leading, proposal: ProposedViewSize(width: w, height: z[i].height)) }
+        if one(b.width, z) {
+            let right = b.maxX - z[3].width, tools = right - gap - z[2].width, free = tools - (b.minX + z[0].width)
+            put(0, b.minX, b.midY, z[0].width)
+            put(1, b.minX + z[0].width + max(gap, (free - z[1].width) / 2), b.midY, z[1].width)
+            put(2, tools, b.midY, z[2].width); put(3, right, b.midY, z[3].width)
+        } else {
+            let h = max(z[0].height, z[3].height), y = b.minY + h / 2, y2 = b.minY + h + 6 + max(z[1].height, z[2].height) / 2
+            put(0, b.minX, y, max(60, b.width - z[3].width - gap)); put(3, b.maxX - z[3].width, y, z[3].width)
+            put(1, b.minX, y2, max(150, min(z[1].width, b.width - z[2].width - gap))); put(2, b.maxX - z[2].width, y2, z[2].width)
+        }
+    }
+}
+
 struct RackBar: View {
     let store: RackStore
     @Binding var mode: RackScreen.Mode
@@ -41,7 +68,15 @@ struct RackBar: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             bar(wide: true)
-            bar(wide: false)
+            // the compact one takes two lines where one is too short (an iPad mini upright beside the open sections: + Chain
+            // lay out of the window until 2026-12-27). One view that wraps, not a third to choose: its words stay the same
+            // ones while the type grows, or Apple's audit finds them gone
+            BarWrap {
+                HStack(spacing: 8) { heading(wide: false) } // (with Pung's mark before it in a host)
+                views(wide: false)
+                HStack(spacing: 4) { tools(wide: false) }
+                HStack(spacing: 8) { saveButton(wide: false); chainButton }
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .frame(minHeight: 56)
@@ -52,6 +87,17 @@ struct RackBar: View {
 
     private func bar(wide: Bool) -> some View {
         HStack(spacing: wide ? 12 : 8) {
+            heading(wide: wide)
+            Spacer(minLength: 8)
+            views(wide: wide)
+            Spacer(minLength: 8)
+            tools(wide: wide)
+            saveButton(wide: wide)
+            chainButton
+        }
+    }
+
+    @ViewBuilder private func heading(wide: Bool) -> some View {
             // in a host's window the mark heads the bar, quiet (the app's rail has it there): its dot turns with the level
             // and rides while the Rack works; no ride, no welcome (the mockups' "In a host")
             if store.base != "/api/rack" { BarMark(store: store, size: wide ? 30 : 26) }
@@ -73,14 +119,17 @@ struct RackBar: View {
             .accessibilityValue(count)   // (what shows is the label; the count is said as its value, at any width)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("rack.title")
-            Spacer(minLength: 8)
+    }
+
+    private func views(wide: Bool) -> some View {
             Picker("View", selection: $mode) {
                 ForEach(RackScreen.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented).frame(width: wide ? 260 : 196)
-            .fixedSize(horizontal: true, vertical: false)
+            .pickerStyle(.segmented).frame(minWidth: wide ? 260 : 150, idealWidth: wide ? 260 : 196, maxWidth: wide ? 260 : 196)
             .accessibilityIdentifier("rack.view")
-            Spacer(minLength: 8)
+    }
+
+    @ViewBuilder private func tools(wide: Bool) -> some View {
             if mode == .rack { DensityMenu(density: density, wide: wide, choose: { density = $0 }).equatable() }
             if wide, let t = store.doc?.tempo {
                 Text(String(format: "%.0f BPM", t)).font(.caption.monospaced()).foregroundStyle(RackLook.muted).fixedSize()
@@ -105,6 +154,7 @@ struct RackBar: View {
                     MasterRow(store: store, master: m, level: store.masterLevel).padding(20).frame(minWidth: 560)
                 }
             }
+            RackSteps(undo: store.doc?.undo ?? "", redo: store.doc?.redo ?? "", wide: wide) { f in Task { await store.step(forward: f) } }.equatable()
             if let pk = playKeys {
                 Button { withAnimation(.snappy(duration: 0.25)) { pk.wrappedValue.toggle() } } label: {
                     Image(systemName: "pianokeys").font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 36)
@@ -115,6 +165,9 @@ struct RackBar: View {
                 .accessibilityIdentifier("rack.playkeys.toggle")
                 .keyboardShortcut("k", modifiers: [.command, .option])
             }
+    }
+
+    private func saveButton(wide: Bool) -> some View {
             Button(action: keep) {
                 Group {   // (the words where there is room: a host's small window keeps the symbol, the label is VoiceOver's)
                     if wide { Label("Save", systemImage: "square.and.arrow.down").labelStyle(.titleAndIcon) }
@@ -127,6 +180,9 @@ struct RackBar: View {
             .accessibilityHint("Keeps it as a stack, here and on your other Pungs")
             .accessibilityIdentifier("rack.keep")
             .keyboardShortcut("s", modifiers: .command)
+    }
+
+    private var chainButton: some View {
             Button(action: add) {
                 Label("Chain", systemImage: "plus").labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
                     .fixedSize()   // (whole, always: beside the open sections the bar is tight, and it broke as "Chai / n")
@@ -135,7 +191,6 @@ struct RackBar: View {
             .buttonStyle(.borderedProminent).tint(RackLook.sound).foregroundStyle(RackLook.onSound)
             .accessibilityLabel("New chain")
             .keyboardShortcut("n", modifiers: .command)
-        }
     }
 
     private var count: String {
@@ -175,6 +230,39 @@ struct DensityMenu: View, Equatable {
         .accessibilityLabel("Density")
         .accessibilityValue(density.rawValue)
         .accessibilityIdentifier("rack.density")
+    }
+}
+
+/// one step back in the rack, and forward again: chains and devices added, removed, moved, their zones and levels. Two arrows
+/// where there is room; beside the open sections one, with the way forward on a long press
+struct RackSteps: View, Equatable {
+    let undo: String
+    let redo: String
+    let wide: Bool
+    let go: (Bool) -> Void
+    static func == (a: Self, b: Self) -> Bool { a.undo == b.undo && a.redo == b.redo && a.wide == b.wide }
+
+    private func arrow(_ name: String) -> some View {
+        Image(systemName: name).font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    }
+
+    var body: some View {
+        if wide {
+            HStack(spacing: 0) {
+                Button { go(false) } label: { arrow("arrow.uturn.backward") }
+                    .disabled(undo.isEmpty).accessibilityLabel(undo.isEmpty ? "Undo" : "Undo \(undo)").accessibilityIdentifier("rack.undo")
+                Button { go(true) } label: { arrow("arrow.uturn.forward") }
+                    .disabled(redo.isEmpty).accessibilityLabel(redo.isEmpty ? "Redo" : "Redo \(redo)").accessibilityIdentifier("rack.redo")
+            }
+            .buttonStyle(.plain)
+        } else {
+            Menu {
+                if !undo.isEmpty { Button("Undo \(undo)") { go(false) } }
+                if !redo.isEmpty { Button("Redo \(redo)") { go(true) } }
+            } label: { arrow(undo.isEmpty && !redo.isEmpty ? "arrow.uturn.forward" : "arrow.uturn.backward") } primaryAction: { go(undo.isEmpty) }
+                .disabled(undo.isEmpty && redo.isEmpty)
+                .accessibilityLabel(undo.isEmpty ? (redo.isEmpty ? "Undo" : "Redo \(redo)") : "Undo \(undo)").accessibilityIdentifier("rack.undo")
+        }
     }
 }
 
@@ -693,13 +781,13 @@ struct RackUnit: View {
                     .frame(minWidth: 150, maxWidth: min(height >= 150 ? 620 : 320, (height - 20) * 6 * (height >= 150 ? 0.75 : height >= 120 ? 0.42 : 0.62)))
                     .layoutPriority(-1)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                if height >= 90 {
-                    Text("SOUND").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.soundInk)
-                }
-                Text(d.name).font(height >= 90 ? .headline : .subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                if let s = d.sound, !s.isEmpty { Text(s).font(.caption).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true) }
-                if height >= 110 && !narrow || height >= 150 { CreditWords(module: store.module(d.module)) }
+            // (as much as its height holds: with larger type, or the keys pulled up, first the word SOUND gives way, then the
+            // makers, who are named in the chain and in the list as well; the name never)
+            ViewThatFits(in: .vertical) {
+                words(d, height, kind: height >= 90, credit: height >= 110 && !narrow || height >= 150)
+                words(d, height, kind: false, credit: height >= 110 && !narrow || height >= 150)
+                words(d, height, kind: false, credit: false)
+                Text(d.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5)
             }
             .frame(minWidth: 90, maxWidth: 190, alignment: .leading)   // (its words wrap: the picture has the room)
         }
@@ -708,6 +796,15 @@ struct RackUnit: View {
         .background(RackLook.raise, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RackLook.line))   // (quiet: orange is the chosen unit's)
         .opacity(d.bypass ? 0.55 : 1)
+    }
+
+    private func words(_ d: RackDevice, _ height: CGFloat, kind: Bool, credit: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if kind { Text("SOUND").font(.caption.monospaced().weight(.semibold)).foregroundStyle(RackLook.soundInk) }
+            Text(d.name).font(height >= 90 ? .headline : .subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            if let s = d.sound, !s.isEmpty { Text(s).font(.caption).foregroundStyle(RackLook.soft).fixedSize(horizontal: false, vertical: true) }
+            if credit { CreditWords(module: store.module(d.module)) }
+        }
     }
 
     /// chips for the one-line unit: the path as words

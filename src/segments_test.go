@@ -54,6 +54,9 @@ func segView(t *testing.T, screen string) *surface {
 	h := &Host{modulesDir: root, settings: loadSettings(t.TempDir())}
 	u := &surface{h: h, view: "chain", touched: -1, peekEnc: -1, focus: -1, meta: map[string]*compMeta{}, vals: map[string]string{},
 		leds: map[uint16]uint8{}, ov: newOverrides()}
+	if hwTests {
+		u.hwSync()
+	}
 	u.live = newLive(h)
 	u.live.connected.Store(true)
 	set := u.ov.get(root, "seg")

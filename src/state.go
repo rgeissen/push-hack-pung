@@ -13,6 +13,7 @@ package main
 //   - an empty chain writes "{}", which loads as an empty slot.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -103,6 +104,14 @@ func (s *Slot) patch(name string) (map[string]any, error) {
 		cfg := map[string]any{}
 		if st != nil {
 			cfg["state"] = st
+		}
+		// How the instrument stands here (its quality, its volume, how it listens): a project's, never a sound's. A module that has
+		// such settings answers "instance_state", and is given it back when its project comes.
+		if v, ok := s.Get("synth:instance_state"); ok && v != "" {
+			var in any
+			if json.Unmarshal([]byte(v), &in) == nil {
+				cfg["instance"] = in
+			}
 		}
 		p["synth"] = map[string]any{"module": c.Synth, "config": cfg, "bypassed": s.bypassed("synth")}
 	}
@@ -195,6 +204,71 @@ func (h *Host) restore(s *Slot) error {
 	return h.loadPatch(s, f.Chain)
 }
 
+// What the chain host has room for when it reads a patch (chain_internal.h: MAX_SYNTH_STATE_LEN, MAX_FX_STATE_LEN). A
+// longer state is left out there, without a word: the module comes back as it is when it is new.
+const (
+	chainSynthState = 16384
+	chainFXState    = 8192
+)
+
+type longState struct{ prefix, state string }
+
+// instanceState is how a project's instrument stood where it was saved (patch), as its module said it.
+func instanceState(chain []byte) string {
+	var p struct {
+		Synth struct {
+			Config struct {
+				Instance json.RawMessage `json:"instance"`
+			} `json:"config"`
+		} `json:"synth"`
+	}
+	var b bytes.Buffer
+	if json.Unmarshal(chain, &p) != nil || len(p.Synth.Config.Instance) == 0 || string(p.Synth.Config.Instance) == "null" || json.Compact(&b, p.Synth.Config.Instance) != nil {
+		return ""
+	}
+	return b.String()
+}
+
+// longStates names the states in a patch that the chain host leaves out, to be given to their modules directly.
+func longStates(chain []byte) []longState {
+	type holder struct {
+		State json.RawMessage `json:"state"`
+	}
+	var p struct {
+		Synth struct{ Config holder }   `json:"synth"`
+		Midi  []struct{ Params holder } `json:"midi_fx"`
+		FX    []struct{ Params holder } `json:"audio_fx"`
+	}
+	if json.Unmarshal(chain, &p) != nil {
+		return nil
+	}
+	var out []longState
+	add := func(prefix string, raw json.RawMessage, room int) {
+		if len(raw) == 0 || string(raw) == "null" {
+			return
+		}
+		var text string
+		if json.Unmarshal(raw, &text) != nil { // an object; a module that answers something else is kept as a string
+			var b bytes.Buffer
+			if json.Compact(&b, raw) != nil {
+				return
+			}
+			text = b.String()
+		}
+		if len(text)+1 > room {
+			out = append(out, longState{prefix, text})
+		}
+	}
+	add("synth", p.Synth.Config.State, chainSynthState)
+	for i, m := range p.Midi {
+		add("midi_fx"+strconv.Itoa(i+1), m.Params.State, chainFXState)
+	}
+	for i, f := range p.FX {
+		add("fx"+strconv.Itoa(i+1), f.Params.State, chainFXState)
+	}
+	return out
+}
+
 // loadPatch hands a patch document to the chain host.
 func (h *Host) loadPatch(s *Slot, chain []byte) error {
 	tmp := filepath.Join(h.dataDir, fmt.Sprintf(".load_%d.json", s.Index))
@@ -206,6 +280,12 @@ func (h *Host) loadPatch(s *Slot, chain []byte) error {
 	s.Set("load_file", tmp)
 	if e, ok := s.Get("load_error"); ok && e != "" {
 		return fmt.Errorf("load: %s", e)
+	}
+	for _, l := range longStates(chain) {
+		s.Set(l.prefix+":state", l.state)
+	}
+	if in := instanceState(chain); in != "" {
+		s.Set("synth:instance_state", in)
 	}
 	log.Printf("%s: restored in %v", s.Name, time.Since(start).Round(time.Millisecond))
 	return nil

@@ -31,7 +31,7 @@ func cardShotModules() []string {
 }
 
 func cardShotProbes(t *testing.T) map[string]screenVerdict {
-	raw, err := os.ReadFile(filepath.Join(cardShotDir, "probes.json"))
+	raw, err := screenList("probes.json")
 	if err != nil {
 		t.Fatal(err)
 	}

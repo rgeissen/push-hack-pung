@@ -8,6 +8,7 @@ __pycache__/
 /restart-live.sh
 /dist/
 /site/
+/instruments/
 /_site/
 /installer/dist/
 /.claude/worktrees/

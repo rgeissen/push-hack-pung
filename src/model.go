@@ -45,6 +45,9 @@ type paramMeta struct {
 	// Red's Edit Slot: one panel, four slots). Live has their values of
 	// before; they are read back at once (devices.go, wantResync)
 	Selector bool
+	// Stepper: a whole number that is counted, not swept (chain_params "stepper": a stack's voices, a bend range): a minus
+	// and a plus in a strip's row however many values it has
+	Stepper bool
 	// Avail: a key of the module's that says which options can be chosen
 	// now, a character an option ("1010"): a turn passes over the others
 	// (Nodal Red 2X: the edit slot, among the slots that are on)
@@ -127,6 +130,7 @@ func metaFromObj(o map[string]any) *paramMeta {
 		m.Name = m.Key
 	}
 	m.Selector, _ = o["selector"].(bool)
+	m.Stepper, _ = o["stepper"].(bool)
 	m.Avail = str(o["available_param"])
 	switch vl := o["value_labels"].(type) {
 	case string:
@@ -700,6 +704,8 @@ func (m *paramMeta) display(v string, ok bool) (val, unit string) {
 		val = fmt.Sprintf("%.0f", f)
 	case math.Abs(f) >= 10:
 		val = fmt.Sprintf("%.1f", f)
+	case f > 0 && f < 0.1 && m.finestEnd():
+		val = fmt.Sprintf("%.3f", f) // a third of its turn is down here (encfeel.go)
 	default:
 		val = fmt.Sprintf("%.2f", f)
 	}

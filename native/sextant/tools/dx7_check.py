@@ -57,7 +57,7 @@ bank = b"\xf0\x43\x00\x09\x20\x00" + body + bytes([-sum(body) & 127]) + b"\xf7"
 one = b"\xf0\x43\x00\x00\x01\x1b" + bytes(155) + b"\x00\xf7"
 i = device({"bank": bank, "bare": body, "sum": bank[:-2] + bytes([bank[-2] ^ 1]) + b"\xf7", "two": bank * 2, "one": one,
             "four-op": b"\xf0\x43\x00\x04\x20\x00" + body + b"\x00\xf7"})
-got = [n for n in json.loads(get(i, "bank_list"))][-6:]
+got = [n["label"] for n in json.loads(get(i, "bank_list"))][-6:]
 api.destroy(i)
 ok = got == ["bank", "bare", "one", "sum", "two 1", "two 2"]
 bad += not ok

@@ -358,3 +358,98 @@ func TestACategoryIsAFolder(t *testing.T) {
 		t.Fatalf("Basses: %+v of %d, the instrument at %d", r, len(sb.rows()), at)
 	}
 }
+
+// An instrument that goes to another of its presets by itself (its own preset control, automation) takes the mark along: until 2026-12-26
+// the list went on marking the one chosen last. Nothing else moves it: not a preset taken in late, not a bank looked into, not a name
+// edited, and never away from a preset of the player's own.
+func TestTheMarkGoesWithTheInstrument(t *testing.T) {
+	is := func(d *device, what, bank, name string) {
+		t.Helper()
+		if c := d.snd.current; c == nil || c.Name != name || c.Bank != bank {
+			t.Fatalf("%s: the mark is on %+v, want %s in %s", what, c, name, bank)
+		}
+	}
+	look := func(lib *soundLib, d *device) { lib.glance(d) } // as the header does every two seconds
+	f := sextantLike()
+	lib, d := bankRig(t, f)
+	// chosen in the list; the instrument is slow and still on the old one
+	lib.becomes(d, soundRef{Source: "factory", Bank: "Motion", Index: 2, Name: "Pulse Garden"})
+	look(lib, d)
+	is(d, "taken in late", "Motion", "Pulse Garden")
+	f.load(3, 2)
+	look(lib, d)
+	is(d, "there now", "Motion", "Pulse Garden")
+	if lib.glance(d) {
+		t.Error("nothing changed, and the whole list is read again")
+	}
+	// its own control
+	f.load(3, 1)
+	look(lib, d)
+	is(d, "by its own control", "Motion", "Broken Satellite")
+	if lib.Edited(d) {
+		t.Error("gone to another preset, and it is called edited")
+	}
+	// another bank, the same number
+	f.load(1, 1)
+	look(lib, d)
+	is(d, "another bank by itself", "Mallets", "Kalimba Dust")
+	// opened after a change nobody looked at
+	f.load(0, 3)
+	if err := lib.Open(d); err != nil {
+		t.Fatal(err)
+	}
+	is(d, "as the list opens", "Keys", "Clav Wire")
+	// a bank looked into brings its first preset; Cancel, and the mark was never away
+	lib.SetBank(d, 2) //nolint:errcheck
+	lib.View(d)
+	is(d, "a bank looked into", "Keys", "Clav Wire")
+	lib.Cancel(d)
+	look(lib, d)
+	look(lib, d)
+	is(d, "after Cancel", "Keys", "Clav Wire")
+	// its name edited: an edit, not another preset
+	f.name = "My Wire"
+	look(lib, d)
+	is(d, "a name edited", "Keys", "Clav Wire")
+	// the player's own preset stays
+	lib.becomes(d, soundRef{Source: "user", Name: "Fat Brass"})
+	look(lib, d)
+	f.load(3, 0)
+	look(lib, d)
+	is(d, "the player's own", "", "Fat Brass")
+}
+
+// The look every two seconds comes with every view of an instrument, a front panel's too, which has no header to ask with.
+func TestEveryViewLooksWhereTheInstrumentIs(t *testing.T) {
+	f := sextantLike()
+	lib, d := bankRig(t, f)
+	lib.becomes(d, soundRef{Source: "factory", Bank: "Motion", Index: 0, Name: "Tidal Engine"})
+	for _, look := range []string{lookStrip, lookPush} {
+		u := segView(t, segScreen) // a front panel
+		u.h.sounds, u.win, u.look = lib, d, look
+		at := func(i int, name string) {
+			t.Helper()
+			f.load(3, i)
+			u.glancedAt = time.Time{}
+			for n := 0; n < 100; n++ {
+				u.mu.Lock()
+				u.drawChain(newFrame(), -60)
+				u.mu.Unlock()
+				d.snd.mu.Lock()
+				c, stood := d.snd.current, d.snd.stood
+				d.snd.mu.Unlock()
+				if stood && c.Name == name {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+				u.mu.Lock()
+				u.glancedAt = time.Time{}
+				u.mu.Unlock()
+			}
+			t.Fatalf("on a panel, look %q: the mark is on %q, the instrument on %q", look, d.snd.current.Name, name)
+		}
+		at(0, "Tidal Engine")
+		at(2, "Pulse Garden")
+		at(0, "Tidal Engine")
+	}
+}

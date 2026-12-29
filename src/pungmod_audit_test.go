@@ -120,7 +120,7 @@ func TestPungModAudit(t *testing.T) {
 // pictures (scripts/screens/probes.json): no control LFO A may move is named
 // like a choice, on any module of the pack. -v lists what it reaches.
 func TestPungModAuditEveryModule(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "scripts", "screens", "probes.json"))
+	raw, err := screenList("probes.json")
 	if err != nil {
 		t.Skip("no probe records")
 	}

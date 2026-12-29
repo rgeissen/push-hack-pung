@@ -319,7 +319,11 @@ func (n *network) helloBase() netHello {
 	// (where it answers on the network it is on - two members in one room -
 	// is added by helloFor, for a member at this home only)
 	_ = port
-	return netHello{Version: buildVersion, Nick: n.nick(), Seeder: n.seeder(), Shares: n.shares(),
+	says := buildVersion
+	if v := n.asOf.Load(); v != nil {
+		says = *v
+	}
+	return netHello{Version: says, Nick: n.nick(), Seeder: n.seeder(), Shares: n.shares(),
 		Pack: packAt, Addrs: addrs, Store: held, Kind: here.Kind, Platform: n.platform(),
 		Platforms: n.seedPlatforms(), Packs: n.seedPacksSaid()}
 }

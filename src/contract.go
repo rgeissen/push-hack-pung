@@ -162,9 +162,7 @@ func (h *Host) currentRegistry() (*registry, error) {
 		}
 	}
 	if h.mods != nil {
-		raw, e1 := os.ReadFile(h.mods.path("pack.json"))
-		sig, e2 := os.ReadFile(h.mods.path("pack.json.sig"))
-		if e1 == nil && e2 == nil && verifyPack(raw, sig) == nil {
+		if raw, _, err := h.mods.packHere(); err == nil {
 			packs = append(packs, raw)
 		}
 	}
@@ -499,6 +497,7 @@ func (h *Host) withContract(built []*sclass, known []*livedevice.Class, ahead bo
 			continue
 		}
 		cl.inCh = sc.inCh
+		setSendsNotes(cl.Class, sendsNotes(sc.Class))
 		old[sc.UID] = true
 		made++
 		if ahead {

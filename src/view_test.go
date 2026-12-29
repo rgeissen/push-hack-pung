@@ -63,7 +63,7 @@ func gallery(t *testing.T, name string, img *image.NRGBA) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	png.Encode(f, img) //nolint:errcheck
+	png.Encode(f, hwShown(img)) //nolint:errcheck
 }
 
 func fptr(f float64) *float64 { return &f }

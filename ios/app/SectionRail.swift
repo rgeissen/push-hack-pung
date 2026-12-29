@@ -130,6 +130,10 @@ struct AppearanceMenu: View {
                 ForEach(PungFaceplates.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
             .pickerStyle(.inline)
+            Picker("Instruments with a place of their own", selection: $look.places) {
+                ForEach(PungPlaces.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: choice.symbol).font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 30)

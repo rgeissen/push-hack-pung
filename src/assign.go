@@ -69,6 +69,22 @@ type modRoute struct {
 	// Bipolar: the source swings the control both ways around the knob (an
 	// LFO's natural way), else one way (an envelope's); nil: the module did not say
 	Bipolar *bool `json:"bipolar,omitempty"`
+	// and of a module whose map says "full": a second source that scales it, one value for all voices or each its own,
+	// on or off. Keep: a depth of nothing leaves the route (a hand on its way through it)
+	By  string `json:"by,omitempty"`
+	All *bool  `json:"all,omitempty"`
+	// (its shape and what stays of it with the scaling source at rest: kept for the way back, undo.go)
+	Shape *int     `json:"shape,omitempty"`
+	Floor *float64 `json:"floor,omitempty"`
+	On    *bool    `json:"on,omitempty"`
+	Keep  bool     `json:"keep,omitempty"`
+}
+
+// modKnob: a depth that is a knob of the panel's own (a filter's envelope amount)
+type modKnob struct {
+	Src string `json:"src"`
+	Dst string `json:"dst"`
+	Key string `json:"key"`
 }
 
 type modMap struct {
@@ -79,6 +95,11 @@ type modMap struct {
 	// synth's pitch of every oscillator, an LFO's level): on the screen a
 	// depth around the middle, no knob to turn
 	Names map[string]string `json:"names,omitempty"`
+	Knobs []modKnob         `json:"knobs,omitempty"`
+	Full  bool              `json:"full,omitempty"`
+	Hand  *modRoute         `json:"hand,omitempty"`  // the route the module's own list has in hand
+	Look  string            `json:"look,omitempty"`  // the source its page of several looks at ("arm:look")
+	Looks map[string]string `json:"looks,omitempty"` // and of other such pages, by the control that chooses ("arm:look:nt_source")
 	dests map[string]bool
 }
 
@@ -245,6 +266,7 @@ type assignState struct {
 	m       *modMap   // as last read (and as the screen changed it since)
 	readAt  time.Time // when it was read
 	writeAt time.Time // the last change from here: the module's answer may lag it
+	gen     uint64    // the device's modGen when it was read
 	writes  chan assignWrite
 	// a new route sent, until the module's map says it took it: a synth
 	// whose matrix is full keeps none, and the screen says so
@@ -276,9 +298,14 @@ const assignPerPage = 7 // sources on the lower buttons; the eighth turns the pa
 // (and never over a change of our own the module may not have answered yet).
 func (u *surface) readModMap(force bool) *modMap {
 	a := &u.asg
-	if !force && a.m != nil && (time.Since(a.readAt) < 700*time.Millisecond || time.Since(a.writeAt) < 600*time.Millisecond) {
+	gen := a.gen
+	if u.win != nil {
+		gen = u.win.modGen.Load()
+	}
+	if !force && a.m != nil && (gen == a.gen && time.Since(a.readAt) < 700*time.Millisecond || time.Since(a.writeAt) < 600*time.Millisecond) {
 		return a.m
 	}
+	a.gen = gen
 	d, prefix := u.pungDevice()
 	if d == nil {
 		if a.pm != nil && a.m != nil {
@@ -308,7 +335,7 @@ func (u *surface) assignEnter() bool {
 	_, s := u.segSync()
 	p, _, b := u.currentBank()
 	onPage := s == nil
-	if onPage && (u.segPanel() != nil || b == nil || len(named(b.Keys)) == 0) {
+	if onPage && (u.segPanel() != nil && !u.hw.on || b == nil || len(named(b.Keys)) == 0) {
 		return false
 	}
 	m := u.readModMap(true)
@@ -357,7 +384,7 @@ func (u *surface) assignHome() (label string, keys []string, ok bool) {
 		}
 		return s.label, s.keys, true
 	}
-	if !u.asg.onPage || !u.open || u.view != "chain" || u.segPanel() != nil {
+	if !u.asg.onPage || !u.open || u.view != "chain" || u.segPanel() != nil && !u.hw.on { // (the new look opens it on a panel's page too: pushlook.go)
 		return "", nil, false
 	}
 	p, _, b := u.currentBank()
@@ -603,6 +630,11 @@ func (u *surface) assignWheel(d int, cm *compMeta) bool {
 
 // assignSend: a route to the module, in order (one writer: turns never overtake each other)
 func (u *surface) assignSend(src, dst string, amount float64, bipolar *bool) {
+	u.assignSendKeep(src, dst, amount, bipolar, false)
+}
+
+// assignSendKeep: assignSend; keep: a depth of nothing leaves the route where it is (modhand.go)
+func (u *surface) assignSendKeep(src, dst string, amount float64, bipolar *bool, keep bool) {
 	d, prefix := u.pungDevice()
 	if d == nil {
 		return
@@ -614,25 +646,39 @@ func (u *surface) assignSend(src, dst string, amount float64, bipolar *bool) {
 		if cm != nil {
 			mm = cm.Params[dst]
 		}
+		d.changingRoute(prefix, src, dst)
 		pungRoute(d.s, prefix, mm, a.m.route(src, dst), src, dst, amount, bipolar) // (iface.go)
 		d.touch()                                                                  // the device's state is filed again (keptstate.go)
 		a.writeAt = time.Time{}
+		d.modSaid()
 		return
 	}
+	b, _ := json.Marshal(modRoute{Src: src, Dst: dst, Amount: math.Round(amount*1000) / 1000, Bipolar: bipolar, Keep: keep})
+	u.assignSay(assignWrite{d, prefix + ":mod_set", string(b)})
+	a.writeAt = time.Now()
+}
+
+// assignSay: a word to the module, in order with every other. Caller holds u.mu.
+func (u *surface) assignSay(w assignWrite) {
+	a := &u.asg
 	if a.writes == nil {
 		a.writes = make(chan assignWrite, 256)
 		go func(ch chan assignWrite) {
 			for w := range ch {
 				w.d.SetOutside(w.key, w.value)
+				if strings.HasSuffix(w.key, ":mod_set") { // (a playhead drawn along changes no route)
+					w.d.modSaid()
+				}
 			}
 		}(a.writes)
 	}
-	b, _ := json.Marshal(modRoute{Src: src, Dst: dst, Amount: math.Round(amount*1000) / 1000, Bipolar: bipolar})
 	select {
-	case a.writes <- assignWrite{d, prefix + ":mod_set", string(b)}:
-	default: // a flood: the next turn says it again
+	case a.writes <- w:
+	default: // a flood: the next turn says it again; a hand that lets go says it once, and is heard
+		if w.value == "" {
+			go func() { a.writes <- w }()
+		}
 	}
-	a.writeAt = time.Now()
 }
 
 // assignCol: the encoder's column, or false
@@ -794,6 +840,10 @@ func srcColor(id string) color.NRGBA {
 // (live_mod), and which other sources reach it; the views over the upper
 // buttons; the sources below.
 func (u *surface) drawAssign(img *image.NRGBA, p position, cm *compMeta, sc color.NRGBA) {
+	if r := recOf(img); u.hw.on && r != nil {
+		u.hwAssign(r, p, cm)
+		return
+	}
 	home, _, ok := u.assignHome()
 	m := u.readModMap(false)
 	if !ok || m == nil {

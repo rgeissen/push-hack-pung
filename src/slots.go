@@ -33,10 +33,13 @@ type Slot struct {
 	Index int    // 0-based; the user sees Index+1
 	Name  string // "Pung 1": the MIDI port and the Link channel
 
-	own     sync.Mutex // held for each call into the chain; the engine only TRIES it
+	own sync.Mutex // held for each call into the chain; the engine only TRIES it
+	// beside: whether the slot's instrument answers reads while it renders (0: not asked yet, 1: yes, 2: no). Under own.
+	beside  int
 	midi    chan midiMsg
-	keys    keyGuard      // a key is down or up for the synth, never counted
-	rekeyed atomic.Uint64 // note-offs the guard put in front of a doubled note-on
+	wake    atomic.Pointer[func()] // told when a message is queued: its device's pump may be at rest (rtloop.go)
+	keys    keyGuard               // a key is down or up for the synth, never counted
+	rekeyed atomic.Uint64          // note-offs the guard put in front of a doubled note-on
 	bus     *audiobus.Client
 	seq     *alsaseq.Client // the host's one port, for MIDI a module sends
 
@@ -228,6 +231,9 @@ func (s *Slot) Set(key, val string) {
 	}
 	defer lockBoost()() // the engine spins while this holds the lock (lockboost_linux.go)
 	s.own.Lock()
+	if heavy {
+		s.beside = 0 // (another instrument may be there afterwards: asked again)
+	}
 	if pm := s.pm.Load(); pm != nil && !heavy && pm.conf.Load().routed(key) {
 		val = pm.setRoot(key, val) // modulated by Pung: the knob's own value, and the module hears it moved
 	}
@@ -327,7 +333,7 @@ func (s *Slot) Get(key string) (string, bool) {
 	defer s.own.Unlock()
 	pm := s.pm.Load()
 	if pm == nil {
-		return chainGet(s.Index, key)
+		return s.read(key)
 	}
 	// Pung's modulation (pungmod.go): a modulated control reads as the knob
 	// stands, a state with every knob as it stands, and live_mod with where
@@ -339,10 +345,29 @@ func (s *Slot) Get(key string) (string, bool) {
 		return pm.rootedGet(key)
 	}
 	if comp, found := strings.CutSuffix(key, ":live_mod"); found {
-		v, ok := chainGet(s.Index, key)
+		v, ok := s.read(key)
 		return pm.liveMod(comp, v, ok)
 	}
-	return chainGet(s.Index, key)
+	return s.read(key)
+}
+
+// read: key from the chain, own held. An instrument whose reads are safe beside its sound (it answers "1" to
+// "reads_beside_sound": it works on a copy of what moves) is asked without the lock its realtime thread takes, so a panel
+// that reads all the time never holds the sound up: a thread the system set aside in the middle of a read had held a synth of Pung's own
+// for up to 3 ms, and the block was silence (2026-12-24). Any other is asked under it.
+func (s *Slot) read(key string) (string, bool) {
+	if !strings.HasPrefix(key, "synth:") || s.beside == 2 {
+		return chainGet(s.Index, key)
+	}
+	if s.beside == 0 {
+		if v, ok := chainGet(s.Index, "synth:reads_beside_sound"); ok && v == "1" {
+			s.beside = 1
+		} else {
+			s.beside = 2
+			return chainGet(s.Index, key)
+		}
+	}
+	return chainGetBeside(s.Index, key)
 }
 
 // Note plays a note into the slot as if it came from Live (tests, the web page).
@@ -359,6 +384,9 @@ func (s *Slot) queue(msg []byte) {
 	m.n = uint8(copy(m.b[:], msg))
 	select {
 	case s.midi <- m:
+		if w := s.wake.Load(); w != nil {
+			(*w)() // (its device's pump may be at rest: rtloop.go)
+		}
 	default: // full: the engine is stuck; dropping is better than blocking a reader
 	}
 }

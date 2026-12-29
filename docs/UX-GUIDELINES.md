@@ -37,12 +37,20 @@ and in a device's window on a computer:
 - One strip per compartment, 960 x 160 in its proportions at any size, never laid out differently for a display.
 - A strip is the pictures (a front panel, or cards), the row of eight, and the foot: the compartment's name (a press lists
   all of them), the ones before and after it, its pages and segments as tabs.
+  Where the names do not all fit, the pages of one element stand under one name (Osc 1 for Osc 1, Osc 1 Table, Osc 1 Shape), with
+  a small 1/4 at the one shown: a press on it goes to its next page, round to the first. Where they fit nothing of this is seen
+  (the owner, 2026-12-27; `strip_row.go`, `tabGroups`).
 - Over the strips, a bar: a chip for each one shown (its cross hides it, with Undo; a drag, or Alt and the arrows, moves
   it), **Add**, a map of every compartment, *The maker's view*, and *Panel | Sounds*.
 - An instrument opens with what its maker named (`shown`), else its first compartment. The choice is the player's, per
   instrument, on all their deployments; it is never in a Set, a sound or a stack.
 - **Every element is taken where it is seen**: a drag moves the value from where it stands, Shift is finer, a double click
   is the default, a tap does what the element says (turns a switch over, opens a list, selects a section).
+- Undo and Redo stand on every instrument's page (two arrows beside its head's control, or in the bar) and name what they take
+  back; Cmd or Ctrl Z, with Shift forward again. In a host's window the keys are the host's, the arrows work there too.
+  The Rack has two of its own in its bar, for chains, devices, zones and levels; there Cmd Z takes back the last thing done, in the
+  Rack or on a device.
+  On a Push the Undo button is Pung's while Pung's view is up (Shift + Undo: again), lit while there is a step, and Live's everywhere else.
 - Two colours carry it: orange is what the player set and touches, cyan is the sound now. Pung's own modulation is magenta.
 - A Push shows one compartment at a time and has them all; the strips chosen elsewhere change nothing there.
 
@@ -170,9 +178,9 @@ value row below it never does.
 Mac or a PC, Live's device chain through the Max for Live device, and a Push 3 in Control mode beside a
 Mac or a PC
 (`docs/PUNG-LIVE-WRAPPER.md`). There, outside the Push's edit mode for the device, Live draws its row of track
-names over the foot of the screen, and Pung squeezes the whole frame into the 140 rows above it. A screen
-writes nothing for that, but its smallest text and thinnest lines must still read at seven-eighths of
-their height: one more reason for the type sizes below.
+names over the last twenty rows. Pung's bar stands there on a Push by itself; it is left out, and the rest is
+shown to the pixel, one row higher (`faceRows`, 2026-12-27; before, the whole frame was squeezed and blurred).
+A screen writes nothing for that, but **nothing of a panel may stand below row 140**: what does is Live's there.
 
 ### Colour
 
@@ -266,6 +274,13 @@ and a chain of nine devices, 2026-11-16), not taken from a manual, and `src/cont
   the volume encoder was tried for the walk and taken out again (2026-11-19): everything goes through the jog
   wheel, as on Push.
 - **D-pad left / right are the tracks**, at both levels.
+- **How a turn feels** (the owner, 2026-12-28; `src/encfeel.go`), for a hand on an encoder only: a pointer's drag in a window is
+  what it was. A **frequency or a time** (a unit of Hz, kHz, ms or s, from 0 or a hundredfold range) is walked by ratio, so
+  a step is as far to the ear at the bottom as at the top, at most 2.5 % for a slow one; Pung goes by the unit the module declares. A **list of more than 16
+  entries** moves several at a time once a fast turn lasts half a second; slow turns, short lists and Shift go one by one.
+  A **fast turn** covers up to four times as much of a range; a slow one is as before, and Shift is never faster.
+  **Every turn starts slow**: letting go of the encoder, a pause or turning back ends it, and the next builds up again. From
+  which speed on a turn is fast (`gainFrom`, `gainFull`) is a guess until it is measured with a hand on a Push.
 - **Push's verbs**: Shift fine; Delete + touch resets a parameter to its default (the module's own, else
   Live's); Mute + a device's button switches it off and on, and its parameters grey out; Delete + a
   device's button removes it; Mute or Solo + a track's button is that track's.
@@ -299,6 +314,44 @@ Laid out from the right, each part only where it fits whole, never crossing the 
    an indicator that does not work).
 3. A warning (`MODULE UI OFF`), whole or not at all; then `COMPARTMENT / PAGE`; then the track, each cut
    to what is left.
+
+### The new look (what a Push shows; a switch in Setup brings the earlier one back: `src/pushlook.go`)
+
+The windows' look on the Push's display (the owner, 2026-12-26: "of course the buttons and encoders need to line up - but I really like
+the new look & feel"; of a filled page name: "can't we do that a bit more classy"). The look comes from the windows, the positions from
+the hardware: whatever is turned or pressed stands in its encoder's and its buttons' column, and nothing is drawn that asks for a finger.
+
+- **The bar (the foot, 18 px) names one kind of thing at a time**: the instrument's compartments; while SEGMENTS is on, the panel's
+  segments; an instrument of one compartment has its pages there. Never two kinds together (a first version put a panel's pages and
+  segments in one row, and the owner was "totally confused about compartments and segments", 2026-12-26). The one shown is white over a
+  short line in Pung's orange, the rest quiet, never a filled block.
+- **The jog wheel goes along what stands in the bar** and stops at both ends, the button under a name opens it, and Page < > turns the pages inside the
+  compartment shown ("OPERATOR 1 2/3"). SEGMENTS is as in the Push's own look.
+- **Upper button 1 changes the rows, not the picture** (the owner, 2026-12-28): the instrument's panel stays, the track's devices come over
+  the upper buttons and Live's tracks over the lower ones; its button or the wheel's press goes back in. (In the Push's own look that
+  level shows a panel's page as knobs.)
+- **A device's button names the instrument in it**: Push's Swap puts another one into the rack and Live keeps the rack's name, so an
+  OB-Xd stood under XENIA (2026-12-28; `loadedIn`). A name its player or a preset gave holds. In both looks.
+- **A compartment opens on the page it was left on**, by the wheel and by its button, for each device by itself, until Pung starts
+  again (the owner, 2026-12-28).
+- **Shift + the wheel is about the whole device** (the owner, 2026-12-28; `src/devhop.go`): turned, the track's devices come up and the
+  wheel goes along them, and Shift let go opens the one it stands on (the same one: everything as it was, a segment too); pressed, the
+  device's presets. In the Push's own look Shift + the wheel still walks the segments.
+- **The wheel pressed goes one level in, nudged left one level out**: a compartment's pages come into the bar and the wheel turns through
+  them and stops at the ends; on one of a single page nothing happens. It no longer opens the presets, which are Sounds' button (the owner,
+  2026-12-26), or Shift + the wheel's press (for a Push in Control mode, whose buttons can be Live's). In a list (presets, files) and on the track's devices the press is what it was.
+- **A nudge right is the segments', and nothing else**: into the first, and there the wheel turned goes on to the next; where a compartment has none it says "No segments
+  here" and stays (in the Push's own look it goes on into ASSIGN, and the owner fell out of the instrument: "if i nudge right on a topic
+  that doesn't have segments I am ending up on the pung native view", 2026-12-26). The bar says beforehand: the line under a name is in
+  three pieces where the compartment has segments, faint where it is not the one shown.
+- **Modulation (ASSIGN) has a button of its own**, upper 6, beside Segments (7) and Sounds (8), on every instrument, page and segment;
+  pressed again it leads back.
+- **Pung's colours are Pung's, an instrument's are its maker's drawings'** (the owner, 2026-12-26: "we must be consistent with colors, so we
+  shouldn't use instrument colors unless custom faceplates"): the bar, its line, a segment's marker and the controls are orange on every
+  instrument, Pung's pictures cyan, modulation magenta. A compartment its maker has in cards is drawn in them, as in the windows.
+- Buttons are lit white: bright what is shown, dim what can be pressed. Orange is a control's arc, the level and what is touched.
+- A maker's panel or band has the display to itself; the head comes for a moment when the page changes. On pages Pung draws it stays.
+- A maker writes nothing for it: the panel's row in its tighter form (as in segment mode) is what stands over the foot.
 
 ## 4. Pung default
 

@@ -14,7 +14,7 @@ def note(i,n,v=100): api.midi(i,bytes([0x90,n,v]),3,0)
 if __name__=='__main__':
     i=new(); print('params',len(json.loads(get(i,'chain_params')))); json.loads(get(i,'ui_hierarchy'))
     out=sys.argv[2]; os.makedirs(out,exist_ok=True)
-    for b,bn in enumerate(json.loads(get(i,'bank_list'))):
+    for b,bn in enumerate(r['label'] for r in json.loads(get(i,'bank_list'))):
         put(i,'bank_select',b)
         for p,pn in enumerate(json.loads(get(i,'preset_names'))):
             i2=new(); put(i2,'bank_select',b); put(i2,'preset',p); notes=[36] if bn=='Bass' else [72] if bn=='Leads' else [48,55,60,64]

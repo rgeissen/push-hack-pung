@@ -1114,9 +1114,10 @@ int v2_get_param(void *instance, const char *key, char *buf, int len) {
     if (!strcmp(key, "bank_count")) return snprintf(buf, size_t(len), "%d", nb);
     if (!strcmp(key, "bank_name")) return snprintf(buf, size_t(len), "%s", nb ? bank_name(in->bank).c_str() : "");
     if (!strcmp(key, "bank_list")) {
+        // rows as the module format has them, a number and a label: its hosts name and choose a bank by these (plain names show as "Item 1" there)
         int off = 0;
         AP("[");
-        for (int i = 0; i < nb; i++) AP("%s\"%s\"", i ? "," : "", bank_name(i).c_str());
+        for (int i = 0; i < nb; i++) AP("%s{\"index\":%d,\"label\":\"%s\"}", i ? "," : "", i, bank_name(i).c_str());
         AP("]");
         return off < len ? off : -1;
     }

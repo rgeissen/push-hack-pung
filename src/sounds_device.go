@@ -40,6 +40,7 @@ type soundLib struct {
 	// list's banks a hidden instance read, or reads (sounds_banks.go)
 	trusted  map[string]bool
 	surveyed map[string]surveyTry
+	told     map[string][][]string // the tags the makers of a bank's sounds gave them (module|bank), as the instrument reads them
 	// stub: an instrument of the tests', in place of a device's own (sounds_banks_test.go)
 	stub *soundStub
 	// onNames: a list's names arrived (read in the background)
@@ -52,28 +53,34 @@ type soundLib struct {
 }
 
 func newSoundLib(h *Host, presetsDir string, quirkDirs ...string) *soundLib {
+	soundModuleDir = h.moduleDir
 	return &soundLib{h: h, store: &soundStore{root: presetsDir}, quirks: loadPresetQuirks(quirkDirs...)}
 }
 
 // devSounds: one device's sound, and the browser's audition.
 type devSounds struct {
-	mu       sync.Mutex
-	current  *soundRef     // the sound it is, as last kept or saved
-	hash     string        // the state's hash when it became that sound ("" unknown)
-	lineage  *soundLineage // what that sound descends from, as it was then (origin.go); outlives current
-	browsing bool
-	snapshot string    // the state when the browser opened: what Cancel restores
-	target   *soundRef // the latest audition asked for
-	applied  *soundRef // the one loaded
-	busy     bool
-	gen      int // a new browse or a cancel: a load in flight for an older one stops
-	lastErr  string
-	loading  *soundRef          // the sound being loaded now (the Push's screen says so)
-	stopLoad context.CancelFunc // ends a network sound's fetch in flight (Cancel)
-	stand    soundStand         // the factory sound it has, and of which bank (sounds_banks.go)
-	undo     *soundUndo         // the last save, while it can be taken back (quicksave.go)
-	saveMu   sync.Mutex         // one save at a time
-	bankMu   sync.Mutex         // a bank and the sound of it are one thing: nobody chooses another in between
+	mu         sync.Mutex
+	current    *soundRef     // the sound it is, as last kept or saved
+	hash       string        // the state's hash when it became that sound ("" unknown)
+	openedSeen string        // (openedsound.go: the file and the preset last found to belong together)
+	opened     string        // (openedsound.go: what the sound the instrument opened by itself is called, "" where it opened none)
+	lineage    *soundLineage // what that sound descends from, as it was then (origin.go); outlives current
+	saw        string        // the instrument's preset number and name as last looked at (glance)
+	stood      bool          // the instrument was seen standing on current (a factory preset): where it goes by itself from there, current goes (follow)
+	browsing   bool
+	snapshot   string    // the state when the browser opened: what Cancel restores
+	target     *soundRef // the latest audition asked for
+	applied    *soundRef // the one loaded
+	busy       bool
+	gen        int // a new browse or a cancel: a load in flight for an older one stops
+	lastErr    string
+	loading    *soundRef          // the sound being loaded now (the Push's screen says so)
+	stopLoad   context.CancelFunc // ends a network sound's fetch in flight (Cancel)
+	partTook   bool               // what was tried went into a part of the sound, not into all of it (soundpart.go)
+	stand      soundStand         // the factory sound it has, and of which bank (sounds_banks.go)
+	undo       *soundUndo         // the last save, while it can be taken back (quicksave.go)
+	saveMu     sync.Mutex         // one save at a time
+	bankMu     sync.Mutex         // a bank and the sound of it are one thing: nobody chooses another in between
 }
 
 // errNotLoaded: a load for a browse that ended (Cancel, another browse) before it landed
@@ -224,6 +231,7 @@ func (lib *soundLib) factoryNow(d *device) (*factoryView, presetList, bool) {
 		}
 	}
 	fv.shelve(pl, ix)
+	lib.markYours(d.c.module, pl, fv.Banks)
 	fv.Total = fv.total()
 	d.snd.mu.Lock()
 	trying := d.snd.applied != nil // (what is heard then is not what it has)
@@ -526,12 +534,16 @@ func (lib *soundLib) state(d *device) (string, error) {
 
 // Open starts browsing: what the device is now is what Cancel restores.
 func (lib *soundLib) Open(d *device) error {
+	if fv, _, ok := lib.factory(d); ok {
+		lib.follow(d, fv) // (it went to another by itself since)
+	}
 	st, err := lib.state(d)
 	if err != nil {
 		return err
 	}
 	d.snd.mu.Lock()
 	defer d.snd.mu.Unlock()
+	d.hist.browsing.Store(true) // what is heard from here on is no step; the sound kept is (undo.go)
 	d.snd.browsing, d.snd.snapshot, d.snd.target, d.snd.applied = true, st, nil, nil
 	d.snd.gen++
 	return nil
@@ -575,6 +587,9 @@ func (lib *soundLib) loadLoop(d *device, gen int) {
 	}
 }
 
+// loadWait: how long a sound made ready beside the one that plays may take
+const loadWait = 30 * time.Second
+
 // load puts a sound into the device (blocking: the module may take its time). It lands only while its browse is the
 // current one (gen): Cancel, or another browse, after it began and before it landed left it to land all the same, over
 // the sound Cancel had just put back (a network sound takes up to 20 s: the review of 2026-12-09)
@@ -593,16 +608,52 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 		}
 		return nil
 	}
+	// landed: an instrument may make the sound ready beside the one that plays ("sound_loading": 1 while it does, so that
+	// stepping through sounds leaves no gap): it is loaded when it is there. Not waited for under the browse's lock.
+	landed := func() error {
+		for end := time.Now().Add(loadWait); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if v, ok := get("sound_loading"); !ok || strings.TrimSpace(v) != "1" {
+				return nil
+			}
+			d.snd.mu.Lock()
+			now := d.snd.gen
+			d.snd.mu.Unlock()
+			if now != gen {
+				return errNotLoaded
+			}
+		}
+		return nil
+	}
+	setState := func(st string) error {
+		if err := set("state", st); err != nil {
+			return err
+		}
+		return landed()
+	}
+	// a part of the sound waits to be filled: what is chosen goes there, and the rest stays (soundpart.go)
+	into := ""
+	if p := lib.part(d); p != nil && !p.give {
+		into = p.key
+		if r.Source == "network" {
+			return errPartNetwork
+		}
+		d.snd.mu.Lock()
+		d.snd.partTook = true
+		d.snd.mu.Unlock()
+	}
 	switch r.Source {
 	case "user":
 		st, _, err := lib.store.Read(d.c.module, r.Name)
 		if err != nil {
 			return err
 		}
-		if _, path, e := lib.store.find(d.c.module, r.Name); e == nil && lib.h.sleepingFile(path) {
+		if _, path, e := lib.store.find(d.c.module, r.Name); e == nil && lib.h != nil && lib.h.sleepingFile(path) {
 			return errors.New(whySleeping)
 		}
-		return set("state", st)
+		if into != "" {
+			return set(into, st)
+		}
+		return setState(st)
 	case "network":
 		// a sound of the open instrument network, played before anything is
 		// decided about it (netsounds.go). Nothing is written to the
@@ -619,12 +670,23 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 		if err != nil {
 			return err
 		}
-		return set("state", st)
+		return setState(st)
 	case "factory":
 		cm := lib.meta(d)
 		pl, ok := lib.activeList(d, cm)
 		if !ok {
 			return errors.New("this module has no factory presets")
+		}
+		if into != "" && lib.yourBank(d, r.Bank) {
+			return errPartFile // (the part takes a number of the instrument's own list: it would be another sound)
+		}
+		if into != "" {
+			if pl.BankItems != "" && r.Bank != "" {
+				if fv, _, _ := lib.factoryNow(d); fv != nil && fv.Bank != r.Bank {
+					return errors.New("a part takes a sound of the bank that is open: choose the bank first, or save the sound as yours")
+				}
+			}
+			return set(into, "factory:"+pl.value(r.Index))
 		}
 		d.snd.bankMu.Lock()
 		defer d.snd.bankMu.Unlock()
@@ -644,12 +706,19 @@ func (lib *soundLib) load(d *device, r soundRef, gen int) error {
 				}
 			}
 		}
+		fault, _ := get("load_error")
 		if err := set(pl.List, pl.value(r.Index)); err != nil {
+			return err
+		}
+		if err := landed(); err != nil {
 			return err
 		}
 		if pl.Name != "" {
 			if v, ok := get(pl.Name); ok && !isSentinelName(v) {
 				v = strings.TrimSpace(v)
+				if now, ok := get("load_error"); ok && v == was && now != "" && now != fault {
+					return errors.New(now) // (a file that is damaged: the sound before it is still there)
+				}
 				if pl.banked() {
 					d.snd.mu.Lock()
 					d.snd.stand = soundStand{set: true, bank: r.Bank, index: r.Index, name: v}
@@ -694,10 +763,22 @@ func (lib *soundLib) keep(d *device, r *soundRef) error {
 	if kept == nil {
 		kept = d.snd.target
 	}
+	before, was := d.snd.snapshot, histSound{d.snd.current, d.snd.hash, d.snd.lineage}
 	d.snd.browsing, d.snd.snapshot = false, ""
 	d.snd.gen++
+	took := d.snd.partTook
+	d.snd.partTook = false
 	d.snd.mu.Unlock()
+	defer d.hist.browsing.Store(false)
 	if kept == nil {
+		return nil
+	}
+	if d.c != nil {
+		defer d.soundKept(before, was)
+	}
+	if took {
+		// a part of the sound was filled: the device is the sound it was, changed (soundpart.go)
+		lib.partDone(d)
 		return nil
 	}
 	k := *kept
@@ -736,8 +817,84 @@ func (lib *soundLib) becomes(d *device, r soundRef) {
 		}
 	}
 	d.snd.mu.Lock()
-	d.snd.current, d.snd.hash, d.snd.lineage = &r, h, lin
+	d.snd.current, d.snd.hash, d.snd.lineage, d.snd.stood = &r, h, lin, false
+	d.snd.saw = ""
 	d.snd.mu.Unlock()
+}
+
+// glance: follow, for who looks again and again (the header, every two seconds): the instrument is asked for its number and its name, and
+// for its list only when they are not what they were. true: the list was looked at
+func (lib *soundLib) glance(d *device) bool {
+	d.snd.mu.Lock()
+	cur, saw := d.snd.current, d.snd.saw
+	d.snd.mu.Unlock()
+	if cur == nil || cur.Source != "factory" {
+		return false
+	}
+	pl, ok := lib.activeList(d, lib.meta(d))
+	if !ok {
+		return false
+	}
+	get := lib.getter(d)
+	at, _ := get(pl.List)
+	name := ""
+	if pl.Name != "" {
+		name, _ = get(pl.Name)
+	}
+	now := at + "|" + name
+	if now == saw {
+		return false
+	}
+	fv, _, ok := lib.factory(d)
+	if !ok {
+		return false
+	}
+	lib.follow(d, fv)
+	d.snd.mu.Lock()
+	d.snd.saw = now
+	d.snd.mu.Unlock()
+	return true
+}
+
+// follow: the instrument went to another of its own presets by itself (its own preset control, a mapping, automation): that is what the device
+// has now, and the lists marked the one before (the owner, 2026-12-26). Only from a factory preset the instrument has been seen
+// standing on: one that takes a preset in late (an emulator) would lead back to the old one, and a preset of the player's own is not
+// given up for a number. While the list is open nothing follows: it is looked at as it opens (Open), and with the header (surface's soundTitle).
+func (lib *soundLib) follow(d *device, fv *factoryView) {
+	if fv == nil || fv.homeAt < 0 || fv.homeName == "" {
+		return
+	}
+	d.snd.mu.Lock()
+	cur, stood := d.snd.current, d.snd.stood
+	trying := d.snd.browsing || d.snd.loading != nil || d.snd.busy // (a bank looked into brings its first preset along on many)
+	if trying {
+		d.snd.stood = false
+	}
+	d.snd.mu.Unlock()
+	if trying || cur == nil || cur.Source != "factory" {
+		return
+	}
+	in := fv.Names[strconv.Itoa(fv.homeAt)]
+	name := strings.TrimSpace(fv.homeName)
+	// (another number; or the same one in another bank, whose list has that name there: a name the player edited is in no list)
+	moved := fv.homeAt != cur.Index || !strings.EqualFold(name, strings.TrimSpace(cur.Name)) && strings.EqualFold(name, strings.TrimSpace(in)) && fv.Index >= 0
+	switch {
+	case !moved && !stood:
+		d.snd.mu.Lock()
+		if d.snd.current == cur {
+			d.snd.stood = true
+		}
+		d.snd.mu.Unlock()
+	case moved && stood:
+		bank := fv.home
+		if c := fv.category(fv.homeAt); c != "" {
+			bank = c
+		}
+		lib.becomes(d, soundRef{Source: "factory", Bank: bank, Index: fv.homeAt, Name: fv.homeName})
+		d.snd.mu.Lock()
+		d.snd.stood = true
+		d.snd.mu.Unlock()
+	}
 }
 
 // place: the bank the device's instrument stands in, and that with the sound's number ("": it does not say)
@@ -786,6 +943,9 @@ func (lib *soundLib) Cancel(d *device) {
 	// is a whole sound load: Mini-JV, JE-8086)
 	tried := d.snd.target != nil || d.snd.applied != nil
 	d.snd.browsing, d.snd.snapshot, d.snd.target, d.snd.applied = false, "", nil, nil
+	d.snd.stood, d.snd.saw = false, "" // (it is on its way back)
+	took := d.snd.partTook
+	d.snd.partTook = false
 	d.snd.gen++
 	if d.snd.stopLoad != nil {
 		d.snd.stopLoad() // (a network sound still on its way: it never lands)
@@ -795,6 +955,12 @@ func (lib *soundLib) Cancel(d *device) {
 	if was && tried && snap != "" {
 		lib.put(d, "state", snap)
 	}
+	if took || was {
+		if p := lib.part(d); took || (p != nil && !p.give) {
+			lib.partDone(d) // (the library was left without keeping: the part waits no longer)
+		}
+	}
+	d.hist.browsing.Store(false)
 }
 
 // savedState: what a preset of the player's keeps. An instrument whose state only names its sound (Vivace: a
@@ -826,6 +992,10 @@ func (lib *soundLib) presetState(d *device) (string, error) {
 
 // SaveAs keeps the device's sound as a new user sound.
 func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
+	lib.noticeOpened(d)
+	if p := lib.part(d); p != nil && p.give {
+		return lib.savePart(d, p, name) // a part of the sound waits to be kept by itself (soundpart.go)
+	}
 	st, err := lib.presetState(d)
 	if err != nil {
 		return "", err
@@ -845,6 +1015,7 @@ func (lib *soundLib) SaveAs(d *device, name string) (string, error) {
 	// saved here, by its player: and whether what it was saved from was brought in or came from the network (origin.go)
 	meta.Made = lib.h.madeHere()
 	meta.Brought, meta.OnNet = lib.h.deviceLineage(d)
+	meta.MakerTags = lib.toldTags(d) // (what the sound's maker calls it, where the instrument knows: soundmaker.go)
 	// (nothing changed: a copy, which other players are not offered while it is one - origin.go. A sound being tried is
 	// as it was loaded)
 	if tried || from != nil && known && !lib.Edited(d) {
@@ -875,11 +1046,19 @@ func (lib *soundLib) suggestName(d *device, from *soundRef) string {
 	if from != nil && from.Name != "" {
 		return from.Name
 	}
+	if n := lib.openedName(d); n != "" {
+		return n
+	}
 	return d.c.Name + " " + time.Now().Format("2006-01-02")
 }
 
 // Save overwrites the user sound the device is (only a user sound).
 func (lib *soundLib) Save(d *device) error {
+	lib.noticeOpened(d)
+	if p := lib.part(d); p != nil && p.give {
+		_, err := lib.savePart(d, p, "") // (never over the sound it is a part of)
+		return err
+	}
 	d.snd.mu.Lock()
 	cur := d.snd.current
 	d.snd.mu.Unlock()
@@ -892,6 +1071,9 @@ func (lib *soundLib) Save(d *device) error {
 	}
 	_, meta, _ := lib.store.Read(d.c.module, cur.Name)
 	meta = lib.h.savedOver(d, meta) // (origin.go)
+	if t := lib.toldTags(d); len(t) > 0 && meta != nil {
+		meta.MakerTags = t // (another sound may stand here now; what its player tagged and took away stays theirs)
+	}
 	if err := lib.store.Save(d.c.module, cur.Name, st, meta); err != nil {
 		lib.h.peersKick() // (the player's own presets are their other deployments' at once: ownFolders)
 		return err
@@ -1134,6 +1316,8 @@ type soundsView struct {
 	// factoryTagKey (soundtags.go): what the Push's browser filters on
 	FactoryTags map[string][]string `json:"-"`
 	FactoryNot  map[string][]string `json:"-"`
+	// told: what the maker of a sound in a bank says it is (sounds_banks.go)
+	told func(bank string, index int) []string
 }
 
 type userRow struct {
@@ -1170,10 +1354,12 @@ type userBankRow struct {
 }
 
 func (lib *soundLib) View(d *device) soundsView {
+	lib.noticeOpened(d)
 	v := soundsView{Module: d.c.module, User: []userRow{}}
 	fv, pl, ok := lib.factory(d)
 	if ok {
 		v.Factory = fv
+		lib.follow(d, fv)
 		lib.surveySoon(d, pl, fv, false)
 	}
 	_, err := lib.state(d)
@@ -1212,6 +1398,7 @@ func (lib *soundLib) View(d *device) soundsView {
 	}
 	v.Favourites, v.Recent = ix.Favourites, ix.Recent
 	v.FactoryTags, v.FactoryNot = ix.Tags, ix.NotTags
+	v.told = func(bank string, index int) []string { return lib.toldTagsOf(d.c.module, bank, index) }
 	if v.Favourites == nil {
 		v.Favourites = []soundRef{}
 	}

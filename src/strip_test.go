@@ -5,6 +5,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -80,7 +82,7 @@ func TestTheStripReachesEverything(t *testing.T) {
 			}
 			comps++
 			for i := 0; i < len(u.strip.tabs); i++ {
-				if !pressHit(t, w, "tab", i) {
+				if !comeToTab(t, w, i) {
 					t.Fatalf("%s, %s: tab %d (%s) is not at the foot when one before it is chosen", id, u.strip.comps[c].label, i, u.strip.tabs[i].label)
 				}
 				tb := u.strip.tabs[u.strip.tab]
@@ -143,6 +145,39 @@ func TestTheStripReachesEverything(t *testing.T) {
 		set := u.ov.get(u.h.modulesDir, u.positions[u.pos].Module)
 		for i, b := range cm.Banks { // (a page that says no more than a segment has no tab of its own)
 			c := set.compartment(b.Compartment)
+			if c != nil && b.Page < len(c.pages) && c.pages[b.Page].noTab { // (`strip: false`: taken elsewhere, by its own word)
+				if seen[i] {
+					t.Errorf("%s: page %q says it has no tab and has one", id, b.Name)
+				}
+				continue
+			}
+			if c != nil && b.Page < len(c.pages) && c.pages[b.Page].when != nil && !seen[i] { // a page that is there while a control says so: say so, and it is a tab one stays on
+				wn, m := c.pages[b.Page].when, cm.Params[c.pages[b.Page].when.key]
+				if m == nil {
+					t.Errorf("%s: page %q asks a control there is not: %s", id, b.Name, wn.key)
+					continue
+				}
+				val := wn.val
+				for _, o := range m.Options {
+					if wn.not && !strings.EqualFold(o, wn.val) {
+						val = o
+						break
+					}
+				}
+				u.mu.Lock()
+				u.vals[u.valKey(u.positions[u.pos], wn.key)] = val
+				u.setBank(i)
+				u.mu.Unlock()
+				rowFrame(t, w)
+				u.mu.Lock()
+				ok := u.bank == i && slices.ContainsFunc(u.strip.tabs, func(q stripTab) bool { return q.seg == "" && q.bank == i })
+				delete(u.vals, u.valKey(u.positions[u.pos], wn.key))
+				u.mu.Unlock()
+				if !ok {
+					t.Errorf("%s: page %q is not a tab while %s says %s", id, b.Name, wn.key, val)
+				}
+				continue
+			}
 			if !seen[i] && (c == nil || pageSeg(c.segments, stripTab{label: b.Name, keys: b.Keys}, i == 0 || cm.Banks[i-1].Compartment != b.Compartment) == "") {
 				t.Errorf("%s: page %q is not reached by the foot", id, b.Name)
 			}
@@ -319,5 +354,213 @@ func TestAStripMovesWithTheSound(t *testing.T) {
 	})
 	if !done["amino"] || !done["mono-voice"] {
 		t.Fatalf("tried: %v", done)
+	}
+}
+
+// g.tag(text, key): the word at a card's head is a button; a press on it opens that choice's list over the panel, a press
+// on an option sets it. A word without a key stays a word (a synth's filters name their circuit that way, 2026-12-24).
+func TestACardsWordOpensItsList(t *testing.T) {
+	u := segView(t, `
+push.compartment({ id: "main", label: "Main", shown: true, pages: [
+  { label: "One", keys: ["cut", "res"], card: { weight: 500, keys: ["env"], draw: function (g, v) { g.tag("CIRCUIT", "env"); } } },
+  { label: "Two", keys: ["vol"], card: { weight: 500, draw: function (g, v) { g.tag("A WORD"); } } } ] });
+`)
+	u.focused.Store(true)
+	u.rec, u.look = true, lookStrip
+	u.mu.Lock()
+	cm := u.meta["live|seg"]
+	m := cm.Params["env"]
+	m.Type, m.Options, m.Min, m.Max = "enum", []string{"Ladder", "Cascade", "Expander"}, 0, 0
+	p, _, _ := u.currentBank()
+	u.vals[u.valKey(p, "env")] = "0"
+	u.mu.Unlock()
+	w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	rowFrame(t, w)
+	open := func() *picGrip {
+		for i := range u.lastOps.grips {
+			if u.lastOps.grips[i].Open {
+				return &u.lastOps.grips[i]
+			}
+		}
+		return nil
+	}
+	g, n := open(), 0
+	for _, q := range u.lastOps.grips {
+		if q.Open {
+			n++
+		}
+	}
+	if g == nil || n != 1 || g.KY != "env" {
+		t.Fatalf("one word with a key, one without: %d buttons (%+v)", n, g)
+	}
+	tap(w, g.X, g.Y)
+	rowFrame(t, w)
+	if u.pick == nil || u.pick.key != "env" || len(u.pick.chips) != 3 {
+		t.Fatalf("a press on the word opened no list of its choice: %+v", u.pick)
+	}
+	c := u.pick.chips[2]
+	tap(w, float64(c.Min.X+4), float64(c.Min.Y+4))
+	rowFrame(t, w)
+	u.mu.Lock()
+	got := u.vals[u.valKey(p, "env")]
+	u.mu.Unlock()
+	if u.pick != nil || (got != "2" && got != "Expander") {
+		t.Fatalf("the third option pressed: %q, list open %v", got, u.pick != nil)
+	}
+}
+
+// A map's threads: a curve handed over once is held anywhere along it, the thing of the list it stands for comes into the
+// hand first, and the depth then turned starts from that one's, not from the last one's. A page whose card stands by itself
+// has the line alone, without a heading when it asks for none; the others share theirs without it (2026-12-24).
+func TestAThreadIsHeldAlongItsCurve(t *testing.T) {
+	u := segView(t, `
+var one, two;
+push.compartment({ id: "main", label: "Main", shown: true, pages: [
+  { label: "Map", keys: ["res"], card: { weight: 1000, own: true, bare: true, keys: ["env", "vol"], draw: function (g, v) {
+    one = one || g.curve([[20, 10], [200, 10], [400, 50]]); two = two || g.curve([[20, 60], [400, 70]]);
+    g.poly(one, 2, "mod"); g.poly(two, 2, "mod"); g.bead(one, 0.5, 2, "fg");
+    g.grip(0, 0, g.w, g.h, { up: "cut", pick: 0, travel: 1e9 });
+    g.grip(one, { up: "env", of: "vol", item: 1, at: 0.75, travel: 100 }); g.grip(two, { up: "env", of: "vol", item: 2, at: 0.5, travel: 100 });
+  } } },
+  { label: "Two", keys: ["cut"], card: { weight: 500, draw: function (g) { g.tag("A"); } } },
+  { label: "Three", keys: ["env"], card: { weight: 500, draw: function (g) { g.tag("B"); } } } ] });
+`)
+	u.focused.Store(true)
+	u.rec, u.look = true, lookStrip
+	u.mu.Lock()
+	cm := u.meta["live|seg"]
+	cm.Params["vol"].Type, cm.Params["vol"].Min, cm.Params["vol"].Max = "int", 0, 10
+	p, _, _ := u.currentBank()
+	for k, v := range map[string]string{"env": "0.1", "vol": "7", "cut": "0.6"} {
+		u.vals[u.valKey(p, k)] = v
+	}
+	u.mu.Unlock()
+	w := &winView{u: u, done: make(chan struct{}), subs: map[*winSub]bool{}, dragEnc: -1, hostOpen: map[string]int{}}
+	val := func(k string) string { u.mu.Lock(); defer u.mu.Unlock(); return u.vals[u.valKey(p, k)] }
+	rowFrame(t, w)
+	if n := len(u.strip.stripCardLine(false)); n != 1 {
+		t.Fatalf("the map does not have the line alone: %d cards", n)
+	}
+	var threads []picGrip
+	for _, g := range u.lastOps.grips {
+		if len(g.Path) > 0 {
+			threads = append(threads, g)
+		}
+	}
+	if len(threads) != 2 {
+		t.Fatalf("%d curves to hold", len(threads))
+	}
+	pull := func(x, y, dy float64) {
+		w.input(winEvent{E: "down", X: x, Y: y, Clicks: 1, Rad: 8})
+		w.input(winEvent{E: "move", X: x, Y: y + dy/2})
+		w.input(winEvent{E: "move", X: x, Y: y + dy})
+		w.input(winEvent{E: "up", X: x, Y: y + dy})
+		rowFrame(t, w)
+	}
+	a, b := threads[0].Path, threads[1].Path
+	pull((a[1][0]+a[2][0])/2, (a[1][1]+a[2][1])/2+2, -10) // between two of its points, a little beside it
+	if f, _ := strconv.ParseFloat(val("env"), 64); val("vol") != "1" || math.Abs(f-0.85) > 0.02 {
+		t.Fatalf("the first thread pulled up by a tenth from 0.75: item %s, %s", val("vol"), val("env"))
+	}
+	pull(b[1][0]-60, b[1][1]-1, 20)
+	if f, _ := strconv.ParseFloat(val("env"), 64); val("vol") != "2" || math.Abs(f-0.3) > 0.02 {
+		t.Fatalf("the second pulled down by a fifth from 0.5: item %s, %s", val("vol"), val("env"))
+	}
+	if val("cut") != "0.6" {
+		t.Fatalf("the ground behind the threads was turned: %s", val("cut"))
+	}
+	pull(a[0][0]+300, a[0][1]+38, -15) // beside both: the ground, which a drag never turns
+	if val("cut") != "0.6" || val("vol") != "2" {
+		t.Fatalf("a drag beside the threads: ground %s, item %s", val("cut"), val("vol"))
+	}
+	pressHit(t, w, "tab", 1)
+	if n := len(u.strip.stripCardLine(false)); n != 2 {
+		t.Fatalf("the two other pages do not share their line: %d cards", n)
+	}
+}
+
+// comeToTab: tab i by presses on the foot alone: its own name, or the name it stands under pressed again
+func comeToTab(t *testing.T, w *winView, i int) bool {
+	t.Helper()
+	if pressHit(t, w, "tab", i) {
+		return true
+	}
+	for _, g := range w.u.strip.tabGroups(func(i int) string { return w.u.strip.tabs[i].label }) {
+		if !slices.Contains(g, i) {
+			continue
+		}
+		if w.u.strip.tab != g[0] && !slices.Contains(g, w.u.strip.tab) && !pressHit(t, w, "tab", g[0]) {
+			return false
+		}
+		for range g {
+			if w.u.strip.tab == i {
+				return true
+			}
+			at := slices.Index(g, w.u.strip.tab)
+			if !pressHit(t, w, "tab", g[(at+1)%len(g)]) {
+				return false
+			}
+		}
+		return w.u.strip.tab == i
+	}
+	return false
+}
+
+// The pages of one element share a name only where the names do not all fit; a press on the one shown goes to its next page, round
+// to the first (the owner, 2026-12-27).
+func TestAnElementsPagesShareANameWhereTheyMust(t *testing.T) {
+	for _, q := range []struct {
+		label, head string
+		want        bool
+	}{{"Filter 1 +", "Filter 1", true}, {"Osc 1 Table", "Osc 1", true}, {"P 01: RAND", "P 01", true}, {"LFO 1 2", "LFO 1", true}, {"OSC 1 2/2", "OSC 1 1/2", true},
+		{"Distortion 2", "Distortion", false}, {"Osc 2", "Osc 1", false}, {"LFO 1+2 +", "LFO 1", false}, {"Filters", "Filter", false}, {"OSC 2 1/2", "OSC 1 1/2", false}, {"Slots 3-4", "Slots 1-2", false}} {
+		if got := pageOf(q.label, q.head); got != q.want {
+			t.Errorf("%q is a page of %q: %v", q.label, q.head, got)
+		}
+	}
+	plain, shared := 0, 0
+	stripEach(t, func(id string, w *winView, u *surface, cm *compMeta) {
+		rowFrame(t, w)
+		for c := range u.strip.comps {
+			u.mu.Lock()
+			u.stripToComp(c)
+			u.stripGo(0)
+			u.mu.Unlock()
+			rowFrame(t, w)
+			s := &u.strip
+			where, foot := id+", "+s.comps[c].label, 0
+			for _, h := range s.hits {
+				if h.kind == "tab" && h.y > stripFootY-3 {
+					foot++
+				}
+			}
+			if foot == len(s.tabs) {
+				plain++
+				pressHit(t, w, "tab", 0)
+				if s.tab != 0 {
+					t.Errorf("%s: every name fits, and a press on the one shown went to %d", where, s.tab)
+				}
+				continue
+			}
+			g := s.tabGroups(func(i int) string { return cm.Banks[s.tabs[i].bank].Name })[0]
+			if len(g) < 2 {
+				continue
+			}
+			shared++
+			for k := range g {
+				if s.tab != g[k] {
+					t.Fatalf("%s: press %d is on %d, want %d", where, k, s.tab, g[k])
+				}
+				if !pressHit(t, w, "tab", g[(k+1)%len(g)]) {
+					t.Fatalf("%s: no way from page %d of %d to the next", where, k+1, len(g))
+				}
+			}
+			if s.tab != g[0] {
+				t.Errorf("%s: round its pages: %d", where, s.tab)
+			}
+		}
+	})
+	if gripOnly() == nil && (plain < 480 || shared < 3) {
+		t.Errorf("%d compartments whose names fit, %d with a shared name first", plain, shared)
 	}
 }

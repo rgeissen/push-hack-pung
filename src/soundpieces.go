@@ -20,6 +20,11 @@ package main
 //     again (a Move whose Vivace is older would otherwise lose its Library);
 //   - a piece no file names any more goes, an hour after (a file being written names it a moment later).
 //
+// Any other module may ask for the same: its module.json says where in a sound's state the big, often repeated parts
+// stand ("stores_once": ["tables.*.wave"]: objects, "*" any element of a list). Its presets in Pung's store are then
+// stored once in the same way, their pieces in presets/<module>/.pieces. Its engine never sees a reference: Pung hands
+// it every sound whole.
+//
 // Only Pung writes references. A file another program writes (Schwung's My Presets, Vivace's own carried sounds) is
 // whole when written and is stored once by the next round, ten seconds after it was last written.
 
@@ -309,7 +314,10 @@ func (s *jscan) value(path []string, depth int) error {
 // collapseSound: raw with each table and sample as a reference, the pieces written into dir first. Nothing is
 // returned that does not give raw back exactly (checked here); (nil, 0) where there is nothing to store once.
 func collapseSound(raw []byte, ext, dir string) ([]byte, int, error) {
-	paths := piecePaths[ext]
+	return collapseAt(raw, piecePaths[ext], dir)
+}
+
+func collapseAt(raw []byte, paths [][]string, dir string) ([]byte, int, error) {
 	if paths == nil || bytes.Contains(raw, []byte(pieceMark)) {
 		return nil, 0, nil // (not a sound, or stored once already)
 	}
@@ -434,13 +442,68 @@ type pieceRound struct {
 // then the pieces nobody names go
 func (h *Host) piecesRound() pieceRound {
 	var r pieceRound
-	dir := pieceDir()
-	if dir == "" {
-		return r
+	if dir := pieceDir(); dir != "" {
+		once, _ := h.pieceReaders()
+		r.look(h.soundFiles(), dir, once, func(raw []byte, ext string) ([]byte, int, error) { return collapseSound(raw, ext, dir) })
 	}
-	once, _ := h.pieceReaders()
+	for _, d := range h.piecesDeclared() {
+		r.look(d.files, d.dir, true, func(raw []byte, ext string) ([]byte, int, error) { return collapseAt(raw, d.paths, d.dir) })
+	}
+	return r
+}
+
+type declaredPieces struct {
+	dir   string     // where the module's pieces are
+	paths [][]string // where in a preset its big parts stand
+	files []string
+}
+
+// piecesDeclared: the modules installed here whose module.json says "stores_once", with their presets in the store
+func (h *Host) piecesDeclared() []declaredPieces {
+	if h.modulesDir == "" || h.sounds == nil || h.sounds.store == nil || h.sounds.store.root == "" {
+		return nil
+	}
+	var out []declaredPieces
+	jsons, _ := filepath.Glob(filepath.Join(h.modulesDir, "*", "*", "module.json"))
+	for _, j := range jsons {
+		id := filepath.Base(filepath.Dir(j))
+		raw, err := os.ReadFile(j)
+		if err != nil || id == pieceModule || !bytes.Contains(raw, []byte(`"stores_once"`)) {
+			continue
+		}
+		var m struct {
+			Once []string `json:"stores_once"`
+		}
+		if json.Unmarshal(raw, &m) != nil || len(m.Once) == 0 || len(m.Once) > 16 {
+			continue
+		}
+		root := filepath.Join(h.sounds.store.root, id)
+		d := declaredPieces{dir: filepath.Join(root, pieceDirName)}
+		for _, p := range m.Once {
+			d.paths = append(d.paths, append([]string{"state"}, strings.Split(p, ".")...))
+		}
+		ents, _ := os.ReadDir(root)
+		for _, e := range ents {
+			if e.Type().IsRegular() && strings.EqualFold(filepath.Ext(e.Name()), ".json") && !strings.HasPrefix(e.Name(), ".") {
+				d.files = append(d.files, filepath.Join(root, e.Name()))
+			}
+		}
+		if len(d.files) > 0 || dirExists(d.dir) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func dirExists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
+}
+
+// look: one module's files, stored once (or whole again), and its pieces nobody names let go
+func (r *pieceRound) look(files []string, dir string, once bool, collapse func(raw []byte, ext string) ([]byte, int, error)) {
 	named := map[string]bool{}
-	for _, p := range h.soundFiles() {
+	for _, p := range files {
 		fi, err := os.Stat(p)
 		if err != nil || fi.Size() > 64<<20 {
 			continue
@@ -454,7 +517,7 @@ func (h *Host) piecesRound() pieceRound {
 		switch {
 		case !quiet:
 		case once:
-			got, n, err := collapseSound(raw, strings.ToLower(filepath.Ext(p)), dir)
+			got, n, err := collapse(raw, strings.ToLower(filepath.Ext(p)))
 			if err != nil {
 				log.Printf("sounds: %s: %v", p, err)
 				r.Failed++
@@ -500,7 +563,6 @@ func (h *Host) piecesRound() pieceRound {
 			}
 		}
 	}
-	return r
 }
 
 // pieceRefs: the pieces a file names
@@ -556,7 +618,7 @@ func (h *Host) runPieces(stop <-chan struct{}) {
 		}
 		r := h.piecesRound()
 		if r.Stored+r.Whole+r.Gone+r.Failed > 0 {
-			log.Printf("sounds: Vivace's tables and samples: %d sound(s) stored once, %d made whole again (%.1f MB on disk -> %.1f MB), %d piece(s) no sound names gone, %d left as they were",
+			log.Printf("sounds: tables and samples: %d sound(s) stored once, %d made whole again (%.1f MB on disk -> %.1f MB), %d piece(s) no sound names gone, %d left as they were",
 				r.Stored, r.Whole, float64(r.Before)/1e6, float64(r.After)/1e6, r.Gone, r.Failed)
 		}
 		if ok, v := h.pieceReaders(); !ok && said != v {

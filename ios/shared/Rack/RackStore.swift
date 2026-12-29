@@ -52,6 +52,8 @@ struct RackDoc: Decodable {
     let master: RackChain?
     let load: RackLoad?
     let error: String?
+    let undo: String?   // what a step back in the rack itself would take back, and forward (src/rackundo.go)
+    let redo: String?
 }
 
 struct RackMoving: Decodable {
@@ -201,6 +203,13 @@ final class RackStore {
 
     func add(_ module: RackModule, to chain: Int) async {
         await change("Adding \(module.name)", "POST", "/chains/\(chain)/devices", ["module": module.module, "kind": module.kind])
+    }
+
+    /// one step back in the rack itself, or forward; last: the last thing done, a device's sound too (a keyboard's Command Z)
+    func step(forward: Bool = false, last: Bool = false) async {
+        guard let reply = await change(nil, "POST", "/undo", ["redo": forward, "last": last]) else { return }
+        if let took = reply["took"] as? String, !took.isEmpty { told = (forward ? "Done again: " : "Taken back: ") + took }
+        if let id = selection, chain(id) == nil { selection = chains.first?.id }
     }
 
     func remove(_ device: RackDevice) async { await change("Removing \(device.name)", "DELETE", "/devices/\(device.id)") }

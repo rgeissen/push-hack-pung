@@ -179,9 +179,7 @@ func (mm *modMgr) servedPack() (*catalogDoc, error) {
 	}
 	if err != nil {
 		// the last one that was read and checked (checked again: the file is on a disk)
-		craw, e1 := os.ReadFile(mm.path("pack.json"))
-		csig, e2 := os.ReadFile(mm.path("pack.json.sig"))
-		if e1 == nil && e2 == nil && verifyPack(craw, csig) == nil {
+		if craw, _, kerr := mm.packHere(); kerr == nil {
 			if doc, perr := parsePack(craw); perr == nil {
 				doc.BaseURL = strings.TrimSuffix(packURL, "/catalog.json")
 				return doc, fmt.Errorf("pung.live: %v (the pack as last read)", err)
@@ -197,20 +195,63 @@ func (mm *modMgr) servedPack() (*catalogDoc, error) {
 		doc.BaseURL = strings.TrimSuffix(packURL, "/catalog.json")
 	}
 	if !kept { // (the same bytes are not written again every ten minutes)
-		writeFileAtomic(mm.path("pack.json"), raw)
-		writeFileAtomic(mm.path("pack.json.sig"), sig)
+		mm.keepPack(raw, sig, "") //nolint:errcheck
 	}
 	return doc, nil
 }
 
 // keptPack: the pack last read and its signature, when they still check
 func (mm *modMgr) keptPack() ([]byte, []byte) {
-	raw, e1 := os.ReadFile(mm.path("pack.json"))
-	sig, e2 := os.ReadFile(mm.path("pack.json.sig"))
-	if e1 != nil || e2 != nil || verifyPack(raw, sig) != nil {
+	raw, sig, err := mm.packHere()
+	if err != nil {
 		return nil, nil
 	}
 	return raw, sig
+}
+
+// The pack is two files, and one is worth nothing without the other: whoever read between the writing of the
+// two found a signature that did not fit, and two members handing over the same new pack at once took each
+// other's half-written file away (2026-12-28, a test that failed now and then). So they go through these two.
+
+// packHere: the kept pack and its signature, when they check
+func (mm *modMgr) packHere() (raw, sig []byte, err error) {
+	mm.packFiles.RLock()
+	defer mm.packFiles.RUnlock()
+	return mm.packHereLocked()
+}
+
+func (mm *modMgr) packHereLocked() (raw, sig []byte, err error) {
+	if raw, err = os.ReadFile(mm.path("pack.json")); err != nil {
+		return nil, nil, err
+	}
+	if sig, err = os.ReadFile(mm.path("pack.json.sig")); err != nil {
+		return nil, nil, err
+	}
+	if err = verifyPack(raw, sig); err != nil {
+		return nil, nil, err
+	}
+	return raw, sig, nil
+}
+
+// keepPack: a pack and its signature put in place. With at (when it was made), only over an older one: kept is
+// false when the one here is as new.
+func (mm *modMgr) keepPack(raw, sig []byte, at string) (kept bool, err error) {
+	mm.packFiles.Lock()
+	defer mm.packFiles.Unlock()
+	if at != "" {
+		if mine, _, err := mm.packHereLocked(); err == nil {
+			if doc, err := parsePack(mine); err == nil && !packNewer(at, doc.GeneratedAt) {
+				return false, nil
+			}
+		}
+	}
+	if err := writeFileAtomic(mm.path("pack.json"), raw); err != nil {
+		return false, fmt.Errorf("keeping the pack: %w", err)
+	}
+	if err := writeFileAtomic(mm.path("pack.json.sig"), sig); err != nil {
+		return false, fmt.Errorf("keeping the pack's signature: %w", err)
+	}
+	return true, nil
 }
 
 // catalogPack: the newer of Pung's own pack and pung.live's

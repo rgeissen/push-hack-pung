@@ -41,6 +41,7 @@ func testBrowser() (*surface, *sbState) {
 	}
 	sb := &sbState{dev: d, m: &sbModel{v: v, fvOK: true, banksN: len(banks), net: net}}
 	u := &surface{touched: -1, peekEnc: -1, vals: map[string]string{}, view: "sounds", sb: sb}
+	hwTest(u)
 	return u, sb
 }
 

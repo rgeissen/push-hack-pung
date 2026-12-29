@@ -21,6 +21,10 @@ type settings struct {
 	// touched one shows the range, the neighbouring options and the fine
 	// mode in place (view.go, drawCell). Off unless asked for.
 	TouchCard bool `json:"touch_card"`
+	// OldPushLook: the Push's own display as it was before the new look (pushlook.go), its rows, its wheel and its buttons. The new look is
+	// what a Push shows unless its player says so here (the owner, 2026-12-26: "also make the new ux look the default"); it acts with
+	// the next frame.
+	OldPushLook bool `json:"old_push_look,omitempty"`
 	// RunInBackground: the Pung app on an iPad or an Android device plays on while another app is in front or the screen is
 	// off (the owner, 2026-12-22: a switch in Setup, off unless asked for). Off, it falls silent as its player leaves it and
 	// spends nothing. The app reads it as it is left (ios/app/PungApp.swift, android's PungApp.kt); a rack in a host is the

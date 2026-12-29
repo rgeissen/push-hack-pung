@@ -57,9 +57,17 @@ func TestAnOlderPungIsSharedNothingWith(t *testing.T) {
 	}
 
 	// B is an older Pung, as its greeting says
-	old := *a.h.netw.memberByID(bID)
-	old.Version = "0.15.0"
-	a.h.netw.learn([]netMember{old})
+	// (it says so itself: with only A's note of it changed, B's next greeting in the background put that right, and the
+	// test failed now and then)
+	becomes := func(v string) {
+		b.h.netw.asOf.Store(&v)
+		greetBoth(t, a, b)
+		for k := 0; k < 100 && a.h.netw.memberByID(bID).Version != v; k++ { // (a greeting that was under way said the one before)
+			time.Sleep(20 * time.Millisecond)
+			greetBoth(t, a, b)
+		}
+	}
+	becomes("0.15.0")
 	if asked() {
 		t.Fatal("an older Pung is asked for its presets")
 	}
@@ -80,8 +88,7 @@ func TestAnOlderPungIsSharedNothingWith(t *testing.T) {
 	}
 
 	// updated, it is a member as any other
-	old.Version = netMinShare
-	a.h.netw.learn([]netMember{old})
+	becomes(netMinShare)
 	if !asked() {
 		t.Fatal("an updated Pung is still asked for nothing")
 	}

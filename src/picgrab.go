@@ -22,6 +22,8 @@ import (
 	"image"
 	"math"
 	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,12 +35,28 @@ import (
 type picGrip struct {
 	X, Y   float64         // the point, in the picture's own pixels
 	Zone   image.Rectangle // and, where not empty, anywhere in it (a fader's travel)
+	Path   [][2]float64    // where not empty: held anywhere along this curve
 	KX, KY string          // the keys its way across and its way up move ("": that way moves nothing)
 	SX, SY float64         // how far each moves for a pixel, in parts of its range (a rate's across is negative)
 	Lock   bool            // one of the two at a time: the way the pointer goes first (an envelope's release, and its level)
+	Octave float64         // where not 0: the way across is even in octaves, so many pixels each (a ratio, a frequency, on an axis drawn so)
+	Stops  []float64       // where given: the way across goes from one of these to the next, in the control's own units; with Shift freely
 	Line   bool            // the Zone lies along a line between two points: they are taken near their ends of it
 	Tap    bool            // a tap turns a switch over (a maker's g.grip; a picture's point is only taken hold of)
-	Pick   *float64        // a tap sets the control to this value (one of a choice's pictures standing side by side)
+	Open   bool            // a tap opens the control's list over the panel (a card's word at its head: g.tag(text, key))
+	Of     string          // the control that says which of a list is in hand: taking hold sets it to Item first,
+	Item   float64         // and what the way up moves then starts at At (in the control's own units)
+	At     float64
+	Hold   string   // no control: a thing in the hand while the pointer holds it (an LFO's playhead): the module's key told where, 0..1 round and round from At, and "" when it is let go
+	Src    string   // and the modulation source it is: what it moves is marked meanwhile
+	Turns  float64  // how many times round the picture shows
+	Cell   string   // a tap is a press on this cell, which is no parameter ("arm:lfo2": modhand.go)
+	Pick   *float64 // a tap sets the control to this value (one of a choice's pictures standing side by side)
+	Paint  bool     // a stroke goes on into its neighbours of the same list (Of) and sets each to where the pointer stands in it: Lo at its foot, Hi at its head
+	Lo, Hi float64
+	TapAt  *float64 // where the switch a tap turns over stands for this Item (another one may be in hand)
+	TapTo  *float64 // where given: the tap sets TapKey to this value (a switch of more than two states: hear this one alone)
+	TapKey string   // a tap turns this switch over, whatever a drag moves (a place in a row: dragged it moves, tapped it is on or off)
 }
 
 // grip: img holds g, if img is being recorded and g moves a key of the module's
@@ -53,10 +71,10 @@ func grip(img *image.NRGBA, g picGrip) {
 	if strings.HasPrefix(g.KY, "#") {
 		g.KY = ""
 	}
-	if (g.KX == "" || g.SX == 0) && (g.KY == "" || g.SY == 0) {
+	if (g.KX == "" || g.SX == 0) && (g.KY == "" || g.SY == 0) && g.Cell == "" && g.Hold == "" {
 		return
 	}
-	if g.KX == "" {
+	if g.KX == "" && g.Hold == "" {
 		g.SX = 0
 	}
 	if g.KY == "" {
@@ -75,6 +93,13 @@ func gripsAt(gs []picGrip, x, y int) []picGrip {
 		g.X, g.Y = g.X+float64(x), g.Y+float64(y)
 		if !g.Zone.Empty() {
 			g.Zone = g.Zone.Add(image.Pt(x, y))
+		}
+		if len(g.Path) > 0 {
+			p := make([][2]float64, len(g.Path))
+			for j, q := range g.Path {
+				p[j] = [2]float64{q[0] + float64(x), q[1] + float64(y)}
+			}
+			g.Path = p
 		}
 		out[i] = g
 	}
@@ -97,6 +122,12 @@ func gripAt(gs []picGrip, x, y, rad float64) (picGrip, bool) {
 		if in >= 0 && i != in && !g.Zone.Empty() {
 			continue // (another zone's handle, near this one's edge)
 		}
+		if len(g.Path) > 0 { // a curve: how far the press is from the nearest place on it, and no further than its own reach
+			if d := pathDist(g.Path, x, y); d <= pathReach*pathReach && d <= bd {
+				best, bd = i, d
+			}
+			continue
+		}
 		dx, dy := g.X-x, g.Y-y
 		if in >= 0 && i != in && gs[in].Line && math.Abs(dx) > float64(gs[in].Zone.Dx())/3 {
 			continue // (the middle of a line is the line's, however wide a finger is and near its ends)
@@ -112,6 +143,37 @@ func gripAt(gs []picGrip, x, y, rad float64) (picGrip, bool) {
 		return gs[in], true
 	}
 	return picGrip{}, false
+}
+
+// pathReach: how far from a curve a press still holds it (a finger is wider, but curves lie close and what is beside them has its own)
+const pathReach = 6
+
+// pathDist: the square of the distance from x, y to the curve
+func pathDist(p [][2]float64, x, y float64) float64 {
+	best := math.Inf(1)
+	for i := 1; i < len(p); i++ {
+		ax, ay := p[i-1][0], p[i-1][1]
+		vx, vy := p[i][0]-ax, p[i][1]-ay
+		t := 0.0
+		if l := vx*vx + vy*vy; l > 0 {
+			t = math.Max(0, math.Min(1, ((x-ax)*vx+(y-ay)*vy)/l))
+		}
+		dx, dy := ax+t*vx-x, ay+t*vy-y
+		best = math.Min(best, dx*dx+dy*dy)
+	}
+	return best
+}
+
+// pathRects: the places along a curve where a page is told something can be held (it does not scroll there)
+func pathRects(p [][2]float64) [][]int {
+	var out [][]int
+	for i := 0; i+2 < len(p)+1; i += 2 {
+		j := min(i+2, len(p)-1)
+		x0, x1 := math.Min(p[i][0], p[j][0]), math.Max(p[i][0], p[j][0])
+		y0, y1 := math.Min(p[i][1], p[j][1]), math.Max(p[i][1], p[j][1])
+		out = append(out, []int{int(x0) - 3, int(y0) - 4, int(x1-x0) + 6, int(y1-y0) + 8})
+	}
+	return out
 }
 
 // ---- where each picture's values stand --------------------------------------------
@@ -230,14 +292,17 @@ func mixGrip(img *image.NRGBA, key string, cx, y, top, base float64) {
 // point follows, not the pointer's speed); Shift is the Push's fine, four
 // times slower, from where the pointer is when it changes.
 type winGrab struct {
-	g      picGrip
-	x0, y0 float64 // where the pointer took hold (or Shift changed)
-	ax, ay float64 // the values then, in parts of their ranges
-	fx, fy float64 // the values now
-	fine   bool
-	moved  bool   // past the first two points: a press that does not move writes nothing
-	key    string // the control shown as touched: the one the way goes mostly along
-	col    int    // its encoder, where the encoders play it (touched as a hand on it would), or -1
+	g       picGrip
+	x0, y0  float64 // where the pointer took hold (or Shift changed)
+	ax, ay  float64 // the values then, in parts of their ranges
+	fx, fy  float64 // the values now
+	fine    bool
+	hand    bool // what it sets is a depth from the source in the hand (modhand.go)
+	moved   bool // past the first two points: a press that does not move writes nothing
+	painted bool // a stroke over a row of things (paintTo), and where it was last
+	px, py  float64
+	key     string // the control shown as touched: the one the way goes mostly along
+	col     int    // its encoder, where the encoders play it (touched as a hand on it would), or -1
 	// a choice (a list, a count, a preset) is written at most every gripPickGap, as an encoder turns one: the
 	// value the pointer asks for meanwhile waits, and is written when its time comes or the pointer lets go
 	wrote map[string]time.Time
@@ -285,7 +350,7 @@ func (u *surface) ptrOnGrip() bool {
 	}
 	rad = math.Min(rad, gripRadMax)
 	for _, g := range u.winGrips {
-		if g.Zone.Empty() && math.Hypot(g.X-u.ptrX, g.Y-u.ptrY) <= rad {
+		if g.Zone.Empty() && len(g.Path) == 0 && math.Hypot(g.X-u.ptrX, g.Y-u.ptrY) <= rad {
 			return true
 		}
 	}
@@ -305,11 +370,18 @@ func (u *surface) usableGrips(gs []picGrip) []picGrip {
 		return nil // (a list open over the panel: its options are what a press takes)
 	}
 	for _, g := range gs {
+		if g.Cell != "" || g.Hold != "" { // (no control: a press, a playhead: modhand.go)
+			out = append(out, g)
+			continue
+		}
 		if !gripWritable(cm, g.KX) {
 			g.KX, g.SX = "", 0
 		}
 		if !gripWritable(cm, g.KY) {
 			g.KY, g.SY = "", 0
+		}
+		if g.Of != "" && !gripWritable(cm, g.Of) {
+			continue // (without its list's control it would move another's)
 		}
 		if g.KX != "" || g.KY != "" {
 			out = append(out, g)
@@ -344,19 +416,32 @@ func (u *surface) gripWrite(p position, cm *compMeta, k string, f float64) {
 func (u *surface) gripTap(g picGrip) {
 	k := g.KY
 	if k == "" || g.KX != "" && g.KX != g.KY {
-		if g.KY != "" {
+		if g.KY != "" && g.TapKey == "" {
 			return // two controls: a tap says neither
 		}
 		k = g.KX
+	}
+	if g.TapKey != "" {
+		k, g.Pick, g.Open = g.TapKey, g.TapTo, g.Open && g.TapTo == nil
 	}
 	p, cm, _ := u.currentBank()
 	if cm == nil || !gripWritable(cm, k) {
 		return
 	}
 	m := cm.Params[k]
+	if g.Open {
+		if len(m.Options) > 1 {
+			u.openPick(k)
+		}
+		return
+	}
 	if g.Pick != nil {
-		if m.Max > m.Min {
-			u.gripWrite(p, cm, k, math.Max(0, math.Min(1, (*g.Pick-m.Min)/(m.Max-m.Min))))
+		lo, hi := m.Min, m.Max
+		if n := len(m.Options); m.Type == "enum" && n > 1 { // (a list states its names, not a range)
+			lo, hi = 0, float64(n-1)
+		}
+		if hi > lo {
+			u.gripWrite(p, cm, k, math.Max(0, math.Min(1, (*g.Pick-lo)/(hi-lo))))
 		}
 		return
 	}
@@ -365,6 +450,16 @@ func (u *surface) gripTap(g picGrip) {
 		return
 	}
 	f := u.gripFrac(p, cm, k)
+	if g.TapAt != nil && k == g.TapKey { // another one of the list may have been in hand: this one's stands where its picture says
+		f = *g.TapAt
+		said := strconv.FormatFloat(f, 'f', -1, 64)
+		if i := int(f); i >= 0 && i < len(m.Options) {
+			if _, err := strconv.ParseFloat(u.vals[u.valKey(p, k)], 64); err != nil { // a module that answers with names is asked with names
+				said = m.Options[i]
+			}
+		}
+		u.vals[u.valKey(p, k)] = said
+	}
 	to := 1.0
 	if f >= 0.5 {
 		to = 0
@@ -396,6 +491,44 @@ func (w *winView) grabAt(ev winEvent, zone string, seg int, segMode string) bool
 		return false // (in ASSIGN a column is a depth, and a picture shows routes)
 	}
 	_, cm, _ := u.currentBank()
+	if g.Cell != "" {
+		u.cellGo(g.Cell)
+		u.mu.Unlock()
+		return true
+	}
+	if g.Hold != "" { // an LFO's playhead: in the hand from here until it is let go (modhand.go)
+		gr := &winGrab{g: g, x0: ev.X, y0: ev.Y, fine: ev.Shift, col: -1, ax: g.At, fx: g.At}
+		held := g
+		u.ptrHeld, u.ptrX, u.ptrY = &held, ev.X, ev.Y
+		w.grab = gr
+		u.scrubTo(gr)
+		u.mu.Unlock()
+		return true
+	}
+	hand := u.handOf()
+	if hand != nil { // a source in the hand: a picture's point sets how far it moves what the point holds
+		x, y := u.handReaches(hand, cm, g.KX), u.handReaches(hand, cm, g.KY)
+		if x || y {
+			if !x {
+				g.KX, g.SX = "", 0
+			}
+			if !y {
+				g.KY, g.SY = "", 0
+			}
+			g.Of, g.Tap, g.Open, g.Pick = "", false, false, nil
+			if ev.Clicks >= 2 {
+				for _, k := range []string{g.KX, g.KY} {
+					if k != "" {
+						u.handSet(hand, cm, k, 0, false)
+					}
+				}
+				u.mu.Unlock()
+				return true
+			}
+		} else {
+			hand = nil
+		}
+	}
 	if !gripWritable(cm, g.KX) {
 		g.KX, g.SX = "", 0
 	}
@@ -405,6 +538,20 @@ func (w *winView) grabAt(ev winEvent, zone string, seg int, segMode string) bool
 	if g.KX == "" && g.KY == "" {
 		u.mu.Unlock()
 		return false
+	}
+	if g.Of != "" {
+		p, cm, _ := u.currentBank()
+		if m := cm.Params[g.Of]; m.Max > m.Min {
+			u.gripWrite(p, cm, g.Of, math.Max(0, math.Min(1, (g.Item-m.Min)/(m.Max-m.Min))))
+		}
+		k := g.KY
+		if k == "" { // (a thing of a list that is moved across: a place in a row)
+			k = g.KX
+		}
+		if k != "" && k != g.Of {
+			u.vals[u.valKey(p, k)] = strconv.FormatFloat(g.At, 'f', -1, 64) // (the module says the same with its next answer)
+		}
+		u.dirty.Store(true)
 	}
 	if ev.Clicks >= 2 {
 		for i, k := range []string{g.KX, g.KY} {
@@ -434,6 +581,9 @@ func (w *winView) grabAt(ev winEvent, zone string, seg int, segMode string) bool
 	p, cm, _ := u.currentBank()
 	gr := &winGrab{g: g, x0: ev.X, y0: ev.Y, fine: ev.Shift, col: -1}
 	gr.fx, gr.fy = u.gripFrac(p, cm, g.KX), u.gripFrac(p, cm, g.KY)
+	if hand != nil {
+		gr.hand, gr.fx, gr.fy = true, u.asg.m.amount(hand.Src, g.KX), u.asg.m.amount(hand.Src, g.KY)
+	}
 	gr.ax, gr.ay = gr.fx, gr.fy
 	held := g
 	u.ptrHeld, u.ptrX, u.ptrY = &held, ev.X, ev.Y
@@ -503,6 +653,28 @@ func gripPer(cm *compMeta, k string, per float64) float64 {
 	return per
 }
 
+// across: where dx pixels lead from a, in parts of m's range: even in the range, or in octaves (g.Octave)
+func (g *picGrip) across(m *paramMeta, a, dx, per float64) float64 {
+	if g.Octave != 0 && m != nil {
+		if v, err := strconv.ParseFloat(m.fromNorm(a), 64); err == nil && v > 0 {
+			return math.Max(0, math.Min(1, m.toNormValue(strconv.FormatFloat(v*math.Pow(2, dx/g.Octave), 'f', -1, 64))))
+		}
+	}
+	return math.Max(0, math.Min(1, a+dx*per))
+}
+
+// stop: the one of the grip's stops f stands nearest to
+func (g *picGrip) stop(m *paramMeta, f float64) float64 {
+	best, far := f, math.Inf(1)
+	for _, v := range g.Stops {
+		n := m.toNormValue(strconv.FormatFloat(v, 'f', -1, 64))
+		if d := math.Abs(n - f); d < far {
+			best, far = n, d
+		}
+	}
+	return best
+}
+
 // grabWrite: k to f of its range: an amount at once, a choice no faster than gripPickGap. Caller holds u.mu.
 func (w *winView) grabWrite(p position, cm *compMeta, k string, f float64) {
 	gr := w.grab
@@ -563,6 +735,17 @@ func (w *winView) grabMove(ev winEvent) {
 		gr.x0, gr.y0, gr.ax, gr.ay, gr.fine = ev.X, ev.Y, gr.fx, gr.fy, ev.Shift
 	}
 	dx, dy := ev.X-gr.x0, gr.y0-ev.Y // (up is more)
+	if gr.g.Hold != "" {
+		s := gr.g.SX
+		if gr.fine {
+			s *= gripFine
+		}
+		gr.fx = math.Max(0, math.Min(math.Max(1, gr.g.Turns)-1e-4, gr.ax+dx*s))
+		u.mu.Lock()
+		u.scrubTo(gr)
+		u.mu.Unlock()
+		return
+	}
 	if !gr.moved {
 		if math.Hypot(dx, dy) < gripStill {
 			return
@@ -576,17 +759,53 @@ func (w *winView) grabMove(ev winEvent) {
 			}
 		}
 	}
+	if gr.g.Paint && gr.g.Of != "" && gr.g.KY != "" && !gr.hand {
+		w.paintTo(gr, ev)
+		return
+	}
 	s := 1.0
 	if gr.fine {
 		s = gripFine
 	}
 	u.mu.Lock()
 	p, cm, _ := u.currentBank()
-	if gr.g.KX != "" && gripWritable(cm, gr.g.KX) {
-		gr.fx = math.Max(0, math.Min(1, gr.ax+dx*gripPer(cm, gr.g.KX, gr.g.SX)*s))
-		w.grabWrite(p, cm, gr.g.KX, gr.fx)
+	// one control both ways (a handle that follows the finger across OR up: a place in a wavetable): the two ways add up, in one
+	// write. Until 2026-12-28 each way wrote the control by itself from where it was taken hold of, the way up last: a drag across was
+	// undone by the way up's write in the same step, and the picture stood where the knob said (the owner found it on the iPad).
+	if gr.g.KX != "" && gr.g.KX == gr.g.KY {
+		k := gr.g.KX
+		d := dx*gripPer(cm, k, gr.g.SX)*s + dy*gripPer(cm, k, gr.g.SY)*s
+		if h := u.handOf(); gr.hand {
+			if h != nil && cm != nil {
+				gr.fx = math.Max(-1, math.Min(1, gr.ax+d))
+				gr.fy = gr.fx
+				u.handSet(h, cm, k, gr.fx, true)
+			}
+		} else if gripWritable(cm, k) {
+			gr.fx = math.Max(0, math.Min(1, gr.ax+d))
+			gr.fy = gr.fx
+			w.grabWrite(p, cm, k, gr.fx)
+		}
+	} else if h := u.handOf(); gr.hand {
+		if h != nil && cm != nil {
+			if gr.g.KX != "" {
+				gr.fx = math.Max(-1, math.Min(1, gr.ax+dx*gripPer(cm, gr.g.KX, gr.g.SX)*s))
+				u.handSet(h, cm, gr.g.KX, gr.fx, true)
+			}
+			if h = u.handOf(); gr.g.KY != "" {
+				gr.fy = math.Max(-1, math.Min(1, gr.ay+dy*gripPer(cm, gr.g.KY, gr.g.SY)*s))
+				u.handSet(h, cm, gr.g.KY, gr.fy, true)
+			}
+		}
+	} else if gr.g.KX != "" && gripWritable(cm, gr.g.KX) {
+		gr.fx = gr.g.across(cm.Params[gr.g.KX], gr.ax, dx*s, gripPer(cm, gr.g.KX, gr.g.SX))
+		at := gr.fx
+		if !gr.fine {
+			at = gr.g.stop(cm.Params[gr.g.KX], at)
+		}
+		w.grabWrite(p, cm, gr.g.KX, at)
 	}
-	if gr.g.KY != "" && gripWritable(cm, gr.g.KY) {
+	if !gr.hand && gr.g.KY != "" && gr.g.KY != gr.g.KX && gripWritable(cm, gr.g.KY) {
 		gr.fy = math.Max(0, math.Min(1, gr.ay+dy*gripPer(cm, gr.g.KY, gr.g.SY)*s))
 		w.grabWrite(p, cm, gr.g.KY, gr.fy)
 	}
@@ -599,6 +818,66 @@ func (w *winView) grabMove(ev winEvent) {
 	w.grabShow(key)
 }
 
+// paintTo: one stroke over a row of a list's things (a sequencer's steps): each it comes over is set to where the pointer
+// stands in it, those a quick stroke leapt over on the straight way between.
+func (w *winView) paintTo(gr *winGrab, ev winEvent) {
+	u := w.u
+	w.mu.Lock()
+	var row []picGrip
+	for _, g := range w.grips {
+		if g.Paint && g.Of == gr.g.Of && g.KY == gr.g.KY {
+			row = append(row, g)
+		}
+	}
+	w.mu.Unlock()
+	if len(row) == 0 {
+		return
+	}
+	sort.Slice(row, func(i, j int) bool { return row[i].Zone.Min.X < row[j].Zone.Min.X })
+	in := func(x float64) int {
+		for i, g := range row {
+			if x < float64(g.Zone.Max.X) {
+				return i
+			}
+		}
+		return len(row) - 1
+	}
+	from, to := in(gr.px), in(ev.X)
+	if !gr.painted {
+		from = to
+	}
+	y0, y1 := gr.py, ev.Y
+	step := 1
+	if to < from {
+		step = -1
+	}
+	u.mu.Lock()
+	p, cm, _ := u.currentBank()
+	if cm != nil && gripWritable(cm, gr.g.KY) {
+		m, of := cm.Params[gr.g.KY], cm.Params[gr.g.Of]
+		for i := from; ; i += step {
+			g, y := row[i], y1
+			if to != from {
+				y = y0 + (y1-y0)*float64(i-from)/float64(to-from)
+			}
+			f := 1 - (y-float64(g.Zone.Min.Y))/math.Max(1, float64(g.Zone.Dy()))
+			v := g.Lo + (g.Hi-g.Lo)*math.Max(0, math.Min(1, f))
+			if of.Max > of.Min && m.Max > m.Min {
+				u.gripWrite(p, cm, gr.g.Of, math.Max(0, math.Min(1, (g.Item-of.Min)/(of.Max-of.Min))))
+				u.vals[u.valKey(p, gr.g.KY)] = strconv.FormatFloat(g.At, 'f', -1, 64)
+				u.gripWrite(p, cm, gr.g.KY, math.Max(0, math.Min(1, (v-m.Min)/(m.Max-m.Min))))
+			}
+			if i == to {
+				break
+			}
+		}
+		u.dirty.Store(true)
+	}
+	u.mu.Unlock()
+	gr.painted, gr.px, gr.py = true, ev.X, ev.Y
+	w.grabShow(gr.g.KY)
+}
+
 // grabEnd: the pointer let go of the point
 func (w *winView) grabEnd() {
 	u, gr := w.u, w.grab
@@ -606,8 +885,17 @@ func (w *winView) grabEnd() {
 	if gr.timer != nil {
 		gr.timer.Stop()
 	}
+	if gr.g.Hold != "" {
+		u.mu.Lock()
+		u.scrubDone(gr)
+		u.ptrKey, u.ptrHeld = "", nil
+		u.dirty.Store(true)
+		u.mu.Unlock()
+		return
+	}
 	u.mu.Lock()
 	gr.flush(u, true) // (the option the pointer let go on is the one written)
+	u.handLetGo()
 	u.mu.Unlock()
 	if gr.col >= 0 {
 		w.touch(gr.col, false)

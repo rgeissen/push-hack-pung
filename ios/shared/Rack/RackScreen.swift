@@ -29,12 +29,18 @@ struct RackScreen: View {
         self.openSync = openSync
         let app = store.base == "/api/rack"
         _playKeys = AppStorage(wrappedValue: app, "pung.playkeys.shown." + (app ? "app" : "host"))
+        _keysShare = AppStorage(wrappedValue: KeySpan.usual, "pung.playkeys.share." + (app ? "app" : "host"))
     }
+
+    /// how much of the height the keys take, by their top edge; kept, for the app and a host's window apart
+    @AppStorage private var keysShare: Double
+    @State private var height: CGFloat = 900
+    @State private var hands = KeyHands() // (what they hold sounds on from Rack to Chain, and with the keys folded)
 
     /// the docked keyboard's share of the height (its own, whatever the Rack holds)
     private var dock: some View {
-        RackPlayKeys(store: store)
-            .containerRelativeFrame(.vertical) { h, _ in max(150, min(250, h * 0.26)) }
+        RackPlayKeys(store: store, share: $keysShare, room: height, hands: hands)
+            .frame(height: min(max(196, height - 118), max(270, (height - 118) * keysShare)))   // (whole: the Rack's bar and its foot stay)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -74,6 +80,7 @@ struct RackScreen: View {
             }
         }
         .background(RackLook.ground)
+        .background(GeometryReader { g in Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { _, h in height = h } })
         .tint(RackLook.sound)
         .sheet(item: $adding) { t in AddSheet(store: store, target: t) }
         // a new chain made with its Sound: into it, where its panel is (the overview stays one press away)
@@ -89,7 +96,7 @@ struct RackScreen: View {
         .sheet(isPresented: $naming) { RackKeepSheet(store: store) }
         .overlay(alignment: .bottom) { RackNotice(store: store) }
         .onAppear { store.start() }
-        .onDisappear { store.stop() }
+        .onDisappear { hands.hold = .off; hands.pedal = .up; hands.lift(); store.stop() }
     }
 
     /// in a narrow window (a host's small plugin window) the chains are a list that leads into one, the iPad's own way
@@ -231,6 +238,10 @@ struct RackScreen: View {
     private var shortcuts: some View {
         ZStack {
             Button("The Rack") { mode = .rack }.keyboardShortcut("0", modifiers: .command)
+            if adding == nil, settings == nil, !naming {
+                Button("Undo") { Task { await store.step(last: true) } }.keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { Task { await store.step(forward: true, last: true) } }.keyboardShortcut("z", modifiers: [.command, .shift])
+            }
             Button("Keys") { mode = .keys }.keyboardShortcut("k", modifiers: [.command, .shift])
             if let c = store.chain(store.selection), adding == nil, settings == nil, !naming {
                 Button("Duplicate the chain") { Task { await store.duplicate(chain: c.id) } }.keyboardShortcut("d", modifiers: .command)

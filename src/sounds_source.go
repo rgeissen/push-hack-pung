@@ -234,6 +234,7 @@ type bankRow struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`           // how many it holds (-1: not known yet)
 	Known bool   `json:"known,omitempty"` // its sounds can be shown without asking the instrument (sounds_banks.go)
+	Yours bool   `json:"yours,omitempty"` // a file or a folder of the player's, not the instrument's own: shown under User (sounds_yours.go)
 }
 
 // parseBankRows reads an items_param answer: rows {index,label|name} or

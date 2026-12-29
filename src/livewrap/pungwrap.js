@@ -408,6 +408,7 @@ function onView(args) {
 		pushLeft("the Push went");
 	} else {
 		engaged = false;
+		send([0xB0, 49, 0]); // (Shift may be down: Shift + the wheel led to the other device, and its release goes there)
 		give(grabbed);
 		give(grabbedEdit);
 		editMode = false;
@@ -482,8 +483,11 @@ function releaseAll() {
 function controlSaid(name, set) {
 	var m = set[name], first = true;
 	return function (args) {
-		if (first) { first = false; return; } // (the observer says the value it found when made)
 		var v = Number(args[args.length - 1]);
+		if (first) { // (the observer says the value it found when made: nothing was pressed; but a Shift still held
+			first = false; // is, by the hand that came here with Shift + the wheel)
+			if (name != "Shift_Button" || !(v > 0)) return;
+		}
 		if (pungN < 0 || isNaN(v)) return;
 		send(m[0] == 0x90 ? (v > 0 ? [0x90, m[1], 127] : [0x80, m[1], 0]) : [0xB0, m[1], v]);
 	};

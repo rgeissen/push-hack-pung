@@ -68,6 +68,8 @@ type liveDevSummary struct {
 	Class  string `json:"class"`
 	Chains int    `json:"chains"`
 	Active bool   `json:"active"` // its Device On
+	// loaded: the instrument in it, where its own name is another one's (loadedIn); "": its name holds
+	loaded string
 }
 
 // liveTrack is one of Live's tracks (the "tracks" topic): the Pung view's
@@ -190,7 +192,70 @@ func (s *liveState) setTracks(raw json.RawMessage) {
 func (s *liveState) deviceRow() ([]liveDevSummary, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]liveDevSummary(nil), s.trackDevs...), s.selTop
+	devs := append([]liveDevSummary(nil), s.trackDevs...)
+	for i := range devs {
+		if devs[i].loaded != "" {
+			devs[i].Name = devs[i].loaded
+		}
+	}
+	return devs, s.selTop
+}
+
+// loadedIn: the Pung plugin in a rack whose name is another one's. A browser entry is a rack named like its plugin, and Push's
+// Swap puts another plugin into it: Live keeps the rack's name, and the row said XENIA over an OB-Xd (the owner's Push,
+// 2026-12-28). Only a name that is an instrument's is ever put right: one its player or a preset gave ("My Lead") holds, and so
+// does the rack's own where that instrument is still among what is in it.
+func loadedIn(rack liveDevSummary, inside []liveDevSummary) string {
+	if rack.Chains != 1 || deviceNames[rack.Name] == "" {
+		return ""
+	}
+	first := ""
+	for _, d := range inside {
+		if d.Class != "PluginDevice" || deviceNames[d.Name] == "" {
+			continue
+		}
+		if d.Name == rack.Name {
+			return ""
+		}
+		if first == "" {
+			first = d.Name
+		}
+	}
+	return first
+}
+
+// readLoaded: what is in the track's other racks (the selected device's own is known as it is resolved). Asked after the view has
+// its device: each is a question to Live.
+func (s *liveState) readLoaded(track json.RawMessage, top []liveDevSummary, but int) {
+	found := map[int]string{}
+	for _, d := range top {
+		if d.I == but || d.Chains != 1 || deviceNames[d.Name] == "" {
+			continue
+		}
+		inside, err := listDevices(track, []int{d.I}, 0)
+		if err != nil {
+			return
+		}
+		found[d.I] = loadedIn(d, inside)
+	}
+	news := false
+	s.mu.Lock()
+	if string(s.dev.Track) == string(track) && len(s.trackDevs) == len(top) {
+		devs := append([]liveDevSummary(nil), s.trackDevs...) // (known keeps the list too: never written in place)
+		for i := range devs {
+			if name, ok := found[devs[i].I]; ok && devs[i].Name == top[i].Name && devs[i].loaded != name {
+				devs[i].loaded, news = name, true
+			}
+		}
+		s.trackDevs = devs
+		if news {
+			s.remember()
+		}
+	}
+	s.mu.Unlock()
+	if news {
+		s.changed()
+	}
 }
 
 // setTopActive: a device of the track was switched on or off from here:
@@ -367,6 +432,14 @@ func (s *liveState) resolve(track json.RawMessage, name string, hint int) {
 	path, cont, chain, devs, ok := walk(nil, 0, 2, false)
 	s.mu.Lock()
 	if string(s.dev.Track) == string(track) {
+		for i := range top { // what was in it as it was last looked at, until it is asked again (readLoaded)
+			if i < len(s.trackDevs) && s.trackDevs[i].I == top[i].I && s.trackDevs[i].Name == top[i].Name {
+				top[i].loaded = s.trackDevs[i].loaded
+			}
+			if ok && len(path) == 3 && path[0] == top[i].I {
+				top[i].loaded = loadedIn(top[i], devs)
+			}
+		}
 		s.trackDevs, s.selTop = top, hint
 		if ok {
 			s.selTop = path[0]
@@ -395,6 +468,13 @@ func (s *liveState) resolve(track json.RawMessage, name string, hint int) {
 		s.readParams()
 	}
 	s.changed()
+	if current {
+		but := -1
+		if ok && len(path) == 3 {
+			but = path[0]
+		}
+		s.readLoaded(track, top, but)
+	}
 }
 
 func (s *liveState) loadDevices(track json.RawMessage, cont []int, chain int) {

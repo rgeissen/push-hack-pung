@@ -86,10 +86,10 @@ struct CreditSheet: View {
                 ForEach(Self.roles, id: \.0) { role, says in
                     let who = module.credited(role)
                     if !who.isEmpty {
-                        Section(says) { ForEach(who, id: \.self) { person($0, role) } }
+                        Section { ForEach(who, id: \.self) { person($0, role) } } header: { Text(says).foregroundStyle(RackLook.muted) }   // (iOS's own grey is 3.4 : 1 on a light sheet)
                     }
                 }
-                if (module.credits ?? []).isEmpty, let m = module.maker { Section("Its author") { Text(m) } }
+                if (module.credits ?? []).isEmpty, let m = module.maker { Section { Text(m) } header: { Text("Its author").foregroundStyle(RackLook.muted) } }
                 Section {
                     if let l = module.license, !l.isEmpty { LabeledContent("Licence", value: l) }
                     if let v = module.version, !v.isEmpty { LabeledContent("Version", value: v) }
@@ -104,7 +104,7 @@ struct CreditSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if let n = module.creditNote, !n.isEmpty { Text("It stands \(n).") }
                         if let t = module.thanks { Text(t) }
-                    }
+                    }.foregroundStyle(RackLook.muted)
                     .font(.footnote).padding(.top, 4)
                 }
             }

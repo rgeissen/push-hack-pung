@@ -40,6 +40,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -68,6 +69,7 @@
 #include "wavetable_creator.h"
 #include "vivace_wavetables.h"
 
+#include "mpefold.h"
 #include "vivace_params.h"
 
 extern "C" {
@@ -469,6 +471,10 @@ struct Instance {
     std::string dir;
     std::unique_ptr<Engine> synth;
     std::atomic<bool> ready{false};
+    // what was set while the engine was still starting, the last word for each control: a host sends its values in the first
+    // moments, and they were dropped without a word (2026-12-27). Set once it runs, over the sound it starts with
+    std::mutex earlyMu;
+    std::map<int, std::string> early;
     std::atomic<int> loading{1};     // nothing to hear: the engine is not built yet
     std::atomic<int> soundLoads{0};  // a sound going in (silence is not a miss then)
     // the hush around a sound change (hush, unhush): 1 the render thread is asked to fade out, 2 it has and writes
@@ -532,6 +538,9 @@ struct Instance {
 
     // MIDI: one writer at a time (the host serialises its calls), one reader
     MidiEv mq[MIDIQ];
+    mpefold fold{};                  // the audio thread's: the channels made one while MPE is off
+    bool mpeOn = false;              // what the engine was told of the MPE switch (the audio thread's)
+    vital::Value *mpeCtl = nullptr;  // that switch
     std::atomic<uint32_t> mqW{0}, mqR{0};
     std::atomic<bool> oversampleCheck{false}, panic{false};
 
@@ -1668,9 +1677,28 @@ bool render_one(Instance *in, AudioSampleBuffer &buf, MidiBuffer &midi) {
         if (in->oversampleCheck.exchange(false)) in->synth->notifyOversamplingChanged();
         if (in->panic.exchange(false)) in->synth->eng()->allNotesOff(0);
         midi.clear();
+        // The MPE switch (mpe_enabled): on, every channel is a finger of its own, as the engine reads them; off, the
+        // channels are one, and the newest finger's bend, pressure and slide are the sound's (mpefold.h)
+        const bool mpe = in->mpeCtl->value() > 0.5f;
+        if (mpe != in->mpeOn) {
+            in->synth->eng()->allNotesOff(0); // (a key taken on one way is not let go the other)
+            in->synth->setMpeEnabled(mpe);
+            mpefold_init(&in->fold);
+            in->mpeOn = mpe;
+        }
         for (uint32_t r = in->mqR.load(std::memory_order_relaxed); r != in->mqW.load(std::memory_order_acquire); r++) {
             const MidiEv &e = in->mq[r & (MIDIQ - 1)];
-            midi.addEvent(e.b, e.len, 0);
+            if (mpe) {
+                midi.addEvent(e.b, e.len, 0);
+            } else {
+                const uint8_t m[3] = {e.b[0], uint8_t(e.len > 1 ? e.b[1] : 0), uint8_t(e.len > 2 ? e.b[2] : 0)};
+                uint8_t out[MPEFOLD_OUT][3];
+                const int n = mpefold_msg(&in->fold, m, 0, out);
+                for (int i = 0; i < n; i++) {
+                    const int st = out[i][0] & 0xf0;
+                    midi.addEvent(out[i], st == 0xc0 || st == 0xd0 ? 2 : 3, 0);
+                }
+            }
             in->mqR.store(r + 1, std::memory_order_release);
         }
         // Live's tempo, and its beat when it plays (a synced LFO
@@ -2129,6 +2157,8 @@ void io_main(Instance *in) {
     set_status(in, "Starting the engine");
     try {
         in->synth.reset(new Engine());
+        in->mpeCtl = in->synth->getControls()["mpe_enabled"];
+        mpefold_init(&in->fold);
         in->synth->loadInitPreset();
     } catch (const std::exception &e) {
         std::lock_guard<std::mutex> l(in->infoMu);
@@ -2166,7 +2196,13 @@ void io_main(Instance *in) {
     } else {
         in->render = std::thread(render_main, in);
     }
-    in->ready = true;
+    {
+        std::lock_guard<std::mutex> l(in->earlyMu); // (one that comes now waits, and is set after these)
+        for (const auto &e : in->early) param_set(in, e.first, e.second.c_str());
+        if (!in->early.empty()) in->stateDirty = true;
+        in->early.clear();
+        in->ready = true;
+    }
     in->loading = 0;
     set_status(in, "Vivace");
     harvest(in); // (after the sound: the player hears it first)
@@ -2238,6 +2274,10 @@ void io_main(Instance *in) {
 }
 
 void post(Instance *in, Request r) {
+    if (!in->ready.load()) { // (a sound that comes after them is the newer word)
+        std::lock_guard<std::mutex> l(in->earlyMu);
+        in->early.clear();
+    }
     {
         std::lock_guard<std::mutex> l(in->reqMu);
         in->req = std::move(r); // the latest wins: a turn through ten sounds loads the last
@@ -2332,7 +2372,14 @@ void set_param_timed(void *instance, const char *key, const char *val) {
     in->stateDirty.store(true, std::memory_order_relaxed);
     int i = -1;
     if (find_param(key, &i)) {
-        if (in->ready.load()) param_set(in, i, val);
+        if (!in->ready.load()) {
+            std::lock_guard<std::mutex> l(in->earlyMu);
+            if (!in->ready.load()) {
+                in->early[i] = val;
+                return;
+            }
+        }
+        param_set(in, i, val);
         return;
     }
     if (!strcmp(key, "state")) {
@@ -2963,9 +3010,10 @@ int get_param_timed(void *instance, const char *key, char *buf, int len) {
     if (!strcmp(key, "bank_count")) return snprintf(buf, size_t(len), "%d", nb);
     if (!strcmp(key, "bank_name")) return snprintf(buf, size_t(len), "%s", jesc(b.name).c_str());
     if (!strcmp(key, "bank_list")) {
+        // rows as the module format has them, a number and a label: its hosts name and choose a bank by these (plain names show as "Item 1" there)
         int off = 0;
         AP("[");
-        for (int k = 0; k < nb; k++) AP("%s\"%s\"", k ? "," : "", jesc(in->banks[size_t(k)].name).c_str());
+        for (int k = 0; k < nb; k++) AP("%s{\"index\":%d,\"label\":\"%s\"}", k ? "," : "", k, jesc(in->banks[size_t(k)].name).c_str());
         AP("]");
         return off < len ? off : -1;
     }

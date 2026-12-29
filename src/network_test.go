@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -159,8 +160,7 @@ func givePack(t *testing.T, d *dep, at string, ents ...catalogEntry) {
 	mm.packMu.Lock() // (not under a reading the round has begun: it would end after this)
 	defer mm.packMu.Unlock()
 	os.MkdirAll(filepath.Dir(mm.path("pack.json")), 0o755)
-	writeFileAtomic(mm.path("pack.json"), raw)
-	writeFileAtomic(mm.path("pack.json.sig"), []byte(sig))
+	mm.keepPack(raw, []byte(sig), "") //nolint:errcheck
 	// as a pack read from pung.live a moment ago: fresh for catalogTTL, so the
 	// network's round (which reads the pack again once it is old) leaves what a
 	// test changes in it alone
@@ -176,8 +176,7 @@ func signPack(t *testing.T, d *dep, raw []byte) {
 	mm.packMu.Lock()
 	defer mm.packMu.Unlock()
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw))
-	writeFileAtomic(mm.path("pack.json"), raw)
-	writeFileAtomic(mm.path("pack.json.sig"), []byte(sig))
+	mm.keepPack(raw, []byte(sig), "") //nolint:errcheck
 }
 
 // ---- the grant --------------------------------------------------------------
@@ -471,6 +470,66 @@ func TestASignedPackTravelsAndAnUnsignedOneDoesNot(t *testing.T) {
 	}
 	if d := b.h.netw.signedPackDoc(); d == nil || d.GeneratedAt != newer {
 		t.Fatal("the forged pack replaced the real one")
+	}
+}
+
+// Two members hand over the same new pack at once, while others read the one here: every hand-over goes through,
+// it is taken once, and whoever reads finds a pack with the signature that fits it.
+func TestTwoMembersHandOverTheSamePackAtOnce(t *testing.T) {
+	netWorld(t)
+	a := newDep(t, "A", true)
+	joinNetwork(t, a, "Alex", netShares{})
+	sha, _ := aPackage("braids")
+	at := time.Now().Add(-48 * time.Hour).UTC()
+	givePack(t, a, at.Format(time.RFC3339), catalogEntry{ID: "braids", Version: "1.0.0", SHA256: sha, Asset: "braids.tar.gz"})
+	mm := a.h.mods
+	stop, readers := make(chan struct{}), sync.WaitGroup{}
+	var torn atomic.Int64
+	for r := 0; r < 3; r++ {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					if _, _, err := mm.packHere(); err != nil {
+						torn.Add(1)
+					}
+				}
+			}
+		}()
+	}
+	for k := 1; k <= 40; k++ {
+		doc := catalogDoc{CatalogVersion: 1, Platform: packPlatform, GeneratedAt: at.Add(time.Duration(k) * time.Minute).Format(time.RFC3339),
+			BaseURL: "https://example.invalid/catalog", Modules: []catalogEntry{{ID: "braids", Version: fmt.Sprintf("1.%d.0", k), SHA256: sha, Asset: "braids.tar.gz"}}}
+		raw, _ := json.Marshal(doc)
+		sig := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw)))
+		var took atomic.Int64
+		var both sync.WaitGroup
+		for m := 0; m < 4; m++ {
+			both.Add(1)
+			go func() {
+				defer both.Done()
+				kept, err := mm.keepPack(raw, sig, doc.GeneratedAt)
+				if err != nil {
+					t.Errorf("pack %d was not kept: %v", k, err)
+				}
+				if kept {
+					took.Add(1)
+				}
+			}()
+		}
+		both.Wait()
+		if took.Load() != 1 {
+			t.Errorf("pack %d was taken %d times", k, took.Load())
+		}
+	}
+	close(stop)
+	readers.Wait()
+	if torn.Load() > 0 {
+		t.Errorf("%d readings found a pack whose signature did not fit", torn.Load())
 	}
 }
 

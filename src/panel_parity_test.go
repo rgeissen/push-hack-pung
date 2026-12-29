@@ -882,6 +882,7 @@ var PUMP = [1, 0.2, -0.6, -1, -0.8, -0.4, 0, 0.3, 0.55, 0.75, 0.9, 0.97];
 function pics(g, v, t) {
   var p = v.$page || 0, W = g.w, H = g.h, q = W / 4, r;
   if (p === 0) {
+    g.spectrum(q * 3, 0, q, H);
     r = g.envelope(0, 0, q, H, { keys: ["amp_attack", "amp_decay", "amp_sustain", "amp_release"], labels: true });
     g.filter(q, 0, q, H, { cutoff: "cutoff", resonance: "resonance", type: "filter_type" });
     g.lfo(2 * q, 0, q, H, { shape: "lfo1_shape", rate: "lfo1_rate" });

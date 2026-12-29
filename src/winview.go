@@ -146,8 +146,8 @@ func (h *Host) winViewFor(d *device) *winView { return h.winViewOf(d, "") }
 const faceKey = "\x00face"
 
 // faceViewFor: the view a Max for Live device's face shows (face.go). A face is a Push's screen, 960 by 160 pixels, and a
-// strip is steps for a window, no pixels: where the windows have the strip look the face has a view of its own in the
-// Push's. Elsewhere it is the window's view, as it was.
+// strip is steps for a window, no pixels: where the windows have the strip look the face has a view of its own, which
+// draws what a Push draws (pushlook.go). Elsewhere it is the window's view, as it was.
 func (h *Host) faceViewFor(d *device) *winView {
 	if windowLook() == lookPush {
 		return h.winViewFor(d)
@@ -214,7 +214,7 @@ func (h *Host) winSurface(d *device, strip string) *surface {
 	}
 	u.look = windowLook()
 	if strip == faceKey {
-		u.look, strip = lookPush, ""
+		u.look, strip, u.face = lookPush, "", true // (and the new look on it, as on a Push itself: pushlook.go, hwSync)
 	}
 	u.win, u.rec, u.only = d, true, strip
 	if strip != "" {
@@ -426,7 +426,9 @@ func (w *winView) hitMap(grips []picGrip) []byte {
 	grab := [][]int{}
 	if u.view == "chain" && !u.assignActive() {
 		for _, g := range grips {
-			if g.Zone.Empty() {
+			if len(g.Path) > 0 {
+				grab = append(grab, pathRects(g.Path)...)
+			} else if g.Zone.Empty() {
 				grab = append(grab, []int{int(math.Round(g.X)), int(math.Round(g.Y))})
 			} else {
 				grab = append(grab, []int{g.Zone.Min.X, g.Zone.Min.Y, g.Zone.Dx(), g.Zone.Dy()})
@@ -493,6 +495,7 @@ func (w *winView) hostWrite(key string, m *paramMeta, nv string) bool {
 		v = f
 	}
 	if _, open := w.hostOpen[key]; !open {
+		w.d.changing(w.d.c.component()+":"+key, nv) // (a step here too, whatever the host makes of it)
 		w.hostOpen[key] = idx
 		w.toHost("begin", idx, 0)
 	}
@@ -609,6 +612,8 @@ func (w *winView) pick(enc, n int) {
 
 // turn: n detents of a relative controller (an encoder, the wheel)
 func (w *winView) turn(cc byte, n int) {
+	w.u.byPointer.Store(true) // (a hand on an encoder is quicker and finer by its own rules, encfeel.go)
+	defer w.u.byPointer.Store(false)
 	for n != 0 {
 		step := max(-63, min(63, n))
 		n -= step
@@ -730,6 +735,9 @@ func (w *winView) input(ev winEvent) {
 			u.mu.Unlock()
 			break
 		}
+		if (ev.B == 2 || ev.Ctrl) && strip && w.cardAsked(zone, i, ev.X, ev.Y) {
+			break // (a control on a strip: what moves it, on a card: modhand.go)
+		}
 		if ev.B == 2 || ev.Ctrl { // the other button: one level deeper
 			w.press(push3.CCJogClickRight)
 			break
@@ -777,6 +785,24 @@ func (w *winView) input(ev winEvent) {
 			w.axis = 0
 			w.touch(i, true)
 		}
+	case "hold": // a finger held still: a control's card, and the finger holds nothing any more
+		if !strip || w.grab != nil && w.grab.moved || w.dragEnc >= 0 && w.tapMoved || w.grab == nil && w.dragEnc < 0 {
+			break
+		}
+		if w.dragEnc >= 0 {
+			zone, i = "enc", w.dragEnc
+		}
+		if w.cardAsked(zone, i, ev.X, ev.Y) {
+			w.tapMoved = true // (letting go is no tap)
+			if w.grab != nil {
+				w.grab.g.Tap = false
+				w.grabEnd()
+			}
+			if w.dragEnc >= 0 {
+				w.touch(w.dragEnc, false)
+				w.dragEnc = -1
+			}
+		}
 	case "move":
 		if w.dragEnc >= 0 && math.Hypot(ev.X-w.tapX, ev.Y-w.tapY) >= gripStill {
 			w.tapMoved = true // (a press that went somewhere is a drag, not a tap)
@@ -819,6 +845,7 @@ func (w *winView) input(ev winEvent) {
 			w.dragEnc = -1
 			u.mu.Lock()
 			w.hostEnd()
+			u.handLetGo()
 			u.mu.Unlock()
 		}
 	case "wheel":
@@ -860,7 +887,9 @@ func (w *winView) input(ev winEvent) {
 				w.press(push3.CCJogClickRight)
 			}
 		case "ArrowLeft", "Escape":
-			if ev.On && deeper {
+			if ev.On && ev.K == "Escape" && u.win != nil && u.win.hand() != nil {
+				u.win.arm("")
+			} else if ev.On && deeper {
 				w.press(push3.CCJogClickLeft)
 			}
 		case "ArrowDown":
@@ -949,11 +978,12 @@ func (h *Host) winRoutes(mux *http.ServeMux) {
 		wv := h.winViewOf(d, r.URL.Query().Get("strip"))
 		u := wv.u
 		u.mu.Lock()
-		_, cm, b := u.currentBank()
+		cp, cm, b := u.currentBank()
 		st := map[string]any{"ok": true, "open": u.open, "view": u.view, "bank": u.bank, "inner": u.inner, "shift": u.shift, "select": u.sel,
 			"segments": map[string]any{"mode": u.segMode, "segment": u.segID},
 			"assign":   map[string]any{"on": u.asg.on, "source": u.asg.src, "view": u.asg.view, "from_page": u.asg.on && u.asg.onPage},
 			"knobs":    u.encKeys(b), "touched": u.touched, "notice": u.toast}
+		st["draw_us"] = u.overlayDrawUS(cp.Module) // (what the maker's last picture took of its 8 ms)
 		if cm != nil {
 			var pages []string
 			for _, bk := range cm.Banks {

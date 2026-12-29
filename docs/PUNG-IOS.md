@@ -727,7 +727,7 @@ steps: the listing, the privacy answers, the age rating).
   `testAPlayerBuildsAChain` failed three times that day in Apple's audit of the add sheet ("Dynamic Type font sizes are unsupported",
   for an element it could not name) and passed the same evening with the same Swift: the Mac was overloaded (a load of 500, other
   runs beside it). **Look at `uptime` before believing an audit**; it gives up in time, or measures half a screen. The next upload is 20.
-- **Build 20, made 2026-12-23** (Pung 0.21.0; uploaded on the owner's word, not before): Save in one press (`docs/SAVING.md`). An
+- **TestFlight build 20 uploaded (2026-12-23, 15:55 Mac time, 0.21.0)**: Save in one press (`docs/SAVING.md`). An
   instrument's and its sound's name stand whole beside each other, a long one in two lines: held to one, the audit rightly
   called it clipped. All 11 UI tests, `testASoundIsSavedInOnePress` at every text size among them; 85 probe records, none left out.
-  Built from the external drive (`/Volumes/Lexar/Pung`), the simulator and the archive too.
+  Built from the external drive (`/Volumes/Lexar/Pung`), the simulator and the archive too. The next upload is 21.

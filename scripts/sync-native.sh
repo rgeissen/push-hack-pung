@@ -9,8 +9,9 @@ cd "$(dirname "$0")/.."
 CATALOG=${CATALOG:-../schwung/module-catalog.json}
 mkdir -p build/modsrc
 python3 - <<'PY' | while IFS=$'\t' read -r id dst dep local repo commit paths; do
-import json
-for m in json.load(open("native/catalog.json"))["modules"]:
+import json, sys
+sys.path.insert(0, "scripts"); import nativelist  # (and a private checkout's list, where there is one)
+for m in nativelist.modules("."):
     print("\t".join([m["id"], m["modsrc"], "", "", "", "", ""]))
     for dep, d in m.get("deps", {}).items():
         # "paths": only these of the dep's tree (AKWF: 17 MB of a 1.1 GB checkout)
@@ -67,7 +68,8 @@ done
 python3 - "$CATALOG" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1]))
-n = json.load(open("native/catalog.json"))["modules"]
+sys.path.insert(0, "scripts"); import nativelist
+n = nativelist.modules(".")
 ids = {m["id"] for m in c["modules"]}
 for m in n:
     if m["id"] in ids:

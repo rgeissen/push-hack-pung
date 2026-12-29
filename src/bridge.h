@@ -33,6 +33,7 @@ int sb_slot_alive(int slot);
 void sb_set_param(int slot, const char *key, const char *val);
 /* Bytes written (excluding NUL), or <0 when the key produced nothing. */
 int sb_get_param(int slot, const char *key, char *buf, int buf_len);
+int sb_get_param_beside(int slot, const char *key, char *buf, int buf_len);
 int sb_get_param_around(int slot, int n, const char **keys, const char **before, const char **after,
                         const char *key, char *buf, int buf_len);
 void sb_midi(int slot, const uint8_t *msg, int len, int source);
@@ -61,6 +62,7 @@ int sb_slot_lock_until(int slot, const struct timespec *abs_realtime);
 void sb_slot_unlock(int slot);
 void sb_slot_busy(int slot, int on);
 float sb_render_nolock(int slot, float *out, const float *in, int frames);
+void sb_set_param_nolock(int slot, const char *key, const char *val);
 void sb_midi_nolock(int slot, const uint8_t *msg, int len, int source);
 
 /* The call into its chain a slot is in (watchdog.go): how long it has run

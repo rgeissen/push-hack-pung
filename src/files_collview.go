@@ -64,6 +64,21 @@ func (u *surface) collMember() map[string][]string {
 	return u.h.colls.membership()
 }
 
+// collColours: the colours of the collections a file is in (Favourites has a mark of its own), from the right, three at most
+func (fb *fbState) collColours(file string) []color.NRGBA {
+	var out []color.NRGBA
+	if p := collPathOf(file); p != "" {
+		for _, id := range fb.member[collItem{Kind: "sample", Path: p}.key()] {
+			for _, c := range fb.colls {
+				if c.ID == id && id != collFavourites && len(out) < 3 {
+					out = append(out, collColour(c.Colour))
+				}
+			}
+		}
+	}
+	return out
+}
+
 // drawCollMarks: a row's collections as squares of their colours, right to
 // left from rx (Favourites is the star beside them); where the next thing goes
 func (fb *fbState) drawCollMarks(img *image.NRGBA, rx, y int, file string) int {

@@ -166,6 +166,7 @@ type sbRow struct {
 	colls  []string // the collections it is in (sounds_collview.go)
 	fav    bool
 	recent bool          // among the recent ones (the filter's Source: sounds_tagview.go)
+	yours  bool          // of a file or folder of the player's: under User, though the instrument lists it (sounds_yours.go)
 	asleep bool          // the network gave it and the player left it (netdormant.go)
 	tagged []soundTagRow // what it is tagged, each with where it came from (soundtags.go)
 }
@@ -243,7 +244,7 @@ func (u *surface) closeSounds(keep bool) {
 			soundsKept(lib, d, r)
 			u.mu.Lock()
 			if c := d.snd.current; c != nil && c.Name != "" {
-				u.say("PRESET: " + strings.ToUpper(c.Name))
+				u.say("PRESET: " + u.asIs(c.Name))
 			}
 			u.mu.Unlock()
 		}()
@@ -283,15 +284,17 @@ func (u *surface) readSounds(first bool) {
 		}
 		m := &sbModel{v: v, fvOK: v.Factory != nil, net: net}
 		sb.showBank(m, first)
+		sb.showOwn(m)
 		if u.h.colls != nil {
 			m.colls, m.member = u.h.colls.all(), u.h.colls.membership()
 		}
+		sb.keepUserBank(m)
 		sb.netWhy = why
 		if first {
 			sb.had = nil
 		}
 		if v.Factory != nil {
-			m.banksN = len(v.Factory.Banks)
+			m.banksN = len(ownRows(v.Factory.Banks))
 		}
 		sb.m = m
 		sb.had = sb.current()
@@ -310,6 +313,10 @@ func (u *surface) readSounds(first bool) {
 				sb.cursor[srcFactory] = max(0, at)
 				sb.fresh = u.win != nil && at < 0 && sb.source == srcFactory
 			}
+			if n, i := sb.inYours(v.Factory); n >= 0 && sb.source == srcFactory {
+				sb.source, sb.ubank, sb.cursor[srcUser] = srcUser, n, i
+				sb.fresh = false
+			}
 			if c := v.Current; c != nil && c.Source == "user" {
 				for i, r := range v.User {
 					if r.Name == c.Name {
@@ -322,6 +329,9 @@ func (u *surface) readSounds(first bool) {
 		saved := sb.source
 		for src := range sb.cursor {
 			sb.source = src
+			if f, in := sb.yourFolder(); in && f == nil {
+				continue // (a folder that is still being read is not an empty one)
+			}
 			if n := len(sb.rows()); sb.cursor[src] >= n {
 				sb.cursor[src] = max(0, n-1)
 			}
@@ -390,6 +400,18 @@ func (sb *sbState) buildRows() []sbRow {
 			}
 		}
 	case srcUser:
+		if f, in := sb.yourFolder(); in { // (a folder of theirs, as the instrument lists it)
+			if f != nil {
+				keep := sb.m.v.Factory
+				sb.m.v.Factory, sb.source = f, srcFactory
+				out = sb.buildRows()
+				sb.m.v.Factory, sb.source = keep, srcUser
+			}
+			for i := range out {
+				out[i].tag, out[i].yours = "", true
+			}
+			break
+		}
 		bank, unfiled := sb.userBankName()
 		n := 0
 		for _, s := range v.User {
@@ -669,15 +691,16 @@ func (u *surface) sbBank(delta int) {
 		return
 	}
 	f := sb.m.v.Factory
-	if len(f.Banks) == 0 {
+	banks := ownRows(f.Banks)
+	if len(banks) == 0 {
 		return
 	}
-	at := max(0, bankIndex(f)) // the bank the panel shows as current
+	at := max(0, sb.bankAt()) // the bank the panel shows as current
 	n := at + delta
-	if n < 0 || n >= len(f.Banks) {
+	if n < 0 || n >= len(banks) {
 		return
 	}
-	row := f.Banks[n]
+	row := banks[n]
 	sb.cache, sb.all, sb.winSeen, sb.fresh = nil, nil, false, u.win != nil
 	if o := f.at(row.Name); o != nil { // known: nobody is asked, and nothing you hear changes
 		m := *sb.m
@@ -741,7 +764,7 @@ func (u *surface) sbAction(a int, press bool) {
 			err := lib.Save(d)
 			u.mu.Lock()
 			if err != nil {
-				u.say(strings.ToUpper(err.Error()))
+				u.say(u.asIs(err.Error()))
 			} else {
 				u.say("SAVED")
 			}
@@ -774,7 +797,7 @@ func (u *surface) sbAction(a int, press bool) {
 		}
 		if sb.confirm != row.ref.Name || time.Since(sb.confAt) > 3*time.Second {
 			sb.confirm, sb.confAt = row.ref.Name, time.Now()
-			u.say("PRESS DELETE AGAIN TO DELETE " + strings.ToUpper(row.ref.Name))
+			u.say("PRESS DELETE AGAIN TO DELETE " + u.asIs(row.ref.Name))
 			return
 		}
 		sb.confirm = ""
@@ -782,9 +805,9 @@ func (u *surface) sbAction(a int, press bool) {
 			err := lib.Delete(d, row.ref.Name)
 			u.mu.Lock()
 			if err != nil {
-				u.say(strings.ToUpper(err.Error()))
+				u.say(u.asIs(err.Error()))
 			} else {
-				u.say("DELETED " + strings.ToUpper(row.ref.Name))
+				u.say("DELETED " + u.asIs(row.ref.Name))
 			}
 			u.mu.Unlock()
 			u.readSounds(false)
@@ -829,7 +852,7 @@ func (sb *sbState) hasBanks() bool {
 	case srcFactory:
 		return sb.m.fvOK && sb.m.banksN > 0
 	case srcUser:
-		return len(sb.m.v.Banks) > 0
+		return len(sb.m.v.Banks) > 0 || len(sb.yourRows()) > 0
 	case srcFavs:
 		return len(sb.collList()) > 0
 	}
@@ -847,22 +870,26 @@ func (sb *sbState) bankRows() []bankRow {
 		if sb.m.v.Factory == nil {
 			return nil
 		}
-		return sb.m.v.Factory.Banks
+		return ownRows(sb.m.v.Factory.Banks)
 	}
 	if sb.source == srcFavs {
 		return sb.collBankRows()
 	}
-	if sb.source != srcUser || len(sb.m.v.Banks) == 0 {
+	folders := sb.yourRows()
+	if sb.source != srcUser || len(sb.m.v.Banks)+len(folders) == 0 {
 		return nil
 	}
 	out := []bankRow{{Index: 0, Name: "ALL", Count: len(sb.m.v.User)}}
+	if len(folders) > 0 {
+		out[0].Name = "SAVED" // (every preset they saved; what they brought in stands under it, folder by folder)
+	}
 	for i, b := range sb.m.v.Banks {
 		out = append(out, bankRow{Index: i + 1, Name: b.Name, Count: b.Count})
 	}
-	if sb.m.v.Unfiled > 0 {
+	if sb.m.v.Unfiled > 0 && len(sb.m.v.Banks) > 0 {
 		out = append(out, bankRow{Index: len(out), Name: "UNFILED", Count: sb.m.v.Unfiled})
 	}
-	return out
+	return append(out, folders...)
 }
 
 // bankAt: the bank row the browser is in now
@@ -871,7 +898,9 @@ func (sb *sbState) bankAt() int {
 		if sb.m == nil || sb.m.v.Factory == nil {
 			return -1
 		}
-		return bankIndex(sb.m.v.Factory)
+		f := *sb.m.v.Factory
+		f.Banks = ownRows(f.Banks)
+		return bankIndex(&f)
 	}
 	if sb.source == srcFavs {
 		return max(0, min(len(sb.bankRows())-1, sb.ucoll))
@@ -886,7 +915,10 @@ func (sb *sbState) userBankName() (string, bool) {
 	if sb.source != srcUser || sb.ubank <= ubankAll || sb.ubank >= len(rows) {
 		return "", false
 	}
-	if sb.m.v.Unfiled > 0 && sb.ubank == len(rows)-1 {
+	if rows[sb.ubank].Yours {
+		return rows[sb.ubank].Name, false
+	}
+	if sb.m.v.Unfiled > 0 && sb.ubank == len(sb.m.v.Banks)+1 {
 		return "", true
 	}
 	if i := sb.ubank - 1; i >= 0 && i < len(sb.m.v.Banks) {
@@ -1140,11 +1172,11 @@ func (u *surface) putInBank(preset, bank string) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		if err != nil {
-			u.say(strings.ToUpper(err.Error()))
+			u.say(u.asIs(err.Error()))
 		} else if bank == "" {
-			u.say(strings.ToUpper(preset) + " IS IN NO BANK")
+			u.say(u.asIs(preset) + " IS IN NO BANK")
 		} else {
-			u.say(strings.ToUpper(preset) + " IS IN " + strings.ToUpper(bank))
+			u.say(u.asIs(preset) + " IS IN " + u.asIs(bank))
 		}
 	}()
 }
@@ -1163,7 +1195,7 @@ func (u *surface) removeBank(name string) {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		if bad != nil {
-			u.say(strings.ToUpper(bad.Error()))
+			u.say(u.asIs(bad.Error()))
 			return
 		}
 		u.say("THE BANK IS GONE; ITS PRESETS ARE NOT")
@@ -1441,14 +1473,14 @@ func (u *surface) edDone() {
 			u.mu.Lock()
 			defer u.mu.Unlock()
 			if bad != nil {
-				u.say(strings.ToUpper(bad.Error()))
+				u.say(u.asIs(bad.Error()))
 				return
 			}
 			if ed.action == "renamebank" {
-				u.say("THE BANK IS CALLED " + strings.ToUpper(name))
+				u.say("THE BANK IS CALLED " + u.asIs(name))
 				return
 			}
-			u.say(strings.ToUpper(preset) + " IS IN " + strings.ToUpper(made))
+			u.say(u.asIs(preset) + " IS IN " + u.asIs(made))
 		}()
 		return
 	}
@@ -1467,13 +1499,13 @@ func (u *surface) edDone() {
 		u.mu.Lock()
 		defer u.mu.Unlock()
 		if err != nil {
-			u.say(strings.ToUpper(err.Error()))
+			u.say(u.asIs(err.Error()))
 			return
 		}
 		if ed.action == "rename" {
-			u.say("RENAMED " + strings.ToUpper(got))
+			u.say("RENAMED " + u.asIs(got))
 		} else {
-			u.say("SAVED AS " + strings.ToUpper(got))
+			u.say("SAVED AS " + u.asIs(got))
 		}
 		if u.sb == sb && sb.m != nil { // the cursor on it, in User
 			sb.source = srcUser
@@ -1496,6 +1528,10 @@ const (
 )
 
 func (u *surface) drawSounds(img *image.NRGBA) {
+	if u.hw.on {
+		u.hwSounds(img) // the Push in the new look (pushviews.go)
+		return
+	}
 	if u.win != nil && !u.pushShown() { // a device's window: the same browser, drawn for a pointer (sounds_win.go)
 		u.drawSoundsWin(img)
 		return
@@ -1742,6 +1778,9 @@ func emptyText(sb *sbState) string {
 		}
 		return "THIS INSTRUMENT HAS NO PRESETS OF ITS OWN: SAVE AS KEEPS YOURS"
 	case srcUser:
+		if f, in := sb.yourFolder(); in && f == nil {
+			return "THIS FOLDER IS STILL BEING READ"
+		}
 		if !sb.m.v.HasState {
 			return "THIS INSTRUMENT CANNOT SAVE ITS PRESET"
 		}
@@ -1927,6 +1966,10 @@ func (u *surface) drawBankPanel(img *image.NRGBA, sc color.NRGBA) {
 }
 
 func (u *surface) drawNameEditor(img *image.NRGBA) {
+	if r := recOf(img); u.hw.on && r != nil {
+		u.hwNameEd(r)
+		return
+	}
 	ed := u.edOf()
 	sc := slotColor(u.slot)
 	rect(img, 0, 0, scrW, 2, sc)
@@ -2047,7 +2090,7 @@ func (u *surface) paintSoundLEDs() {
 				v = ledChosen
 			}
 		}
-		u.led(false, 102+uint8(i), v)
+		u.led(false, 102+uint8(i), u.hwLight(v))
 	}
 	for i := 0; i < 8; i++ {
 		v := uint8(0)
@@ -2086,13 +2129,35 @@ func (u *surface) paintSoundLEDs() {
 				v = 0
 			}
 		}
-		u.led(false, 20+uint8(i), v)
+		u.led(false, 20+uint8(i), u.hwLight(v))
 	}
 	banks := u.view == "sounds" && sb.hasBanks()
 	u.led(false, 62, map[bool]uint8{true: 63, false: 0}[banks || u.view == "sounds"])
 	u.led(false, 63, map[bool]uint8{true: 63, false: 0}[banks || u.view == "sounds"])
 	u.led(false, 44, map[bool]uint8{true: 63, false: 0}[u.view == "sounds" && sb.level > lvSource])
 	u.led(false, 45, map[bool]uint8{true: 63, false: 0}[u.view == "sounds" && sb.level < lvSound])
+}
+
+// soundGlance: whether the instrument went to another of its presets by itself, looked at every two seconds while its view shows, a front
+// panel's too, which has no header (glance: two small questions). Caller holds u.mu.
+func (u *surface) soundGlance() {
+	if u.h == nil || u.h.sounds == nil || u.glancing || time.Since(u.glancedAt) < 2*time.Second {
+		return
+	}
+	d, _ := u.pungDevice()
+	if d == nil {
+		return
+	}
+	u.glancing, u.glancedAt = true, time.Now()
+	lib := u.h.sounds
+	go func() {
+		moved := lib.glance(d)
+		u.mu.Lock()
+		if u.glancing = false; moved {
+			u.dirty.Store(true)
+		}
+		u.mu.Unlock()
+	}()
 }
 
 // soundTitle: the selected Pung device's sound for the header ("" none),
@@ -2107,9 +2172,12 @@ func (u *surface) soundTitle() string {
 		return ""
 	}
 	d.snd.mu.Lock()
-	cur := d.snd.current
+	cur, opened := d.snd.current, d.snd.opened
 	d.snd.mu.Unlock()
-	if cur == nil || cur.Name == "" {
+	if cur == nil {
+		return strings.ToUpper(opened) // (one the instrument opened from a file: openedsound.go)
+	}
+	if cur.Name == "" {
 		return ""
 	}
 	if !u.editedBusy && time.Since(u.editedAt) > 2*time.Second {

@@ -1,5 +1,6 @@
 /* rtloop.c: a device's blocks on a realtime thread of its own (rtloop.h). */
 #define _GNU_SOURCE
+#include "mpefold.h"
 #include "rtloop.h"
 
 #include "bridge.h"
@@ -44,7 +45,7 @@
  * that stops rendering it in silence, as Schwung's own does on Move
  * (schwung_shim.c: idle after a second within 4 LSB, a look twice a second).
  * Pung waits the governor's rest time, and for no key to be down. */
-#define REST_LEVEL (4.0f / 32768.0f)
+#define REST_LEVEL RT_REST_LEVEL
 #define REST_PROBE 22050 /* frames between two looks at a rested module */
 #define RT_SLOTS 64
 
@@ -77,6 +78,8 @@ int rt_rest_after(rt_rest_t *r, int busy, float pk, int frames, int rest_after) 
 
 /* what Go did to a slot's module (a parameter, a sound): it wakes a rested one */
 static _Atomic uint32_t rt_touched[RT_SLOTS];
+/* rt_touch_count: how often Go did something to a slot's module; a host that rests it compares (rack_rt.c) */
+uint32_t rt_touch_count(int slot) { return atomic_load_explicit(&rt_touched[slot & (RT_SLOTS - 1)], memory_order_relaxed); }
 void rt_touch_slot(int slot) {
     if (slot >= 0 && slot < RT_SLOTS) atomic_fetch_add_explicit(&rt_touched[slot], 1, memory_order_relaxed);
 }
@@ -88,6 +91,7 @@ typedef struct {
 
 struct rtloop {
     int slot, kind, in_ch;
+    mpefold fold; /* the channels of a host, for a module that listens on one (mpefold.h) */
     uint8_t *mem;
     uint32_t last; /* the block counter as rt_start read it */
     pthread_t th;
@@ -108,7 +112,13 @@ struct rtloop {
     int midi_now;        /* this block carried a message for the chain (not a clock tick) */
     rt_rest_t rest;      /* host rest (rt_set_rest) */
     uint32_t touch_seen;
+    _Atomic int renders;     /* told when the host renders a file */
+    int was_offline;         /* what it was told last (this thread's) */
+    _Atomic int sends;       /* an instrument whose own notes go to the host */
     _Atomic int rest_frames; /* silence after which the module is not rendered; 0: never */
+    _Atomic uint32_t pump_asleep; /* Go's pump waits on this word (rt_pump_sleep): nothing is copied for it, and news wakes it */
+    int was_playing;
+    double was_bpm, was_beat, was_step; /* the transport as the last block had it: news is what does not follow from it */
     _Atomic int resting;
     _Atomic uint32_t rests;
     int64_t last_t0;
@@ -274,11 +284,27 @@ static void guard_send(rtloop *rt, const uint8_t *msg, int len) {
     sb_midi_nolock(rt->slot, msg, len, 0);
 }
 
+/* The pump's rest. While nothing happens to a device, Go's pump does not look at it at all: it waits on a word, and this
+ * thread (or Go, rt_pump_wake) wakes it when there is something for it: a parameter from the host, a message, the
+ * transport running, sound. Waking is one atomic read while the pump is up; a system call only on the moment it was
+ * asleep. (A timer that only looked less often would bring a host's automation late to the first note after a pause.) */
+#ifdef _WIN32
+#define PUMP_WAKE(a) ((void)0) /* (Windows: the pump looks by itself, rt_pump_sleep) */
+#else
+#define PUMP_WAKE(a) futex_wake((uint32_t *)(a))
+#endif
+static inline void pump_news(rtloop *rt) {
+    if (atomic_load_explicit(&rt->pump_asleep, memory_order_relaxed) &&
+        atomic_exchange_explicit(&rt->pump_asleep, 0, memory_order_acq_rel))
+        PUMP_WAKE(&rt->pump_asleep);
+}
+
 static void ui_push(rtloop *rt, const uint8_t *msg, int len) {
     unsigned w = atomic_load_explicit(&rt->ui_w, memory_order_relaxed);
     if (w - atomic_load_explicit(&rt->ui_r, memory_order_acquire) >= MIDI_Q) return; /* Go is behind: the screens miss it */
     rt->ui[w & (MIDI_Q - 1)] = pack(msg, len);
     atomic_store_explicit(&rt->ui_w, w + 1, memory_order_release);
+    pump_news(rt);
 }
 
 /* a message from Live: the screens see it as it came; the chain gets it on
@@ -287,7 +313,15 @@ static void deliver(rtloop *rt, const uint8_t *msg, int len) {
     ui_push(rt, msg, len);
     uint8_t m[3] = {0, 0, 0};
     memcpy(m, msg, (size_t)len);
-    if (rt->in_ch >= 0 && m[0] >= 0x80 && m[0] < 0xF0) m[0] = (uint8_t)((m[0] & 0xF0) | rt->in_ch);
+    if (rt->in_ch >= 0 && m[0] >= 0x80 && m[0] < 0xF0) {
+        uint8_t out[MPEFOLD_OUT][3];
+        const int n = mpefold_msg(&rt->fold, m, rt->in_ch, out);
+        for (int i = 0; i < n; i++) {
+            const int st = out[i][0] & 0xF0;
+            guard_send(rt, out[i], st == 0xC0 || st == 0xD0 ? 2 : 3);
+        }
+        return;
+    }
     guard_send(rt, m, len);
 }
 
@@ -403,6 +437,11 @@ static void block(rtloop *rt) {
         atomic_store_explicit(&rt->t_beat, b, memory_order_relaxed);
         atomic_store_explicit(&rt->t_playing, playing, memory_order_relaxed);
         atomic_fetch_add_explicit(&rt->t_seq, 1, memory_order_release);
+        /* Go carries the beat on by the tempo (transportNow): it is told when the transport starts, stops, changes its
+         * tempo or jumps, not at every block of a steady run (its pump may rest while a song plays) */
+        double step = beat - rt->was_beat;
+        if (playing != rt->was_playing || bpm != rt->was_bpm || (playing && fabs(step - rt->was_step) > 0.02)) pump_news(rt);
+        rt->was_playing = playing, rt->was_bpm = bpm, rt->was_beat = beat, rt->was_step = step;
         sb_set_tempo((float)bpm);
         sb_set_clock(playing ? 2 : 1, playing ? beat : -1);
     }
@@ -417,6 +456,7 @@ static void block(rtloop *rt) {
         rt->par[w & (PAR_RING - 1)].norm = *f32(mem, LD_OFF_PARAMS + i * 8 + 4);
         atomic_store_explicit(&rt->par_w, w + 1, memory_order_release);
     }
+    if (npar > 0) pump_news(rt);
 
     int nev = (int)*u32(mem, LD_OFF_NEV);
     if (nev > LD_IPC_MAXEV) nev = LD_IPC_MAXEV;
@@ -436,6 +476,8 @@ static void block(rtloop *rt) {
     struct timespec dl;
     clock_gettime(CLOCK_REALTIME, &dl);
     dl.tv_nsec += LOCK_WAIT_NS;
+    const int offline = (flags & 4) != 0; /* the host renders a file: it waits, and a block left out would be a hole in it */
+    if (offline) dl.tv_sec += 9;
     if (dl.tv_nsec >= 1000000000L) {
         dl.tv_sec++;
         dl.tv_nsec -= 1000000000L;
@@ -455,6 +497,11 @@ static void block(rtloop *rt) {
             held_keep(rt, e + 5, len);
         }
         goto finish;
+    }
+
+    if (offline != rt->was_offline && atomic_load_explicit(&rt->renders, memory_order_relaxed)) {
+        rt->was_offline = offline;
+        sb_set_param_nolock(rt->slot, "synth:offline", offline ? "1" : "0");
     }
 
     /* notes from the web page and tests (POST /api/devices/{n}/note) */
@@ -537,9 +584,11 @@ static void block(rtloop *rt) {
             atomic_store_explicit(&rt->resting, rt->rest.resting, memory_order_relaxed);
         if (pk > bitsf(atomic_load_explicit(&rt->meter, memory_order_relaxed)))
             atomic_store_explicit(&rt->meter, fbits(pk), memory_order_relaxed);
-        /* the screens' copy (feedAudio, the capture) */
+        /* the screens' copy (feedAudio, the capture): not while the pump rests (nobody reads it), and sound ends that rest */
+        if (pk > 1e-4f) pump_news(rt);
         unsigned w = atomic_load_explicit(&rt->aud_w, memory_order_relaxed);
-        if (AUDIO_RING - (w - atomic_load_explicit(&rt->aud_r, memory_order_acquire)) >= (unsigned)nheard) {
+        if (!atomic_load_explicit(&rt->pump_asleep, memory_order_relaxed) &&
+            AUDIO_RING - (w - atomic_load_explicit(&rt->aud_r, memory_order_acquire)) >= (unsigned)nheard) {
             for (int i = 0; i < nheard; i++) {
                 unsigned k = (w + (unsigned)i) & (AUDIO_RING - 1);
                 rt->aud[k * 2] = heard[i * 2];
@@ -575,7 +624,9 @@ static void block(rtloop *rt) {
     for (;;) {
         int n = sb_take_midi_out(rt->slot, rt->mbuf, (int)sizeof rt->mbuf);
         if (n <= 0) break;
-        if (rt->kind != RT_MIDI) continue; /* what a synth sends has nowhere to go */
+        /* what a synth sends has nowhere to go, but one that says it sends notes (its sequencer's): those keep their channels */
+        int sends = rt->kind == RT_INSTRUMENT && atomic_load_explicit(&rt->sends, memory_order_relaxed);
+        if (rt->kind != RT_MIDI && !sends) continue;
         int ch = atomic_load_explicit(&rt->out_ch, memory_order_relaxed) & 15;
         for (int i = 0; i + 3 < n; i += 4) {
             const uint8_t *p = rt->mbuf + i;
@@ -589,7 +640,7 @@ static void block(rtloop *rt) {
             uint8_t *e = mem + LD_OFF_OEVENTS + n_out * 8;
             *u32(e, 0) = 0;
             e[4] = (uint8_t)len;
-            e[5] = (uint8_t)((p[1] & 0xF0) | ch);
+            e[5] = sends ? p[1] : (uint8_t)((p[1] & 0xF0) | ch);
             e[6] = len > 1 ? p[2] : 0;
             e[7] = len > 2 ? p[3] : 0;
             if (len == 3 && is_on(e + 5)) atomic_fetch_add_explicit(&rt->notes_out, 1, memory_order_relaxed);
@@ -651,6 +702,7 @@ rtloop *rt_new(int slot, int kind, int in_ch) {
     rt->slot = slot;
     rt->kind = kind;
     rt->in_ch = in_ch >= 0 && in_ch < 16 ? in_ch : -1;
+    mpefold_init(&rt->fold);
     return rt;
 }
 
@@ -720,11 +772,37 @@ void rt_set_rate(rtloop *rt, int hz) {
 
 void rt_set_out_ch(rtloop *rt, int ch) { atomic_store_explicit(&rt->out_ch, ch, memory_order_relaxed); }
 void rt_set_midifx(rtloop *rt, int on) { atomic_store_explicit(&rt->midifx, on != 0, memory_order_relaxed); }
+void rt_set_renders(rtloop *rt, int on) { atomic_store_explicit(&rt->renders, on != 0, memory_order_relaxed); }
+void rt_set_sends(rtloop *rt, int on) { atomic_store_explicit(&rt->sends, on != 0, memory_order_relaxed); }
 void rt_set_rest(rtloop *rt, int frames) { atomic_store_explicit(&rt->rest_frames, frames < 0 ? 0 : frames, memory_order_relaxed); }
 int rt_resting(rtloop *rt, uint32_t *rests) {
     if (rests) *rests = atomic_load_explicit(&rt->rests, memory_order_relaxed);
     return atomic_load_explicit(&rt->resting, memory_order_relaxed);
 }
+
+/* rt_pump_sleep: Go's pump has had nothing to do for a while and waits here, at most ms, for news. 1: woken (by this
+ * thread's news or by rt_pump_wake), 0: the time is up. */
+int rt_pump_sleep(rtloop *rt, int ms) {
+    atomic_store_explicit(&rt->pump_asleep, 1, memory_order_release);
+    if (atomic_load_explicit(&rt->par_w, memory_order_acquire) != atomic_load_explicit(&rt->par_r, memory_order_relaxed) ||
+        atomic_load_explicit(&rt->ui_w, memory_order_acquire) != atomic_load_explicit(&rt->ui_r, memory_order_relaxed) ||
+        0) { /* (it came while the pump made up its mind) */
+        atomic_store_explicit(&rt->pump_asleep, 0, memory_order_release);
+        return 1;
+    }
+    int64_t end = now_ns() + (int64_t)ms * 1000000;
+    while (atomic_load_explicit(&rt->pump_asleep, memory_order_acquire)) {
+        int64_t left = end - now_ns();
+        if (left <= 0) break;
+#ifdef _WIN32
+        Sleep(left > 10000000 ? 10 : 1); /* (no wait on a word here yet: it looks a hundred times a second, in C) */
+#else
+        futex_wait((uint32_t *)&rt->pump_asleep, 1, (long)left);
+#endif
+    }
+    return atomic_exchange_explicit(&rt->pump_asleep, 0, memory_order_acq_rel) ? 0 : 1;
+}
+void rt_pump_wake(rtloop *rt) { pump_news(rt); }
 
 int rt_take_params(rtloop *rt, uint32_t *idx, float *norm, int max) {
     int n = 0;

@@ -172,8 +172,7 @@ a PC with its next release. A Push and a Max for Live device's face keep the Pus
 screen file (`push_ui.js`, `docs/overrides.md`; the name is the first hardware's, which drew it first, and is kept),
 for a screen 960 x 160 with eight controls under it and a row of buttons above and below. That geometry is the
 format's screen, not one machine's: each kind shows the screen and reaches its controls in its own way (an
-encoder, a pointer, a key; the frame squeezed into 140 rows where a Push in Control mode shows Live's track
-names). **In every public text and every skill the thing a maker writes is "the instrument's screen" or "its
+encoder, a pointer, a key; without its lowest rows where a Push in Control mode shows Live's track names). **In every public text and every skill the thing a maker writes is "the instrument's screen" or "its
 screen file", never "the Push's screen" or "a screen for the Push"**; the Push is named where a sentence is
 true of the Push alone (its processor, its encoders, putting a file onto one).
 

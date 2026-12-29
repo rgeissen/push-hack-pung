@@ -11,6 +11,7 @@ func macProcCPU(pid int) (time.Duration, bool)                       { return 0,
 func macSystemCPU() (busy, background, total time.Duration, ok bool) { return 0, 0, 0, false }
 func macThreadCPUs() map[int]govThread                               { return nil }
 func macListProcs() []procInfo                                       { return nil }
+func macStarted(pid int) (time.Time, bool)                           { return time.Time{}, false }
 func macMeminfo() (total, avail int64)                               { return 0, 0 }
 func macBattery() map[string]any                                     { return nil }
 func macOSRelease() (name, version string)                           { return "", "" }

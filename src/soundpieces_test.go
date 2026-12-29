@@ -164,6 +164,53 @@ func TestTheRoundStoresSoundsOnceAndKeepsWhatReadsThem(t *testing.T) {
 	}
 }
 
+// Any module may say in its module.json where its sounds' big parts stand: its presets are stored once like Vivace's,
+// one wave under two names is one piece, and with the module gone its presets still read whole
+func TestAModuleDeclaresWhatIsStoredOnce(t *testing.T) {
+	h, store, viv := piecesHost(t, "0.1.6")
+	mod := filepath.Join(filepath.Dir(viv), "waves")
+	os.MkdirAll(mod, 0o755)
+	os.WriteFile(filepath.Join(mod, "module.json"), []byte(`{"id":"waves","version":"0.0.1","stores_once":["tables.*.wave"]}`), 0o644)
+	other := filepath.Join(filepath.Dir(viv), "plain")
+	os.MkdirAll(other, 0o755)
+	os.WriteFile(filepath.Join(other, "module.json"), []byte(`{"id":"plain","version":"1.0.0"}`), 0o644)
+	root := filepath.Dir(store)
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	wave := `{"vzt":"` + strings.Repeat("QUJD", 5000) + `"}`
+	preset := func(name string) string {
+		return `{"name":"` + name + `","module":"waves","state":{"v":1,"p":{"cutoff":50},"tables":[{"name":"` + name + `'s","wave":` + wave + `},{"name":"Small","wave":{"vzt":"QUJD"}}],"own":[0,0,1]}}`
+	}
+	for _, m := range []string{"waves", "plain"} {
+		os.MkdirAll(filepath.Join(root, m), 0o755)
+		for _, n := range []string{"One", "Two"} {
+			writeOld(t, filepath.Join(root, m, n+".json"), preset(n), at)
+		}
+	}
+	if r := h.piecesRound(); r.Stored != 2 || r.Failed != 0 {
+		t.Fatalf("round: %+v", r)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(root, "waves", pieceDirName)); len(ents) != 1 {
+		t.Fatalf("one wave under two names is %d pieces", len(ents))
+	}
+	if raw, _ := os.ReadFile(filepath.Join(root, "plain", "One.json")); string(raw) != preset("One") {
+		t.Fatal("a module that declares nothing had its preset changed")
+	}
+	os.RemoveAll(mod) // the module removed: its presets are still its player's
+	h.piecesRound()
+	for _, n := range []string{"One", "Two"} {
+		p := filepath.Join(root, "waves", n+".json")
+		if raw, _ := os.ReadFile(p); !bytes.Contains(raw, []byte(pieceMark)) {
+			t.Fatalf("%s is not stored once", n)
+		}
+		if got, err := readSound(p); err != nil || string(got) != preset(n) {
+			t.Fatalf("%s does not read whole (%v)", n, err)
+		}
+		if st, _, err := h.sounds.store.Read("waves", n); err != nil || strings.Contains(st, pieceMark) || !strings.Contains(st, "QUJDQUJD") {
+			t.Fatalf("%s read through the store is not whole: %v", n, err)
+		}
+	}
+}
+
 // Two deployments: the Mac's preset is stored once; the Push is told and sent it whole, under the whole file's
 // checksum, and the Push's later edit replaces the Mac's copy stored once
 func TestAPeerGetsTheWholeSoundAndALaterEditStillLands(t *testing.T) {

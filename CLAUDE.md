@@ -186,6 +186,10 @@ is filed under that alias). The Push has no curl: use `wget` on it.
   `liveButtons` the strip's mod wheel never reached a device, Pung's Wheel source included (found
   2026-11-24 with a logging build of core's plugin: Live sends the mapped mod wheel as soon as the hook
   lets CC 1 through). The strip's touch note (12) is still held back; Live does not need it.
+- **The Push's own MIDI port goes away in Control mode and comes back as a new one**; the kernel drops every listener. Pung listened
+  once, at its start: after Control mode its view took the display and heard nothing, over Push's own "turn Push off now?" (the
+  owner's Push, 2026-12-27; `aconnect -l`: "Pung Surface" with no "Connected From"). `src/pushear.go` looks every second, listens
+  again, and gives the display back when the Push is not heard for three. Stacks and Riffs still listen once.
 - Known, not Pung's: after a hack hands the surface back, Delete's light stays dark though the button
   works (2026-11-23). push-manager clears every light and has Push3 redraw with a Shift tap and a
   pad-mode toggle, which does not redraw Delete; push-manager cannot see Push3's lights to restore them.
@@ -260,6 +264,16 @@ are a repository of their own, checked out at `site/` inside this one (ignored h
 `rgeissen/pung-extended`). The day before, the line was drawn elsewhere (the other platforms private); the
 owner moved it after reading what the GPL asks of a host that loads GPL modules.
 
+- **The family's instruments are private too** (the owner, 2026-12-25: "only the new family, as a separate checkout
+  like site"): Pung's own new instruments and what they share are a repository of their own, checked out at
+  `instruments/` inside this one (ignored here). It holds its files under the paths they have in core and names them in
+  its `links.json`; `python3 scripts/instruments.py link` puts a link at each (and tells this clone's git to leave the
+  links alone, in `.git/info/exclude`: their names stay out of this repository), `status` says how it stands. Core also
+  reads that checkout's `native/catalog.json` (`scripts/nativelist.py`) and `scripts/screens/probes.json`, `kinds.json`
+  (`screenList` in the tests) where it is present. **Nothing here may need it**: core builds, tests and releases in a
+  clone without `instruments/`, and nothing of it is ever committed here: not its code, not its entry in a list, not
+  its probe record. The five released instruments in `native/` and Sextant, whose source is published, stay here.
+  Owed before such an instrument is released: how the catalog names a module whose source is not public.
 - **Nothing under `site/` is ever committed here**, and nothing here may need it: `make build`, `make test`,
   `make publish` and the installer's build run in a clone without `site/`. A script of core's that can do
   more with the site beside it says so and goes on without (`scripts/publish-catalog.sh`).
@@ -2045,6 +2059,11 @@ disk; offline it goes on with its own. `own_pack_only` in the settings never ask
 - Realtime device threads (FIFO 70) needed `GOMAXPROCS` well above the core count and a nice -15 boost
   while calling into a module (`gomaxprocs.go`, `lockboost_linux.go`), or emulators dropped blocks for
   everyone.
+- **What Pung files of a device for its own next start is filed per program** (`keptstate.go`, `hostproc.go`, 2026-12-27): the device
+  layer says which process a device is in (`HostSetter`, in `macos/patches/core-darwin.patch`; upstream's layer on a Push does not,
+  and Live is known by its name there, as before). It was Live alone: in REAPER everything changed since the last save was gone
+  when Pung started anew. **A test host that is not Live sees no filed states in 0.21.0 and before**: do not read that as a
+  module's fault. And a module that is still starting must keep a value it is given, not drop it (Vivace did).
 - **A device's blocks run on a C thread of its own** (`rtloop.c`, `pung-rt`, FIFO 70), not in Go. Go's
   scheduler preempts even a realtime goroutine (sysmon, every 10 ms it has not passed the scheduler) and
   it ran again only when an ordinary thread handed back a processor: up to 1-2 ms, past Live's half

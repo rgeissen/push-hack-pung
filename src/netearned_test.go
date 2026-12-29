@@ -62,8 +62,7 @@ func earnedOn(t *testing.T, d *dep) {
 		mm.mu.Unlock()
 		t.Fatal(err)
 	}
-	writeFileAtomic(mm.path("pack.json"), raw)
-	writeFileAtomic(mm.path("pack.json.sig"), []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw))))
+	mm.keepPack(raw, []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(netPackKey, raw))), "") //nolint:errcheck
 	mm.cat = &doc
 	mm.mu.Unlock()
 }

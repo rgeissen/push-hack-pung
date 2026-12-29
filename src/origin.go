@@ -39,6 +39,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -792,6 +793,27 @@ var ownBanks = func() map[string]map[string][]string {
 	return m
 }()
 
+// ownBanksIn: the banks the instrument installed there names as its own ("own_banks" in its module.json: an instrument that
+// is not in the list above)
+func ownBanksIn(dir string) []string {
+	if dir == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "module.json"))
+	var m struct {
+		Own []string `json:"own_banks"`
+	}
+	if err != nil || json.Unmarshal(raw, &m) != nil {
+		return nil
+	}
+	return m.Own
+}
+
+func saysOwnBank(dir, bank string) bool {
+	bank = strings.TrimSpace(bank)
+	return bank != "" && slices.ContainsFunc(ownBanksIn(dir), func(b string) bool { return strings.EqualFold(strings.TrimSpace(b), bank) })
+}
+
 // ownBank: that bank of that instrument is the instrument's own: it has the name of one, and no file of its player's
 // here has that name too (a bank is called after its file: a player's Bass.syx is a bank "Bass" beside Sextant's own).
 // An instrument the list does not know, where it takes files of its player's, has no bank known as its own.
@@ -801,6 +823,7 @@ func ownBank(dir string, specs []assetSpec, module, bank string) bool {
 	for b := range ownBanks[module] {
 		known = known || strings.EqualFold(b, strings.TrimSpace(bank))
 	}
+	known = known || saysOwnBank(dir, bank)
 	if !known || dir == "" {
 		return known
 	}

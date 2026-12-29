@@ -11,12 +11,13 @@ file of the module's own taken away.
 import json
 import os
 import shutil
+import sys
 
 
 def native_modules(root):
     """id -> modsrc folder name, for Pung's own instruments (native/catalog.json)"""
-    with open(os.path.join(root, "native", "catalog.json")) as f:
-        return {m["id"]: m["modsrc"] for m in json.load(f)["modules"] if m.get("native") and m.get("modsrc")}
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import nativelist  # (and a private checkout's list)
+    return {m["id"]: m["modsrc"] for m in nativelist.modules(root) if m.get("native") and m.get("modsrc")}
 
 
 KEEP = {"LICENSE.pung"}  # (sync-native.sh's: the repository's licence, beside the module's own)

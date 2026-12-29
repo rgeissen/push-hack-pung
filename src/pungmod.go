@@ -46,6 +46,7 @@ import (
 // chainGet, chainSet: the chain's own calls (a test's fake module in their place)
 var (
 	chainGet       = cGet
+	chainGetBeside = cGetBeside
 	chainSet       = cSet
 	chainGetAround = cGetAround
 )

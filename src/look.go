@@ -17,7 +17,7 @@ package main
 //
 // The look is the deployment's: an iPad and the computers draw in the strip look, a Push in its own (the owner,
 // 2026-12-21: "iOS, Macos, Linux and PC, Push last"). What a computer's Pung draws for a real Push's screen, a Max for
-// Live device's face, is the Push's look there too (winview.go, faceViewFor). PUNG_LOOK=strip or PUNG_LOOK=push in Pung's
+// Live device's face, is what a Push draws (winview.go, faceViewFor; pushlook.go). PUNG_LOOK=strip or PUNG_LOOK=push in Pung's
 // environment decides it for a trial.
 
 import (

@@ -32,6 +32,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
 	}
 
+	h.rackUndoRoutes(mux, base, rk)
 	mux.HandleFunc("GET "+base+"", func(w http.ResponseWriter, r *http.Request) {
 		if rk(r) == nil {
 			writeJSON(w, 200, map[string]any{"ok": true, "possible": false})
@@ -254,6 +255,8 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 		rk(r).note(in.Note, in.Velocity, in.Chain)
 		ok(w)
 	})
+
+	rackKeysRoutes(mux, base, rk)
 
 	// a message of its own (the wheel, the pedal, a bend from the keyboard)
 	mux.HandleFunc("POST "+base+"/message", func(w http.ResponseWriter, r *http.Request) {

@@ -145,6 +145,9 @@ var ampEnv = regexp.MustCompile(`^(|amp|amp_env|ampenv|aenv|vca|vca_env|tva|tvae
 // isAmpEnvelope: the envelope a group is, by its keys' shared prefix.
 func isAmpEnvelope(g picGroup) bool {
 	for _, k := range g.keys {
+		if strings.HasPrefix(k, "#") {
+			continue // (a number in a stage's place)
+		}
 		if p, _, ok := envRoleOf(k); ok {
 			return ampEnv.MatchString(strings.TrimSuffix(p, "_"))
 		}

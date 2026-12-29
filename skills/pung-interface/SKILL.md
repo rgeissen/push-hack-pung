@@ -182,6 +182,9 @@ strip as it is.** These make it good there (`references/overrides.md`, *In a str
   together, each heading once.
 - **A tab says something new.** A page that only repeats a segment gets no tab; give a page that gathers more a name
   that says what more it has.
+- **Begin the names of one element's pages with the element**: `Osc 1`, `Osc 1 Table`, `Osc 1 Shape`. Where a strip's names
+  do not all fit they stand under `Osc 1`, and a press on it goes to the next; `Table 1` would stand alone.
+- **Nothing of a panel below row 140**: on a Push in Control mode Live's track names are there.
 - **Leave `y` above 142 free** of your own row whenever `v.$segmode` is set: Pung's foot stands there.
 - **A `g.grip` over every control you drew by hand**, as large as it can be without lying over its neighbour's.
 - **`card`** where a panel or page is a dashboard of pictures and not a faceplate: one picture per segment or page, on
