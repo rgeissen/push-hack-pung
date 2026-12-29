@@ -449,6 +449,24 @@ func (d *device) noteRange() float64 {
 }
 
 // sendKeys gives messages to the blocks, in order. With r.hands.mu held.
+// panicAll: silence, whatever sounds and whoever struck it: the notes Pung's keyboards keep (Hold, the pedal) are forgotten, then
+// every instrument and MIDI effect is told by itself (rack_rt.c, hush)
+func (r *rack) panicAll() {
+	r.wake("a panic")
+	r.hands.mu.Lock()
+	var ms []keyMsg
+	for _, id := range slices.Clone(r.hands.order) {
+		r.hands.end(&ms, id)
+	}
+	for _, t := range r.hands.tone {
+		t.s, t.p = 0, 0
+		r.rt.tone(t.slot, 0, 0)
+	}
+	r.sendKeys(ms)
+	r.hands.mu.Unlock()
+	r.rt.panic()
+}
+
 func (r *rack) sendKeys(ms []keyMsg) {
 	for i := 0; i < len(ms); {
 		at := r.rtIndexOf(ms[i].chain)

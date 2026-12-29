@@ -183,6 +183,9 @@ func (t rackRT) played() []playedKey {
 }
 
 // the default rack's, by the names they always had (the Mac's and Linux's MIDI paths, the tests)
+func rtMidiBytes(src int, b []byte) {
+	C.rack_rt_midi_bytes(C.int(src), (*C.uint8_t)(unsafe.Pointer(&b[0])), C.int(len(b)))
+}
 func rtPanic()                                        { defaultRT.panic() }
 func rtMidi(src int, msg []byte)                      { defaultRT.midiTo(src, msg, -1) }
 func rtMidiTo(src int, msg []byte, to int)            { defaultRT.midiTo(src, msg, to) }

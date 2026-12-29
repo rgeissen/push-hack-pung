@@ -205,6 +205,12 @@ final class RackStore {
         await change("Adding \(module.name)", "POST", "/chains/\(chain)/devices", ["module": module.module, "kind": module.kind])
     }
 
+    /// silence: every note off on every chain, those the keyboards keep and those a MIDI effect gave too
+    func panic() async {
+        guard await change(nil, "POST", "/panic", [:]) != nil else { return }
+        say("Every note off.")
+    }
+
     /// one step back in the rack itself, or forward; last: the last thing done, a device's sound too (a keyboard's Command Z)
     func step(forward: Bool = false, last: Bool = false) async {
         guard let reply = await change(nil, "POST", "/undo", ["redo": forward, "last": last]) else { return }

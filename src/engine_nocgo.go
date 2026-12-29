@@ -117,6 +117,7 @@ func (rackRT) worstUs() int64                                               { re
 func (rackRT) voices() int                                                  { return 0 }
 func (rackRT) held(chain int) []int                                         { return nil }
 func (rackRT) played() []playedKey                                          { return nil }
+func rtMidiBytes(int, []byte)                                               {}
 func rtPanic()                                                              {}
 func rtMidi(src int, msg []byte)                                            {}
 func rtMidiTo(src int, msg []byte, to int)                                  {}

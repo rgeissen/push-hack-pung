@@ -38,7 +38,7 @@ void pung_host_render(float *L, float *R, int frames) {
 
 /* the host's MIDI, routed by channel to the chains as a keyboard's is */
 void pung_host_midi(const uint8_t *msg, int len) {
-    if (len > 0) rack_rt_midi(-1, msg, len);
+    rack_rt_midi_bytes(RACK_SRC_HOST, msg, len);
 }
 
 void rack_host_set(int on) { atomic_store(&g_on, on); }

@@ -191,7 +191,12 @@ on the home network, on a phone.
   Pung's own modulation (LFO A/B, wheel, pressure) is already there and stays.
 - **Clock**: internal tempo, or MIDI clock from a source, or sent out. Sequencers and arpeggiators in the
   pack need it (`transport` in `slots.go` has the clock already).
-- **A panic**: all notes off, everywhere, one press.
+- **A panic**: all notes off, everywhere, one press: every instrument and MIDI effect is told by itself (`hush`, `rack_rt.c`), so a
+  note an arpeggiator left in one ends too.
+- **What a note's source is** (`rack_rt.h`): a number for a MIDI input; `RACK_SRC_HOST` for what a host or an app hands over, whose
+  channel counts; `RACK_SRC_OWN` for Pung's own keyboard, which is on no channel. Until 2026-12-29 a host's notes came as Pung's
+  own, so on an iPad every chain heard every channel (the owner, in AUM; `TestAHostsNotesKeepTheirChannel`, and the test host).
+- **A key ends as it was struck**, whatever its chain's channel, source or transpose were set to meanwhile (`TestAKeyEndsAsItWasStruck`).
 
 ## Audio
 

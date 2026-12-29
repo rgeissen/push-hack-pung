@@ -60,7 +60,7 @@ void pung_rr_render(PungRackRender *rr, float *L, float *R, int frames, double r
         int off = (t == AUEventSampleTimeImmediate || t < now) ? 0 : (int)(t - now);
         if (off > frames) off = frames;
         if (off > at) { part(rt, L + at, R + at, off - at, r); at = off; }
-        if (ev->MIDI.length > 0) rack_rt_midi_in(rt, -1, ev->MIDI.data, ev->MIDI.length);
+        if (ev->MIDI.length > 0) rack_rt_midi_in(rt, -2 /* RACK_SRC_HOST: its channel counts */, ev->MIDI.data, ev->MIDI.length);
     }
     if (at < frames) part(rt, L + at, R + at, frames - at, r);
 }

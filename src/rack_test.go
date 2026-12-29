@@ -19,6 +19,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -471,5 +472,99 @@ func TestATurnedKnobIsKeptWithTheRack(t *testing.T) {
 	}
 	if due(now.Add(3 * keepQuiet)) {
 		t.Fatal("written again with nothing turned since")
+	}
+}
+
+// What an app or a host hands over (an iPad's plugin in AUM; pung_host_midi) names no source, but its channel counts. Until
+// 2026-12-29 it was taken for Pung's own keyboard, which is on no channel, so every chain heard every channel.
+func TestAHostsNotesKeepTheirChannel(t *testing.T) {
+	const host = -2 // RACK_SRC_HOST
+	any := testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127}
+	third, fromAKeyboard := any, any
+	third.ch, fromAKeyboard.src = 2, 4 // (a rack made on a Mac, for a keyboard there: a host's notes reach it as before)
+	plan(t, any, third, fromAKeyboard)
+	for ch := 0; ch < 16; ch++ {
+		was := []int{defaultRT.notes(0), defaultRT.notes(1), defaultRT.notes(2)}
+		rtMidi(host, onCh(ch, 60, 100))
+		blockRT()
+		want := 0
+		if ch == 2 {
+			want = 1
+		}
+		if a, b, c := defaultRT.notes(0)-was[0], defaultRT.notes(1)-was[1], defaultRT.notes(2)-was[2]; a != 1 || b != want || c != 1 {
+			t.Errorf("channel %d: %d, %d, %d; wanted 1, %d, 1", ch+1, a, b, c, want)
+		}
+		rtMidi(host, offCh(ch, 60))
+		blockRT()
+		for i := range was {
+			if held(i, 60) {
+				t.Fatalf("channel %d: chain %d still holds the key", ch+1, i+1)
+			}
+		}
+	}
+	was := defaultRT.notes(1)
+	rtMidi(-1, onCh(0, 62, 100)) // Pung's own keyboard is on no channel
+	blockRT()
+	if defaultRT.notes(1)-was != 1 {
+		t.Error("Pung's own keyboard did not reach a chain on a channel")
+	}
+	rtMidi(-1, offCh(0, 62))
+	blockRT()
+}
+
+func held(chain, note int) bool { return slices.Contains(defaultRT.held(chain), note) }
+
+// A key is let go as it was struck: not left sounding because its chain was put on another channel, source or transpose while
+// it was down, nor because the same key is down on two channels (MPE).
+func TestAKeyEndsAsItWasStruck(t *testing.T) {
+	any := testChain{src: -1, ch: -1, lo: 0, hi: 127, vlo: 1, vhi: 127}
+	for name, to := range map[string]testChain{"channel": {ch: 5, src: -1}, "source": {ch: -1, src: 7}, "transpose": {ch: -1, src: -1, transpose: 12}, "zone": {ch: -1, src: -1, lo: 90}} {
+		plan(t, any)
+		rtMidi(0, onCh(1, 60, 100))
+		blockRT()
+		if to.hi, to.vlo, to.vhi = 127, 1, 127; !held(0, 60) {
+			t.Fatal("the key is not down")
+		}
+		replan(to)
+		rtMidi(0, offCh(1, 60))
+		blockRT()
+		if held(0, 60) {
+			t.Errorf("%s changed while a key was down: it was never let go", name)
+		}
+	}
+	plan(t, any)
+	rtMidi(0, onCh(1, 60, 100))
+	rtMidi(0, onCh(2, 60, 100))
+	rtMidi(0, offCh(1, 60))
+	blockRT()
+	if !held(0, 60) {
+		t.Error("the same key on another channel ended with the first")
+	}
+	rtMidi(0, offCh(2, 60))
+	blockRT()
+	if held(0, 60) {
+		t.Error("the second channel's key was never let go")
+	}
+}
+
+// A keyboard may put a whole chord into one packet; until 2026-12-29 an iPad dropped such a packet.
+func TestAPacketOfSeveralNotesIsPlayed(t *testing.T) {
+	plan(t, testChain{src: -1, ch: 2, lo: 0, hi: 127, vlo: 1, vhi: 127})
+	for name, b := range map[string][]byte{
+		"three messages":                   {0x92, 60, 100, 0x92, 64, 100, 0x92, 67, 100},
+		"the status once":                  {0x92, 60, 100, 64, 100, 67, 100},
+		"a clock and an exclusive between": {0x92, 60, 0xF8, 100, 0xF0, 1, 2, 3, 0xF7, 0x92, 64, 100, 0xC2, 5, 0x92, 67, 100},
+	} {
+		was := defaultRT.notes(0)
+		rtMidiBytes(-2, b)
+		blockRT()
+		if got := defaultRT.notes(0) - was; got != 3 || !held(0, 60) || !held(0, 64) || !held(0, 67) {
+			t.Errorf("%s: %d notes, %v down", name, got, defaultRT.held(0))
+		}
+		rtMidiBytes(-2, []byte{0x82, 60, 0, 0x82, 64, 0, 0x82, 67, 0})
+		blockRT()
+		if n := defaultRT.voices(); n != 0 {
+			t.Errorf("%s: %d keys left down", name, n)
+		}
 	}
 }

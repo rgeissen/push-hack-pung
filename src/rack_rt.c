@@ -91,7 +91,13 @@ struct rack_rt {
     _Atomic int in_block;
 
     /* the keys each chain holds: a note off always reaches the chain that took the note on, whatever the zones say now */
-    uint8_t held[RACK_MAX_CHAINS][128];
+    /* the keys down, per chain: a bit for each channel one is held on, the upper sixteen for Pung's own keyboard; the source
+     * that struck it last and how far it was transposed then. What was struck is let go as it was struck, whatever the
+     * chain's channel, source or transpose were set to meanwhile. */
+    uint32_t held[RACK_MAX_CHAINS][128];
+    int16_t held_src[RACK_MAX_CHAINS][128];
+    int8_t held_tr[RACK_MAX_CHAINS][128];
+    uint32_t quiet[RACK_MAX_CHAINS]; /* a panic a device has not heard yet: a bit each (one may be locked in that block) */
     /* a device that is silent is not asked for sound (the host rest of rtloop.c, here for the rack's own loop): the
      * silence after which, per slot (0: never), its count, and what Go did to it when last looked */
     _Atomic int rest_frames[RACK_REST_SLOTS];
@@ -383,26 +389,32 @@ void rack_rt_panic_in(rack_rt *r) { atomic_store(&r->panic, 1); }
 
 /* ---- one block ---------------------------------------------------------- */
 
+/* the bit a key is held under: its channel, Pung's own keyboard apart */
+static uint32_t held_bit(const rmsg *m) { return 1u << ((m->b[0] & 0x0F) + (m->src == RACK_SRC_OWN ? 16 : 0)); }
+
 /* a chain's share of a message: the source, the channel, the zones. A note
  * off for a key it holds always reaches it. */
 static int wants(rack_rt *r, const rchain *c, int ci, const rmsg *m) {
     uint8_t st = m->b[0] & 0xF0;
+    int note = m->b[1] & 0x7F;
+    if (st == 0x80 || st == 0xA0 || (st == 0x90 && m->b[2] == 0)) { /* let go, or pressed: by the hand that struck it */
+        if (m->to >= 0 && m->to != ci) return 0;
+        if (m->src >= 0 && r->held_src[ci][note] >= 0 && m->src != r->held_src[ci][note]) return 0;
+        return (r->held[ci][note] & held_bit(m)) != 0;
+    }
     if (m->to >= 0) {
         /* aimed at one chain: its own keyboard, played into it */
         if (m->to != ci) return 0;
     } else {
         if (c->src >= 0 && m->src >= 0 && m->src != c->src) return 0;
         /* the rack's own keyboard is on no channel: every chain hears it */
-        if (st >= 0x80 && st < 0xF0 && m->src >= 0 && c->ch >= 0 && (m->b[0] & 0x0F) != c->ch) return 0;
+        if (st >= 0x80 && st < 0xF0 && m->src != RACK_SRC_OWN && c->ch >= 0 && (m->b[0] & 0x0F) != c->ch) return 0;
     }
-    int note = m->b[1] & 0x7F;
-    if (st == 0x80 || (st == 0x90 && m->b[2] == 0)) return r->held[ci][note] != 0;
     if (st == 0x90) {
         if (note < c->lo || note > c->hi) return 0;
         if (m->b[2] < c->vlo || m->b[2] > c->vhi) return 0;
         return 1;
     }
-    if (st == 0xA0) return r->held[ci][note] != 0; /* aftertouch of a key it holds */
     return 1;                                      /* control, bend, program, pressure */
 }
 
@@ -472,6 +484,19 @@ static int fx_at_rest(rack_rt *r, int slot, const float *in, int nev, int frames
 }
 
 /* one chain: its devices in order, MIDI through them, audio out of them */
+/* a panic, for one device: every key up, the pedals up, the wheels and the pressure at rest, and MIDI's own two words for
+ * silence, on every channel */
+static void hush(int slot) {
+    uint8_t m[3];
+    for (int n = 0; n < 128; n++) { m[0] = 0x80; m[1] = (uint8_t)n; m[2] = 0; sb_midi_nolock(slot, m, 3, 0); }
+    static const uint8_t cc[] = {64, 66, 1, 120, 123};
+    for (int ch = 0; ch < 16; ch++) {
+        for (unsigned k = 0; k < sizeof cc; k++) { m[0] = (uint8_t)(0xB0 | ch); m[1] = cc[k]; m[2] = 0; sb_midi_nolock(slot, m, 3, 0); }
+        m[0] = (uint8_t)(0xE0 | ch); m[1] = 0; m[2] = 64; sb_midi_nolock(slot, m, 3, 0);
+        m[0] = (uint8_t)(0xD0 | ch); m[1] = 0; sb_midi_nolock(slot, m, 2, 0);
+    }
+}
+
 static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev, int frames, int heard) {
     rmsg next[128];
     int nnext = 0;
@@ -492,7 +517,7 @@ static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev,
             rs = &r->rest[d->slot];
             rf = atomic_load_explicit(&r->rest_frames[d->slot], memory_order_relaxed);
             uint32_t tc = rt_touch_count(d->slot);
-            busy = nev > 0 || rf <= 0 || tc != r->touch_seen[d->slot];
+            busy = nev > 0 || rf <= 0 || tc != r->touch_seen[d->slot] || (r->quiet[ci] >> k & 1);
             r->touch_seen[d->slot] = tc;
             for (int n = 0; n < 128 && !busy; n++) busy = r->held[ci][n] != 0;
             for (int q = 0; q < k && !busy; q++) busy = c->dev[q].kind == RACKD_MIDI && !c->dev[q].bypass;
@@ -512,6 +537,7 @@ static void render_chain(rack_rt *r, const rchain *c, int ci, rmsg *ev, int nev,
             atomic_fetch_add_explicit(&r->skipped, 1, memory_order_relaxed);
             continue;
         }
+        if (r->quiet[ci] >> k & 1) { r->quiet[ci] &= ~(1u << k); if (d->kind != RACKD_FX) hush(d->slot); }
         give(r, d->slot, ev, nev);
         const float *in = (d->kind == RACKD_FX && have_audio) ? r->bus : NULL;
         float pk = sb_render_nolock(d->slot, r->tmp, in, frames);
@@ -615,33 +641,31 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
             uint8_t st = ev[nev].b[0] & 0xF0;
             int note = ev[nev].b[1] & 0x7F;
             if (st == 0x90 && ev[nev].b[2] > 0) {
-                r->held[ci][note] = 1;
+                /* struck again while down, by another transpose: one end is all it will get, so the first ends now */
+                if (r->held[ci][note] && r->held_tr[ci][note] != c->transpose && nev < 255) {
+                    int o = note + r->held_tr[ci][note];
+                    if (o >= 0 && o < 128) { ev[nev + 1] = ev[nev]; ev[nev].b[0] = (uint8_t)(0x80 | (ev[nev].b[0] & 0x0F)); ev[nev].b[1] = (uint8_t)o; ev[nev].b[2] = 0; nev++; }
+                }
+                r->held[ci][note] |= held_bit(&in[i]);
+                r->held_src[ci][note] = (int16_t)in[i].src;
+                r->held_tr[ci][note] = (int8_t)c->transpose;
                 atomic_fetch_add_explicit(&r->notes[ci], 1, memory_order_relaxed);
             } else if (st == 0x80 || (st == 0x90 && ev[nev].b[2] == 0)) {
-                r->held[ci][note] = 0;
+                r->held[ci][note] &= ~held_bit(&in[i]);
             }
-            if (c->transpose && (st == 0x80 || st == 0x90 || st == 0xA0)) {
-                int n = note + c->transpose;
+            int by = st == 0x80 || st == 0x90 || st == 0xA0 ? r->held_tr[ci][note] : 0;
+            if (by) {
+                int n = note + by;
                 if (n < 0 || n > 127) { continue; } /* out of the instrument's reach: not played */
                 ev[nev].b[1] = (uint8_t)n;
             }
             nev++;
         }
         if (panic) {
-            for (int n = 0; n < 128; n++) {
-                if (!r->held[ci][n]) continue;
-                r->held[ci][n] = 0;
-                if (nev < 256) {
-                    ev[nev].src = -1; ev[nev].len = 3;
-                    ev[nev].b[0] = 0x80; ev[nev].b[1] = (uint8_t)n; ev[nev].b[2] = 0;
-                    nev++;
-                }
-            }
-            if (nev < 256) {
-                ev[nev].src = -1; ev[nev].len = 3;
-                ev[nev].b[0] = 0xB0; ev[nev].b[1] = 123; ev[nev].b[2] = 0; /* all notes off */
-                nev++;
-            }
+            /* every device is told by itself (hush): a key held here, one a MIDI effect gave, one nobody knows of any more */
+            memset(r->held[ci], 0, sizeof r->held[ci]);
+            r->quiet[ci] = ~0u;
+            nev = 0;
         }
         /* a chain nobody hears is played all the same (so it does not come back
            mid-note when it is let through again); its audio is not mixed in */
@@ -813,6 +837,30 @@ void rack_rt_edit_count(int n) { rack_rt_edit_count_in(rack_rt_default(), n); }
 void rack_rt_commit(void) { rack_rt_commit_in(rack_rt_default()); }
 void rack_rt_midi(int src, const uint8_t *msg, int len) { rack_rt_midi_in(rack_rt_default(), src, msg, len); }
 void rack_rt_resting(int on) { rack_rt_resting_in(rack_rt_default(), on); }
+void rack_rt_midi_bytes(int src, const uint8_t *b, int len) {
+    uint8_t m[3], st = 0;
+    int have = 0, need = 0;
+    for (int i = 0; i < len; i++) {
+        uint8_t c = b[i];
+        if (c >= 0xF8) { rack_rt_midi(src, &c, 1); continue; } /* the clock may stand inside another message */
+        if (c & 0x80) {
+            have = 0;
+            st = c;
+            need = c >= 0xF0 ? (c == 0xF2 ? 2 : c == 0xF1 || c == 0xF3 ? 1 : 0) : (c & 0xE0) == 0xC0 ? 1 : 2;
+            if (c >= 0xF4 && c != 0xF7) rack_rt_midi(src, &c, 1);
+            if (c >= 0xF0 && need == 0) st = 0; /* (exclusive, its end and the one-byte ones: no data of theirs is taken) */
+            continue;
+        }
+        if (!st) continue;
+        m[1 + have++] = c;
+        if (have < need) continue;
+        m[0] = st;
+        rack_rt_midi(src, m, 1 + need);
+        have = 0;
+        if (st >= 0xF0) st = 0; /* (a channel's status holds for what follows it) */
+    }
+}
+
 void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to) { rack_rt_midi_to_in(rack_rt_default(), src, msg, len, to); }
 void rack_rt_panic(void) { rack_rt_panic_in(rack_rt_default()); }
 void rack_rt_render(float *outL, float *outR, int frames, int rate) { rack_rt_render_in(rack_rt_default(), outL, outR, frames, rate); }

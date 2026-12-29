@@ -318,7 +318,7 @@ func (h *Host) rackRoutesAt(mux *http.ServeMux, base string, rk func(*http.Reque
 	})
 
 	mux.HandleFunc("POST "+base+"/panic", func(w http.ResponseWriter, r *http.Request) {
-		rk(r).rt.panic()
+		rk(r).panicAll()
 		ok(w)
 	})
 

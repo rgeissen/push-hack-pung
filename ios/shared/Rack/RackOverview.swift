@@ -75,7 +75,7 @@ struct RackBar: View {
                 HStack(spacing: 8) { heading(wide: false) } // (with Pung's mark before it in a host)
                 views(wide: false)
                 HStack(spacing: 4) { tools(wide: false) }
-                HStack(spacing: 8) { saveButton(wide: false); chainButton }
+                HStack(spacing: 8) { panicButton(wide: false); saveButton(wide: false); chainButton }
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
@@ -92,6 +92,7 @@ struct RackBar: View {
             views(wide: wide)
             Spacer(minLength: 8)
             tools(wide: wide)
+            panicButton(wide: wide)
             saveButton(wide: wide)
             chainButton
         }
@@ -165,6 +166,32 @@ struct RackBar: View {
                 .accessibilityIdentifier("rack.playkeys.toggle")
                 .keyboardShortcut("k", modifiers: [.command, .option])
             }
+    }
+
+    /// every note off, whoever struck it (the owner, 2026-12-29: "We also need a panic button"); the Mac's word for it
+    @ViewBuilder private func panicButton(wide: Bool) -> some View {
+            if wide {
+                Button { Task { await store.panic() } } label: {
+                    Text("Panic").font(.subheadline.weight(.semibold)).fixedSize().frame(minWidth: 44, minHeight: 36)
+                }
+                .buttonStyle(.bordered).tint(RackLook.fg).modifier(PanicWords())
+            } else {   // (as narrow as Undo: in a host's window of 430 points a wide one pushed the size menu onto "Chain")
+                Button { Task { await store.panic() } } label: {
+                    Image(systemName: "exclamationmark.octagon").font(.body.weight(.semibold)).foregroundStyle(RackLook.fg)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).modifier(PanicWords())
+            }
+    }
+
+    private struct PanicWords: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+            .accessibilityLabel("Panic")
+            .accessibilityHint("Every note off, on every chain")
+            .accessibilityIdentifier("rack.panic")
+            .keyboardShortcut(".", modifiers: .command)
+        }
     }
 
     private func saveButton(wide: Bool) -> some View {

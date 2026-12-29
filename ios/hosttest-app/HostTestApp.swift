@@ -114,9 +114,9 @@ final class Instance {
         return peak
     }
 
-    func notes(on: Bool) {
+    func notes(on: Bool, channel: UInt8 = 0) {
         let midi = unit.auAudioUnit.scheduleMIDIEventBlock!
-        for n: UInt8 in [48, 55, 60, 64] { var m: [UInt8] = [on ? 0x90 : 0x80, n, on ? 110 : 0]; midi(AUEventSampleTimeImmediate, 0, 3, &m) }
+        for n: UInt8 in [48, 55, 60, 64] { var m: [UInt8] = [(on ? 0x90 : 0x80) | channel, n, on ? 110 : 0]; midi(AUEventSampleTimeImmediate, 0, 3, &m) }
     }
 
     /// the rack's stack as the host's project keeps it, once the instance has its rack
@@ -153,11 +153,11 @@ enum HostTest {
         return ok()
     }
 
-    static func chord(_ i: Instance) -> Float {
+    static func chord(_ i: Instance, channel: UInt8 = 0) -> Float {
         _ = i.render(48000)   // (it settles)
-        i.notes(on: true)
+        i.notes(on: true, channel: channel)
         let peak = i.render(48000 * 2)
-        i.notes(on: false)
+        i.notes(on: false, channel: channel)
         _ = i.render(4800)
         return peak
     }
@@ -294,6 +294,21 @@ enum HostTest {
         let pc = chord(c)
         say(String(format: "C (A's state) heard peak %.3f", pc))
         if pc <= 0.01 { fail("C was silent") }
+        // a chain on a channel hears that channel alone, as a host sends it (the owner in AUM, 2026-12-29: every channel played)
+        if var sc = c.rack, var lay = sc["rack"] as? [String: Any], var chains = lay["chains"] as? [[String: Any]], !chains.isEmpty {
+            chains[0]["channel"] = 2
+            lay["chains"] = chains; sc["rack"] = lay
+            var fc = c.unit.auAudioUnit.fullState ?? [:]
+            fc["pungRack"] = try! JSONSerialization.data(withJSONObject: sc)
+            c.unit.auAudioUnit.fullState = fc
+        }
+        guard await until(c, seconds: 60, { (((c.rack?["rack"] as? [String: Any])?["chains"] as? [[String: Any]])?.first?["channel"] as? Int) == 2 && names(c.rack, "braids") })
+        else { fail("the chain's channel was not taken") }
+        _ = await until(c, seconds: 3) { false }
+        let one = chord(c, channel: 0), three = chord(c, channel: 2), sixteen = chord(c, channel: 15)
+        say(String(format: "C on channel 3: notes on channel 1 peak %.4f, on 3 %.3f, on 16 %.4f", one, three, sixteen))
+        if one > 0.001 || sixteen > 0.001 { fail("a chain on channel 3 played another channel") }
+        if three <= 0.01 { fail("a chain on channel 3 did not play its own") }
         // the host's transport: TinySID in D, silent while stopped, playing while the host moves
         let clock = HostClock()
         let d = await open("D", clock: clock)
@@ -316,7 +331,7 @@ enum HostTest {
         say(String(format: "D (TinySID): host stopped, peak %.4f; host playing, peak %.3f", stopped, moving))
         if stopped > 0.001 { fail("TinySID played with the host stopped") }
         if moving <= 0.01 { fail("TinySID did not play with the host playing") }
-        say("HELD: four instances, four racks, the state round trip, notes in place, presets, automation, the host's transport")
+        say("HELD: four instances, four racks, the state round trip, notes in place, channels, presets, automation, the host's transport")
         exit(0)
     }
 

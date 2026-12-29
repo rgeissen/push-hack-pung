@@ -1783,8 +1783,10 @@ final class RackUITests: XCTestCase {
     /// for one evening, and a test that only asked whether they were there was content)
     private func barIsWhole(_ a: XCUIApplication, in win: CGRect, _ what: String) {
         let any = a.descendants(matching: .any)
-        let parts: [(String, CGRect)] = [("the name", any["rack.title"].firstMatch.frame), ("the views", any["rack.view"].firstMatch.frame), ("Save", any["rack.keep"].firstMatch.frame),
-            ("the keyboard's button", any["rack.playkeys.toggle"].firstMatch.frame), ("+ Chain", a.buttons["New chain"].frame)]
+        var parts: [(String, CGRect)] = [("the name", any["rack.title"].firstMatch.frame), ("the views", any["rack.view"].firstMatch.frame), ("Save", any["rack.keep"].firstMatch.frame),
+            ("the keyboard's button", any["rack.playkeys.toggle"].firstMatch.frame), ("+ Chain", a.buttons["New chain"].frame),
+            ("Panic", any["rack.panic"].firstMatch.frame), ("Undo", any["rack.undo"].firstMatch.frame)]
+        let size = any["rack.density"].firstMatch; if size.exists { parts.append(("the size menu", size.frame)) }
         for (i, p) in parts.enumerated() {
             XCTAssertTrue(p.1.width > 0 && win.contains(p.1), "\(what): \(p.0) of the bar lies at \(p.1), the window is \(win)")
             for q in parts[(i + 1)...] { XCTAssertFalse(p.1.insetBy(dx: 1, dy: 1).intersects(q.1.insetBy(dx: 1, dy: 1)), "\(what): \(p.0) at \(p.1) lies on \(q.0) at \(q.1)") }
@@ -1844,6 +1846,13 @@ final class RackUITests: XCTestCase {
             let hold = any["rack.playkeys.hold"].firstMatch; if hold.value as? String == "Off" { hold.tap() }
             keys.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).press(forDuration: 0.2)
             XCTAssertTrue(until(8) { (keys.value as? String ?? "").hasPrefix("Sounding") }, "a key in the host's window does not sound: \(keys.value as? String ?? "")")
+            // the panic button silences what Hold keeps, and Hold itself stays as the player set it
+            let panic = host.buttons["rack.panic"].firstMatch
+            XCTAssertTrue(panic.exists && panic.isHittable && win.contains(panic.frame), "no Panic in the host's window at \(w) by \(h): \(panic.frame)")
+            panic.tap(); XCTAssertTrue(until(5) { (keys.value as? String ?? "").isEmpty }, "it sounds on after Panic")
+            XCTAssertNotEqual(hold.value as? String, "Off", "Panic changed Hold")
+            keys.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).press(forDuration: 0.2)
+            XCTAssertTrue(until(8) { (keys.value as? String ?? "").hasPrefix("Sounding") }, "after Panic a key does not sound")
             hold.tap(); XCTAssertTrue(until(5) { (keys.value as? String ?? "").isEmpty }, "it hangs")
         }
         host.terminate()

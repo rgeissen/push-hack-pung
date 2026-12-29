@@ -220,13 +220,11 @@ final class RackMIDI {
             if n.pointee.messageID == .msgSetupChanged { self?.connectAll() }   // (a keyboard plugged in, or out)
         }
         MIDIInputPortCreateWithBlock(client, "Pung Rack" as CFString, &port) { list, _ in
-            var p = list.pointee.packet
-            for _ in 0..<list.pointee.numPackets {
-                let n = Int(p.length)
-                withUnsafeBytes(of: p.data) { raw in
-                    if let base = raw.baseAddress { pung_host_midi(base.assumingMemoryBound(to: UInt8.self), Int32(min(n, 256))) }
-                }
-                p = MIDIPacketNext(&p).pointee
+            // (read where they lie: a packet is as long as it says, and a copy of one holds not all of what follows it)
+            for p in list.unsafeSequence() {
+                let n = Int(p.pointee.length)
+                guard n > 0 else { continue }
+                pung_host_midi(UnsafeRawPointer(p).advanced(by: MemoryLayout<MIDIPacket>.offset(of: \MIDIPacket.data)!).assumingMemoryBound(to: UInt8.self), Int32(n))
             }
         }
         connectAll()

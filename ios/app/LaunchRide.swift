@@ -49,7 +49,7 @@ enum WhatsNew {
         ("The keys are an instrument", "Pull them to any height. Scales, chords that hold, bend and mod, and they feel how hard you strike."),
         ("Undo", "Two arrows in the Rack and on every instrument take back what you did, one step at a time."),
         ("Your fingers count", "Slide and pressure on a key are heard with every sound, each finger by itself where the instrument can."),
-        ("Your files under User", "What you bring in stands under User. The makers' sounds stay under Factory."),
+        ("A channel for each chain", "A chain set to a MIDI channel hears that one alone. And Panic, in the bar, silences everything."),
     ]
 }
 

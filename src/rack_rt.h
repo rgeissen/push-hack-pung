@@ -58,6 +58,8 @@ void rack_rt_commit(void);
 void rack_rt_midi(int src, const uint8_t *msg, int len);
 /* the same, aimed at one chain by its place in the plan (-1: whoever wants
  * it). A chain's own keyboard plays into that chain alone. */
+/* what one packet holds, message by message: a chord may come as several in one (system exclusive is passed over) */
+void rack_rt_midi_bytes(int src, const uint8_t *b, int len);
 void rack_rt_midi_to(int src, const uint8_t *msg, int len, int to);
 void rack_rt_resting(int on); /* the rack rests: clock and sensing are not kept (rack.go) */
 /* every note off, everywhere, at the next block */
@@ -121,6 +123,10 @@ void rack_rt_edit_count_in(rack_rt *r, int n);
 void rack_rt_commit_in(rack_rt *r);
 void rack_rt_midi_in(rack_rt *r, int src, const uint8_t *msg, int len);
 void rack_rt_resting_in(rack_rt *r, int on);
+/* src: a source's number (0 and up); RACK_SRC_OWN: Pung's own keyboard, on no channel, so every chain hears it;
+ * RACK_SRC_HOST: what a host or an app hands over, from a source it does not name, on the channel it came on */
+#define RACK_SRC_OWN (-1)
+#define RACK_SRC_HOST (-2)
 void rack_rt_midi_to_in(rack_rt *r, int src, const uint8_t *msg, int len, int to);
 void rack_rt_panic_in(rack_rt *r);
 void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rate);
