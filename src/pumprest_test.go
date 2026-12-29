@@ -1,3 +1,5 @@
+//go:build cgo
+
 package main
 
 // pumprest_test.go: a device's pump at rest (rtloop.go, rtloop.c: rt_pump_sleep). While nothing happens it waits on a word

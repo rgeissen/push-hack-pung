@@ -124,3 +124,9 @@ func rtRender(outL, outR []float32, frames, rate int)                       {}
 
 // cHoldMax: no lock is held where there is no engine
 func cHoldMax(slot int) (time.Duration, string) { return 0, "" }
+
+// midiFold (mpefold.go) without the C it is made of: no module here listens on any channel
+type midiFold struct{}
+
+func newMidiFold() *midiFold                        { return &midiFold{} }
+func (m *midiFold) say(msg []byte, to int) [][]byte { return [][]byte{msg} }
