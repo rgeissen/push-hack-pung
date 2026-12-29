@@ -213,6 +213,11 @@ if AFTER:
     built_after("livedevice.so", "src/go.mod", "src/go.sum")
     built_after("build/screens/index.json", "src", "overrides", "native", "scripts/screens")
 
+# the device layer's patches fit on each other for every computer (a change of the Mac's left Linux' behind, 2026-12-29)
+fit = subprocess.run([os.path.join(ROOT, "scripts/patches-fit.sh")], capture_output=True, text=True)
+if fit.returncode != 0:
+    problems += [l for l in fit.stderr.splitlines() if l.strip()] or ["scripts/patches-fit.sh did not run"]
+
 # where the release is made from
 if PUBLISH:
     subprocess.run(["git", "fetch", "-q", "origin"], cwd=ROOT)
