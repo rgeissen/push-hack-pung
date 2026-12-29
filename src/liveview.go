@@ -92,9 +92,10 @@ func (t liveTrack) flag(prop string) bool {
 }
 
 type liveState struct {
-	mu       sync.Mutex
-	tracks   []liveTrack     // Live's tracks (not returns or master)
-	selTrack json.RawMessage // the selected one, from the tracks topic
+	loadedAsk int // which readLoaded is the latest (askLoaded)
+	mu        sync.Mutex
+	tracks    []liveTrack     // Live's tracks (not returns or master)
+	selTrack  json.RawMessage // the selected one, from the tracks topic
 	// the selected track's devices (its top level) and which of them holds
 	// the selected device: the Pung view's upper row, as on Push
 	trackDevs []liveDevSummary
@@ -224,11 +225,31 @@ func loadedIn(rack liveDevSummary, inside []liveDevSummary) string {
 	return first
 }
 
+// loadedQuiet: how long a track is left alone before Live is asked what is in its other racks. Not while devices come and go: Live
+// 13.0b29 ended once on a Push, 2026-12-28, 0.3 s after an effect was added, in its own code; what set it off was not found, and
+// these questions fell into that moment. (a variable: the tests do not wait)
+var loadedQuiet = 3 * time.Second
+
+// askLoaded: readLoaded, once nothing on the track was resolved again for loadedQuiet. The last one asked for counts.
+func (s *liveState) askLoaded(track json.RawMessage, top []liveDevSummary, but int) {
+	s.mu.Lock()
+	s.loadedAsk++
+	ask := s.loadedAsk
+	s.mu.Unlock()
+	time.AfterFunc(loadedQuiet, func() { s.readLoaded(track, top, but, ask) })
+}
+
 // readLoaded: what is in the track's other racks (the selected device's own is known as it is resolved). Asked after the view has
-// its device: each is a question to Live.
-func (s *liveState) readLoaded(track json.RawMessage, top []liveDevSummary, but int) {
+// its device: each is a question to Live, and the rest are left once the track changes.
+func (s *liveState) readLoaded(track json.RawMessage, top []liveDevSummary, but, ask int) {
 	found := map[int]string{}
 	for _, d := range top {
+		s.mu.Lock()
+		old := s.loadedAsk != ask
+		s.mu.Unlock()
+		if old {
+			return
+		}
 		if d.I == but || d.Chains != 1 || deviceNames[d.Name] == "" {
 			continue
 		}
@@ -473,7 +494,7 @@ func (s *liveState) resolve(track json.RawMessage, name string, hint int) {
 		if ok && len(path) == 3 {
 			but = path[0]
 		}
-		s.readLoaded(track, top, but)
+		s.askLoaded(track, top, but)
 	}
 }
 
