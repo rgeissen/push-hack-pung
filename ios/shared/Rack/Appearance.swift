@@ -49,12 +49,12 @@ enum PungFaceplates: String, CaseIterable, Identifiable {
 }
 
 /// the colours of an instrument whose maker gave it a place's (push.theme({place})): its own, or Pung's, for all of them
-/// at once (the owner, 2026-12-27: "we should always have a switch for our traditional pung colors")
+/// at once (the owner, 2026-12-27: "we should always have a switch for our traditional pung colors"; 2026-12-29: Pung's are the default)
 enum PungPlaces: String, CaseIterable, Identifiable {
-    case own, pung
+    case pung, own
 
-    static let key = "pung.places"
-    static var current: PungPlaces { PungPlaces(rawValue: PungAppearance.store.string(forKey: key) ?? "") ?? .own }
+    static let key = "pung.colours"
+    static var current: PungPlaces { PungPlaces(rawValue: PungAppearance.store.string(forKey: key) ?? "") ?? .pung }
 
     var id: String { rawValue }
     var title: String { self == .own ? "Instruments in their own colours" : "Instruments in Pung's colours" }

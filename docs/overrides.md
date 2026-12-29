@@ -292,8 +292,8 @@ quiet words, words. Draw your cards in Pung's own tones as always; the page turn
 as it draws, and the frame around the strips with it. What means something keeps its colour on every instrument: orange for
 what the player has in hand, cyan for what sounds, magenta for Pung's modulation, and any colour of your own; unless the place says otherwise: `accents: {
 "#ff8a1f": "#e0673f", "#3cc8e6": "#7fd0ae" }` (up to eight, Pung's colour first) gives the place's own for them, everywhere on the instrument, its knobs and
-frame too, with their shades. Draw in Pung's colours all the same: that is what makes the player's choice hold for your pictures. Magenta stays. A player can have every
-instrument in Pung's colours instead (Appearance: *Their own colours*, *Pung's colours*). The quiet words need 4.5 : 1 on the
+frame too, with their shades. Draw in Pung's colours all the same: that is what makes the player's choice hold for your pictures. Magenta stays. An instrument stands in
+Pung's colours until its player chooses *Their own colours* (Appearance), for every instrument at once: look at yours in both. The quiet words need 4.5 : 1 on the
 ground and on the card, in both. A Push's own screen shows Pung's tones for now.
 
 - Every compartment can be on the screen at the same time, each drawn by its own `screen` through the one script:
