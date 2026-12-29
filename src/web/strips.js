@@ -23,9 +23,9 @@
   const MANY = 12;
   // the faceplates' look on a light page is chosen beside the page's own (app.js, Appearance), for every page of this Pung
   const PLATES = "pung.faceplates", platesKept = () => { try { return localStorage.getItem(PLATES) !== "original"; } catch (e) { return true; } };
-  // an instrument whose maker gave it the colours of a place (push.theme({place})) stands in Pung's own, unless its player chose the place's: one choice for all of them
-  // (Appearance; the owner, 2026-12-29: Pung's are the default). Never under "pung.places": that is the place switcher's list of deployments (places.js)
-  const PLACES = "pung.colours", placesKept = () => { try { return localStorage.getItem(PLACES) === "own"; } catch (e) { return false; } };
+  // an instrument whose maker gave it the colours of a place (push.theme({place})) wears them, or Pung's own where its player chose those: one choice for all of them
+  // (Appearance). Never under "pung.places": that is the place switcher's list of deployments (places.js)
+  const PLACES = "pung.colours", placesKept = () => { try { return localStorage.getItem(PLACES) !== "pung"; } catch (e) { return true; } };
   const worn = new Set();
   function wear(p) { // what stands around the pictures in the same tones: the page's own names for them, in the dark and in the light
     if (worn.has(p.name)) return;
@@ -43,7 +43,7 @@
     root.classList.add("pstrips");
     root.innerHTML = '<div class="phead" hidden></div><div class="pbar" role="toolbar" aria-label="The compartments shown"></div><div class="plist"></div><div class="psounds" hidden></div><div class="psaid" role="status"></div>';
     const top = root.querySelector(".phead"), bar = root.querySelector(".pbar"), list = root.querySelector(".plist"), sbox = root.querySelector(".psounds");
-    let doc = null, dead = false, inSounds = false, soundsH = null, barHtml = "", before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates, places = o.places === true;
+    let doc = null, dead = false, inSounds = false, soundsH = null, barHtml = "", before = null, beforeT = 0, height = 0, laid = "", plates = !!o.plates, places = o.places !== false;
     const place = () => (places && doc && doc.place) || null;
     function dress() { const p = place(), page = document.documentElement.classList.contains("ppage") && root.id === "strips"; if (p) wear(p); for (const el of page ? [root, document.documentElement] : [root]) { if (p) el.dataset.place = p.name; else delete el.dataset.place; } }
     const slots = new Map(); // id -> {el, handle}
@@ -543,7 +543,7 @@
     if (!dev) return;
     const sized = hosted ? hostWindow(dev) : null;
     document.title = dev.name || "Pung";
-    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), places: native ? Q.get("places") === "1" : placesKept(), switcher: !native, hosted, sized });
+    window.pungWindow = mount({ root, device: dev, faces: await window.PungWindow.faces(), say, native, sounds: Q.get("sounds") === "1", plates: native ? Q.get("plates") === "1" : platesKept(), places: native ? Q.get("places") !== "0" : placesKept(), switcher: !native, hosted, sized });
     if (hosted) window.pungWindow.focus();
   })().catch((e) => say("This instrument could not be shown: " + ((e && e.message) || e)));
 })();

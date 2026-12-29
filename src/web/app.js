@@ -1539,10 +1539,10 @@
   // instrument's own follow at once (strips.js, rack.js).
   const plates = () => { try { return localStorage.getItem("pung.faceplates") === "original" ? "original" : "light"; } catch (e) { return "light"; } };
   const setPlates = (p) => { try { if (p === "original") localStorage.setItem("pung.faceplates", "original"); else localStorage.removeItem("pung.faceplates"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:plates", { detail: { light: p === "light" } })); };
-  // an instrument whose maker gave it the colours of its place stands in Pung's, or wears its own (the owner, 2026-12-27: "we should always have a switch for our traditional
-  // pung colors"; 2026-12-29: "I prefer the default pung colors across the family synths so make this the default")
-  const places = () => { try { return localStorage.getItem("pung.colours") === "own" ? "own" : "pung"; } catch (e) { return "pung"; } };
-  const setPlaces = (p) => { try { if (p === "own") localStorage.setItem("pung.colours", "own"); else localStorage.removeItem("pung.colours"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:places", { detail: { own: p === "own" } })); };
+  // an instrument whose maker gave it the colours of its place wears them, or stands in Pung's (the owner, 2026-12-27: "we should always have a switch for our traditional
+  // pung colors")
+  const places = () => { try { return localStorage.getItem("pung.colours") === "pung" ? "pung" : "own"; } catch (e) { return "own"; } };
+  const setPlaces = (p) => { try { if (p === "pung") localStorage.setItem("pung.colours", "pung"); else localStorage.removeItem("pung.colours"); } catch (e) { /* this visit only */ } say(); window.dispatchEvent(new CustomEvent("pung:places", { detail: { own: p === "own" } })); };
   const set = (t) => {
     if (t === "system") { r.removeAttribute("data-theme"); try { localStorage.removeItem("pung.theme"); } catch (e) { /* this visit only */ } }
     else { r.setAttribute("data-theme", t); try { localStorage.setItem("pung.theme", t); } catch (e) { /* this visit only */ } }

@@ -195,7 +195,7 @@ private struct PanelWeb: UIViewRepresentable {
     /// the faceplates light too on a light page (Appearance.swift)
     var plates = false
     /// the instruments in the colours of their places, or in Pung's
-    var places = false
+    var places = true
     @Binding var drawn: Bool
     @Binding var height: CGFloat?
     @Binding var adding: CGRect?
@@ -255,7 +255,7 @@ private struct PanelWeb: UIViewRepresentable {
         var shown = ""
         var sounds = false
         var plates = false
-        var places = false
+        var places = true
         var of: PanelWeb
         weak var web: WKWebView?
         /// a drag that starts on a control is the instrument's: the scroll views around it wait for this one, which
@@ -348,7 +348,7 @@ private struct PanelWeb: UIViewRepresentable {
         c.plates = plates
         c.places = places
         DispatchQueue.main.async { c.of.drawn = false }
-        w.load(URLRequest(url: URL(string: "pung://pung/strips.html?n=\(device)\(sounds ? "&sounds=1" : "")\(plates ? "&plates=1" : "")\(places ? "&places=1" : "")")!))
+        w.load(URLRequest(url: URL(string: "pung://pung/strips.html?n=\(device)\(sounds ? "&sounds=1" : "")\(plates ? "&plates=1" : "")\(places ? "" : "&places=0")")!))
     }
 }
 
