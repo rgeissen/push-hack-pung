@@ -196,7 +196,8 @@ on the home network, on a phone.
 - **What a note's source is** (`rack_rt.h`): a number for a MIDI input; `RACK_SRC_HOST` for what a host or an app hands over, whose
   channel counts; `RACK_SRC_OWN` for Pung's own keyboard, which is on no channel. Until 2026-12-29 a host's notes came as Pung's
   own, so on an iPad every chain heard every channel (the owner, in AUM; `TestAHostsNotesKeepTheirChannel`, and the test host).
-- **A key ends as it was struck**, whatever its chain's channel, source or transpose were set to meanwhile (`TestAKeyEndsAsItWasStruck`).
+- **A key ends as it was struck**, whatever its chain's channel, source or transpose were set to meanwhile (`TestAKeyEndsAsItWasStruck`). The keys that are down go with their chain when
+  chains are taken out or moved (`follow_chains`, `TestHeldKeysGoWithTheirChain`): they were kept by its place in the rack.
 
 ## Audio
 

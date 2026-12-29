@@ -120,6 +120,7 @@ void rack_rt_tone_in(rack_rt *r, int slot, float slide, float press); /* a finge
 void rack_rt_set_rest_in(rack_rt *r, int slot, int frames); /* an instrument's rest: frames of silence, 0 never */
 uint32_t rack_rt_rested_in(rack_rt *r);                    /* blocks an instrument was not asked for, in all */
 void rack_rt_edit_count_in(rack_rt *r, int n);
+void rack_rt_edit_chain_id_in(rack_rt *r, int i, int id); /* which chain stands there: its keys go with it */
 void rack_rt_commit_in(rack_rt *r);
 void rack_rt_midi_in(rack_rt *r, int src, const uint8_t *msg, int len);
 void rack_rt_resting_in(rack_rt *r, int on);

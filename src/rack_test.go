@@ -568,3 +568,39 @@ func TestAPacketOfSeveralNotesIsPlayed(t *testing.T) {
 		}
 	}
 }
+
+// The keys that are down belong to their chain, not to its place in the rack: a chain above it taken out, or the chain moved,
+// and its key still ends; a chain put where another was does not begin with that one's keys.
+func TestHeldKeysGoWithTheirChain(t *testing.T) {
+	chains := func(ids ...int) { // (chain k listens to channel k)
+		defaultRT.editBegin()
+		for i, id := range ids {
+			defaultRT.editChain(i, nil, nil, nil, -1, id-1, 0, 127, 1, 127, 0, 1, 0, false, false)
+			defaultRT.editChainID(i, id)
+		}
+		defaultRT.editMaster(nil, nil, 1, false)
+		defaultRT.editCount(len(ids))
+		defaultRT.commit()
+		blockRT()
+	}
+	plan(t)
+	chains(1, 2, 3)
+	for ch := 0; ch < 3; ch++ {
+		rtMidi(0, onCh(ch, 60+ch, 100))
+	}
+	blockRT()
+	chains(3, 2) // the first taken out, the other two changed places
+	if !held(0, 62) || !held(1, 61) || held(0, 60) || defaultRT.voices() != 2 {
+		t.Fatalf("the keys did not go with their chains: %v and %v", defaultRT.held(0), defaultRT.held(1))
+	}
+	chains(3, 2, 4)
+	if len(defaultRT.held(2)) != 0 {
+		t.Errorf("a new chain begins with %v down", defaultRT.held(2))
+	}
+	rtMidi(0, offCh(2, 62))
+	rtMidi(0, offCh(1, 61))
+	blockRT()
+	if n := defaultRT.voices(); n != 0 {
+		t.Errorf("%d keys never let go", n)
+	}
+}

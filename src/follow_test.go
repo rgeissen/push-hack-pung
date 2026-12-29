@@ -386,6 +386,9 @@ func TestAStaticModuleReadsItsControlsAsBefore(t *testing.T) {
 	}
 	// a sound
 	d.s.Set("fx1:state", `{"control_1":5}`)
+	for end := time.Now().Add(5 * time.Second); ff.metaReads.Load() < 2 && time.Now().Before(end); { // (a busy machine takes its time)
+		time.Sleep(5 * time.Millisecond)
+	}
 	time.Sleep(150 * time.Millisecond)
 	if n := ff.metaReads.Load(); n != 2 {
 		t.Errorf("a sound read the metadata %d times, want 2", n)

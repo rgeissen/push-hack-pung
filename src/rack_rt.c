@@ -27,6 +27,7 @@ typedef struct {
 } rdev;
 
 typedef struct {
+    int id;                /* which chain it is, wherever it stands; 0: not said, then its place is it */
     int ndev;
     rdev dev[RACK_MAX_DEV];
     int src, ch;           /* -1: any */
@@ -37,6 +38,7 @@ typedef struct {
 } rchain;
 
 typedef struct {
+    unsigned gen;          /* which plan this is: counted up with every commit */
     int n;
     int any_solo;
     rchain ch[RACK_MAX_CHAINS];
@@ -97,6 +99,9 @@ struct rack_rt {
     uint32_t held[RACK_MAX_CHAINS][128];
     int16_t held_src[RACK_MAX_CHAINS][128];
     int8_t held_tr[RACK_MAX_CHAINS][128];
+    unsigned gen, seen_gen;             /* the plan last committed; the one the keys below stand by */
+    int seen_n, seen_id[RACK_MAX_CHAINS];
+    struct { uint32_t held[RACK_MAX_CHAINS][128]; int16_t src[RACK_MAX_CHAINS][128]; int8_t tr[RACK_MAX_CHAINS][128]; uint32_t quiet[RACK_MAX_CHAINS]; } was;
     uint32_t quiet[RACK_MAX_CHAINS]; /* a panic a device has not heard yet: a bit each (one may be locked in that block) */
     /* a device that is silent is not asked for sound (the host rest of rtloop.c, here for the rack's own loop): the
      * silence after which, per slot (0: never), its count, and what Go did to it when last looked */
@@ -358,7 +363,11 @@ void rack_rt_edit_count_in(rack_rt *r, int n) {
     r->plan[r->edit].n = n;
 }
 
-void rack_rt_commit_in(rack_rt *r) { atomic_store(&r->cur, r->edit); }
+void rack_rt_edit_chain_id_in(rack_rt *r, int i, int id) {
+    if (i >= 0 && i < RACK_MAX_CHAINS) r->plan[r->edit].ch[i].id = id;
+}
+
+void rack_rt_commit_in(rack_rt *r) { r->plan[r->edit].gen = ++r->gen; atomic_store(&r->cur, r->edit); }
 
 /* ---- MIDI in ------------------------------------------------------------ */
 
@@ -388,6 +397,29 @@ void rack_rt_midi_to_in(rack_rt *r, int src, const uint8_t *msg, int len, int to
 void rack_rt_panic_in(rack_rt *r) { atomic_store(&r->panic, 1); }
 
 /* ---- one block ---------------------------------------------------------- */
+
+/* a new plan: the keys that are down go with their chain to where it stands now; one that is gone takes its own with it, and
+ * a new one begins with none. (By place alone a chain taken out or moved while a key was down left the key with whichever
+ * chain stood there next, and its end reached nobody: 2026-12-29.) */
+static void follow_chains(rack_rt *r, const rplan *p) {
+    memcpy(r->was.held, r->held, sizeof r->held);
+    memcpy(r->was.src, r->held_src, sizeof r->held_src);
+    memcpy(r->was.tr, r->held_tr, sizeof r->held_tr);
+    memcpy(r->was.quiet, r->quiet, sizeof r->quiet);
+    for (int ci = 0; ci < RACK_MAX_CHAINS; ci++) {
+        int from = -1, id = ci < p->n ? p->ch[ci].id : 0;
+        if (ci < p->n && id == 0) from = ci < r->seen_n && r->seen_id[ci] == 0 ? ci : -1;
+        for (int k = 0; id != 0 && k < r->seen_n && from < 0; k++) if (r->seen_id[k] == id) from = k;
+        if (from < 0) { memset(r->held[ci], 0, sizeof r->held[ci]); r->quiet[ci] = 0; continue; }
+        memcpy(r->held[ci], r->was.held[from], sizeof r->held[ci]);
+        memcpy(r->held_src[ci], r->was.src[from], sizeof r->held_src[ci]);
+        memcpy(r->held_tr[ci], r->was.tr[from], sizeof r->held_tr[ci]);
+        r->quiet[ci] = r->was.quiet[from];
+    }
+    r->seen_n = p->n;
+    for (int ci = 0; ci < p->n; ci++) r->seen_id[ci] = p->ch[ci].id;
+    r->seen_gen = p->gen;
+}
 
 /* the bit a key is held under: its channel, Pung's own keyboard apart */
 static uint32_t held_bit(const rmsg *m) { return 1u << ((m->b[0] & 0x0F) + (m->src == RACK_SRC_OWN ? 16 : 0)); }
@@ -593,6 +625,7 @@ void rack_rt_render_in(rack_rt *r, float *outL, float *outR, int frames, int rat
         return;
     }
     const rplan *p = &r->plan[cur];
+    if (p->gen != r->seen_gen) follow_chains(r, p);
     wait_until(r, frames, rate);
 
     /* how many of the modules' frames this block of the device's needs */

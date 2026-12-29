@@ -80,9 +80,10 @@ func (t rackRT) editMaster(slots, bypass []int32, gain float64, limiter bool) {
 	C.rack_rt_edit_master_in(t.c(), C.int(n), ps, pb, C.float(gain), cbool(limiter))
 }
 
-func (t rackRT) editCount(n int) { C.rack_rt_edit_count_in(t.c(), C.int(n)) }
-func (t rackRT) commit()         { C.rack_rt_commit_in(t.c()) }
-func (t rackRT) panic()          { C.rack_rt_panic_in(t.c()) }
+func (t rackRT) editCount(n int)       { C.rack_rt_edit_count_in(t.c(), C.int(n)) }
+func (t rackRT) editChainID(i, id int) { C.rack_rt_edit_chain_id_in(t.c(), C.int(i), C.int(id)) }
+func (t rackRT) commit()               { C.rack_rt_commit_in(t.c()) }
+func (t rackRT) panic()                { C.rack_rt_panic_in(t.c()) }
 
 // resting: the rack rests (rack.go): clock and sensing are not kept in the ring meanwhile
 func (t rackRT) resting(on bool) { C.rack_rt_resting_in(t.c(), cbool(on)) }

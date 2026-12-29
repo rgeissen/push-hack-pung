@@ -92,6 +92,7 @@ func (rackRT) editChain(i int, slots, kinds, bypass []int32, src, ch, lo, hi, vl
 }
 func (rackRT) editMaster(slots, bypass []int32, gain float64, limiter bool) {}
 func (rackRT) editCount(n int)                                              {}
+func (rackRT) editChainID(int, int)                                         {}
 func (rackRT) commit()                                                      {}
 func (rackRT) panic()                                                       {}
 func (rackRT) resting(on bool)                                              {}

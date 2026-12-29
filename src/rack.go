@@ -513,6 +513,7 @@ func (r *rack) publishLocked() {
 		}
 		r.rt.editChain(n, slots, kinds, byp, c.Source, c.Channel, c.KeyLo, c.KeyHi, c.VelLo, c.VelHi,
 			c.Transpose, dbToGain(c.GainDB), c.Pan, c.Mute, c.Solo)
+		r.rt.editChainID(n, c.ID)
 		c.rtIndex = n
 		n++
 	}
