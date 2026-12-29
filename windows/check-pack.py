@@ -112,7 +112,7 @@ def play_drums(bundle, cls, mid, blocks=2500):
         except Exception:
             devs = []
         if n is None:
-            mine = [d["n"] for d in devs if d.get("module") == mid]
+            mine = [d["n"] for d in devs if d.get("module") == mid and "n" in d]  # (one just being made has no number yet)
             if mine:
                 n = max(mine)
         if n is not None:
