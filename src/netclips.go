@@ -52,6 +52,10 @@ func (n *network) clipKept(id string) ([]byte, bool) { return n.h.clipKept(id) }
 // here (it is not this deployment's, its instrument is not installed): not
 // marked.
 func (n *network) makeClip(id string) ([]byte, error) {
+	item, _, err := n.itemBytes("preset", id)
+	if err != nil {
+		return nil, errClipNotHere // (not offered, or not any more: no recording of it leaves, though one is kept for the player's own page)
+	}
 	if raw, ok := n.clipKept(id); ok {
 		return raw, nil
 	}
@@ -61,11 +65,7 @@ func (n *network) makeClip(id string) ([]byte, error) {
 	if onMove || n.h == nil || n.h.mods == nil {
 		return nil, errClipNotHere
 	}
-	raw, _, err := n.itemBytes("preset", id)
-	if err != nil {
-		return nil, errClipNotHere
-	}
-	return n.h.clipOf(id, raw)
+	return n.h.clipOf(id, item)
 }
 
 // clipRenderer: how a clip is made (tests make theirs without an instrument)

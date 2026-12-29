@@ -608,8 +608,8 @@ func (n *network) readPresetAs(path, module, sharer string, held bool) (netItem,
 	}
 	// only what was created with the network is offered to other players (origin.go): a preset that was brought in,
 	// or leans on a file of its player's, stays with them and their own deployments. pung.live's seeder offers what
-	// it holds: that was brought in for its maker, with their word.
-	if !held && !n.seeder() {
+	// it holds: that was brought in for its maker, with their word; but never what was made of another program's preset.
+	if !held && (!n.seeder() || f.Home == homeOpened) {
 		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path), Sum: f.Sum}, fi.ModTime()); why != "" {
 			return netItem{copyOf: f.Copy, takenSound: f.TakenSound}, errStaysHome
 		}
@@ -667,7 +667,7 @@ func (n *network) readStackAs(path string, held bool) (netItem, error) {
 	}
 	// only what was created with the network is offered to other players (origin.go): a stack kept in Pung on one
 	// of its player's deployments, no device of it loaded from what was brought in or leaning on a file of theirs
-	if !held && !n.seeder() {
+	if !held && (!n.seeder() || f.Home == homeOpened) {
 		// (a copy taken before copies said so themselves is known by the list of what was taken here: changed
 		// since, it is built on the network as any other)
 		if why := n.h.staysHome(originFacts{Home: f.Home, MadeBy: f.MadeBy, Created: f.Created, Net: f.Net || n.came(path), Sum: f.Sum}, fi.ModTime()); why != "" {

@@ -57,6 +57,7 @@ const (
 	homeFrom    = "from"    // it was saved from a sound that was brought in
 	homeBank    = "bank"    // it was saved from a bank its instrument does not ship
 	homeLeans   = "leans"   // its sound uses a file of its player's
+	homeOpened  = "opened"  // its instrument made it of another program's preset (openedsound.go): not even a seeder offers it
 	homeOther   = "other"   // it was saved on a Pung that is not this player's
 	homeOlder   = "older"   // it was saved by a Pung of before this rule, after this one learned it
 	homeMixed   = "mixed"   // saved on a Move, in an instrument that holds files of its player's there (originmove.go)
@@ -71,6 +72,7 @@ var homeWords = map[string]string{
 	homeFrom:    "It was saved from a sound that was brought in.",
 	homeBank:    "It was saved from a bank of your own files.",
 	homeLeans:   "Its sound uses a file of yours.",
+	homeOpened:  "It was made of another program's preset that you opened.",
 	homeOther:   "It was saved on a Pung that is not one of yours.",
 	homeOlder:   "It was saved on one of your Pungs that needs its update.",
 	homeMixed:   "Its instrument holds files of yours on your Move, and Pung cannot tell their sounds from its own there.",
@@ -85,6 +87,7 @@ var stackHomeWords = map[string]string{
 	homeFrom:    "A sound in it was loaded from one that was brought in.",
 	homeBank:    "A sound in it was loaded from a bank of your own files.",
 	homeLeans:   "A device in it uses a file of yours.",
+	homeOpened:  "A sound in it was made of another program's preset that you opened.",
 	homeOther:   "It was kept on a Pung that is not one of yours.",
 	homeOlder:   "It was kept on one of your Pungs that needs its update.",
 	homeUnknown: "Pung does not know what a sound in it was loaded from.",
@@ -117,8 +120,7 @@ func (h *Host) stackShare(path string) (string, string) {
 			}
 		}
 	}
-	if n == nil || !n.seeder() {
-		f := factsOfStack(raw, h.playerSpecs)
+	if f := factsOfStack(raw, h.playerSpecs); n == nil || !n.seeder() || f.Home == homeOpened {
 		f.Net = validSHA(mark.From) || (n != nil && n.came(path))
 		if why := h.staysHome(f, fi.ModTime()); why != "" {
 			if why == homeMine {
@@ -162,6 +164,9 @@ func factsOfPreset(module string, specs []assetSpec, meta *pungMeta, state []byt
 		if f.Home == "" && meta.For == forMine {
 			f.Home = homeMine // (its player keeps it for their own Pungs: keepfor.go)
 		}
+	}
+	if statesOpened(state) {
+		f.Home = homeOpened // (whatever else is said of it)
 	}
 	if f.Home == "" && !f.Net && stateLeans(specs, state) {
 		f.Home = homeLeans
@@ -301,6 +306,24 @@ func stateLeans(specs []assetSpec, state []byte) bool {
 	return found
 }
 
+// statesOpened: the state says that its sound was made of a file the instrument opened ("opened", openedsound.go), however
+// deep a host has packed it
+func statesOpened(state []byte) bool {
+	flat := strings.ReplaceAll(string(state), `\`, "")
+	for {
+		_, rest, ok := strings.Cut(flat, `"opened"`)
+		if !ok {
+			return false
+		}
+		if v, ok := strings.CutPrefix(strings.TrimLeft(rest, " \t\r\n"), ":"); ok {
+			if v = strings.TrimLeft(v, " \t\r\n"); strings.HasPrefix(v, `"`) && !strings.HasPrefix(v, `""`) {
+				return true
+			}
+		}
+		flat = rest
+	}
+}
+
 // ---- which deployment, and since when ----------------------------------------------------------------------
 
 var originMu sync.Mutex
@@ -434,6 +457,9 @@ func factsOfStack(raw []byte, specs func(module string) []assetSpec) originFacts
 		f.Home = homeMine // (its player keeps it for their own Pungs: keepfor.go)
 	}
 	leans := func(id string, state json.RawMessage) {
+		if statesOpened(state) {
+			f.Home = homeOpened
+		}
 		if f.Home == "" && id != "" && len(state) > 0 && stateLeans(specs(id), state) {
 			f.Home = homeLeans
 		}
