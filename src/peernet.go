@@ -228,7 +228,7 @@ func (pn *peerNet) callJSON(ctx context.Context, p peer, method, path string, in
 		io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20)) //nolint:errcheck
 		return nil
 	}
-	return json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(out)
+	return json.NewDecoder(io.LimitReader(res.Body, maxManifest)).Decode(out)
 }
 
 // ---- finding a peer again ----------------------------------------------------------------

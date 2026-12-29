@@ -1390,6 +1390,11 @@
     if (d) line = (d.in ? "Taking " : "Giving ") + d.name + (d.in ? " from " : " to ") + d.peer + ": " + Math.floor(100 * d.done / Math.max(1, d.size)) + " % of " + sizeOf(d.size) + (d.files ? ", " + d.files + " more after it" : "");
     else if (rec) line = "Last: " + rec.name + (rec.in ? " from " : " to ") + rec.peer + ", " + new Date(rec.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + ".";
     $("peers-doing").textContent = line;
+    // what stays away for want of room here: the presets came first (peerplaces.go)
+    const sh = st.short, says = $("peers-short");
+    says.hidden = !sh;
+    if (sh) says.textContent = (sh.files === 1 ? "1 file" : sh.files + " files") + " (" + sizeOf(sh.size) + ") did not come: there is too little free space here. " +
+      (sh.lean ? "Your presets are all here; the missing files are tables and recordings some of them need, and those say so when they are opened. " : "") + "They come by themselves once there is room.";
     $("peers-again").onclick = async () => {
       try { await post("/api/peers/again", {}); toast("What you removed here may come again."); } catch (e) { toast("That did not work.", true); }
       loadPeers();

@@ -397,6 +397,9 @@ func (s *syncer) status() map[string]any {
 	}
 	out["peers"] = peers
 	out["files"] = len(s.files)
+	if q := s.shortNow(); q != nil {
+		out["short"] = q // (what stays away for want of room here)
+	}
 	if s.doing != nil {
 		d := *s.doing
 		out["doing"] = d

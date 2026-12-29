@@ -11,7 +11,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -282,24 +281,14 @@ func (s *syncer) round(ctx context.Context, p peer) (v int64, left int, err erro
 		})
 		return them.V, 0, nil
 	}
-	want := s.wants(them.Files)
+	want := s.fits(p.ID, s.wants(them.Files))
 	var give []shareFile
 	for _, f := range them.Wants {
 		if _, ok := s.held(f); ok {
 			give = append(give, f)
 		}
 	}
-	// the firmware before the sounds beside it, the small before the large
-	order := func(l []shareFile) {
-		sort.SliceStable(l, func(i, k int) bool {
-			if l[i].Module != l[k].Module {
-				return l[i].Module < l[k].Module
-			}
-			return l[i].Size < l[k].Size
-		})
-	}
-	order(want)
-	order(give)
+	s.inOrder(give, false) // (want is in order: fits)
 	total := len(want) + len(give)
 	s.setState(p.ID, func(st *peerState) {
 		st.At, st.Left, st.Detail = time.Now().UTC(), total, ""

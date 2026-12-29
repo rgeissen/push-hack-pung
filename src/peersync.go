@@ -69,6 +69,8 @@ const (
 	maxShareRel  = 8         // folders deep, in an instrument's folder
 	recentKept   = 40
 	peerProtocol = "/peer/v1"
+	// maxManifest: the longest list of files one side says (some 300 bytes a file: 100 000 of them)
+	maxManifest = 32 << 20
 )
 
 // (variables: the tests do not wait a minute)
@@ -142,6 +144,12 @@ type shareFolder struct {
 	// the ones that are the player's: "ensure_dirs"); none: all.
 	Deep bool
 	Sub  []string
+	// Also: other programs' folders on this computer whose files belong to
+	// this one (peerplaces.go); as: every subfolder such files stand under,
+	// whether the program is here or not; Lib: the instrument's library
+	Also []alsoPlace
+	as   map[string]bool
+	Lib  string
 }
 
 // largest: the largest file of the folder that travels
@@ -350,6 +358,7 @@ type syncer struct {
 	scanMu sync.Mutex // one look at the folders at a time
 	metaMu sync.Mutex // the presets' own blocks (keepPungBlock)
 	blocks map[string]json.RawMessage
+	leans  leanBook // (scanMu's: what the presets of other programs' folders lean on)
 	hashes map[string]hashEntry
 	// unsaved: a record holds() set since hashes.json was last written. A file taken from a peer is never hashed again
 	// (its record matches it), so without this its version and lineage lived in memory only, and a Pung that stopped
@@ -372,6 +381,8 @@ type syncer struct {
 	known   map[string]shareFile // folder/sha: a file that has been here
 	files   []shareFile
 	folders map[string]shareFolder
+	short   map[string]map[string]shortFile // a peer's files that stay away for want of room here (peerplaces.go)
+	places  map[string]bool                 // folder/name of a file that lies in another program's folder on this computer
 	scanned time.Time
 	digest  string
 	ver     int64
@@ -390,7 +401,9 @@ type syncer struct {
 	doing     *activity
 	addrs     string
 	started   bool
-	again2    bool // a look at the folders is due shortly (a file was too fresh)
+	came      map[string]*[2]int64 // of other programs' folders, arrived since the last look: how many, how large (for the log)
+	landing   bool                 // files are arriving, and a look at the folders follows (landed)
+	again2    bool                 // a look at the folders is due shortly (a file was too fresh)
 
 	run       sync.WaitGroup // what runs for this layer (done once its context ended)
 	rangeSeen func(string)   // (a test: the Range a peer asked a file with)
@@ -411,7 +424,7 @@ type activity struct {
 func newSyncer(h *Host, ps *peerSet, pn *peerNet) *syncer {
 	s := &syncer{h: h, ps: ps, pn: pn, dir: ps.dir, hashes: map[string]hashEntry{}, known: map[string]shareFile{},
 		folders: map[string]shareFolder{}, wake: make(chan struct{}), state: map[string]*peerState{}, busy: map[string]bool{},
-		loops: map[string]context.CancelFunc{}}
+		loops: map[string]context.CancelFunc{}, leans: leanBook{dir: ps.dir}}
 	if raw, err := os.ReadFile(filepath.Join(s.dir, "hashes.json")); err == nil {
 		json.Unmarshal(raw, &s.hashes) //nolint:errcheck
 		s.hadRecords = true
@@ -560,6 +573,13 @@ func (s *syncer) sharedFolders() map[string]shareFolder {
 				}
 			} else if a.Path == "" || strings.ContainsAny(a.Path, "/\\") || strings.HasPrefix(a.Path, ".") {
 				continue
+			} else if len(a.Also) > 0 {
+				fo.Also, fo.Lib, fo.as = a.places(inst.Dir), filepath.Join(inst.Dir, "dsp.so"), map[string]bool{}
+				for _, q := range a.Also {
+					if validShareName(q.As) && len(a.Extensions) > 0 {
+						fo.as[q.As] = true
+					}
+				}
 			}
 			out[id+"/"+a.Path] = fo
 		}
@@ -574,16 +594,44 @@ func (s *syncer) scan() {
 	defer s.scanMu.Unlock()
 	folders := s.sharedFolders()
 	var files []shareFile
-	seen := map[string]bool{}
+	seen, places, offered := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	hashed, fresh := false, false
 	var spent int64 // (read for checksums in this look: hashBudget)
 	for _, fo := range folders {
-		for _, e := range folderFiles(fo) {
+		list := folderFiles(fo)
+		if len(fo.Also) > 0 {
+			// where the program is here its files stand first, and a copy of one in the instrument's own folder (from
+			// before the program came) is no second file
+			in, more := fo.placeFiles(&s.leans)
+			fresh = fresh || more
+			first := map[string]bool{}
+			for _, e := range in {
+				first[strings.ToLower(e.rel)] = true
+			}
+			for _, e := range list {
+				if !first[strings.ToLower(e.rel)] {
+					in = append(in, e)
+				}
+			}
+			list = in
+		}
+		for _, e := range list {
 			fi, p := e.fi, e.p
 			if fi.Size() <= 0 || fi.Size() > fo.largest() || !fo.fits(e.rel) {
 				continue
 			}
 			seen[p] = true
+			if waits := func() bool {
+				for _, n := range e.needs {
+					if !offered[fo.Module+"/"+fo.Path+"/"+n] {
+						return true
+					}
+				}
+				return false
+			}(); waits {
+				fresh = true // (a table of it is being written, or is not hashed yet: both in the next look, shortly)
+				continue
+			}
 			he, ok := s.hashes[p]
 			if !ok || he.onDisk() != fi.Size() || he.Mod != fi.ModTime().UnixNano() {
 				// a file that may still be being written (a copy over the
@@ -650,12 +698,17 @@ func (s *syncer) scan() {
 				hashed = true
 			}
 			sf := shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver, Born: he.Born}
+			if e.place {
+				offered[sf.folder()+"/"+sf.Name] = true
+				places[sf.folder()+"/"+strings.ToLower(sf.Name)] = true
+			}
 			if fo.Module == ownPresets && s.h != nil {
 				sf.Theirs = s.h.presetIsModules(p, he.Sha, fi.ModTime())
 			}
 			files = append(files, sf)
 		}
 	}
+	gone := s.goneWithProgram(folders, seen)
 	for p := range s.hashes {
 		if !seen[p] {
 			delete(s.hashes, p)
@@ -693,6 +746,14 @@ func (s *syncer) scan() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	knownChanged := false
+	if len(gone) > 0 {
+		for k, f := range s.known {
+			if gone[f.folder()+"/"+strings.ToLower(f.Name)] {
+				delete(s.known, k) // (every version of it)
+				knownChanged = true
+			}
+		}
+	}
 	for _, f := range files {
 		if _, ok := s.known[f.key()]; !ok {
 			s.known[f.key()] = f
@@ -710,10 +771,13 @@ func (s *syncer) scan() {
 		raw, _ := json.Marshal(s.known)
 		writeFileAtomic(filepath.Join(s.dir, "known.json"), raw)
 	}
-	s.files, s.folders, s.scanned = files, folders, time.Now()
+	s.files, s.folders, s.places, s.scanned = files, folders, places, time.Now()
 	if digest != s.digest {
 		s.digest = digest
 		s.bumpLocked()
+	} else if len(s.short) > 0 && s.roomAgain() {
+		s.short = nil
+		s.bumpLocked() // (room was made: what stayed away is asked for)
 	}
 	if fresh && !s.again2 {
 		s.again2 = true
@@ -735,6 +799,8 @@ func (s *syncer) scan() {
 type folderFile struct {
 	rel, p string
 	fi     os.FileInfo
+	place  bool     // it lies in another program's folder (peerplaces.go): read, never written
+	needs  []string // ... and the names of the files it leans on, which are offered before it
 }
 
 // folderFiles: the plain files of a folder: its top, and for an instrument's
@@ -920,6 +986,13 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 			byBorn[f.folder()+"|"+f.Born] = f
 		}
 	}
+	inPlace := map[string]bool{} // folder|content of the presets another program has here
+	for _, f := range local {
+		if s.places[f.folder()+"/"+strings.ToLower(f.Name)] {
+			inPlace[f.folder()+"|"+f.Sha] = true
+		}
+	}
+	var knew map[string]bool // folder/name of the files of other programs' folders that have been here
 	var out []shareFile
 	for _, f := range remote {
 		fo, ok := s.folderOf(f)
@@ -942,6 +1015,26 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 		nk := f.folder() + "/" + strings.ToLower(f.Name)
 		if shas[f.key()] {
 			continue // it is here
+		}
+		place := fo.ofPlace(f.Name)
+		if inPlace[f.folder()+"|"+f.Sha] && fo.aPreset(f.Name) {
+			continue // (the program here has that very preset, under whatever name)
+		}
+		if place && fo.besideHere(f.Name) {
+			continue
+		}
+		if place && !names[nk] {
+			if knew == nil {
+				knew = map[string]bool{}
+				for _, k := range s.known {
+					if kf, ok := s.folders[k.folder()]; ok && kf.ofPlace(k.Name) {
+						knew[k.folder()+"/"+strings.ToLower(k.Name)] = true
+					}
+				}
+			}
+			if knew[nk] {
+				continue // (it was removed here, and a later edit of it is that file still)
+			}
 		}
 		if names[nk] {
 			// another file has its name: nothing is replaced - except the
@@ -968,7 +1061,7 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 				out = append(out, f)
 				continue
 			}
-			if !fo.Own || !own || !laterEdit(f, l) {
+			if !own || !laterEdit(f, l) || (!fo.Own && !(place && s.editOfCopy(f, l))) {
 				continue
 			}
 			if s.replacing == nil {
@@ -979,7 +1072,7 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 		if at, ok := s.failed[f.key()]; ok && time.Since(at) < takeAgainAfter {
 			continue // (it could not be written here lately: asked for again later)
 		}
-		if _, was := s.known[f.key()]; was && (!fo.Own || !names[nk]) {
+		if _, was := s.known[f.key()]; was && (!(fo.Own || place) || !names[nk]) {
 			// it has been here and its player took it away. The player's own
 			// file that was EDITED over (its name still here) is another
 			// matter: the later edit, wherever made, is what they want.
@@ -1082,16 +1175,9 @@ func (s *syncer) take(f shareFile, off int64, body io.Reader, from, fromID strin
 		os.Remove(part)
 		room := int64(peerRoom)
 		if fo.Deep {
-			room = libraryRoom
-			if deepRoom != nil {
-				room = max(room, deepRoom(fo.Dir))
-			} else if total := totalAt(fo.Dir); total > 0 {
-				// a tenth of the disk stays free beside an instrument's library: a Push's disk is Live's recordings too,
-				// a laptop's is everything (1 GB was all that was kept: the review of 2026-12-09)
-				room = max(room, total/10)
-			}
+			room = fo.roomBeside(f.Name)
 		}
-		if free := freeAt(fo.Dir); free >= 0 && free < 2*f.Size+room {
+		if free := freeOn(fo.Dir); free >= 0 && free < 2*f.Size+room {
 			return "", false, errors.New("the disk here is too full for it")
 		}
 	} else if have := partSize(part); have != off {
@@ -1282,11 +1368,31 @@ func (s *syncer) takeLibrary(fo shareFolder, f shareFile, part, from, fromID str
 	if !ok {
 		return notHere()
 	}
+	s.mu.Lock()
+	over := s.replacing[f.key()]
+	delete(s.replacing, f.key())
+	s.mu.Unlock()
 	if cur, _, err := fileSha(dst); err == nil {
 		if cur == f.Sha {
 			return f.Name, true, nil // (it came another way meanwhile)
 		}
-		return "", true, nil // (another file has its place: it stays)
+		if !over || !fo.ofPlace(f.Name) || !s.unchangedHere(dst) {
+			return "", true, nil // (another file has its place: it stays)
+		}
+		// a copy of a preset that lies in another program's folder on one of the player's computers, saved over there
+		// (editOfCopy): the copy follows. dst is in the instrument's own folder: a file in place is never written
+		os.Chmod(part, 0o644) //nolint:errcheck
+		if err := os.Rename(part, dst); err != nil {
+			tmp, terr := copyBeside(part, filepath.Dir(dst))
+			if terr != nil {
+				return "", false, terr
+			}
+			defer os.Remove(tmp)
+			if err := os.Rename(tmp, dst); err != nil {
+				return "", false, err
+			}
+		}
+		return s.tookLibrary(fo, f, dst, from, fromID)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", false, err
@@ -1313,11 +1419,104 @@ func (s *syncer) takeLibrary(fo shareFolder, f shareFile, part, from, fromID str
 	if err != nil {
 		return "", false, err
 	}
-	s.holds(dst, f.Sha, 0)
-	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, f.Name, from, f.Size)
+	return s.tookLibrary(fo, f, dst, from, fromID)
+}
+
+func (s *syncer) tookLibrary(fo shareFolder, f shareFile, dst, from, fromID string) (string, bool, error) {
+	if fo.ofPlace(f.Name) {
+		s.holds(dst, f.Sha, f.Ver, f.Born) // (its version and lineage: a later edit is known as one)
+	} else {
+		s.holds(dst, f.Sha, 0)
+	}
+	if !fo.ofPlace(f.Name) { // (those come by the thousand, and are counted: landed)
+		log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, f.Name, from, f.Size)
+	}
 	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: f.Name, Size: f.Size})
-	s.scan()
+	s.landed(fo, f, from)
 	return f.Name, true, nil
+}
+
+// landed: a library's file is here. It is said to be from now on, and the folders are looked at once a second while
+// more arrive: a look after each made thousands of small files as many looks at thousands of files, and as many times
+// hashes.json and known.json were written whole.
+func (s *syncer) landed(fo shareFolder, f shareFile, from string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fo.ofPlace(f.Name) {
+		if s.came == nil {
+			s.came = map[string]*[2]int64{}
+		}
+		top, _, _ := strings.Cut(f.Name, "/")
+		k := f.Module + ": %d files of " + top + "'s folder from " + from
+		if s.came[k] == nil {
+			s.came[k] = &[2]int64{}
+		}
+		s.came[k][0]++
+		s.came[k][1] += f.Size
+	}
+	was := -1
+	for i, g := range s.files {
+		if g.Module == f.Module && g.Path == f.Path && g.Name == f.Name {
+			was = i
+			break
+		}
+	}
+	if was >= 0 {
+		s.files[was] = f
+	} else {
+		s.files = append(s.files, f)
+	}
+	s.known[f.key()] = f
+	if s.landing {
+		return
+	}
+	s.landing = true
+	s.run.Add(1)
+	go func() {
+		defer s.run.Done()
+		time.Sleep(landWait)
+		s.mu.Lock()
+		s.landing = false
+		came := s.came
+		s.came = nil
+		s.mu.Unlock()
+		for k, n := range came {
+			log.Printf("peers: %s (%d bytes)", strings.Replace(k, "%d", strconv.FormatInt(n[0], 10), 1), n[1])
+		}
+		s.scan()
+	}()
+}
+
+// landWait: how long files may arrive before the folders are looked at
+var landWait = time.Second
+
+// editOfCopy: the file here is a copy of one that lies in another program's folder on a computer of this player's, and
+// f a later version of that same file. A file in place here is its program's: never replaced. Caller holds s.mu.
+func (s *syncer) editOfCopy(f, l shareFile) bool {
+	return !s.places[l.folder()+"/"+strings.ToLower(l.Name)] && f.Ver > 1 && (l.Born == "" || f.Born == l.Born)
+}
+
+// goneWithProgram: what lay in another program's folder that is no longer on this computer (the program was removed, a
+// disk is not there): forgotten, not taken for removed by its player, so the player's other deployments hand it back,
+// into the instrument's own folder. Their folder/name. Caller holds s.scanMu.
+func (s *syncer) goneWithProgram(folders map[string]shareFolder, seen map[string]bool) map[string]bool {
+	gone := map[string]bool{}
+	for _, fo := range folders {
+		for _, pl := range fo.Also {
+			if pl.here() {
+				continue
+			}
+			for p := range s.hashes {
+				if seen[p] || !strings.HasPrefix(p, pl.Dir+string(filepath.Separator)) {
+					continue
+				}
+				if name := pl.under(p); name != "" {
+					gone[fo.Module+"/"+fo.Path+"/"+strings.ToLower(name)] = true
+				}
+			}
+		}
+	}
+	return gone
 }
 
 // copyBeside: a copy of the file at p in dir, under a name the scan passes by
@@ -1426,7 +1625,7 @@ func (s *syncer) setState(id string, f func(st *peerState)) {
 
 func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 	var in exchangeMsg
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxManifest)).Decode(&in); err != nil {
 		peerFail(w, http.StatusBadRequest, "that is no exchange", nil)
 		return
 	}
@@ -1506,7 +1705,7 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Files = s.manifest()
 	if !in.Off {
-		out.Wants = s.wants(in.Files)
+		out.Wants = s.fits(id, s.wants(in.Files))
 	}
 	out.V, _ = s.version()
 	givenUp := false
@@ -1605,6 +1804,9 @@ func (s *syncer) held(f shareFile) (string, bool) {
 		return p, fileExists(p)
 	}
 	if own && fo.Deep && fo.fits(f.Name) {
+		if p, ok := fo.placeFile(f.Name); ok {
+			return p, true
+		}
 		p, ok := inFolder(fo.Dir, f.Name)
 		if !ok {
 			return "", false

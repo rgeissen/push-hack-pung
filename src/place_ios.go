@@ -152,4 +152,5 @@ func init() {
 	// computer: iPadOS manages an iPad's storage itself, and a tenth (25 GB of 256) left most iPads taking no sample at
 	// all (the sync check met it, 2026-12-21)
 	deepRoom = func(string) int64 { return libraryRoom }
+	leanRoom = 4 << 30 // (tables and recordings that presets lean on fill no phone: the presets come first, peerplaces.go)
 }

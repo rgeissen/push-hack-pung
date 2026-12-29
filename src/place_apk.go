@@ -119,6 +119,7 @@ func init() {
 	pageListens = false // (the app's web views reach Pung in the process: inproc.go; every app may knock on a port)
 	iosLibrary = appLibrary
 	deepRoom = func(string) int64 { return libraryRoom } // (as on an iPad: a tenth of a phone is more than most have free)
+	leanRoom = 4 << 30                                   // (tables and recordings that presets lean on fill no phone: the presets come first, peerplaces.go)
 }
 
 // appLibrary: <...>/modules/<kind>/<id>/.../<file>.so -> <native library folder>/libPM_<id>_<file>.so, as

@@ -528,6 +528,10 @@ type assetSpec struct {
 	// EnsureDirs: the subfolders of a folder declared as "." (the module's
 	// own) that hold its player's files (NAM's models and cabs)
 	EnsureDirs []string `json:"ensure_dirs"`
+	// Also: folders of another program on a computer whose files belong to
+	// this one: read in place, and the player's other deployments get them
+	// here (peerplaces.go)
+	Also []alsoSpec `json:"also,omitempty"`
 }
 
 func assetSpecs(dir string) []assetSpec {

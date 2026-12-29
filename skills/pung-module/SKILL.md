@@ -61,7 +61,9 @@ or a source file, it is there: https://github.com/rgeissen/push-hack-pung
   Pung shows it with the instrument wherever it is shown), `dsp` (the plugin
   file), `api_version` (2), and `capabilities` with `component_type`: `sound_generator`, `audio_fx` or
   `midi_fx`. Optional `assets`: what the player brings (each an object: `path` inside the module's
-  folder, `label`, `extensions`, `description`, `optional`).
+  folder, `label`, `extensions`, `description`, `optional`). An instrument that opens another program's presets where that
+  program keeps them on a computer says where in `also` (`src/peerplaces.go` has the words): Pung then brings them to
+  the player's own other Pungs, into that folder; nothing in the other program's folder is ever changed.
 - **Tags for its factory sounds** (optional, in `module.json`): `"sound_tags": {"<sound's name>": ["Sounds|Pad",
   "Character|Evolving"]}` says what each factory sound is, in Ableton Live's own tag words (`docs/PRESETS.md`, "No sound
   without a tag"). Without it a sound whose name says nothing is listed with its instrument's tags only.
