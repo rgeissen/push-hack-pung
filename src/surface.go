@@ -208,6 +208,10 @@ type surface struct {
 	// devMeta: by chain slot, a device's own metadata where its controls
 	// have followed its sound (follow.go), for the reading it was built from
 	devMeta map[int]devMetaEntry
+	// cellsIn: whether what is kept of them has the cells that are no control (withCells), and metaKept: something is
+	cellsIn, metaKept bool
+	// saysAs: how an instrument says each of its choices (module|key -> one answer of it: liveSays)
+	saysAs map[string]string
 	// shownDev: Pung's device for the device the view shows (refreshLive)
 	shownDev  *device
 	vals      map[string]string // slot|prefix:key
@@ -697,6 +701,13 @@ func (u *surface) metaDevice() *device {
 // now, where they have followed its sound since (follow.go). Caller holds u.mu.
 func (u *surface) liveMeta(m ModuleInfo, d *device) (*compMeta, bool) {
 	set := u.ov.get(u.h.modulesDir, m.ID)
+	// the pages are first read before a view's first frame decides its look: kept as they were then, a Push had the cells
+	// or not by the order of its start (2026-12-30)
+	cells := u.look == lookStrip
+	if cells != u.cellsIn && u.metaKept {
+		u.forgetMeta()
+	}
+	u.cellsIn = cells
 	withComps := set != nil && set.failed == "" && len(set.compartments) > 0
 	if d != nil && d.c != nil && d.s != nil && d.c.module == m.ID {
 		if cur, gen := d.controls(); cur != nil {
@@ -705,12 +716,13 @@ func (u *surface) liveMeta(m ModuleInfo, d *device) (*compMeta, bool) {
 			}
 			cm := liveBanks(cur)
 			if withComps {
-				cm = withCells(cm, set.compartments, set.unused, u.look == lookStrip)
+				cm = withCells(cm, set.compartments, set.unused, cells)
 			}
 			if u.devMeta == nil {
 				u.devMeta = map[int]devMetaEntry{}
 			}
 			u.devMeta[d.s.Index] = devMetaEntry{d: d, gen: gen, cm: cm}
+			u.metaKept = true
 			return cm, true
 		}
 	}
@@ -721,10 +733,11 @@ func (u *surface) liveMeta(m ModuleInfo, d *device) (*compMeta, bool) {
 	cm, ok := u.h.probeMeta(m)
 	cm = liveBanks(cm)
 	if withComps {
-		cm = withCells(cm, set.compartments, set.unused, u.look == lookStrip)
+		cm = withCells(cm, set.compartments, set.unused, cells)
 	}
 	if ok { // a probe that could not run is asked again
 		u.meta[k] = cm
+		u.metaKept = true
 	}
 	return cm, ok
 }
@@ -1611,7 +1624,9 @@ func (u *surface) jogPress() {
 }
 
 // forgetMeta drops cached metadata after a module changed.
-func (u *surface) forgetMeta() { u.meta, u.devMeta = map[string]*compMeta{}, nil }
+func (u *surface) forgetMeta() {
+	u.meta, u.devMeta, u.metaKept = map[string]*compMeta{}, nil, false
+}
 
 func (u *surface) turn(enc, delta int) {
 	tracef("the view: encoder %d turned by %d", enc, delta)
@@ -2558,7 +2573,7 @@ func (u *surface) refreshLive() {
 		if lp.Default != nil {
 			u.lvDef[key] = (*lp.Default - lp.Min) / (lp.Max - lp.Min)
 		}
-		u.vals[u.valKey(sel, key)] = cm.Params[key].fromNorm((lp.V - lp.Min) / (lp.Max - lp.Min))
+		u.vals[u.valKey(sel, key)] = u.liveSays(pd, pprefix, cm.Params[key], (lp.V-lp.Min)/(lp.Max-lp.Min))
 	}
 	// What Live does not list (the Remote Script reads 128 parameters of a
 	// device; Osirus has 156, the JV-880 419): read from Pung's own device
@@ -2602,6 +2617,28 @@ func (u *surface) refreshLive() {
 			}
 		}
 	}
+}
+
+// liveSays: what Live has for a control, as the instrument itself would answer it. A choice comes from Live as a number, and was kept
+// here by its option's name; an instrument that answers with its position gives its screen that everywhere else, and on
+// a Push alone the picture read "24 dB" as the 24th slope and "Triangle" as nothing: 6 dB and a sine stood over the right values
+// (the owner's Push, 2026-12-30). The instrument is asked once for each choice how it says it.
+func (u *surface) liveSays(d *device, prefix string, m *paramMeta, norm float64) string {
+	if m.Type != "enum" || d == nil || d.s == nil {
+		return m.fromNorm(norm)
+	}
+	k := d.c.module + "|" + m.Key
+	said, ok := u.saysAs[k]
+	if !ok {
+		if said, ok = d.s.Get(prefix + ":" + m.Key); !ok || strings.TrimSpace(said) == "" {
+			return m.fromNorm(norm)
+		}
+		if u.saysAs == nil {
+			u.saysAs = map[string]string{}
+		}
+		u.saysAs[k] = said
+	}
+	return m.fromNormAs(norm, said)
 }
 
 // liveParamKey: which of the module's keys a parameter in Live's list of

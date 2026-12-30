@@ -3,9 +3,12 @@ package main
 import (
 	"image/png"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/federico-pepe/ableton-push-hack/core/livedevice"
 )
 
 // The cells of a page that are no parameter ("arm:lfo2", "do:x|Add point", "goto:hand") on a Push in the new look: a turn does what
@@ -73,5 +76,73 @@ func TestACellOnAPushIsTurned(t *testing.T) {
 	u.asg.readAt = time.Now().Add(time.Hour)
 	if name, _ := u.cellWords("goto:hand"); name != "" {
 		t.Fatalf("no route in hand, and %q stands there", name)
+	}
+}
+
+// The pages have their cells whatever came first, the device's pages or the view's look: on a Push the pages are read before the first
+// frame, and stayed without them until something else made them anew.
+func TestThePagesFollowTheLook(t *testing.T) {
+	probes := cardShotProbes(t)
+	screenMu.Lock()
+	screenResults = probes
+	screenMu.Unlock()
+	v := probes["braids"]
+	if v.Probe == nil {
+		t.Fatal("no probe of Braids")
+	}
+	key := ""
+	root := t.TempDir()
+	dir := filepath.Join(root, "sound_generators", "braids")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "module.json"), []byte(`{"id":"braids","name":"Braids","component_type":"sound_generator"}`), 0o644)
+	u := &surface{h: &Host{modulesDir: root, settings: loadSettings(t.TempDir())}, view: "chain", meta: map[string]*compMeta{}, ov: newOverrides()}
+	cm, ok := u.liveMeta(ModuleInfo{ID: "braids", Name: "Braids"}, nil)
+	if !ok || cm == nil {
+		t.Fatal("Braids' pages are not read")
+	}
+	key = cm.Banks[0].Keys[0]
+	os.WriteFile(filepath.Join(dir, "push_ui.js"), []byte(`push.compartment({ id: "a", label: "A", keys: ["`+key+`", "arm:lfo1"] });`), 0o644)
+	u.ov = newOverrides()
+	u.forgetMeta()
+	keys := func() string {
+		cm, _ := u.liveMeta(ModuleInfo{ID: "braids", Name: "Braids"}, nil)
+		return strings.Join(cm.Banks[0].Keys, " ")
+	}
+	if got := keys(); got != key {
+		t.Fatalf("before the look is known: %q", got)
+	}
+	u.look = lookStrip
+	if got := keys(); got != key+" arm:lfo1" {
+		t.Fatalf("in the new look: %q", got)
+	}
+	u.look = ""
+	if got := keys(); got != key {
+		t.Fatalf("back in the earlier look: %q", got)
+	}
+}
+
+// A choice read from Live is kept as the instrument says it: a position where it answers positions, a name where it answers names.
+func TestAChoiceFromLiveIsSaidAsTheInstrumentSaysIt(t *testing.T) {
+	d := &device{c: &sclass{Class: &livedevice.Class{}, module: "saytest"}, s: &Slot{}}
+	u := &surface{saysAs: map[string]string{"saytest|slope": "0", "saytest|wave": "1", "saytest|name": "Saw", "saytest|oct": "2"}}
+	for _, q := range []struct {
+		key     string
+		options []string
+		at      int
+		want    string
+	}{
+		{"slope", []string{"24 dB", "18 dB", "12 dB", "6 dB"}, 0, "0"}, // (read by a screen as the 24th: "6 dB")
+		{"slope", []string{"24 dB", "18 dB", "12 dB", "6 dB"}, 3, "3"},
+		{"wave", []string{"Sine", "Triangle", "Saw"}, 1, "1"}, // (read by a screen as nothing: "Sine")
+		{"name", []string{"Sine", "Triangle", "Saw"}, 1, "Triangle"},
+		{"oct", []string{"1", "2", "4"}, 2, "4"},
+	} {
+		m := &paramMeta{Key: q.key, Name: q.key, Type: "enum", Options: q.options, module: "saytest"}
+		if got := u.liveSays(d, "synth", m, float64(q.at)/float64(len(q.options)-1)); got != q.want {
+			t.Errorf("%s at %d: %q, want %q", q.key, q.at, got, q.want)
+		}
+	}
+	if got := u.liveSays(nil, "synth", &paramMeta{Key: "x", Type: "enum", Options: []string{"A", "B"}}, 1); got != "B" {
+		t.Errorf("no device to ask: %q", got)
 	}
 }
