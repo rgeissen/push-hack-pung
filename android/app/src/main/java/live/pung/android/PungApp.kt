@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
         }, { app.background(it) }) { SyncJoin.start(this, app.scope) }
         SyncJoin.onJoined = { page.reload() }
         if (b == null) came(intent)
+        app.scope.launch { snapshotFlow { SyncMonitor.busy }.collect { lit(it) } }.also { lighting = it }
         setContent { PungTheme { AppRoot(app.store, page, app.moment, app.scope, openAt, { app.moment = LaunchMoment.Ordinary }) { a -> Appearance.keep(this, a); recreate() } } }
     }
 
@@ -180,7 +181,11 @@ class MainActivity : ComponentActivity() {
         }
         super.onStop()
     }
-    override fun onDestroy() { page.drop(); super.onDestroy() }
+    // while files arrive or go the screen does not go dark by itself: the lock would stop them
+    private var lighting: Job? = null
+    private fun lit(on: Boolean) { val f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }
+
+    override fun onDestroy() { lighting?.cancel(); page.drop(); super.onDestroy() }
 
     companion object { private val front = Front(); val shown: Boolean get() = front.there }
 }

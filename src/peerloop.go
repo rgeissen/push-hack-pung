@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -322,13 +323,21 @@ func (s *syncer) round(ctx context.Context, p peer) (v int64, left int, err erro
 		if ctx.Err() != nil {
 			return them.V, left + total - gone, ctx.Err()
 		}
-		step(s.fetch(ctx, p, f, total-i-1), f, "taking")
+		err := s.fetch(ctx, p, f, total-i-1)
+		step(err, f, "taking")
+		if away(err) {
+			return them.V, total - gone, err
+		}
 	}
 	for i, f := range give {
 		if ctx.Err() != nil {
 			return them.V, left + total - gone, ctx.Err()
 		}
-		step(s.send(ctx, p, f, len(give)-i-1), f, "giving")
+		err := s.send(ctx, p, f, len(give)-i-1)
+		step(err, f, "giving")
+		if away(err) {
+			return them.V, total - gone, err
+		}
 	}
 	s.setState(p.ID, func(st *peerState) {
 		st.Left = left
@@ -339,6 +348,14 @@ func (s *syncer) round(ctx context.Context, p peer) (v int64, left int, err erro
 		}
 	})
 	return them.V, left, nil
+}
+
+// away: the peer cannot be reached any more (switched off, or a phone that Android took off the network as it was locked).
+// The round ends there: each of the files left was asked for all the same, seconds of waiting each, so that for hours the
+// peer stood at "5259 files to go" and nothing else was tried (the owner's Push, switched off meanwhile, 2026-12-30).
+func away(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 // ---- a file, one way and the other -------------------------------------------------------

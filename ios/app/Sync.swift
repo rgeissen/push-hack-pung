@@ -161,10 +161,11 @@ final class SyncMonitor: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
+        Task.detached { _ = PungScheme.call("POST", "/api/peers/look") }   // (back in front: the others are called now)
         look()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Task { @MainActor in SyncMonitor.shared.look() } }
     }
-    func stop() { timer?.invalidate(); timer = nil }
+    func stop() { timer?.invalidate(); timer = nil; UIApplication.shared.isIdleTimerDisabled = false }
 
     func look() {
         Task {
@@ -177,6 +178,8 @@ final class SyncMonitor: ObservableObject {
             if let rec = (st["recent"] as? [[String: Any]])?.first, let at = rec["at"] as? String {
                 last = ISO8601DateFormatter.flexible.date(from: at)
             }
+            // while files arrive or go the screen does not go dark by itself: iPadOS stops an app as it is locked
+            if timer != nil { UIApplication.shared.isIdleTimerDisabled = registered && on && (doing != nil || peers.contains { $0.state == "syncing" }) }
             write()
         }
     }

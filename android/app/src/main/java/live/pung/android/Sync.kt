@@ -156,6 +156,8 @@ object SyncMonitor {
         inStep > 0 -> "$inStep of ${peers.size} in step"
         else -> "Reaching"
     } }
+    /** files are on their way: the screen stays lit meanwhile (Android takes the network from an app as the phone is locked) */
+    val busy: Boolean get() = state.registered && state.on && (state.doing != null || state.peers.any { it.second == "syncing" })
     val outOfReach: Boolean get() = state.registered && state.on && state.doing == null && inStep < state.peers.size
     val icon: ImageVector get() = when {
         !state.registered || !state.on -> Icons.Outlined.CloudOff
@@ -164,7 +166,11 @@ object SyncMonitor {
         else -> Icons.Outlined.CloudDone
     }
 
-    fun start() { if (loop?.isActive != true) loop = scope.launch { while (isActive) { read(); delay(5000) } } }
+    fun start() {
+        if (loop?.isActive == true) return
+        scope.launch(Dispatchers.IO) { Pung.call("POST", "/api/peers/look") }   // (back in front: the others are called now)
+        loop = scope.launch { while (isActive) { read(); delay(5000) } }
+    }
     fun stop() { loop?.cancel(); loop = null }
     fun look() { scope.launch { read() } }
 

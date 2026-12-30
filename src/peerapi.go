@@ -584,6 +584,11 @@ func (h *Host) peerRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"ok": true, "claim": pl.claims.status()})
 	}))
 	// what its player took away here may come again (its own page only)
+	// the app came to the front: the player's other Pungs are called now, not after the wait their silence had earned
+	mux.HandleFunc("POST /api/peers/look", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
+		pl.sync.wakeUp()
+		writeJSON(w, 200, pl.sync.status())
+	}))
 	mux.HandleFunc("POST /api/peers/again", need(func(w http.ResponseWriter, r *http.Request, pl *peerLayer) {
 		pl.sync.again()
 		writeJSON(w, 200, pl.sync.status())
