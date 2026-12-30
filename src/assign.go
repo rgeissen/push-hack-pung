@@ -46,6 +46,7 @@ import (
 	"image/color"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -391,7 +392,21 @@ func (u *surface) assignHome() (label string, keys []string, ok bool) {
 	if b == nil || p.Module != u.asg.pageMod {
 		return "", nil, false
 	}
-	return b.Name, b.Keys, true
+	return b.Name, noCells(b.Keys), true
+}
+
+// noCells: a page's keys with the cells that are no parameter left empty: each stays over its encoder, and no route reaches one
+func noCells(keys []string) []string {
+	if !slices.ContainsFunc(keys, cellKey) {
+		return keys
+	}
+	out := slices.Clone(keys)
+	for i, k := range out {
+		if cellKey(k) {
+			out[i] = ""
+		}
+	}
+	return out
 }
 
 // sayOnCols: a notice about a column of ASSIGN's

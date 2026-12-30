@@ -112,7 +112,8 @@ func TestASourceInTheHand(t *testing.T) {
 	}
 }
 
-// The cells that are no control stand on a strip and nowhere else: a Push's page has the eight it can turn.
+// The cells that are no control stand on a strip, and on a Push in the new look (pushcells_test.go): in the earlier look a page has the
+// eight it can turn.
 func TestCellsAreAStripsAlone(t *testing.T) {
 	_, u, _ := handRig(t)
 	u.mu.Lock()

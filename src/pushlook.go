@@ -957,6 +957,10 @@ func (u *surface) hwCell(img *image.NRGBA, r *opRec, i int, p position, cm *comp
 	if e.Said == "-" {
 		return
 	}
+	if cellKey(key) {
+		u.hwTurnCell(r, i, key)
+		return
+	}
 	cx := (float64(i) + 0.5) * colW
 	hot := u.touched == i
 	nc, vc := u.hwInk(i)
@@ -1017,6 +1021,10 @@ func (u *surface) hwSmall(r *opRec, i int, p position, m *paramMeta, key string,
 	if e.Said == "-" {
 		return
 	}
+	if cellKey(key) {
+		u.hwTurnCell(r, i, key)
+		return
+	}
 	x := float64(i)*colW + 14
 	const room = colW - 20.0
 	_, vc := u.hwInk(i)
@@ -1048,6 +1056,23 @@ func (u *surface) hwSmall(r *opRec, i int, p position, m *paramMeta, key string,
 		r.knob(x+14.4, 124, 1.08, m, e, hot)
 		u.stripValue(r, x+37, 124, colW-14-37-6, text, unit, vc)
 	}
+}
+
+// hwTurnCell: under an encoder that holds no parameter, what a turn of it does (cellTurn). In a window these are buttons (cellButton)
+func (u *surface) hwTurnCell(r *opRec, i int, key string) {
+	name, text := u.cellWords(key)
+	if name == "" {
+		return
+	}
+	x := float64(i)*colW + 14
+	const room = colW - 20.0
+	nc := csLabel
+	if u.touched == i {
+		nc = csInk
+		r.plate(float64(i)*colW+3, 91, colW-6, 49.5, stripCardR, csPlate, csPlate, csNone)
+	}
+	r.sans(x, 104, fitSans(asciiOnly(name), room, 11.5), nc, 11.5, 600, -1)
+	r.sans(x, 125, fitSans(asciiOnly(text), room, 12.5), colInst, 12.5, 700, -1)
 }
 
 // hwPlaces: the places a choice has, as far as they can be told apart, and which it is on; else how far along it is

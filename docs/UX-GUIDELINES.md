@@ -345,6 +345,9 @@ the hardware: whatever is turned or pressed stands in its encoder's and its butt
   here" and stays (in the Push's own look it goes on into ASSIGN, and the owner fell out of the instrument: "if i nudge right on a topic
   that doesn't have segments I am ending up on the pung native view", 2026-12-26). The bar says beforehand: the line under a name is in
   three pieces where the compartment has segments, faint where it is not the one shown.
+- **What a window has as a button in a page's row is an encoder's turn here** (`modhand.go`, `cellTurn`): a word for what it is, and in orange
+  what a turn does, once a gesture. "Route it" opens Modulation with that source chosen, "Add point" does it, "Go to" opens the
+  page of the control it names. Never their keys: "arm:lfo1" and "goto:hand" stood there until 2026-12-30.
 - **Modulation (ASSIGN) has a button of its own**, upper 6, beside Segments (7) and Sounds (8), on every instrument, page and segment;
   pressed again it leads back.
 - **Pung's colours are Pung's, an instrument's are its maker's drawings'** (the owner, 2026-12-26: "we must be consistent with colors, so we

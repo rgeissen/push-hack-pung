@@ -178,9 +178,10 @@ type surface struct {
 	// (picgrab.go): a point under the pointer comes before the tag over it
 	ptrX, ptrY, ptrRad float64
 	winGrips           []picGrip
-	ptrHeld            *picGrip // the point a window's pointer holds: its name and value beside it (picgrab.go)
-	pick               *rowPick // a list of a control's options open over the panel (rowelems.go)
-	seek               string   // a control just shown by "Go to", and when (modhand.go)
+	ptrHeld            *picGrip     // the point a window's pointer holds: its name and value beside it (picgrab.go)
+	pick               *rowPick     // a list of a control's options open over the panel (rowelems.go)
+	celled             [8]time.Time // the last turn of an encoder that holds no parameter (modhand.go, cellTurn)
+	seek               string       // a control just shown by "Go to", and when (modhand.go)
 	seekAt             time.Time
 	held               map[string]any // what a pointer holds that is no control, for the pictures (v.$held: key, at)
 	only               string         // the one compartment a strip's view stays in (strips.go); "": every one
@@ -1652,6 +1653,10 @@ func (u *surface) turn(enc, delta int) {
 	key := assignKey
 	if key == "" {
 		key = keys[enc]
+	}
+	if cellKey(key) {
+		u.cellTurn(enc, key)
+		return
 	}
 	m := cm.Params[key]
 	_, has := u.vals[u.valKey(p, key)]

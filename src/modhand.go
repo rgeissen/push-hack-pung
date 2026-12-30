@@ -881,3 +881,102 @@ func (u *surface) cellButton(r *opRec, i int, key string) {
 	r.plate(x0, rowCY-11.8, w, 23.6, 5.9, bg, bg, csNone)
 	r.sans(x0+w/2, rowCY+3.6, fitSans(text, w-6, 10), ink, 10, 700, 0)
 }
+
+// ---- the same cells on a Push -------------------------------------------------------------
+
+// cellRest: how long an encoder is still before a turn of it is a new one: one gesture does a cell's work once
+const cellRest = 700 * time.Millisecond
+
+// cellWords: what stands under an encoder that holds such a cell: its name, and what a turn does. "": nothing (no route in hand)
+func (u *surface) cellWords(key string) (name, text string) {
+	_, cm, _ := u.currentBank()
+	switch {
+	case strings.HasPrefix(key, armKey):
+		return "Route it", "Turn: choose"
+	case strings.HasPrefix(key, doKey):
+		k, word, _ := strings.Cut(key[len(doKey):], "|")
+		if word == "" && cm != nil && cm.Params[k] != nil {
+			word = cm.Params[k].Name
+		}
+		if word == "" {
+			word = k
+		}
+		return word, "Turn: do it"
+	case strings.HasPrefix(key, gotoKey):
+		dst, name := u.cellDst(key)
+		if dst == "" {
+			return "", ""
+		}
+		return "Go to", name
+	}
+	return "", ""
+}
+
+// cellDst: the control a "goto:" cell leads to, and its name; "": there is none now
+func (u *surface) cellDst(key string) (dst, name string) {
+	dst = key[len(gotoKey):]
+	m := u.readModMap(false)
+	if dst == "hand" {
+		if dst = ""; m != nil && m.Hand != nil {
+			dst = m.Hand.Dst
+		}
+	}
+	if dst == "" {
+		return "", ""
+	}
+	if _, cm, _ := u.currentBank(); cm != nil && cm.Params[dst] != nil {
+		return dst, cm.Params[dst].Name
+	}
+	if m != nil && m.Names[dst] != "" {
+		return dst, m.Names[dst]
+	}
+	return dst, dst
+}
+
+// cellTurn: a cell on a Push, where nothing is pressed under the picture: its encoder turned is the press, once a gesture. A source
+// goes into ASSIGN, with the destinations that matter on the encoders; a button's control is given 1; "Go to" opens the
+// page the control is on. (They stood there by their bare keys, "arm:lfo1", and a turn said READ ONLY, 2026-12-30.)
+// Caller holds u.mu.
+func (u *surface) cellTurn(enc int, key string) {
+	now := time.Now()
+	last := u.celled[enc&7]
+	u.celled[enc&7] = now
+	if now.Sub(last) < cellRest {
+		return
+	}
+	switch {
+	case strings.HasPrefix(key, armKey):
+		u.asg.readAt = time.Time{} // (what is looked at may just have changed)
+		src := u.armSrc(key)
+		if src == "" {
+			return
+		}
+		u.asg.src = src
+		if u.segMode == segSelect {
+			u.leaveSegments()
+		}
+		if u.assignEnter() {
+			u.asg.view, u.asg.vpage = asMore, 0
+		}
+	case strings.HasPrefix(key, doKey):
+		k, _, _ := strings.Cut(key[len(doKey):], "|")
+		if pd, prefix := u.pungDevice(); pd != nil {
+			u.assignSay(assignWrite{pd, prefix + ":" + k, "1"})
+		}
+	case strings.HasPrefix(key, gotoKey):
+		dst, name := u.cellDst(key)
+		if dst == "" {
+			return
+		}
+		_, cm, _ := u.currentBank()
+		for i, b := range cm.Banks {
+			for _, k := range b.Keys {
+				if k == dst {
+					u.setBank(i)
+					return
+				}
+			}
+		}
+		u.say(strings.ToUpper(name) + " HAS NO KNOB OF ITS OWN")
+	}
+}
