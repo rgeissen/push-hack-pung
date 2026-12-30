@@ -1765,12 +1765,17 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, out)
 		return
 	}
-	out.Files = s.manifest()
 	if !in.Off {
 		s.dropRenamed(in.Files)
+	}
+	// the number before the list, never after it: a list from before a change with the number from after it is one the
+	// caller holds for the newest, and it waits for the next change (a phone kept a renamed preset's old name, 2026-12-31).
+	// The other way round costs one exchange more
+	out.V, _ = s.version()
+	out.Files = s.manifest()
+	if !in.Off {
 		out.Wants = s.fits(id, s.wants(in.Files))
 	}
-	out.V, _ = s.version()
 	givenUp := false
 	s.setState(id, func(st *peerState) {
 		givenUp = st.State == "silent" || st.State == "refused" || st.State == "unknown there"
