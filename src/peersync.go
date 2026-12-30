@@ -117,6 +117,8 @@ type shareFile struct {
 	// one here under a name of its own, and neither is lost (until 2026-12-09 the later one replaced the other on every
 	// deployment: the review, S2). Where either side says none, the later edit wins as before.
 	Born string `json:"b,omitempty"`
+	// Was: a preset its player gave another name: the checksums of what it was under the names before (peerrename.go)
+	Was []string `json:"w,omitempty"`
 }
 
 func (f shareFile) folder() string { return f.Module + "/" + f.Path }
@@ -297,6 +299,8 @@ type hashEntry struct {
 	// Disk: the file's length on disk where that is not its content's (a sound stored once, soundpieces.go: Size is
 	// the whole sound's, what peers are told and sent); 0: the same
 	Disk int64 `json:"d,omitempty"`
+	// Was: shareFile.Was
+	Was []string `json:"w,omitempty"`
 }
 
 // onDisk: the length a record expects the file to have on disk
@@ -381,6 +385,8 @@ type syncer struct {
 	known   map[string]shareFile // folder/sha: a file that has been here
 	files   []shareFile
 	folders map[string]shareFolder
+	// left: what was known of files that are gone, for a rename the folders are looked at in the middle of (peerrename.go). Under scanMu
+	left    map[string]hashEntry
 	short   map[string]map[string]shortFile // a peer's files that stay away for want of room here (peerplaces.go)
 	places  map[string]bool                 // folder/name of a file that lies in another program's folder on this computer
 	scanned time.Time
@@ -678,6 +684,9 @@ func (s *syncer) scan() {
 				delete(s.before, p)
 				if had {
 					ver, born = old.Ver, old.Born
+					if old.Sha == "" { // (it just got this name: peerrename.go)
+						born = sha
+					}
 					if ver == 0 {
 						ver = 1
 					}
@@ -685,7 +694,7 @@ func (s *syncer) scan() {
 						ver++
 					}
 				}
-				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: born}
+				he = hashEntry{Size: n, Mod: fi.ModTime().UnixNano(), Sha: sha, Ver: ver, Born: born, Was: wasBut(old.Was, sha)}
 				if disk != n {
 					he.Disk = disk // (stored once: soundpieces.go)
 				}
@@ -697,7 +706,7 @@ func (s *syncer) scan() {
 				s.hashes[p] = he
 				hashed = true
 			}
-			sf := shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver, Born: he.Born}
+			sf := shareFile{Module: fo.Module, Path: fo.Path, Name: e.rel, Size: he.Size, Sha: he.Sha, Mod: he.Mod / 1e9, Ver: he.Ver, Born: he.Born, Was: he.Was}
 			if e.place {
 				offered[sf.folder()+"/"+sf.Name] = true
 				places[sf.folder()+"/"+strings.ToLower(sf.Name)] = true
@@ -711,6 +720,7 @@ func (s *syncer) scan() {
 	gone := s.goneWithProgram(folders, seen)
 	for p := range s.hashes {
 		if !seen[p] {
+			s.leaves(p)
 			delete(s.hashes, p)
 			hashed = true
 		}
@@ -732,6 +742,9 @@ func (s *syncer) scan() {
 		theirs := ""
 		if f.Theirs {
 			theirs = "\x00module's"
+		}
+		if len(f.Was) > 0 {
+			theirs += "\x00was " + strings.Join(f.Was, " ")
 		}
 		fmt.Fprintf(d, "%s\x00%s\x00%s\x00%s%s\n", f.Module, f.Path, f.Name, f.Sha, theirs)
 	}
@@ -1072,7 +1085,7 @@ func (s *syncer) wants(remote []shareFile) []shareFile {
 		if at, ok := s.failed[f.key()]; ok && time.Since(at) < takeAgainAfter {
 			continue // (it could not be written here lately: asked for again later)
 		}
-		if _, was := s.known[f.key()]; was && (!(fo.Own || place) || !names[nk]) {
+		if _, was := s.known[f.key()]; was && (!(fo.Own || place) || !names[nk]) && !renameOf(f, local) {
 			// it has been here and its player took it away. The player's own
 			// file that was EDITED over (its name still here) is another
 			// matter: the later edit, wherever made, is what they want.
@@ -1342,6 +1355,7 @@ func (s *syncer) takeOwn(fo shareFolder, f shareFile, part, from, fromID string)
 		}
 	}
 	s.holds(dst, f.Sha, f.Ver, f.Born)
+	s.wasBefore(dst, f.Was)
 	log.Printf("peers: %s: %s/%s from %s (%d bytes)", f.Module, f.Path, name, from, f.Size)
 	s.note(transfer{At: time.Now().UTC(), In: true, Peer: from, PeerID: fromID, Module: f.Module, Name: name, Size: f.Size})
 	s.scan()
@@ -1705,6 +1719,7 @@ func (s *syncer) answerExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Files = s.manifest()
 	if !in.Off {
+		s.dropRenamed(in.Files)
 		out.Wants = s.fits(id, s.wants(in.Files))
 	}
 	out.V, _ = s.version()
@@ -1769,7 +1784,7 @@ func shareFileOf(q url.Values) shareFile {
 	size, _ := strconv.ParseInt(q.Get("s"), 10, 64)
 	mod, _ := strconv.ParseInt(q.Get("t"), 10, 64)
 	ver, _ := strconv.ParseUint(q.Get("v"), 10, 64)
-	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod, Ver: ver, Born: q.Get("b")}
+	return shareFile{Module: q.Get("m"), Path: q.Get("p"), Name: q.Get("n"), Size: size, Sha: q.Get("h"), Mod: mod, Ver: ver, Born: q.Get("b"), Was: q["w"]}
 }
 
 func (f shareFile) query() string {
@@ -1780,6 +1795,9 @@ func (f shareFile) query() string {
 	}
 	if f.Born != "" {
 		q.Set("b", f.Born)
+	}
+	if len(f.Was) > 0 {
+		q["w"] = f.Was
 	}
 	return q.Encode()
 }

@@ -88,6 +88,8 @@ type soundStore struct {
 	// onRenamed, onDeleted: a preset of the player's got another name or went
 	// (the collections follow: collections.go)
 	onRenamed func(module, from, to string)
+	// onMoved: ... and its file with it: from this one, whose content was that, to this one. Called with no lock held
+	onMoved   func(old, sha, path string)
 	onDeleted func(module, name string)
 
 	root string // .../presets
@@ -322,6 +324,8 @@ func (st *soundStore) Rename(module, name, to string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	moved := func() {}
+	defer func() { moved() }()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	_, old, err := st.find(module, name)
@@ -352,7 +356,10 @@ func (st *soundStore) Rename(module, name, to string) (string, error) {
 	}
 	st.wrote(path, to)
 	if path != old {
-		os.Remove(old)
+		sha, _, _, err := soundSha(old)
+		if os.Remove(old); err == nil && st.onMoved != nil {
+			moved = func() { st.onMoved(old, sha, path) }
+		}
 	}
 	if st.onRenamed != nil && to != name {
 		st.onRenamed(module, name, to)

@@ -282,6 +282,7 @@ func (s *syncer) round(ctx context.Context, p peer) (v int64, left int, err erro
 		})
 		return them.V, 0, nil
 	}
+	s.dropRenamed(them.Files)
 	want := s.fits(p.ID, s.wants(them.Files))
 	var give []shareFile
 	for _, f := range them.Wants {

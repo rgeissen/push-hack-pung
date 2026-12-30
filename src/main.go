@@ -193,6 +193,7 @@ func main() {
 	h.files = newFileLib(*data)
 	h.colls = newCollStore(h, filepath.Join(*data, "collections"))
 	h.sounds.store.onRenamed, h.sounds.store.onDeleted = h.colls.renamed, h.colls.deleted // (a preset's collections follow it)
+	h.sounds.store.onMoved = h.presetMoved                                                // (and the player's other Pungs: peerrename.go)
 	if !child {
 		h.originHeld("") // (what was here before the rule on what is shared, before anything more comes: origin.go)
 	}
