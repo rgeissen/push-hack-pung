@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -97,4 +98,33 @@ func TestARenameElsewhereTakesNoWorkAway(t *testing.T) {
 	pad.h.sounds.store.Delete("braids", "Lead") //nolint:errcheck
 	pad.pl.sync.kick()
 	never(t, 500*time.Millisecond, "a deletion travelled", func() bool { return !strings.Contains(soundsOf(push, "braids"), "Lead") })
+}
+
+// What the player deleted stays deleted when the presets' folder is not there for a moment, as in the middle of an update, or comes
+// back without it having been seen: it came back from the phone onto two Macs (2026-12-30). And nothing is offered or
+// taken for removed meanwhile.
+func TestWhatWasDeletedStaysDeletedWhenTheFolderWasAway(t *testing.T) {
+	pad, push, phone := renameWorld(t)
+	saveSound(t, pad, "Old", `{"cutoff":0.5}`)
+	saveSound(t, pad, "Kept", `{"cutoff":0.1}`)
+	eventually(t, "all have both", func() bool {
+		return soundsOf(phone, "braids") == "Kept, Old" && soundsOf(push, "braids") == "Kept, Old"
+	})
+	push.h.sounds.store.Delete("braids", "Old") //nolint:errcheck
+	push.pl.sync.scan()
+	root := push.h.sounds.store.root
+	if err := os.Rename(root, root+".away"); err != nil {
+		t.Fatal(err)
+	}
+	push.pl.sync.scan()
+	time.Sleep(150 * time.Millisecond)
+	if err := os.Rename(root+".away", root); err != nil {
+		t.Fatal(err)
+	}
+	push.pl.sync.scan()
+	push.pl.sync.wakeUp()
+	never(t, 1200*time.Millisecond, "the deleted one came back", func() bool { return strings.Contains(soundsOf(push, "braids"), "Old") })
+	if got := soundsOf(push, "braids"); got != "Kept" {
+		t.Fatalf("the Push has %q", got)
+	}
 }

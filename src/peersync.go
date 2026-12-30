@@ -598,6 +598,10 @@ func (s *syncer) sharedFolders() map[string]shareFolder {
 func (s *syncer) scan() {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
+	if s.presetsAway() {
+		s.lookAgain()
+		return
+	}
 	folders := s.sharedFolders()
 	var files []shareFile
 	seen, places, offered := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -774,7 +778,7 @@ func (s *syncer) scan() {
 		}
 	}
 	for k, f := range s.known {
-		if _, ok := folders[f.folder()]; !ok {
+		if _, ok := folders[f.folder()]; !ok && !playersOwn(f) {
 			// (the module is gone: what it had is forgotten, and comes again with it)
 			delete(s.known, k)
 			knownChanged = true
@@ -792,19 +796,63 @@ func (s *syncer) scan() {
 		s.short = nil
 		s.bumpLocked() // (room was made: what stayed away is asked for)
 	}
-	if fresh && !s.again2 {
-		s.again2 = true
-		wait := peerFresh + peerFresh/4
-		s.run.Add(1)
-		go func() {
-			defer s.run.Done()
-			time.Sleep(wait)
-			s.mu.Lock()
-			s.again2 = false
-			s.mu.Unlock()
-			s.scan()
-		}()
+	if fresh {
+		s.lookAgainLocked()
 	}
+}
+
+// playersOwn: one of the player's own (a preset, a stack, a rack ...), which belong to no module: what they removed of them is
+// remembered whatever is installed. It was forgotten with "the module is gone" whenever the presets' folder was not there for
+// one look, as in the middle of an update, and what the player had deleted came back from their other deployments
+// (2026-12-30, two Macs)
+func playersOwn(f shareFile) bool {
+	switch f.Module {
+	case ownPresets, ownStacks, ownRacks, ownMoveSets, ownViews, ownCollections:
+		return true
+	}
+	return false
+}
+
+// presetsAway: the folder of the player's presets is not there, and presets of it were: it is on its way (an update, a disk that
+// is not there yet). Looked at now, every one of them would count as removed. Under scanMu.
+func (s *syncer) presetsAway() bool {
+	if s.h == nil || s.h.sounds == nil || s.h.sounds.store == nil || s.h.sounds.store.root == "" {
+		return false
+	}
+	root := s.h.sounds.store.root
+	if _, err := os.ReadDir(root); err == nil {
+		return false
+	}
+	for p := range s.hashes {
+		if strings.HasPrefix(p, root+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// lookAgain: the folders are looked at once more shortly
+func (s *syncer) lookAgain() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lookAgainLocked()
+}
+
+func (s *syncer) lookAgainLocked() {
+	if s.again2 {
+		return
+	}
+	s.again2 = true
+	wait := peerFresh + peerFresh/4
+	s.run.Add(1)
+	go func() {
+		defer s.run.Done()
+		time.Sleep(wait)
+		s.mu.Lock()
+		s.again2 = false
+		s.mu.Unlock()
+		s.scan()
+	}()
 }
 
 // folderFile: a plain file in a shared folder, by its path there ("/" between
