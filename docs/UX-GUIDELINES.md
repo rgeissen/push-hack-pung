@@ -352,6 +352,9 @@ the hardware: whatever is turned or pressed stands in its encoder's and its butt
   instrument, Pung's pictures cyan, modulation magenta. A compartment its maker has in cards is drawn in them, as in the windows.
 - Buttons are lit white: bright what is shown, dim what can be pressed. Orange is a control's arc, the level and what is touched.
 - A maker's panel or band has the display to itself; the head comes for a moment when the page changes. On pages Pung draws it stays.
+- **An instrument whose picture has the display to itself is open once it is loaded or selected** (a front panel, cards, a maker's band):
+  the rows are over it for a moment and go. Only front panels opened, so the track's devices stood over the top of every instrument
+  in cards for good (the owner, 2026-12-30). Upper button 1 still leads out, and it stays out until another device is selected.
 - A maker writes nothing for it: the panel's row in its tighter form (as in segment mode) is what stands over the foot.
 
 ## 4. Pung default

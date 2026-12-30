@@ -2539,6 +2539,7 @@ func (u *surface) refreshLive() {
 				u.openDevice()
 			}
 		}
+		u.hw.opens = !u.open // cards and a maker's band too, once they are drawn (pushlook.go, drawHW: whether it is the new look is not known before a view's first frame)
 	}
 	for _, lp := range dev.Params {
 		if lp.Max <= lp.Min {

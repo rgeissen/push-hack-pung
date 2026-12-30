@@ -46,16 +46,17 @@ var (
 
 // hwUI: what the view keeps for it (surface.hw). Under surface.mu.
 type hwUI struct {
-	on  bool
-	ras *stripRaster
-	off int            // the first compartment over the lower buttons, where there are more than eight
-	in  string         // the compartment whose pages the bar shows: one level in (hwInPages)
-	pg  int            // the first of its pages over the lower buttons
-	pgs string         // the page that row was last moved for
-	as  bool           // a test's pictures: as if a device were behind the view
-	at  string         // the one the row was last moved for: it follows the one shown until its player turns it
-	mem map[string]int // the page each compartment was left on, by device and compartment (hwPageOf)
-	cut int            // how a Max for Live device's picture fits over Live's track names (face.go, faceRows)
+	opens bool // a device just loaded or selected: it opens with the first picture that has the display to itself (drawHW)
+	on    bool
+	ras   *stripRaster
+	off   int            // the first compartment over the lower buttons, where there are more than eight
+	in    string         // the compartment whose pages the bar shows: one level in (hwInPages)
+	pg    int            // the first of its pages over the lower buttons
+	pgs   string         // the page that row was last moved for
+	as    bool           // a test's pictures: as if a device were behind the view
+	at    string         // the one the row was last moved for: it follows the one shown until its player turns it
+	mem   map[string]int // the page each compartment was left on, by device and compartment (hwPageOf)
+	cut   int            // how a Max for Live device's picture fits over Live's track names (face.go, faceRows)
 }
 
 // ---- the bar ------------------------------------------------------------------------------
@@ -244,7 +245,7 @@ func (u *surface) hwSync() {
 	}
 	on := !plainPush && u.h != nil && u.h.settings != nil && !u.h.settings.get().OldPushLook
 	if on != u.hw.on {
-		u.hw = hwUI{on: on, mem: u.hw.mem}
+		u.hw = hwUI{on: on, mem: u.hw.mem, opens: u.hw.opens}
 		u.rec, u.look, u.lastOps = on || u.face, "", nil
 		if u.face {
 			u.look = lookPush
@@ -460,6 +461,12 @@ func (u *surface) drawHW(img *image.NRGBA, p position, cm *compMeta, b *bank, ls
 	}
 	if !u.liveDevOn() { // switched off in Live
 		r.plate(0, 0, scrW, scrH, 0, alpha(csBot, 0.62), alpha(csBot, 0.62), csNone)
+	}
+	if u.hw.opens { // (a picture with the display to itself is the open device's: at the track's level the rows stand over its top for good)
+		if u.hw.opens = false; made && !u.open {
+			u.openDevice()
+			u.dirty.Store(true) // (the buttons' lights and the encoders' names are the open device's from here)
+		}
 	}
 	if u.open {
 		if !made {
