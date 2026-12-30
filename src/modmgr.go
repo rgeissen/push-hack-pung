@@ -841,7 +841,7 @@ func (mm *modMgr) addAssetAs(id, path, name string, body io.Reader, keep bool) (
 		if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 			return "", err
 		}
-		if err := os.Link(tmp.Name(), filepath.Join(dir, target)); err != nil {
+		if err := putNew(tmp.Name(), filepath.Join(dir, target)); err != nil {
 			if os.IsExist(err) {
 				return "", errAssetThere
 			}

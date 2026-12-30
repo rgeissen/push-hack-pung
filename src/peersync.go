@@ -1404,14 +1404,14 @@ func (s *syncer) takeLibrary(fo shareFolder, f shareFile, part, from, fromID str
 	// a link is made only where no file is (nothing is replaced, even by a
 	// file that arrived in the same moment); the part may be on another disk
 	// than the folder, and is then copied beside its place first
-	err := os.Link(part, dst)
+	err := putNew(part, dst)
 	if err != nil && !os.IsExist(err) {
 		tmp, terr := copyBeside(part, filepath.Dir(dst))
 		if terr != nil {
 			return "", false, terr
 		}
 		defer os.Remove(tmp)
-		err = os.Link(tmp, dst)
+		err = putNew(tmp, dst)
 	}
 	if os.IsExist(err) {
 		return "", true, nil // (another file took the place meanwhile: it stays)
@@ -1911,6 +1911,17 @@ func (s *syncer) answerPut(w http.ResponseWriter, r *http.Request, id string) {
 
 // takeAgainAfter: how long a file that could not be written here waits before it is asked for again
 var takeAgainAfter = 30 * time.Minute
+
+// notPlaced: how many files arrived and could not be put in place here (takeAgainAfter). Caller holds s.mu.
+func (s *syncer) notPlaced() int {
+	n := 0
+	for _, at := range s.failed {
+		if time.Since(at) < takeAgainAfter {
+			n++
+		}
+	}
+	return n
+}
 
 // passing: an error that may pass by itself or by the player's hand (no room, no right to write, the file system), as
 // against a file the module does not take, which never will be

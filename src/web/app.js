@@ -1395,6 +1395,10 @@
     says.hidden = !sh;
     if (sh) says.textContent = (sh.files === 1 ? "1 file" : sh.files + " files") + " (" + sizeOf(sh.size) + ") did not come: there is too little free space here. " +
       (sh.lean ? "Your presets are all here; the missing files are tables and recordings some of them need, and those say so when they are opened. " : "") + "They come by themselves once there is room.";
+    if (st.unsaved) {
+      says.textContent = (says.hidden ? "" : says.textContent + " ") + (st.unsaved === 1 ? "1 file" : st.unsaved + " files") + " came and could not be saved here. Pung tries again every half hour.";
+      says.hidden = false;
+    }
     $("peers-again").onclick = async () => {
       try { await post("/api/peers/again", {}); toast("What you removed here may come again."); } catch (e) { toast("That did not work.", true); }
       loadPeers();

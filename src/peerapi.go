@@ -400,6 +400,9 @@ func (s *syncer) status() map[string]any {
 	if q := s.shortNow(); q != nil {
 		out["short"] = q // (what stays away for want of room here)
 	}
+	if n := s.notPlaced(); n > 0 {
+		out["unsaved"] = n // (what arrived and could not be written here)
+	}
 	if s.doing != nil {
 		d := *s.doing
 		out["doing"] = d
