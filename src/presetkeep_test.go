@@ -162,6 +162,40 @@ func TestAnUpdateKeepsThePlayersPresetsOnAComputer(t *testing.T) {
 	}
 }
 
+// What the player deleted stays deleted over an update, and the one after it: the store is where it was, so what is
+// missing there was not taken by an update. (Until 0.22.2 each update forgot it, and it came back from the player's
+// other Pungs: two Macs and a PC, 2026-12-31.)
+func TestWhatThePlayerDeletedStaysDeletedOverAnUpdate(t *testing.T) {
+	sup := t.TempDir()
+	app, store := filepath.Join(sup, "app"), filepath.Join(sup, "presets")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	os.MkdirAll(app, 0o755) //nolint:errcheck
+	keepPresets(app, sup, linkPresets)
+	presetFile(t, filepath.Join(store, "braids", "Stays.json"), `{"name":"Stays"}`, at)
+	known := map[string]shareFile{
+		"presets/braids/aa": {Module: ownPresets, Path: "braids", Name: "Stays.json", Sha: "aa"},
+		"presets/braids/bb": {Module: ownPresets, Path: "braids", Name: "Deleted.json", Sha: "bb"},
+	}
+	kb, _ := json.Marshal(known)
+	file := filepath.Join(sup, "peer", "known.json")
+	presetFile(t, file, string(kb), at)
+	for i := 1; i <= 2; i++ {
+		installerSwap(t, sup)
+		if got := keepPresets(app, sup, linkPresets); got != store {
+			t.Fatalf("update %d: the store is %s", i, got)
+		}
+		var after map[string]shareFile
+		json.Unmarshal([]byte(readBody(t, file)), &after) //nolint:errcheck
+		if _, ok := after["presets/braids/bb"]; !ok {
+			t.Fatalf("update %d forgot what the player had deleted: it comes back from their other Pungs", i)
+		}
+		// (once the new Pung answers, the installer removes the old program)
+		if err := os.RemoveAll(filepath.Join(sup, ".app-old")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Where the program's folder cannot be made to lead to the store, nothing is lost either: the store stays where it
 // was, with what it held, and what the installer put aside is carried into it. A preset already in the store is
 // never replaced by one of the same name from the program's folder.

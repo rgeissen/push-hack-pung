@@ -22,7 +22,9 @@ package main
 //   - what Pung's own records name by the old path is renamed (the first tier's checksums, the network's sums,
 //     taken items, held items), and what the first tier remembered as taken away from the store and is not there
 //     is forgotten ONCE, when the store moved: an update took it, not the player, and their other Pungs send it
-//     again.
+//     again. An update after that finds the store where it was and forgets nothing: what is missing there the
+//     player deleted (until 0.22.2 it was forgotten at every update, for the link is a new one each time, and what
+//     the player had deleted came back from their other Pungs: seen on two Macs and a PC, 2026-12-31).
 // Where the link cannot be made, the store stays where it was and what the installer put aside is copied into it,
 // so an update still keeps it; the next start tries again.
 
@@ -65,6 +67,22 @@ func realDir(p string) bool {
 	return err == nil && fi.IsDir() && fi.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0
 }
 
+// holdsFiles: a folder of its own (not a link to one) with a file somewhere in it
+func holdsFiles(dir string) bool {
+	if !realDir(dir) {
+		return false
+	}
+	found := false
+	filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error { //nolint:errcheck
+		if err == nil && d.Type().IsRegular() {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
 // keepPresets: the store's folder, moved out of the program's where it was still there (the head says how)
 func keepPresets(app, data string, link func(link, target string) error) string {
 	inApp, store := filepath.Join(app, "presets"), filepath.Join(data, "presets")
@@ -72,6 +90,8 @@ func keepPresets(app, data string, link func(link, target string) error) string 
 		return store
 	}
 	aside := filepath.Join(filepath.Dir(app), ".app-old", "presets") // (the installer's: mac_darwin.go, mac_windows.go)
+	// the store was in use before this start: it is there, and neither program's folder holds a preset of its own
+	inUse := realDir(store) && !holdsFiles(inApp) && !holdsFiles(aside)
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		log.Printf("presets: %v: they stay in the program's folder", err)
 		carryPresets(aside, inApp)
@@ -131,7 +151,10 @@ func keepPresets(app, data string, link func(link, target string) error) string 
 			return nil
 		})
 	}
-	lost := forgetTakenByAnUpdate(data, store)
+	lost := 0
+	if !inUse {
+		lost = forgetTakenByAnUpdate(data, store)
+	}
 	log.Printf("presets: kept in %s from now on (an update replaces the program's folder; %d came over, %d an update had taken come again from your other Pungs)", store, came, lost)
 	return store
 }
