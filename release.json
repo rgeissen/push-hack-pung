@@ -1,45 +1,45 @@
 {
-  "version": "0.22.2",
-  "download_url": "https://pung.live/releases/v0.22.2/pung.tar.gz",
-  "released_at": "2026-12-31T01:31:52Z",
+  "version": "0.22.3",
+  "download_url": "https://pung.live/releases/v0.22.3/pung.tar.gz",
+  "released_at": "2026-12-31T09:34:09Z",
   "macos": {
-    "version": "0.22.2",
-    "download_url": "https://pung.live/releases/v0.22.2/pung-macos-arm64.tar.gz",
-    "sha256": "f5fc940366584370719a2dc8c4eaf9098ca196099f795eb1299d464670f2749e",
-    "size": 136341067,
+    "version": "0.22.3",
+    "download_url": "https://pung.live/releases/v0.22.3/pung-macos-arm64.tar.gz",
+    "sha256": "bbd1cd9de70647e51c44fac09cd1f93742a540c0e1d4f948466ed81e62168837",
+    "size": 136343529,
     "min_os": "14.4",
     "arch": "arm64"
   },
   "windows": {
-    "version": "0.22.2",
-    "download_url": "https://pung.live/releases/v0.22.2/pung-windows-x86_64.tar.gz",
-    "sha256": "90518dfeb672d8af7a31b1c0ca3b1cdf5affe6e1ed9f838d1e443cd5e611748c",
-    "size": 138054473,
+    "version": "0.22.3",
+    "download_url": "https://pung.live/releases/v0.22.3/pung-windows-x86_64.tar.gz",
+    "sha256": "8ea77ba47567818e52da9d5a8e24a6c0ccca8f5eff8e691934a34aee785b46a8",
+    "size": 138055114,
     "min_os": "10.0.17763",
     "arch": "x86_64"
   },
   "move": {
-    "version": "0.22.2",
-    "download_url": "https://pung.live/releases/v0.22.2/pung-move-aarch64.tar.gz",
-    "sha256": "95e3dd161f9b067851b8f51cebc45ba225cae8f4ee26780b6e0936bd40b70cc9",
-    "size": 29320039,
+    "version": "0.22.3",
+    "download_url": "https://pung.live/releases/v0.22.3/pung-move-aarch64.tar.gz",
+    "sha256": "208bf2f49dbbd64400bd3c35442a5bece33d7baeab47c29168555549f7a330b4",
+    "size": 29320186,
     "arch": "aarch64"
   },
   "linux": {
-    "version": "0.22.2",
+    "version": "0.22.3",
     "x86_64": {
-      "version": "0.22.2",
-      "download_url": "https://pung.live/releases/v0.22.2/pung-linux-x86_64.tar.gz",
-      "sha256": "8fa3b9b26e837d74320523677291a42c823a43e0e026d1241f073226cec27dfd",
-      "size": 184742400,
+      "version": "0.22.3",
+      "download_url": "https://pung.live/releases/v0.22.3/pung-linux-x86_64.tar.gz",
+      "sha256": "e388fed59b322d888efcd632d6cd83c1c74ed92168a5e86b5ae5c6d4661914cf",
+      "size": 184742798,
       "min_os": "glibc 2.35",
       "arch": "x86_64"
     },
     "aarch64": {
-      "version": "0.22.2",
-      "download_url": "https://pung.live/releases/v0.22.2/pung-linux-aarch64.tar.gz",
-      "sha256": "53d73cd836cb8f94b2bb578a68e6ae1f674c21cee82898f106b8da1835075ef6",
-      "size": 183371624,
+      "version": "0.22.3",
+      "download_url": "https://pung.live/releases/v0.22.3/pung-linux-aarch64.tar.gz",
+      "sha256": "23da3cb2fbfdc6da8be7e20c1f848d2502e454268e2e3420d8158a6413e2151a",
+      "size": 183371975,
       "min_os": "glibc 2.35",
       "arch": "aarch64"
     }
